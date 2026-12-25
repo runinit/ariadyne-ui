@@ -12,6 +12,15 @@ function attributes(all) {
   return result;
 }
 
+/** Equal apart from the last printed digit: the same text around numbers less than a thousandth apart. */
+function same(a, b) {
+  if (a === b) return true;
+  const number = /-?\d+(\.\d+)?(e-?\d+)?/g;
+  if (typeof a !== "string" || typeof b !== "string" || a.replace(number, "#") !== b.replace(number, "#")) return false;
+  const [x, y] = [a.match(number) ?? [], b.match(number) ?? []];
+  return x.every((v, i) => Math.abs(v - y[i]) < 0.001);
+}
+
 export function compare(theirs, ours) {
   const lines = [];
   const index = new Map(ours.map((e) => [e.path, e]));
@@ -30,7 +39,7 @@ export function compare(theirs, ours) {
     const own = (list) => list.filter((c) => /^(v-|-)/.test(c) && !/[[:]/.test(c) && !/^-(m|inset|top|left|right|bottom|translate|rotate|z|space)-/.test(c)).sort().join(" ");
     if (own(a.classes) !== own(b.classes)) report(a, "class", own(a.classes), own(b.classes));
     const [x, y] = [attributes(a.attributes), attributes(b.attributes)];
-    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[key] !== y[key]) report(a, key, x[key], y[key]);
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (!same(x[key], y[key])) report(a, key, x[key], y[key]);
     for (const key of Object.keys(a.state)) if (a.state[key] !== b.state[key]) report(a, key, a.state[key], b.state[key]);
     if (a.text !== b.text) report(a, "text", a.text, b.text);
     if (a.box.some((v, i) => Math.abs(v - b.box[i]) > 0.01)) report(a, "box", a.box, b.box);
@@ -38,7 +47,9 @@ export function compare(theirs, ours) {
       const [s, t] = [a.styles[pseudo], b.styles[pseudo]];
       if (!s !== !t) report(a, pseudo, s ? "present" : "none", t ? "present" : "none");
       if (!s || !t) continue;
-      const changed = Object.keys(s).filter((p) => s[p] !== t[p]);
+      const changed = Object.keys(s).filter((p) => !same(s[p], t[p]))
+        // dx minifies `none` to `0 0`, which only differs while there is no image to place.
+        .filter((p) => !(p.startsWith("background-position") && s["background-image"] === "none" && t["background-image"] === "none"));
       for (const p of changed) report(a, `${pseudo}${pseudo ? " " : ""}${p}`, s[p], t[p]);
     }
   }

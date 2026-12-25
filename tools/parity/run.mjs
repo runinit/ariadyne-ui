@@ -10,6 +10,7 @@ import pixelmatch from "pixelmatch";
 import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import { buildUpstream, out } from "./build.mjs";
+import { fakeClock } from "./clock.mjs";
 import { compare } from "./compare.mjs";
 import { snapshot } from "./snapshot.mjs";
 import states from "./states.mjs";
@@ -31,7 +32,8 @@ if (!("skip-build" in flags)) {
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".woff2": "font/woff2" };
-const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>`;
+// The empty div stands for the one dx adds, because a morphing outline is seeded by its place in the page.
+const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   if (pathname === "/upstream") return res.writeHead(200, { "content-type": "text/html" }).end(page);
@@ -52,32 +54,56 @@ async function render(side, name, mode, width, state) {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && !/_dioxus|WebSocket|Failed to load resource/.test(m.text()) && errors.push(m.text()));
+    page.on("console", (m) => m.type() === "error" && !/_dioxus|WebSocket|Failed to load resource/.test(m.text()) && errors.push(m.text().split("\n\nStack:")[0]));
     // Google Fonts in the dx template is unrelated to the library and would need the network.
     await page.route((url) => url.origin !== origin, (route) => route.abort());
     page.on("response", (r) => r.status() >= 400 && !r.url().endsWith("/favicon.ico") && errors.push(`${r.status()} ${r.url()}`));
+    await page.addInitScript(() => {
+      const seed = () => (document.documentElement.dataset.seed = "42");
+      if (document.documentElement) seed();
+      else new MutationObserver((_, observer) => (seed(), observer.disconnect())).observe(document, { childList: true });
+    });
+    if (state.at) {
+      await page.addInitScript(fakeClock);
+      // Transitions would otherwise run on real time until the fake clock first sees them.
+      const devtools = await context.newCDPSession(page);
+      await devtools.send("Animation.enable");
+      await devtools.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    }
     await page.goto(`${origin}/${side === "upstream" ? "upstream" : ""}?only=${name}&mode=${mode}`);
-    await page.waitForFunction(
-      (id) => window.__parity && document.getElementById(id)?.childElementCount && [...document.querySelectorAll("link[rel=stylesheet]")].every((l) => l.sheet),
+    const rendered = () => page.evaluate(
+      (id) => document.getElementById(id)?.childElementCount && [...document.querySelectorAll("link[rel=stylesheet]")].every((l) => l.sheet),
       name,
-      { timeout: 15000 },
-    ).catch(() => { throw new Error(`${side} never rendered: ${errors.join("\n") || "no error reported"}`); });
+    );
+    for (const deadline = Date.now() + 15000; !(await rendered()); await page.waitForTimeout(30)) {
+      if (Date.now() > deadline) throw new Error(`${side} never rendered: ${errors.join("\n") || "no error reported"}`);
+      if (state.at) await page.evaluate(() => window.__advance(0));
+    }
     await page.evaluate(() => Promise.all(["DM Sans", "Bricolage Grotesque"].map((f) => document.fonts.load(`400 16px "${f}"`))).then(() => document.fonts.ready));
     await page.mouse.move(0, 0);
-    const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))));
+    // Observers and both frameworks run on real time.
+    const settle = () => page.waitForTimeout(80);
     await settle();
-    const start = 100000;
-    if (state.at) await page.evaluate((t) => { window.__parity.clock(t); window.__parity.seed(42); }, start);
-    await state.run?.(page);
+    const advance = (ms) => page.evaluate((ms) => window.__advance(ms), ms);
+    // Fonts may arrive after the first render. Let what measured without them finish adjusting.
+    if (state.at) await advance(960);
+    await state.run?.(page, advance);
     await settle();
     const frames = [];
+    let now = 0;
     for (const at of state.at ?? [null]) {
-      if (at !== null) await page.evaluate((t) => window.__parity.clock(t), start + at);
-      else await page.evaluate(() => document.getAnimations().forEach((a) => a.effect.getComputedTiming().endTime !== Infinity && a.finish()));
-      await settle();
-      frames.push({ at, dom: await page.evaluate(snapshot, name), png: await page.screenshot({ fullPage: true, animations: "allow" }) });
+      if (at === null) await page.evaluate(() => document.getAnimations().forEach((a) => a.effect.getComputedTiming().endTime !== Infinity && a.finish()));
+      else {
+        await advance(at - now);
+        now = at;
+      }
+      if (at === null) await settle();
+      const dom = await page.evaluate(snapshot, name);
+      // Chromium antialiases an element in its own layer differently, and a Web Animation gives it one.
+      const style = at === null ? "" : '[style*="opacity"] { will-change: opacity !important }';
+      frames.push({ at, dom, png: await page.screenshot({ fullPage: true, animations: "allow", style }) });
     }
-    if (errors.length) throw new Error(`${side}: ${errors.join("\n")}`);
+    if (errors.length) throw new Error(`${side}: ${[...new Set(errors)].join("\n")}`);
     return frames;
   } finally {
     await context.close();
