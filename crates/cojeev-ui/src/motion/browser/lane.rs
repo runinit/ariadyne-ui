@@ -54,6 +54,30 @@ impl LiveLane {
         self.0.lane.borrow_mut().stop();
     }
 
+    /// Follows `target` with `FollowAnimation` semantics: starts immediately when idle, and
+    /// steers on the next tick with analytical spring velocity when already running.
+    pub fn follow(&self, target: f64, transition: Transition) {
+        self.0.complete.take();
+        if transition.is_instant() && transition.delay == 0.0 {
+            return self.jump(target);
+        }
+        self.0
+            .lane
+            .borrow_mut()
+            .follow(target, transition, dom::now());
+        if self.0.lane.borrow().is_running() {
+            RUNNING.with_borrow_mut(|running| {
+                if !running
+                    .iter()
+                    .any(|lane| std::ptr::eq(lane.as_ptr(), Rc::as_ptr(&self.0)))
+                {
+                    running.push(Rc::downgrade(&self.0));
+                }
+            });
+            frame::wake_motion();
+        }
+    }
+
     /// Travels to `target`, keeping its present speed. `complete` runs on arrival, and never if
     /// something else takes over first.
     pub fn to(&self, target: f64, transition: Transition, complete: impl FnOnce() + 'static) {

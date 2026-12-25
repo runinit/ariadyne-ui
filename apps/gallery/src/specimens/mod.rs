@@ -36,6 +36,7 @@ specimens! {
     "popover" => popover,
     "presence" => presence,
     "progress" => progress,
+    "scroll-area" => scroll_area,
     "separator" => separator,
     "shape" => shape,
     "spinner" => spinner,

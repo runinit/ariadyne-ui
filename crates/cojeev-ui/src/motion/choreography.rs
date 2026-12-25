@@ -26,6 +26,7 @@ pub(crate) mod duration {
 pub(crate) mod spring {
     pub const RESPONSIVE: (f64, f64, f64) = (360.0, 32.0, 0.85);
     pub const EXPRESSIVE: (f64, f64, f64) = (260.0, 22.0, 1.0);
+    pub const GENTLE: (f64, f64, f64) = (180.0, 28.0, 1.0);
 }
 
 /// A spring made `speed` times faster without changing its character.
