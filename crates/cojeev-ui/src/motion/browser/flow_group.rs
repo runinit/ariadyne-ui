@@ -198,7 +198,7 @@ impl Layer {
         if immediate {
             self.lanes[4].jump(1.0);
         } else {
-            self.lanes[4].to(1.0, Transition::tween(0.12 / speed, ease::IN_OUT), || {});
+            self.lanes[4].to(1.0, Transition::tween(0.12 / speed, ease::OUT), || {});
         }
     }
 
@@ -211,7 +211,7 @@ impl Layer {
         let layer = Rc::downgrade(self);
         self.lanes[4].to(
             0.0,
-            Transition::tween(duration::QUICK, ease::IN_OUT),
+            Transition::tween(duration::QUICK, ease::OUT),
             move || {
                 if let Some(layer) = layer.upgrade() {
                     layer.clear();
