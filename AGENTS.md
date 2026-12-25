@@ -2,7 +2,7 @@
 
 A Rust and Dioxus port of the React library [cojeev-ui](https://github.com/luv-jeri/cojeev-ui). Same look, motion and behaviour; no React, no Tailwind.
 
-Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) for how to write code, [docs/INVENTORY.md](docs/INVENTORY.md) for what is next.
+Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [docs/ROADMAP.md](docs/ROADMAP.md) for the upcoming wave schedule and docs site plan, [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) for how to write code, [docs/INVENTORY.md](docs/INVENTORY.md) for what is next.
 
 ## Layout
 
@@ -13,6 +13,8 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `crates/cojeev-ui/styles` | `x.css` copied from upstream, `x.base.css` written here |
 | `crates/cojeev-ui/assets` | Fonts and the generated `cojeev.css` |
 | `apps/gallery/src/specimens` | One specimen per component. `?only=button` shows it alone |
+| `apps/docs` *(planned)* | Live Rust/Dioxus documentation site deployed to GitHub Pages (separate from `apps/gallery` parity specimens) |
+| `.github/workflows` *(planned)* | GitHub Actions CI and Pages deployment workflows |
 | `tools/parity` | The same specimens in React, the states to try, and the comparison |
 | `tools` | Development scripts; nothing here ships |
 | `upstream` | Pinned React source. Git-ignored and read-only |
@@ -53,7 +55,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 
 - Work on a branch per phase, such as `phase-1-engine`. Fast-forward `main` when the phase meets its exit criteria.
 - One component per commit, including its styles, test, gallery section and status: `button: port with morph and press motion`. Engine changes get their own commit.
-- There is no remote. Do not add one or push.
+- There is no remote yet. Do not add a remote or push unless asked.
 
 ## Gotchas
 
