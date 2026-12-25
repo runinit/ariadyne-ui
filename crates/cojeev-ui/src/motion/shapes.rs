@@ -260,7 +260,7 @@ impl Shape {
 pub(crate) const RAW: usize = 600;
 
 /// A smooth closed path of 96 cubic segments.
-fn contour(sample: fn(f64) -> (f64, f64)) -> String {
+pub(crate) fn contour(sample: fn(f64) -> (f64, f64)) -> String {
     const N: usize = 96;
     let points: Vec<_> = (0..N).map(|i| sample(i as f64 / N as f64 * TAU)).collect();
     let mut d = String::with_capacity(5200);
