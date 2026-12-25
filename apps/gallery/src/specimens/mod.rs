@@ -36,6 +36,7 @@ specimens! {
     "flow" => flow,
     "icon" => icon,
     "input-otp" => input_otp,
+    "item-adornment" => item_adornment,
     "label" => label,
     "living-link" => living_link,
     "native-select" => native_select,
