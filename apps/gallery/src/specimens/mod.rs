@@ -50,6 +50,7 @@ specimens! {
     "native-select" => native_select,
     "number-input" => number_input,
     "option-wheel" => option_wheel,
+    "pagination" => pagination,
     "popover" => popover,
     "presence" => presence,
     "progress" => progress,
