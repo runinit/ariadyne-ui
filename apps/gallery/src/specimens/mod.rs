@@ -53,6 +53,7 @@ specimens! {
     "scroll-area" => scroll_area,
     "separator" => separator,
     "shape" => shape,
+    "sidebar" => sidebar,
     "spinner" => spinner,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,

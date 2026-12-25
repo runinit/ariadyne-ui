@@ -283,6 +283,11 @@ export default {
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
     { name: "redirected", at: [64, 240, 1200], run: async (page, advance) => { await page.click("#next"); await advance(96); await page.click("#next"); } },
   ],
+  sidebar: [
+    { name: "collapse", run: click("#sidebar-trigger") },
+    { name: "expand", run: async (page) => { await page.click("#sidebar-trigger"); await page.click("#sidebar-trigger"); } },
+    { name: "keyboard", run: async (page) => { await page.focus("#sidebar-trigger"); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); } },
+  ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },
