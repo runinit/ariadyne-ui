@@ -24,6 +24,7 @@ macro_rules! specimens {
 specimens! {
     "button" => button,
     "flow" => flow,
+    "icon" => icon,
     "presence" => presence,
     "separator" => separator,
     "spinner" => spinner,

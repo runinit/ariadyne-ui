@@ -24,6 +24,14 @@ export default {
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
   ],
+  icon: [
+    { name: "focus", run: (page) => page.focus("#pink") },
+    { name: "hover", at: [0, 96, 240, 400, 720], run: (page) => page.evaluate(() => document.querySelectorAll("[data-moves]").forEach((el) => el.dispatchEvent(new PointerEvent("pointerenter")))) },
+    { name: "keyboard-press", at: [96, 320], run: async (page) => { await page.focus("#pink"); await page.keyboard.press("Enter"); } },
+    { name: "leave", at: [160], run: async (page, advance) => { await page.hover("#pink"); await advance(160); await page.hover("#plain"); } },
+    { name: "drawn", at: [96, 240, 560], run: click("#draw") },
+    { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
+  ],
   presence: [
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },

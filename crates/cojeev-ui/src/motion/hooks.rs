@@ -10,7 +10,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement};
 
 /// `web-sys` compiles everywhere but only works here.
-pub(super) const BROWSER: bool = cfg!(target_arch = "wasm32");
+pub(crate) const BROWSER: bool = cfg!(target_arch = "wasm32");
 
 /// Give it to `onmounted`. The behaviour ends with the component.
 pub type Mount = Callback<MountedEvent>;
@@ -26,6 +26,22 @@ pub(crate) fn use_behaviour<G: 'static>(
         // An SVG element is not an HTML element, but has the same style and focus APIs.
         let element = event.data().downcast::<Element>().cloned();
         guard.set(element.map(|el| behaviour(el.unchecked_into())));
+    })
+}
+
+/// Like [`use_behaviour`], and starts again whenever something that `behaviour` reads changes.
+pub(crate) fn use_live_behaviour<G: 'static>(
+    behaviour: impl Fn(&HtmlElement) -> Option<G> + 'static,
+) -> Mount {
+    let mut host = use_signal(|| None::<HtmlElement>);
+    let mut guard = use_hook(|| CopyValue::new(None::<G>));
+    use_effect(move || {
+        guard.set(None);
+        guard.set(host().and_then(|el| behaviour(&el)));
+    });
+    use_callback(move |event: MountedEvent| {
+        let element = event.data().downcast::<Element>().cloned();
+        host.set(element.map(|el| el.unchecked_into()));
     })
 }
 

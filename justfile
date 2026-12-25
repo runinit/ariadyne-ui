@@ -16,6 +16,11 @@ css:
 inventory:
     python3 tools/inventory.py
 
+# Regenerate icon constants from upstream
+icons:
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/icons.mjs
+
 # Mark progress: just status button=done tabs=wip
 status +PAIRS:
     python3 tools/inventory.py --set {{ PAIRS }}
@@ -41,6 +46,7 @@ check: generated fmt native wasm
 generated:
     python3 tools/css.py --check
     test ! -d upstream || python3 tools/inventory.py --check
+    test ! -d upstream || test ! -d tools/node_modules || node tools/icons.mjs --check
 
 [private]
 fmt:
