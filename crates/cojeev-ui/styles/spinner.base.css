@@ -1,0 +1,26 @@
+.v-pulse {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--pulse, 34px);
+  height: var(--pulse, 34px);
+}
+.v-pulse__label {
+  position: absolute;
+  inset: auto auto -20px 50%;
+  transform: translateX(-50%);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  color: var(--v-text-2);
+  opacity: 1;
+}
+.v-pulse svg > g,
+.v-pulse .core {
+  transform-origin: 50% 50%;
+  transform-box: view-box;
+}
+.v-pulse rect {
+  transform-origin: 50% 50%;
+  transform-box: fill-box;
+}
