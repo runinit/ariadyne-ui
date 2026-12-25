@@ -77,7 +77,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | --- | --- | --: | --- |
 | 0 Foundation | Workspace, CSS pipeline, inventory, standards, `Separator` as the worked example | | `just check` passes; the gallery renders in light and dark. **Done.** |
 | 1 Engine | Motion core, icon generator, parity harness, then presence, spinner, icon, shape, button | 5 | The harness passes for all five; upstream's spring, clock, settings and choreography tests pass as Rust tests. **Done.** |
-| 2 Core controls | Forms, actions, navigation, feedback, and the first overlay | 36 | D6 confirmed on Popover; every control works by keyboard |
+| 2 Core controls | Forms, actions, navigation, feedback, and the first overlay | 36 | D6 confirmed on Popover; every control works by keyboard. **Done.** |
 | 3 Overlays and selection | Dialogs, menus, select, combobox, calendar, tabs, toast | 18 | Focus is trapped and returned; nested overlays close one at a time |
 | 4 Content | Layout, data display, conversation, composition | 40 | Reflows at 390px; the table and tree handle long data |
 | 5 Charts, type and tools | Charts, animated text, appearance panel, code block | 30 | Chart maths matches upstream's tests |
@@ -114,3 +114,4 @@ One line per finished phase: date, components done, release wasm size, anything 
 
 - 2026-12-25, Phase 0: 0 done, `Separator` awaiting parity.
 - 2026-12-25, Phase 1: 6 done (`separator`, `presence`, `spinner`, `button`, `icon`, `shape`), gallery release wasm 877 KiB (363 KiB gzip). Shared frame loop and exact pixel parity with fake clock and `--disable-partial-raster`; D10–D14 settled.
+- 2026-12-25, Phase 2: 36 done (all core controls across waves 0–3; 42/172 total), gallery release wasm 2,930 KiB (1,009 KiB gzip). D6 confirmed on Popover (`position` module + `popover="manual"` top layer + `use_flow_appearance`); added `Lane::follow`, `use_disclosure_height`, `use_depth`, `theme_transition`, `number_motion`, `reference_gallery`, `ease::OUT` for flow fades, unmount `try_write()` guards, `morph` `pending_state` signature guard, `[popover="manual"]` tap-highlight reset, and `dx`/`lightningcss` CSS/parity normalizations.
