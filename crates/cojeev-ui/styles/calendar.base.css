@@ -1,0 +1,4 @@
+.v-cal {
+  display: grid;
+  gap: var(--s-4);
+}

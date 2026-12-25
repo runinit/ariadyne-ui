@@ -30,6 +30,7 @@ specimens! {
     "button" => button,
     "button-group" => button_group,
     "buy-me-coffee" => buy_me_coffee,
+    "calendar" => calendar,
     "card" => card,
     "carousel" => carousel,
     "checkbox" => checkbox,
