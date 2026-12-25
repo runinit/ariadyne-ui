@@ -12,8 +12,10 @@ pub(crate) mod ease {
     pub const ENTER: Ease = [0.2, 0.8, 0.2, 1.0];
     pub const EXIT: Ease = [0.4, 0.0, 1.0, 1.0];
     pub const SETTLE: Ease = [0.2, 0.65, 0.25, 1.0];
-    /// What the Motion library uses when upstream names none.
+    /// What the Motion library's `keyframes` uses when upstream names no easing.
     pub const IN_OUT: Ease = [0.42, 0.0, 0.58, 1.0];
+    /// What Motion's `animateMotionValue` uses when upstream names no easing.
+    pub const OUT: Ease = [0.0, 0.0, 0.58, 1.0];
 }
 
 /// Seconds.
