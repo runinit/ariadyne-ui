@@ -29,6 +29,7 @@ specimens! {
     "checkbox" => checkbox,
     "flow" => flow,
     "icon" => icon,
+    "input-otp" => input_otp,
     "label" => label,
     "living-link" => living_link,
     "native-select" => native_select,

@@ -15,7 +15,9 @@ serde_json.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
+    "ClipboardEvent",
     "CssStyleDeclaration",
+    "DataTransfer",
     "Document",
     "DomRect",
     "DomRectReadOnly",
@@ -30,6 +32,7 @@ web-sys = { workspace = true, features = [
     "FontFaceSet",
     "HtmlCollection",
     "HtmlElement",
+    "HtmlInputElement",
     "HtmlLabelElement",
     "IntersectionObserver",
     "IntersectionObserverEntry",
