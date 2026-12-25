@@ -67,6 +67,7 @@ specimens! {
     "slider" => slider,
     "spinner" => spinner,
     "switch" => switch,
+    "tabs" => tabs,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
     "toggle" => toggle,

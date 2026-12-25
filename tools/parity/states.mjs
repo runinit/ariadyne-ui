@@ -535,6 +535,38 @@ export default {
     { name: "disabled", run: (page) => page.click("#disabled-switch", { force: true }) },
     { name: "switching", at: [64, 320], run: click("#toggle") },
   ],
+  tabs: [
+    { name: "select", run: click('#tabs-underline [role="tab"]:nth-of-type(2)') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#tabs-pills [role="tab"]:nth-of-type(1)');
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          () => document.querySelector('#tabs-pills [role="tab"]:nth-of-type(2)')?.getAttribute("aria-selected") === "true",
+        );
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          () => document.querySelector('#tabs-pills [role="tab"]:nth-of-type(1)')?.getAttribute("aria-selected") === "true",
+        );
+        await page.focus('#tabs-rail [role="tab"]:nth-of-type(1)');
+        await page.keyboard.press("ArrowDown");
+        await page.waitForFunction(
+          () => document.querySelector('#tabs-rail [role="tab"]:nth-of-type(2)')?.getAttribute("aria-selected") === "true",
+        );
+      },
+    },
+    { name: "focus", run: (page) => page.focus('#tabs-default [role="tab"]:nth-of-type(1)') },
+    { name: "hover", run: (page) => page.hover('#tabs-lenses [role="tab"]:nth-of-type(2)') },
+    {
+      name: "glide",
+      at: [64, 160, 480],
+      run: async (page) => {
+        await page.click('#tabs-underline [role="tab"]:nth-of-type(3)');
+        await page.click('#tabs-notebook [role="tab"]:nth-of-type(2)');
+      },
+    },
+  ],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },
     {

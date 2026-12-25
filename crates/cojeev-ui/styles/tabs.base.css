@@ -1,0 +1,21 @@
+.v-tabs-root {
+  display: grid;
+  min-width: 0px;
+  gap: var(--s-4);
+}
+.v-tabs {
+  display: flex;
+  gap: var(--s-6);
+}
+.v-tabs.-pills {
+  gap: var(--s-2);
+}
+.v-tabs.-underline {
+  gap: var(--s-6);
+}
+.v-tabs.-lenses {
+  gap: var(--s-6);
+}
+.v-tab {
+  flex-shrink: 0;
+}

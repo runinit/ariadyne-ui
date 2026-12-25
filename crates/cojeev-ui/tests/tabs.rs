@@ -1,0 +1,198 @@
+//! Server-rendered markup contract of [`Tabs`].
+
+mod common;
+
+use cojeev_ui::ui::{
+    Tabs, TabsActivationMode, TabsContent, TabsDir, TabsList, TabsOrientation, TabsTrigger,
+    TabsVariant,
+};
+use common::*;
+use dioxus::prelude::*;
+
+#[test]
+fn renders_roles_aria_links_and_state_attributes() {
+    let html = render(|| {
+        rsx! {
+            Tabs {
+                default_value: "files".to_string(),
+                variant: TabsVariant::Pills,
+                class: "custom-root",
+                TabsList {
+                    "aria-label": "Views",
+                    class: "custom-list",
+                    TabsTrigger { value: "files".to_string(), class: "custom-tab", "Files" }
+                    TabsTrigger { value: "notes".to_string(), "Notes" }
+                    TabsTrigger { value: "locked".to_string(), disabled: true, "Locked" }
+                }
+                TabsContent { value: "files".to_string(), class: "custom-panel", "Files body" }
+                TabsContent { value: "notes".to_string(), "Notes body" }
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"class="v-tabs-root custom-root""#,
+            r#"dir="ltr""#,
+            r#"data-slot="tabs""#,
+            r#"data-tabs-appearance="pills""#,
+            r#"data-orientation="horizontal""#,
+            r#"role="tablist""#,
+            r#"aria-orientation="horizontal""#,
+            r#"aria-label="Views""#,
+            r#"data-slot="tabs-list""#,
+            r#"data-part="root""#,
+            r#"data-flow-group="""#,
+            r#"class="v-tabs -pills custom-list""#,
+            r#"role="tab""#,
+            r#"type="button""#,
+            r#"data-slot="tabs-trigger""#,
+            r#"data-part="trigger""#,
+            r#"class="v-tab custom-tab""#,
+            r#"aria-selected="true""#,
+            r#"data-state="active""#,
+            r#"aria-selected="false""#,
+            r#"data-state="inactive""#,
+            r#"data-disabled="true""#,
+            r#"role="tabpanel""#,
+            r#"data-slot="tabs-content""#,
+            r#"data-part="content""#,
+            r#"data-tabs-managed="true""#,
+            r#"data-motion-surface="fade""#,
+            r#"class="v-motion-surface custom-panel""#,
+            "Files body",
+        ],
+    );
+    assert_lacks(&html, &[r#"data-disabled="false""#, "Notes body"]);
+
+    let active_controls = html
+        .split("aria-controls=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("missing aria-controls");
+    assert!(
+        html.contains(&format!(r#"id="{active_controls}""#)),
+        "active aria-controls must point at rendered panel id {active_controls}:\n{html}"
+    );
+
+    let active_trigger_id = html
+        .split(r#"<button "#)
+        .nth(1)
+        .and_then(|btn| btn.split("id=\"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("missing trigger id");
+    assert!(
+        html.contains(&format!(r#"aria-labelledby="{active_trigger_id}""#)),
+        "panel aria-labelledby must point at trigger id {active_trigger_id}:\n{html}"
+    );
+}
+
+#[test]
+fn supports_all_variants_vertical_rtl_and_force_mount() {
+    fn render_variant(variant: TabsVariant) -> String {
+        match variant {
+            TabsVariant::Default => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Default,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+            TabsVariant::Pills => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Pills,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+            TabsVariant::Underline => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Underline,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+            TabsVariant::Lenses => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Lenses,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+            TabsVariant::Notebook => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Notebook,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+            TabsVariant::Rail => render(|| {
+                rsx! {
+                    Tabs { default_value: "a".to_string(), variant: TabsVariant::Rail,
+                        TabsList { TabsTrigger { value: "a".to_string(), "A" } }
+                        TabsContent { value: "a".to_string(), "Panel A" }
+                    }
+                }
+            }),
+        }
+    }
+
+    let cases = [
+        (TabsVariant::Default, "default", "v-tabs -pills -default"),
+        (TabsVariant::Pills, "pills", "v-tabs -pills"),
+        (TabsVariant::Underline, "underline", "v-tabs -underline"),
+        (TabsVariant::Lenses, "lenses", "v-tabs -lenses"),
+        (TabsVariant::Notebook, "notebook", "v-tabs -notebook"),
+        (TabsVariant::Rail, "rail", "v-tabs -rail"),
+    ];
+    for (variant, appearance, list_class) in cases {
+        let html = render_variant(variant);
+        assert_has(
+            &html,
+            &[
+                &format!(r#"data-tabs-appearance="{appearance}""#),
+                &format!(r#"class="{list_class}""#),
+            ],
+        );
+    }
+
+    let html = render(|| {
+        rsx! {
+            Tabs {
+                default_value: "one".to_string(),
+                variant: TabsVariant::Rail,
+                orientation: TabsOrientation::Vertical,
+                dir: TabsDir::Rtl,
+                activation_mode: TabsActivationMode::Manual,
+                TabsList {
+                    roving_loop: false,
+                    variant: TabsVariant::Underline,
+                    TabsTrigger { value: "one".to_string(), "One" }
+                    TabsTrigger { value: "two".to_string(), "Two" }
+                }
+                TabsContent { value: "one".to_string(), force_mount: true, "Forced one" }
+                TabsContent { value: "two".to_string(), force_mount: true, "Forced two" }
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"dir="rtl""#,
+            r#"data-tabs-appearance="rail""#,
+            r#"data-orientation="vertical""#,
+            r#"aria-orientation="vertical""#,
+            r#"class="v-tabs -underline""#,
+            "Forced one",
+            "Forced two",
+        ],
+    );
+    assert_lacks(&html, &["data-tabs-managed", "data-motion-surface"]);
+}
