@@ -55,6 +55,33 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  dropzone: [
+    { name: "hover", run: (page) => page.hover("#default") },
+    { name: "focus", run: (page) => page.focus("#default") },
+    {
+      name: "drag-over",
+      run: (page) =>
+        page.evaluate(() => {
+          document
+            .querySelector("#default")
+            ?.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true }));
+        }),
+    },
+    {
+      name: "file-selected",
+      run: (page) =>
+        page.setInputFiles("#filtered input[type=file]", [
+          { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Hello cojeev") },
+        ]),
+    },
+    {
+      name: "file-rejected",
+      run: (page) =>
+        page.setInputFiles("#filtered input[type=file]", [
+          { name: "archive.zip", mimeType: "application/zip", buffer: Buffer.from("not allowed") },
+        ]),
+    },
+  ],
   field: [
     { name: "focus", run: (page) => page.focus("#project") },
     { name: "label-click", run: click("#project-label") },
