@@ -1,0 +1,73 @@
+.v-quest {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.v-quest__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-small);
+  color: var(--v-text-2);
+}
+
+.v-quest__q {
+  display: grid;
+  min-width: 0px;
+  gap: var(--s-3);
+  border: 0;
+  padding: 0px;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.v-label[data-slot="questionnaire-label"] {
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+}
+
+.v-quest__opts {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.v-quest__opt {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 64px;
+  padding-top: var(--s-4);
+  padding-right: var(--s-4);
+  padding-bottom: var(--s-4);
+  padding-left: var(--s-4);
+  border-radius: var(--r-card);
+  background-color: var(--v-canvas);
+  cursor: pointer;
+}
+
+.v-quest__opt-body {
+  order: 2;
+  display: grid;
+  gap: 2px;
+  min-width: 0px;
+}
+
+.v-weekdays {
+  display: flex;
+  gap: var(--s-2);
+}
+
+[data-slot="questionnaire-weekday"] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  background-color: var(--card);
+  color: var(--v-text-2);
+  cursor: pointer;
+}

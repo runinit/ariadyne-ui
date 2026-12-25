@@ -35,6 +35,7 @@ web-sys = { workspace = true, features = [
     "FontFaceSet",
     "HtmlCollection",
     "HtmlElement",
+    "HtmlFormElement",
     "HtmlInputElement",
     "HtmlLabelElement",
     "IntersectionObserver",
