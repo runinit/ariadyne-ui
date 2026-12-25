@@ -183,6 +183,23 @@ pub(crate) fn DocsLayout() -> Element {
         div {
             class: "docs-shell",
             "data-navigation": if expanded() { "expanded" } else { "collapsed" },
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape && *mobile_open.peek() {
+                    e.prevent_default();
+                    mobile_open.set(false);
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        use wasm_bindgen::JsCast;
+                        if let Some(el) = web_sys::window()
+                            .and_then(|w| w.document())
+                            .and_then(|d| d.get_element_by_id("docs-mobile-browse"))
+                            && let Ok(html) = el.dyn_into::<web_sys::HtmlElement>()
+                        {
+                            let _ = html.focus();
+                        }
+                    }
+                }
+            },
             a { class: "docs-skip", href: "#docs-main", "Skip to content" }
 
             // Desktop sticky rail
@@ -300,6 +317,7 @@ pub(crate) fn DocsLayout() -> Element {
                     }
                     ThemeControl { show_label: false }
                     Button {
+                        id: "docs-mobile-browse",
                         variant: ButtonVariant::Secondary,
                         size: ButtonSize::Sm,
                         aria_expanded: if mobile_open() { "true" } else { "false" },
@@ -320,12 +338,7 @@ pub(crate) fn DocsLayout() -> Element {
                         class: "docs-mobile-drawer",
                         role: "dialog",
                         aria_label: "Browse components",
-                        onkeydown: move |e: KeyboardEvent| {
-                            if e.key() == Key::Escape {
-                                e.prevent_default();
-                                mobile_open.set(false);
-                            }
-                        },
+                        tabindex: "-1",
                         div { class: "docs-rail-settings",
                             Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
                                 "{live_count} / {total} live"

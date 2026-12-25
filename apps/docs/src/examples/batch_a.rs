@@ -1058,7 +1058,7 @@ fn ThemeToggleExample(config: PreviewConfig, compact: bool) -> Element {
     if compact {
         return rsx! {
             ThemeToggle {
-                mode,
+                mode: mode(),
                 show_label,
                 label: custom_label,
                 on_mode_change: move |(next, _)| mode.set(next),
@@ -1083,7 +1083,7 @@ fn ThemeToggleExample(config: PreviewConfig, compact: bool) -> Element {
             style: "display:grid;gap:var(--s-4);width:100%;max-width:440px;padding:var(--s-5);border:1px solid var(--v-border);border-radius:var(--r-lg);background:var(--v-paper);color:var(--v-ink)",
             div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:space-between",
                 ThemeToggle {
-                    mode,
+                    mode: mode(),
                     show_label,
                     label: custom_label,
                     on_mode_change: move |(next, _)| mode.set(next),
@@ -1727,7 +1727,7 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
                 _ => "",
             };
             format!(
-                "use cojeev_ui::ui::{{ThemeMode, ThemeToggle, apply_theme}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut mode = use_signal(|| ThemeMode::Light);\n\n    rsx! {{\n        ThemeToggle {{\n            mode,{extra}\n            on_mode_change: move |(next, details)| {{\n                mode.set(next);\n                apply_theme(next, details);\n            }},\n        }}\n    }}\n}}\n"
+                "use cojeev_ui::ui::{{ThemeMode, ThemeRevealOptions, ThemeToggle, apply_theme}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut mode = use_signal(|| ThemeMode::Light);\n\n    rsx! {{\n        ThemeToggle {{\n            mode: mode(),{extra}\n            on_mode_change: move |(next, details)| {{\n                mode.set(next);\n                let options = ThemeRevealOptions {{\n                    origin: details.map(|d| d.origin),\n                }};\n                apply_theme(next, false, None, options);\n            }},\n        }}\n    }}\n}}\n"
             )
         }
         "icon" => {

@@ -96,7 +96,7 @@ pub(crate) fn ThemeControl(
     let current = theme.mode;
     rsx! {
         ThemeToggle {
-            mode: current,
+            mode: current(),
             show_label,
             responsive,
             on_mode_change: move |(next, details): (ThemeMode, Option<ThemeChangeDetails>)| {

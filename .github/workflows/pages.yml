@@ -122,7 +122,7 @@ jobs:
               pre_raw=$(wc -c < "$f" | tr -d ' ')
               pre_gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
               opt_tmp=$(mktemp "${f}.XXXXXX.tmp")
-              if ! wasm-opt -Oz -o "$opt_tmp" "$f"; then
+              if ! wasm-opt -Oz --all-features -o "$opt_tmp" "$f"; then
                 rm -f "$opt_tmp"
                 exit 1
               fi

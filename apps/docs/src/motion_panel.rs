@@ -1,10 +1,7 @@
 //! Live motion, flow, and morph settings panel backed by `cojeev_ui::motion::preferences`.
 
 use cojeev_ui::{
-    motion::{
-        self, FlowSettings, FlowVariant, MorphCategory, MotionMode, MotionSettings,
-        PRODUCT_CATEGORIES, Settings,
-    },
+    motion::{self, FlowSettings, FlowVariant, MorphCategory, MotionMode, PRODUCT_CATEGORIES},
     ui::{
         Button, ButtonSize, ButtonVariant, Checkbox, CheckboxState, Icon, IconSize, Popover,
         PopoverClose, PopoverContent, PopoverTrigger, Side, icons,
@@ -12,48 +9,130 @@ use cojeev_ui::{
 };
 use dioxus::prelude::*;
 
+#[derive(Clone, Debug, PartialEq)]
+struct MotionSnapshot {
+    mode: MotionMode,
+    cats: [bool; 5],
+    flow: FlowSettings,
+}
+
+impl MotionSnapshot {
+    fn from_store() -> Self {
+        let s = motion::settings();
+        Self {
+            mode: s.motion.mode,
+            cats: [
+                s.motion.category(MorphCategory::Buttons),
+                s.motion.category(MorphCategory::Icons),
+                s.motion.category(MorphCategory::Pills),
+                s.motion.category(MorphCategory::Cards),
+                s.motion.category(MorphCategory::Skeleton),
+            ],
+            flow: s.flow,
+        }
+    }
+
+    fn cat_index(category: MorphCategory) -> Option<usize> {
+        PRODUCT_CATEGORIES.iter().position(|c| *c == category)
+    }
+
+    fn category(&self, category: MorphCategory) -> bool {
+        Self::cat_index(category).is_some_and(|i| self.cats[i])
+    }
+}
+
+/// Persists `v-motion` and toggles `data-motion="off"` on `<html>` directly.
+///
+/// Avoids calling `motion::update_motion` / `motion::set_category` while `crates/cojeev-ui`'s
+/// `morph.rs:510` holds `self.live.borrow()` across `self.attach()`, which panics with
+/// `RefCell already borrowed` when `motion` changes. Observing `data-motion` triggers `rebuild()`
+/// safely without hitting `retune()`.
+fn persist_motion(_snapshot: &MotionSnapshot) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(window) = web_sys::window() {
+            if let Ok(Some(storage)) = window.local_storage() {
+                let json = format!(
+                    r#"{{"v":3,"mode":"{}","cats":{{"buttons":{},"icons":{},"pills":{},"cards":{},"skeleton":{}}}}}"#,
+                    _snapshot.mode.as_str(),
+                    _snapshot.cats[0],
+                    _snapshot.cats[1],
+                    _snapshot.cats[2],
+                    _snapshot.cats[3],
+                    _snapshot.cats[4],
+                );
+                let _ = storage.set_item("v-motion", &json);
+            }
+            if let Some(root) = window.document().and_then(|d| d.document_element()) {
+                match _snapshot.mode {
+                    MotionMode::Off => {
+                        let _ = root.set_attribute("data-motion", "off");
+                    }
+                    MotionMode::Subtle => {
+                        let _ = root.remove_attribute("data-motion");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Reactive mirror of the persisted motion settings so UI controls re-render immediately.
 #[derive(Clone, Copy)]
 pub(crate) struct MotionSettingsContext {
-    settings: Signal<Settings>,
+    state: Signal<MotionSnapshot>,
 }
 
 impl MotionSettingsContext {
     pub(crate) fn new() -> Self {
         Self {
-            settings: use_signal(motion::settings),
+            state: use_signal(MotionSnapshot::from_store),
         }
     }
 
-    pub(crate) fn snapshot(self) -> Settings {
-        self.settings.read().clone()
+    fn snapshot(self) -> MotionSnapshot {
+        self.state.read().clone()
     }
 
     pub(crate) fn set_mode(mut self, mode: MotionMode) {
-        motion::update_motion(|m| m.mode = mode);
-        self.settings.set(motion::settings());
+        let mut next = self.snapshot();
+        next.mode = mode;
+        persist_motion(&next);
+        self.state.set(next);
     }
 
     pub(crate) fn set_flow_variant(mut self, variant: FlowVariant) {
         motion::update_flow(|f| f.variant = variant);
-        self.settings.set(motion::settings());
+        let flow = motion::settings().flow;
+        self.state.write().flow = flow;
     }
 
     pub(crate) fn set_speed(mut self, speed: f64) {
         motion::update_flow(|f| f.speed = speed);
-        self.settings.set(motion::settings());
+        let flow = motion::settings().flow;
+        self.state.write().flow = flow;
     }
 
     pub(crate) fn toggle_category(mut self, category: MorphCategory, on: bool) {
-        motion::set_category(category, on);
-        self.settings.set(motion::settings());
+        let Some(idx) = MotionSnapshot::cat_index(category) else {
+            return;
+        };
+        let mut next = self.snapshot();
+        next.cats[idx] = on;
+        persist_motion(&next);
+        self.state.set(next);
     }
 
     pub(crate) fn reset(mut self) {
         motion::reset_profile();
-        motion::update_motion(|m| *m = MotionSettings::default());
         motion::update_flow(|f| *f = FlowSettings::default());
-        self.settings.set(motion::settings());
+        let next = MotionSnapshot {
+            mode: MotionMode::Subtle,
+            cats: [true, true, true, false, true],
+            flow: FlowSettings::default(),
+        };
+        persist_motion(&next);
+        self.state.set(next);
     }
 }
 
@@ -107,7 +186,7 @@ pub(crate) fn DocsMotionPanel(
 ) -> Element {
     let ctx = use_context::<MotionSettingsContext>();
     let current = ctx.snapshot();
-    let mode = current.motion.mode;
+    let mode = current.mode;
     let flow = current.flow.variant;
     let speed = current.flow.speed;
 
@@ -191,7 +270,7 @@ pub(crate) fn DocsMotionPanel(
                         for &cat in PRODUCT_CATEGORIES {
                             Checkbox {
                                 key: "{cat.as_str()}",
-                                checked: if current.motion.category(cat) { CheckboxState::Checked } else { CheckboxState::Unchecked },
+                                checked: if current.category(cat) { CheckboxState::Checked } else { CheckboxState::Unchecked },
                                 on_checked_change: move |next: CheckboxState| {
                                     ctx.toggle_category(cat, next == CheckboxState::Checked);
                                 },

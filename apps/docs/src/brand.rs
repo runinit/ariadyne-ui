@@ -49,7 +49,14 @@ pub(crate) fn SiteHeader() -> Element {
 
     rsx! {
         a { class: "story-skip", href: "#story-main", "Skip to content" }
-        header { class: "story-header",
+        header {
+            class: "story-header",
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape && *mobile_open.peek() {
+                    e.prevent_default();
+                    mobile_open.set(false);
+                }
+            },
             a {
                 class: "story-brand",
                 href: "{home_href}",
@@ -108,7 +115,15 @@ pub(crate) fn SiteHeader() -> Element {
         }
         MotionPresence { present: mobile_open(),
             MotionSurface { preset: PresencePreset::Rise,
-                nav { class: "story-mobile-nav", aria_label: "Mobile navigation",
+                nav {
+                    class: "story-mobile-nav",
+                    aria_label: "Mobile navigation",
+                    onkeydown: move |e: KeyboardEvent| {
+                        if e.key() == Key::Escape && *mobile_open.peek() {
+                            e.prevent_default();
+                            mobile_open.set(false);
+                        }
+                    },
                     Button {
                         variant: ButtonVariant::Ghost,
                         r#as: move |slot: Slot| {
