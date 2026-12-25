@@ -25,6 +25,12 @@ export default {
     { name: "hover", run: (page) => page.hover("#primary") },
     { name: "focus", run: (page) => page.focus("#primary") },
   ],
+  checkbox: [
+    { name: "focus", run: (page) => page.focus("#toggle") },
+    { name: "checked", run: click("#toggle") },
+    { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); } },
+    { name: "checking", at: [64, 320], run: click("#toggle") },
+  ],
   flow: [
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },

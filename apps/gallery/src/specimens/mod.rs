@@ -25,6 +25,7 @@ specimens! {
     "badge" => badge,
     "button" => button,
     "buy-me-coffee" => buy_me_coffee,
+    "checkbox" => checkbox,
     "flow" => flow,
     "icon" => icon,
     "label" => label,

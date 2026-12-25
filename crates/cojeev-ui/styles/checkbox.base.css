@@ -1,0 +1,21 @@
+.v-check {
+  display: inline-flex;
+  cursor: pointer;
+  background: none;
+  gap: var(--s-3);
+  align-items: center;
+  font-size: var(--fs-body);
+  box-shadow: none;
+  border: 0;
+}
+
+.v-checks {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.v-check__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0px;
+}
