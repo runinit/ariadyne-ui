@@ -76,7 +76,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | Phase | Scope | Components | Exit criteria |
 | --- | --- | --: | --- |
 | 0 Foundation | Workspace, CSS pipeline, inventory, standards, `Separator` as the worked example | | `just check` passes; the gallery renders in light and dark. **Done.** |
-| 1 Engine | Motion core, icon generator, parity harness, then presence, spinner, icon, shape, button | 5 | The harness passes for all five; upstream's spring, clock, settings and choreography tests pass as Rust tests |
+| 1 Engine | Motion core, icon generator, parity harness, then presence, spinner, icon, shape, button | 5 | The harness passes for all five; upstream's spring, clock, settings and choreography tests pass as Rust tests. **Done.** |
 | 2 Core controls | Forms, actions, navigation, feedback, and the first overlay | 36 | D6 confirmed on Popover; every control works by keyboard |
 | 3 Overlays and selection | Dialogs, menus, select, combobox, calendar, tabs, toast | 18 | Focus is trapped and returned; nested overlays close one at a time |
 | 4 Content | Layout, data display, conversation, composition | 40 | Reflows at 390px; the table and tree handle long data |
@@ -113,3 +113,4 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 One line per finished phase: date, components done, release wasm size, anything the next phase must know.
 
 - 2026-12-25, Phase 0: 0 done, `Separator` awaiting parity.
+- 2026-12-25, Phase 1: 6 done (`separator`, `presence`, `spinner`, `button`, `icon`, `shape`), gallery release wasm 877 KiB (363 KiB gzip). Shared frame loop and exact pixel parity with fake clock and `--disable-partial-raster`; D10–D14 settled.
