@@ -743,6 +743,26 @@ label:has(input:disabled) { cursor:not-allowed; }
   color: var(--v-on-ink);
   box-shadow: none;
 }
+.v-popover {
+  z-index: var(--z-popover);
+  background: var(--popover);
+  border-radius: var(--r-card);
+  padding: var(--s-5);
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--v-border);
+}
+
+[popover][data-radix-popper-content-wrapper] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+}
 .v-sep {
   border: 0;
   height: 1px;
@@ -1594,6 +1614,28 @@ label:has(input:disabled) { cursor:not-allowed; }
 :root .v-native[data-slot="native-select"][size]:not([size="1"]), :root .v-native[data-slot="native-select"][multiple] { height:auto; min-height:160px; background-image:none; padding:var(--s-2); }
 .v-native[size]:not([size="1"]) option, .v-native[multiple] option { padding:var(--s-3) var(--s-3); }
 @media(forced-colors:active) { :root .v-native[data-slot="native-select"]:is(:enabled,:disabled) { appearance:auto; background-image:none; } }
+/* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="popover"],
+  [data-slot^="popover-"],
+  [data-slot="popover"]::before,
+  [data-slot="popover"]::after,
+  [data-slot^="popover-"]::before,
+  [data-slot^="popover-"]::after {
+    animation-duration: 0s;
+    animation-iteration-count: 1;
+    transition-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+
+
+[data-slot="popover-content"], [data-slot="popover-sub-content"] {
+ min-width:min(200px,calc(100vw - 24px)); max-width:calc(100vw - 24px);
+ max-height:min(480px,var(--radix-popover-content-available-height,calc(100dvh - 32px)));
+ overflow-y:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+[data-slot="popover-item"] { min-width:0; height:auto; min-height:36px; white-space:normal; }
 [data-slot="progress"].v-track {
   --c: var(--v-yellow);
   position: relative;

@@ -1,0 +1,20 @@
+.v-popover {
+  z-index: var(--z-popover);
+  background: var(--popover);
+  border-radius: var(--r-card);
+  padding: var(--s-5);
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--v-border);
+}
+
+[popover][data-radix-popper-content-wrapper] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+}

@@ -52,6 +52,13 @@ export default {
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },
   ],
+  popover: [
+    { name: "open", run: click("#open") },
+    { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
+    { name: "outside-click-close", run: async (page) => { await page.click("#open"); await page.mouse.click(4, 4); } },
+    { name: "edge-collision", run: click("#edge") },
+    { name: "opening", at: [64, 160, 480], run: click("#open") },
+  ],
   presence: [
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },

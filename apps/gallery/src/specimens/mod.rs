@@ -31,6 +31,7 @@ specimens! {
     "label" => label,
     "living-link" => living_link,
     "native-select" => native_select,
+    "popover" => popover,
     "presence" => presence,
     "progress" => progress,
     "separator" => separator,
