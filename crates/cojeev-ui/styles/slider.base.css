@@ -1,0 +1,4 @@
+.v-sliderwrap {
+  display: grid;
+  gap: calc(var(--spacing) * 3);
+}
