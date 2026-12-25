@@ -22,7 +22,7 @@ use cojeev_ui::{
 use dioxus::prelude::*;
 use motion_panel::MotionSettingsContext;
 use route::Route;
-use search::{DocsSearch, DocsSearchContext};
+use search::DocsSearchContext;
 use theme::DocsThemeContext;
 
 const DOCS_CSS: Asset = asset!(
@@ -49,7 +49,6 @@ fn App() -> Element {
         document::Stylesheet { href: DOCS_CSS }
         ScrollbarProvider { scrollbar_size: 4.0,
             Router::<Route> {}
-            DocsSearch {}
             PageScrollBar {}
         }
     }

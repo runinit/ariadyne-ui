@@ -5,14 +5,26 @@ use crate::{
         catalog::Catalog, component::Component, getting_started::GettingStarted, landing::Landing,
         not_found::NotFound,
     },
+    search::DocsSearch,
     shell::DocsLayout,
 };
 use cojeev_ui::Slot;
 use dioxus::prelude::*;
 
+/// Top-level layout nested inside [`Router`] so [`DocsSearch`] has router/navigator context.
+#[component]
+pub(crate) fn RootLayout() -> Element {
+    rsx! {
+        Outlet::<Route> {}
+        DocsSearch {}
+    }
+}
+
 /// Every route served by the static docs SPA.
 #[derive(Routable, Clone, PartialEq, Debug)]
 pub(crate) enum Route {
+    /// Root layout mounting global search inside the router context.
+    #[layout(RootLayout)]
     /// Landing page with live component count and featured showcase.
     #[route("/")]
     Landing {},
