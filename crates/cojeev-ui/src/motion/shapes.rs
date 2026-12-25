@@ -294,7 +294,7 @@ fn contour(sample: fn(f64) -> (f64, f64)) -> String {
 }
 
 /// Up to three decimals, without trailing zeros.
-fn push_short(out: &mut String, v: f64) {
+pub(crate) fn push_short(out: &mut String, v: f64) {
     push_fixed(out, v, 3);
     let end = out.trim_end_matches('0').trim_end_matches('.').len();
     out.truncate(end);

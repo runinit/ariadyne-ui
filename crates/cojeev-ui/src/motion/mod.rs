@@ -15,7 +15,8 @@ pub(crate) mod settings;
 pub(crate) mod shapes;
 
 pub(crate) use hooks::{
-    Channels, Surface, use_behaviour, use_choreography, use_loop, use_motion_visibility,
+    Channels, Surface, use_behaviour, use_choreography, use_live_behaviour, use_loop,
+    use_motion_visibility,
 };
 pub use hooks::{FlowKind, FlowOptions, Mount, use_flow_group, use_flow_press, use_morph};
 pub use preferences::*;
