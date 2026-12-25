@@ -436,6 +436,11 @@ export default {
     { name: "expand", run: async (page) => { await page.click("#sidebar-trigger"); await page.click("#sidebar-trigger"); } },
     { name: "keyboard", run: async (page) => { await page.focus("#sidebar-trigger"); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); } },
   ],
+  skeleton: [
+    { name: "loaded", run: click("#toggle") },
+    { name: "loading-transition", at: [64, 240], run: click("#toggle") },
+    { name: "shimmer", at: [160, 640] },
+  ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },

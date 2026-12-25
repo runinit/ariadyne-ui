@@ -1,0 +1,44 @@
+.v-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background-size: 200% 100%;
+  background: var(--v-skel-face);
+  animation: v-shimmer 1.4s linear infinite;
+  box-shadow: none;
+}
+.v-skel.-pill {
+  border-radius: var(--r-pill);
+}
+.v-skel.-card {
+  border-radius: var(--r-card);
+}
+.v-skel.-disk {
+  border-radius: 50%;
+}
+.v-skel.-line {
+  height: 12px;
+  border-radius: var(--r-pill);
+}
+.v-skel-group {
+  display: grid;
+  gap: var(--s-2);
+}
+.v-async {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3);
+  border-radius: var(--r-card-sm);
+  background: var(--v-beige);
+  padding: var(--s-5);
+}
+.v-async__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-control);
+  color: var(--v-text-2);
+}
+.v-quiet {
+  color: var(--v-text-2);
+}

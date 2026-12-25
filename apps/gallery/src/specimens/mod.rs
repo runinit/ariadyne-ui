@@ -60,6 +60,7 @@ specimens! {
     "separator" => separator,
     "shape" => shape,
     "sidebar" => sidebar,
+    "skeleton" => skeleton,
     "spinner" => spinner,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
