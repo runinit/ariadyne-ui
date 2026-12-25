@@ -15,6 +15,9 @@ dioxus = { version = "=0.7.10", default-features = false }
 # Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", default-features = false }
 dioxus-ssr = "=0.7.10"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+web-sys = "0.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

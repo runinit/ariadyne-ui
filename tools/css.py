@@ -20,7 +20,7 @@ CRATE = ROOT / "crates" / "cojeev-ui"
 STYLES = CRATE / "styles"
 BUNDLE = CRATE / "assets" / "cojeev.css"
 UPSTREAM = ROOT / "upstream" / "registry" / "cojeev" / "styles"
-FOUNDATION = ("tokens", "base", "flow-press", "morph")
+FOUNDATION = ("tokens", "preflight", "base", "flow-press", "morph")
 BOOLEAN = re.compile(r"\[(data-(?:disabled|highlighted|open|placeholder|selected|today|unavailable))\]")
 
 
@@ -39,6 +39,7 @@ def bundle():
         # Upstream's order. Later layers win, and unlayered application CSS beats them all.
         "@layer theme, base, components, utilities, cojeev-states, cojeev-flow, cojeev-morph, cojeev-accessibility;\n"
         + (STYLES / "tokens.css").read_text()
+        + (STYLES / "preflight.css").read_text()
         + (STYLES / "base.css").read_text()
         + layer("utilities", [STYLES / f"{n}.base.css" for n in order])
         + layer("cojeev-states", [STYLES / f"{n}.css" for n in order])

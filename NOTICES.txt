@@ -142,3 +142,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+
+----------------------------------------------------------------------------
+crates/cojeev-ui/styles/preflight.css is the compiled reset of Tailwind CSS:
+
+MIT License, Copyright (c) Tailwind Labs, Inc. The licence text above applies.

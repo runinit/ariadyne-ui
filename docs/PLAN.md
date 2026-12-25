@@ -22,7 +22,7 @@ Live progress is in [INVENTORY.md](INVENTORY.md). How to write the code is in [C
 
 **D2. One library crate.** `cojeev-ui` holds components, motion, icons, styles and fonts. The linker drops unused components. Split it only if build times prove the need.
 
-**D3. Plain CSS, no Tailwind.** Upstream splits each component's style between Tailwind classes in the TSX and a CSS sidecar. We copy the sidecar unchanged and rewrite the classes as `<name>.base.css`. This removes the Tailwind build for consumers and the need for a Rust `tailwind-merge`.
+**D3. Plain CSS, no Tailwind.** Upstream splits each component's style between Tailwind classes in the TSX and a CSS sidecar. We copy the sidecar unchanged and rewrite the classes as `<name>.base.css`. This removes the Tailwind build for consumers and the need for a Rust `tailwind-merge`. Upstream's components are drawn on Tailwind's reset, so the bundle carries it as `preflight.css`.
 
 **D4. One stylesheet, in upstream's order.** Upstream's look depends on cascade layers and on the order of files within a layer. Per-component stylesheets would load in mount order and break it silently, so `just css` builds a single bundle. `asset!` only accepts files inside the crate, which is why the bundle is committed.
 

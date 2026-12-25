@@ -24,6 +24,11 @@ status +PAIRS:
 tw NAME:
     tools/tw.sh {{ NAME }}
 
+# Compare components with upstream in a browser: just parity button
+parity +NAMES:
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/parity/run.mjs {{ NAMES }}
+
 # Serve the gallery
 gallery:
     dx serve --package gallery

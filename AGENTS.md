@@ -12,7 +12,8 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `crates/cojeev-ui/src/motion` | Springs, contours, clock, browser driver (Phase 1) |
 | `crates/cojeev-ui/styles` | `x.css` copied from upstream, `x.base.css` written here |
 | `crates/cojeev-ui/assets` | Fonts and the generated `cojeev.css` |
-| `apps/gallery` | Every component on one page, one section each |
+| `apps/gallery/src/specimens` | One specimen per component. `?only=button` shows it alone |
+| `tools/parity` | The same specimens in React, the states to try, and the comparison |
 | `tools` | Development scripts; nothing here ships |
 | `upstream` | Pinned React source. Git-ignored and read-only |
 
@@ -28,7 +29,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `just tw button` | Show the CSS behind a component's Tailwind classes |
 | `just status button=done` | Record progress. Statuses: `todo`, `wip`, `done`, `dropped` |
 | `just gallery` | Serve the gallery with hot reload |
-| `just parity button` | Compare with upstream in a browser. Built first in Phase 1 |
+| `just parity button` | Compare with upstream in a browser. `--state=hover` runs one state, `--skip-build` reuses the last build |
 
 ## Rules
 
