@@ -1,0 +1,166 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      base_path:
+        description: "Optional base path override, e.g. /cojeev-dioxus; leave blank for auto-detection"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  DX_VERSION: "0.7.12"
+
+jobs:
+  build:
+    name: Build docs site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
+
+      - name: Cache dioxus-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/dx
+          key: dx-${{ runner.os }}-${{ runner.arch }}-${{ env.DX_VERSION }}
+
+      - name: Install and verify dioxus-cli
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          if [ ! -x "$HOME/.cargo/bin/dx" ]; then
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL "https://github.com/DioxusLabs/dioxus/releases/download/v${DX_VERSION}/dx-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/dx.tar.gz"
+            tar -xzf "$tmp/dx.tar.gz" -C "$tmp"
+            dx_bin=$(find "$tmp" -type f -name dx -print -quit)
+            if [ -z "$dx_bin" ]; then
+              echo "dx binary not found in release archive" >&2
+              exit 1
+            fi
+            install -m 0755 "$dx_bin" "$HOME/.cargo/bin/dx"
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/dx" --version
+
+      - name: Compute base path
+        env:
+          INPUT_BASE_PATH: ${{ inputs.base_path }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$INPUT_BASE_PATH" ]; then
+            bp=$(printf '%s' "$INPUT_BASE_PATH" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            while [ "${bp%/}" != "$bp" ]; do
+              bp="${bp%/}"
+            done
+            if [ -z "$bp" ]; then
+              base_path=""
+            else
+              case "$bp" in
+                /*) base_path="$bp" ;;
+                *) base_path="/$bp" ;;
+              esac
+            fi
+          elif [ "$(printf '%s' "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]').github.io" ]; then
+            base_path=""
+          else
+            base_path="/$REPO_NAME"
+          fi
+          echo "BASE_PATH=$base_path" >> "$GITHUB_ENV"
+          echo "Resolved BASE_PATH='$base_path'"
+
+      - name: Build docs (release web)
+        run: |
+          if [ -n "$BASE_PATH" ]; then
+            dx build --package docs --web --release --base-path "$BASE_PATH"
+          else
+            dx build --package docs --web --release
+          fi
+
+      - name: Optimize wasm with wasm-opt -Oz
+        run: |
+          shopt -s nullglob
+          wasms=(target/dx/docs/release/web/public/assets/*.wasm)
+          if [ "${#wasms[@]}" -eq 0 ]; then
+            echo "No .wasm files found in target/dx/docs/release/web/public/assets/" >&2
+            exit 1
+          fi
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          {
+            echo "### GitHub Pages wasm optimization (\`wasm-opt -Oz\`)"
+            echo ""
+            echo "| File | Pre raw (bytes / KiB) | Pre gzip -9 (bytes / KiB) | Post raw (bytes / KiB) | Post gzip -9 (bytes / KiB) |"
+            echo "| --- | --: | --: | --: | --: |"
+            for f in "${wasms[@]}"; do
+              name=$(basename "$f")
+              pre_raw=$(wc -c < "$f" | tr -d ' ')
+              pre_gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
+              opt_tmp=$(mktemp "${f}.XXXXXX.tmp")
+              if ! wasm-opt -Oz -o "$opt_tmp" "$f"; then
+                rm -f "$opt_tmp"
+                exit 1
+              fi
+              mv "$opt_tmp" "$f"
+              post_raw=$(wc -c < "$f" | tr -d ' ')
+              post_gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
+              pre_raw_kib=$(awk -v b="$pre_raw" 'BEGIN { printf "%.1f", b / 1024 }')
+              pre_gz_kib=$(awk -v b="$pre_gz" 'BEGIN { printf "%.1f", b / 1024 }')
+              post_raw_kib=$(awk -v b="$post_raw" 'BEGIN { printf "%.1f", b / 1024 }')
+              post_gz_kib=$(awk -v b="$post_gz" 'BEGIN { printf "%.1f", b / 1024 }')
+              echo "| \`$name\` | $pre_raw ($pre_raw_kib KiB) | $pre_gz ($pre_gz_kib KiB) | $post_raw ($post_raw_kib KiB) | $post_gz ($post_gz_kib KiB) |"
+            done
+          } > "$report"
+          cat "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Finalize GitHub Pages bundle
+        run: |
+          public_dir="target/dx/docs/release/web/public"
+          touch "$public_dir/.nojekyll"
+          cp "$public_dir/index.html" "$public_dir/404.html"
+          test -f "$public_dir/index.html"
+          test -f "$public_dir/404.html"
+          test -f "$public_dir/.nojekyll"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/dx/docs/release/web/public
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
