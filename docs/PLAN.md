@@ -4,7 +4,7 @@ Rewrite [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) (React 19, Tailwind 4
 
 **Done means** all 172 upstream components work in a Dioxus web app with the same look, motion, keyboard behaviour and accessibility, without React, Tailwind or a JavaScript build in the consuming app.
 
-Live progress is in [INVENTORY.md](INVENTORY.md). How to write the code is in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+Live progress is in [INVENTORY.md](INVENTORY.md). The wave-by-wave schedule and live docs site track are in [ROADMAP.md](ROADMAP.md). How to write the code is in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
 ## What we are porting
 
@@ -14,7 +14,8 @@ Live progress is in [INVENTORY.md](INVENTORY.md). How to write the code is in [C
 | `registry/cojeev/lib`, `motion` | 75 files, 7,897 lines | `src/motion`, plus helpers beside their component |
 | `registry/cojeev/styles` | 154 files | `styles/`, copied unchanged |
 | `icon-*` registry entries | 1,703 wrappers | generated constants for one `Icon` component |
-| Docs site, landing page, analytics, reporting, workers, shadcn registry, triage and gate apps | | Not ported |
+| Docs site & landing page (shell, catalog, guides, interactive previews, search) | `app/`, `components/`, `data/` | `apps/docs` — pure Rust/Dioxus static SPA deployed via GitHub Pages (no Next.js, React, Tailwind or backend) |
+| Analytics, reporting, Cloudflare workers, shadcn JSON registry, feedback-admin, requests, triage and gate apps | | Not ported |
 
 ## Decisions
 
@@ -51,6 +52,10 @@ The parity states `button restyled` and `button restyled-moving` change class, c
 
 **D14. The stylesheet is linked from the page's head.** `dx` does this for assets with `with_static_head`. Loaded by the component, it would arrive after the first render: a flash for the user, and outlines that copy unstyled colours. The fonts keep their file names, so the stylesheet can name them.
 
+**D15. Live Rust/Dioxus documentation site (`apps/docs`), separate from `apps/gallery`.** `apps/gallery` stays the stripped-down parity harness target (`/?only=<name>&mode=dark`) so `just parity` remains fast and isolated from site chrome. `apps/docs` is a workspace binary cloning the `cojeev-ui` docs site in pure Rust and Dioxus: landing page (`/`), getting-started guide (`/getting-started`), grouped catalog (`/docs`), per-component interactive preview & Rust/RSX source pages (`/docs/<component>`), `Sidebar` + `ScrollArea` shell, `ThemeToggle` with `apply_theme` view-transition reveal, `⌘K` search, and live motion/appearance controls. It ships early (Docs M1 after Phase 2 using the 42 completed components) and upgrades incrementally (Docs M2–M5) as Phases 3–7 land (`Select`, `Command`, `Dialog`, `Tabs`, `Tooltip`, `Switch`, `MotionDrawer`, `Typography`, `Table`, `CodeBlock`, `Appearance`, `Adjuster`, `Preview`, subtle backgrounds, 3D scenes).
+
+**D16. GitHub Actions CI and GitHub Pages deployment.** `.github/workflows/ci.yml` runs formatting, stylesheet/generated checks, native + `wasm32-unknown-unknown` Clippy (`-D warnings`), workspace tests, and `dx build --package docs --web --release` (reporting raw + gzip wasm size) on every push and PR without requiring `upstream/`. `.github/workflows/pages.yml` builds `apps/docs` in release mode with `--base-path` support, runs `wasm-opt -Oz`, emits `.nojekyll` and a `404.html` SPA fallback for deep links like `/docs/button`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs). An optional manual/scheduled workflow can clone `upstream/` to run `inventory.py --check`, `icons.mjs --check`, and Playwright parity checks.
+
 ## React to Dioxus
 
 | Upstream | Here |
@@ -83,7 +88,9 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 5 Charts, type and tools | Charts, animated text, appearance panel, code block | 30 | Chart maths matches upstream's tests |
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context |
-| 8 Release | API review, docs, wasm size, accessibility audit | | Publishing decided |
+| 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
+
+See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 
 ### Phase 1 in order
 
@@ -100,7 +107,8 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | The morph engine inserts SVG nodes and edits classes on elements Dioxus also updates | Settled, see D10 |
 | Primitives behave differently from Radix (focus, dismissal, attribute values) | The parity harness and a keyboard pass per component; report upstream rather than fork |
 | Motion feels wrong although numbers match | `just parity` fakes the page's clock and compares frames at fixed times (D13) |
-| wasm size grows with 172 components | Record the release gallery size at the end of each phase in the log below |
+| wasm size grows with 172 components | Phase 2 measured `877 KiB` → `2,930 KiB` raw (`363 KiB` → `1,009 KiB` gzip). Track release wasm size in CI per phase, run `wasm-opt -Oz` in the Pages build, avoid linking `icons::ALL`, and evaluate Cargo feature flags or example splitting if `apps/docs` gzip approaches ~1.5–2 MiB |
+| GitHub Pages SPA deep links and base paths | Build with `dx build --base-path`, copy `index.html` to `404.html` as the SPA fallback, and emit `.nojekyll` |
 | Upstream moves on | Stay on the pin. Updating it is its own task: change `upstream_rev`, run `just css` and `just inventory`, review the diff |
 
 ## Open questions for Chris
