@@ -49,12 +49,16 @@ web-sys = { workspace = true, features = [
     "PointerEvent",
     "ResizeObserver",
     "ResizeObserverEntry",
+    "ScrollBehavior",
+    "ScrollToOptions",
     "Storage",
     "StorageEvent",
     "SvgElement",
     "SvgGeometryElement",
     "SvgPathElement",
     "SvgPoint",
+    "VisualViewport",
+    "WheelEvent",
     "Window",
 ] }
 

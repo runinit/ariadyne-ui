@@ -57,7 +57,16 @@ pub(crate) fn listen<E: FromWasmAbi + 'static>(
     name: &'static str,
     f: impl FnMut(E) + 'static,
 ) -> Listener {
-    listen_with(target, name, false, f)
+    listen_with(target, name, false, true, f)
+}
+
+/// Listens on `target` in the bubble phase without `passive`, allowing `prevent_default`.
+pub(crate) fn listen_active<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &'static str,
+    f: impl FnMut(E) + 'static,
+) -> Listener {
+    listen_with(target, name, false, false, f)
 }
 
 /// Listens on `target` before the event reaches its descendants.
@@ -66,20 +75,21 @@ pub(crate) fn capture<E: FromWasmAbi + 'static>(
     name: &'static str,
     f: impl FnMut(E) + 'static,
 ) -> Listener {
-    listen_with(target, name, true, f)
+    listen_with(target, name, true, true, f)
 }
 
 fn listen_with<E: FromWasmAbi + 'static>(
     target: &EventTarget,
     name: &'static str,
     capture: bool,
+    passive: bool,
     f: impl FnMut(E) + 'static,
 ) -> Listener {
     let closure = Closure::<dyn FnMut(E)>::new(f);
     let callback = closure.as_ref().clone();
     let options = AddEventListenerOptions::new();
     options.set_capture(capture);
-    options.set_passive(true);
+    options.set_passive(passive);
     let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
         name,
         callback.unchecked_ref(),

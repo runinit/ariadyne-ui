@@ -87,6 +87,8 @@ pub(crate) struct Animation {
     native: bool,
     /// The real journey of a native spring, whose own solver runs from 0 to 100.
     ends: Option<(f64, f64)>,
+    /// Override rest threshold for `FollowAnimation` (`restDelta: 0.001, restSpeed: 0.01`).
+    rest_delta: Option<f64>,
 }
 
 /// Motion samples a spring this often to find when it settles, and gives up here.
@@ -95,6 +97,21 @@ const LONGEST: f64 = 20_000.0;
 
 impl Animation {
     pub fn new(from: f64, to: f64, velocity: f64, transition: Transition) -> Self {
+        Self::build(from, to, velocity, transition, None)
+    }
+
+    /// Creates a spring matching `motion-dom`'s `FollowAnimation` thresholds (`restDelta: 0.001, restSpeed: 0.01`).
+    pub fn new_follow(from: f64, to: f64, velocity: f64, transition: Transition) -> Self {
+        Self::build(from, to, velocity, transition, Some(0.001))
+    }
+
+    fn build(
+        from: f64,
+        to: f64,
+        velocity: f64,
+        transition: Transition,
+        rest_delta: Option<f64>,
+    ) -> Self {
         let sampled = transition.native && matches!(transition.curve, Curve::Spring { .. });
         let ends = sampled.then_some((from, to));
         let (from, to) = if sampled { (0.0, 100.0) } else { (from, to) };
@@ -107,6 +124,7 @@ impl Animation {
             duration: 0.0,
             native: transition.native,
             ends,
+            rest_delta,
         };
         animation.duration = match transition.curve {
             Curve::Tween { duration, .. } => duration * 1000.0,
@@ -160,9 +178,22 @@ impl Animation {
         }
     }
 
+    pub fn analytical_velocity(&self, elapsed: f64) -> f64 {
+        let t = elapsed - self.delay;
+        if t <= 0.0 {
+            self.velocity
+        } else if matches!(self.curve, Curve::Spring { .. }) {
+            self.spring(t).1 * 1000.0
+        } else {
+            0.0
+        }
+    }
+
     fn settled(&self, t: f64) -> bool {
         let (value, speed) = self.spring(t);
-        let (rest_speed, rest_delta) = if (self.to - self.from).abs() < 5.0 {
+        let (rest_speed, rest_delta) = if let Some(rd) = self.rest_delta {
+            (0.01, rd)
+        } else if (self.to - self.from).abs() < 5.0 {
             (0.01, 0.005)
         } else {
             (2.0, 0.5)
@@ -251,6 +282,7 @@ pub(crate) struct Lane {
     /// The value one update earlier and when, for the speed of a retarget.
     previous: Option<(f64, f64)>,
     running: Option<(Animation, f64)>,
+    next_target: Option<(f64, Transition)>,
 }
 
 /// Motion treats a value untouched for this long as standing still.
@@ -263,6 +295,7 @@ impl Lane {
             updated: 0.0,
             previous: None,
             running: None,
+            next_target: None,
         }
     }
 
@@ -276,6 +309,7 @@ impl Lane {
 
     pub fn jump(&mut self, value: f64) {
         self.running = None;
+        self.next_target = None;
         self.previous = None;
         self.value = value;
     }
@@ -283,6 +317,7 @@ impl Lane {
     /// Sets `value` at `now` milliseconds while keeping the step's velocity for a following `to`.
     pub fn set(&mut self, value: f64, now: f64) {
         self.running = None;
+        self.next_target = None;
         if self.updated != now {
             self.previous = Some((self.value, self.updated));
         }
@@ -292,10 +327,12 @@ impl Lane {
 
     pub fn stop(&mut self) {
         self.running = None;
+        self.next_target = None;
     }
 
     /// Heads for `target` from wherever the value is at `now` milliseconds.
     pub fn to(&mut self, target: f64, transition: Transition, now: f64) {
+        self.next_target = None;
         self.tick(now);
         if transition.is_instant() && transition.delay == 0.0 {
             return self.jump(target);
@@ -312,22 +349,57 @@ impl Lane {
         ));
     }
 
+    /// Follows `target` with `FollowAnimation` semantics: starts immediately when idle, and
+    /// steers on the next tick using analytical spring velocity when already running.
+    pub fn follow(&mut self, target: f64, transition: Transition, now: f64) {
+        if transition.is_instant() && transition.delay == 0.0 {
+            return self.jump(target);
+        }
+        if self.running.is_some() {
+            self.next_target = Some((target, transition));
+            return;
+        }
+        if self.value == target {
+            return;
+        }
+        let velocity = match self.previous {
+            Some((value, at)) if now - self.updated <= STALE && self.updated > at => {
+                (self.value - value) * 1000.0 / (self.updated - at).min(STALE)
+            }
+            _ => 0.0,
+        };
+        self.running = Some((
+            Animation::new_follow(self.value, target, velocity, transition),
+            now,
+        ));
+    }
+
     /// Moves to `now`. True when that finished the journey.
     pub fn tick(&mut self, now: f64) -> bool {
         let Some((animation, start)) = self.running else {
             return false;
         };
         let elapsed = js_round(now - start);
+        let value = animation.sample(elapsed);
+        let done = animation.done(elapsed);
         if self.updated != now {
             self.previous = Some((self.value, self.updated));
         }
         self.updated = now;
-        self.value = animation.sample(elapsed);
-        let done = animation.done(elapsed);
-        if done {
+        self.value = value;
+        if let Some((next_target, next_transition)) = self.next_target.take() {
+            let velocity = animation.analytical_velocity(elapsed);
+            self.running = Some((
+                Animation::new_follow(value, next_target, velocity, next_transition),
+                now,
+            ));
+            false
+        } else if done {
             self.running = None;
+            true
+        } else {
+            false
         }
-        done
     }
 }
 
@@ -400,6 +472,33 @@ mod tests {
         let exit = Transition::tween(0.18, [0.4, 0.0, 1.0, 1.0]).native();
         let value = Animation::new(0.0, 100.0, 0.0, exit).sample(64.0);
         assert!((value - 18.2466).abs() < 1e-4, "{value}");
+    }
+
+    #[test]
+    fn follow_matches_motion_follow_animation() {
+        let responsive = Transition::spring(360.0, 32.0, 0.85);
+        let imp1 = (40.0_f64 / 896.0 * 0.85).tanh();
+        let imp2 = (120.0_f64 / 64.0 * 0.85).tanh();
+        let mut lane = Lane::new(0.0);
+        lane.follow(imp1, responsive, 0.0);
+        lane.follow(imp2, responsive, 64.0);
+        // Queued target steers on the next tick (80ms) using analytical velocity.
+        assert!(!lane.tick(80.0));
+        assert!(!lane.tick(128.0));
+        assert!(
+            (lane.get() * 5.0 - 1.34089).abs() < 1e-4,
+            "@64ms: {}",
+            lane.get() * 5.0
+        );
+        // Timer sets target 0 at 184ms -> steers on next tick (192ms).
+        lane.follow(0.0, responsive, 184.0);
+        assert!(!lane.tick(192.0));
+        assert!(!lane.tick(224.0));
+        assert!(
+            (lane.get() * 5.0 - 3.20150).abs() < 1e-4,
+            "@160ms: {}",
+            lane.get() * 5.0
+        );
     }
 
     include!("testdata/curves.rs");

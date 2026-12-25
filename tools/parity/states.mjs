@@ -80,6 +80,65 @@ export default {
     { name: "advanced", run: click("#advance") },
     { name: "advancing", at: [64, 160, 640], run: click("#advance") },
   ],
+  "scroll-area": [
+    {
+      name: "scrolled",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#default-area [data-radix-scroll-area-viewport]");
+          if (vp) vp.scrollTop = 120;
+        });
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "hover",
+      run: (page) => page.hover("#default-area [data-slot='scroll-area-scrollbar']"),
+    },
+    {
+      name: "drag",
+      run: async (page) => {
+        const box = await page.locator("#default-area [data-slot='scroll-area-scrollbar']").boundingBox();
+        if (!box) return;
+        await page.mouse.move(box.x + box.width / 2, box.y + 18);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.55);
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#default-area [data-radix-scroll-area-viewport]");
+        await page.keyboard.press("PageDown");
+        await page.keyboard.press("ArrowDown");
+        await page.waitForTimeout(250);
+      },
+    },
+    {
+      name: "scrolling",
+      at: [64, 160, 480],
+      run: async (page, advance) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#default-area [data-radix-scroll-area-viewport]");
+          if (vp) vp.scrollTop = 10;
+        });
+        await page.waitForTimeout(30);
+        await advance(800);
+        await page.evaluate(() => {
+          const vp = document.querySelector("#default-area [data-radix-scroll-area-viewport]");
+          if (vp) vp.scrollTop = 50;
+        });
+        await page.waitForTimeout(30);
+        await advance(64);
+        await page.evaluate(() => {
+          const vp = document.querySelector("#default-area [data-radix-scroll-area-viewport]");
+          if (vp) vp.scrollTop = 170;
+        });
+        await page.waitForTimeout(30);
+      },
+    },
+  ],
   shape: [
     { name: "changed", run: click("#next") },
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
