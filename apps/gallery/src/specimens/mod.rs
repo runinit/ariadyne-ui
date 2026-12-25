@@ -41,6 +41,7 @@ specimens! {
     "popover" => popover,
     "presence" => presence,
     "progress" => progress,
+    "questionnaire" => questionnaire,
     "scroll-area" => scroll_area,
     "separator" => separator,
     "shape" => shape,

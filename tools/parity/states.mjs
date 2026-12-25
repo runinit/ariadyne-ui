@@ -130,6 +130,12 @@ export default {
     { name: "advanced", run: click("#advance") },
     { name: "advancing", at: [64, 160, 640], run: click("#advance") },
   ],
+  questionnaire: [
+    { name: "select", run: click("#opt-weekly") },
+    { name: "keyboard", run: async (page) => { await page.focus("#opt-daily input"); await page.keyboard.press("ArrowDown"); } },
+    { name: "weekday", run: click("#day-wed") },
+    { name: "selecting", at: [64, 240], run: click("#opt-weekly") },
+  ],
   "scroll-area": [
     {
       name: "scrolled",
