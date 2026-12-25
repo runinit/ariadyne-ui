@@ -3,6 +3,7 @@
 mod animated_icon;
 mod animated_number;
 mod badge;
+mod breadcrumb;
 mod button;
 mod buy_me_coffee;
 mod checkbox;
@@ -25,6 +26,7 @@ mod spinner;
 pub use animated_icon::*;
 pub use animated_number::*;
 pub use badge::*;
+pub use breadcrumb::*;
 pub use button::*;
 pub use buy_me_coffee::*;
 pub use checkbox::*;

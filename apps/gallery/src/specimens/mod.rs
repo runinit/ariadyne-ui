@@ -25,6 +25,7 @@ specimens! {
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "badge" => badge,
+    "breadcrumb" => breadcrumb,
     "button" => button,
     "buy-me-coffee" => buy_me_coffee,
     "checkbox" => checkbox,
