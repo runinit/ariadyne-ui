@@ -20,6 +20,10 @@ export default {
     { name: "keyed", at: [96, 320], run: async (page) => { await page.focus("#submit"); await page.keyboard.press("Enter"); } },
     { name: "restyled-moving", at: [80, 800], run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
   ],
+  "buy-me-coffee": [
+    { name: "hover", run: (page) => page.hover("#primary") },
+    { name: "focus", run: (page) => page.focus("#primary") },
+  ],
   flow: [
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
