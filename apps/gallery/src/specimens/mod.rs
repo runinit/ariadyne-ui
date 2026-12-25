@@ -27,6 +27,7 @@ specimens! {
     "badge" => badge,
     "breadcrumb" => breadcrumb,
     "button" => button,
+    "button-group" => button_group,
     "buy-me-coffee" => buy_me_coffee,
     "checkbox" => checkbox,
     "collapsible" => collapsible,

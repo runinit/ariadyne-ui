@@ -627,6 +627,47 @@ label:has(input:disabled) { cursor:not-allowed; }
   color: var(--v-text);
   box-shadow: inset 0 0 0 1px var(--v-edge);
 }
+.v-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+.v-seg .v-btn[data-slot="button-group-item"] {
+  height: 36px;
+  padding-inline: var(--s-4);
+  font-size: var(--fs-small);
+  line-height: 1;
+  font-weight: var(--fw-medium);
+  border: 0;
+  box-shadow: none;
+  color: var(--v-text-2);
+}
+
+.v-utility {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+.v-utility .v-ibtn[data-slot="button-group-utility-item"] {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--v-ink);
+  color: var(--v-on-accent);
+  box-shadow: none;
+}
 .v-btn {
   display: inline-flex;
   align-items: center;
@@ -2114,6 +2155,86 @@ div[data-slot="field-group"] {
   [data-slot="breadcrumb"][data-presentation="directory"] {
     padding: var(--s-3);
   }
+}
+[data-slot="button-group"] .v-btn {
+  background: transparent;
+  box-shadow: none;
+  color: var(--v-text-2);
+  border: 0;
+}
+[data-slot="button-group"] .v-btn:hover:not([aria-pressed="true"]) {
+  background: color-mix(in oklab, var(--card) 84%, var(--v-ink));
+  color: var(--v-text);
+}
+[data-slot="button-group"]
+  .v-btn:is([aria-pressed="true"], .-on) {
+  background: var(--v-ink);
+  color: var(--v-on-ink);
+}
+[data-slot="button-group"].-pink
+  .v-btn:is([aria-pressed="true"], .-on) {
+  background: var(--v-pink);
+  color: var(--v-on-accent);
+}
+[data-slot="button-group"] .v-btn .v-icon {
+  width: 15px;
+  height: 15px;
+}
+[data-slot="button-group"] .v-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: var(--r-pill);
+}
+[data-slot="button-group-utility"]
+  .v-ibtn:not([class*=" -"]):nth-child(3n + 1) {
+  background: var(--v-blue);
+}
+[data-slot="button-group-utility"]
+  .v-ibtn:not([class*=" -"]):nth-child(3n + 2) {
+  background: var(--v-yellow);
+}
+[data-slot="button-group-utility"] .v-ibtn:not([class*=" -"]):nth-child(3n) {
+  background: var(--v-pink);
+}
+.v-utility[data-slot="button-group-utility"] .v-ibtn.-ink {
+  background: var(--v-ink);
+  color: var(--v-on-ink);
+}
+[data-slot="button-group-utility"] .v-ibtn:hover {
+  filter: brightness(0.92);
+  z-index: 1;
+}
+[data-slot="button-group-utility"] .v-ibtn .v-icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
+}
+[data-slot="button-group-utility"][data-shapes] {
+  border-radius: var(--r-card-sm);
+  padding: var(--s-1);
+  gap: var(--s-1);
+}
+[data-slot="button-group-utility"][data-shapes] .v-ibtn:nth-child(3n + 1) {
+  border-radius: var(--r-card-sm) var(--r-card-sm) var(--r-card-sm) var(--r-xs);
+}
+[data-slot="button-group-utility"][data-shapes] .v-ibtn:nth-child(3n + 2) {
+  border-radius: 46% 54% 50% 50%/50% 46% 54% 50%;
+}
+[data-slot="button-group-utility"][data-shapes] .v-ibtn:nth-child(3n) {
+  border-radius: var(--r-card-sm) var(--r-xs) var(--r-card-sm) var(--r-card-sm);
+}
+:root[data-mode="dark"]
+  :is([data-slot="button-group"], [data-slot="button-group-utility"]) {
+  background: var(--v-beige);
+}
+:root[data-mode="dark"] [data-slot="button-group"] [data-glide-active] {
+  color: var(--v-on-accent);
+}
+
+:root[data-mode="dark"] [data-slot="button-group"] .v-btn[aria-pressed="true"] {
+  background: var(--v-pink);
+  border-color: var(--v-pink);
+  color: var(--v-on-accent);
 }
 /* The face and the morph layer share the same opaque state paint. Busy keeps its
    variant identity; disabled is a separate, deliberately quiet state. */

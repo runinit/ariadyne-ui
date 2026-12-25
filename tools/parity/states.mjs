@@ -37,6 +37,20 @@ export default {
     { name: "keyed", at: [96, 320], run: async (page) => { await page.focus("#submit"); await page.keyboard.press("Enter"); } },
     { name: "restyled-moving", at: [80, 800], run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
   ],
+  "button-group": [
+    { name: "select", run: click("#range-month") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#range-day");
+        await page.keyboard.press("Enter");
+        await page.focus("#view-calendar");
+        await page.keyboard.press("Space");
+      },
+    },
+    { name: "hover", run: (page) => page.hover("#range-day") },
+    { name: "glide", at: [64, 180], run: click("#range-month") },
+  ],
   "buy-me-coffee": [
     { name: "hover", run: (page) => page.hover("#primary") },
     { name: "focus", run: (page) => page.focus("#primary") },

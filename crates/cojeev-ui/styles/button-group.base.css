@@ -1,0 +1,41 @@
+.v-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+.v-seg .v-btn[data-slot="button-group-item"] {
+  height: 36px;
+  padding-inline: var(--s-4);
+  font-size: var(--fs-small);
+  line-height: 1;
+  font-weight: var(--fw-medium);
+  border: 0;
+  box-shadow: none;
+  color: var(--v-text-2);
+}
+
+.v-utility {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+.v-utility .v-ibtn[data-slot="button-group-utility-item"] {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--v-ink);
+  color: var(--v-on-accent);
+  box-shadow: none;
+}
