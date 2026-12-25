@@ -1,0 +1,12 @@
+.v-collapsible [data-slot="collapsible-trigger"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  font-size: var(--fs-control);
+  color: var(--muted-foreground);
+}
+
+.v-collapsible__body {
+  font-size: var(--fs-small);
+}

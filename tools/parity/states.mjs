@@ -47,6 +47,14 @@ export default {
     { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); } },
     { name: "checking", at: [64, 320], run: click("#toggle") },
   ],
+  collapsible: [
+    { name: "opened", run: click("#default-trigger") },
+    { name: "closed", run: async (page) => { await page.click("#default-trigger"); await page.click("#default-trigger"); } },
+    { name: "keyboard", run: async (page) => { await page.focus("#default-trigger"); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); } },
+    { name: "disabled", run: (page) => page.click("#disabled-trigger", { force: true }) },
+    { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
+    { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
+  ],
   flow: [
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },

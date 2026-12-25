@@ -29,6 +29,7 @@ specimens! {
     "button" => button,
     "buy-me-coffee" => buy_me_coffee,
     "checkbox" => checkbox,
+    "collapsible" => collapsible,
     "flow" => flow,
     "icon" => icon,
     "input-otp" => input_otp,

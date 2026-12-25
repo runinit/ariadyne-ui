@@ -19,6 +19,7 @@ pub(crate) mod ease {
 /// Seconds.
 pub(crate) mod duration {
     pub const QUICK: f64 = 0.16;
+    pub const ENTER: f64 = 0.32;
     pub const EXIT: f64 = 0.18;
 }
 
