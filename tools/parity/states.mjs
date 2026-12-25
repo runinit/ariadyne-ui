@@ -61,6 +61,22 @@ export default {
     { name: "hover", run: (page) => page.hover("#primary") },
     { name: "focus", run: (page) => page.focus("#primary") },
   ],
+  calendar: [
+    { name: "select-day", run: click('#cal-main [data-date="2026-09-18"]') },
+    { name: "next-month", run: click('#cal-main [data-slot="calendar-next"]') },
+    { name: "multiple", run: click("#mode-multiple") },
+    { name: "range-mode", run: click("#mode-range") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#cal-main [data-date="2026-09-12"]');
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("End");
+      },
+    },
+    { name: "selecting", at: [400], run: click('#cal-main [data-date="2026-09-18"]') },
+  ],
   card: [
     { name: "hover-depth", at: [64, 160], run: (page) => page.hover("#depth-card", { position: { x: 40, y: 24 } }) },
     { name: "focus-depth", at: [64, 160], run: (page) => page.focus("#depth-action") },
