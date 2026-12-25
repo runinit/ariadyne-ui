@@ -23,6 +23,7 @@ macro_rules! specimens {
 
 specimens! {
     "button" => button,
+    "buy-me-coffee" => buy_me_coffee,
     "flow" => flow,
     "icon" => icon,
     "label" => label,
