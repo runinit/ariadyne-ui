@@ -1,0 +1,90 @@
+.v-card {
+  position: relative;
+  min-width: 0px;
+  align-content: flex-start;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  padding: var(--card-pad);
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+.v-card.-pink {
+  background-color: var(--v-pink);
+  color: var(--v-on-accent);
+  --wm: var(--v-pink-deep);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+.v-card.-yellow {
+  background-color: var(--v-yellow);
+  color: var(--v-on-accent);
+  --wm: var(--v-yellow-deep);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+.v-card.-olive {
+  background-color: var(--v-olive);
+  color: var(--v-on-accent);
+  --wm: var(--v-olive-deep);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+.v-card.-blue {
+  background-color: var(--v-blue);
+  color: var(--v-on-accent);
+  --wm: var(--v-blue-deep);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+.v-card.-ink {
+  background-color: var(--v-ink);
+  color: var(--v-on-ink);
+}
+.v-card.-cream {
+  background-color: var(--card-2);
+  --muted-foreground: var(--muted-foreground-tinted);
+}
+.v-card.-featured {
+  background-color: var(--v-canvas);
+  box-shadow: inset 0 0 0 var(--bw-featured) var(--v-pink);
+}
+.v-card.-sm {
+  border-radius: var(--r-card-sm);
+  padding: var(--s-4);
+}
+.v-card.-panel {
+  border-radius: var(--r-panel);
+}
+@media (hover: hover) {
+  .v-card.-lift:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-lift);
+  }
+}
+.v-card__head {
+  display: flex;
+  min-width: 0px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.v-card__title {
+  font-size: var(--fs-reading);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+}
+[data-slot="card-content"] {
+  min-width: 0px;
+  display: grid;
+  gap: var(--s-3);
+}
+/* Matches upstream typography.css max-width for .v-body-2[data-slot] until typography is ported. */
+.v-card [data-slot="card-description"] {
+  max-width: 100%;
+}
+[data-slot="card-footer"] {
+  display: flex;
+  min-width: 0px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-top: var(--s-5);
+}

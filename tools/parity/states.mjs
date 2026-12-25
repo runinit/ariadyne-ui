@@ -55,6 +55,10 @@ export default {
     { name: "hover", run: (page) => page.hover("#primary") },
     { name: "focus", run: (page) => page.focus("#primary") },
   ],
+  card: [
+    { name: "hover-depth", at: [64, 160], run: (page) => page.hover("#depth-card", { position: { x: 40, y: 24 } }) },
+    { name: "focus-depth", at: [64, 160], run: (page) => page.focus("#depth-action") },
+  ],
   checkbox: [
     { name: "focus", run: (page) => page.focus("#toggle") },
     { name: "checked", run: click("#toggle") },
