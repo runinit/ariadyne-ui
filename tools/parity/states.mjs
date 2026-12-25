@@ -38,6 +38,10 @@ export default {
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
   label: [{ name: "click", run: click("#lbl") }],
+  "native-select": [
+    { name: "focus", run: (page) => page.focus("#basic") },
+    { name: "change", run: (page) => page.selectOption("#basic", "a") },
+  ],
   presence: [
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
