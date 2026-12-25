@@ -44,6 +44,7 @@ specimens! {
     "label" => label,
     "living-link" => living_link,
     "native-select" => native_select,
+    "option-wheel" => option_wheel,
     "popover" => popover,
     "presence" => presence,
     "progress" => progress,

@@ -176,6 +176,23 @@ export default {
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },
   ],
+  "option-wheel": [
+    { name: "next", run: click('#wheel [aria-label="Next option"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#wheel [role="listbox"]');
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Home");
+      },
+    },
+    { name: "click-option", run: click('#wheel [role="option"][data-distance="1"]') },
+    { name: "reel", run: click("#pres-reel") },
+    { name: "compact", run: click("#pres-compact") },
+    { name: "right", run: click("#side-right") },
+    { name: "empty", run: click("#toggle-empty") },
+  ],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
