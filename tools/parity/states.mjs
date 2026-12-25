@@ -55,6 +55,10 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  field: [
+    { name: "focus", run: (page) => page.focus("#project") },
+    { name: "label-click", run: click("#project-label") },
+  ],
   flow: [
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
