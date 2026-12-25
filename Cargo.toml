@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/cojeev-ui", "apps/gallery"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+cojeev-ui = { path = "crates/cojeev-ui" }
+dioxus = { version = "=0.7.10", default-features = false }
+# Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.
+dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", default-features = false }
+dioxus-ssr = "=0.7.10"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,5729 @@
+{
+ "accordion-gallery": {
+  "category": "Creative",
+  "tsx": 21,
+  "css": 1,
+  "exports": [
+   "AccordionGallery"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "accordion": {
+  "category": "Layout",
+  "tsx": 137,
+  "css": 1084,
+  "exports": [
+   "Accordion",
+   "AccordionContent",
+   "AccordionIndicator",
+   "AccordionItem",
+   "AccordionTrigger"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-disclosure-height.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "accordion",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 1,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "action-dock": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "ActionDock"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "activity-feed": {
+  "category": "Data display",
+  "tsx": 543,
+  "css": 562,
+  "exports": [
+   "ActivityFeed"
+  ],
+  "deps": [
+   "animated-icon",
+   "avatar",
+   "badge",
+   "button",
+   "empty",
+   "item",
+   "presence",
+   "typography"
+  ],
+  "support": [
+   "lib/activity-motion.tsx",
+   "lib/milestone-travel.tsx",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "presence",
+   "raf"
+  ],
+  "wave": 4,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "adjuster": {
+  "category": "Tools",
+  "tsx": 160,
+  "css": 25,
+  "exports": [
+   "Adjuster",
+   "MotionControls"
+  ],
+  "deps": [
+   "button",
+   "code-block",
+   "icon",
+   "label",
+   "slider",
+   "switch",
+   "tabs",
+   "typography"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 3,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "agent-chat": {
+  "category": "Conversation",
+  "tsx": 208,
+  "css": 142,
+  "exports": [
+   "AgentChat",
+   "AgentChatAside",
+   "AgentChatComposer",
+   "AgentChatHeader",
+   "AgentChatLayout",
+   "AgentChatMain",
+   "AgentChatMessage",
+   "AgentChatOptions",
+   "AgentChatPermission",
+   "AgentChatProgress",
+   "AgentChatThread"
+  ],
+  "deps": [
+   "agent-state",
+   "attachment",
+   "avatar",
+   "bubble",
+   "button",
+   "icon",
+   "input",
+   "input-group",
+   "message",
+   "message-scroller",
+   "presence",
+   "questionnaire"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "presence"
+  ],
+  "wave": 4,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "agent-state": {
+  "category": "Conversation",
+  "tsx": 91,
+  "css": 30,
+  "exports": [
+   "AgentState"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "alert-dialog": {
+  "category": "Feedback",
+  "tsx": 202,
+  "css": 88,
+  "exports": [
+   "AlertDialog",
+   "AlertDialogAction",
+   "AlertDialogCancel",
+   "AlertDialogContent",
+   "AlertDialogDescription",
+   "AlertDialogFooter",
+   "AlertDialogHeader",
+   "AlertDialogOverlay",
+   "AlertDialogPortal",
+   "AlertDialogTitle",
+   "AlertDialogTrigger"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "alert_dialog",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 2,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "alert": {
+  "category": "Feedback",
+  "tsx": 247,
+  "css": 554,
+  "exports": [
+   "Alert",
+   "AlertActions",
+   "AlertBody",
+   "AlertClose",
+   "AlertDescription",
+   "AlertIcon",
+   "AlertKicker",
+   "AlertTitle"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "ambient-background": {
+  "category": "Backgrounds",
+  "tsx": 86,
+  "css": 122,
+  "exports": [
+   "AmbientBackground"
+  ],
+  "deps": [
+   "shape"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers"
+  ],
+  "wave": 1,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "animated-icon": {
+  "category": "Effects",
+  "tsx": 116,
+  "css": 5,
+  "exports": [
+   "AnimatedIcon",
+   "StateChevron"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "animated-number": {
+  "category": "Typography",
+  "tsx": 147,
+  "css": 10,
+  "exports": [
+   "AnimatedNumber"
+  ],
+  "deps": [],
+  "support": [
+   "lib/number-motion.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "appearance": {
+  "category": "Tools",
+  "tsx": 117,
+  "css": 32,
+  "exports": [
+   "AppearanceControls",
+   "AppearanceMenu",
+   "AppearanceProvider"
+  ],
+  "deps": [
+   "animated-icon",
+   "button",
+   "label",
+   "popover",
+   "scroll-area",
+   "select",
+   "shape",
+   "slider",
+   "tooltip"
+  ],
+  "support": [
+   "lib/appearance-tokens.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 4,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "area-chart": {
+  "category": "Charts",
+  "tsx": 4,
+  "css": 0,
+  "exports": [
+   "AreaChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-cartesian.tsx",
+   "lib/chart-geometry.ts",
+   "lib/use-chart-motion.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "article-headings": {
+  "category": "Typography",
+  "tsx": 56,
+  "css": 19,
+  "exports": [
+   "ArticleHeadings"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-additions-math.ts",
+   "lib/reference-ref.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "aspect-ratio": {
+  "category": "Layout",
+  "tsx": 11,
+  "css": 17,
+  "exports": [
+   "AspectRatio"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": "aspect_ratio",
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "assembly-part": {
+  "category": "Composition",
+  "tsx": 133,
+  "css": 12,
+  "exports": [
+   "AssemblyPart"
+  ],
+  "deps": [],
+  "support": [
+   "lib/assembly-geometry.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "attachment": {
+  "category": "Conversation",
+  "tsx": 98,
+  "css": 32,
+  "exports": [
+   "Attachment",
+   "AttachmentAction",
+   "AttachmentActions",
+   "AttachmentMeta",
+   "AttachmentName",
+   "AttachmentType"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "avatar": {
+  "category": "Data display",
+  "tsx": 232,
+  "css": 348,
+  "exports": [
+   "Avatar",
+   "AvatarEdit",
+   "AvatarFallback",
+   "AvatarGroup",
+   "AvatarHex",
+   "AvatarHexGroup",
+   "AvatarImage",
+   "AvatarMore",
+   "AvatarWrapper"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": "avatar",
+  "radix": true,
+  "packages": [],
+  "features": [],
+  "wave": 2,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "badge": {
+  "category": "Data display",
+  "tsx": 145,
+  "css": 239,
+  "exports": [
+   "Badge",
+   "BadgeIndicator"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "bar-chart": {
+  "category": "Charts",
+  "tsx": 4,
+  "css": 0,
+  "exports": [
+   "BarChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-cartesian.tsx",
+   "lib/chart-geometry.ts",
+   "lib/use-chart-motion.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "bento-builder": {
+  "category": "Layout",
+  "tsx": 719,
+  "css": 257,
+  "exports": [
+   "BentoBuilder"
+  ],
+  "deps": [
+   "bento-grid",
+   "button",
+   "icon",
+   "input",
+   "native-select",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/bento-layout.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "drag",
+   "portal"
+  ],
+  "wave": 3,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "bento-grid": {
+  "category": "Layout",
+  "tsx": 118,
+  "css": 112,
+  "exports": [
+   "BentoGrid"
+  ],
+  "deps": [],
+  "support": [
+   "lib/bento-layout.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "layout-anim"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "breadcrumb": {
+  "category": "Navigation",
+  "tsx": 146,
+  "css": 232,
+  "exports": [
+   "Breadcrumb",
+   "BreadcrumbBack",
+   "BreadcrumbEllipsis",
+   "BreadcrumbItem",
+   "BreadcrumbLink",
+   "BreadcrumbList",
+   "BreadcrumbPage",
+   "BreadcrumbSeparator"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "bubble": {
+  "category": "Conversation",
+  "tsx": 49,
+  "css": 37,
+  "exports": [
+   "Bubble",
+   "BubbleContent",
+   "BubbleGap",
+   "BubbleReaction",
+   "BubbleRow",
+   "BubbleTime",
+   "BubbleTyping"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "button-group": {
+  "category": "Actions",
+  "tsx": 124,
+  "css": 80,
+  "exports": [
+   "ButtonGroup",
+   "ButtonGroupItem",
+   "ButtonGroupUtility",
+   "ButtonGroupUtilityItem"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "button": {
+  "category": "Actions",
+  "tsx": 151,
+  "css": 36,
+  "exports": [
+   "Button",
+   "ButtonIndicator"
+  ],
+  "deps": [
+   "presence",
+   "spinner"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 1,
+  "phase": 1,
+  "status": "todo",
+  "note": ""
+ },
+ "buy-me-coffee": {
+  "category": "Actions",
+  "tsx": 18,
+  "css": 1,
+  "exports": [
+   "BuyMeCoffee"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-layouts.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "calendar": {
+  "category": "Forms",
+  "tsx": 401,
+  "css": 69,
+  "exports": [
+   "Calendar",
+   "CalendarCaption",
+   "CalendarDayButton",
+   "CalendarGrid",
+   "CalendarWeekNumber"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "calendar",
+  "radix": false,
+  "packages": [
+   "motion module",
+   "primitives::calendar"
+  ],
+  "features": [
+   "layout-anim",
+   "observers"
+  ],
+  "wave": 1,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "card": {
+  "category": "Layout",
+  "tsx": 213,
+  "css": 317,
+  "exports": [
+   "Card",
+   "CardAction",
+   "CardContent",
+   "CardCover",
+   "CardDescription",
+   "CardFooter",
+   "CardHeader",
+   "CardTitle",
+   "CardWatermark"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-depth.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "caret-swap": {
+  "category": "Typography",
+  "tsx": 20,
+  "css": 9,
+  "exports": [
+   "CaretSwap"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "carousel": {
+  "category": "Navigation",
+  "tsx": 533,
+  "css": 385,
+  "exports": [
+   "Carousel",
+   "CarouselContent",
+   "CarouselDeck",
+   "CarouselDot",
+   "CarouselDots",
+   "CarouselItem",
+   "CarouselNavigation",
+   "CarouselNext",
+   "CarouselPrevious"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "scroll"
+  ],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "chart-tooltip": {
+  "category": "Charts",
+  "tsx": 189,
+  "css": 0,
+  "exports": [
+   "ChartTooltip"
+  ],
+  "deps": [
+   "card"
+  ],
+  "support": [
+   "lib/chart-geometry.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "presence"
+  ],
+  "wave": 3,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "chart": {
+  "category": "Charts",
+  "tsx": 893,
+  "css": 557,
+  "exports": [
+   "Chart",
+   "ChartAxis",
+   "ChartBar",
+   "ChartContainer",
+   "ChartDataTable",
+   "ChartDatasetSelect",
+   "ChartFrame",
+   "ChartLine",
+   "ChartLinePath",
+   "ChartRankedLabel",
+   "ChartRankedRow",
+   "ChartRankedValue",
+   "ChartRing",
+   "ChartRingCenter"
+  ],
+  "deps": [
+   "button",
+   "card",
+   "chart-tooltip",
+   "label",
+   "presence",
+   "select",
+   "table"
+  ],
+  "support": [
+   "lib/chart-geometry.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "presence"
+  ],
+  "wave": 4,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "checkbox": {
+  "category": "Forms",
+  "tsx": 105,
+  "css": 30,
+  "exports": [
+   "Checkbox",
+   "CheckboxBody",
+   "CheckboxGroup"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/selector.tsx",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "checkbox",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "click-spark": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "ClickSpark"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "code-block": {
+  "category": "Tools",
+  "tsx": 350,
+  "css": 174,
+  "exports": [
+   "CodeBlock",
+   "CopyButton"
+  ],
+  "deps": [
+   "animated-icon",
+   "button",
+   "icon",
+   "pattern-background",
+   "scroll-area",
+   "typography"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "hand port"
+  ],
+  "features": [
+   "scroll"
+  ],
+  "wave": 2,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "collapsible": {
+  "category": "Layout",
+  "tsx": 102,
+  "css": 206,
+  "exports": [
+   "Collapsible",
+   "CollapsibleContent",
+   "CollapsibleIndicator",
+   "CollapsibleTrigger"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-disclosure-height.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "collapsible",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "combobox": {
+  "category": "Forms",
+  "tsx": 334,
+  "css": 273,
+  "exports": [
+   "Combobox",
+   "ComboboxContent",
+   "ComboboxEmpty",
+   "ComboboxGroup",
+   "ComboboxInput",
+   "ComboboxItem",
+   "ComboboxList"
+  ],
+  "deps": [
+   "animated-icon",
+   "command",
+   "icon",
+   "input",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "combobox",
+  "radix": true,
+  "packages": [
+   "hand port",
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 4,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "command": {
+  "category": "Tools",
+  "tsx": 254,
+  "css": 311,
+  "exports": [
+   "Command",
+   "CommandDialog",
+   "CommandEmpty",
+   "CommandGroup",
+   "CommandInput",
+   "CommandItem",
+   "CommandList",
+   "CommandSeparator",
+   "CommandShortcut"
+  ],
+  "deps": [
+   "dialog",
+   "icon",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "hand port",
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "compact-dashboard": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "CompactDashboard"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "context-menu": {
+  "category": "Actions",
+  "tsx": 294,
+  "css": 130,
+  "exports": [
+   "ContextMenu",
+   "ContextMenuCheckboxItem",
+   "ContextMenuContent",
+   "ContextMenuGroup",
+   "ContextMenuItem",
+   "ContextMenuLabel",
+   "ContextMenuPortal",
+   "ContextMenuRadioGroup",
+   "ContextMenuRadioItem",
+   "ContextMenuSeparator",
+   "ContextMenuShortcut",
+   "ContextMenuSub",
+   "ContextMenuSubContent",
+   "ContextMenuSubTrigger",
+   "ContextMenuTrigger"
+  ],
+  "deps": [
+   "animated-icon",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "context_menu",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "contour-field": {
+  "category": "Backgrounds",
+  "tsx": 18,
+  "css": 25,
+  "exports": [
+   "ContourField"
+  ],
+  "deps": [],
+  "support": [
+   "lib/living-shader.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "canvas2d",
+   "observers",
+   "raf",
+   "webgl"
+  ],
+  "wave": 0,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "contours-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "ContoursBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "conversation-panel": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "ConversationPanel"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "data-table": {
+  "category": "Data display",
+  "tsx": 371,
+  "css": 62,
+  "exports": [
+   "DataTable",
+   "DataTableEmpty",
+   "DataTableFilterButton",
+   "DataTableFilters",
+   "DataTablePagination",
+   "DataTableViewport"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "pagination",
+   "table"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 4,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "date-picker": {
+  "category": "Forms",
+  "tsx": 151,
+  "css": 293,
+  "exports": [
+   "DatePicker",
+   "DatePickerContent",
+   "DatePickerTrigger"
+  ],
+  "deps": [
+   "button",
+   "calendar",
+   "icon",
+   "popover",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "date_picker",
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "depth-background": {
+  "category": "Visual effects",
+  "tsx": 139,
+  "css": 33,
+  "exports": [
+   "DepthBackground"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf",
+   "scroll"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "dialog": {
+  "category": "Layout",
+  "tsx": 187,
+  "css": 233,
+  "exports": [
+   "Dialog",
+   "DialogBody",
+   "DialogClose",
+   "DialogContent",
+   "DialogDescription",
+   "DialogFooter",
+   "DialogHeader",
+   "DialogOverlay",
+   "DialogPortal",
+   "DialogTitle",
+   "DialogTrigger"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "dialog",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 2,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "direction": {
+  "category": "Layout",
+  "tsx": 6,
+  "css": 2,
+  "exports": [
+   "Direction",
+   "DirectionProvider"
+  ],
+  "deps": [],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "dither-dissolve": {
+  "category": "Effects",
+  "tsx": 14,
+  "css": 1,
+  "exports": [
+   "DitherDissolve"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "dither-sculpture": {
+  "category": "3D",
+  "tsx": 10,
+  "css": 0,
+  "exports": [
+   "DitherSculpture"
+  ],
+  "deps": [
+   "glyph-sculpture"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "dock": {
+  "category": "Navigation",
+  "tsx": 383,
+  "css": 475,
+  "exports": [
+   "Dock"
+  ],
+  "deps": [
+   "scroll-area"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "scroll"
+  ],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "dots-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "DotsBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "drawer": {
+  "category": "Layout",
+  "tsx": 150,
+  "css": 67,
+  "exports": [
+   "Drawer",
+   "DrawerClose",
+   "DrawerContent",
+   "DrawerDescription",
+   "DrawerFooter",
+   "DrawerHeader",
+   "DrawerOverlay",
+   "DrawerPortal",
+   "DrawerTitle",
+   "DrawerTrigger"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "dropdown-menu": {
+  "category": "Actions",
+  "tsx": 277,
+  "css": 132,
+  "exports": [
+   "DropdownMenu",
+   "DropdownMenuCheckboxItem",
+   "DropdownMenuContent",
+   "DropdownMenuGroup",
+   "DropdownMenuItem",
+   "DropdownMenuLabel",
+   "DropdownMenuPortal",
+   "DropdownMenuRadioGroup",
+   "DropdownMenuRadioItem",
+   "DropdownMenuSeparator",
+   "DropdownMenuShortcut",
+   "DropdownMenuSub",
+   "DropdownMenuSubContent",
+   "DropdownMenuSubTrigger",
+   "DropdownMenuTrigger"
+  ],
+  "deps": [
+   "animated-icon",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "dropdown_menu",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "dropzone": {
+  "category": "Forms",
+  "tsx": 290,
+  "css": 34,
+  "exports": [
+   "Dropzone"
+  ],
+  "deps": [
+   "icon",
+   "presence",
+   "shape"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "presence"
+  ],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "elastic-mesh": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "ElasticMesh"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "empty": {
+  "category": "Feedback",
+  "tsx": 32,
+  "css": 19,
+  "exports": [
+   "Empty",
+   "EmptyDescription",
+   "EmptyState",
+   "EmptyStateDescription",
+   "EmptyStateTitle",
+   "EmptyTitle"
+  ],
+  "deps": [
+   "card"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 3,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "falling-text": {
+  "category": "Typography",
+  "tsx": 37,
+  "css": 8,
+  "exports": [
+   "FallingText"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "field": {
+  "category": "Forms",
+  "tsx": 194,
+  "css": 44,
+  "exports": [
+   "Field",
+   "FieldControl",
+   "FieldDescription",
+   "FieldError",
+   "FieldGroup",
+   "FieldLabel",
+   "FieldLegend",
+   "FieldSet"
+  ],
+  "deps": [
+   "label"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "float-layer": {
+  "category": "Motion",
+  "tsx": 79,
+  "css": 11,
+  "exports": [
+   "FloatLayer"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "raf",
+   "scroll"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "flow-sculpture": {
+  "category": "3D",
+  "tsx": 9,
+  "css": 0,
+  "exports": [
+   "FlowSculpture"
+  ],
+  "deps": [
+   "glass-sculpture"
+  ],
+  "support": [
+   "lib/sculpture-raster.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "focus-session": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "FocusSession"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "folds-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "FoldsBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "ghost-cursor": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "GhostCursor"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "glass-sculpture": {
+  "category": "3D",
+  "tsx": 13,
+  "css": 11,
+  "exports": [
+   "GlassSculpture",
+   "SculptureStage"
+  ],
+  "deps": [],
+  "support": [
+   "lib/glyph-mesh.ts",
+   "lib/sculpture-flow.ts",
+   "lib/sculpture-geometry.ts",
+   "lib/sculpture-particles.ts",
+   "lib/sculpture-raster.ts",
+   "lib/sculpture-renderer.tsx",
+   "lib/sculpture-stage-geometry.ts",
+   "lib/sculpture-stage.tsx",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "three.js (D8)"
+  ],
+  "features": [
+   "drag",
+   "observers",
+   "raf",
+   "webgl"
+  ],
+  "wave": 0,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "glyph-sculpture": {
+  "category": "3D",
+  "tsx": 139,
+  "css": 11,
+  "exports": [
+   "GlyphSculpture",
+   "SculptureSurface"
+  ],
+  "deps": [],
+  "support": [
+   "lib/glyph-mesh.ts",
+   "lib/sculpture-geometry.ts",
+   "lib/sculpture-loaders.tsx",
+   "lib/sculpture-raster.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "three.js (D8)"
+  ],
+  "features": [
+   "canvas2d",
+   "observers",
+   "raf",
+   "webgl"
+  ],
+  "wave": 0,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "grain-dissolve": {
+  "category": "Effects",
+  "tsx": 14,
+  "css": 1,
+  "exports": [
+   "GrainDissolve"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "grid-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "GridBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "guided-pointer": {
+  "category": "Effects",
+  "tsx": 96,
+  "css": 8,
+  "exports": [
+   "GuidedPointer"
+  ],
+  "deps": [
+   "icon"
+  ],
+  "support": [
+   "lib/pointer-geometry.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "hero-button": {
+  "category": "Actions",
+  "tsx": 238,
+  "css": 552,
+  "exports": [
+   "HeroButton"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "hover-card": {
+  "category": "Data display",
+  "tsx": 86,
+  "css": 146,
+  "exports": [
+   "HoverCard",
+   "HoverCardContent",
+   "HoverCardPortal",
+   "HoverCardTrigger"
+  ],
+  "deps": [
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "hover_card",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 1,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "icon": {
+  "category": "Data display",
+  "tsx": 522,
+  "css": 445,
+  "exports": [
+   "Disk",
+   "Icon",
+   "IconButton"
+  ],
+  "deps": [],
+  "support": [
+   "lib/icon-data.ts",
+   "lib/lucide-icon-data.ts",
+   "lib/lucide-icon-names.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 1,
+  "status": "todo",
+  "note": ""
+ },
+ "image-masking": {
+  "category": "Creative",
+  "tsx": 20,
+  "css": 1,
+  "exports": [
+   "ImageMasking"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "image-trail": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "ImageTrail"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "infinite-spiral": {
+  "category": "Creative",
+  "tsx": 34,
+  "css": 1,
+  "exports": [
+   "InfiniteSpiral"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "ink-sculpture": {
+  "category": "3D",
+  "tsx": 10,
+  "css": 0,
+  "exports": [
+   "InkSculpture"
+  ],
+  "deps": [
+   "glyph-sculpture"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "input-group": {
+  "category": "Forms",
+  "tsx": 117,
+  "css": 110,
+  "exports": [
+   "InputGroup",
+   "InputGroupAddon",
+   "InputGroupButton",
+   "InputGroupInput",
+   "InputGroupText",
+   "InputGroupTextarea",
+   "InputSearch",
+   "InputSearchDisk",
+   "InputSearchScope"
+  ],
+  "deps": [
+   "button",
+   "input",
+   "textarea"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 3,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "input-otp": {
+  "category": "Forms",
+  "tsx": 85,
+  "css": 104,
+  "exports": [
+   "InputOTP",
+   "InputOTPGroup",
+   "InputOTPSeparator",
+   "InputOTPSlot"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "hand port",
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "input": {
+  "category": "Forms",
+  "tsx": 165,
+  "css": 189,
+  "exports": [
+   "Input",
+   "InputAddon",
+   "InputAffix",
+   "InputClear",
+   "InputControl",
+   "InputWrapper"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "invite-card": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "InviteCard"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "item-adornment": {
+  "category": "Tools",
+  "tsx": 110,
+  "css": 9,
+  "exports": [
+   "ItemAdornment"
+  ],
+  "deps": [
+   "animated-icon",
+   "icon",
+   "shape"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "item": {
+  "category": "Data display",
+  "tsx": 212,
+  "css": 297,
+  "exports": [
+   "Item",
+   "ItemContent",
+   "ItemDescription",
+   "ItemGroup",
+   "ItemTitle",
+   "ItemTrailing"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "kbd": {
+  "category": "Data display",
+  "tsx": 9,
+  "css": 5,
+  "exports": [
+   "Kbd"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "label": {
+  "category": "Forms",
+  "tsx": 16,
+  "css": 17,
+  "exports": [
+   "Label",
+   "Stat",
+   "Stats"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": "label",
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "line-chart": {
+  "category": "Charts",
+  "tsx": 4,
+  "css": 0,
+  "exports": [
+   "LineChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-cartesian.tsx",
+   "lib/chart-geometry.ts",
+   "lib/use-chart-motion.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "linear-modal": {
+  "category": "Layout",
+  "tsx": 201,
+  "css": 262,
+  "exports": [
+   "LinearModal"
+  ],
+  "deps": [
+   "button",
+   "dialog",
+   "icon",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "layout-anim",
+   "portal",
+   "presence"
+  ],
+  "wave": 3,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "living-link": {
+  "category": "Navigation",
+  "tsx": 75,
+  "css": 52,
+  "exports": [
+   "LivingLink"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "magic-rings": {
+  "category": "Backgrounds",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "MagicRings"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "marker": {
+  "category": "Conversation",
+  "tsx": 8,
+  "css": 8,
+  "exports": [
+   "Marker"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "marquee": {
+  "category": "Effects",
+  "tsx": 166,
+  "css": 94,
+  "exports": [
+   "Marquee"
+  ],
+  "deps": [
+   "button",
+   "typography"
+  ],
+  "support": [
+   "lib/marquee-motion.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 2,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "menubar": {
+  "category": "Actions",
+  "tsx": 315,
+  "css": 151,
+  "exports": [
+   "Menubar",
+   "MenubarCheckboxItem",
+   "MenubarContent",
+   "MenubarGroup",
+   "MenubarItem",
+   "MenubarLabel",
+   "MenubarMenu",
+   "MenubarPortal",
+   "MenubarRadioGroup",
+   "MenubarRadioItem",
+   "MenubarSeparator",
+   "MenubarShortcut",
+   "MenubarSub",
+   "MenubarSubContent",
+   "MenubarSubTrigger",
+   "MenubarTrigger"
+  ],
+  "deps": [
+   "animated-icon",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "menubar",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "message-scroller": {
+  "category": "Conversation",
+  "tsx": 138,
+  "css": 32,
+  "exports": [
+   "MessageScroller",
+   "MessageScrollerJump"
+  ],
+  "deps": [
+   "button",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers",
+   "scroll"
+  ],
+  "wave": 2,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "message": {
+  "category": "Conversation",
+  "tsx": 16,
+  "css": 15,
+  "exports": [
+   "Message",
+   "MessageContent",
+   "MessageDescription"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "meta-balls": {
+  "category": "Backgrounds",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "MetaBalls"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "milestone-path": {
+  "category": "Data display",
+  "tsx": 651,
+  "css": 530,
+  "exports": [
+   "MilestonePath"
+  ],
+  "deps": [
+   "badge",
+   "button",
+   "empty",
+   "scroll-area",
+   "typography"
+  ],
+  "support": [
+   "lib/milestone-travel.tsx",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-morph.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 4,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "motion-drawer": {
+  "category": "Layout",
+  "tsx": 863,
+  "css": 486,
+  "exports": [
+   "MotionDrawer"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/stack-outline.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "drag",
+   "observers",
+   "portal",
+   "presence",
+   "raf"
+  ],
+  "wave": 2,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "multi-select": {
+  "category": "Forms",
+  "tsx": 445,
+  "css": 41,
+  "exports": [
+   "MultiSelect"
+  ],
+  "deps": [
+   "animated-icon",
+   "badge",
+   "button",
+   "checkbox",
+   "icon",
+   "input",
+   "item-adornment",
+   "label",
+   "popover",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 3,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "native-select": {
+  "category": "Forms",
+  "tsx": 56,
+  "css": 35,
+  "exports": [
+   "NativeSelect",
+   "NativeSelectOptGroup",
+   "NativeSelectOption"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "navigation-menu": {
+  "category": "Navigation",
+  "tsx": 386,
+  "css": 531,
+  "exports": [
+   "NavigationMenu",
+   "NavigationMenuContent",
+   "NavigationMenuCount",
+   "NavigationMenuGroup",
+   "NavigationMenuIndicator",
+   "NavigationMenuItem",
+   "NavigationMenuLabel",
+   "NavigationMenuLink",
+   "NavigationMenuList",
+   "NavigationMenuTrigger",
+   "NavigationMenuViewport"
+  ],
+  "deps": [
+   "animated-icon",
+   "item-adornment",
+   "presence",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "navbar",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence",
+   "raf"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "number-input": {
+  "category": "Forms",
+  "tsx": 423,
+  "css": 266,
+  "exports": [
+   "NumberInput"
+  ],
+  "deps": [
+   "animated-number",
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/number-motion.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "drag"
+  ],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "option-wheel": {
+  "category": "Forms",
+  "tsx": 222,
+  "css": 369,
+  "exports": [
+   "OptionWheel"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "orbit-images": {
+  "category": "Creative",
+  "tsx": 27,
+  "css": 4,
+  "exports": [
+   "OrbitImages"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "organism-assembly": {
+  "category": "Composition",
+  "tsx": 67,
+  "css": 10,
+  "exports": [
+   "OrganismAssembly"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "organism-composition"
+  ],
+  "support": [
+   "lib/assembly-geometry.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "organism-composition": {
+  "category": "Composition",
+  "tsx": 224,
+  "css": 149,
+  "exports": [
+   "ActionDock",
+   "CompactDashboard",
+   "ConversationPanel",
+   "FocusSession",
+   "InviteCard",
+   "OrganismComposition",
+   "ProfileCard",
+   "WorkSidePanel"
+  ],
+  "deps": [
+   "animated-icon",
+   "assembly-part",
+   "avatar",
+   "badge",
+   "bubble",
+   "button",
+   "card",
+   "icon",
+   "input-group",
+   "item",
+   "message-scroller",
+   "presence",
+   "progress",
+   "shape",
+   "typography"
+  ],
+  "support": [
+   "lib/assembly-geometry.ts",
+   "lib/assembly-particles.tsx",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers",
+   "presence",
+   "raf"
+  ],
+  "wave": 4,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "pagination": {
+  "category": "Navigation",
+  "tsx": 277,
+  "css": 178,
+  "exports": [
+   "Pagination",
+   "PaginationContent",
+   "PaginationEllipsis",
+   "PaginationItem",
+   "PaginationLink",
+   "PaginationNext",
+   "PaginationPrevious"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "input"
+  ],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 3,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "particle-sculpture": {
+  "category": "3D",
+  "tsx": 9,
+  "css": 0,
+  "exports": [
+   "ParticleSculpture"
+  ],
+  "deps": [
+   "glass-sculpture"
+  ],
+  "support": [
+   "lib/sculpture-raster.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "particle-text": {
+  "category": "Typography",
+  "tsx": 45,
+  "css": 9,
+  "exports": [
+   "ParticleText"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "canvas2d",
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "pattern-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 40,
+  "css": 29,
+  "exports": [
+   "PatternBackground"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "pebbles-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "PebblesBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "pie-chart": {
+  "category": "Charts",
+  "tsx": 4,
+  "css": 0,
+  "exports": [
+   "PieChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-circular.tsx",
+   "lib/chart-geometry.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "pigment-field": {
+  "category": "Backgrounds",
+  "tsx": 18,
+  "css": 25,
+  "exports": [
+   "PigmentField"
+  ],
+  "deps": [],
+  "support": [
+   "lib/living-shader.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "canvas2d",
+   "observers",
+   "raf",
+   "webgl"
+  ],
+  "wave": 0,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "pixel-swap": {
+  "category": "Effects",
+  "tsx": 41,
+  "css": 3,
+  "exports": [
+   "PixelSwap"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "popover": {
+  "category": "Layout",
+  "tsx": 76,
+  "css": 22,
+  "exports": [
+   "Popover",
+   "PopoverAnchor",
+   "PopoverClose",
+   "PopoverContent",
+   "PopoverPortal",
+   "PopoverTrigger"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "popover",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "portal-field": {
+  "category": "Backgrounds",
+  "tsx": 27,
+  "css": 13,
+  "exports": [
+   "PortalField"
+  ],
+  "deps": [],
+  "support": [
+   "lib/living-shader.ts",
+   "lib/reference-additions-math.ts",
+   "lib/reference-additions-portal.ts",
+   "lib/reference-ref.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "canvas2d",
+   "observers",
+   "portal",
+   "raf",
+   "webgl"
+  ],
+  "wave": 0,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "presence": {
+  "category": "Effects",
+  "tsx": 77,
+  "css": 13,
+  "exports": [
+   "MotionPresence",
+   "MotionSurface"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 0,
+  "phase": 1,
+  "status": "todo",
+  "note": ""
+ },
+ "preview": {
+  "category": "Tools",
+  "tsx": 94,
+  "css": 423,
+  "exports": [
+   "Preview"
+  ],
+  "deps": [
+   "ambient-background",
+   "animated-icon",
+   "button",
+   "code-block",
+   "depth-background",
+   "icon",
+   "pattern-background",
+   "pigment-field",
+   "popover",
+   "tabs",
+   "typography"
+  ],
+  "support": [
+   "lib/preview-background-picker.tsx",
+   "lib/preview-backgrounds.tsx",
+   "lib/subtle-backgrounds.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 3,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "profile-card": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "ProfileCard"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "progress": {
+  "category": "Feedback",
+  "tsx": 40,
+  "css": 316,
+  "exports": [
+   "Progress",
+   "ProgressIndicator"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/progress-geometry.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-organic-value.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "progress",
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "questionnaire": {
+  "category": "Forms",
+  "tsx": 349,
+  "css": 431,
+  "exports": [
+   "Questionnaire",
+   "QuestionnaireLabel",
+   "QuestionnaireOption",
+   "QuestionnaireOptionBody",
+   "QuestionnaireOptions",
+   "QuestionnaireProgress",
+   "QuestionnaireQuestion",
+   "QuestionnaireWeekday",
+   "QuestionnaireWeekdays"
+  ],
+  "deps": [
+   "label",
+   "progress"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/selector.tsx",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "radar-chart": {
+  "category": "Charts",
+  "tsx": 188,
+  "css": 0,
+  "exports": [
+   "RadarChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-geometry.ts",
+   "lib/use-chart-motion.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "radial-chart": {
+  "category": "Charts",
+  "tsx": 4,
+  "css": 0,
+  "exports": [
+   "RadialChart"
+  ],
+  "deps": [
+   "chart"
+  ],
+  "support": [
+   "lib/chart-circular.tsx",
+   "lib/chart-geometry.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 5,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "radio-group": {
+  "category": "Forms",
+  "tsx": 226,
+  "css": 38,
+  "exports": [
+   "RadioGroup",
+   "RadioGroupBody",
+   "RadioGroupItem"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/selector.tsx",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "radio_group",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 0,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "reading-trail": {
+  "category": "Navigation",
+  "tsx": 422,
+  "css": 452,
+  "exports": [
+   "ReadingTrail"
+  ],
+  "deps": [
+   "button",
+   "collapsible",
+   "icon"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf",
+   "scroll"
+  ],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "resizable": {
+  "category": "Layout",
+  "tsx": 110,
+  "css": 280,
+  "exports": [
+   "ResizableHandle",
+   "ResizablePanel",
+   "ResizablePanelGroup"
+  ],
+  "deps": [
+   "scroll-area"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "hand port"
+  ],
+  "features": [],
+  "wave": 1,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "ripple-distortion": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "RippleDistortion"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "scroll-area": {
+  "category": "Layout",
+  "tsx": 429,
+  "css": 183,
+  "exports": [
+   "ElementScrollBar",
+   "PageScrollBar",
+   "ScrollArea",
+   "ScrollAreaList",
+   "ScrollBar",
+   "ScrollbarProvider"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/scroll-thumb.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "scroll_area",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "drag",
+   "observers",
+   "raf",
+   "scroll"
+  ],
+  "wave": 0,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "scroll-expand": {
+  "category": "Effects",
+  "tsx": 35,
+  "css": 3,
+  "exports": [
+   "ScrollExpand"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "scroll-organism": {
+  "category": "Effects",
+  "tsx": 28,
+  "css": 5,
+  "exports": [
+   "ScrollOrganism"
+  ],
+  "deps": [
+   "shape"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "raf",
+   "scroll"
+  ],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "scroll-reveal": {
+  "category": "Typography",
+  "tsx": 27,
+  "css": 8,
+  "exports": [
+   "ScrollReveal"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "sculpture-orbit": {
+  "category": "3D",
+  "tsx": 99,
+  "css": 13,
+  "exports": [
+   "SculptureOrbit"
+  ],
+  "deps": [
+   "button",
+   "icon",
+   "label",
+   "slider",
+   "typography"
+  ],
+  "support": [
+   "lib/sculpture-raster.ts",
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "drag"
+  ],
+  "wave": 2,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "select": {
+  "category": "Forms",
+  "tsx": 372,
+  "css": 408,
+  "exports": [
+   "Select",
+   "SelectContent",
+   "SelectGroup",
+   "SelectItem",
+   "SelectLabel",
+   "SelectScrollDownButton",
+   "SelectScrollUpButton",
+   "SelectSeparator",
+   "SelectTrigger",
+   "SelectValue"
+  ],
+  "deps": [
+   "animated-icon",
+   "icon",
+   "item-adornment",
+   "scroll-area"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "select",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "portal"
+  ],
+  "wave": 3,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "semantic-bloom": {
+  "category": "Typography",
+  "tsx": 215,
+  "css": 51,
+  "exports": [
+   "SemanticBloom"
+  ],
+  "deps": [],
+  "support": [
+   "lib/bloom-engine.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "canvas2d",
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "separator": {
+  "category": "Layout",
+  "tsx": 8,
+  "css": 5,
+  "exports": [
+   "Separator"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": "separator",
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "wip",
+  "note": "Worked example from Phase 0. Needs a parity run."
+ },
+ "shape-artwork": {
+  "category": "Visual effects",
+  "tsx": 307,
+  "css": 251,
+  "exports": [
+   "ShapeArtwork"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "shape-scene": {
+  "category": "3D",
+  "tsx": 255,
+  "css": 28,
+  "exports": [
+   "ShapeScene"
+  ],
+  "deps": [
+   "shape"
+  ],
+  "support": [
+   "lib/sculpture-material.tsx",
+   "lib/shape-data.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "three.js (D8)"
+  ],
+  "features": [
+   "observers",
+   "raf",
+   "webgl"
+  ],
+  "wave": 1,
+  "phase": 7,
+  "status": "todo",
+  "note": ""
+ },
+ "shape": {
+  "category": "Data display",
+  "tsx": 42,
+  "css": 23,
+  "exports": [
+   "Shape",
+   "ShapeMorph"
+  ],
+  "deps": [],
+  "support": [
+   "lib/shape-data.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 1,
+  "status": "todo",
+  "note": ""
+ },
+ "sheet": {
+  "category": "Layout",
+  "tsx": 156,
+  "css": 90,
+  "exports": [
+   "Sheet",
+   "SheetClose",
+   "SheetContent",
+   "SheetDescription",
+   "SheetFooter",
+   "SheetHeader",
+   "SheetOverlay",
+   "SheetPortal",
+   "SheetTitle",
+   "SheetTrigger"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "sidebar": {
+  "category": "Navigation",
+  "tsx": 285,
+  "css": 443,
+  "exports": [
+   "Sidebar",
+   "SidebarContent",
+   "SidebarFooter",
+   "SidebarGroupLabel",
+   "SidebarHeader",
+   "SidebarMenuBadge",
+   "SidebarMenuButton",
+   "SidebarMenuLabel",
+   "SidebarProvider",
+   "SidebarTrigger"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "skeleton": {
+  "category": "Feedback",
+  "tsx": 298,
+  "css": 304,
+  "exports": [
+   "AsyncContent",
+   "AsyncRow",
+   "Quiet",
+   "Skeleton",
+   "SkeletonGroup"
+  ],
+  "deps": [
+   "card"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 3,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "slider": {
+  "category": "Forms",
+  "tsx": 105,
+  "css": 30,
+  "exports": [
+   "Slider",
+   "SliderOutput",
+   "SliderRow",
+   "SliderWrapper"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/progress-geometry.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/slider-geometry.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-organic-value.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "slider",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "spinner": {
+  "category": "Feedback",
+  "tsx": 241,
+  "css": 139,
+  "exports": [
+   "Spinner",
+   "SpinnerLabel"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 1,
+  "status": "todo",
+  "note": ""
+ },
+ "sprouts-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "SproutsBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "strands": {
+  "category": "Backgrounds",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "Strands"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "sunwash-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "SunwashBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "swapy": {
+  "category": "Layout",
+  "tsx": 29,
+  "css": 1,
+  "exports": [
+   "Swapy"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-layouts.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "drag",
+   "layout-anim"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "swarm-cursor": {
+  "category": "Effects",
+  "tsx": 8,
+  "css": 2,
+  "exports": [
+   "SwarmCursor"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-effect-geometry.ts",
+   "lib/reference-field-paint.ts",
+   "lib/reference-field.tsx",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "canvas2d",
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "switch": {
+  "category": "Forms",
+  "tsx": 61,
+  "css": 345,
+  "exports": [
+   "Switch",
+   "SwitchRow"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "switch",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "table": {
+  "category": "Data display",
+  "tsx": 156,
+  "css": 488,
+  "exports": [
+   "Table",
+   "TableBody",
+   "TableCaption",
+   "TableCell",
+   "TableContainer",
+   "TableFooter",
+   "TableHead",
+   "TableHeader",
+   "TableRow"
+  ],
+  "deps": [
+   "scroll-area"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/refs.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "observers"
+  ],
+  "wave": 1,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "tabs": {
+  "category": "Navigation",
+  "tsx": 128,
+  "css": 423,
+  "exports": [
+   "Tabs",
+   "TabsContent",
+   "TabsList",
+   "TabsTrigger"
+  ],
+  "deps": [
+   "presence"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "tabs",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "presence"
+  ],
+  "wave": 1,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "target-cursor": {
+  "category": "Effects",
+  "tsx": 31,
+  "css": 7,
+  "exports": [
+   "TargetCursor"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "text-reveal": {
+  "category": "Typography",
+  "tsx": 120,
+  "css": 17,
+  "exports": [
+   "TextReveal"
+  ],
+  "deps": [],
+  "support": [
+   "lib/text-lines.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "text-ribbon": {
+  "category": "Typography",
+  "tsx": 191,
+  "css": 15,
+  "exports": [
+   "TextRibbon"
+  ],
+  "deps": [],
+  "support": [
+   "lib/text-ribbon-path.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "drag",
+   "observers",
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "textarea": {
+  "category": "Forms",
+  "tsx": 138,
+  "css": 77,
+  "exports": [
+   "Textarea",
+   "TextareaComposer",
+   "TextareaComposerBar",
+   "TextareaCount",
+   "TextareaScrollArea"
+  ],
+  "deps": [
+   "scroll-area"
+  ],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/utils.ts",
+   "motion/refs.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "theme-toggle": {
+  "category": "Actions",
+  "tsx": 37,
+  "css": 25,
+  "exports": [
+   "ThemeToggle"
+  ],
+  "deps": [
+   "button"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/theme-transition.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 2,
+  "status": "todo",
+  "note": ""
+ },
+ "toast": {
+  "category": "Feedback",
+  "tsx": 169,
+  "css": 232,
+  "exports": [
+   "Toast",
+   "ToastAction",
+   "ToastClose",
+   "ToastDescription",
+   "ToastIndicator",
+   "ToastProvider",
+   "ToastTitle",
+   "ToastViewport"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "toast",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "toggle-group": {
+  "category": "Actions",
+  "tsx": 75,
+  "css": 463,
+  "exports": [
+   "ToggleGroup",
+   "ToggleGroupItem"
+  ],
+  "deps": [
+   "toggle"
+  ],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "toggle_group",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 1,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "toggle": {
+  "category": "Actions",
+  "tsx": 67,
+  "css": 289,
+  "exports": [
+   "Toggle",
+   "ToggleWell"
+  ],
+  "deps": [],
+  "support": [
+   "lib/control-appearance.ts",
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow-press.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "toggle",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 0,
+  "phase": 3,
+  "status": "todo",
+  "note": ""
+ },
+ "tooltip": {
+  "category": "Data display",
+  "tsx": 78,
+  "css": 157,
+  "exports": [
+   "Tooltip",
+   "TooltipContent",
+   "TooltipPortal",
+   "TooltipProvider",
+   "TooltipTrigger"
+  ],
+  "deps": [],
+  "support": [
+   "lib/signature-shapes.ts",
+   "lib/utils.ts",
+   "motion/body.ts",
+   "motion/category.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/geometry.ts",
+   "motion/morph-paint.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/shapes.ts",
+   "motion/use-flow.ts",
+   "motion/use-morph.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": "tooltip",
+  "radix": true,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "portal"
+  ],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "tree": {
+  "category": "Data display",
+  "tsx": 305,
+  "css": 453,
+  "exports": [
+   "Tree"
+  ],
+  "deps": [
+   "button",
+   "icon"
+  ],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/flow-motion.ts",
+   "motion/flow.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-flow.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [],
+  "wave": 2,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "typography-vortex": {
+  "category": "Typography",
+  "tsx": 29,
+  "css": 8,
+  "exports": [
+   "TypographyVortex"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "typography": {
+  "category": "Typography",
+  "tsx": 56,
+  "css": 40,
+  "exports": [
+   "Body",
+   "BodySecondary",
+   "Caps",
+   "ControlText",
+   "Display",
+   "Hero",
+   "Identifier",
+   "Lead",
+   "Meta",
+   "SectionTitle",
+   "Title",
+   "Typography",
+   "Value"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 0,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "variable-proximity": {
+  "category": "Typography",
+  "tsx": 32,
+  "css": 9,
+  "exports": [
+   "VariableProximity"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "warp-text": {
+  "category": "Typography",
+  "tsx": 17,
+  "css": 6,
+  "exports": [
+   "WarpText"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "wave-wipe": {
+  "category": "Effects",
+  "tsx": 17,
+  "css": 1,
+  "exports": [
+   "WaveWipe"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-gallery-geometry.ts",
+   "lib/reference-gallery-motion.ts",
+   "lib/utils.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "weave-background": {
+  "category": "Subtle backgrounds",
+  "tsx": 7,
+  "css": 0,
+  "exports": [
+   "WeaveBackground"
+  ],
+  "deps": [
+   "pattern-background"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 1,
+  "phase": 6,
+  "status": "todo",
+  "note": ""
+ },
+ "word-relay": {
+  "category": "Typography",
+  "tsx": 123,
+  "css": 31,
+  "exports": [
+   "WordRelay"
+  ],
+  "deps": [],
+  "support": [
+   "lib/text-relay.ts",
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "word-stream": {
+  "category": "Typography",
+  "tsx": 27,
+  "css": 11,
+  "exports": [
+   "WordStream"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "work-side-panel": {
+  "category": "Composition",
+  "tsx": 2,
+  "css": 0,
+  "exports": [
+   "WorkSidePanel"
+  ],
+  "deps": [
+   "organism-composition"
+  ],
+  "support": [],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [],
+  "wave": 5,
+  "phase": 4,
+  "status": "todo",
+  "note": ""
+ },
+ "writing-caret": {
+  "category": "Typography",
+  "tsx": 46,
+  "css": 3,
+  "exports": [
+   "WritingCaret"
+  ],
+  "deps": [],
+  "support": [
+   "lib/utils.ts",
+   "motion/choreography.ts",
+   "motion/clock.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-guidance-motion.ts",
+   "motion/use-motion-visibility.ts",
+   "motion/use-reduced-motion.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [
+   "motion module"
+  ],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ },
+ "zoom-words": {
+  "category": "Typography",
+  "tsx": 21,
+  "css": 11,
+  "exports": [
+   "ZoomWords"
+  ],
+  "deps": [],
+  "support": [
+   "lib/reference-ref.ts",
+   "lib/reference-text-math.ts",
+   "lib/reference-text-motion.ts",
+   "lib/utils.ts",
+   "motion/refs.ts",
+   "motion/settings.ts",
+   "motion/use-motion-visibility.ts"
+  ],
+  "primitive": null,
+  "radix": false,
+  "packages": [],
+  "features": [
+   "raf"
+  ],
+  "wave": 0,
+  "phase": 5,
+  "status": "todo",
+  "note": ""
+ }
+}

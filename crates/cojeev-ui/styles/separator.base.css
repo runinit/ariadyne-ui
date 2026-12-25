@@ -1,0 +1,13 @@
+.v-sep {
+  border: 0;
+  height: 1px;
+  color: gray;
+  background: var(--v-border);
+  margin: var(--s-4) 0;
+}
+.v-sep.-v {
+  width: 1px;
+  height: auto;
+  align-self: stretch;
+  margin: 0 var(--s-4);
+}
