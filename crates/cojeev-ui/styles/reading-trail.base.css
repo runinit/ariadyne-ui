@@ -1,0 +1,4 @@
+/* Upstream CollapsibleTrigger's text size utility drops Button's leading-none via tailwind-merge. */
+.v-reading-trail__contents {
+  line-height: var(--lh-body);
+}

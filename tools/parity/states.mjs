@@ -272,6 +272,59 @@ export default {
     { name: "weekday", run: click("#day-wed") },
     { name: "selecting", at: [64, 240], run: click("#opt-weekly") },
   ],
+  "reading-trail": [
+    {
+      name: "default",
+      run: click("#mode-default"),
+    },
+    {
+      name: "scrolled",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const panel = document.querySelector("#trail-panel");
+          const target = document.querySelector("#trail-connect");
+          if (panel && target) {
+            panel.scrollTop =
+              target.getBoundingClientRect().top -
+              panel.getBoundingClientRect().top -
+              24;
+          }
+        });
+        await page.waitForFunction(() =>
+          document
+            .querySelector("#trail [aria-current='location']")
+            ?.textContent?.includes("Make a connection"),
+        );
+      },
+    },
+    {
+      name: "bookmark",
+      run: click("#mode-bookmark"),
+    },
+    {
+      name: "bookmark-open",
+      run: async (page) => {
+        await page.click("#mode-bookmark");
+        await page.click(".v-reading-trail__contents");
+        await page.waitForSelector(".v-reading-trail__list a");
+      },
+    },
+    {
+      name: "overview",
+      run: click("#mode-overview"),
+    },
+    {
+      name: "click-chapter",
+      run: async (page) => {
+        await page.click("#trail a[data-trail-index='2']");
+        await page.waitForFunction(() =>
+          document
+            .querySelector("#trail [aria-current='location']")
+            ?.textContent?.includes("Leave a way back"),
+        );
+      },
+    },
+  ],
   "scroll-area": [
     {
       name: "scrolled",
