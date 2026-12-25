@@ -7,6 +7,12 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  "animated-icon": [
+    { name: "hover", at: [64, 160, 480], run: (page) => page.hover("#preset-pulse") },
+    { name: "replay", at: [64, 160, 480], run: click("#preset-auto") },
+    { name: "chevron-toggle", run: click("#chev-toggle") },
+    { name: "chevron-moving", at: [64, 160, 480], run: click("#chev-toggle") },
+  ],
   "animated-number": [
     { name: "updated", run: click("#update") },
     { name: "updating", at: [64, 160, 480], run: click("#update") },

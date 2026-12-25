@@ -22,6 +22,7 @@ macro_rules! specimens {
 }
 
 specimens! {
+    "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "badge" => badge,
     "button" => button,
