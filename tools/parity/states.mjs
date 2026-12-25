@@ -7,6 +7,11 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  "animated-number": [
+    { name: "updated", run: click("#update") },
+    { name: "updating", at: [64, 160, 480], run: click("#update") },
+    { name: "keyboard", run: async (page) => { await page.focus("#update"); await page.keyboard.press("Enter"); } },
+  ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   button: [
     { name: "hover", run: (page) => page.hover(".v-btn.-accent") },
