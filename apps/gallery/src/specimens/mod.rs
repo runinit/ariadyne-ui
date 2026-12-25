@@ -45,6 +45,7 @@ specimens! {
     "label" => label,
     "living-link" => living_link,
     "native-select" => native_select,
+    "number-input" => number_input,
     "option-wheel" => option_wheel,
     "popover" => popover,
     "presence" => presence,
