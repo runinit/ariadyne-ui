@@ -129,6 +129,12 @@ export default {
     { name: "drawn", at: [96, 240, 560], run: click("#draw") },
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
+  input: [
+    { name: "focus", run: (page) => page.focus("#default-input") },
+    { name: "type", run: (page) => page.fill("#clear-control", "Updated search") },
+    { name: "clear", run: click("#clear-btn") },
+    { name: "disabled", run: (page) => page.click("#disabled-input", { force: true }) },
+  ],
   "input-otp": [
     { name: "focus", run: (page) => page.focus("#otp") },
     { name: "typing", run: async (page) => { await page.focus("#otp"); await page.keyboard.type("123", { delay: 40 }); } },

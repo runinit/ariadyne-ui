@@ -35,6 +35,7 @@ specimens! {
     "field" => field,
     "flow" => flow,
     "icon" => icon,
+    "input" => input,
     "input-otp" => input_otp,
     "item-adornment" => item_adornment,
     "label" => label,
