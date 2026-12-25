@@ -2,8 +2,8 @@
 
 use super::{
     browser::{
-        disclosure, dom, flow_group, flow_presence, frame, morph, position as browser_position,
-        press, store, surface,
+        depth, disclosure, dom, flow_group, flow_presence, frame, morph,
+        position as browser_position, press, store, surface,
     },
     choreography::Choreography,
     settings::MorphCategory,
@@ -47,6 +47,55 @@ pub(crate) fn use_live_behaviour<G: 'static>(
         let element = event.data().downcast::<Element>().cloned();
         host.set(element.map(|el| el.unchecked_into()));
     })
+}
+
+/// Mount handler and state returned by [`use_depth`].
+#[derive(Clone, Copy)]
+pub struct Depth {
+    /// Pass to `onmounted` on the target element.
+    pub mount: Mount,
+    /// True when depth is enabled and motion is not quiet.
+    pub active: bool,
+    /// True when reduced motion or Motion Off is active.
+    pub quiet: bool,
+}
+
+/// Applies subtle pointer-relative tilt, lift, and specular light vars to an opt-in surface.
+///
+/// Outside a browser this returns a no-op mount handler and the resting state.
+pub fn use_depth(enabled: bool) -> Depth {
+    let timing = use_choreography();
+    let quiet = timing().quiet;
+    let mut owner = use_hook(|| CopyValue::new(None::<depth::Depth>));
+    let mut state = use_hook(|| CopyValue::new((enabled, quiet)));
+    state.set((enabled, quiet));
+
+    use_effect(use_reactive((&enabled, &quiet), move |(enabled, quiet)| {
+        if let Some(driver) = owner.peek().as_ref() {
+            driver.sync(enabled, quiet);
+        }
+    }));
+
+    let mount = use_callback(move |event: MountedEvent| {
+        owner.set(None);
+        if !BROWSER {
+            return;
+        }
+        let element = event
+            .data()
+            .downcast::<Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        if let Some(el) = element {
+            let (enabled, quiet) = *state.peek();
+            owner.set(Some(depth::mount(el, enabled, quiet)));
+        }
+    });
+
+    Depth {
+        mount,
+        active: enabled && !quiet,
+        quiet,
+    }
 }
 
 /// Bends the element's outline towards the pointer.

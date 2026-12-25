@@ -20,8 +20,8 @@ pub(crate) use hooks::{
     use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
-    FlowAppearanceKind, FlowKind, FlowOptions, Mount, use_flow_appearance, use_flow_group,
-    use_flow_press, use_morph, use_overlay_position,
+    Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, use_depth, use_flow_appearance,
+    use_flow_group, use_flow_press, use_morph, use_overlay_position,
 };
 pub use preferences::*;
 pub use settings::{
