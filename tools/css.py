@@ -22,6 +22,11 @@ BUNDLE = CRATE / "assets" / "cojeev.css"
 UPSTREAM = ROOT / "upstream" / "registry" / "cojeev" / "styles"
 FOUNDATION = ("fonts", "tokens", "preflight", "base", "flow-press", "morph")
 BOOLEAN = re.compile(r"\[(data-(?:disabled|highlighted|open|placeholder|selected|today|unavailable))\]")
+# dx's lightningcss pass collapses `backdrop-filter` followed by `-webkit-backdrop-filter`
+# down to only the prefixed property. Putting the prefixed line first preserves both.
+BACKDROP_ORDER = re.compile(
+    r"([ \t]*)(backdrop-filter:[^;]+;\n)([ \t]*)(-webkit-backdrop-filter:[^;]+;)"
+)
 
 
 def layer(name, files):
@@ -47,7 +52,8 @@ def bundle():
         + layer("cojeev-flow", [STYLES / "flow-press.css"])
         + layer("cojeev-morph", [STYLES / "morph.css"])
     )
-    return BOOLEAN.sub(r'[\1="true"]', text)
+    text = BOOLEAN.sub(r'[\1="true"]', text)
+    return BACKDROP_ORDER.sub(r"\3\4\n\1\2", text)
 
 
 def edited_sidecars():
