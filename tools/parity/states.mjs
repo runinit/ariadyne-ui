@@ -181,6 +181,45 @@ export default {
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },
   ],
+  "number-input": [
+    { name: "increment", run: click("#add-five") },
+    {
+      name: "decrement",
+      run: click('[data-slot="number-input"]:has(#stepper) .v-number-input__decrease'),
+    },
+    { name: "focus", run: (page) => page.focus("#stepper") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#stepper");
+        await page.keyboard.press("ArrowUp");
+        await page.waitForFunction(() => {
+          const el = document.querySelector("#stepper");
+          return el?.getAttribute("aria-valuenow") === "25" && el.value === "25";
+        });
+        await page.keyboard.press("ArrowDown");
+        await page.waitForFunction(() => {
+          const el = document.querySelector("#stepper");
+          return el?.getAttribute("aria-valuenow") === "24.5" && el.value === "24.5";
+        });
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "scrub",
+      run: async (page) => {
+        const grip = page.locator('[data-slot="number-input"]:has(#scrub) .v-number-input__scrub');
+        const box = await grip.boundingBox();
+        if (!box) return;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 + 32, box.y + box.height / 2, { steps: 4 });
+        await page.mouse.up();
+      },
+    },
+    { name: "rolling", at: [64, 240], run: click("#add-five") },
+  ],
   "option-wheel": [
     { name: "next", run: click('#wheel [aria-label="Next option"]') },
     {
