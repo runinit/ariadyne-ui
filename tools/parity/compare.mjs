@@ -50,6 +50,8 @@ export function compare(theirs, ours) {
       const changed = Object.keys(s).filter((p) => !same(s[p], t[p]))
         // dx minifies `none` to `0 0`, which only differs while there is no image to place.
         .filter((p) => !(p.startsWith("background-position") && s["background-image"] === "none" && t["background-image"] === "none"))
+        // dx (lightningcss) minifies `left bottom` / `0%` in `background-position` to `0`, which Chromium serializes as `0px`.
+        .filter((p) => !(p.startsWith("background-position") && s[p].replace(/\b0%/g, "0px") === t[p].replace(/\b0%/g, "0px")))
         // D6 places overlays in the browser top layer (`popover="manual"`), where Chromium sets `overlay: auto`.
         .filter((p) => !(p === "overlay" && a.path.startsWith("overlay") && !a.path.includes("/") && s[p] === "none" && t[p] === "auto"));
       for (const p of changed) report(a, `${pseudo}${pseudo ? " " : ""}${p}`, s[p], t[p]);
