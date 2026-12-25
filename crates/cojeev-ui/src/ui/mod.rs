@@ -31,6 +31,7 @@ mod separator;
 mod shape;
 mod spinner;
 mod textarea;
+mod theme_toggle;
 
 pub use animated_icon::*;
 pub use animated_number::*;
@@ -60,3 +61,4 @@ pub use separator::*;
 pub use shape::*;
 pub use spinner::*;
 pub use textarea::*;
+pub use theme_toggle::*;
