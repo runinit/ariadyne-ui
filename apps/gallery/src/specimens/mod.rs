@@ -56,6 +56,7 @@ specimens! {
     "presence" => presence,
     "progress" => progress,
     "questionnaire" => questionnaire,
+    "radio-group" => radio_group,
     "reading-trail" => reading_trail,
     "scroll-area" => scroll_area,
     "separator" => separator,

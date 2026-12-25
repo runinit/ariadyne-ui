@@ -184,7 +184,6 @@ impl SelectorIndicator {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectorKind {
     Checkbox,
-    #[allow(dead_code, reason = "used by RadioGroup in Phase 3")]
     Radio,
 }
 

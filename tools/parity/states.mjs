@@ -333,6 +333,23 @@ export default {
     { name: "weekday", run: click("#day-wed") },
     { name: "selecting", at: [64, 240], run: click("#opt-weekly") },
   ],
+  "radio-group": [
+    { name: "focus", run: (page) => page.focus("#rhythm-daily") },
+    { name: "select", run: click("#rhythm-weekly") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#rhythm-daily");
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          () => document.querySelector("#rhythm-weekly")?.getAttribute("data-state") === "checked",
+        );
+      },
+    },
+    { name: "pictographic", run: click("#focus-make") },
+    { name: "selecting", at: [64, 240], run: click("#rhythm-weekly") },
+    { name: "glide", at: [64, 240], run: click("#focus-make") },
+  ],
   "reading-trail": [
     {
       name: "default",
