@@ -19,6 +19,11 @@ export default {
     { name: "keyboard", run: async (page) => { await page.focus("#update"); await page.keyboard.press("Enter"); } },
   ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
+  breadcrumb: [
+    { name: "hover", run: (page) => page.hover("#home-link") },
+    { name: "focus", run: (page) => page.focus("#home-link") },
+    { name: "focus-back", run: (page) => page.focus("#back") },
+  ],
   button: [
     { name: "hover", run: (page) => page.hover(".v-btn.-accent") },
     { name: "focus", run: (page) => page.focus(".v-btn.-secondary") },
