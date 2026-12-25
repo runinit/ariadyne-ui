@@ -1,0 +1,32 @@
+.v-field {
+  display: grid;
+  gap: var(--s-2);
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+[data-slot="field-description"] {
+  min-height: 1.3em;
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+}
+
+[data-slot="field-set"] {
+  display: grid;
+  min-width: 0px;
+  gap: var(--s-5);
+  border: 0;
+  padding: 0px;
+}
+
+.v-label[data-slot="field-legend"] {
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-body);
+}
+
+div[data-slot="field-group"] {
+  display: grid;
+  gap: var(--s-5);
+}
