@@ -145,6 +145,11 @@ export default {
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
   ],
+  "hero-button": [
+    { name: "hover", at: [64, 180, 650], run: (page) => page.hover("#hero-main") },
+    { name: "focus", run: (page) => page.focus("#hero-main") },
+    { name: "press", at: [64, 160], run: async (page) => { await page.hover("#hero-main"); await page.mouse.down(); } },
+  ],
   icon: [
     { name: "focus", run: (page) => page.focus("#pink") },
     { name: "hover", at: [0, 96, 240, 400, 720], run: (page) => page.evaluate(() => document.querySelectorAll("[data-moves]").forEach((el) => el.dispatchEvent(new PointerEvent("pointerenter")))) },

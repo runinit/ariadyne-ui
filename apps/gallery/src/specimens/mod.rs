@@ -37,6 +37,7 @@ specimens! {
     "dropzone" => dropzone,
     "field" => field,
     "flow" => flow,
+    "hero-button" => hero_button,
     "icon" => icon,
     "input" => input,
     "input-otp" => input_otp,
