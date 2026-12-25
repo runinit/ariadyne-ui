@@ -1,0 +1,11 @@
+.v-switch {
+  position: relative;
+  display: inline-block;
+  border-radius: var(--r-pill);
+  flex: none;
+  cursor: pointer;
+  width: 48px;
+  height: 28px;
+  background: var(--v-beige);
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+}
