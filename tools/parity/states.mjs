@@ -195,6 +195,25 @@ export default {
     { name: "focus", run: (page) => page.focus("#contour") },
     { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
   ],
+  "multi-select": [
+    { name: "open", run: click("#ms-main") },
+    {
+      name: "search",
+      run: async (page) => {
+        await page.click("#ms-main");
+        await page.fill("#ms-main-search", "Res");
+      },
+    },
+    {
+      name: "toggle-option",
+      run: async (page) => {
+        await page.click("#ms-main");
+        await page.click('label[for="ms-main-option-1"]');
+      },
+    },
+    { name: "remove-token", run: click('[aria-label="Remove Writing"]') },
+    { name: "checklist", run: click("#mode-checklist") },
+  ],
   "native-select": [
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },
