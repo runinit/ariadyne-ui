@@ -1234,6 +1234,9 @@ version = "0.1.0"
 dependencies = [
  "cojeev-ui",
  "dioxus",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

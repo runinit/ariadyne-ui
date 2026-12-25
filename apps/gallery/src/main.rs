@@ -1,10 +1,14 @@
 //! Every ported component on one page. Section ids match upstream component names.
+//!
+//! `/?only=button&mode=dark` shows one specimen and nothing else; `just parity` compares that page
+//! with upstream.
 
-use cojeev_ui::{
-    CojeevStyles,
-    ui::{Separator, SeparatorOrientation},
-};
+mod parity;
+mod specimens;
+
+use cojeev_ui::CojeevStyles;
 use dioxus::prelude::*;
+use specimens::Specimen;
 
 fn main() {
     dioxus::launch(App);
@@ -12,33 +16,24 @@ fn main() {
 
 #[component]
 fn App() -> Element {
-    let mut dark = use_signal(|| false);
-    use_effect(move || {
-        let mode = if dark() { "dark" } else { "light" };
-        document::eval(&format!("document.documentElement.dataset.mode = '{mode}'"));
-    });
+    let only = use_hook(|| parity::query("only"));
+    let mut dark = use_signal(|| parity::query("mode").as_deref() == Some("dark"));
+    use_effect(move || parity::set_mode(if dark() { "dark" } else { "light" }));
+    use_hook(parity::expose_clock);
     rsx! {
         CojeevStyles {}
         main { padding: "var(--s-8)",
-            button { onclick: move |_| dark.toggle(), "Toggle theme" }
-            Specimen { name: "separator",
-                Separator {}
-                div { display: "flex", height: "40px",
-                    "Left"
-                    Separator { orientation: SeparatorOrientation::Vertical }
-                    "Right"
+            if let Some(name) = only {
+                section { id: "{name}", Specimen { name: name.clone() } }
+            } else {
+                button { onclick: move |_| dark.toggle(), "Toggle theme" }
+                for name in specimens::NAMES {
+                    section { key: "{name}", id: "{name}",
+                        h2 { "{name}" }
+                        Specimen { name: name.to_string() }
+                    }
                 }
             }
-        }
-    }
-}
-
-#[component]
-fn Specimen(name: &'static str, children: Element) -> Element {
-    rsx! {
-        section { id: name,
-            h2 { {name} }
-            {children}
         }
     }
 }

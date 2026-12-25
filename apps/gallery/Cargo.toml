@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 cojeev-ui.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["Document", "Element", "Location", "UrlSearchParams", "Window"] }
 dioxus = { workspace = true, features = ["minimal", "lib", "devtools", "logger", "web"] }
 
 [lints]

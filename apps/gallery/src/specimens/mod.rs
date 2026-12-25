@@ -1,0 +1,26 @@
+//! One specimen per component, named after its upstream file. `tools/parity/specimens` holds the
+//! same specimens written against upstream; change both together.
+
+use dioxus::prelude::*;
+
+macro_rules! specimens {
+    ($($name:literal => $module:ident,)*) => {
+        $(mod $module;)*
+
+        /// Names in display order.
+        pub const NAMES: &[&str] = &[$($name),*];
+
+        /// Every variant, size and state of one component.
+        #[component]
+        pub fn Specimen(name: String) -> Element {
+            match name.as_str() {
+                $($name => rsx! { $module::Specimen {} },)*
+                _ => rsx! { "No specimen named {name}" },
+            }
+        }
+    };
+}
+
+specimens! {
+    "separator" => separator,
+}
