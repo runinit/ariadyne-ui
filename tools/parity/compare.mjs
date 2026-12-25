@@ -26,9 +26,34 @@ function same(a, b) {
   return x.every((v, i) => Math.abs(v - y[i]) < 0.001);
 }
 
+const AUTO_MARGIN = new Set(["margin-left", "margin-right", "margin-inline-start", "margin-inline-end"]);
+const PX_VALUE = /^\d+(\.\d+)?px$/;
+const sameBox = (x, y) => x.every((v, i) => Math.abs(v - y[i]) <= 0.01);
+
 export function compare(theirs, ours) {
   const lines = [];
-  const index = new Map(ours.map((e) => [e.path, e]));
+  const theirsByPath = new Map(theirs.map((e) => [e.path, e]));
+  const oursByPath = new Map(ours.map((e) => [e.path, e]));
+  const index = new Map(oursByPath);
+  // Chromium 159 intermittently reports a stale "0px" for auto margins in getComputedStyle while
+  // painting the element at its true inset position; allow only when boxes prove the inset matches.
+  const staleAutoMargin = (p, a, b, s, t) => {
+    if (!AUTO_MARGIN.has(p) || (s.position !== "static" && s.position !== "relative")) return false;
+    if (!sameBox(a.box, b.box)) return false;
+    const [va, vb] = [s[p], t[p]];
+    if ((va === "0px") === (vb === "0px")) return false;
+    const nonzero = va === "0px" ? vb : va;
+    if (!PX_VALUE.test(nonzero)) return false;
+    const n = parseFloat(nonzero);
+    if (!(n > 0) || !a.path.includes("/")) return false;
+    const parentPath = a.path.slice(0, a.path.lastIndexOf("/"));
+    const [parentA, parentB] = [theirsByPath.get(parentPath), oursByPath.get(parentPath)];
+    if (!parentA || !parentB || !sameBox(parentA.box, parentB.box)) return false;
+    const rtl = s.direction === "rtl";
+    const isLeft = p === "margin-left" || (p === "margin-inline-start" && !rtl) || (p === "margin-inline-end" && rtl);
+    const inset = isLeft ? a.box[0] - parentA.box[0] : parentA.box[0] + parentA.box[2] - (a.box[0] + a.box[2]);
+    return inset >= n - 0.5;
+  };
   const report = (el, what, a, b) => {
     const name = el.attributes["data-slot"] ?? el.classes[0];
     lines.push(`${el.path || "root"}${name ? ` (${name})` : ""} ${what}: ${JSON.stringify(a)} upstream, ${JSON.stringify(b)} here`);
@@ -59,6 +84,8 @@ export function compare(theirs, ours) {
         .filter((p) => !(p.startsWith("background-position") && s[p].replace(/\b0%/g, "0px") === t[p].replace(/\b0%/g, "0px")))
         // dx (lightningcss) minifies cardinal `linear-gradient(to <side>, ...)` keywords to equivalent degree angles.
         .filter((p) => !((p === "background-image" || p === "mask-image" || p === "-webkit-mask-image") && same(normalizeGradient(s[p]), normalizeGradient(t[p]))))
+        // Blink stale getComputedStyle cache for auto margins when rendered boxes prove identical inset.
+        .filter((p) => !staleAutoMargin(p, a, b, s, t))
         // D6 places overlays in the browser top layer (`popover="manual"`), where Chromium sets `overlay: auto`.
         .filter((p) => !(p === "overlay" && a.path.startsWith("overlay") && !a.path.includes("/") && s[p] === "none" && t[p] === "auto"));
       for (const p of changed) report(a, `${pseudo}${pseudo ? " " : ""}${p}`, s[p], t[p]);
