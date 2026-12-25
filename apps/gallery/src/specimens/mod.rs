@@ -31,6 +31,7 @@ specimens! {
     "button-group" => button_group,
     "buy-me-coffee" => buy_me_coffee,
     "card" => card,
+    "carousel" => carousel,
     "checkbox" => checkbox,
     "collapsible" => collapsible,
     "dock" => dock,

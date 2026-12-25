@@ -65,6 +65,20 @@ export default {
     { name: "hover-depth", at: [64, 160], run: (page) => page.hover("#depth-card", { position: { x: 40, y: 24 } }) },
     { name: "focus-depth", at: [64, 160], run: (page) => page.focus("#depth-action") },
   ],
+  carousel: [
+    { name: "next", run: click('#carousel-scroll [data-slot="carousel-next"]') },
+    { name: "dot", run: click('#carousel-scroll [aria-label="Tile 3"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#carousel-scroll [data-slot="carousel-content"]');
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Home");
+        await page.waitForTimeout(160);
+      },
+    },
+  ],
   checkbox: [
     { name: "focus", run: (page) => page.focus("#toggle") },
     { name: "checked", run: click("#toggle") },
