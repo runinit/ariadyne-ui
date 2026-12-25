@@ -7,6 +7,12 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  alert: [
+    { name: "dismiss", run: click("#dismiss-btn") },
+    { name: "restore", run: async (page) => { await page.click("#dismiss-btn"); await page.click("#restore-btn"); } },
+    { name: "focus-action", run: (page) => page.focus("#banner-action") },
+    { name: "keyboard", run: async (page) => { await page.focus("#dismiss-btn"); await page.keyboard.press("Enter"); } },
+  ],
   "animated-icon": [
     { name: "hover", at: [64, 160, 480], run: (page) => page.hover("#preset-pulse") },
     { name: "replay", at: [64, 160, 480], run: click("#preset-auto") },
