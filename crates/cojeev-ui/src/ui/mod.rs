@@ -25,6 +25,7 @@ mod selector;
 mod separator;
 mod shape;
 mod spinner;
+mod textarea;
 
 pub use animated_icon::*;
 pub use animated_number::*;
@@ -48,3 +49,4 @@ pub use scroll_area::*;
 pub use separator::*;
 pub use shape::*;
 pub use spinner::*;
+pub use textarea::*;

@@ -195,4 +195,30 @@ export default {
     { name: "redirected", at: [64, 240, 1200], run: async (page, advance) => { await page.click("#next"); await advance(96); await page.click("#next"); } },
   ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
+  textarea: [
+    { name: "focus", run: (page) => page.focus("#default-note") },
+    {
+      name: "typing",
+      run: async (page) => {
+        await page.focus("#composer-note");
+        await page.evaluate(() => {
+          const el = document.querySelector("#composer-note");
+          if (el) el.setSelectionRange(el.value.length, el.value.length);
+        });
+        await page.keyboard.type(" Added a note.");
+        await page.fill("#scroll-note", "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7\nLine 8\nLine 9\nLine 10\nLine 11\nLine 12\nLine 13\nLine 14\nLine 15\nLine 16\nLine 17\nLine 18");
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "scrolled",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const el = document.querySelector("#scroll-note");
+          if (el) el.scrollTop = 60;
+        });
+        await page.waitForTimeout(160);
+      },
+    },
+  ],
 };
