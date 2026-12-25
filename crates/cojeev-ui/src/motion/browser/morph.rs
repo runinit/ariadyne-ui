@@ -801,6 +801,8 @@ impl Live {
     /// left to its author's variables, which follow the theme by themselves.
     fn repaint(&self, host: &Host) {
         let el = &host.el;
+        let pending_state =
+            !host.signature.borrow().is_empty() && host.sign() != *host.signature.borrow();
         let [(_, fill), (_, stroke), ..] = &self.original;
         if !self.resolved.explicit && self.resolved.mode != "fill" {
             let fallback = if el.is(".v-badge.-test") {
@@ -848,7 +850,9 @@ impl Live {
         }
         host.painted
             .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
-        host.signature.replace(host.sign());
+        if !pending_state {
+            host.signature.replace(host.sign());
+        }
     }
 
     /// Measures and draws now, before the browser paints.

@@ -900,7 +900,7 @@ fn ScrollAreaCore(
         struct Guard(Signal<Option<HtmlElement>>);
         impl Drop for Guard {
             fn drop(&mut self) {
-                self.0.set(None);
+                let _ = self.0.try_write().map(|mut s| *s = None);
             }
         }
         Guard(sa)
@@ -1385,10 +1385,10 @@ pub fn ScrollBar(
         );
         impl Drop for Guard {
             fn drop(&mut self) {
-                self.0.set(None);
-                self.1.set(None);
+                let _ = self.0.try_write().map(|mut s| *s = None);
+                let _ = self.1.try_write().map(|mut s| *s = None);
                 self.2.stop();
-                self.3.set(None);
+                let _ = self.3.try_write().map(|mut s| *s = None);
             }
         }
         Guard(slot, rail_el, fb, feedback)
@@ -1851,9 +1851,9 @@ fn OwnedScrollBar(
         );
         impl Drop for Guard {
             fn drop(&mut self) {
-                self.0.set(None);
+                let _ = self.0.try_write().map(|mut s| *s = None);
                 self.1.stop();
-                self.2.set(None);
+                let _ = self.2.try_write().map(|mut s| *s = None);
             }
         }
         Guard(rail_el, fb, feedback)
