@@ -510,6 +510,15 @@ export default {
     },
   ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
+  switch: [
+    { name: "focus", run: (page) => page.focus("#toggle") },
+    { name: "checked", run: click("#toggle") },
+    { name: "keyboard-space", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); } },
+    { name: "keyboard-enter", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Enter"); } },
+    { name: "rocker-latch", run: async (page) => { await page.click("#rocker"); await page.click("#latch"); } },
+    { name: "disabled", run: (page) => page.click("#disabled-switch", { force: true }) },
+    { name: "switching", at: [64, 320], run: click("#toggle") },
+  ],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },
     {

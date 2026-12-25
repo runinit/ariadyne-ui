@@ -46,6 +46,7 @@ mod sidebar;
 mod skeleton;
 mod slider;
 mod spinner;
+mod switch;
 mod textarea;
 mod theme_toggle;
 
@@ -91,5 +92,6 @@ pub use sidebar::*;
 pub use skeleton::*;
 pub use slider::*;
 pub use spinner::*;
+pub use switch::*;
 pub use textarea::*;
 pub use theme_toggle::*;
