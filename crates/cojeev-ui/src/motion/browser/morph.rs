@@ -8,7 +8,7 @@
 use super::{
     category::{self, Resolved},
     dom::{self, ElementExt, Listener, Mutations, Resizes, StyleExt},
-    frame::{self, FrameLoop},
+    frame::wake_outlines,
     morph_paint::{self, Overlays, Rgb},
     store::{self, Subscription},
 };
@@ -74,7 +74,6 @@ struct Environment {
 }
 
 thread_local! {
-    static FRAMES: FrameLoop = const { FrameLoop::new(tick) };
     static ENGINE: Engine = const {
         Engine { hosts: RefCell::new(Vec::new()), pointer: Cell::new(AWAY), previous: Cell::new(None), environment: RefCell::new(None) }
     };
@@ -91,12 +90,8 @@ fn hosts() -> Vec<Rc<Host>> {
     })
 }
 
-fn wake() {
-    frame::wake(&FRAMES);
-}
-
 /// Every host reads before any writes, so a frame costs one layout at most.
-fn tick(time: f64) -> bool {
+pub(super) fn tick(time: f64) -> bool {
     let dt = ENGINE.with(|engine| {
         engine.previous.replace(Some(time)).map_or(0.0, |previous| {
             ((time - previous) / 1000.0).clamp(0.0, 0.05)
@@ -129,13 +124,13 @@ fn watch_page() -> Option<Environment> {
                 live.dirty.set(true);
             }
         }
-        wake();
+        wake_outlines();
     };
     let layout = |_: Event| {
         for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
             live.invalidate();
         }
-        wake();
+        wake_outlines();
     };
     // The travelling surface keeps its timing on the root's style, which no outline depends on.
     let probe: HtmlElement = document.create_element("span").ok()?.dyn_into().ok()?;
@@ -174,18 +169,9 @@ fn watch_page() -> Option<Environment> {
     }
     let point = |at: (f64, f64)| {
         ENGINE.with(|engine| engine.pointer.set(at));
-        wake();
+        wake_outlines();
     };
     let listeners = vec![
-        // A stylesheet that arrives after the hosts changes the paint they copied. `load` does not bubble.
-        dom::capture(&document, "load", move |event: Event| {
-            let source = event
-                .target()
-                .and_then(|target| target.dyn_into::<Element>().ok());
-            if source.is_some_and(|source| source.is("link[rel=stylesheet],style")) {
-                refresh();
-            }
-        }),
         dom::listen(&window, "v-theme", move |_: Event| refresh()),
         dom::listen(&window, "v-palette", move |_: Event| refresh()),
         dom::listen(&document, "pointermove", move |e: PointerEvent| {
@@ -195,11 +181,8 @@ fn watch_page() -> Option<Environment> {
         dom::listen(&window, "resize", layout),
         dom::capture(&window, "scroll", layout),
         dom::listen(&document, "visibilitychange", |_: Event| {
-            if dom::hidden() {
-                frame::sleep(&FRAMES);
-            } else {
+            if !dom::hidden() {
                 ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
-                wake();
             }
         }),
     ];
@@ -545,7 +528,6 @@ impl Drop for Host {
                 engine.previous.set(None);
                 drop(hosts);
                 engine.environment.take();
-                frame::sleep(&FRAMES);
             }
         });
     }
@@ -713,7 +695,7 @@ impl Live {
         if self.svg.parent_node().as_ref() != Some(&**host.el) {
             let _ = host.el.prepend_with_node_1(&self.svg);
             self.dirty.set(true);
-            wake();
+            wake_outlines();
         }
         self.mark();
         if !self.resolved.explicit && host.el.get_attribute("data-morph").is_none() {
@@ -728,7 +710,7 @@ impl Live {
             move || {
                 if let (Some(live), Some(host)) = (live.upgrade(), host.upgrade()) {
                     f(&live, &host);
-                    wake();
+                    wake_outlines();
                 }
             }
         };
@@ -873,7 +855,7 @@ impl Live {
     fn redraw(&self, host: &Host) {
         self.measure(host, dom::now());
         self.draw(host, dom::now(), 0.0);
-        wake();
+        wake_outlines();
     }
 
     fn retune(&self, host: &Host, profile: &MorphProfile) {
