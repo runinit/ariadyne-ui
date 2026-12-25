@@ -1,11 +1,22 @@
 //! Browser driver for overlay positioning and top-layer popover presentation.
 
-use super::dom::{self, ElementExt, Listener, Resizes, StyleExt};
+use super::{
+    dom::{self, ElementExt, Listener, Resizes, StyleExt},
+    overlay::call_popover_method,
+};
 use crate::position::{PositionOptions, Rect, compute_position};
 use std::cell::Cell;
 use std::rc::Rc;
-use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Event, HtmlElement};
+
+/// Anchor target for overlay positioning: either a DOM element or a viewport coordinate.
+#[derive(Clone, Debug, PartialEq)]
+pub enum OverlayAnchor {
+    /// Anchor to a DOM element's bounding rect.
+    Element(HtmlElement),
+    /// Anchor to a virtual 0×0 point in viewport coordinates (e.g. a context-menu click).
+    Point(f64, f64),
+}
 
 /// Configuration for positioning a `[data-radix-popper-content-wrapper]` around an anchor.
 #[derive(Clone, Copy, Debug)]
@@ -24,7 +35,7 @@ pub(crate) struct PositionConfig {
 /// Keeps an overlay positioned and (when `portal` is true) open in the browser top layer until
 /// dropped.
 pub(crate) struct PositionGuard {
-    anchor: HtmlElement,
+    anchor: OverlayAnchor,
     wrapper: HtmlElement,
     portal: bool,
     _resizes: Option<Resizes>,
@@ -34,24 +45,14 @@ pub(crate) struct PositionGuard {
 
 impl Drop for PositionGuard {
     fn drop(&mut self) {
-        let _ = self.anchor.remove_attribute("data-radix-popper-side");
-        let _ = self.anchor.remove_attribute("data-radix-popper-align");
+        if let OverlayAnchor::Element(anchor) = &self.anchor {
+            let _ = anchor.remove_attribute("data-radix-popper-side");
+            let _ = anchor.remove_attribute("data-radix-popper-align");
+        }
         if self.portal {
             call_popover_method(&self.wrapper, "hidePopover");
         }
     }
-}
-
-/// Calls `showPopover()` or `hidePopover()` only when the element supports it, degrading gracefully
-/// in older environments or when already in the target state.
-fn call_popover_method(el: &HtmlElement, method: &str) {
-    let Ok(prop) = js_sys::Reflect::get(el, &JsValue::from_str(method)) else {
-        return;
-    };
-    let Ok(func) = prop.dyn_into::<js_sys::Function>() else {
-        return;
-    };
-    let _ = func.call0(el);
 }
 
 fn viewport_rect() -> Rect {
@@ -80,13 +81,18 @@ fn dpr() -> f64 {
 }
 
 fn measure_and_apply(
-    anchor: &HtmlElement,
+    anchor: &OverlayAnchor,
     wrapper: &HtmlElement,
     content: &HtmlElement,
     config: PositionConfig,
 ) {
-    let a = anchor.get_bounding_client_rect();
-    let anchor_rect = Rect::new(a.left(), a.top(), a.width(), a.height());
+    let anchor_rect = match anchor {
+        OverlayAnchor::Element(el) => {
+            let a = el.get_bounding_client_rect();
+            Rect::new(a.left(), a.top(), a.width(), a.height())
+        }
+        OverlayAnchor::Point(x, y) => Rect::new(*x, *y, 0.0, 0.0),
+    };
     let viewport = viewport_rect();
     let ratio = dpr();
     let rtl = content.computed("direction") == "rtl";
@@ -155,8 +161,10 @@ fn measure_and_apply(
         wrapper.style_to("pointer-events", "");
     }
 
-    anchor.attr("data-radix-popper-side", pos.side.as_str());
-    anchor.attr("data-radix-popper-align", pos.align.as_str());
+    if let OverlayAnchor::Element(el) = anchor {
+        el.attr("data-radix-popper-side", pos.side.as_str());
+        el.attr("data-radix-popper-align", pos.align.as_str());
+    }
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
     let prefix = config.prefix;
@@ -185,7 +193,7 @@ fn measure_and_apply(
 /// Mounts positioning and optional top-layer presentation on `wrapper` for `content` anchored to
 /// `anchor`.
 pub(crate) fn mount(
-    anchor: HtmlElement,
+    anchor: OverlayAnchor,
     wrapper: HtmlElement,
     content: HtmlElement,
     config: PositionConfig,
@@ -217,7 +225,9 @@ pub(crate) fn mount(
     let resizes = {
         let update = update.clone();
         Resizes::new(move |_| update()).inspect(|observer| {
-            observer.observe(&anchor);
+            if let OverlayAnchor::Element(el) = &anchor {
+                observer.observe(el);
+            }
             observer.observe(&wrapper);
             observer.observe(&content);
         })

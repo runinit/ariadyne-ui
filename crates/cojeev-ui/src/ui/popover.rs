@@ -13,15 +13,16 @@
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        FlowAppearanceKind, MorphCategory, use_flow_appearance, use_morph, use_overlay_position,
+        FlowAppearanceKind, MorphCategory, OverlayLayerConfig, focus_first_or_self,
+        use_flow_appearance, use_morph, use_overlay_layer, use_overlay_position,
     },
     position::PositionOptions,
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use wasm_bindgen::{JsCast, closure::Closure, convert::FromWasmAbi};
-use web_sys::{AddEventListenerOptions, EventTarget, HtmlElement, Node};
+use wasm_bindgen::JsCast;
+use web_sys::HtmlElement;
 
 pub use crate::position::{Align, Padding, Side, Sticky};
 
@@ -419,78 +420,34 @@ fn PopoverContentInner(
         }
     });
 
-    // Global Escape, outside pointer-down, and optional modal Tab-trap listeners while open.
-    let mut listeners = use_hook(|| CopyValue::new(None::<Vec<ActiveListener>>));
-    use_effect(move || {
-        listeners.set(None);
-        if !BROWSER || !(ctx.open)() {
-            return;
-        }
-        let Some(content) = content_el() else {
-            return;
-        };
-        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-            return;
-        };
-        let doc_target: EventTarget = document.clone().into();
-        let trigger_el = ctx.trigger.peek().clone();
-        let modal = ctx.modal;
-
-        let on_keydown = {
-            let content = content.clone();
-            ActiveListener::new(
-                &doc_target,
-                "keydown",
-                true,
-                false,
-                move |e: web_sys::KeyboardEvent| {
-                    if e.key() == "Escape" && !e.default_prevented() {
-                        e.prevent_default();
-                        ctx.interacted_outside.set(false);
-                        ctx.right_click_outside.set(false);
-                        ctx.set_open.call(false);
-                        return;
-                    }
-                    if modal && e.key() == "Tab" {
-                        trap_tab(&content, &document, &e);
-                    }
-                },
-            )
-        };
-
-        let on_pointerdown = {
-            let content = content.clone();
-            ActiveListener::new(
-                &doc_target,
-                "pointerdown",
-                true,
-                true,
-                move |e: web_sys::PointerEvent| {
-                    let Some(target) = e.target().and_then(|t| t.dyn_into::<Node>().ok()) else {
-                        return;
-                    };
-                    if content.contains(Some(&target)) {
-                        return;
-                    }
-                    if trigger_el
-                        .as_ref()
-                        .is_some_and(|trigger| trigger.contains(Some(&target)))
-                    {
-                        return;
-                    }
-                    if modal {
-                        let is_right_click = e.button() == 2 || (e.button() == 0 && e.ctrl_key());
-                        ctx.right_click_outside.set(is_right_click);
-                    } else {
-                        ctx.interacted_outside.set(true);
-                    }
-                    ctx.set_open.call(false);
-                },
-            )
-        };
-
-        listeners.set(Some(vec![on_keydown, on_pointerdown]));
+    // Register on the shared LIFO overlay stack for Escape, outside pointer-down, and modal Tab trap.
+    let modal = ctx.modal;
+    let on_escape = use_callback(move |()| {
+        ctx.interacted_outside.set(false);
+        ctx.right_click_outside.set(false);
+        ctx.set_open.call(false);
     });
+    let on_outside_pointer = use_callback(move |is_right_click: bool| {
+        if modal {
+            ctx.right_click_outside.set(is_right_click);
+        } else {
+            ctx.interacted_outside.set(true);
+        }
+        ctx.set_open.call(false);
+    });
+    use_overlay_layer(
+        open_signal,
+        content_el.into(),
+        Some(ctx.trigger.into()),
+        OverlayLayerConfig {
+            modal,
+            close_on_escape: true,
+            close_on_outside_pointer: true,
+            ignore_toast_viewport: true,
+        },
+        on_escape,
+        on_outside_pointer,
+    );
 
     let base = attributes!(div {
         class: "v-popover",
@@ -529,131 +486,5 @@ fn return_focus_if_allowed(mut ctx: PopoverContext) {
     ctx.right_click_outside.set(false);
     if !skip && let Some(trigger) = ctx.trigger.peek().as_ref() {
         let _ = trigger.focus();
-    }
-}
-
-fn focusable_descendants(container: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(list) = container.query_selector_all(
-        "a[href],area[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex=\"-1\"]),[contenteditable=\"true\"]",
-    ) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for i in 0..list.length() {
-        let Some(node) = list.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        if el.hidden() || el.get_attribute("aria-hidden").as_deref() == Some("true") {
-            continue;
-        }
-        if el.closest("[inert],[hidden]").ok().flatten().is_some() {
-            continue;
-        }
-        if el.tag_name() == "INPUT" && el.get_attribute("type").as_deref() == Some("hidden") {
-            continue;
-        }
-        if el.tab_index() < 0 {
-            continue;
-        }
-        out.push(el);
-    }
-    out
-}
-
-fn focus_first_or_self(content: &HtmlElement) {
-    let candidates = focusable_descendants(content);
-    let active = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.active_element());
-    if active.is_some_and(|el| content.contains(Some(&el))) {
-        return;
-    }
-    if let Some(first) = candidates.first() {
-        let _ = first.focus();
-    } else {
-        let _ = content.focus();
-    }
-}
-
-fn trap_tab(content: &HtmlElement, document: &web_sys::Document, event: &web_sys::KeyboardEvent) {
-    let candidates = focusable_descendants(content);
-    if candidates.is_empty() {
-        event.prevent_default();
-        let _ = content.focus();
-        return;
-    }
-    let active = document.active_element();
-    let Some(first) = candidates.first() else {
-        return;
-    };
-    let Some(last) = candidates.last() else {
-        return;
-    };
-    let active_in_content = active.as_ref().is_some_and(|el| content.contains(Some(el)));
-    let is_first = active
-        .as_ref()
-        .is_some_and(|el| el.is_same_node(Some(first.as_ref())));
-    let is_last = active
-        .as_ref()
-        .is_some_and(|el| el.is_same_node(Some(last.as_ref())));
-    let is_container = active
-        .as_ref()
-        .is_some_and(|el| el.is_same_node(Some(content.as_ref())));
-
-    if event.shift_key() {
-        if !active_in_content || is_first || is_container {
-            event.prevent_default();
-            let _ = last.focus();
-        }
-    } else if !active_in_content || is_last {
-        event.prevent_default();
-        let _ = first.focus();
-    }
-}
-
-struct ActiveListener {
-    target: EventTarget,
-    name: &'static str,
-    capture: bool,
-    callback: wasm_bindgen::JsValue,
-    _closure: Box<dyn std::any::Any>,
-}
-
-impl ActiveListener {
-    fn new<E: FromWasmAbi + 'static>(
-        target: &EventTarget,
-        name: &'static str,
-        capture: bool,
-        passive: bool,
-        f: impl FnMut(E) + 'static,
-    ) -> Self {
-        let closure = Closure::<dyn FnMut(E)>::new(f);
-        let callback = closure.as_ref().clone();
-        let options = AddEventListenerOptions::new();
-        options.set_capture(capture);
-        options.set_passive(passive);
-        let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
-            name,
-            callback.unchecked_ref(),
-            &options,
-        );
-        Self {
-            target: target.clone(),
-            name,
-            capture,
-            callback,
-            _closure: Box::new(closure),
-        }
-    }
-}
-
-impl Drop for ActiveListener {
-    fn drop(&mut self) {
-        let _ = self.target.remove_event_listener_with_callback_and_bool(
-            self.name,
-            self.callback.unchecked_ref(),
-            self.capture,
-        );
     }
 }
