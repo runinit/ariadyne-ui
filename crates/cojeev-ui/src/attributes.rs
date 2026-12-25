@@ -29,10 +29,36 @@ pub(crate) fn merge(lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
     }
     let mut lists = lists;
     lists.push(handlers);
-    merge_attributes(lists)
+    join_styles(merge_attributes(lists))
 }
 
-/// A CSS property set on its own, so that it survives a caller's `style`.
+/// Writing a `style` string clears properties that were set on their own, so when the caller passes
+/// one, everything goes into it.
+fn join_styles(mut attributes: Vec<Attribute>) -> Vec<Attribute> {
+    let text = attributes
+        .iter()
+        .find_map(|attribute| match &attribute.value {
+            AttributeValue::Text(text) if attribute.name == "style" => Some(text.clone()),
+            _ => None,
+        });
+    let Some(text) = text else { return attributes };
+    let mut joined = String::new();
+    attributes.retain(|attribute| {
+        let value = match &attribute.value {
+            _ if attribute.namespace != Some("style") => return attribute.name != "style",
+            AttributeValue::Text(value) => value.clone(),
+            AttributeValue::Float(value) => value.to_string(),
+            AttributeValue::Int(value) => value.to_string(),
+            _ => return false,
+        };
+        joined.push_str(&format!("{}:{value};", attribute.name));
+        false
+    });
+    attributes.push(Attribute::new("style", joined + &text, None, false));
+    attributes
+}
+
+/// A CSS property set on its own. [`merge`] joins it with a caller's `style`.
 pub(crate) fn style(name: &'static str, value: impl dioxus::core::IntoAttributeValue) -> Attribute {
     Attribute::new(name, value, Some("style"), false)
 }

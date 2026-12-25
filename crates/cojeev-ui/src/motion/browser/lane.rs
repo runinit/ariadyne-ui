@@ -1,9 +1,6 @@
 //! Lanes that render themselves on the shared frame loop.
 
-use super::{
-    dom,
-    frame::{self, FrameLoop},
-};
+use super::{dom, frame};
 use crate::motion::animation::{Lane, Transition};
 use std::{
     cell::RefCell,
@@ -11,7 +8,6 @@ use std::{
 };
 
 thread_local! {
-    static FRAMES: FrameLoop = const { FrameLoop::new(tick) };
     static RUNNING: RefCell<Vec<Weak<Shared>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -72,18 +68,11 @@ impl LiveLane {
                 running.push(Rc::downgrade(&self.0));
             }
         });
-        frame::wake(&FRAMES);
+        frame::wake_motion();
     }
 }
 
-/// Continues animations that a hidden tab paused.
-pub(crate) fn wake() {
-    if RUNNING.with_borrow(|running| !running.is_empty()) {
-        frame::wake(&FRAMES);
-    }
-}
-
-fn tick(time: f64) -> bool {
+pub(super) fn tick(time: f64) -> bool {
     // Rendering and completion may start or drop lanes, so work on a copy.
     let lanes: Vec<_> =
         RUNNING.with_borrow(|running| running.iter().filter_map(Weak::upgrade).collect());

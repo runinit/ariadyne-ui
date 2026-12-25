@@ -16,6 +16,8 @@ export default {
     { name: "restyled", run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
     { name: "loading", at: [0, 64, 160, 800], run: click("#busy") },
     { name: "press", at: [64, 160], run: async (page) => { await page.hover("#action"); await page.mouse.down(); } },
+    { name: "released", at: [16, 48, 96, 320], run: click("#submit") },
+    { name: "keyed", at: [96, 320], run: async (page) => { await page.focus("#submit"); await page.keyboard.press("Enter"); } },
     { name: "restyled-moving", at: [80, 800], run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
   ],
   flow: [

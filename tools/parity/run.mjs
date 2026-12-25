@@ -45,7 +45,8 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const chromiumPath = process.env.CHROMIUM ?? execFileSync("which", ["chromium"], { encoding: "utf8" }).trim();
-const browser = await chromium.launch({ executablePath: chromiumPath });
+// Redraw whole tiles: patched ones keep edges from earlier frames of an animation.
+const browser = await chromium.launch({ executablePath: chromiumPath, args: ["--disable-partial-raster"] });
 
 /** Every frame of one side: a DOM snapshot and a screenshot per sampled time. */
 async function render(side, name, mode, width, state) {

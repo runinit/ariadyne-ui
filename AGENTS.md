@@ -58,7 +58,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 ## Gotchas
 
 - A `false` boolean on a `data-*` attribute renders as `"false"`. See the Markup section of the standards.
-- `merge_attributes` replaces `style` strings instead of joining them. Set individual CSS properties if the caller may also pass `style`.
+- `merge_attributes` replaces `style` strings, and a `style` string clears properties set on their own. `attributes::merge` joins both; use it.
 - `asset!` rejects paths outside the crate, including `OUT_DIR`, and hashes file names unless told not to. CSS can only refer to files that keep their name; see `src/styles.rs`.
 - Cascade layers put unlayered application CSS above ours. That is intended.
 - Headless Chromium and `dx` need to run outside a restrictive command sandbox.

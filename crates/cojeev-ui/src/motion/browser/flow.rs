@@ -142,10 +142,7 @@ fn watch_page() -> Option<(Vec<Listener>, Subscription)> {
             }
         }),
         dom::listen(&window, "resize", |_: Event| replace(None)),
-        dom::listen(&document, "visibilitychange", move |_: Event| {
-            resolve();
-            super::lane::wake();
-        }),
+        dom::listen(&document, "visibilitychange", move |_: Event| resolve()),
     ];
     listeners.extend(dom::on_reduced(move |_| refresh()));
     Some((listeners, store::subscribe(refresh)))

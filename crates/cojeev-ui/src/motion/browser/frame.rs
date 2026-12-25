@@ -1,71 +1,72 @@
-//! `requestAnimationFrame` loops that stop when nothing moves.
+//! One `requestAnimationFrame` loop, which stops when nothing moves.
 
-use super::dom;
+use super::{dom, lane, morph};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
-    thread::LocalKey,
 };
 use wasm_bindgen::{JsCast, closure::Closure};
 
-/// Calls `tick` with the frame's time for as long as it returns true.
-pub(crate) struct FrameLoop {
-    tick: fn(f64) -> bool,
+/// What a frame has to do.
+#[derive(Default)]
+struct Frames {
+    /// Move lanes and repeating paints. This comes first, so that an outline is measured where its
+    /// host has just been moved to.
+    motion: Cell<bool>,
+    outlines: Cell<bool>,
     request: Cell<Option<i32>>,
     callback: OnceCell<Closure<dyn FnMut(f64)>>,
 }
 
-impl FrameLoop {
-    pub const fn new(tick: fn(f64) -> bool) -> Self {
-        Self {
-            tick,
-            request: Cell::new(None),
-            callback: OnceCell::new(),
-        }
+thread_local! {
+    static FRAMES: Frames = Frames::default();
+    static TICKERS: RefCell<Tickers> = const { RefCell::new(Vec::new()) };
+}
+
+fn run(time: f64) {
+    // Whatever this frame wakes waits for the next one.
+    let (motion, outlines) = FRAMES.with(|frames| {
+        frames.request.set(None);
+        (frames.motion.take(), frames.outlines.take())
+    });
+    if motion && (repeat_all(time) | lane::tick(time)) {
+        wake_motion();
+    }
+    if outlines && morph::tick(time) {
+        wake_outlines();
     }
 }
 
-/// Makes sure a frame is coming. A hidden tab gets none.
-pub(crate) fn wake(this: &'static LocalKey<FrameLoop>) {
-    this.with(|frames| {
-        if frames.request.get().is_some() || dom::hidden() {
-            return;
-        }
-        let callback = frames.callback.get_or_init(|| {
-            Closure::new(move |time| {
-                let tick = this.with(|frames| {
-                    frames.request.set(None);
-                    frames.tick
-                });
-                if tick(time) {
-                    wake(this);
-                }
-            })
-        });
-        let request = dom::window().and_then(|w| {
-            w.request_animation_frame(callback.as_ref().unchecked_ref())
-                .ok()
-        });
-        frames.request.set(request);
+/// Makes sure a frame is coming. In a hidden tab it comes once the tab shows again.
+fn request(frames: &Frames) {
+    if frames.request.get().is_some() {
+        return;
+    }
+    let callback = frames.callback.get_or_init(|| Closure::new(run));
+    frames.request.set(dom::window().and_then(|w| {
+        w.request_animation_frame(callback.as_ref().unchecked_ref())
+            .ok()
+    }));
+}
+
+/// Moves lanes and repeating paints in the next frame.
+pub(super) fn wake_motion() {
+    FRAMES.with(|frames| {
+        frames.motion.set(true);
+        request(frames);
     });
 }
 
-/// Drops the coming frame.
-pub(crate) fn sleep(this: &'static LocalKey<FrameLoop>) {
-    this.with(|frames| {
-        if let (Some(request), Some(window)) = (frames.request.take(), dom::window()) {
-            let _ = window.cancel_animation_frame(request);
-        }
+/// Draws outlines in the next frame.
+pub(super) fn wake_outlines() {
+    FRAMES.with(|frames| {
+        frames.outlines.set(true);
+        request(frames);
     });
 }
 
 type Paint = Rc<dyn Fn(f64)>;
 type Tickers = Vec<Weak<dyn Fn(f64)>>;
-
-thread_local! {
-    static REPEATS: FrameLoop = const { FrameLoop::new(repeat_all) };
-    static TICKERS: RefCell<Tickers> = const { RefCell::new(Vec::new()) };
-}
 
 /// Something that repeats. Dropping it stops it.
 pub(crate) struct Ticker(#[expect(dead_code, reason = "holds the closure alive")] Paint);
@@ -75,7 +76,7 @@ pub(crate) fn repeat(paint: impl Fn(f64) + 'static) -> Ticker {
     let start = dom::now();
     let paint: Paint = Rc::new(move |time| paint((time - start).max(0.0)));
     TICKERS.with_borrow_mut(|tickers| tickers.push(Rc::downgrade(&paint)));
-    wake(&REPEATS);
+    wake_motion();
     Ticker(paint)
 }
 
