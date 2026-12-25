@@ -48,6 +48,14 @@ export default {
     { name: "drawn", at: [96, 240, 560], run: click("#draw") },
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
+  "input-otp": [
+    { name: "focus", run: (page) => page.focus("#otp") },
+    { name: "typing", run: async (page) => { await page.focus("#otp"); await page.keyboard.type("123", { delay: 40 }); } },
+    { name: "backspace", run: async (page) => { await page.focus("#otp"); await page.keyboard.type("123", { delay: 40 }); await page.keyboard.press("Backspace"); } },
+    { name: "complete", run: async (page) => { await page.focus("#otp"); await page.keyboard.type("123456", { delay: 40 }); } },
+    { name: "disabled", run: (page) => page.click("#disabled", { force: true }) },
+    { name: "moving", at: [64, 240], run: async (page, advance) => { await page.focus("#otp"); await advance(32); await page.keyboard.type("1"); } },
+  ],
   label: [{ name: "click", run: click("#lbl") }],
   "living-link": [
     { name: "focus", run: (page) => page.focus("#contour") },

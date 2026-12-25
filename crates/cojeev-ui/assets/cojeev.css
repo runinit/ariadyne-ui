@@ -686,6 +686,63 @@ label:has(input:disabled) { cursor:not-allowed; }
   box-shadow: inset 0 0 0 1px var(--v-border);
   transition: background var(--t-micro), box-shadow var(--t-micro);
 }
+.v-otp {
+  display: flex;
+  gap: var(--s-2);
+}
+
+[data-slot="input-otp-slot"] {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+[data-slot="input-otp-slot"] > span[aria-hidden="true"] {
+  position: absolute;
+  width: 1px;
+  height: 1.25rem;
+  background-color: currentcolor;
+}
+
+[data-input-otp]::selection {
+  background: transparent !important;
+  color: transparent !important;
+}
+
+[data-input-otp]:autofill {
+  background: transparent !important;
+  color: transparent !important;
+  border-color: transparent !important;
+  opacity: 0 !important;
+  box-shadow: none !important;
+  -webkit-box-shadow: none !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+[data-input-otp]:-webkit-autofill {
+  background: transparent !important;
+  color: transparent !important;
+  border-color: transparent !important;
+  opacity: 0 !important;
+  box-shadow: none !important;
+  -webkit-box-shadow: none !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+@supports (-webkit-touch-callout: none) {
+  [data-input-otp] {
+    letter-spacing: -.6em !important;
+    font-weight: 100 !important;
+    font-stretch: ultra-condensed;
+    font-optical-sizing: none !important;
+    left: -1px !important;
+    right: 1px !important;
+  }
+}
+
+[data-input-otp] + * {
+  pointer-events: all !important;
+}
 .v-label {
   font-size: var(--fs-control);
   font-weight: var(--fw-semibold);
@@ -1561,6 +1618,110 @@ label:has(input:disabled) { cursor:not-allowed; }
     flex-basis: 100%;
     text-align: center;
   }
+}
+/* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
+.v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
+  display: flex;
+  gap: var(--s-2);
+}
+[data-slot="input-otp-slot"] {
+  width: 44px;
+  height: var(--ctl-lg);
+  text-align: center;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+  border-radius: var(--r-md);
+  background: var(--v-beige);
+  border: 1.5px solid transparent;
+}
+[data-slot="input-otp-slot"][data-active] {
+  outline: 0;
+  border-color: var(--v-pink);
+}
+@media (max-width: 640px) {
+  .v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
+    gap: var(--s-2);
+  }
+}
+@media (max-width: 640px) {
+  [data-slot="input-otp-slot"] {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+}
+[data-slot="input-otp-slot"] {
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+}
+[data-slot="input-otp-slot"][data-active] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-slot="input-otp-slot"]:nth-child(3) {
+  margin-right: var(--s-3);
+}
+[data-slot="input-otp-slot"] {
+  transition:
+    box-shadow var(--t-micro),
+    background var(--t-micro),
+    transform var(--t-micro) var(--enter);
+}
+[data-slot="input-otp-slot"][data-active] {
+  transform: translateY(-2px);
+}
+.v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
+  box-shadow: none;
+  border: 0;
+}
+[data-slot="input-otp-slot"] {
+  border: 1.5px solid var(--v-border);
+  background: var(--input);
+  box-shadow: none;
+}
+[data-slot="input-otp-slot"][data-active] {
+  border-color: var(--v-pink);
+}
+[data-slot="input-otp-slot"] {
+  border-color: var(--v-edge);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="input-otp"],
+  [data-slot^="input-otp-"],
+  [data-slot="input-otp"]::before,
+  [data-slot="input-otp"]::after,
+  [data-slot^="input-otp-"]::before,
+  [data-slot^="input-otp-"]::after {
+    animation-duration: 0s;
+    animation-iteration-count: 1;
+    transition-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+
+[data-slot="input-otp-group"] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+[data-slot="input-otp-slot"] {
+  flex-shrink: 0;
+}
+[data-slot="input-otp-slot"][data-active] {
+  border-color: var(--v-pink);
+}
+[data-slot="input-otp"]:disabled {
+  cursor: not-allowed;
+}
+
+/* Preserve the authored native input inset on the semantic visual slots. */
+[data-slot="input-otp-slot"] { padding: 1px 2px; }
+
+/* Keep the two groups visually connected while allowing a narrow form to shrink. */
+[data-input-otp-container] { width: fit-content; max-width: 100%; align-items: center; }
+[data-slot="input-otp-group"] { align-items: center; }
+[data-slot="input-otp-slot"]:nth-child(3) { margin-right: 0; }
+[data-slot="input-otp-separator"] { flex: none; }
+@media (max-width: 640px) {
+  [data-slot="input-otp-slot"] { width: 40px; flex: 0 1 40px; }
 }
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-stat[data-slot].-ul{padding-bottom:var(--s-2);border-bottom:2px solid var(--wm,var(--v-text))}
