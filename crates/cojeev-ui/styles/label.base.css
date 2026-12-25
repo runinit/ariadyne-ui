@@ -1,0 +1,31 @@
+.v-label {
+  font-size: var(--fs-control);
+  font-weight: var(--fw-semibold);
+  line-height: 1.5;
+  box-shadow: none;
+  border: 0;
+  background: none;
+}
+
+.v-label.-sm {
+  font-size: var(--fs-small);
+}
+
+.v-stats {
+  display: flex;
+  gap: var(--s-5) var(--s-5);
+  flex-wrap: wrap;
+  margin-top: var(--s-4);
+  max-width: 100%;
+}
+
+.v-stat {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.v-stat.-ul {
+  padding-bottom: var(--s-2);
+  border-bottom: 2px solid var(--wm, var(--v-text));
+}

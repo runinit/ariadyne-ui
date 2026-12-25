@@ -25,6 +25,7 @@ specimens! {
     "button" => button,
     "flow" => flow,
     "icon" => icon,
+    "label" => label,
     "presence" => presence,
     "separator" => separator,
     "shape" => shape,

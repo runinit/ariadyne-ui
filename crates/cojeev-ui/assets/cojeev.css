@@ -516,6 +516,37 @@ label:has(input:disabled) { cursor:not-allowed; }
   box-shadow: inset 0 0 0 1px var(--v-border);
   transition: background var(--t-micro), box-shadow var(--t-micro);
 }
+.v-label {
+  font-size: var(--fs-control);
+  font-weight: var(--fw-semibold);
+  line-height: 1.5;
+  box-shadow: none;
+  border: 0;
+  background: none;
+}
+
+.v-label.-sm {
+  font-size: var(--fs-small);
+}
+
+.v-stats {
+  display: flex;
+  gap: var(--s-5) var(--s-5);
+  flex-wrap: wrap;
+  margin-top: var(--s-4);
+  max-width: 100%;
+}
+
+.v-stat {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.v-stat.-ul {
+  padding-bottom: var(--s-2);
+  border-bottom: 2px solid var(--wm, var(--v-text));
+}
 .v-sep {
   border: 0;
   height: 1px;
@@ -1045,6 +1076,23 @@ label:has(input:disabled) { cursor:not-allowed; }
     text-align: center;
   }
 }
+/* Orthogonal authored class modifiers remain composable with CVA axes. */
+.v-stat[data-slot].-ul{padding-bottom:var(--s-2);border-bottom:2px solid var(--wm,var(--v-text))}
+.v-label[data-slot].-sm{font-size:var(--fs-small)}
+
+/* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
+.v-stats[data-slot]+.v-bars{margin-top:var(--s-6)}
+.v-stats[data-slot]+.v-line{margin-top:var(--s-6)}
+.v-stat[data-slot] span{white-space:normal}
+.v-stat[data-slot] b{font-size:var(--fs-body);font-weight:var(--fw-bold);font-variant-numeric:tabular-nums;line-height:1.2}
+.v-stat[data-slot] b .u{font-weight:var(--fw-regular);margin-left:3px}
+.v-stat[data-slot] span{font-size:var(--fs-caps);letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground)}
+.v-stat[data-slot] b{font-size:var(--fs-reading)}
+.v-stat[data-slot].-ul.-dashed{border-bottom-style:dashed}
+@media (max-width:640px){.v-stats[data-slot]{gap:var(--s-4)}}
+.v-label[data-slot]{box-shadow:none;border:0}
+.v-stat[data-slot]{box-shadow:none;border:0}
+.v-stats[data-slot]{box-shadow:none;border:0}
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-sep[data-slot].-v{width:1px;height:auto;align-self:stretch;margin:0 var(--s-4)}
 

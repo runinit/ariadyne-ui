@@ -32,6 +32,7 @@ export default {
     { name: "drawn", at: [96, 240, 560], run: click("#draw") },
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
+  label: [{ name: "click", run: click("#lbl") }],
   presence: [
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
