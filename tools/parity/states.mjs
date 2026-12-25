@@ -36,5 +36,10 @@ export default {
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
   ],
+  shape: [
+    { name: "changed", run: click("#next") },
+    { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
+    { name: "redirected", at: [64, 240, 1200], run: async (page, advance) => { await page.click("#next"); await advance(96); await page.click("#next"); } },
+  ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
 };
