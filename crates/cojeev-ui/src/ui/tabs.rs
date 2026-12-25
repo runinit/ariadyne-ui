@@ -1,0 +1,932 @@
+//! Tabbed interface that switches between related content panels with roving keyboard focus,
+//! travelling flow selection paint, morphing triggers, and cross-fading managed panels.
+//!
+//! Exports [`Tabs`], [`TabsList`], [`TabsTrigger`], [`TabsContent`], [`TabsVariant`],
+//! [`TabsOrientation`], [`TabsActivationMode`], and [`TabsDir`].
+//!
+//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! wrapping `dioxus_primitives::tabs::Tabs`: the primitive emits Rust `bool` on `data-disabled`
+//! (rendering `"false"` which still matches `[data-disabled]`), omits `aria-orientation` and
+//! `data-orientation` on `TabsList` and `TabsTrigger`, omits `dir`, `activation_mode`,
+//! `force_mount`, and `Home`/`End`/`PageUp`/`PageDown` direction handling, forces `hidden` on
+//! inactive panels instead of `MotionPresence`/`MotionSurface`, and requires an explicit `index`
+//! prop on every trigger and panel. Upstream Radix's `loop` prop on `TabsList` is named
+//! `roving_loop` to match `dioxus_primitives::tabs` and avoid the Rust keyword.
+
+use super::presence::{MotionPresence, MotionSurface, PresencePreset};
+use crate::{
+    attributes::{Slot, merge, style},
+    motion::{
+        FlowKind, FlowOptions, MorphCategory,
+        browser::dom::{self, Listener},
+        use_behaviour, use_flow_group, use_morph,
+    },
+};
+use dioxus::html::input_data::MouseButton;
+use dioxus::prelude::*;
+use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use wasm_bindgen::JsCast;
+use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, Node};
+
+static NEXT_TABS_ID: AtomicUsize = AtomicUsize::new(1);
+static NEXT_TRIGGER_ID: AtomicUsize = AtomicUsize::new(1);
+
+/// Visual appearance of a [`Tabs`] set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsVariant {
+    /// Quiet beige pills at default control height with an ink active lozenge.
+    #[default]
+    Default,
+    /// Compact quiet beige pills with an ink active lozenge.
+    Pills,
+    /// Reading-size labels on a ruled baseline with a travelling pink marker.
+    Underline,
+    /// Quiet labels with a travelling beige lens.
+    Lenses,
+    /// Paper sheet tabs attached to the top edge of the active panel.
+    Notebook,
+    /// Vertical section index alongside the panel.
+    Rail,
+}
+
+impl TabsVariant {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Pills => "pills",
+            Self::Underline => "underline",
+            Self::Lenses => "lenses",
+            Self::Notebook => "notebook",
+            Self::Rail => "rail",
+        }
+    }
+
+    fn list_class(self) -> &'static str {
+        match self {
+            Self::Default => "v-tabs -pills -default",
+            Self::Pills => "v-tabs -pills",
+            Self::Underline => "v-tabs -underline",
+            Self::Lenses => "v-tabs -lenses",
+            Self::Notebook => "v-tabs -notebook",
+            Self::Rail => "v-tabs -rail",
+        }
+    }
+}
+
+/// Layout and arrow-key navigation axis of a [`Tabs`] set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsOrientation {
+    /// Horizontal tab row navigated with Left and Right arrows.
+    #[default]
+    Horizontal,
+    /// Vertical tab column navigated with Up and Down arrows.
+    Vertical,
+}
+
+impl TabsOrientation {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Horizontal => "horizontal",
+            Self::Vertical => "vertical",
+        }
+    }
+}
+
+/// Whether keyboard focus movement activates tabs immediately.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsActivationMode {
+    /// Arrow keys, Home, and End move focus and immediately activate the tab.
+    #[default]
+    Automatic,
+    /// Arrow keys, Home, and End only move focus; Space or Enter activates the tab.
+    Manual,
+}
+
+/// Horizontal reading direction for Left/Right arrow navigation in [`Tabs`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsDir {
+    /// Left-to-right.
+    #[default]
+    Ltr,
+    /// Right-to-left.
+    Rtl,
+}
+
+impl TabsDir {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Ltr => "ltr",
+            Self::Rtl => "rtl",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct TabsContext {
+    base_id: Memo<String>,
+    variant: TabsVariant,
+    value: Memo<String>,
+    set_value: Callback<String>,
+    orientation: TabsOrientation,
+    dir: TabsDir,
+    activation_mode: TabsActivationMode,
+}
+
+#[derive(Clone, Copy)]
+struct TabsListContext {
+    roving_loop: bool,
+    list_el: Signal<Option<HtmlElement>>,
+    trigger_els: Signal<Vec<(usize, HtmlElement)>>,
+    current_tab_stop: Signal<Option<usize>>,
+    tabbing_back_out: Signal<bool>,
+    focusable_count: Signal<usize>,
+}
+
+fn state_str(active: bool) -> &'static str {
+    if active { "active" } else { "inactive" }
+}
+
+fn make_trigger_id(base_id: &str, value: &str) -> String {
+    format!("{base_id}-trigger-{value}")
+}
+
+fn make_content_id(base_id: &str, value: &str) -> String {
+    format!("{base_id}-content-{value}")
+}
+
+/// Computes the next enabled tab index for a keyboard navigation event.
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+fn next_tab_index(
+    current: usize,
+    enabled: &[bool],
+    key: &str,
+    orientation: TabsOrientation,
+    dir: TabsDir,
+    roving_loop: bool,
+) -> Option<usize> {
+    if enabled.is_empty() {
+        return None;
+    }
+    let rtl = dir == TabsDir::Rtl;
+    let step: isize = match key {
+        "Home" | "PageUp" => return enabled.iter().position(|&on| on),
+        "End" | "PageDown" => return enabled.iter().rposition(|&on| on),
+        "ArrowDown" if orientation == TabsOrientation::Vertical => 1,
+        "ArrowUp" if orientation == TabsOrientation::Vertical => -1,
+        "ArrowRight" if orientation == TabsOrientation::Horizontal => {
+            if rtl {
+                -1
+            } else {
+                1
+            }
+        }
+        "ArrowLeft" if orientation == TabsOrientation::Horizontal => {
+            if rtl {
+                1
+            } else {
+                -1
+            }
+        }
+        _ => return None,
+    };
+    let len = enabled.len() as isize;
+    let mut idx = current as isize + step;
+    for _ in 0..enabled.len() {
+        if idx < 0 || idx >= len {
+            if !roving_loop {
+                return None;
+            }
+            idx = idx.rem_euclid(len);
+        }
+        if enabled[idx as usize] {
+            return Some(idx as usize);
+        }
+        idx += step;
+    }
+    None
+}
+
+fn owned_triggers(list: &HtmlElement) -> Vec<HtmlElement> {
+    let Ok(nodes) = list.query_selector_all(r#"[data-slot="tabs-trigger"]"#) else {
+        return Vec::new();
+    };
+    let mut triggers = Vec::with_capacity(nodes.length() as usize);
+    for idx in 0..nodes.length() {
+        let Some(node) = nodes.item(idx) else {
+            continue;
+        };
+        let Ok(el) = node.dyn_into::<HtmlElement>() else {
+            continue;
+        };
+        let owned = el
+            .closest(r#"[data-slot="tabs-list"]"#)
+            .ok()
+            .flatten()
+            .is_some_and(|owner| owner.is_same_node(Some(list)));
+        if owned {
+            triggers.push(el);
+        }
+    }
+    triggers
+}
+
+fn is_trigger_disabled(el: &HtmlElement) -> bool {
+    el.has_attribute("disabled") || el.has_attribute("data-disabled")
+}
+
+fn key_name(key: &Key) -> Option<&'static str> {
+    match key {
+        Key::Home => Some("Home"),
+        Key::End => Some("End"),
+        Key::PageUp => Some("PageUp"),
+        Key::PageDown => Some("PageDown"),
+        Key::ArrowUp => Some("ArrowUp"),
+        Key::ArrowDown => Some("ArrowDown"),
+        Key::ArrowLeft => Some("ArrowLeft"),
+        Key::ArrowRight => Some("ArrowRight"),
+        _ => None,
+    }
+}
+
+fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
+    if !event.default_action_enabled() {
+        return true;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        event
+            .data()
+            .downcast::<web_sys::Event>()
+            .is_some_and(web_sys::Event::default_prevented)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
+    if !event.default_action_enabled() {
+        return true;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        event
+            .data()
+            .downcast::<web_sys::Event>()
+            .is_some_and(web_sys::Event::default_prevented)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let Some(host) = host else {
+            return true;
+        };
+        event
+            .data()
+            .downcast::<web_sys::Event>()
+            .and_then(|e| e.target())
+            .and_then(|t| t.dyn_into::<Node>().ok())
+            .is_none_or(|n| n.is_same_node(Some(host.as_ref())))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (event, host);
+        true
+    }
+}
+
+/// Coordinates a [`TabsList`], its [`TabsTrigger`] buttons, and matching [`TabsContent`] panels.
+#[component]
+pub fn Tabs(
+    /// Controlled value of the active tab.
+    value: ReadSignal<Option<String>>,
+    /// Initial active tab value when uncontrolled.
+    default_value: Option<String>,
+    /// Called when the user selects a different tab.
+    #[props(default)]
+    on_value_change: Callback<String>,
+    /// Visual appearance inherited by [`TabsList`] unless overridden there.
+    #[props(default)]
+    variant: TabsVariant,
+    /// Layout and arrow-key orientation.
+    #[props(default)]
+    orientation: TabsOrientation,
+    /// Horizontal reading direction for Left/Right arrow navigation.
+    #[props(default)]
+    dir: TabsDir,
+    /// Whether focusing a tab with the keyboard selects it immediately.
+    #[props(default)]
+    activation_mode: TabsActivationMode,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let base_id = use_hook(|| {
+        let id = NEXT_TABS_ID.fetch_add(1, Ordering::Relaxed);
+        format!("cojeev-tabs-{id}")
+    });
+    let base_id = use_memo(move || base_id.clone());
+    let (selected, set_selected) =
+        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
+    let set_value = use_callback(move |next: String| {
+        if *selected.peek() != next {
+            set_selected.call(next);
+        }
+    });
+
+    use_context_provider(|| TabsContext {
+        base_id,
+        variant,
+        value: selected,
+        set_value,
+        orientation,
+        dir,
+        activation_mode,
+    });
+
+    let base = attributes!(div {
+        class: "v-tabs-root",
+        dir: dir.as_str(),
+        "data-slot": "tabs",
+        "data-tabs-appearance": variant.as_str(),
+        "data-orientation": orientation.as_str(),
+    });
+
+    rsx! {
+        div { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+/// Container holding [`TabsTrigger`] buttons with roving keyboard focus and travelling flow paint.
+#[component]
+pub fn TabsList(
+    /// Optional visual variant overriding the enclosing [`Tabs`] variant.
+    variant: Option<TabsVariant>,
+    /// Whether arrow navigation wraps from the last enabled tab back to the first.
+    #[props(default = true)]
+    roving_loop: bool,
+    /// Optional mounted handler forwarded alongside internal flow and focus setup.
+    onmounted: Option<EventHandler<MountedEvent>>,
+    /// Optional mousedown handler forwarded alongside click-focus tracking.
+    onmousedown: Option<EventHandler<MouseEvent>>,
+    /// Optional focus handler forwarded alongside roving entry focus.
+    onfocus: Option<EventHandler<FocusEvent>>,
+    /// Optional focusout handler forwarded alongside tab-out reset.
+    onfocusout: Option<EventHandler<FocusEvent>>,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let ctx = use_context::<TabsContext>();
+    let resolved = variant.unwrap_or(ctx.variant);
+
+    let mut list_el = use_signal(|| None::<HtmlElement>);
+    let trigger_els = use_signal(Vec::<(usize, HtmlElement)>::new);
+    let current_tab_stop = use_signal(|| None::<usize>);
+    let mut tabbing_back_out = use_signal(|| false);
+    let focusable_count = use_signal(|| 0usize);
+    let mut is_click_focus = use_signal(|| false);
+
+    use_context_provider(|| TabsListContext {
+        roving_loop,
+        list_el,
+        trigger_els,
+        current_tab_stop,
+        tabbing_back_out,
+        focusable_count,
+    });
+
+    let flow = use_flow_group(FlowOptions {
+        kind: Some(if resolved == TabsVariant::Underline {
+            FlowKind::Bar
+        } else {
+            FlowKind::Pill
+        }),
+        items: Some(r#"[data-slot="tabs-trigger"]"#),
+        active: Some(r#"[aria-selected="true"]"#),
+    });
+
+    let mount_list = use_behaviour(move |el| -> Option<Vec<Listener>> {
+        list_el.set(Some(el.clone()));
+        let mut listeners = Vec::with_capacity(4);
+        listeners.push(dom::listen(&el, "mousedown", move |_: Event| {
+            is_click_focus.set(true);
+        }));
+        let child_root = el.clone();
+        // Native `focus` does not bubble; clear `is_click_focus` when focus lands on a child trigger.
+        listeners.push(dom::listen(&el, "focusin", move |event: WebFocusEvent| {
+            let is_self = event
+                .target()
+                .and_then(|t| t.dyn_into::<Node>().ok())
+                .is_some_and(|n| n.is_same_node(Some(child_root.as_ref())));
+            if !is_self {
+                is_click_focus.set(false);
+            }
+        }));
+        let focus_root = el.clone();
+        // Handle entry focus on non-bubbling `focus` so `target.focus()` cannot re-enter this closure.
+        listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
+            let is_self = event
+                .target()
+                .and_then(|t| t.dyn_into::<Node>().ok())
+                .is_some_and(|n| n.is_same_node(Some(focus_root.as_ref())));
+            let click_focus = *is_click_focus.peek();
+            is_click_focus.set(false);
+            if !is_self || click_focus || *tabbing_back_out.peek() {
+                return;
+            }
+            let triggers: Vec<HtmlElement> = owned_triggers(&focus_root)
+                .into_iter()
+                .filter(|t| !is_trigger_disabled(t))
+                .collect();
+            let active = triggers
+                .iter()
+                .find(|t| t.get_attribute("aria-selected").as_deref() == Some("true"));
+            let tab_stop = current_tab_stop.peek().and_then(|stop| {
+                let els = trigger_els.peek();
+                let stop_el = els.iter().find(|(id, _)| *id == stop).map(|(_, el)| el)?;
+                triggers.iter().find(|t| t.is_same_node(Some(stop_el)))
+            });
+            if let Some(target) = active.or(tab_stop).or_else(|| triggers.first()) {
+                let _ = target.focus();
+            }
+        }));
+        let blur_root = el.clone();
+        listeners.push(dom::listen(&el, "focusout", move |event: WebFocusEvent| {
+            let stays_inside = event
+                .related_target()
+                .and_then(|t| t.dyn_into::<Node>().ok())
+                .is_some_and(|n| blur_root.contains(Some(&n)));
+            if !stays_inside {
+                tabbing_back_out.set(false);
+            }
+        }));
+        Some(listeners)
+    });
+
+    use_drop(move || {
+        let _ = list_el.try_write().map(|mut slot| *slot = None);
+    });
+
+    let list_tabindex = if tabbing_back_out() || focusable_count() == 0 {
+        -1
+    } else {
+        0
+    };
+    let mut base = attributes!(div {
+        role: "tablist",
+        class: resolved.list_class(),
+        tabindex: list_tabindex,
+        aria_orientation: ctx.orientation.as_str(),
+        "data-slot": "tabs-list",
+        "data-part": "root",
+        "data-flow-group": "",
+        "data-orientation": ctx.orientation.as_str(),
+        onmounted: move |event: MountedEvent| {
+            flow.call(event.clone());
+            mount_list.call(event.clone());
+            if let Some(handler) = onmounted {
+                handler.call(event);
+            }
+        },
+        onmousedown: move |event: MouseEvent| {
+            if let Some(handler) = onmousedown {
+                handler.call(event);
+            }
+        },
+        onfocus: move |event: FocusEvent| {
+            if let Some(handler) = onfocus {
+                handler.call(event);
+            }
+        },
+        onfocusout: move |event: FocusEvent| {
+            if let Some(handler) = onfocusout {
+                handler.call(event);
+            }
+        },
+    });
+    base.push(style("outline", "none"));
+
+    rsx! {
+        div { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+/// Interactive tab button that selects its matching [`TabsContent`] panel.
+#[component]
+pub fn TabsTrigger(
+    /// Value matching the corresponding [`TabsContent`].
+    value: String,
+    /// Disables selection and skips this trigger during keyboard navigation.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Optional mounted handler forwarded alongside morph and focus registration.
+    onmounted: Option<EventHandler<MountedEvent>>,
+    /// Optional mousedown handler forwarded alongside primary-button activation.
+    onmousedown: Option<EventHandler<MouseEvent>>,
+    /// Optional click handler forwarded alongside programmatic click activation.
+    onclick: Option<EventHandler<MouseEvent>>,
+    /// Optional focus handler forwarded alongside roving focus and automatic activation.
+    onfocus: Option<EventHandler<FocusEvent>>,
+    /// Optional keydown handler forwarded alongside arrow/Home/End/Enter/Space navigation.
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let ctx = use_context::<TabsContext>();
+    let mut list_ctx = use_context::<TabsListContext>();
+    let item_id = use_hook(|| NEXT_TRIGGER_ID.fetch_add(1, Ordering::Relaxed));
+
+    let morph = use_morph(MorphCategory::Nav);
+    let mut button_el = use_signal(|| None::<HtmlElement>);
+
+    let mut counted = use_hook(|| CopyValue::new(false));
+    use_effect(move || {
+        let should_count = !disabled();
+        let was_counted = *counted.peek();
+        if should_count && !was_counted {
+            counted.set(true);
+            let next = list_ctx.focusable_count.peek().saturating_add(1);
+            list_ctx.focusable_count.set(next);
+        } else if !should_count && was_counted {
+            counted.set(false);
+            let next = list_ctx.focusable_count.peek().saturating_sub(1);
+            list_ctx.focusable_count.set(next);
+        }
+    });
+    use_drop(move || {
+        if *counted.peek() {
+            let _ = list_ctx
+                .focusable_count
+                .try_write()
+                .map(|mut c| *c = c.saturating_sub(1));
+        }
+    });
+
+    let mount_item = use_behaviour(move |el| {
+        button_el.set(Some(el.clone()));
+        list_ctx.trigger_els.write().push((item_id, el));
+        struct Clear {
+            item_id: usize,
+            button_el: Signal<Option<HtmlElement>>,
+            trigger_els: Signal<Vec<(usize, HtmlElement)>>,
+        }
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                let _ = self.button_el.try_write().map(|mut slot| *slot = None);
+                let _ = self
+                    .trigger_els
+                    .try_write()
+                    .map(|mut els| els.retain(|(id, _)| *id != self.item_id));
+            }
+        }
+        Clear {
+            item_id,
+            button_el,
+            trigger_els: list_ctx.trigger_els,
+        }
+    });
+
+    let is_disabled = disabled();
+    let is_selected = (ctx.value)() == value;
+    let is_tab_stop = !is_disabled && (list_ctx.current_tab_stop)() == Some(item_id);
+    let base_id = (ctx.base_id)();
+    let trigger_id = make_trigger_id(&base_id, &value);
+    let content_id = make_content_id(&base_id, &value);
+
+    let down_value = value.clone();
+    let click_value = value.clone();
+    let focus_value = value.clone();
+    let key_value = value;
+
+    let base = attributes!(button {
+        r#type: "button",
+        role: "tab",
+        id: trigger_id,
+        class: "v-tab",
+        tabindex: if is_tab_stop { 0 } else { -1 },
+        disabled: is_disabled,
+        aria_selected: if is_selected { "true" } else { "false" },
+        aria_controls: content_id,
+        "data-slot": "tabs-trigger",
+        "data-part": "trigger",
+        "data-state": state_str(is_selected),
+        "data-disabled": is_disabled.then_some("true"),
+        "data-orientation": ctx.orientation.as_str(),
+        "data-radix-collection-item": "",
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            mount_item.call(event.clone());
+            if let Some(handler) = onmounted {
+                handler.call(event);
+            }
+        },
+        onmousedown: move |event: MouseEvent| {
+            if let Some(handler) = onmousedown {
+                handler.call(event.clone());
+            }
+            if is_mouse_default_prevented(&event) {
+                return;
+            }
+            let primary = event.trigger_button() == Some(MouseButton::Primary);
+            if !*disabled.peek() && primary && !event.modifiers().ctrl() {
+                list_ctx.current_tab_stop.set(Some(item_id));
+                ctx.set_value.call(down_value.clone());
+            } else {
+                event.prevent_default();
+            }
+        },
+        onclick: move |event: MouseEvent| {
+            if let Some(handler) = onclick {
+                handler.call(event.clone());
+            }
+            if is_mouse_default_prevented(&event) || *disabled.peek() {
+                return;
+            }
+            list_ctx.current_tab_stop.set(Some(item_id));
+            ctx.set_value.call(click_value.clone());
+        },
+        onfocus: move |event: FocusEvent| {
+            if let Some(handler) = onfocus {
+                handler.call(event);
+            }
+            if *disabled.peek() {
+                return;
+            }
+            list_ctx.current_tab_stop.set(Some(item_id));
+            if ctx.activation_mode == TabsActivationMode::Automatic
+                && *ctx.value.peek() != focus_value
+            {
+                ctx.set_value.call(focus_value.clone());
+            }
+        },
+        onkeydown: move |event: KeyboardEvent| {
+            if let Some(handler) = onkeydown {
+                handler.call(event.clone());
+            }
+            if is_key_default_prevented(&event) || *disabled.peek() {
+                return;
+            }
+            let key = event.key();
+            if key == Key::Tab && event.modifiers().shift() {
+                list_ctx.tabbing_back_out.set(true);
+                return;
+            }
+            if !is_self_key_event(&event, button_el.peek().as_ref()) {
+                return;
+            }
+            if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") {
+                ctx.set_value.call(key_value.clone());
+                return;
+            }
+            let Some(name) = key_name(&key) else {
+                return;
+            };
+            if event.modifiers().intersects(
+                Modifiers::ALT | Modifiers::CONTROL | Modifiers::META | Modifiers::SHIFT,
+            ) {
+                return;
+            }
+            let list_guard = list_ctx.list_el.peek();
+            let self_guard = button_el.peek();
+            let (Some(list), Some(self_el)) = (list_guard.as_ref(), self_guard.as_ref()) else {
+                return;
+            };
+            let triggers = owned_triggers(list);
+            let Some(current) = triggers
+                .iter()
+                .position(|el| el.is_same_node(Some(self_el)))
+            else {
+                return;
+            };
+            let enabled: Vec<bool> = triggers.iter().map(|el| !is_trigger_disabled(el)).collect();
+            if let Some(target_idx) = next_tab_index(
+                current,
+                &enabled,
+                name,
+                ctx.orientation,
+                ctx.dir,
+                list_ctx.roving_loop,
+            ) {
+                event.prevent_default();
+                if let Some(target) = triggers.get(target_idx) {
+                    let _ = target.focus();
+                }
+            }
+        },
+    });
+
+    rsx! {
+        button { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+/// Content panel associated with a [`TabsTrigger`] of the same `value`.
+///
+/// By default, panels are wrapped in [`MotionPresence`] and [`MotionSurface`] with
+/// [`PresencePreset::Fade`] so entering and exiting content cross-fade in one grid cell.
+/// Pass `force_mount: true` to keep the panel permanently mounted under caller control.
+#[component]
+pub fn TabsContent(
+    /// Value matching the corresponding [`TabsTrigger`].
+    value: String,
+    /// When `true`, skips managed presence/cross-fade and keeps the panel mounted.
+    #[props(default)]
+    force_mount: bool,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let ctx = use_context::<TabsContext>();
+    let value_for_memo = value.clone();
+    let selected = use_memo(move || (ctx.value)() == value_for_memo);
+    let base_id = (ctx.base_id)();
+    let trigger_id = make_trigger_id(&base_id, &value);
+    let content_id = make_content_id(&base_id, &value);
+    let is_selected = selected();
+
+    let base = attributes!(div {
+        id: content_id,
+        role: "tabpanel",
+        tabindex: "0",
+        aria_labelledby: trigger_id,
+        "data-slot": "tabs-content",
+        "data-part": "content",
+        "data-state": state_str(is_selected),
+        "data-orientation": ctx.orientation.as_str(),
+        "data-tabs-managed": (!force_mount).then_some("true"),
+    });
+    let merged = merge(vec![base, attributes]);
+
+    if force_mount {
+        return rsx! {
+            div { ..merged, {children} }
+        };
+    }
+
+    rsx! {
+        MotionPresence {
+            present: selected,
+            MotionSurface {
+                preset: PresencePreset::Fade,
+                r#as: Callback::new(|slot: Slot| {
+                    rsx! { div { ..slot.attributes, {slot.children} } }
+                }),
+                attributes: merged,
+                {children}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horizontal_navigation_skips_disabled_and_loops() {
+        let enabled = [true, false, true, true];
+        assert_eq!(
+            next_tab_index(
+                0,
+                &enabled,
+                "ArrowRight",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                true
+            ),
+            Some(2)
+        );
+        assert_eq!(
+            next_tab_index(
+                3,
+                &enabled,
+                "ArrowRight",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                true
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            next_tab_index(
+                3,
+                &enabled,
+                "ArrowRight",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            next_tab_index(
+                0,
+                &enabled,
+                "ArrowLeft",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                true
+            ),
+            Some(3)
+        );
+        assert_eq!(
+            next_tab_index(
+                0,
+                &enabled,
+                "ArrowRight",
+                TabsOrientation::Horizontal,
+                TabsDir::Rtl,
+                true
+            ),
+            Some(3)
+        );
+        assert_eq!(
+            next_tab_index(
+                0,
+                &enabled,
+                "ArrowLeft",
+                TabsOrientation::Horizontal,
+                TabsDir::Rtl,
+                true
+            ),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn vertical_navigation_and_home_end_ignore_other_axis() {
+        let enabled = [false, true, false, true, false];
+        assert_eq!(
+            next_tab_index(
+                1,
+                &enabled,
+                "ArrowDown",
+                TabsOrientation::Vertical,
+                TabsDir::Ltr,
+                true
+            ),
+            Some(3)
+        );
+        assert_eq!(
+            next_tab_index(
+                1,
+                &enabled,
+                "ArrowUp",
+                TabsOrientation::Vertical,
+                TabsDir::Ltr,
+                true
+            ),
+            Some(3)
+        );
+        assert_eq!(
+            next_tab_index(
+                1,
+                &enabled,
+                "ArrowRight",
+                TabsOrientation::Vertical,
+                TabsDir::Ltr,
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            next_tab_index(
+                1,
+                &enabled,
+                "ArrowDown",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            next_tab_index(
+                3,
+                &enabled,
+                "Home",
+                TabsOrientation::Horizontal,
+                TabsDir::Ltr,
+                false
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            next_tab_index(
+                1,
+                &enabled,
+                "End",
+                TabsOrientation::Vertical,
+                TabsDir::Ltr,
+                false
+            ),
+            Some(3)
+        );
+    }
+}
