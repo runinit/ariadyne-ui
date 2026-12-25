@@ -52,6 +52,7 @@ mod tabs;
 mod textarea;
 mod theme_toggle;
 mod toggle;
+mod toggle_group;
 
 pub use alert::*;
 pub use animated_icon::*;
@@ -101,3 +102,4 @@ pub use tabs::*;
 pub use textarea::*;
 pub use theme_toggle::*;
 pub use toggle::*;
+pub use toggle_group::*;

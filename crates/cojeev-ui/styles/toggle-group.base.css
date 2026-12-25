@@ -1,0 +1,5 @@
+[data-slot="toggle-group"] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}

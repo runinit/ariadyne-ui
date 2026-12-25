@@ -621,4 +621,30 @@ export default {
     },
     { name: "hover-morph", at: [64, 160, 480], run: (page) => page.hover("#tool-toggle") },
   ],
+  "toggle-group": [
+    { name: "single-select", run: click("#tone-warm") },
+    { name: "seg-select", run: click("#shape-clover") },
+    { name: "seg-glide", at: [64, 180], run: click("#shape-seed") },
+    { name: "multi-toggle", run: click("#fmt-italic") },
+    {
+      name: "keyboard-single",
+      run: async (page) => {
+        await page.focus("#tone-balanced");
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(() => document.activeElement?.id === "tone-warm");
+        await page.keyboard.press("Enter");
+      },
+    },
+    {
+      name: "keyboard-multi",
+      run: async (page) => {
+        await page.focus("#fmt-bold");
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(() => document.activeElement?.id === "fmt-italic");
+        await page.keyboard.press("Space");
+      },
+    },
+    { name: "disabled", run: (page) => page.click("#tone-cool", { force: true }) },
+    { name: "hover", run: (page) => page.hover("#shape-clover") },
+  ],
 };

@@ -71,4 +71,5 @@ specimens! {
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
     "toggle" => toggle,
+    "toggle-group" => toggle_group,
 }
