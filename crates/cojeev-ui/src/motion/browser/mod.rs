@@ -13,6 +13,7 @@ pub(crate) mod frame;
 pub(crate) mod lane;
 pub(crate) mod morph;
 mod morph_paint;
+pub(crate) mod overlay;
 pub(crate) mod position;
 pub(crate) mod press;
 pub(crate) mod store;

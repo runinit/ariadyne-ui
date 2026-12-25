@@ -2,7 +2,7 @@
 
 use super::{
     browser::{
-        depth, disclosure, dom, flow_group, flow_presence, frame, morph,
+        depth, disclosure, dom, flow_group, flow_presence, frame, morph, overlay,
         position as browser_position, press, store, surface,
     },
     choreography::Choreography,
@@ -214,6 +214,29 @@ pub fn use_overlay_position(
     portal: bool,
     hide_when_detached: bool,
 ) {
+    let resolved = use_memo(move || anchor().map(OverlayAnchor::Element));
+    use_overlay_position_anchor(
+        resolved.into(),
+        wrapper,
+        content,
+        options,
+        prefix,
+        portal,
+        hide_when_detached,
+    );
+}
+
+/// Positions a `[data-radix-popper-content-wrapper]` next to an [`OverlayAnchor`] (DOM element or
+/// viewport point) and optionally presents it in the browser top layer (`popover="manual"`).
+pub fn use_overlay_position_anchor(
+    anchor: ReadSignal<Option<OverlayAnchor>>,
+    wrapper: ReadSignal<Option<HtmlElement>>,
+    content: ReadSignal<Option<HtmlElement>>,
+    options: ReadSignal<PositionOptions>,
+    prefix: &'static str,
+    portal: bool,
+    hide_when_detached: bool,
+) {
     let mut guard = use_hook(|| CopyValue::new(None::<browser_position::PositionGuard>));
     use_effect(move || {
         guard.set(None);
@@ -232,6 +255,64 @@ pub fn use_overlay_position(
         guard.set(Some(browser_position::mount(
             anchor, wrapper, content, config,
         )));
+    });
+}
+
+/// Registers an open overlay layer on the shared LIFO stack for single-layer `Escape` dismissal,
+/// modal `Tab` trapping, and outside pointer-down handling.
+pub fn use_overlay_layer(
+    active: ReadSignal<bool>,
+    content: ReadSignal<Option<HtmlElement>>,
+    trigger: Option<ReadSignal<Option<HtmlElement>>>,
+    config: OverlayLayerConfig,
+    on_escape: Callback<()>,
+    on_outside_pointer: Callback<bool>,
+) {
+    let mut guard = use_hook(|| CopyValue::new(None::<overlay::OverlayLayerGuard>));
+    let on_escape = std::rc::Rc::new(move || on_escape.call(()));
+    let on_outside_pointer =
+        std::rc::Rc::new(move |right_click| on_outside_pointer.call(right_click));
+    use_effect(move || {
+        guard.set(None);
+        if !BROWSER || !active() {
+            return;
+        }
+        let Some(content) = content() else {
+            return;
+        };
+        let trigger_el = trigger.and_then(|t| t.peek().clone());
+        guard.set(Some(overlay::mount_layer(
+            content,
+            trigger_el,
+            config,
+            on_escape.clone(),
+            on_outside_pointer.clone(),
+        )));
+    });
+}
+
+/// Holds a ref-counted scroll lock on `document.body` while `active` is `true`.
+pub fn use_scroll_lock(active: ReadSignal<bool>) {
+    let mut guard = use_hook(|| CopyValue::new(None::<overlay::ScrollLockGuard>));
+    use_effect(move || {
+        guard.set(None);
+        if BROWSER && active() {
+            guard.set(Some(overlay::acquire_scroll_lock()));
+        }
+    });
+}
+
+/// Presents `el` in the browser top layer (`popover="manual"`) while `active` is `true`.
+pub fn use_top_layer(el: ReadSignal<Option<HtmlElement>>, active: ReadSignal<bool>) {
+    let mut guard = use_hook(|| CopyValue::new(None::<overlay::TopLayerGuard>));
+    use_effect(move || {
+        guard.set(None);
+        if BROWSER
+            && active()
+            && let Some(el) = el()
+        {
+            guard.set(Some(overlay::mount_top_layer(el)));
+        }
     });
 }
 
@@ -343,6 +424,11 @@ pub(crate) fn use_loop(
     })
 }
 
+pub use browser_position::OverlayAnchor;
 pub use flow_group::{FlowKind, FlowOptions};
 pub use flow_presence::FlowAppearanceKind;
+pub use overlay::{
+    OverlayLayerConfig, capture_active_element, focus_first_or_self, focus_selector_or_first,
+    focusable_descendants, restore_focus, trap_tab,
+};
 pub(crate) use surface::{Channels, Surface};

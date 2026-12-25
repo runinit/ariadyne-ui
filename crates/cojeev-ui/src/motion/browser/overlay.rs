@@ -1,0 +1,586 @@
+//! Shared overlay stack, focus trap/return, ref-counted scroll lock, and top-layer helpers.
+//!
+//! All open overlays (dialogs, alert dialogs, popovers, selects, menus, submenus, comboboxes,
+//! navigation panels) push onto a single LIFO stack so `Escape` closes strictly the topmost layer,
+//! `Tab` stays trapped inside the topmost modal layer, and outside pointer-down dismisses only the
+//! topmost dismissible layer.
+
+use super::dom::{self, ElementExt};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, convert::FromWasmAbi};
+use web_sys::{AddEventListenerOptions, Document, EventTarget, HtmlElement, Node};
+
+static NEXT_OVERLAY_ID: AtomicUsize = AtomicUsize::new(1);
+
+/// Configuration for registering an overlay on the shared LIFO stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OverlayLayerConfig {
+    /// When `true`, traps `Tab` / `Shift+Tab` inside this layer when it is the topmost modal.
+    pub modal: bool,
+    /// When `true`, pressing `Escape` dismisses this layer when it is on top of the stack.
+    pub close_on_escape: bool,
+    /// When `true`, pressing a pointer outside this layer dismisses it when it is on top.
+    pub close_on_outside_pointer: bool,
+    /// When `true`, pointer-downs inside `[data-slot="toast-viewport"]` do not dismiss a
+    /// non-modal layer.
+    pub ignore_toast_viewport: bool,
+}
+
+impl Default for OverlayLayerConfig {
+    fn default() -> Self {
+        Self {
+            modal: false,
+            close_on_escape: true,
+            close_on_outside_pointer: true,
+            ignore_toast_viewport: true,
+        }
+    }
+}
+
+/// Pure routing metadata for one entry in [`OverlayStackState`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OverlayEntryMeta {
+    pub id: usize,
+    pub modal: bool,
+    pub close_on_escape: bool,
+    pub close_on_outside_pointer: bool,
+}
+
+/// Pure LIFO overlay stack routing logic, tested natively without a browser.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OverlayStackState {
+    entries: Vec<OverlayEntryMeta>,
+}
+
+impl OverlayStackState {
+    pub fn push(&mut self, entry: OverlayEntryMeta) {
+        self.entries.retain(|existing| existing.id != entry.id);
+        self.entries.push(entry);
+    }
+
+    pub fn remove(&mut self, id: usize) {
+        self.entries.retain(|existing| existing.id != id);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns the topmost entry's id if it opts in to closing on `Escape`.
+    pub fn escape_target(&self) -> Option<usize> {
+        let top = self.entries.last()?;
+        top.close_on_escape.then_some(top.id)
+    }
+
+    /// Returns the topmost modal entry's id for `Tab` trapping.
+    pub fn tab_trap_target(&self) -> Option<usize> {
+        self.entries.iter().rev().find(|e| e.modal).map(|e| e.id)
+    }
+
+    /// Returns the topmost entry's id if it opts in to closing on outside pointer-down.
+    pub fn outside_pointer_target(&self) -> Option<usize> {
+        let top = self.entries.last()?;
+        top.close_on_outside_pointer.then_some(top.id)
+    }
+
+    /// Returns the topmost entry's id regardless of flags.
+    pub fn top_id(&self) -> Option<usize> {
+        self.entries.last().map(|e| e.id)
+    }
+}
+
+/// Calls `showPopover()` or `hidePopover()` only when the element supports it, degrading gracefully
+/// in older environments or when already in the target state.
+pub(crate) fn call_popover_method(el: &HtmlElement, method: &str) {
+    let Ok(prop) = js_sys::Reflect::get(el, &JsValue::from_str(method)) else {
+        return;
+    };
+    let Ok(func) = prop.dyn_into::<js_sys::Function>() else {
+        return;
+    };
+    let _ = func.call0(el);
+}
+
+/// Presents `el` in the browser top layer (`popover="manual"`) until dropped.
+pub(crate) struct TopLayerGuard {
+    el: HtmlElement,
+}
+
+impl Drop for TopLayerGuard {
+    fn drop(&mut self) {
+        call_popover_method(&self.el, "hidePopover");
+    }
+}
+
+pub(crate) fn mount_top_layer(el: HtmlElement) -> TopLayerGuard {
+    call_popover_method(&el, "showPopover");
+    TopLayerGuard { el }
+}
+
+/// Ref-counted body scroll lock guard. Restores `document.body.style.overflow` when the last
+/// active lock is released.
+pub(crate) struct ScrollLockGuard(());
+
+struct ScrollLockState {
+    count: usize,
+    previous_overflow: String,
+}
+
+thread_local! {
+    static SCROLL_LOCK: RefCell<ScrollLockState> = const {
+        RefCell::new(ScrollLockState {
+            count: 0,
+            previous_overflow: String::new(),
+        })
+    };
+}
+
+pub(crate) fn acquire_scroll_lock() -> ScrollLockGuard {
+    SCROLL_LOCK.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.count == 0
+            && let Some(body) = dom::document().and_then(|d| d.body())
+        {
+            state.previous_overflow = body
+                .style()
+                .get_property_value("overflow")
+                .unwrap_or_default();
+            let _ = body.style().set_property("overflow", "hidden");
+        }
+        state.count += 1;
+    });
+    ScrollLockGuard(())
+}
+
+impl Drop for ScrollLockGuard {
+    fn drop(&mut self) {
+        let _ = SCROLL_LOCK.try_with(|state| {
+            let mut state = state.borrow_mut();
+            state.count = state.count.saturating_sub(1);
+            if state.count == 0
+                && let Some(body) = dom::document().and_then(|d| d.body())
+            {
+                let prev = std::mem::take(&mut state.previous_overflow);
+                if prev.is_empty() {
+                    let _ = body.style().remove_property("overflow");
+                } else {
+                    let _ = body.style().set_property("overflow", &prev);
+                }
+            }
+        });
+    }
+}
+
+struct ActiveListener {
+    target: EventTarget,
+    name: &'static str,
+    capture: bool,
+    callback: JsValue,
+    _closure: Box<dyn std::any::Any>,
+}
+
+impl ActiveListener {
+    fn new<E: FromWasmAbi + 'static>(
+        target: &EventTarget,
+        name: &'static str,
+        capture: bool,
+        passive: bool,
+        f: impl FnMut(E) + 'static,
+    ) -> Self {
+        let closure = Closure::<dyn FnMut(E)>::new(f);
+        let callback = closure.as_ref().clone();
+        let options = AddEventListenerOptions::new();
+        options.set_capture(capture);
+        options.set_passive(passive);
+        let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
+            name,
+            callback.unchecked_ref(),
+            &options,
+        );
+        Self {
+            target: target.clone(),
+            name,
+            capture,
+            callback,
+            _closure: Box::new(closure),
+        }
+    }
+}
+
+impl Drop for ActiveListener {
+    fn drop(&mut self) {
+        let _ = self.target.remove_event_listener_with_callback_and_bool(
+            self.name,
+            self.callback.unchecked_ref(),
+            self.capture,
+        );
+    }
+}
+
+struct RegisteredLayer {
+    id: usize,
+    content: HtmlElement,
+    trigger: Option<HtmlElement>,
+    config: OverlayLayerConfig,
+    on_escape: Rc<dyn Fn()>,
+    on_outside_pointer: Rc<dyn Fn(bool)>,
+}
+
+#[derive(Default)]
+struct OverlayRuntime {
+    state: OverlayStackState,
+    layers: Vec<RegisteredLayer>,
+    listeners: Option<(ActiveListener, ActiveListener)>,
+}
+
+impl OverlayRuntime {
+    fn get(&self, id: usize) -> Option<&RegisteredLayer> {
+        self.layers.iter().find(|layer| layer.id == id)
+    }
+
+    fn ensure_listeners(&mut self) {
+        if self.listeners.is_some() {
+            return;
+        }
+        let Some(document) = dom::document() else {
+            return;
+        };
+        let doc_target: EventTarget = document.clone().into();
+        let on_keydown = ActiveListener::new(
+            &doc_target,
+            "keydown",
+            true,
+            false,
+            move |e: web_sys::KeyboardEvent| {
+                let key = e.key();
+                if key == "Escape" && !e.default_prevented() {
+                    let callback = OVERLAY_RUNTIME.with(|rt| {
+                        let rt = rt.borrow();
+                        let id = rt.state.escape_target()?;
+                        rt.get(id).map(|layer| layer.on_escape.clone())
+                    });
+                    if let Some(callback) = callback {
+                        e.prevent_default();
+                        e.stop_propagation();
+                        callback();
+                    }
+                    return;
+                }
+                if key == "Tab" {
+                    let content = OVERLAY_RUNTIME.with(|rt| {
+                        let rt = rt.borrow();
+                        let id = rt.state.tab_trap_target()?;
+                        rt.get(id).map(|layer| layer.content.clone())
+                    });
+                    if let Some(content) = content {
+                        trap_tab(&content, &document, &e);
+                    }
+                }
+            },
+        );
+        let on_pointerdown = ActiveListener::new(
+            &doc_target,
+            "pointerdown",
+            true,
+            true,
+            move |e: web_sys::PointerEvent| {
+                let Some(target) = e.target().and_then(|t| t.dyn_into::<Node>().ok()) else {
+                    return;
+                };
+                let is_right_click = e.button() == 2 || (e.button() == 0 && e.ctrl_key());
+                let callback = OVERLAY_RUNTIME.with(|rt| {
+                    let rt = rt.borrow();
+                    let id = rt.state.outside_pointer_target()?;
+                    let layer = rt.get(id)?;
+                    if layer.content.contains(Some(&target)) {
+                        return None;
+                    }
+                    if layer
+                        .trigger
+                        .as_ref()
+                        .is_some_and(|trigger| trigger.contains(Some(&target)))
+                    {
+                        return None;
+                    }
+                    if !layer.config.modal
+                        && layer.config.ignore_toast_viewport
+                        && target
+                            .dyn_ref::<web_sys::Element>()
+                            .is_some_and(|el| el.within("[data-slot=\"toast-viewport\"]").is_some())
+                    {
+                        return None;
+                    }
+                    Some(layer.on_outside_pointer.clone())
+                });
+                if let Some(callback) = callback {
+                    callback(is_right_click);
+                }
+            },
+        );
+        self.listeners = Some((on_keydown, on_pointerdown));
+    }
+
+    fn detach_if_empty(&mut self) {
+        if self.state.is_empty() {
+            self.listeners = None;
+        }
+    }
+}
+
+thread_local! {
+    static OVERLAY_RUNTIME: RefCell<OverlayRuntime> = RefCell::new(OverlayRuntime::default());
+}
+
+/// Owned registration on the shared overlay stack. Removes itself and detaches document listeners
+/// when dropped.
+pub(crate) struct OverlayLayerGuard {
+    id: usize,
+}
+
+impl Drop for OverlayLayerGuard {
+    fn drop(&mut self) {
+        let id = self.id;
+        let _ = OVERLAY_RUNTIME.try_with(|rt| {
+            let mut rt = rt.borrow_mut();
+            rt.state.remove(id);
+            rt.layers.retain(|layer| layer.id != id);
+            rt.detach_if_empty();
+        });
+    }
+}
+
+pub(crate) fn mount_layer(
+    content: HtmlElement,
+    trigger: Option<HtmlElement>,
+    config: OverlayLayerConfig,
+    on_escape: Rc<dyn Fn()>,
+    on_outside_pointer: Rc<dyn Fn(bool)>,
+) -> OverlayLayerGuard {
+    let id = NEXT_OVERLAY_ID.fetch_add(1, Ordering::Relaxed);
+    OVERLAY_RUNTIME.with(|rt| {
+        let mut rt = rt.borrow_mut();
+        rt.state.push(OverlayEntryMeta {
+            id,
+            modal: config.modal,
+            close_on_escape: config.close_on_escape,
+            close_on_outside_pointer: config.close_on_outside_pointer,
+        });
+        rt.layers.push(RegisteredLayer {
+            id,
+            content,
+            trigger,
+            config,
+            on_escape,
+            on_outside_pointer,
+        });
+        rt.ensure_listeners();
+    });
+    OverlayLayerGuard { id }
+}
+
+/// Returns `true` when `content` belongs to the topmost active overlay layer.
+#[allow(dead_code, reason = "used by Wave 2-4 overlays")]
+pub(crate) fn is_top_layer(id: usize) -> bool {
+    OVERLAY_RUNTIME
+        .try_with(|rt| rt.borrow().state.top_id() == Some(id))
+        .unwrap_or(false)
+}
+
+/// Captures the currently focused `HtmlElement`, if any.
+pub fn capture_active_element() -> Option<HtmlElement> {
+    dom::document()?
+        .active_element()?
+        .dyn_into::<HtmlElement>()
+        .ok()
+}
+
+/// Restores keyboard focus to `el` when still connected to the document.
+pub fn restore_focus(el: &HtmlElement) {
+    if el.is_connected() {
+        let _ = el.focus();
+    }
+}
+
+/// Returns visible, enabled, tabbable descendants of `container` in document order.
+pub fn focusable_descendants(container: &HtmlElement) -> Vec<HtmlElement> {
+    let Ok(list) = container.query_selector_all(
+        "a[href],area[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex=\"-1\"]),[contenteditable=\"true\"]",
+    ) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for i in 0..list.length() {
+        let Some(node) = list.item(i) else { continue };
+        let Ok(el) = node.dyn_into::<HtmlElement>() else {
+            continue;
+        };
+        if el.hidden() || el.get_attribute("aria-hidden").as_deref() == Some("true") {
+            continue;
+        }
+        if el.closest("[inert],[hidden]").ok().flatten().is_some() {
+            continue;
+        }
+        if el.tag_name() == "INPUT" && el.get_attribute("type").as_deref() == Some("hidden") {
+            continue;
+        }
+        if el.tab_index() < 0 {
+            continue;
+        }
+        out.push(el);
+    }
+    out
+}
+
+/// Focuses the first focusable descendant of `content`, or `content` itself if none exist.
+pub fn focus_first_or_self(content: &HtmlElement) {
+    let candidates = focusable_descendants(content);
+    let active = dom::document().and_then(|d| d.active_element());
+    if active.is_some_and(|el| content.contains(Some(&el))) {
+        return;
+    }
+    if let Some(first) = candidates.first() {
+        let _ = first.focus();
+    } else {
+        let _ = content.focus();
+    }
+}
+
+/// Focuses the first element matching `selector` inside `content`, falling back to
+/// [`focus_first_or_self`].
+pub fn focus_selector_or_first(content: &HtmlElement, selector: &str) {
+    let active = dom::document().and_then(|d| d.active_element());
+    if active.is_some_and(|el| content.contains(Some(&el))) {
+        return;
+    }
+    if let Ok(Some(node)) = content.query_selector(selector)
+        && let Ok(el) = node.dyn_into::<HtmlElement>()
+        && !el.hidden()
+        && el.get_attribute("disabled").is_none()
+        && el.get_attribute("aria-disabled").as_deref() != Some("true")
+    {
+        let _ = el.focus();
+        return;
+    }
+    focus_first_or_self(content);
+}
+
+/// Cycles `Tab` / `Shift+Tab` focus strictly inside `content`.
+pub fn trap_tab(content: &HtmlElement, document: &Document, event: &web_sys::KeyboardEvent) {
+    let candidates = focusable_descendants(content);
+    if candidates.is_empty() {
+        event.prevent_default();
+        let _ = content.focus();
+        return;
+    }
+    let active = document.active_element();
+    let Some(first) = candidates.first() else {
+        return;
+    };
+    let Some(last) = candidates.last() else {
+        return;
+    };
+    let active_in_content = active.as_ref().is_some_and(|el| content.contains(Some(el)));
+    let is_first = active
+        .as_ref()
+        .is_some_and(|el| el.is_same_node(Some(first.as_ref())));
+    let is_last = active
+        .as_ref()
+        .is_some_and(|el| el.is_same_node(Some(last.as_ref())));
+    let is_container = active
+        .as_ref()
+        .is_some_and(|el| el.is_same_node(Some(content.as_ref())));
+
+    if event.shift_key() {
+        if !active_in_content || is_first || is_container {
+            event.prevent_default();
+            let _ = last.focus();
+        }
+    } else if !active_in_content || is_last {
+        event.prevent_default();
+        let _ = first.focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(id: usize, modal: bool, esc: bool, outside: bool) -> OverlayEntryMeta {
+        OverlayEntryMeta {
+            id,
+            modal,
+            close_on_escape: esc,
+            close_on_outside_pointer: outside,
+        }
+    }
+
+    #[test]
+    fn nested_overlays_route_escape_and_outside_pointer_only_to_top() {
+        let mut stack = OverlayStackState::default();
+        stack.push(meta(1, true, true, true)); // Dialog
+        stack.push(meta(2, false, true, true)); // Popover / Select / Submenu inside Dialog
+
+        assert_eq!(stack.escape_target(), Some(2));
+        assert_eq!(stack.outside_pointer_target(), Some(2));
+        assert_eq!(stack.tab_trap_target(), Some(1));
+
+        // After inner pops, next Escape routes to outer Dialog.
+        stack.remove(2);
+        assert_eq!(stack.escape_target(), Some(1));
+        assert_eq!(stack.outside_pointer_target(), Some(1));
+        assert_eq!(stack.tab_trap_target(), Some(1));
+
+        stack.remove(1);
+        assert!(stack.is_empty());
+        assert_eq!(stack.escape_target(), None);
+    }
+
+    #[test]
+    fn alert_dialog_ignores_outside_pointer_but_traps_tab_and_handles_escape() {
+        let mut stack = OverlayStackState::default();
+        stack.push(meta(10, true, true, false));
+
+        assert_eq!(stack.escape_target(), Some(10));
+        assert_eq!(stack.tab_trap_target(), Some(10));
+        assert_eq!(stack.outside_pointer_target(), None);
+    }
+
+    #[test]
+    fn out_of_order_removal_keeps_remaining_layers_intact() {
+        let mut stack = OverlayStackState::default();
+        stack.push(meta(1, true, true, true));
+        stack.push(meta(2, false, true, true));
+        stack.push(meta(3, false, false, true));
+
+        assert_eq!(stack.escape_target(), None);
+        assert_eq!(stack.outside_pointer_target(), Some(3));
+
+        stack.remove(1);
+        assert_eq!(stack.len(), 2);
+        assert_eq!(stack.tab_trap_target(), None);
+        assert_eq!(stack.outside_pointer_target(), Some(3));
+
+        stack.remove(3);
+        assert_eq!(stack.escape_target(), Some(2));
+        assert_eq!(stack.top_id(), Some(2));
+    }
+
+    #[test]
+    fn modal_inner_overlay_takes_over_tab_trap() {
+        let mut stack = OverlayStackState::default();
+        stack.push(meta(1, true, true, true));
+        stack.push(meta(2, true, true, true));
+        assert_eq!(stack.tab_trap_target(), Some(2));
+        stack.remove(2);
+        assert_eq!(stack.tab_trap_target(), Some(1));
+    }
+}

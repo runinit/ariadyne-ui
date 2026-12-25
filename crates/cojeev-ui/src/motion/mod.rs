@@ -20,8 +20,11 @@ pub(crate) use hooks::{
     use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
-    Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, use_depth, use_flow_appearance,
-    use_flow_group, use_flow_press, use_morph, use_overlay_position,
+    Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,
+    capture_active_element, focus_first_or_self, focus_selector_or_first, focusable_descendants,
+    restore_focus, trap_tab, use_depth, use_flow_appearance, use_flow_group, use_flow_press,
+    use_morph, use_overlay_layer, use_overlay_position, use_overlay_position_anchor,
+    use_scroll_lock, use_top_layer,
 };
 pub use preferences::*;
 pub use settings::{
