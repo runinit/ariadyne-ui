@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Development-only tools for porting; nothing here ships.",
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "tailwindcss": "4.3.3"
+  }
+}

@@ -1,0 +1,52 @@
+upstream_rev := "81f1bc0331189b3d9729ed63609752332074228c"
+
+_default:
+    @just --list
+
+# Clone the pinned upstream source into upstream/
+upstream:
+    test -d upstream || git clone https://github.com/luv-jeri/cojeev-ui upstream
+    git -C upstream checkout --quiet {{ upstream_rev }}
+
+# Regenerate the stylesheet bundle
+css:
+    python3 tools/css.py
+
+# Regenerate docs/INVENTORY.md
+inventory:
+    python3 tools/inventory.py
+
+# Mark progress: just status button=done tabs=wip
+status +PAIRS:
+    python3 tools/inventory.py --set {{ PAIRS }}
+
+# Show the CSS behind a component's Tailwind classes
+tw NAME:
+    tools/tw.sh {{ NAME }}
+
+# Serve the gallery
+gallery:
+    dx serve --package gallery
+
+# Everything that must pass before a commit
+[parallel]
+check: generated fmt native wasm
+
+[private]
+generated:
+    python3 tools/css.py --check
+    test ! -d upstream || python3 tools/inventory.py --check
+
+[private]
+fmt:
+    cargo fmt --check
+
+# One recipe, because both commands wait on the same target directory
+[private]
+native:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo test --workspace --locked
+
+[private]
+wasm:
+    cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings
