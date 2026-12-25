@@ -55,6 +55,37 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  dock: [
+    { name: "select", run: click("#dock-glass button[data-dock-index='1']") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#dock-glass button[data-dock-index='0']");
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Home");
+      },
+    },
+    {
+      name: "rail-keyboard",
+      run: async (page) => {
+        await page.focus("#dock-rail button[data-dock-index='0']");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+      },
+    },
+    {
+      name: "hover-proximity",
+      at: [64, 240],
+      run: (page) => page.hover("#dock-glass button[data-dock-index='1']"),
+    },
+    {
+      name: "focus-magnification",
+      at: [64, 240],
+      run: (page) => page.focus("#dock-glass button[data-dock-index='1']"),
+    },
+  ],
   dropzone: [
     { name: "hover", run: (page) => page.hover("#default") },
     { name: "focus", run: (page) => page.focus("#default") },
