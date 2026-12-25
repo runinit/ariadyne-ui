@@ -351,7 +351,7 @@ pub(crate) fn SelectorGlyph(
             fn drop(&mut self) {
                 self.0.opacity.stop();
                 self.0.scale.stop();
-                self.1.set(None);
+                let _ = self.1.try_write().map(|mut slot| *slot = None);
             }
         }
         Some(Guard(lanes, mark_lanes))
