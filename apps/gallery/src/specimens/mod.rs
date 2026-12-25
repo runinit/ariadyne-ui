@@ -36,6 +36,7 @@ specimens! {
     "collapsible" => collapsible,
     "dock" => dock,
     "dropzone" => dropzone,
+    "empty" => empty,
     "field" => field,
     "flow" => flow,
     "hero-button" => hero_button,

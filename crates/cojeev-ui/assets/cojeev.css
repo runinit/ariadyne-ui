@@ -1003,6 +1003,54 @@ label:has(input:disabled) { cursor:not-allowed; }
   white-space: nowrap;
   border-width: 0;
 }
+.v-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--s-3);
+  padding: var(--s-12) var(--s-6);
+}
+.v-empty__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  font-weight: var(--fw-medium);
+}
+.v-empty__text {
+  color: var(--muted-foreground);
+  max-width: 36ch;
+}
+.v-state {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--card);
+  align-content: center;
+  justify-items: start;
+  min-height: 160px;
+}
+.v-state.-partial {
+  --muted-foreground: var(--muted-foreground-tinted);
+  background: var(--v-yellow-soft);
+}
+.v-state.-error {
+  background: var(--status-danger-bg);
+}
+.v-state.-filtered {
+  background: transparent;
+  border: 1px dashed var(--v-border);
+}
+.v-state__word {
+  font-weight: var(--fw-semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.v-state__why {
+  color: var(--muted-foreground);
+  font-size: var(--fs-control);
+  max-width: 44ch;
+}
 .v-field {
   display: grid;
   gap: var(--s-2);
@@ -4495,6 +4543,25 @@ div[data-slot="field-group"] {
 [data-slot="dropzone"].-compact :is([data-slot="dropzone-help"],[data-slot="dropzone-receipt"],[data-slot="dropzone-error"]) { grid-column:1 / -1; }
 @media(max-width:420px) { [data-slot="dropzone"] { padding:var(--s-6) var(--s-5) var(--s-5); } }
 @media(prefers-reduced-motion:reduce) { [data-slot="dropzone"] { transition:none; } }
+/* Orthogonal authored class modifiers remain composable with CVA axes. */
+.v-empty[data-slot].v-card{padding:var(--s-12) var(--s-6)}
+.v-state[data-slot].-partial{--muted-foreground:var(--muted-foreground-tinted);background:var(--v-yellow-soft)}
+.v-state[data-slot].-error{background:var(--status-danger-bg)}
+.v-state[data-slot].-filtered{background:transparent;border:1px dashed var(--v-border)}
+
+/* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
+.v-state[data-slot][data-morph]{--mfill:var(--card)}
+.v-state[data-slot].-partial[data-morph]{--mfill:var(--v-yellow-soft)}
+.v-empty[data-slot] .v-shape{font-size:96px}
+.v-state[data-slot].-error .v-state__word{color:var(--status-danger-ink)}
+.v-state[data-slot].-partial .v-state__why{color:rgba(17,17,17,.68)}
+.v-state[data-slot].-error .v-state__why{color:rgba(17,17,17,.68)}
+:root[data-mode="dark"] .v-state[data-slot] .v-state__why{color:var(--v-text-2)}
+.v-state[data-slot].-unavail .v-state__word{color:var(--v-text-2)}
+.v-state[data-slot].-error .v-state__word{color:var(--v-danger-ink)}
+.v-state[data-slot].-partial { color:var(--v-on-accent); }
+:root[data-mode="dark"] .v-state[data-slot].-partial .v-state__why { color:var(--alert-ink); }
+:is(.v-empty,.v-state)[data-slot] { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 [data-slot="field"].-invalid .v-help {
   color: var(--v-danger-ink);
 }
