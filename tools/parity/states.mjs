@@ -7,6 +7,7 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   button: [
     { name: "hover", run: (page) => page.hover(".v-btn.-accent") },
     { name: "focus", run: (page) => page.focus(".v-btn.-secondary") },

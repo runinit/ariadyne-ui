@@ -1,5 +1,6 @@
 //! Components, one module per upstream `registry/cojeev/ui` file.
 
+mod badge;
 mod button;
 mod buy_me_coffee;
 mod icon;
@@ -9,6 +10,7 @@ mod separator;
 mod shape;
 mod spinner;
 
+pub use badge::*;
 pub use button::*;
 pub use buy_me_coffee::*;
 pub use icon::*;

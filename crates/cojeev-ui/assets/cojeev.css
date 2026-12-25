@@ -418,6 +418,155 @@ label:has(input:disabled) { cursor:not-allowed; }
   }
 }
 @layer utilities {
+.v-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: 26px;
+  padding-inline: var(--s-3);
+  padding-block: 0px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  background-color: var(--v-beige);
+  color: var(--v-text);
+}
+
+.v-badge.-sm {
+  height: 20px;
+  padding-inline: var(--s-2);
+  padding-block: 0px;
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+}
+
+.v-badge.-lg {
+  height: 32px;
+  padding-inline: var(--s-4);
+  padding-block: 0px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+
+.v-badge.-pink {
+  background-color: var(--v-pink);
+  color: var(--v-on-accent);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+
+.v-badge.-yellow {
+  background-color: var(--status-warn-bg);
+  color: var(--status-warn-ink);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+
+.v-badge.-olive {
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok-ink);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+
+.v-badge.-blue {
+  background-color: var(--status-info-bg);
+  color: var(--status-info-ink);
+  --muted-foreground: var(--muted-foreground-ink);
+}
+
+.v-badge.-ink {
+  background-color: var(--v-ink);
+  color: var(--v-on-ink);
+}
+
+.v-badge.-cream {
+  background-color: var(--v-canvas);
+}
+
+.v-badge.-pink-soft {
+  background-color: var(--v-pink-soft);
+  --muted-foreground: var(--muted-foreground-tinted);
+}
+
+.v-badge.-yellow-soft {
+  background-color: var(--v-yellow-soft);
+  --muted-foreground: var(--muted-foreground-tinted);
+}
+
+.v-badge.-olive-soft {
+  background-color: var(--v-olive-soft);
+  --muted-foreground: var(--muted-foreground-tinted);
+}
+
+.v-badge.-blue-soft {
+  background-color: var(--v-blue-soft);
+  --muted-foreground: var(--muted-foreground-tinted);
+}
+
+.v-badge.-danger {
+  background-color: var(--status-danger-bg);
+  color: var(--status-danger-ink);
+  font-weight: var(--fw-semibold);
+}
+
+.v-badge.-pending {
+  background-color: var(--v-ink);
+  color: var(--v-on-ink);
+}
+
+.v-badge.-count {
+  min-width: 22px;
+  height: 22px;
+  padding-inline: var(--s-2);
+  padding-block: 0px;
+  background-color: var(--v-ink);
+  color: var(--v-on-ink);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.v-badge.-dashed {
+  height: 26px;
+  padding-inline: var(--s-3);
+  background-color: var(--v-canvas);
+  border: 1px dashed var(--v-edge);
+}
+
+.v-badge.-caps {
+  height: 26px;
+  padding-inline: var(--s-3);
+  padding-block: 0px;
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.v-badge.-test {
+  height: 26px;
+  padding-inline: var(--s-3);
+  background-color: var(--v-canvas);
+  border: 1.5px solid var(--v-ink);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.03em;
+}
+
+.v-badge.-live {
+  background-color: var(--v-canvas);
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+}
+
+.v-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  margin: 0px;
+  background-color: currentcolor;
+}
 .v-btn {
   display: inline-flex;
   align-items: center;
@@ -596,6 +745,245 @@ label:has(input:disabled) { cursor:not-allowed; }
 }
 @layer cojeev-states {
 .v-buy-me-coffee{position:relative;display:grid;align-content:end;gap:var(--s-5);width:min(100%,380px);min-height:440px;overflow:hidden;padding:var(--s-7);border:1px solid var(--v-edge);border-radius:var(--r-sheet);background:var(--v-paper);color:var(--v-ink);text-decoration:none;isolation:isolate}.v-buy-me-coffee__poster{position:absolute;top:20px;left:24px;font:clamp(38px,7vw,58px)/.9 var(--font-display);font-weight:var(--fw-bold);letter-spacing:-.045em;color:var(--v-text);transition:transform .45s,opacity .35s}.v-buy-me-coffee__art{position:absolute;top:25px;right:-12px;width:180px;transform:translate(15px,62px) rotate(-13deg) scale(.8);transition:transform .6s cubic-bezier(.22,1,.36,1);transform-origin:center}.v-buy-me-coffee__art svg{width:100%;height:auto}.v-buy-me-coffee__steam{opacity:0;transition:opacity .3s}.v-buy-me-coffee__copy{position:relative;display:grid;gap:var(--s-3);padding-top:225px}.v-buy-me-coffee__copy strong{font:var(--fs-section)/1.1 var(--font-display)}.v-buy-me-coffee__copy>span{font-size:var(--fs-control);line-height:1.45;color:var(--v-text-2)}.v-buy-me-coffee__action{display:flex;justify-content:space-between;align-items:center;gap:var(--s-4);font-size:var(--fs-control);font-weight:var(--fw-semibold);border-top:1px solid var(--v-border);padding-top:var(--s-4)}.v-buy-me-coffee:focus-visible{outline:3px solid var(--v-brand);outline-offset:4px}.v-buy-me-coffee[data-motion=on]:is(:hover,:focus-visible) .v-buy-me-coffee__poster{transform:translateY(-12px) scale(.85);opacity:.13}.v-buy-me-coffee[data-motion=on]:is(:hover,:focus-visible) .v-buy-me-coffee__art{transform:translate(-55px,8px) rotate(0) scale(1.25)}.v-buy-me-coffee[data-motion=on]:is(:hover,:focus-visible) .v-buy-me-coffee__steam{opacity:1}.v-buy-me-coffee[aria-disabled=true]{opacity:.65}.v-buy-me-coffee[data-motion=off] *{transition:none}@media(prefers-reduced-motion:reduce){.v-buy-me-coffee *{transition:none}}@media(hover:none){.v-buy-me-coffee__steam{opacity:1}}
+/* Descendant paint and explicit dark overrides from alive.css. */
+[data-slot="badge"] > * {
+  line-height: 1;
+}
+.v-badge[data-slot].-caps {
+  height: 26px;
+  padding: 0 var(--s-3);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-slot="badge"] .v-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  margin: 0;
+  background: currentColor;
+}
+[data-slot="badge"]:is(.-live, .-pending) .v-dot {
+  background: var(--v-olive);
+}
+:root[data-mode="dark"]
+  [data-slot="badge"]:is(
+    .-pink-soft,
+    .-yellow-soft,
+    .-olive-soft,
+    .-blue-soft
+  ) {
+  color: var(--v-text);
+  background: color-mix(in oklab, var(--badge-tint) 20%, var(--v-canvas));
+}
+:root[data-mode="dark"] [data-slot="badge"].-pink-soft {
+  --badge-tint: var(--v-pink);
+}
+:root[data-mode="dark"] [data-slot="badge"].-yellow-soft {
+  --badge-tint: var(--v-yellow);
+}
+:root[data-mode="dark"] [data-slot="badge"].-olive-soft {
+  --badge-tint: var(--v-olive);
+}
+:root[data-mode="dark"] [data-slot="badge"].-blue-soft {
+  --badge-tint: var(--v-blue);
+}
+:root[data-mode="dark"] [data-slot="badge"]:is(.-dashed, .-test, .-live) {
+  background: var(--v-beige-2);
+}
+/* The moving SVG owns this edge; a painted DOM edge would double it. */
+[data-slot="badge"]:is(.-dashed, .-test).v-morph-live {
+  border-color: transparent;
+}
+
+/* Shape and paint are independent of the status/tone axis. The SVG owns both. */
+.v-badge[data-appearance] {
+  --mfill: var(--badge-face);
+  --mstroke: currentColor;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--v-control-radius, 8px);
+  box-shadow: none;
+}
+.v-badge[data-appearance="stamp"] {
+  letter-spacing: 0.045em;
+}
+.v-badge[data-appearance="tag"] {
+  border-radius: var(--v-control-radius, 4px 12px 12px 4px);
+}
+.v-badge[data-appearance="tag"]::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  flex: none;
+  opacity: 0.6;
+}
+.v-badge[data-appearance="counter"] {
+  border-radius: var(--v-control-radius, 50%);
+  min-width: var(--badge-count-size, 28px);
+  font-variant-numeric: tabular-nums;
+}
+.v-badge[data-appearance].v-morph-live {
+  background: transparent;
+}
+:root[data-mode="dark"]
+  .v-badge[data-appearance]:is(
+    .-pink-soft,
+    .-yellow-soft,
+    .-olive-soft,
+    .-blue-soft
+  ) {
+  --mfill: color-mix(in oklab, var(--badge-tint) 20%, var(--v-canvas));
+}
+:root[data-mode="dark"] .v-badge[data-appearance]:is(.-dashed, .-test, .-live) {
+  --mfill: var(--v-beige-2);
+}
+.v-badge-example {
+  width: 100%;
+  max-width: 620px;
+  margin-inline: auto;
+  display: grid;
+  gap: var(--s-6);
+  color: var(--v-text);
+}
+.v-badge-example__surface {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--v-edge);
+  border-radius: var(--r-card);
+  background: var(--v-paper);
+  padding: var(--s-7);
+}
+.v-badge-example__kicker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-caps);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--v-text-3);
+}
+.v-badge-example__surface h3 {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 4cqi, 34px);
+  line-height: 1.18;
+  margin: var(--s-6) 0 var(--s-3);
+}
+.v-badge-example__surface p {
+  color: var(--v-text-2);
+  line-height: 1.6;
+  margin: 0;
+}
+.v-badge-example__surface[data-layout="stamp"] {
+  border-radius: var(--r-xs) var(--r-panel) var(--r-panel) var(--r-xs);
+  border-left: 5px solid var(--v-pink);
+}
+.v-badge-example__stamp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-5);
+  border-top: 1px solid var(--v-edge);
+  margin-top: var(--s-7);
+  padding-top: var(--s-5);
+}
+.v-badge-example__stamp .v-badge {
+  transform: rotate(-3deg);
+  transform-origin: center;
+}
+.v-badge-example__meta {
+  display: grid;
+  gap: var(--s-2);
+  font-size: var(--fs-meta);
+  color: var(--v-text-3);
+}
+.v-badge-example__meta strong {
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  color: var(--v-text);
+}
+.v-badge-example__tags {
+  margin: var(--s-7) 0 0;
+  display: grid;
+  gap: 0;
+}
+.v-badge-example__tags > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  border-top: 1px solid var(--v-edge);
+  padding: var(--s-4) 0;
+}
+.v-badge-example__tags dt {
+  font-size: var(--fs-meta);
+  color: var(--v-text-3);
+}
+.v-badge-example__tags dd {
+  margin: 0;
+}
+.v-badge-example__counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-5);
+}
+.v-badge-example__counter h3 {
+  margin: 0;
+}
+.v-badge-example__counter .v-badge {
+  --badge-count-size: 52px;
+  height: 52px;
+  padding-inline: var(--s-4);
+  font-size: var(--fs-section);
+}
+.v-badge-example__surface[data-layout="counter"] p {
+  margin-block: var(--s-4) var(--s-6);
+}
+.v-badge-example__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.v-badge-example__treatments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.v-badge-example__copy {
+  display: grid;
+  gap: var(--s-3);
+}
+.v-badge-example__eyebrow {
+  color: var(--v-text-3);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.05em;
+}
+.v-badge-example__counter .v-badge.-sm {
+  --badge-count-size: 40px;
+  height: 40px;
+  font-size: var(--fs-title);
+}
+.v-badge-example__counter .v-badge.-lg {
+  --badge-count-size: 64px;
+  height: 64px;
+  font-size: var(--fs-section);
+}
+@container (max-width:440px) {
+  .v-badge-example__surface {
+    padding: var(--s-6);
+  }
+}
 /* The face and the morph layer share the same opaque state paint. Busy keeps its
    variant identity; disabled is a separate, deliberately quiet state. */
 .v-btn[data-slot] {
