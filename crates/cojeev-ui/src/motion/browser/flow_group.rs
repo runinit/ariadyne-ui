@@ -1,0 +1,1111 @@
+//! A group of controls whose active item sits on one surface that travels between them.
+//!
+//! The group gets three layers as its first children: the travelling surface, a preview under the
+//! pointer and a trail. Dioxus does not know them, as with the outlines in `morph`. The stylesheet
+//! paints them from custom properties on the group, which are all that moves.
+
+use super::{
+    dom::{self, ElementExt, Listener, Mutations, Resizes, StyleExt, Visibility},
+    flow::{self, DISABLED, Follower, Shared},
+    lane::LiveLane,
+    store,
+    timer::{self, Timer},
+};
+use crate::motion::{
+    animation::Transition,
+    choreography::{duration, ease, paced, spring},
+    geometry::{fixed, js_round},
+    settings::FlowVariant,
+};
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{Element, Event, FocusEvent, HtmlElement, KeyboardEvent, Node, PointerEvent};
+
+const GROUPS: &str = r#"[role="tablist"],[data-filters],.v-seg,.v-pager,.v-weekdays,.v-tabs,.v-nav,.v-quest__opts,.v-iradios,.v-menu,.v-cmd__list,.v-list,.v-carousel__dots,.v-cal__grid,[data-flow-group],[data-flow-fields],[data-flow-owned]"#;
+/// Groups whose items are not found by [`ITEMS`].
+const SPECIAL: [(&str, &str); 5] = [
+    (".v-menu", ".v-menu__item"),
+    (".v-cmd__list", ".v-menu__item"),
+    (".v-list", ".v-item"),
+    (".v-carousel__dots", "button"),
+    (".v-cal__grid", ".v-cal__d"),
+];
+const ITEMS: &str = r#"button,[role="tab"],label,.v-nav__item,.v-item,[role="radio"]"#;
+const FIELDS: &str = ".v-input,.v-textarea,.v-igroup,.v-native,.v-otp input";
+const ACTIVE: &str = r#"[aria-selected="true"],[aria-pressed="true"],[aria-checked="true"],[aria-current="page"],[aria-current="true"],[aria-current="step"],.-on,.-selected,label:has(input:checked),[data-state="active"],[data-state="on"],[data-state="checked"]"#;
+const MENU: &str = r#".v-menu,.v-cmd__list,[role="menu"],[role="listbox"]"#;
+const LAYERS: [&str; 3] = ["v-glide__pill", "v-glide__hover", "v-glide__trail"];
+const PHASES: [&str; 4] = ["-phase1", "-gather", "-shoot", "-lead"];
+/// Attributes the group writes on its host. Suspending restores the first three.
+const OWNED: [&str; 5] = [
+    "data-flow-kind",
+    "data-flow-v",
+    "data-dir",
+    "data-flow-owned",
+    "data-flow-engine",
+];
+
+/// What the travelling surface of a group looks like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlowKind {
+    /// Behind the whole item.
+    Pill,
+    /// A line below the item.
+    Bar,
+    /// Behind the field that has focus.
+    Fill,
+}
+
+/// How to find the items of a group. Everything has a default that suits the group's markup.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FlowOptions {
+    /// The look of the travelling surface.
+    pub kind: Option<FlowKind>,
+    /// A CSS selector for the items.
+    pub items: Option<&'static str>,
+    /// A CSS selector for the item the surface belongs to.
+    pub active: Option<&'static str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Place {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    radius: String,
+}
+
+impl Place {
+    fn differs(&self, other: &Self) -> bool {
+        [
+            self.x - other.x,
+            self.y - other.y,
+            self.w - other.w,
+            self.h - other.h,
+        ]
+        .iter()
+        .any(|d| d.abs() > 0.5)
+    }
+    /// A round drop in the middle, `size` across.
+    fn drop(&self, size: f64) -> Self {
+        Self {
+            x: self.x + self.w / 2.0 - size / 2.0,
+            y: self.y + self.h / 2.0 - size / 2.0,
+            w: size,
+            h: size,
+            radius: "999px".into(),
+        }
+    }
+    fn union(&self, other: &Self) -> Self {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        Self {
+            x,
+            y,
+            w: (self.x + self.w).max(other.x + other.w) - x,
+            h: (self.y + self.h).max(other.y + other.h) - y,
+            radius: self.radius.clone(),
+        }
+    }
+}
+
+/// The spring each character travels with.
+fn travel(variant: FlowVariant, speed: f64) -> Transition {
+    use FlowVariant::*;
+    let spring = match variant {
+        Glide | Off => (420.0, 38.0, 0.8),
+        Stretch => (330.0, 30.0, 0.9),
+        Jelly => (235.0, 20.0, 1.0),
+        Comet => (370.0, 31.0, 0.8),
+        Drop => (310.0, 27.0, 0.9),
+        Rubber => (270.0, 23.0, 1.0),
+        Pebble => (230.0, 27.0, 1.1),
+        Ripple => (350.0, 33.0, 0.9),
+        Halo => (285.0, 31.0, 1.0),
+    };
+    paced(spring, speed)
+}
+
+/// Inline custom properties of the group, with what was there before.
+struct Styles {
+    el: HtmlElement,
+    original: RefCell<Vec<(String, String)>>,
+}
+
+impl Styles {
+    fn write(&self, name: &str, value: &str) {
+        let current = self.el.inline(name);
+        let mut original = self.original.borrow_mut();
+        if !original.iter().any(|(known, _)| known == name) {
+            original.push((name.into(), current.clone()));
+        }
+        if current != value {
+            self.el.style_to(name, value);
+        }
+    }
+    fn restore(&self) {
+        for (name, value) in &*self.original.borrow() {
+            self.el.style_to(name, value);
+        }
+    }
+}
+
+/// One layer: x, y, width, height and opacity.
+struct Layer {
+    prefix: &'static str,
+    styles: Rc<Styles>,
+    lanes: [LiveLane; 5],
+    placed: Cell<bool>,
+}
+
+impl Layer {
+    fn new(prefix: &'static str, styles: &Rc<Styles>) -> Rc<Self> {
+        let lanes = ["x", "y", "w", "h", "o"].map(|key| {
+            let (name, styles) = (format!("--{prefix}-{key}"), styles.clone());
+            LiveLane::new(0.0, move |value| {
+                // A reversal may overshoot below nothing.
+                let value = if ["w", "h"].contains(&key) {
+                    value.max(0.0)
+                } else {
+                    value
+                };
+                let unit = if key == "o" { "" } else { "px" };
+                styles.write(&name, &format!("{}{unit}", js_round(value * 1e3) / 1e3));
+            })
+        });
+        Rc::new(Self {
+            prefix,
+            styles: styles.clone(),
+            lanes,
+            placed: Cell::new(false),
+        })
+    }
+
+    fn paint(&self, place: &Place, immediate: bool, transition: Transition, speed: f64) {
+        let immediate = !self.placed.replace(true) || immediate;
+        for (lane, value) in self.lanes.iter().zip([place.x, place.y, place.w, place.h]) {
+            if immediate {
+                lane.jump(value);
+            } else {
+                lane.to(value, transition, || {});
+            }
+        }
+        self.styles
+            .write(&format!("--{}-r", self.prefix), &place.radius);
+        if immediate {
+            self.lanes[4].jump(1.0);
+        } else {
+            self.lanes[4].to(1.0, Transition::tween(0.12 / speed, ease::IN_OUT), || {});
+        }
+    }
+
+    /// Fades out, then gives up its place: a transparent layer still takes part in scrolling.
+    fn hide(self: &Rc<Self>, immediate: bool) {
+        if immediate {
+            self.lanes[4].jump(0.0);
+            return self.clear();
+        }
+        let layer = Rc::downgrade(self);
+        self.lanes[4].to(
+            0.0,
+            Transition::tween(duration::QUICK, ease::IN_OUT),
+            move || {
+                if let Some(layer) = layer.upgrade() {
+                    layer.clear();
+                }
+            },
+        );
+    }
+
+    fn clear(&self) {
+        self.lanes[..4].iter().for_each(|lane| lane.jump(0.0));
+        self.placed.set(false);
+    }
+
+    fn stop(&self) {
+        self.lanes.iter().for_each(LiveLane::stop);
+    }
+}
+
+/// The give of the surface as it arrives. Dropping it puts the element back.
+struct Landing {
+    _lane: LiveLane,
+    bloom: Option<(LiveLane, HtmlElement)>,
+    el: HtmlElement,
+    transform: String,
+}
+
+impl Landing {
+    fn new(el: &HtmlElement, variant: FlowVariant, horizontal: bool) -> Self {
+        use FlowVariant::*;
+        let flow = store::settings().flow;
+        // Only these characters offer an intensity; the rest land at their authored strength.
+        let intensity = if matches!(variant, Jelly | Pebble | Ripple | Halo) {
+            flow.intensity.min(2.0)
+        } else {
+            1.0
+        };
+        let stretch = intensity
+            * match variant {
+                Jelly => 0.13,
+                Drop => -0.08,
+                Pebble => 0.07,
+                _ => 0.045,
+            };
+        let (along, across) = (stretch, -stretch * 0.55);
+        let (x, y) = if horizontal {
+            (along, across)
+        } else {
+            (across, along)
+        };
+        let transform = el.inline("transform");
+        let base = match transform.as_str() {
+            "" | "none" => String::new(),
+            transform => format!("{transform} "),
+        };
+        let painted = el.clone();
+        let paint = move |progress: f64| {
+            let left = 1.0 - progress;
+            let skew = if variant == Pebble {
+                format!(" skewX({}deg)", -4.0 * intensity * left)
+            } else {
+                String::new()
+            };
+            painted.style_to(
+                "transform",
+                &format!(
+                    "{base}scaleX({}) scaleY({}){skew}",
+                    1.0 + x * left,
+                    1.0 + y * left
+                ),
+            );
+        };
+        let lane = LiveLane::new(0.0, paint);
+        lane.jump(0.0);
+        let (done, original) = (el.clone(), transform.clone());
+        lane.to(1.0, paced(spring::EXPRESSIVE, flow.speed), move || {
+            done.style_to("transform", &original);
+        });
+        let blooms = matches!(variant, Ripple | Halo) && intensity > 0.0;
+        Self {
+            _lane: lane,
+            bloom: blooms
+                .then(|| bloom(el, variant == Ripple, intensity, flow.speed))
+                .flatten(),
+            el: el.clone(),
+            transform,
+        }
+    }
+}
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        self.el.style_to("transform", &self.transform);
+        if let Some((_, aura)) = &self.bloom {
+            aura.remove();
+        }
+    }
+}
+
+/// A ring or glow that opens outwards. Intensity sizes it.
+fn bloom(
+    el: &HtmlElement,
+    ring: bool,
+    intensity: f64,
+    speed: f64,
+) -> Option<(LiveLane, HtmlElement)> {
+    let aura: HtmlElement = dom::document()?
+        .create_element("span")
+        .ok()?
+        .dyn_into()
+        .ok()?;
+    let shadow = if ring {
+        format!("inset 0 0 0 {}px", 1.0 + intensity)
+    } else {
+        format!("0 0 {}px {}px", 12.0 * intensity, 4.0 * intensity)
+    };
+    aura.attr(
+        "style",
+        &format!("position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:{shadow} var(--v-pink)"),
+    );
+    let _ = el.append_child(&aura);
+    let painted = aura.clone();
+    let lane = LiveLane::new(0.0, move |progress| {
+        painted.style_to(
+            "transform",
+            &format!("scale({})", 1.0 + 0.3 * intensity * progress),
+        );
+        painted.style_to("opacity", &(0.6 * (1.0 - progress)).to_string());
+    });
+    lane.jump(0.0);
+    let done = aura.clone();
+    lane.to(
+        1.0,
+        Transition::tween(0.5 / speed, ease::SETTLE),
+        move || done.remove(),
+    );
+    Some((lane, aura))
+}
+
+/// Milliseconds of a phase, from the stylesheet.
+fn token(name: &str, fallback: f64) -> f64 {
+    dom::root().map_or(fallback, |root| store::token_ms(&root, name, fallback))
+}
+
+struct Group {
+    this: Weak<Self>,
+    el: HtmlElement,
+    kind: FlowKind,
+    options: FlowOptions,
+    items: &'static str,
+    is_menu: bool,
+    attributes: Vec<(&'static str, Option<String>)>,
+    /// The caller put the marker class there, so it stays.
+    was_glide: bool,
+    styles: Rc<Styles>,
+    /// Pill, hover and trail.
+    layers: [HtmlElement; 3],
+    glide: Rc<Layer>,
+    hover: Rc<Layer>,
+    trail: Rc<Layer>,
+    landing: RefCell<Option<Landing>>,
+    phases: RefCell<Vec<Timer>>,
+    /// The active item, and the marker attribute it had before.
+    marked: RefCell<Option<(HtmlElement, Option<String>)>>,
+    previous: RefCell<Option<Place>>,
+    /// Longer journeys take a little longer.
+    stretch: Cell<f64>,
+    queued: RefCell<Option<Timer>>,
+    resized: RefCell<Option<Timer>>,
+    still: RefCell<Option<Timer>>,
+    attached: Cell<bool>,
+    reseat: Cell<bool>,
+    initial: Cell<bool>,
+    in_view: Cell<bool>,
+    guards: RefCell<Guards>,
+}
+
+#[derive(Default)]
+struct Guards {
+    _listeners: Vec<Listener>,
+    _mutations: Vec<Mutations>,
+    _resizes: Option<Resizes>,
+    _visibility: Option<Visibility>,
+}
+
+/// A running group. Dropping it restores the host.
+pub(crate) struct FlowGroup {
+    group: Rc<Group>,
+    _fonts: Option<Closure<dyn FnMut(JsValue)>>,
+    _shared: Shared,
+}
+
+pub(crate) fn mount(el: HtmlElement, options: FlowOptions) -> Option<FlowGroup> {
+    let shared = flow::acquire();
+    let kind = options.kind.unwrap_or_else(|| {
+        if el.has_attribute("data-flow-fields") {
+            FlowKind::Fill
+        } else if el.class_list().contains("-underline") {
+            FlowKind::Bar
+        } else {
+            FlowKind::Pill
+        }
+    });
+    let special = || SPECIAL.iter().find(|(group, _)| el.is(group));
+    let items = options.items.unwrap_or_else(|| match kind {
+        FlowKind::Fill => FIELDS,
+        _ => special().map_or(ITEMS, |(_, items)| items),
+    });
+    let document = dom::document()?;
+    let layer = |class: &str| -> Option<HtmlElement> {
+        let span: HtmlElement = document.create_element("span").ok()?.dyn_into().ok()?;
+        span.set_class_name(class);
+        span.attr("aria-hidden", "true");
+        let _ = span.append_child(&*document.create_element("i").ok()?);
+        Some(span)
+    };
+    let styles = Rc::new(Styles {
+        el: el.clone(),
+        original: RefCell::default(),
+    });
+    let layers = [layer(LAYERS[0])?, layer(LAYERS[1])?, layer(LAYERS[2])?];
+    let group = Rc::new_cyclic(|this| Group {
+        this: this.clone(),
+        kind,
+        options,
+        items,
+        is_menu: el.is(MENU),
+        attributes: OWNED.map(|name| (name, el.get_attribute(name))).to_vec(),
+        was_glide: el.class_list().contains("v-glide"),
+        layers,
+        glide: Layer::new("glide", &styles),
+        hover: Layer::new("hov", &styles),
+        trail: Layer::new("trail", &styles),
+        styles,
+        landing: RefCell::default(),
+        phases: RefCell::default(),
+        marked: RefCell::default(),
+        previous: RefCell::default(),
+        stretch: Cell::new(1.0),
+        queued: RefCell::default(),
+        resized: RefCell::default(),
+        still: RefCell::default(),
+        attached: Cell::new(false),
+        reseat: Cell::new(false),
+        initial: Cell::new(true),
+        in_view: Cell::new(true),
+        guards: RefCell::default(),
+        el,
+    });
+    group.el.attr("data-flow-owned", "");
+    group.el.attr("data-flow-engine", "motion");
+    group.watch();
+    let follower: Rc<dyn Follower> = group.clone();
+    flow::follow(Rc::downgrade(&follower));
+    group.resolve();
+    Some(FlowGroup {
+        _fonts: group.await_fonts(),
+        group,
+        _shared: shared,
+    })
+}
+
+impl Drop for FlowGroup {
+    fn drop(&mut self) {
+        let group = &self.group;
+        group.guards.take();
+        group.suspend();
+        for timer in [&group.queued, &group.resized, &group.still] {
+            timer.take();
+        }
+        for (name, value) in &group.attributes {
+            restore(&group.el, name, value.as_deref());
+        }
+    }
+}
+
+fn restore(el: &Element, name: &str, value: Option<&str>) {
+    match value {
+        Some(value) => el.attr(name, value),
+        None => {
+            let _ = el.remove_attribute(name);
+        }
+    }
+}
+
+impl Follower for Group {
+    fn resolve(&self) {
+        let variant = flow::variant(&self.el);
+        if variant == FlowVariant::Off {
+            return self.suspend();
+        }
+        let shown = self.el.get_attribute("data-flow-v");
+        let changed = shown.is_some_and(|shown| shown != variant.as_str());
+        if changed || dom::hidden() || dom::reduced() {
+            self.end_phases();
+            self.previous.take();
+            self.hold_still();
+        }
+        self.el.attr("data-flow-v", variant.as_str());
+        self.place(false);
+    }
+    fn replace(&self) {
+        self.place(false);
+    }
+    fn element(&self) -> &HtmlElement {
+        &self.el
+    }
+}
+
+impl Group {
+    /// Runs `f` with the group, unless it is gone by then.
+    fn later(&self, f: impl Fn(&Self) + 'static) -> impl Fn() + Clone + 'static {
+        let (group, f) = (self.this.clone(), Rc::new(f));
+        move || {
+            if let Some(group) = group.upgrade() {
+                f(&group);
+            }
+        }
+    }
+
+    fn watch(&self) {
+        let el = &self.el;
+        let queue: Rc<dyn Fn()> = Rc::new(self.later(|group| group.queue()));
+        let unhover: Rc<dyn Fn()> = Rc::new(self.later(|group| group.end_hover()));
+        let on =
+            |name: &'static str, run: Rc<dyn Fn()>| dom::listen(el, name, move |_: Event| run());
+        let hover = {
+            let group = self.this.clone();
+            move |event: &Event| {
+                if let Some(group) = group.upgrade() {
+                    group.preview(event.target().and_then(|t| t.dyn_into().ok()));
+                }
+            }
+        };
+        let (by_key, by_focus, by_blur, blurred) =
+            (queue.clone(), queue.clone(), queue.clone(), unhover.clone());
+        let (focused, touched, host) = (hover.clone(), unhover.clone(), el.clone());
+        let listeners = vec![
+            on("click", queue.clone()),
+            on("change", queue.clone()),
+            on("input", queue.clone()),
+            on("pointerleave", unhover.clone()),
+            on("pointerdown", unhover),
+            dom::listen(el, "keyup", move |e: KeyboardEvent| {
+                let key = e.key();
+                if key.contains("Arrow") || ["Home", "End", " ", "Enter"].contains(&key.as_str()) {
+                    by_key();
+                }
+            }),
+            dom::listen(el, "focusin", move |e: Event| {
+                by_focus();
+                focused(&e);
+            }),
+            dom::listen(el, "focusout", move |e: FocusEvent| {
+                let next = e.related_target().and_then(|t| t.dyn_into::<Node>().ok());
+                if !host.contains(next.as_ref()) {
+                    blurred();
+                    by_blur();
+                }
+            }),
+            dom::listen(el, "pointerover", move |e: PointerEvent| {
+                if e.pointer_type() == "touch" {
+                    touched();
+                } else {
+                    hover(&e);
+                }
+            }),
+        ];
+
+        let group = self.this.clone();
+        let own = Mutations::new(move |records| {
+            if let Some(group) = group.upgrade() {
+                group.changed(&records);
+            }
+        });
+        if let Some(own) = &own {
+            own.subtree(
+                el,
+                &[
+                    "aria-selected",
+                    "aria-pressed",
+                    "aria-checked",
+                    "aria-current",
+                    "data-state",
+                    "data-highlighted",
+                    "checked",
+                    "class",
+                    "data-flow",
+                    "data-no-glide",
+                    "data-flow-hover",
+                    "hidden",
+                    "open",
+                ],
+            );
+        }
+        let resolve = self.later(|group| group.resolve());
+        let around = Mutations::new(move |_| resolve());
+        if let Some(around) = &around {
+            for parent in el.ancestors() {
+                around.attributes(
+                    &parent,
+                    &["data-flow", "data-no-glide", "hidden", "open", "data-state"],
+                );
+            }
+        }
+        let resized = self.later(|group| {
+            if group.resized.borrow().is_none() {
+                let settle = group.later(|group| {
+                    group.resized.take();
+                    group.place(false);
+                });
+                group.resized.replace(Some(timer::after(16.0, settle)));
+            }
+        });
+        let resizes = Resizes::new(move |_| resized());
+        if let Some(resizes) = &resizes {
+            resizes.observe(el);
+        }
+        let group = self.this.clone();
+        let visibility = dom::Visibility::new(el, 0.0, move |in_view| {
+            if let Some(group) = group.upgrade() {
+                group.seen(in_view);
+            }
+        });
+        self.guards.replace(Guards {
+            _listeners: listeners,
+            _mutations: own.into_iter().chain(around).collect(),
+            _resizes: resizes,
+            _visibility: visibility,
+        });
+    }
+
+    /// Text changes width when its font arrives. Until then nothing is worth animating. Call this
+    /// after measuring, which is what makes the browser ask for the font.
+    fn await_fonts(&self) -> Option<Closure<dyn FnMut(JsValue)>> {
+        let ready = self.later(|group| {
+            group.initial.set(false);
+            group.place(false);
+        });
+        let ready = Closure::<dyn FnMut(JsValue)>::new(move |_| ready());
+        let _ = dom::document()?
+            .fonts()
+            .ready()
+            .ok()?
+            .unchecked_into::<js_sys::Promise>()
+            .then(&ready);
+        Some(ready)
+    }
+
+    fn changed(&self, records: &[web_sys::MutationRecord]) {
+        // A new `class` from the component drops our marker. Without it the layers would take part
+        // in the group's layout.
+        if self.attached.get() && !self.el.class_list().contains("v-glide") {
+            let _ = self.el.class_list().add_1("v-glide");
+            self.previous.take();
+            self.reseat.set(true);
+            self.queue();
+        }
+        let name = |record: &web_sys::MutationRecord| record.attribute_name().unwrap_or_default();
+        let on_host =
+            |record: &web_sys::MutationRecord| record.target().as_ref() == Some(&**self.el);
+        let ours = |record: &web_sys::MutationRecord| {
+            let target = record.target().and_then(|t| t.dyn_into::<Element>().ok());
+            let layer = |el: &Element| self.layers.iter().any(|layer| **layer == *el);
+            target.is_some_and(|el| layer(&el) || el.parent_element().is_some_and(|p| layer(&p)))
+                || (on_host(record) && name(record) == "class")
+        };
+        if records.iter().all(ours) {
+            return;
+        }
+        if records
+            .iter()
+            .any(|r| on_host(r) && ["data-flow", "data-no-glide"].contains(&name(r).as_str()))
+        {
+            self.resolve();
+        }
+        if records.iter().any(|r| r.type_() == "childList") {
+            // The previewed item may be gone without the pointer having left it.
+            self.hover.hide(true);
+            if self.layers[0].parent_node().as_ref() != Some(&**self.el) {
+                self.reseat.set(true);
+            }
+        }
+        self.queue();
+    }
+
+    fn seen(&self, in_view: bool) {
+        self.in_view.set(in_view);
+        if in_view {
+            return self.place(false);
+        }
+        self.end_phases();
+        if let Some(place) = &*self.previous.borrow() {
+            self.paint(place, true);
+        }
+        self.hover.hide(true);
+    }
+
+    /// Looks again soon, after the component has rendered its answer to an event.
+    fn queue(&self) {
+        if self.queued.borrow().is_some() {
+            return;
+        }
+        let place = self.later(|group| {
+            group.queued.take();
+            let animate = !group.reseat.replace(false) && !group.initial.get();
+            group.place(animate);
+        });
+        self.queued.replace(Some(timer::after(16.0, place)));
+    }
+
+    /// Whether nothing may be seen to move.
+    fn quiet(&self) -> bool {
+        flow::is_quiet(Some(&self.el)) || dom::hidden() || !self.in_view.get()
+    }
+
+    fn owns(&self, item: &Element) -> bool {
+        if item.within(GROUPS).as_ref() != Some(&*self.el) {
+            return false;
+        }
+        if self.kind != FlowKind::Fill {
+            return true;
+        }
+        let inside = |el: &Element| **el != **self.el && self.el.contains(Some(el));
+        let nested = item
+            .parent_element()
+            .and_then(|parent| parent.within(FIELDS));
+        !item.within("form,fieldset").is_some_and(|el| inside(&el))
+            && !nested.is_some_and(|el| self.el.contains(Some(&el)))
+    }
+
+    fn candidates(&self, visible: bool) -> Vec<HtmlElement> {
+        let Ok(found) = self.el.query_selector_all(self.items) else {
+            return Vec::new();
+        };
+        (0..found.length())
+            .filter_map(|i| found.item(i)?.dyn_into::<HtmlElement>().ok())
+            .filter(|item| self.owns(item) && (!visible || item.get_client_rects().length() > 0))
+            .collect()
+    }
+
+    fn active(&self) -> Option<HtmlElement> {
+        let candidates = self.candidates(true);
+        let focus = dom::document().and_then(|d| d.active_element());
+        let focused = |item: &HtmlElement| {
+            focus
+                .as_ref()
+                .is_some_and(|focus| item.contains(Some(focus)))
+        };
+        let chosen = |selector: &str| candidates.iter().find(|item| item.is(selector)).cloned();
+        if self.kind == FlowKind::Fill {
+            return self
+                .options
+                .active
+                .and_then(chosen)
+                .or_else(|| candidates.iter().find(|item| focused(item)).cloned());
+        }
+        candidates
+            .iter()
+            .find(|item| {
+                item.is(self.options.active.unwrap_or(ACTIVE))
+                    || (self.is_menu
+                        && (focus.as_ref() == Some(&***item)
+                            || item.has_attribute("data-highlighted")))
+            })
+            .cloned()
+    }
+
+    /// Puts the layers in place. False when the group has nothing to travel between.
+    fn seat(&self) -> bool {
+        let candidates = self.candidates(false);
+        let has = |selector: &str, input: &str| {
+            candidates.iter().any(|item| {
+                item.is(selector) || item.query_selector(input).ok().flatten().is_some()
+            })
+        };
+        let single = self.kind == FlowKind::Fill
+            || !has(r#"[role="checkbox"]"#, r#"input[type="checkbox"]"#)
+            || has(r#"[role="radio"]"#, r#"input[type="radio"]"#);
+        if candidates.len() < 2 || !single {
+            self.detach();
+            for name in ["data-flow-v", "data-flow-kind"] {
+                let _ = self.el.remove_attribute(name);
+            }
+            return false;
+        }
+        if !self.attached.replace(true) {
+            let _ = self.el.class_list().add_1("v-glide");
+            self.el.attr(
+                "data-flow-kind",
+                match self.kind {
+                    FlowKind::Pill => "pill",
+                    FlowKind::Bar => "bar",
+                    FlowKind::Fill => "fill",
+                },
+            );
+            self.el
+                .attr("data-flow-v", flow::variant(&self.el).as_str());
+            self.hold_still();
+        }
+        for layer in self.layers.iter().rev() {
+            if layer.parent_node().as_ref() != Some(&**self.el) {
+                let _ = self.el.prepend_with_node_1(layer);
+            }
+        }
+        true
+    }
+
+    /// Takes the layers and markers off again.
+    fn detach(&self) {
+        self.end_phases();
+        self.hover.hide(true);
+        self.layers.iter().for_each(|layer| layer.remove());
+        self.unmark();
+        self.previous.take();
+        self.attached.set(false);
+        if !self.was_glide {
+            let _ = self.el.class_list().remove_1("v-glide");
+        }
+    }
+
+    fn suspend(&self) {
+        self.detach();
+        self.still.take();
+        let _ = self.el.remove_attribute("data-flow-still");
+        for (name, value) in &self.attributes[..3] {
+            restore(&self.el, name, value.as_deref());
+        }
+        self.styles.restore();
+    }
+
+    fn unmark(&self) {
+        if let Some((item, before)) = self.marked.take() {
+            restore(&item, "data-glide-active", before.as_deref());
+        }
+    }
+
+    /// Switches the stylesheet's own transitions off for a moment.
+    fn hold_still(&self) {
+        self.el.attr("data-flow-still", "");
+        let el = self.el.clone();
+        self.still.replace(Some(timer::after(
+            token("--t-flow-still", 60.0),
+            move || {
+                let _ = el.remove_attribute("data-flow-still");
+            },
+        )));
+    }
+
+    fn end_phases(&self) {
+        self.glide.stop();
+        self.trail.stop();
+        self.landing.take();
+        self.phases.take();
+        for phase in PHASES {
+            let _ = self.layers[0].class_list().remove_1(phase);
+        }
+    }
+
+    fn end_hover(&self) {
+        if self.attached.get() {
+            self.hover
+                .hide(flow::is_quiet(Some(&self.el)) || dom::hidden());
+        }
+    }
+
+    /// Where a box in the viewport is in the group's own scrolled coordinates.
+    fn local(&self, el: &Element, radius: String) -> Place {
+        let (rect, group) = (
+            el.get_bounding_client_rect(),
+            self.el.get_bounding_client_rect(),
+        );
+        let offset = |v: f64, origin: f64, border: i32, scroll: i32| {
+            v - origin - f64::from(border) + f64::from(scroll)
+        };
+        Place {
+            x: offset(
+                rect.left(),
+                group.left(),
+                self.el.client_left(),
+                self.el.scroll_left(),
+            ),
+            y: offset(
+                rect.top(),
+                group.top(),
+                self.el.client_top(),
+                self.el.scroll_top(),
+            ),
+            w: rect.width(),
+            h: rect.height(),
+            radius,
+        }
+    }
+
+    fn around(&self, item: &Element) -> Place {
+        let radius = Some(item.computed("border-radius"))
+            .filter(|radius| !radius.is_empty() && radius != "0px")
+            .unwrap_or_else(|| "999px".into());
+        let place = self.local(item, radius);
+        if self.kind == FlowKind::Bar {
+            return Place {
+                y: place.y + place.h - 2.5,
+                h: 2.5,
+                radius: "2px".into(),
+                ..place
+            };
+        }
+        place
+    }
+
+    fn paint(&self, place: &Place, immediate: bool) {
+        let speed = store::settings().flow.speed;
+        let transition = travel(flow::variant(&self.el), speed);
+        let immediate = immediate || self.quiet();
+        self.glide.paint(place, immediate, transition, speed);
+        self.trail
+            .paint(place, immediate, transition.after(0.045 / speed), speed);
+    }
+
+    /// Shows the preview under `target`, or hides it.
+    fn preview(&self, target: Option<Element>) {
+        let settings = store::settings();
+        let item = target
+            .and_then(|target| target.within(self.items))
+            .filter(|item| {
+                self.in_view.get()
+                    && settings.flow.hover
+                    && self.attached.get()
+                    && self.el.within(r#"[data-flow-hover="off"]"#).is_none()
+                    && flow::variant(&self.el) != FlowVariant::Off
+                    && self.el.contains(Some(item))
+                    && self.owns(item)
+                    && !item.has_attribute("data-glide-active")
+                    && !item.is(DISABLED)
+            });
+        let Some(item) = item else {
+            return self.end_hover();
+        };
+        let speed = settings.flow.speed;
+        self.hover.paint(
+            &self.around(&item),
+            self.quiet(),
+            travel(flow::variant(&self.el), speed),
+            speed,
+        );
+    }
+
+    fn land(&self) {
+        let variant = self
+            .el
+            .get_attribute("data-flow-v")
+            .and_then(|v| FlowVariant::parse(&v))
+            .unwrap_or(FlowVariant::Glide);
+        if variant == FlowVariant::Glide || self.quiet() {
+            return;
+        }
+        self.landing.take();
+        let horizontal = self.el.get_attribute("data-dir").as_deref() != Some("y");
+        let face = self.layers[0].first_element_child();
+        self.landing.replace(
+            face.and_then(|face| face.dyn_into().ok())
+                .map(|face| Landing::new(&face, variant, horizontal)),
+        );
+    }
+
+    /// Ends one phase of a journey after `delay` and starts the next. The last one lands.
+    fn phase(&self, delay: f64, ends: &'static str, then: Option<&'static str>, to: Place) {
+        let scale = self.stretch.get() / store::settings().flow.speed;
+        let run = self.later(move |group| {
+            let _ = group.layers[0].class_list().remove_1(ends);
+            if let Some(next) = then {
+                let _ = group.layers[0].class_list().add_1(next);
+            }
+            group.paint(&to, false);
+            if then.is_none() {
+                group.land();
+            }
+        });
+        self.phases
+            .borrow_mut()
+            .push(timer::after(delay * scale, run));
+    }
+
+    /// Moves the surface to the active item.
+    fn place(&self, animate: bool) {
+        if flow::variant(&self.el) == FlowVariant::Off {
+            return self.suspend();
+        }
+        if !self.el.is_connected() || !self.seat() {
+            return;
+        }
+        let last = self.marked.borrow().as_ref().map(|(item, _)| item.clone());
+        let active = self.active();
+        if active != last {
+            self.unmark();
+        }
+        let Some(active) = active else {
+            self.end_phases();
+            let gone = last.is_some_and(|last| !self.el.contains(Some(&last)));
+            let immediate = flow::is_quiet(Some(&self.el)) || gone;
+            self.glide.hide(immediate);
+            self.trail.hide(immediate);
+            self.previous.take();
+            return;
+        };
+        if last.as_ref() != Some(&active) {
+            let before = active.get_attribute("data-glide-active");
+            if before.is_none() {
+                active.attr("data-glide-active", "");
+            }
+            self.marked.replace(Some((active.clone(), before)));
+            self.hover
+                .hide(flow::is_quiet(Some(&self.el)) || !self.in_view.get());
+        }
+        let place = self.around(&active);
+        let previous = self.previous.borrow().clone();
+        // A change of selection always travels, whatever noticed it.
+        let animate = animate || (previous.is_some() && last.is_some_and(|last| last != active));
+        let Some(previous) = previous else {
+            self.end_phases();
+            self.paint(&place, true);
+            self.previous.replace(Some(place));
+            return;
+        };
+        if !place.differs(&previous) {
+            return;
+        }
+        let variant = self
+            .el
+            .get_attribute("data-flow-v")
+            .and_then(|v| FlowVariant::parse(&v))
+            .unwrap_or(FlowVariant::Glide);
+        use FlowVariant::{Drop, Off, Rubber, Stretch};
+        // A journey in phases starts from what is on screen now, not from where the last one led.
+        let origin = if animate
+            && matches!(variant, Stretch | Drop | Rubber)
+            && !flow::is_quiet(Some(&self.el))
+        {
+            self.local(&self.layers[0], self.layers[0].computed("border-radius"))
+        } else {
+            previous
+        };
+        self.end_phases();
+        self.previous.replace(Some(place.clone()));
+        if !animate || self.quiet() || variant == Off {
+            return self.paint(&place, true);
+        }
+        let (dx, dy) = (place.x - origin.x, place.y - origin.y);
+        let horizontal = dx.abs() >= dy.abs();
+        self.el.attr("data-dir", if horizontal { "x" } else { "y" });
+        let scale = (0.8 + dx.hypot(dy) / 600.0).clamp(0.8, 1.25);
+        self.stretch.set(scale);
+        self.styles.write("--glide-d", &fixed(scale, 2));
+        let begin = |class: &str, place: &Place| {
+            let _ = self.layers[0].class_list().add_1(class);
+            self.paint(place, false);
+        };
+        match variant {
+            Stretch => {
+                begin("-phase1", &place.union(&origin));
+                self.phase(token("--t-flow-stretch-p1", 165.0), "-phase1", None, place);
+            }
+            Drop => {
+                let size = place.h.clamp(6.0, 12.0);
+                begin("-gather", &origin.drop(size));
+                let gather = token("--t-flow-drop-gather", 140.0);
+                let shoot = token("--t-flow-drop-shoot", 180.0);
+                self.phase(gather, "-gather", Some("-shoot"), place.drop(size));
+                self.phase(gather + shoot, "-shoot", None, place);
+            }
+            Rubber => {
+                // The front edge goes first; the back edge follows.
+                let reach = |from: f64, size: f64, to: f64, next: f64| {
+                    if to >= from {
+                        (from, to + next - from)
+                    } else {
+                        (to, from + size - to)
+                    }
+                };
+                let mut lead = Place {
+                    radius: place.radius.clone(),
+                    ..origin.clone()
+                };
+                if horizontal {
+                    (lead.x, lead.w) = reach(origin.x, origin.w, place.x, place.w);
+                } else {
+                    (lead.y, lead.h) = reach(origin.y, origin.h, place.y, place.h);
+                }
+                begin("-lead", &lead);
+                self.phase(token("--t-flow-rubber-lead", 200.0), "-lead", None, place);
+            }
+            _ => {
+                self.paint(&place, false);
+                self.land();
+            }
+        }
+    }
+}

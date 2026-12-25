@@ -59,7 +59,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 
 - A `false` boolean on a `data-*` attribute renders as `"false"`. See the Markup section of the standards.
 - `merge_attributes` replaces `style` strings instead of joining them. Set individual CSS properties if the caller may also pass `style`.
-- `asset!` rejects paths outside the crate, including `OUT_DIR`, and hashes file names. CSS cannot refer to a font by name; see `src/styles.rs`.
+- `asset!` rejects paths outside the crate, including `OUT_DIR`, and hashes file names unless told not to. CSS can only refer to files that keep their name; see `src/styles.rs`.
 - Cascade layers put unlayered application CSS above ours. That is intended.
 - Headless Chromium and `dx` need to run outside a restrictive command sandbox.
 - `dx build` output in debug mode logs a failed `/_dioxus` WebSocket when served as static files. Harmless.

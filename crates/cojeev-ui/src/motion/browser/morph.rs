@@ -1,0 +1,1147 @@
+//! Morphing outlines. A host keeps its own box; the engine puts an SVG behind its content and
+//! redraws the outline as the pointer, a press or focus bends it.
+//!
+//! The SVG is the host's first child and is unknown to Dioxus, which only ever addresses nodes it
+//! created itself. A changed `class` attribute replaces the engine's marker classes, so a mutation
+//! observer puts them back before the next paint. See decision D10 in `docs/PLAN.md`.
+
+use super::{
+    category::{self, Resolved},
+    dom::{self, ElementExt, Listener, Mutations, Resizes, StyleExt},
+    frame::{self, FrameLoop},
+    morph_paint::{self, Overlays, Rgb},
+    store::{self, Subscription},
+};
+use crate::motion::{
+    body::{AWAY, Body, Bounds, padding},
+    geometry::{fixed, js_round, path, rim},
+    settings::{
+        MorphCategory, MorphConfig, MorphProfile, MotionMode, MotionSettings, Settings, Tier,
+        TierName,
+    },
+    shapes,
+};
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+};
+use wasm_bindgen::JsCast;
+use web_sys::{Element, Event, HtmlElement, KeyboardEvent, PointerEvent, SvgElement};
+
+/// Classes the engine adds to a host.
+pub(super) const MARKERS: [&str; 3] = ["v-morph-host", "v-morph-live", "v-morph-rel"];
+/// Attributes that change what a host looks like.
+const STATE: [&str; 10] = [
+    "aria-selected",
+    "aria-current",
+    "aria-pressed",
+    "aria-checked",
+    "aria-expanded",
+    "disabled",
+    "aria-disabled",
+    "aria-busy",
+    "data-state",
+    "data-highlighted",
+];
+/// Attributes that tune one host.
+const TUNING: [&str; 14] = [
+    "data-motion",
+    "data-tier",
+    "data-reach",
+    "data-inside",
+    "data-amp",
+    "data-lobes",
+    "data-depth",
+    "data-asym",
+    "data-spread",
+    "data-r",
+    "data-shape",
+    "data-sw",
+    "data-dash",
+    "data-colors",
+];
+
+struct Engine {
+    hosts: RefCell<Vec<Weak<Host>>>,
+    pointer: Cell<(f64, f64)>,
+    previous: Cell<Option<f64>>,
+    environment: RefCell<Option<Environment>>,
+}
+
+struct Environment {
+    _listeners: Vec<Listener>,
+    _root: Option<Mutations>,
+}
+
+thread_local! {
+    static FRAMES: FrameLoop = const { FrameLoop::new(tick) };
+    static ENGINE: Engine = const {
+        Engine { hosts: RefCell::new(Vec::new()), pointer: Cell::new(AWAY), previous: Cell::new(None), environment: RefCell::new(None) }
+    };
+}
+
+fn hosts() -> Vec<Rc<Host>> {
+    ENGINE.with(|engine| {
+        engine
+            .hosts
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    })
+}
+
+fn wake() {
+    frame::wake(&FRAMES);
+}
+
+/// Every host reads before any writes, so a frame costs one layout at most.
+fn tick(time: f64) -> bool {
+    let dt = ENGINE.with(|engine| {
+        engine.previous.replace(Some(time)).map_or(0.0, |previous| {
+            ((time - previous) / 1000.0).clamp(0.0, 0.05)
+        })
+    });
+    let live: Vec<_> = hosts()
+        .into_iter()
+        .filter_map(|host| {
+            let live = host.live.borrow().clone()?;
+            Some((host, live))
+        })
+        .collect();
+    for (host, live) in &live {
+        live.measure(host, time);
+    }
+    live.iter().fold(false, |active, (host, live)| {
+        live.draw(host, time, dt) || active
+    })
+}
+
+/// Follows the pointer, the viewport and the theme while any host is mounted.
+fn watch_page() -> Option<Environment> {
+    let (window, document, root) = (dom::window()?, dom::document()?, dom::root()?);
+    let sync = || hosts().iter().for_each(Host::sync);
+    let refresh = move || {
+        sync();
+        for host in hosts() {
+            if let Some(live) = host.live.borrow().clone() {
+                live.repaint(&host);
+                live.dirty.set(true);
+            }
+        }
+        wake();
+    };
+    let layout = |_: Event| {
+        for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
+            live.invalidate();
+        }
+        wake();
+    };
+    // The travelling surface keeps its timing on the root's style, which no outline depends on.
+    let probe: HtmlElement = document.create_element("span").ok()?.dyn_into().ok()?;
+    let without_flow = move |text: Option<String>| {
+        let style = probe.style();
+        style.set_css_text(&text.unwrap_or_default());
+        let names: Vec<_> = (0..style.length())
+            .map(|i| style.item(i))
+            .filter(|name| name.starts_with("--flow-"))
+            .collect();
+        for name in names {
+            let _ = style.remove_property(&name);
+        }
+        style.css_text()
+    };
+    let observed = root.clone();
+    let mutations = Mutations::new(move |records| {
+        let (styles, others): (Vec<_>, Vec<_>) = records
+            .iter()
+            .partition(|r| r.attribute_name().as_deref() == Some("style"));
+        if !styles.is_empty() {
+            let next = without_flow(observed.get_attribute("style"));
+            if styles
+                .iter()
+                .any(|record| without_flow(record.old_value()) != next)
+            {
+                sync();
+            }
+        }
+        if !others.is_empty() {
+            refresh();
+        }
+    });
+    if let Some(mutations) = &mutations {
+        mutations.attributes(&root, &["data-mode", "data-skin", "style"]);
+    }
+    let point = |at: (f64, f64)| {
+        ENGINE.with(|engine| engine.pointer.set(at));
+        wake();
+    };
+    let listeners = vec![
+        // A stylesheet that arrives after the hosts changes the paint they copied. `load` does not bubble.
+        dom::capture(&document, "load", move |event: Event| {
+            let source = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok());
+            if source.is_some_and(|source| source.is("link[rel=stylesheet],style")) {
+                refresh();
+            }
+        }),
+        dom::listen(&window, "v-theme", move |_: Event| refresh()),
+        dom::listen(&window, "v-palette", move |_: Event| refresh()),
+        dom::listen(&document, "pointermove", move |e: PointerEvent| {
+            point(dom::position(&e))
+        }),
+        dom::listen(&document, "pointerleave", move |_: Event| point(AWAY)),
+        dom::listen(&window, "resize", layout),
+        dom::capture(&window, "scroll", layout),
+        dom::listen(&document, "visibilitychange", |_: Event| {
+            if dom::hidden() {
+                frame::sleep(&FRAMES);
+            } else {
+                ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
+                wake();
+            }
+        }),
+    ];
+    Some(Environment {
+        _listeners: listeners,
+        _root: mutations,
+    })
+}
+
+/// Repeatable outlines when the document has `data-seed`; otherwise every body is its own.
+fn seed(el: &Element) -> f64 {
+    let Some(root) = dom::root() else { return 0.0 };
+    let Some(seed) = root
+        .dataset()
+        .get("seed")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+    else {
+        return js_sys::Math::random() * 100.0;
+    };
+    let mut key = String::new();
+    let mut node = Some(el.clone());
+    while let Some(current) = node.filter(|node| **node != **root) {
+        let index = std::iter::successors(
+            current.previous_element_sibling(),
+            Element::previous_element_sibling,
+        )
+        .filter(|sibling| {
+            !sibling.is("svg.v-morph,#v-morph-defs,.v-glide__pill,.v-glide__hover,.v-glide__trail")
+        })
+        .count();
+        key = format!("{}{index}/{key}", current.tag_name());
+        node = current.parent_element();
+    }
+    let hash = format!("{key}#{seed}")
+        .bytes()
+        .fold(2_166_136_261_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
+        });
+    f64::from(hash % 100_000) / 1000.0
+}
+
+fn clear(color: &str) -> bool {
+    ["", "transparent", "rgba(0, 0, 0, 0)"].contains(&color)
+}
+
+/// A quiet fill for a host that has none, chosen by the brightness of what lies behind it.
+fn surface_fill(el: &Element) -> &'static str {
+    let background = el
+        .ancestors()
+        .map(|p| p.computed("background-color"))
+        .find(|color| !clear(color))
+        .unwrap_or_default();
+    let channels: Vec<f64> = background
+        .strip_prefix("rgb")
+        .map(|rest| {
+            rest.trim_start_matches(['a', '('])
+                .split([',', ' ', ')'])
+                .filter_map(|n| n.parse().ok())
+                .take(3)
+                .collect()
+        })
+        .unwrap_or_default();
+    let [r, g, b] = <[f64; 3]>::try_from(channels)
+        .unwrap_or([255.0; 3])
+        .map(|n| {
+            let v = n / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+    if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18 {
+        "rgba(251,244,230,.14)"
+    } else {
+        "var(--v-beige)"
+    }
+}
+
+/// A host's own silhouette, or `None` if there is no shape of that name.
+fn shape(name: &str, w: f64, h: f64, step: f64) -> Option<crate::motion::geometry::Rim> {
+    let shape = shapes::find(name)?;
+    let raw = shape.points().or_else(|| {
+        let path: web_sys::SvgPathElement =
+            dom::svg("path", &[("d", &shape.path())])?.dyn_into().ok()?;
+        let length = f64::from(path.get_total_length());
+        let at = |i: usize| {
+            path.get_point_at_length((length * i as f64 / shapes::RAW as f64) as f32)
+                .ok()
+        };
+        (0..shapes::RAW)
+            .map(|i| at(i).map(|p| (f64::from(p.x()), f64::from(p.y()))))
+            .collect()
+    })?;
+    Some(shapes::fit(&raw, w, h, step))
+}
+
+/// Everything that makes the engine build a different body.
+fn signature(el: &HtmlElement, auto: Option<&str>) -> String {
+    let mut parts = vec![Some(el.computed("border-top-left-radius"))];
+    parts.push(Some(
+        el.class_name()
+            .split_ascii_whitespace()
+            .filter(|c| !MARKERS.contains(c))
+            .collect::<Vec<_>>()
+            .join(" "),
+    ));
+    parts.extend(
+        TUNING
+            .iter()
+            .chain(&STATE)
+            .map(|name| el.get_attribute(name)),
+    );
+    parts.push(
+        el.get_attribute("data-morph")
+            .filter(|mode| Some(mode.as_str()) != auto),
+    );
+    parts.extend(["--mfill", "--mstroke"].map(|name| Some(el.inline(name))));
+    format!("{parts:?}")
+}
+
+/// Switches off everything that moves by itself.
+fn at_rest(mut cfg: MorphConfig, still: bool) -> MorphConfig {
+    if still {
+        (
+            cfg.rest,
+            cfg.reach,
+            cfg.merge,
+            cfg.hold,
+            cfg.jiggle_on,
+            cfg.press,
+        ) = (false, false, false, false, false, false);
+    }
+    cfg
+}
+
+/// A mounted element that may morph. Dropping it restores the element.
+pub(crate) struct Host {
+    el: HtmlElement,
+    category: MorphCategory,
+    live: RefCell<Option<Rc<Live>>>,
+    /// Kept across rebuilds, so a class change does not restart the motion.
+    body: RefCell<Option<Body>>,
+    signature: RefCell<String>,
+    /// The fill and stroke last painted, to notice when the component sets its own.
+    painted: RefCell<Option<[String; 2]>>,
+    /// The corner found when an automatic host was first decorated. It holds while the box shrinks.
+    radius: Cell<Option<f64>>,
+    corner: RefCell<String>,
+    settings: RefCell<Rc<Settings>>,
+    guards: RefCell<Guards>,
+}
+
+#[derive(Default)]
+struct Guards {
+    _mutations: Vec<Mutations>,
+    _reduced: Option<Listener>,
+    _settings: Option<Subscription>,
+}
+
+/// Lets an element morph for as long as the host is kept.
+pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
+    let host = Rc::new(Host {
+        el,
+        category,
+        live: RefCell::default(),
+        body: RefCell::default(),
+        signature: RefCell::default(),
+        painted: RefCell::default(),
+        radius: Cell::default(),
+        corner: RefCell::default(),
+        settings: RefCell::new(store::settings()),
+        guards: RefCell::default(),
+    });
+    ENGINE.with(|engine| {
+        engine.hosts.borrow_mut().push(Rc::downgrade(&host));
+        if engine.environment.borrow().is_none() {
+            engine.environment.replace(watch_page());
+        }
+    });
+    host.rebuild();
+    host.watch();
+    host
+}
+
+impl Host {
+    fn watch(self: &Rc<Self>) {
+        let with = |f: fn(&Rc<Self>)| {
+            let host = Rc::downgrade(self);
+            move || {
+                if let Some(host) = host.upgrade() {
+                    f(&host);
+                }
+            }
+        };
+        let (sync, repair, rebuild, retune) = (
+            with(Self::sync),
+            with(Self::repair),
+            with(Self::rebuild),
+            with(Self::retune),
+        );
+        let sync_ancestors = sync.clone();
+
+        let children = Mutations::new(move |_| repair());
+        let attributes = Mutations::new(move |_| sync());
+        let rebuild_ancestors = rebuild.clone();
+        let ancestors = Mutations::new(move |records| {
+            if records.iter().any(|r| {
+                matches!(
+                    r.attribute_name().as_deref(),
+                    Some("data-motion" | "hidden")
+                )
+            }) {
+                rebuild_ancestors();
+            } else {
+                sync_ancestors();
+            }
+        });
+        if let Some(children) = &children {
+            children.children(&self.el);
+        }
+        if let Some(attributes) = &attributes {
+            let names: Vec<_> = ["class", "style", "data-morph"]
+                .into_iter()
+                .chain(TUNING)
+                .chain(STATE)
+                .collect();
+            attributes.attributes(&self.el, &names);
+        }
+        if let Some(ancestors) = &ancestors {
+            for parent in self.el.ancestors() {
+                // Style changes on the root arrive through the page observer, without the flow's.
+                let is_root = parent.parent_element().is_none();
+                ancestors.attributes(
+                    &parent,
+                    if is_root {
+                        &["data-motion", "hidden", "class"]
+                    } else {
+                        &["data-motion", "hidden", "style", "class"]
+                    },
+                );
+            }
+        }
+        self.guards.replace(Guards {
+            _mutations: [children, attributes, ancestors]
+                .into_iter()
+                .flatten()
+                .collect(),
+            _reduced: dom::on_reduced(move |_| rebuild()),
+            _settings: Some(store::subscribe(retune)),
+        });
+    }
+
+    fn sign(&self) -> String {
+        let live = self.live.borrow();
+        signature(
+            &self.el,
+            live.as_ref()
+                .filter(|live| !live.resolved.explicit)
+                .map(|live| live.resolved.mode),
+        )
+    }
+
+    /// Rebuilds the body if the element looks different, and otherwise only restores the markers.
+    fn sync(self: &Rc<Self>) {
+        if self.sign() == *self.signature.borrow() {
+            self.repair()
+        } else {
+            self.rebuild()
+        }
+    }
+
+    fn repair(self: &Rc<Self>) {
+        if let Some(live) = self.live.borrow().clone() {
+            live.repair(self);
+        }
+    }
+
+    fn rebuild(self: &Rc<Self>) {
+        self.attach();
+        self.signature.replace(self.sign());
+    }
+
+    fn attach(self: &Rc<Self>) {
+        let el = &self.el;
+        let corner = el.computed("border-top-left-radius");
+        if self.corner.replace(corner.clone()) != corner {
+            self.radius.set(None);
+        }
+        // Values the component wrote over ours survive the rebuild.
+        let paint = ["--mfill", "--mstroke"].map(|name| (name, el.inline(name)));
+        let painted = self.painted.take();
+        drop(self.live.take());
+        if let Some(painted) = painted {
+            for ((name, value), painted) in paint.iter().zip(painted) {
+                if *value != painted {
+                    el.style_to(name, value);
+                }
+            }
+        }
+        let settings = store::settings();
+        self.settings.replace(settings.clone());
+        let Some(resolved) = category::resolve(el, self.category, &settings.motion) else {
+            self.radius.set(None);
+            return;
+        };
+        let live = Live::new(self, resolved, &settings);
+        if let Some(live) = live {
+            self.live.replace(Some(live.clone()));
+            live.repaint(self);
+            live.redraw(self);
+        }
+    }
+
+    /// Applies a changed profile without rebuilding, unless morphing itself was switched.
+    fn retune(self: &Rc<Self>) {
+        let next = store::settings();
+        let previous = self.settings.replace(next.clone());
+        if previous.motion == next.motion && previous.profile == next.profile {
+            return;
+        }
+        let switched = |a: &MotionSettings, b: &MotionSettings| {
+            a.mode != b.mode || a.category(self.category) != b.category(self.category)
+        };
+        match self.live.borrow().clone() {
+            Some(live) if !switched(&previous.motion, &next.motion) => {
+                live.retune(self, &next.profile)
+            }
+            _ => self.attach(),
+        }
+        self.signature.replace(self.sign());
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.live.take();
+        let _ = ENGINE.try_with(|engine| {
+            let mut hosts = engine.hosts.borrow_mut();
+            hosts.retain(|host| host.strong_count() > 0);
+            if hosts.is_empty() {
+                engine.previous.set(None);
+                drop(hosts);
+                engine.environment.take();
+                frame::sleep(&FRAMES);
+            }
+        });
+    }
+}
+
+/// The decoration of a host between two rebuilds.
+struct Live {
+    el: HtmlElement,
+    resolved: Resolved,
+    cfg: Cell<MorphConfig>,
+    /// Drawn once and left alone: motion is off, or a group's travelling surface moves instead.
+    still: bool,
+    svg: SvgElement,
+    path: SvgElement,
+    echo: SvgElement,
+    dots: SvgElement,
+    overlays: Option<Overlays>,
+    colors: Vec<Rgb>,
+    /// The host had no positioning of its own for the SVG to anchor to.
+    relative: bool,
+    /// Inline values to put back.
+    original: [(&'static str, String); 4],
+    measured: Cell<Option<f64>>,
+    resized: Cell<bool>,
+    dirty: Cell<bool>,
+    drawn: RefCell<String>,
+    guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
+}
+
+impl Live {
+    fn new(host: &Rc<Host>, resolved: Resolved, settings: &Settings) -> Option<Rc<Self>> {
+        let el = &host.el;
+        let stroke = |name: &str, class: &str, value: &str, fallback: &str| {
+            let authored = el.dataset().get(name).filter(|v| !v.is_empty());
+            authored.unwrap_or_else(|| if el.is(class) { value } else { fallback }.to_string())
+        };
+        // A selection group has one travelling body; its controls and container stay still.
+        let grouped = el.within("[data-flow-owned].v-glide").is_some_and(|group| {
+            group.get_attribute("data-flow-kind").as_deref() != Some("fill")
+                && group.is(r#".v-tabs,.v-seg,.v-pager,.v-iradios,[role="tablist"],[data-slot="toggle-group"]"#)
+        });
+        let still = dom::reduced() || settings.motion.mode == MotionMode::Off || grouped;
+        let tier = category::tier(el, resolved.tier, &settings.profile);
+        let active = dom::document().and_then(|d| d.active_element());
+        {
+            let mut slot = host.body.borrow_mut();
+            let body = slot.get_or_insert_with(|| Body::new(tier, resolved.tier, seed(el)));
+            (body.tier, body.tier_name, body.w, body.h) = (tier, resolved.tier, 0.0, 0.0);
+            if still {
+                body.rewind();
+            }
+            body.focus = active
+                .as_ref()
+                .is_some_and(|active| el.contains(Some(active)));
+        }
+
+        let svg = dom::svg(
+            "svg",
+            &[
+                ("class", "v-morph"),
+                ("aria-hidden", "true"),
+                ("shape-rendering", "geometricPrecision"),
+            ],
+        )?;
+        // An unmeasured SVG would be 300px wide.
+        svg.attr(
+            "style",
+            "position:absolute;width:0;height:0;pointer-events:none",
+        );
+        let fill = if resolved.mode == "stroke" {
+            "none"
+        } else {
+            "var(--mfill,var(--v-beige))"
+        };
+        let path = dom::svg("path", &[("data-morph-body", ""), ("fill", fill)])?;
+        if resolved.mode != "fill" {
+            path.attr("stroke", "var(--mstroke,transparent)");
+            path.attr("stroke-width", &stroke("sw", ".v-badge.-test", "1.5", "1"));
+            path.attr("stroke-linejoin", "round");
+            let dash = stroke("dash", ".v-badge.-dashed", "3 3", "");
+            if !dash.is_empty() {
+                path.attr("stroke-dasharray", &dash);
+            }
+        }
+        let echo = dom::svg(
+            "path",
+            &[
+                ("data-morph-echo", ""),
+                ("fill", "none"),
+                ("stroke", "var(--mstroke,var(--mfill,transparent))"),
+                ("stroke-width", "1.5"),
+                ("vector-effect", "non-scaling-stroke"),
+            ],
+        )?;
+        let dots = dom::svg("g", &[("fill", "var(--mfill,transparent)")])?;
+        echo.style_to("display", "none");
+        dots.style_to("display", "none");
+        let _ = svg.append_with_node_3(&path, &echo, &dots);
+        let overlays = if el.is(".v-alive,.combo") {
+            Overlays::new(&svg)
+        } else {
+            None
+        };
+        let colors: Vec<_> = el
+            .dataset()
+            .get("colors")
+            .iter()
+            .flat_map(|c| c.split(','))
+            .filter_map(morph_paint::parse)
+            .collect();
+        if !colors.is_empty() && !still {
+            path.attr("data-morph-colors", "");
+        }
+
+        let live = Rc::new(Self {
+            el: el.clone(),
+            resolved,
+            cfg: Cell::new(at_rest(settings.profile.cfg, still)),
+            still,
+            svg,
+            path,
+            echo,
+            dots,
+            overlays,
+            colors,
+            relative: el.computed("position") == "static",
+            original: ["--mfill", "--mstroke", "--mpad", "transform"]
+                .map(|name| (name, el.inline(name))),
+            measured: Cell::new(None),
+            resized: Cell::new(true),
+            dirty: Cell::new(true),
+            drawn: RefCell::default(),
+            guards: RefCell::default(),
+        });
+        if !resolved.explicit {
+            el.attr("data-morph", resolved.mode);
+            el.attr("data-auto-morph", host.category.as_str());
+        }
+        live.mark();
+        let _ = el.prepend_with_node_1(&live.svg);
+        if let Some(active) = active
+            .and_then(|a| a.dyn_into::<HtmlElement>().ok())
+            .filter(|active| el.contains(Some(active)))
+            && dom::document().and_then(|d| d.active_element()).as_ref() != Some(&*active)
+        {
+            let options = web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = active.focus_with_options(&options);
+        }
+        live.listen(host);
+        Some(live)
+    }
+
+    fn mark(&self) {
+        let classes = self.el.class_list();
+        for name in &MARKERS[..if self.relative { 3 } else { 2 }] {
+            // Adding a present class still counts as a mutation, which would call us again.
+            if !classes.contains(name) {
+                let _ = classes.add_1(name);
+            }
+        }
+    }
+
+    fn repair(&self, host: &Host) {
+        if self.svg.parent_node().as_ref() != Some(&**host.el) {
+            let _ = host.el.prepend_with_node_1(&self.svg);
+            self.dirty.set(true);
+            wake();
+        }
+        self.mark();
+        if !self.resolved.explicit && host.el.get_attribute("data-morph").is_none() {
+            host.el.attr("data-morph", self.resolved.mode);
+        }
+    }
+
+    fn listen(self: &Rc<Self>, host: &Rc<Host>) {
+        let el = &host.el;
+        let with = |f: fn(&Self, &Host)| {
+            let (live, host) = (Rc::downgrade(self), Rc::downgrade(host));
+            move || {
+                if let (Some(live), Some(host)) = (live.upgrade(), host.upgrade()) {
+                    f(&live, &host);
+                    wake();
+                }
+            }
+        };
+        let press = with(|live, host| {
+            if live.cfg.get().press && !host.el.is(r#":disabled,[aria-disabled="true"]"#) {
+                live.body(host, |body| (body.press.to, body.press.k) = (1.0, 260.0));
+            }
+        });
+        let release = with(|live, host| live.release(host));
+        let focus = with(|live, host| {
+            live.body(host, |body| body.focus = true);
+            live.repaint(host);
+        });
+        let blur = with(|live, host| {
+            live.body(host, |body| body.focus = false);
+            live.release(host);
+            live.repaint(host);
+        });
+        let enter = with(|live, host| {
+            host.el.attr("data-hover", "");
+            live.repaint(host);
+        });
+        let leave = with(|live, host| {
+            let _ = host.el.remove_attribute("data-hover");
+            live.repaint(host);
+        });
+        let resize = with(|live, _| live.invalidate());
+        let mut listeners = vec![
+            dom::listen(el, "focusin", move |_: Event| focus()),
+            dom::listen(el, "focusout", move |_: Event| blur()),
+            dom::listen(el, "pointerenter", move |_: Event| enter()),
+            dom::listen(el, "pointerleave", move |_: Event| leave()),
+        ];
+        let (press_key, release_key, release_anywhere) =
+            (press.clone(), release.clone(), release.clone());
+        listeners.extend([
+            dom::listen(el, "pointerdown", move |_: Event| press()),
+            dom::listen(el, "pointercancel", move |_: Event| release()),
+            dom::listen(el, "keydown", move |e: KeyboardEvent| {
+                if [" ", "Enter"].contains(&e.key().as_str()) {
+                    press_key();
+                }
+            }),
+            dom::listen(el, "keyup", move |_: Event| release_key()),
+        ]);
+        listeners.extend(dom::document().map(|document| {
+            dom::listen(&document, "pointerup", move |_: Event| release_anywhere())
+        }));
+
+        let weak = Rc::downgrade(host);
+        let resizes = Resizes::new(move |sizes| {
+            let Some(host) = weak.upgrade() else { return };
+            let (w, h) = host
+                .body
+                .borrow()
+                .as_ref()
+                .map_or((0.0, 0.0), |body| (body.w, body.h));
+            if sizes.iter().any(|(width, height)| {
+                (js_round(*width) - w).abs() >= 1.0 || (js_round(*height) - h).abs() >= 1.0
+            }) {
+                resize();
+            }
+        });
+        if let Some(resizes) = &resizes {
+            resizes.observe(el);
+        }
+        self.guards.replace((listeners, resizes));
+    }
+
+    fn body<R>(&self, host: &Host, f: impl FnOnce(&mut Body) -> R) -> Option<R> {
+        host.body.borrow_mut().as_mut().map(f)
+    }
+
+    fn release(&self, host: &Host) {
+        self.body(host, |body| {
+            if body.press.to != 0.0 {
+                (body.press.to, body.ripple) = (0.0, 1.0);
+            }
+        });
+    }
+
+    fn invalidate(&self) {
+        self.measured.set(None);
+        self.dirty.set(true);
+    }
+
+    /// Copies the host's own background and border colour onto the outline. An explicit host is
+    /// left to its author's variables, which follow the theme by themselves.
+    fn repaint(&self, host: &Host) {
+        let el = &host.el;
+        let [(_, fill), (_, stroke), ..] = &self.original;
+        if !self.resolved.explicit && self.resolved.mode != "fill" {
+            let fallback = if el.is(".v-badge.-test") {
+                "var(--v-ink)"
+            } else if el.is(".v-badge.-dashed") {
+                "var(--v-text-2)"
+            } else {
+                "var(--v-border)"
+            };
+            el.style_to(
+                "--mstroke",
+                if stroke.is_empty() { fallback } else { stroke },
+            );
+        }
+        if !self.resolved.explicit && self.resolved.mode != "stroke" {
+            // The stylesheet hides a host's background while it has a `svg.v-morph`, so take that
+            // class off to read it, with transitions off to read where the colour is heading.
+            let style = el.style();
+            let (transition, priority) = (
+                el.inline("transition-property"),
+                style.get_property_priority("transition-property"),
+            );
+            let _ = style.set_property_with_priority("transition-property", "none", "important");
+            let _ = self.svg.class_list().remove_1("v-morph");
+            el.style_to("--mfill", "");
+            let background = el.computed("background-color");
+            let sheet = el.computed("--mfill");
+            let next = if !clear(&background) {
+                background
+            } else if !fill.is_empty() {
+                fill.clone()
+            } else if !sheet.trim().is_empty() {
+                sheet.trim().to_string()
+            } else {
+                surface_fill(el).to_string()
+            };
+            let _ = self.svg.class_list().add_1("v-morph");
+            el.style_to("--mfill", &next);
+            if transition.is_empty() {
+                el.style_to("transition-property", "");
+            } else {
+                let _ =
+                    style.set_property_with_priority("transition-property", &transition, &priority);
+            }
+        }
+        host.painted
+            .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
+        host.signature.replace(host.sign());
+    }
+
+    /// Measures and draws now, before the browser paints.
+    fn redraw(&self, host: &Host) {
+        self.measure(host, dom::now());
+        self.draw(host, dom::now(), 0.0);
+        wake();
+    }
+
+    fn retune(&self, host: &Host, profile: &MorphProfile) {
+        let tier = category::tier(&host.el, self.resolved.tier, profile);
+        let cfg = at_rest(profile.cfg, self.still);
+        let before = self.cfg.replace(cfg);
+        let changed = self.body(host, |body| {
+            let old = std::mem::replace(&mut body.tier, tier);
+            let room = |cfg: &MorphConfig, tier: &Tier| {
+                (
+                    cfg.quality,
+                    cfg.echo,
+                    cfg.echo_off,
+                    cfg.echo_scale,
+                    cfg.dots,
+                    tier.reach,
+                    tier.press,
+                    tier.depth,
+                )
+            };
+            if room(&before, &old) != room(&cfg, &tier) {
+                (body.w, body.h) = (0.0, 0.0);
+            }
+            before != cfg || old != tier
+        });
+        if changed == Some(true) {
+            self.dirty.set(true);
+            self.redraw(host);
+        }
+    }
+
+    /// Reads the host's box when it may have moved. A released press keeps its last box, because
+    /// the box decides the axis it springs back along.
+    fn measure(&self, host: &Host, time: f64) {
+        if !host.el.is_connected() {
+            host.radius.set(None);
+            self.measured.set(None);
+            return;
+        }
+        let pointer = ENGINE.with(|engine| engine.pointer.get());
+        self.body(host, |body| {
+            let stale = self.measured.get().is_none_or(|at| time - at > 250.0);
+            let near = pointer.0 > -1e3 && body.bounds.near(pointer, body.tier.range + 40.0);
+            if stale || near || body.press.to != 0.0 || body.lobe.x > 0.02 || body.jiggle > 0.0 {
+                let rect = host.el.get_bounding_client_rect();
+                body.bounds = Bounds {
+                    left: rect.left(),
+                    top: rect.top(),
+                    width: rect.width(),
+                    height: rect.height(),
+                };
+                self.measured.set(Some(time));
+            }
+            self.resized.set(
+                js_round(body.bounds.width) != body.w || js_round(body.bounds.height) != body.h,
+            );
+        });
+    }
+
+    /// Builds the outline at rest for the host's present size.
+    fn resize(&self, host: &Host, body: &mut Body) {
+        let (el, cfg) = (&host.el, self.cfg.get());
+        body.reshape();
+        self.dirty.set(true);
+        self.drawn.borrow_mut().clear();
+        let rect = el.get_bounding_client_rect();
+        body.bounds = Bounds {
+            left: rect.left(),
+            top: rect.top(),
+            width: rect.width(),
+            height: rect.height(),
+        };
+        let (w, h) = (js_round(rect.width()), js_round(rect.height()));
+        if w == 0.0 || h == 0.0 || (w == body.w && h == body.h) {
+            return;
+        }
+        (body.w, body.h) = (w, h);
+        let capsule = w.min(h) / 2.0;
+        let corner = el.computed("border-top-left-radius");
+        let number = |text: &str| {
+            text.trim_end_matches(|c: char| !c.is_ascii_digit())
+                .parse::<f64>()
+                .ok()
+        };
+        let first = corner.split_ascii_whitespace().next().unwrap_or_default();
+        let original = number(first);
+        let radius = match el.dataset().get("r").filter(|r| !r.is_empty()).as_deref() {
+            Some("css") => original.map_or(capsule, |r| {
+                capsule.min(if first.ends_with('%') {
+                    w.min(h) * r / 100.0
+                } else {
+                    r
+                })
+            }),
+            Some(authored) => authored.parse().unwrap_or(capsule),
+            None if self.resolved.explicit => capsule,
+            None => original.filter(|r| *r < 200.0).map_or(capsule, |r| {
+                let radius = host.radius.get().unwrap_or_else(|| {
+                    r.min(f64::from(el.offset_width().min(el.offset_height())) / 2.0)
+                });
+                host.radius.set(Some(radius));
+                radius
+            }),
+        };
+        let quality = cfg.quality.max(1.0);
+        let named = el
+            .dataset()
+            .get("shape")
+            .and_then(|name| shape(&name, w, h, quality * 0.7));
+        body.base = named.unwrap_or_else(|| rim(w, h, radius, quality));
+        let pad = padding(&body.tier, &cfg, w, h);
+        let (width, height) = (w + 2.0 * pad, h + 2.0 * pad);
+        self.svg
+            .attr("viewBox", &format!("{} {} {width} {height}", -pad, -pad));
+        self.svg.attr(
+            "style",
+            &format!(
+                "position:absolute;left:{}px;top:{}px;width:{width}px;height:{height}px;pointer-events:none;overflow:visible;z-index:-1",
+                -pad, -pad
+            ),
+        );
+        el.style_to("--mpad", &format!("{pad}px"));
+    }
+
+    /// Advances and paints one frame. Returns whether another is needed.
+    fn draw(&self, host: &Host, time: f64, dt: f64) -> bool {
+        let (el, cfg) = (&host.el, self.cfg.get());
+        if !el.is_connected() {
+            return false;
+        }
+        let mut slot = host.body.borrow_mut();
+        let Some(body) = slot.as_mut() else {
+            return false;
+        };
+        if self.resized.replace(false) {
+            self.resize(host, body);
+        }
+        if body.w == 0.0 || body.h == 0.0 || body.bounds.width == 0.0 || body.bounds.height == 0.0 {
+            return false;
+        }
+        let pointer = ENGINE.with(|engine| engine.pointer.get());
+        let spins = self.resolved.tier == TierName::Spinner;
+        let seconds = time / 1000.0;
+        let throttle = !self.dirty.get() && self.colors.is_empty() && !spins;
+        let out = body.step(
+            pointer,
+            dt,
+            if self.still { 0.0 } else { seconds },
+            &cfg,
+            self.still,
+            throttle,
+        );
+        if *self.drawn.borrow() != out.d {
+            self.path.attr("d", &out.d);
+            self.drawn.replace(out.d);
+        }
+        self.draw_echo(body, &cfg, &out.points);
+        self.draw_dots(body, &cfg, &out.points);
+        if let Some(overlays) = &self.overlays {
+            overlays.paint(&out.points, body, &cfg);
+        }
+        if !self.colors.is_empty() && !self.still {
+            self.path
+                .attr("fill", &morph_paint::cycle(&self.colors, seconds));
+        }
+        if spins {
+            let turn = if self.still {
+                String::new()
+            } else {
+                format!("rotate({}deg)", (seconds * 40.0) % 360.0)
+            };
+            self.svg.style_to("transform", &turn);
+        }
+        let squeeze = (out.press > 0.004 && !self.still).then(|| {
+            format!(
+                "scale({}, {})",
+                1.0 - out.press * 0.03,
+                1.0 - out.press * 0.015
+            )
+        });
+        let (_, resting) = &self.original[3];
+        // A host with a stable hit area squeezes only its outline.
+        if el.has_attribute("data-stable-hit") {
+            el.style_to("transform", resting);
+            if !spins {
+                self.svg
+                    .style_to("transform", squeeze.as_deref().unwrap_or_default());
+            }
+        } else {
+            el.style_to("transform", squeeze.as_deref().unwrap_or(resting));
+        }
+        let wanders = body.tier.depth != 0.0
+            && body.tier.lobes != 0.0
+            && cfg.drift != 0.0
+            && (body.near || body.inside);
+        let dirty = self.dirty.replace(false);
+        out.active || dirty || (!self.still && (!self.colors.is_empty() || spins || wanders))
+    }
+
+    fn draw_echo(&self, body: &Body, cfg: &MorphConfig, points: &[(f64, f64)]) {
+        self.echo
+            .style_to("display", if cfg.echo { "" } else { "none" });
+        if cfg.echo {
+            let offset = (
+                cfg.echo_off * body.seed.cos(),
+                cfg.echo_off * body.seed.sin(),
+            );
+            let grow = |v: f64, size: f64, offset: f64| {
+                size / 2.0 + (v - size / 2.0) * cfg.echo_scale + offset
+            };
+            let points: Vec<_> = points
+                .iter()
+                .map(|(x, y)| (grow(*x, body.w, offset.0), grow(*y, body.h, offset.1)))
+                .collect();
+            self.echo.attr("d", &path(&points, body.base.poly));
+        }
+    }
+
+    fn draw_dots(&self, body: &Body, cfg: &MorphConfig, points: &[(f64, f64)]) {
+        let count = cfg.dots.max(0.0) as u32;
+        self.dots
+            .style_to("display", if count > 0 { "" } else { "none" });
+        while self.dots.child_element_count() > count {
+            let Some(last) = self.dots.last_element_child() else {
+                break;
+            };
+            last.remove();
+        }
+        for i in 0..count {
+            let Some(dot) = self.dots.children().item(i).or_else(|| {
+                let dot = dom::svg(
+                    "circle",
+                    &[("r", &fixed(2.0 + (f64::from(i) * 7.0 + body.seed) % 3.0, 1))],
+                )?;
+                let _ = self.dots.append_child(&dot);
+                Some(dot.into())
+            }) else {
+                return;
+            };
+            let samples = body.base.samples.len();
+            let at = (f64::from(i) / cfg.dots * samples as f64 + body.seed * 3.0).floor() as usize
+                % samples;
+            let (sample, out) = (&body.base.samples[at], 8.0 + f64::from(i) * 3.0);
+            dot.attr("cx", &fixed(points[at].0 + sample.nx * out, 2));
+            dot.attr("cy", &fixed(points[at].1 + sample.ny * out, 2));
+        }
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.guards.take();
+        self.svg.remove();
+        let el = &self.el;
+        let classes = el.class_list();
+        let _ = classes.remove_2(MARKERS[0], MARKERS[1]);
+        if self.relative {
+            let _ = classes.remove_1(MARKERS[2]);
+        }
+        let _ = el.remove_attribute("data-hover");
+        if !self.resolved.explicit {
+            if el.get_attribute("data-morph").as_deref() == Some(self.resolved.mode) {
+                let _ = el.remove_attribute("data-morph");
+            }
+            let _ = el.remove_attribute("data-auto-morph");
+        }
+        for (name, value) in &self.original {
+            el.style_to(name, value);
+        }
+    }
+}

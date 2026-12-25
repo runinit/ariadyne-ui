@@ -289,6 +289,10 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "dioxus-ssr",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1234,8 +1238,6 @@ version = "0.1.0"
 dependencies = [
  "cojeev-ui",
  "dioxus",
- "js-sys",
- "wasm-bindgen",
  "web-sys",
 ]
 

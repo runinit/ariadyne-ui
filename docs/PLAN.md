@@ -36,19 +36,34 @@ Live progress is in [INVENTORY.md](INVENTORY.md). How to write the code is in [C
 
 **D9. The web is the parity target.** Server rendering must produce complete, still markup. Desktop and mobile webviews should render and work without the motion engine, but are not verified. Blitz native is out of scope.
 
+**D10. The engine inserts its own nodes; Dioxus never learns of them.** Settled on Button. Dioxus addresses only nodes it created, by reference, so foreign nodes placed *before* its own children survive every update: outlines are the host's first child, and a group's travelling layers are its first three. Rendering the SVG through `rsx!` was rejected, because every component would have to carry it and rebuild it whenever a class or size changes. Two consequences:
+
+- A changed `class` attribute drops the engine's marker classes. A mutation observer puts them back before the next paint, or rebuilds the outline if the element now looks different. The body, and with it the motion, is kept.
+- Server-rendered markup has no outline. The stylesheet draws a plain background until the engine starts.
+
+The parity states `button restyled` and `button restyled-moving` change class, children and state on a live host and compare the outline point by point with upstream.
+
+**D11. `as` hands over a `Slot`.** `r#as: |slot: Slot| rsx! { a { href: "/", ..slot.attributes, {slot.children} } }`. A callback that only took attributes, as in primitives, could not place what a component adds inside, such as Button's spinner.
+
+**D12. Our own `merge`, because `merge_attributes` keeps one listener.** Dioxus runs only the first of two same-named listeners on an element. `attributes::merge` chains them, the caller's first, so a caller's `onmounted` or `onclick` does not switch off the component's.
+
+**D13. No frozen clock in the library.** Upstream ships an API that stops its motion clock for tests. We leave it out: `just parity` replaces the page's clock instead (`tools/parity/clock.mjs`), which also covers CSS transitions and works the same on both sides.
+
+**D14. The stylesheet is linked from the page's head.** `dx` does this for assets with `with_static_head`. Loaded by the component, it would arrive after the first render: a flash for the user, and outlines that copy unstyled colours. The fonts keep their file names, so the stylesheet can name them.
+
 ## React to Dioxus
 
 | Upstream | Here |
 | --- | --- |
 | `cva` variants | An enum per axis, mapped to the existing modifier class |
-| `cn(...)`, `className`, `{...props}` | `merge_attributes(vec![base, attributes])` |
-| `asChild` / Radix `Slot`, `as` | `r#as: Option<Callback<Vec<Attribute>, Element>>`, as in primitives |
+| `cn(...)`, `className`, `{...props}` | `merge(vec![base, attributes])` (D12) |
+| `asChild` / Radix `Slot`, `as` | `r#as: Option<AsChild>` (D11) |
 | `value` / `defaultValue` / `onValueChange` | `use_controlled` from primitives |
 | `ref` callbacks and layout effects | `onmounted`, then an effect with cleanup |
 | React context | `use_context_provider` with a small `Copy` struct of signals |
 | Radix packages | `dioxus_primitives::*` (D5) |
 | Motion springs, `useScroll`, `animate` | `motion` module (D7) |
-| `AnimatePresence` | `Presence`: keep the child mounted until its exit ends |
+| `AnimatePresence` | `MotionPresence { present, .. }`: keeps its children mounted until the `MotionSurface`s among them have left |
 | `layoutId`, `LayoutGroup` | Measure before and after, then animate the difference |
 | `cmdk`, `input-otp`, `react-resizable-panels` | Hand ports; each is used by one component |
 | `react-day-picker` | `primitives::calendar` |
@@ -82,9 +97,9 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 
 | Risk | Response |
 | --- | --- |
-| The morph engine inserts SVG nodes and edits classes on elements Dioxus also updates | Settle it on Button in Phase 1. Prefer rendering the SVG through `rsx!`; if nodes must be inserted, insert only as the first child, and restore engine classes after a re-render |
+| The morph engine inserts SVG nodes and edits classes on elements Dioxus also updates | Settled, see D10 |
 | Primitives behave differently from Radix (focus, dismissal, attribute values) | The parity harness and a keyboard pass per component; report upstream rather than fork |
-| Motion feels wrong although numbers match | Freeze the shared clock at fixed times and compare frames, as upstream's own gate does |
+| Motion feels wrong although numbers match | `just parity` fakes the page's clock and compares frames at fixed times (D13) |
 | wasm size grows with 172 components | Record the release gallery size at the end of each phase in the log below |
 | Upstream moves on | Stay on the pin. Updating it is its own task: change `upstream_rev`, run `just css` and `just inventory`, review the diff |
 

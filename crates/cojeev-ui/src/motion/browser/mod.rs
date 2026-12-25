@@ -1,0 +1,16 @@
+//! The part of the motion engine that touches the page.
+//!
+//! Everything started here is owned by a guard that undoes it when dropped.
+
+pub(crate) mod category;
+pub(crate) mod dom;
+pub(crate) mod flow;
+pub(crate) mod flow_group;
+pub(crate) mod frame;
+pub(crate) mod lane;
+pub(crate) mod morph;
+mod morph_paint;
+pub(crate) mod press;
+pub(crate) mod store;
+pub(crate) mod surface;
+pub(crate) mod timer;

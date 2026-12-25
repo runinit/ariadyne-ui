@@ -7,7 +7,7 @@
 - **Same names as upstream.** `accordion.tsx` becomes `src/ui/accordion.rs` and exports the same component names. The inventory lists them.
 - **One way to say a thing.** Where upstream has two props for one choice (`variant="v"` and `orientation="vertical"`), keep the clearer one. List dropped or renamed props in the module doc comment.
 - **Variants are enums** with a `#[default]`, named `<Component><Axis>`. Match to upstream's modifier class (`-sm`, `-accent`). Never build a class name from a string.
-- **Forward everything.** Take `#[props(extends = GlobalAttributes, extends = <tag>)] attributes: Vec<Attribute>` and spread `merge_attributes(vec![base, attributes])` on the root. It joins `class` and lets the caller's value win for the rest.
+- **Forward everything.** Take `#[props(extends = GlobalAttributes, extends = <tag>)] attributes: Vec<Attribute>` and spread `merge(vec![base, attributes])` from `crate::attributes` on the root. It joins `class`, runs both listeners and lets the caller's value win for the rest. Set single CSS properties with `attributes::style`.
 - **State is controlled or uncontrolled** through `dioxus_primitives::use_controlled`: `value`, `default_value`, `on_value_change`.
 - **Props that change over time are `ReadSignal<T>`**, so a change does not re-render the parent. Fixed configuration is a plain value.
 - **Every public item has a doc comment** that says what it is for, not what its type is.
@@ -37,7 +37,10 @@
 ## Motion and browser code
 
 - **Pure first.** Maths lives in functions that take numbers and return numbers. They compile natively and carry the tests.
-- **Browser code is `#[cfg(target_arch = "wasm32")]`** in `src/motion`, behind a hook that does nothing elsewhere. Server rendering then shows the resting state.
+- **Browser code lives in `src/motion/browser`**, behind a hook that does nothing elsewhere. `web-sys` compiles natively but panics when called, so check `BROWSER` in the hook. Server rendering then shows the resting state.
+- **Start from the element.** `use_behaviour(|el| ..)` gives an `onmounted` handler and keeps what the closure returns until the component is gone.
+- **Call back into Dioxus through a `Callback`.** A listener or timer of our own runs outside the runtime, where signals cannot be written.
+- **Read pointer positions with `dom::position`.** `web-sys` cuts `clientX` to an integer and browsers do not.
 - **Own what you start.** Listeners, observers, timers and frames are held by a guard that releases them on drop. No `Closure::forget`.
 - **One frame loop.** Register with it and stop when settled. Animated values go straight to the DOM; writing a signal every frame re-renders every frame.
 - **Reduced motion, Motion Off and hidden tabs** end in the final state at once. Nothing loops offscreen.
@@ -64,8 +67,8 @@
 | What | Where |
 | --- | --- |
 | Pure logic | `#[cfg(test)]` in its module, ported from `upstream/tests/*.test.ts` where one exists |
-| Markup contract: roles, ARIA, state, caller overrides | `tests/<name>.rs` with `dioxus_ssr::render_element` |
+| Markup contract: roles, ARIA, state, caller overrides | `tests/<name>.rs` with `common::render` |
 | Look, in both themes | `just parity <name>` |
-| Pointer, keyboard, focus, motion | A real browser against the gallery |
+| Pointer, keyboard, focus, motion | States in `tools/parity/states.mjs`, compared with upstream; what they cannot cover, by hand in the gallery |
 
 Test behaviour a user or caller would notice. Skip tests of derived traits, constants or the exact full HTML string. When you port an upstream test, keep its expected values; a failing value means the port is wrong.

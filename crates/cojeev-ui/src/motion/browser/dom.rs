@@ -1,0 +1,340 @@
+//! Small owned wrappers over listeners, observers and element styles.
+
+use js_sys::Array;
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, convert::FromWasmAbi};
+use web_sys::{
+    AddEventListenerOptions, Document, Element, EventTarget, HtmlElement, IntersectionObserver,
+    IntersectionObserverEntry, IntersectionObserverInit, MediaQueryList, MutationObserver,
+    MutationObserverInit, MutationRecord, PointerEvent, ResizeObserver, Window,
+};
+
+pub(crate) fn window() -> Option<Window> {
+    web_sys::window()
+}
+
+pub(crate) fn document() -> Option<Document> {
+    window()?.document()
+}
+
+pub(crate) fn root() -> Option<HtmlElement> {
+    document()?.document_element()?.dyn_into().ok()
+}
+
+/// Where a pointer event happened in the viewport. `web-sys` cuts these fractions to integers.
+pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
+    let read = |name| {
+        js_sys::Reflect::get(event, &JsValue::from_str(name))
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default()
+    };
+    (read("clientX"), read("clientY"))
+}
+
+/// Milliseconds on the same clock as animation frames.
+pub(crate) fn now() -> f64 {
+    window()
+        .and_then(|w| w.performance())
+        .map_or(0.0, |p| p.now())
+}
+
+pub(crate) fn hidden() -> bool {
+    document().is_none_or(|d| d.hidden())
+}
+
+/// An event listener that is removed when dropped.
+pub(crate) struct Listener {
+    target: EventTarget,
+    name: &'static str,
+    capture: bool,
+    callback: JsValue,
+    _closure: Box<dyn std::any::Any>,
+}
+
+/// Listens on `target` in the bubble phase.
+pub(crate) fn listen<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &'static str,
+    f: impl FnMut(E) + 'static,
+) -> Listener {
+    listen_with(target, name, false, f)
+}
+
+/// Listens on `target` before the event reaches its descendants.
+pub(crate) fn capture<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &'static str,
+    f: impl FnMut(E) + 'static,
+) -> Listener {
+    listen_with(target, name, true, f)
+}
+
+fn listen_with<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &'static str,
+    capture: bool,
+    f: impl FnMut(E) + 'static,
+) -> Listener {
+    let closure = Closure::<dyn FnMut(E)>::new(f);
+    let callback = closure.as_ref().clone();
+    let options = AddEventListenerOptions::new();
+    options.set_capture(capture);
+    options.set_passive(true);
+    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
+        name,
+        callback.unchecked_ref(),
+        &options,
+    );
+    Listener {
+        target: target.clone(),
+        name,
+        capture,
+        callback,
+        _closure: Box::new(closure),
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        let _ = self.target.remove_event_listener_with_callback_and_bool(
+            self.name,
+            self.callback.unchecked_ref(),
+            self.capture,
+        );
+    }
+}
+
+/// Follows a media query until dropped.
+pub(crate) fn media(query: &str) -> Option<MediaQueryList> {
+    window()?.match_media(query).ok()?
+}
+
+pub(crate) const REDUCED: &str = "(prefers-reduced-motion: reduce)";
+
+pub(crate) fn reduced() -> bool {
+    media(REDUCED).is_some_and(|m| m.matches())
+}
+
+/// Calls `f` whenever the system's reduced motion setting changes.
+pub(crate) fn on_reduced(f: impl FnMut(web_sys::Event) + 'static) -> Option<Listener> {
+    media(REDUCED).map(|query| listen(&query, "change", f))
+}
+
+/// Watches DOM changes until dropped.
+pub(crate) struct Mutations {
+    observer: MutationObserver,
+    _closure: Closure<dyn FnMut(Array)>,
+}
+
+impl Mutations {
+    pub fn new(mut f: impl FnMut(Vec<MutationRecord>) + 'static) -> Option<Self> {
+        let closure = Closure::<dyn FnMut(Array)>::new(move |records: Array| {
+            f(records.iter().filter_map(|r| r.dyn_into().ok()).collect());
+        });
+        let observer = MutationObserver::new(closure.as_ref().unchecked_ref()).ok()?;
+        Some(Self {
+            observer,
+            _closure: closure,
+        })
+    }
+
+    /// Watches the named attributes of `target`.
+    pub fn attributes(&self, target: &Element, names: &[&str]) {
+        let options = MutationObserverInit::new();
+        options.set_attributes(true);
+        options.set_attribute_old_value(true);
+        options.set_attribute_filter(
+            &names
+                .iter()
+                .map(|n| JsValue::from_str(n))
+                .collect::<Array>(),
+        );
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+
+    /// Watches the direct children of `target`.
+    pub fn children(&self, target: &Element) {
+        let options = MutationObserverInit::new();
+        options.set_child_list(true);
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+
+    /// Watches everything inside `target`, and the named attributes on it and its descendants.
+    pub fn subtree(&self, target: &Element, names: &[&str]) {
+        let options = MutationObserverInit::new();
+        options.set_child_list(true);
+        options.set_character_data(true);
+        options.set_subtree(true);
+        options.set_attributes(true);
+        options.set_attribute_filter(
+            &names
+                .iter()
+                .map(|n| JsValue::from_str(n))
+                .collect::<Array>(),
+        );
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+}
+
+impl Drop for Mutations {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
+/// Reports size changes of its targets until dropped.
+pub(crate) struct Resizes {
+    observer: ResizeObserver,
+    _closure: Closure<dyn FnMut(Array)>,
+}
+
+impl Resizes {
+    /// `f` gets each target's content width and height.
+    pub fn new(mut f: impl FnMut(Vec<(f64, f64)>) + 'static) -> Option<Self> {
+        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+            let sizes = entries
+                .iter()
+                .filter_map(|e| e.dyn_into::<web_sys::ResizeObserverEntry>().ok());
+            f(sizes
+                .map(|e| (e.content_rect().width(), e.content_rect().height()))
+                .collect());
+        });
+        let observer = ResizeObserver::new(closure.as_ref().unchecked_ref()).ok()?;
+        Some(Self {
+            observer,
+            _closure: closure,
+        })
+    }
+
+    pub fn observe(&self, target: &Element) {
+        self.observer.observe(target);
+    }
+}
+
+impl Drop for Resizes {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
+/// Reports whether an element is on screen until dropped.
+pub(crate) struct Visibility {
+    observer: IntersectionObserver,
+    _closure: Closure<dyn FnMut(Array)>,
+}
+
+impl Visibility {
+    /// `threshold` is the share of the element that must show.
+    pub fn new(
+        target: &Element,
+        threshold: f64,
+        mut f: impl FnMut(bool) + 'static,
+    ) -> Option<Self> {
+        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+            if let Some(entry) = entries
+                .iter()
+                .last()
+                .and_then(|e| e.dyn_into::<IntersectionObserverEntry>().ok())
+            {
+                f(entry.is_intersecting());
+            }
+        });
+        let options = IntersectionObserverInit::new();
+        options.set_threshold(&JsValue::from_f64(threshold));
+        let observer =
+            IntersectionObserver::new_with_options(closure.as_ref().unchecked_ref(), &options)
+                .ok()?;
+        observer.observe(target);
+        Some(Self {
+            observer,
+            _closure: closure,
+        })
+    }
+}
+
+impl Drop for Visibility {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
+/// Shorthands the engine uses on every element. Failures leave the page as it was.
+pub(crate) trait ElementExt {
+    fn is(&self, selector: &str) -> bool;
+    fn within(&self, selector: &str) -> Option<Element>;
+    fn attr(&self, name: &str, value: &str);
+    fn computed(&self, property: &str) -> String;
+    fn ancestors(&self) -> impl Iterator<Item = Element>;
+}
+
+impl ElementExt for Element {
+    fn is(&self, selector: &str) -> bool {
+        self.matches(selector).unwrap_or(false)
+    }
+    /// The nearest match, counting this element.
+    fn within(&self, selector: &str) -> Option<Element> {
+        self.closest(selector).ok().flatten()
+    }
+    fn attr(&self, name: &str, value: &str) {
+        let _ = self.set_attribute(name, value);
+    }
+    fn computed(&self, property: &str) -> String {
+        window()
+            .and_then(|w| w.get_computed_style(self).ok()?)
+            .and_then(|s| s.get_property_value(property).ok())
+            .unwrap_or_default()
+    }
+    fn ancestors(&self) -> impl Iterator<Item = Element> {
+        std::iter::successors(self.parent_element(), |el| el.parent_element())
+    }
+}
+
+/// Inline styles, by property name.
+pub(crate) trait StyleExt {
+    fn inline(&self, property: &str) -> String;
+    /// Sets the property, or removes it when `value` is empty.
+    fn style_to(&self, property: &str, value: &str);
+}
+
+impl StyleExt for HtmlElement {
+    fn inline(&self, property: &str) -> String {
+        self.style()
+            .get_property_value(property)
+            .unwrap_or_default()
+    }
+    fn style_to(&self, property: &str, value: &str) {
+        let style = self.style();
+        let _ = if value.is_empty() {
+            style.remove_property(property).map(|_| ())
+        } else {
+            style.set_property(property, value)
+        };
+    }
+}
+
+impl StyleExt for web_sys::SvgElement {
+    fn inline(&self, property: &str) -> String {
+        self.style()
+            .get_property_value(property)
+            .unwrap_or_default()
+    }
+    fn style_to(&self, property: &str, value: &str) {
+        let style = self.style();
+        let _ = if value.is_empty() {
+            style.remove_property(property).map(|_| ())
+        } else {
+            style.set_property(property, value)
+        };
+    }
+}
+
+/// A new SVG element with these attributes.
+pub(crate) fn svg(tag: &str, attributes: &[(&str, &str)]) -> Option<web_sys::SvgElement> {
+    let element = document()?
+        .create_element_ns(Some("http://www.w3.org/2000/svg"), tag)
+        .ok()?;
+    for (name, value) in attributes {
+        element.attr(name, value);
+    }
+    element.dyn_into().ok()
+}
