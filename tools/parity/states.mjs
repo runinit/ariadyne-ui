@@ -278,4 +278,9 @@ export default {
       },
     },
   ],
+  "theme-toggle": [
+    { name: "toggle", run: click("#toggle") },
+    { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); await page.keyboard.press("Enter"); } },
+    { name: "toggling", at: [64, 160], run: click("#flip-mode") },
+  ],
 };

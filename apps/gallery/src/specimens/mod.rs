@@ -51,4 +51,5 @@ specimens! {
     "shape" => shape,
     "spinner" => spinner,
     "textarea" => textarea,
+    "theme-toggle" => theme_toggle,
 }
