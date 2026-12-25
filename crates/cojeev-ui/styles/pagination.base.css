@@ -1,0 +1,13 @@
+[data-slot="pagination-content"] {
+  display: contents;
+  list-style-type: none;
+}
+
+[data-slot="pagination-item"] {
+  display: contents;
+}
+
+.v-ellipsis {
+  padding-inline: var(--s-1);
+  color: var(--muted-foreground);
+}

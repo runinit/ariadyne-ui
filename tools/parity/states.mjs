@@ -255,6 +255,44 @@ export default {
     { name: "right", run: click("#side-right") },
     { name: "empty", run: click("#toggle-empty") },
   ],
+  pagination: [
+    { name: "next", run: click('#pages [data-pager-direction="next"]') },
+    {
+      name: "jump",
+      run: async (page) => {
+        const input = page.locator("#jump input[type='number']");
+        await input.fill("12");
+        await input.press("Enter");
+        await page.waitForFunction(
+          () => document.querySelector("#jump")?.getAttribute("data-page") === "12",
+        );
+        await input.fill("13");
+        await input.press("Enter");
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector("#jump input[type='number']")
+              ?.getAttribute("aria-invalid") === "true",
+        );
+      },
+    },
+    { name: "chapter", run: click('#chapter [data-pager-direction="next"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#pages [aria-label="Page 5"]');
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(
+          () => document.querySelector("#pages")?.getAttribute("data-page") === "5",
+        );
+        await page.focus('#pages [data-pager-direction="next"]');
+        await page.keyboard.press("Space");
+        await page.waitForFunction(
+          () => document.querySelector("#pages")?.getAttribute("data-page") === "6",
+        );
+      },
+    },
+  ],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
