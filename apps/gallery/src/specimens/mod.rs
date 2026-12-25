@@ -52,6 +52,7 @@ specimens! {
     "presence" => presence,
     "progress" => progress,
     "questionnaire" => questionnaire,
+    "reading-trail" => reading_trail,
     "scroll-area" => scroll_area,
     "separator" => separator,
     "shape" => shape,
