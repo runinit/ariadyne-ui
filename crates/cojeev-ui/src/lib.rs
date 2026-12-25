@@ -4,6 +4,7 @@
 
 mod attributes;
 pub mod motion;
+pub mod position;
 mod styles;
 pub mod ui;
 

@@ -88,6 +88,11 @@ pub(crate) fn replace(root: Option<&HtmlElement>) {
     }
 }
 
+/// Where and when the last pointer or keyboard activation happened.
+pub(crate) fn last_trigger() -> Option<(f64, f64, f64)> {
+    ENVIRONMENT.with(|environment| environment.trigger.get())
+}
+
 /// Keeps the page-wide listeners alive while a component owns something that travels.
 pub(crate) struct Shared(());
 

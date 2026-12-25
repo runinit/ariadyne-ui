@@ -14,7 +14,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = ROOT / "upstream" / "registry" / "cojeev"
+SRC = (ROOT / "upstream" / "registry" / "cojeev").resolve()
 JSON = ROOT / "docs" / "inventory.json"
 MD = ROOT / "docs" / "INVENTORY.md"
 STATUSES = ("todo", "wip", "done", "dropped")

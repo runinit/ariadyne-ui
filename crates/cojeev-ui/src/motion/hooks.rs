@@ -1,10 +1,14 @@
 //! Hooks that connect a component to the browser driver. Outside a browser they do nothing.
 
 use super::{
-    browser::{dom, flow_group, frame, morph, press, store, surface},
+    browser::{
+        dom, flow_group, flow_presence, frame, morph, position as browser_position, press, store,
+        surface,
+    },
     choreography::Choreography,
     settings::MorphCategory,
 };
+use crate::position::PositionOptions;
 use dioxus::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement};
@@ -58,6 +62,91 @@ pub fn use_flow_press() -> Mount {
 /// Lets one surface travel to the active item of the element's group.
 pub fn use_flow_group(options: FlowOptions) -> Mount {
     use_behaviour(move |el| flow_group::mount(el, options))
+}
+
+/// Animates a surface arriving and leaving, matching upstream `useFlowAppearance`.
+///
+/// Outside a browser this returns a no-op mount handler. When `on_exit_complete` is supplied,
+/// closing calls it once the exit transition finishes (or immediately under reduced motion /
+/// hidden tabs) so the caller can keep the overlay mounted while it leaves.
+pub fn use_flow_appearance(
+    open: ReadSignal<bool>,
+    kind: FlowAppearanceKind,
+    on_exit_complete: Option<Callback<()>>,
+) -> Mount {
+    let mut host = use_signal(|| None::<HtmlElement>);
+    let mut previous = use_hook(|| CopyValue::new(None::<bool>));
+    let mut owner = use_hook(|| CopyValue::new(None::<flow_presence::FlowPresence>));
+    let on_exit =
+        on_exit_complete.map(|cb| std::rc::Rc::new(move || cb.call(())) as std::rc::Rc<dyn Fn()>);
+
+    {
+        let on_exit = on_exit.clone();
+        use_effect(move || {
+            let is_open = open();
+            if let Some(presence) = owner.peek().as_ref() {
+                presence.set(is_open, true, (!is_open).then(|| on_exit.clone()).flatten());
+            }
+            if !is_open {
+                previous.set(Some(false));
+            }
+        });
+    }
+
+    use_effect(move || {
+        owner.set(None);
+        let Some(el) = host() else { return };
+        if !BROWSER {
+            return;
+        }
+        let is_open = *open.peek();
+        let was = *previous.peek();
+        previous.set(Some(is_open));
+        owner.set(Some(flow_presence::mount(
+            el,
+            is_open,
+            was,
+            kind,
+            on_exit.clone(),
+        )));
+    });
+
+    use_callback(move |event: MountedEvent| {
+        let element = event.data().downcast::<Element>().cloned();
+        host.set(element.map(|el| el.unchecked_into()));
+    })
+}
+
+/// Positions a `[data-radix-popper-content-wrapper]` next to `anchor` and optionally presents it
+/// in the browser top layer (`popover="manual"`).
+pub fn use_overlay_position(
+    anchor: ReadSignal<Option<HtmlElement>>,
+    wrapper: ReadSignal<Option<HtmlElement>>,
+    content: ReadSignal<Option<HtmlElement>>,
+    options: ReadSignal<PositionOptions>,
+    prefix: &'static str,
+    portal: bool,
+    hide_when_detached: bool,
+) {
+    let mut guard = use_hook(|| CopyValue::new(None::<browser_position::PositionGuard>));
+    use_effect(move || {
+        guard.set(None);
+        if !BROWSER {
+            return;
+        }
+        let (Some(anchor), Some(wrapper), Some(content)) = (anchor(), wrapper(), content()) else {
+            return;
+        };
+        let config = browser_position::PositionConfig {
+            options: options(),
+            prefix,
+            portal,
+            hide_when_detached,
+        };
+        guard.set(Some(browser_position::mount(
+            anchor, wrapper, content, config,
+        )));
+    });
 }
 
 /// Runs `update` whenever the settings, the system's reduced motion or the tab's visibility change.
@@ -169,4 +258,5 @@ pub(crate) fn use_loop(
 }
 
 pub use flow_group::{FlowKind, FlowOptions};
+pub use flow_presence::FlowAppearanceKind;
 pub(crate) use surface::{Channels, Surface};
