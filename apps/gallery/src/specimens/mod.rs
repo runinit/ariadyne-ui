@@ -30,6 +30,7 @@ specimens! {
     "buy-me-coffee" => buy_me_coffee,
     "checkbox" => checkbox,
     "collapsible" => collapsible,
+    "dropzone" => dropzone,
     "field" => field,
     "flow" => flow,
     "icon" => icon,
