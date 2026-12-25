@@ -42,6 +42,7 @@ specimens! {
     "hero-button" => hero_button,
     "icon" => icon,
     "input" => input,
+    "input-group" => input_group,
     "input-otp" => input_otp,
     "item-adornment" => item_adornment,
     "label" => label,

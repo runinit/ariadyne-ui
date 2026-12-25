@@ -178,6 +178,10 @@ export default {
     { name: "clear", run: click("#clear-btn") },
     { name: "disabled", run: (page) => page.click("#disabled-input", { force: true }) },
   ],
+  "input-group": [
+    { name: "focus", run: (page) => page.focus("#address-input") },
+    { name: "type", run: (page) => page.fill("#address-input", "field-notes") },
+  ],
   "input-otp": [
     { name: "focus", run: (page) => page.focus("#otp") },
     { name: "typing", run: async (page) => { await page.focus("#otp"); await page.keyboard.type("123", { delay: 40 }); } },
