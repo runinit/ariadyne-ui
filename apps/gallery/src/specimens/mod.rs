@@ -27,5 +27,6 @@ specimens! {
     "icon" => icon,
     "presence" => presence,
     "separator" => separator,
+    "shape" => shape,
     "spinner" => spinner,
 }

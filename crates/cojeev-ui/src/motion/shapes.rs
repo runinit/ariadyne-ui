@@ -293,6 +293,28 @@ fn contour(sample: fn(f64) -> (f64, f64)) -> String {
     d
 }
 
+/// A path between two that differ only in their numbers.
+pub(crate) fn blend(from: &str, to: &str, share: f64) -> String {
+    use std::fmt::Write;
+    let is_number = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+    let mut targets = to
+        .split(|c| !is_number(c))
+        .filter_map(|n| n.parse::<f64>().ok());
+    let mut out = String::with_capacity(from.len() * 2);
+    let mut rest = from;
+    while !rest.is_empty() {
+        let start = rest.find(is_number).unwrap_or(rest.len());
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let end = rest.find(|c| !is_number(c)).unwrap_or(rest.len());
+        if let (Ok(a), Some(b)) = (rest[..end].parse::<f64>(), targets.next()) {
+            let _ = write!(out, "{}", js_round((a + (b - a) * share) * 1e5) / 1e5);
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
 /// Up to three decimals, without trailing zeros.
 pub(crate) fn push_short(out: &mut String, v: f64) {
     push_fixed(out, v, 3);
@@ -401,6 +423,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn blends_numbers_and_keeps_the_rest() {
+        assert_eq!(
+            blend("M0 10C-4 1Z", "M10 20C4 1.5Z", 0.25),
+            "M2.5 12.5C-2 1.125Z"
+        );
     }
 
     #[test]
