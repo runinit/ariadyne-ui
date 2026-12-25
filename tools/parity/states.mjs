@@ -50,6 +50,10 @@ export default {
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
   ],
+  progress: [
+    { name: "advanced", run: click("#advance") },
+    { name: "advancing", at: [64, 160, 640], run: click("#advance") },
+  ],
   shape: [
     { name: "changed", run: click("#next") },
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },

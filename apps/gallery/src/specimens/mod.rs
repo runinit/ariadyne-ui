@@ -31,6 +31,7 @@ specimens! {
     "living-link" => living_link,
     "native-select" => native_select,
     "presence" => presence,
+    "progress" => progress,
     "separator" => separator,
     "shape" => shape,
     "spinner" => spinner,
