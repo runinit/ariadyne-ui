@@ -280,6 +280,16 @@ impl Lane {
         self.value = value;
     }
 
+    /// Sets `value` at `now` milliseconds while keeping the step's velocity for a following `to`.
+    pub fn set(&mut self, value: f64, now: f64) {
+        self.running = None;
+        if self.updated != now {
+            self.previous = Some((self.value, self.updated));
+        }
+        self.updated = now;
+        self.value = value;
+    }
+
     pub fn stop(&mut self) {
         self.running = None;
     }

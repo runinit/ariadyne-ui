@@ -41,6 +41,13 @@ impl LiveLane {
         (self.0.render)(value);
     }
 
+    /// Moves to `value` at once while preserving its velocity for the next `to`.
+    pub fn set(&self, value: f64) {
+        self.0.complete.take();
+        self.0.lane.borrow_mut().set(value, dom::now());
+        (self.0.render)(value);
+    }
+
     /// Stops where it is.
     pub fn stop(&self) {
         self.0.complete.take();
