@@ -12,6 +12,11 @@ function attributes(all) {
   return result;
 }
 
+/** CSS Images Level 3 cardinal directions emitted differently after dx/lightningcss minification. */
+const GRADIENT_DIRS = { "to top": "0deg", "to right": "90deg", "to bottom": "180deg", "to left": "270deg" };
+const normalizeGradient = (value) =>
+  value.replace(/linear-gradient\((to (?:top|right|bottom|left)),/g, (_, dir) => `linear-gradient(${GRADIENT_DIRS[dir]},`);
+
 /** Equal apart from the last printed digit: the same text around numbers less than a thousandth apart. */
 function same(a, b) {
   if (a === b) return true;
@@ -52,6 +57,8 @@ export function compare(theirs, ours) {
         .filter((p) => !(p.startsWith("background-position") && s["background-image"] === "none" && t["background-image"] === "none"))
         // dx (lightningcss) minifies `left bottom` / `0%` in `background-position` to `0`, which Chromium serializes as `0px`.
         .filter((p) => !(p.startsWith("background-position") && s[p].replace(/\b0%/g, "0px") === t[p].replace(/\b0%/g, "0px")))
+        // dx (lightningcss) minifies cardinal `linear-gradient(to <side>, ...)` keywords to equivalent degree angles.
+        .filter((p) => !((p === "background-image" || p === "mask-image" || p === "-webkit-mask-image") && same(normalizeGradient(s[p]), normalizeGradient(t[p]))))
         // D6 places overlays in the browser top layer (`popover="manual"`), where Chromium sets `overlay: auto`.
         .filter((p) => !(p === "overlay" && a.path.startsWith("overlay") && !a.path.includes("/") && s[p] === "none" && t[p] === "auto"));
       for (const p of changed) report(a, `${pseudo}${pseudo ? " " : ""}${p}`, s[p], t[p]);
