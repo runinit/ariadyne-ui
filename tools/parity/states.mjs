@@ -38,6 +38,10 @@ export default {
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
   label: [{ name: "click", run: click("#lbl") }],
+  "living-link": [
+    { name: "focus", run: (page) => page.focus("#contour") },
+    { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
+  ],
   "native-select": [
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },

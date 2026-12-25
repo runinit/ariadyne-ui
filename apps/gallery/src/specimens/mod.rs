@@ -28,6 +28,7 @@ specimens! {
     "flow" => flow,
     "icon" => icon,
     "label" => label,
+    "living-link" => living_link,
     "native-select" => native_select,
     "presence" => presence,
     "separator" => separator,
