@@ -13,6 +13,7 @@ mod hooks;
 mod preferences;
 pub(crate) mod settings;
 pub(crate) mod shapes;
+pub mod theme_transition;
 
 pub(crate) use hooks::{
     BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
