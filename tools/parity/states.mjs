@@ -477,6 +477,38 @@ export default {
     { name: "loading-transition", at: [64, 240], run: click("#toggle") },
     { name: "shimmer", at: [160, 640] },
   ],
+  slider: [
+    { name: "focus", run: (page) => page.focus('#s-organic [data-slot="slider-thumb"]') },
+    { name: "updated", run: click("#bump") },
+    { name: "updating", at: [64, 160, 480], run: click("#bump") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#s-organic [data-slot="slider-thumb"]');
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Shift+ArrowRight");
+        await page.focus('#s-range [data-thumb-index="0"]');
+        await page.keyboard.press("ArrowLeft");
+        await page.keyboard.press("ArrowLeft");
+        await page.focus('#s-vertical [data-slot="slider-thumb"]');
+        await page.keyboard.press("ArrowUp");
+        await page.focus('#s-rtl [data-slot="slider-thumb"]');
+        await page.keyboard.press("ArrowLeft");
+      },
+    },
+    {
+      name: "rubber-drag",
+      run: async (page) => {
+        const track = await page.locator('#s-rubber [data-slot="slider-track"]').boundingBox();
+        const thumb = await page.locator('#s-rubber [data-slot="slider-thumb"]').boundingBox();
+        await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(track.x + track.width * 0.85, track.y + track.height / 2, { steps: 6 });
+        await page.mouse.move(track.x + track.width * 0.25, track.y + track.height / 2, { steps: 6 });
+        await page.mouse.up();
+      },
+    },
+  ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },
