@@ -2501,6 +2501,11 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
 @media(prefers-reduced-motion:reduce){.v-living-link__arrow{translate:0 0;}.v-living-link__ink{clip-path:none;}.v-living-link__ink path{opacity:1;}}
 @media(prefers-reduced-motion:reduce){.v-living-link__arrow-window [data-arrow="outgoing"]{translate:0 0;opacity:1;}.v-living-link__arrow-window [data-arrow="incoming"]{visibility:hidden;}}
 @media(forced-colors:active){.v-living-link{color:LinkText;}.v-living-link[aria-disabled="true"]{color:GrayText;}}
+[data-slot="animated-icon"], [data-slot="animated-icon"] > span { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; vertical-align:middle; }
+[data-slot="animated-icon"] svg { overflow:visible; }
+
+.v-state-chevron, .v-state-chevron > span { display:inline-flex; align-items:center; justify-content:center; flex:none; vertical-align:middle; }
+.v-state-chevron { margin-inline-start:auto; width:16px; height:16px; }
 .v-shape-morph { display: block; width: 100%; height: 100%; overflow: visible; }
 .v-shape-explorer { display: grid; gap: var(--s-6); min-width: 0; width: 100%; }
 .v-shape-explorer__stage { display: grid; grid-template-columns: minmax(180px,.85fr) minmax(0,1fr); gap: var(--s-8); align-items: center; padding: var(--s-7); border: 1px solid var(--v-border); border-radius: var(--r-card); background: linear-gradient(135deg,color-mix(in oklab,var(--v-pink) 20%,var(--v-canvas)),var(--v-canvas)); }

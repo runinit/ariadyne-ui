@@ -122,7 +122,7 @@ pub enum IconEase {
 }
 
 impl IconEase {
-    fn curve(self) -> Ease {
+    pub(crate) fn curve(self) -> Ease {
         match self {
             Self::Gentle => [0.22, 0.72, 0.22, 1.0],
             Self::Settle => SETTLE,
