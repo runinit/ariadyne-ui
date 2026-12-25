@@ -1,0 +1,24 @@
+.v-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  place-items: center;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 var(--s-4);
+  gap: var(--s-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  background: var(--v-canvas);
+  color: var(--v-text-2);
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+  cursor: pointer;
+}
+.v-toggle.-circle {
+  width: 40px;
+  padding-inline: 0;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+}

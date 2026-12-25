@@ -49,6 +49,7 @@ mod spinner;
 mod switch;
 mod textarea;
 mod theme_toggle;
+mod toggle;
 
 pub use alert::*;
 pub use animated_icon::*;
@@ -95,3 +96,4 @@ pub use spinner::*;
 pub use switch::*;
 pub use textarea::*;
 pub use theme_toggle::*;
+pub use toggle::*;
