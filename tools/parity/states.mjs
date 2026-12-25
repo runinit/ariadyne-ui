@@ -550,4 +550,27 @@ export default {
     { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); await page.keyboard.press("Enter"); } },
     { name: "toggling", at: [64, 160], run: click("#flip-mode") },
   ],
+  toggle: [
+    { name: "pressed", run: click("#controlled-toggle") },
+    { name: "hover", run: (page) => page.hover("#radius-toggle") },
+    { name: "focus", run: (page) => page.focus("#controlled-toggle") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#controlled-toggle");
+        await page.keyboard.press("Space");
+        await page.focus("#tool-toggle");
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "disabled", run: (page) => page.click("#disabled-toggle", { force: true }) },
+    {
+      name: "appearances",
+      run: async (page) => {
+        await page.click("#bookmark-toggle");
+        await page.click("#preference-toggle");
+      },
+    },
+    { name: "hover-morph", at: [64, 160, 480], run: (page) => page.hover("#tool-toggle") },
+  ],
 };

@@ -68,4 +68,5 @@ specimens! {
     "switch" => switch,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
+    "toggle" => toggle,
 }
