@@ -45,4 +45,5 @@ specimens! {
     "separator" => separator,
     "shape" => shape,
     "spinner" => spinner,
+    "textarea" => textarea,
 }
