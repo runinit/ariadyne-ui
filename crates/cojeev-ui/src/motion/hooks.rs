@@ -2,8 +2,8 @@
 
 use super::{
     browser::{
-        dom, flow_group, flow_presence, frame, morph, position as browser_position, press, store,
-        surface,
+        disclosure, dom, flow_group, flow_presence, frame, morph, position as browser_position,
+        press, store, surface,
     },
     choreography::Choreography,
     settings::MorphCategory,
@@ -114,6 +114,43 @@ pub fn use_flow_appearance(
     use_callback(move |event: MountedEvent| {
         let element = event.data().downcast::<Element>().cloned();
         host.set(element.map(|el| el.unchecked_into()));
+    })
+}
+
+/// Animates a disclosure panel's height between `0px` and `[data-disclosure-inner].offsetHeight`,
+/// keeping closed descendants `inert` and `aria-hidden="true"`.
+///
+/// Outside a browser this returns a no-op mount handler. When `on_exit_complete` is supplied,
+/// closing calls it once the height animation finishes (or immediately when quiet).
+pub(crate) fn use_disclosure_height(on_exit_complete: Option<Callback<()>>) -> Mount {
+    let timing = use_choreography();
+    let mut owner = use_hook(|| CopyValue::new(None::<disclosure::DisclosureHeight>));
+    let on_exit =
+        on_exit_complete.map(|cb| std::rc::Rc::new(move || cb.call(())) as std::rc::Rc<dyn Fn()>);
+
+    use_effect(move || {
+        let quiet = timing().quiet;
+        if let Some(height) = owner.peek().as_ref() {
+            height.set_quiet(quiet);
+        }
+    });
+
+    use_callback(move |event: MountedEvent| {
+        owner.set(None);
+        if !BROWSER {
+            return;
+        }
+        let element = event
+            .data()
+            .downcast::<Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        if let Some(el) = element {
+            owner.set(Some(disclosure::mount(
+                el,
+                timing.peek().quiet,
+                on_exit.clone(),
+            )));
+        }
     })
 }
 

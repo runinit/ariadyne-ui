@@ -169,6 +169,21 @@ impl Mutations {
         let _ = self.observer.observe_with_options(target, &options);
     }
 
+    /// Watches both direct children and the named attributes of `target`.
+    pub fn attributes_and_children(&self, target: &Element, names: &[&str]) {
+        let options = MutationObserverInit::new();
+        options.set_attributes(true);
+        options.set_attribute_old_value(true);
+        options.set_attribute_filter(
+            &names
+                .iter()
+                .map(|n| JsValue::from_str(n))
+                .collect::<Array>(),
+        );
+        options.set_child_list(true);
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+
     /// Watches everything inside `target`, and the named attributes on it and its descendants.
     pub fn subtree(&self, target: &Element, names: &[&str]) {
         let options = MutationObserverInit::new();
@@ -218,6 +233,10 @@ impl Resizes {
 
     pub fn observe(&self, target: &Element) {
         self.observer.observe(target);
+    }
+
+    pub fn unobserve(&self, target: &Element) {
+        self.observer.unobserve(target);
     }
 }
 
