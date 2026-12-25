@@ -11,22 +11,32 @@ use dioxus::prelude::*;
 use specimens::Specimen;
 
 fn main() {
+    // Before the first render, or everything would start with a transition out of the light theme.
+    parity::set_mode(starts_dark());
     dioxus::launch(App);
+}
+
+fn starts_dark() -> bool {
+    parity::query("mode").as_deref() == Some("dark")
 }
 
 #[component]
 fn App() -> Element {
     let only = use_hook(|| parity::query("only"));
-    let mut dark = use_signal(|| parity::query("mode").as_deref() == Some("dark"));
-    use_effect(move || parity::set_mode(if dark() { "dark" } else { "light" }));
-    use_hook(parity::expose_clock);
+    let mut dark = use_signal(starts_dark);
     rsx! {
         CojeevStyles {}
         main { padding: "var(--s-8)",
             if let Some(name) = only {
                 section { id: "{name}", Specimen { name: name.clone() } }
             } else {
-                button { onclick: move |_| dark.toggle(), "Toggle theme" }
+                button {
+                    onclick: move |_| {
+                        dark.toggle();
+                        parity::set_mode(dark());
+                    },
+                    "Toggle theme"
+                }
                 for name in specimens::NAMES {
                     section { key: "{name}", id: "{name}",
                         h2 { "{name}" }

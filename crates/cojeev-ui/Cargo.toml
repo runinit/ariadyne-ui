@@ -10,6 +10,48 @@ publish.workspace = true
 [dependencies]
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
+js-sys.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "AddEventListenerOptions",
+    "CssStyleDeclaration",
+    "Document",
+    "DomRect",
+    "DomRectReadOnly",
+    "DomStringMap",
+    "DomTokenList",
+    "Element",
+    "Event",
+    "EventTarget",
+    "DomRectList",
+    "FocusEvent",
+    "FocusOptions",
+    "FontFaceSet",
+    "HtmlCollection",
+    "HtmlElement",
+    "IntersectionObserver",
+    "IntersectionObserverEntry",
+    "IntersectionObserverInit",
+    "KeyboardEvent",
+    "MediaQueryList",
+    "MutationObserver",
+    "MutationObserverInit",
+    "MutationRecord",
+    "Node",
+    "NodeList",
+    "Performance",
+    "PointerEvent",
+    "ResizeObserver",
+    "ResizeObserverEntry",
+    "Storage",
+    "StorageEvent",
+    "SvgElement",
+    "SvgGeometryElement",
+    "SvgPathElement",
+    "SvgPoint",
+    "Window",
+] }
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
