@@ -371,6 +371,7 @@ color-scheme:dark;
     display: none !important;
   }
 }
+/* deviates: resets -webkit-tap-highlight-color on D6 top-layer [popover="manual"] wrappers kept inside [data-slot] owners instead of portaled to <body>. */
 /* Reset follows the reference. Component rules live in layers so accessibility
    overrides can come last without an importance flag. */
 @layer base {
@@ -391,6 +392,9 @@ color-scheme:dark;
     :where([data-slot="icon"][aria-hidden="true"],[data-slot="animated-icon"]:has([data-slot="icon"][aria-hidden="true"]),[data-slot="shape"][aria-hidden="true"],[data-slot="state-chevron"][aria-hidden="true"]) { pointer-events:none; }
   /* Preserve the original browser touch feedback on library elements. */
   :where([data-slot]) { -webkit-tap-highlight-color:initial; }
+  /* Top-layer overlays stay inside their owner's DOM node (D6) rather than portaling to <body>,
+     so restore html's transparent tap highlight. */
+  :where([popover="manual"]) { -webkit-tap-highlight-color:transparent; }
   img,svg { display:block; max-width:100%; }
   a { color:var(--foreground); text-underline-offset:2px; }
   /* The reference preserves native link decoration; Tailwind preflight resets it. */
@@ -8249,6 +8253,47 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
 @media(prefers-reduced-motion:reduce){.v-living-link__arrow{translate:0 0;}.v-living-link__ink{clip-path:none;}.v-living-link__ink path{opacity:1;}}
 @media(prefers-reduced-motion:reduce){.v-living-link__arrow-window [data-arrow="outgoing"]{translate:0 0;opacity:1;}.v-living-link__arrow-window [data-arrow="incoming"]{visibility:hidden;}}
 @media(forced-colors:active){.v-living-link{color:LinkText;}.v-living-link[aria-disabled="true"]{color:GrayText;}}
+.v-multi-select { display:grid; gap:var(--s-3); min-width:0; width:100%; }
+.v-multi-select .v-multi-select__trigger { width:100%; min-height:var(--ctl-lg); height:auto; padding:var(--s-3) var(--s-4); justify-content:space-between; gap:var(--s-3); text-align:start; }
+.v-multi-select__trigger > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.v-multi-select__trigger > .v-icon { flex:none; width:18px; height:18px; }
+.v-multi-select[data-invalid] .v-multi-select__trigger { box-shadow:inset 0 0 0 1px var(--v-danger); }
+.v-multi-select[data-disabled="true"] { opacity:.6; }
+.v-multi-select__popover.v-popover { width:var(--radix-popover-trigger-width); min-width:min(260px,calc(100vw - 32px)); max-width:calc(100vw - 32px); padding:var(--s-3); display:grid; gap:var(--s-3); }
+.v-multi-select__options { display:grid; gap:var(--s-1); min-width:0; overscroll-behavior:contain; }
+.v-multi-select__option { display:flex; align-items:center; gap:var(--s-3); min-height:var(--hit-min); padding:var(--s-1) var(--s-2); border-radius:var(--r-sm); }
+.v-multi-select__option:hover:not([data-disabled="true"]) { background:var(--v-beige); }
+.v-multi-select__option > label { flex:1; min-width:0; padding-block:var(--s-2); font-size:var(--fs-control); line-height:1.4; cursor:pointer; overflow-wrap:anywhere; }
+.v-multi-select__option[data-disabled="true"] { opacity:.5; }
+.v-multi-select__option[data-disabled="true"] > label { cursor:not-allowed; }
+.v-multi-select__option:focus-within { outline:2px solid var(--ring); outline-offset:-2px; }
+.v-multi-select__tokens { list-style:none; display:flex; flex-wrap:wrap; gap:var(--s-2); margin:0; padding:0; min-width:0; }
+.v-multi-select__tokens > li { min-width:0; max-width:100%; }
+.v-multi-select .v-multi-select__token { min-height:32px; height:auto; max-width:100%; padding:3px var(--s-1) 3px var(--s-3); gap:var(--s-2); }
+.v-multi-select__token-label { min-width:0; overflow-wrap:anywhere; white-space:normal; line-height:1.3; }
+.v-multi-select .v-multi-select__remove { width:44px; min-width:44px; height:44px; padding:0; flex:none; }
+.v-multi-select__remove > .v-icon { width:14px; height:14px; }
+.v-multi-select__description, .v-multi-select__error, .v-multi-select__hint, .v-multi-select__empty { margin:0; font-size:var(--fs-meta); line-height:1.5; }
+.v-multi-select__description, .v-multi-select__hint, .v-multi-select__empty { color:var(--v-text-2); }
+.v-multi-select__error { color:var(--v-danger-ink); }
+.v-multi-select__empty { padding:var(--s-4) var(--s-2); text-align:center; }
+@media (prefers-reduced-motion:reduce) { .v-multi-select *, .v-multi-select__popover * { transition-duration:0s; animation-duration:0s; } }
+
+.v-multi-select__option > label { display:flex; flex:1; align-items:center; gap:var(--s-3); min-width:0; }
+.v-multi-select__option > label > span:not(.v-item-adornment) { min-width:0; overflow-wrap:anywhere; }
+.v-multi-select__option { min-height:46px; }
+.v-multi-select__option:active:not([data-disabled="true"]) { background:var(--v-pink-soft); color:var(--v-text); }
+.v-multi-select__checklist { display:grid; gap:var(--s-3); min-width:0; padding:var(--s-4); border:1px solid var(--v-edge); border-radius:min(var(--v-control-radius,20px),20px); background:var(--v-canvas); }
+.v-multi-select[data-appearance="inset"] .v-multi-select__checklist { background:var(--v-beige); border-color:transparent; box-shadow:inset 0 1px 2px color-mix(in oklab,var(--v-text) 12%,transparent); }
+.v-multi-select[data-appearance="editorial"] .v-multi-select__checklist { border:0; border-radius:0; padding:0; background:transparent; }
+.v-multi-select__trigger > .v-multi-select__value { display:grid; gap:3px; min-width:0; white-space:normal; }
+.v-multi-select__value > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.v-multi-select__value > small { font-size:var(--fs-meta); color:var(--v-text-2); line-height:1.4; }
+.v-multi-select[data-invalid] .v-multi-select__checklist { outline:2px solid var(--v-danger-ink); outline-offset:2px; }
+.v-multi-select__option[data-selected="true"] { background:var(--v-pink-soft); }
+.v-multi-select__unavailable { display:flex; flex-wrap:wrap; gap:var(--s-2); min-width:0; }
+.v-multi-select__unavailable > p { flex-basis:100%; }
+.v-multi-select__unavailable > .v-btn { min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 :root .v-btn.v-theme-toggle[data-slot][data-label] {
   --mfill:var(--v-paper); --mstroke:var(--v-border);
   gap:var(--s-2); height:44px; width:112px; min-width:112px; padding:0 var(--s-4); border-radius:var(--r-pill);

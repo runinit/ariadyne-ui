@@ -47,6 +47,7 @@ specimens! {
     "item-adornment" => item_adornment,
     "label" => label,
     "living-link" => living_link,
+    "multi-select" => multi_select,
     "native-select" => native_select,
     "number-input" => number_input,
     "option-wheel" => option_wheel,
