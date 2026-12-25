@@ -1,6 +1,30 @@
 // What to do to a specimen before comparing it. Every component is always compared at rest;
 // list its other states here. `run` gets a Playwright page and must act the same on both sides.
 //
-// `at` turns on motion: the shared clock is frozen before `run`, then the page is compared at each
-// listed millisecond. Without it the page has reduced motion and is compared once, settled.
-export default {};
+// `at` turns on motion: the page's clock is faked and held before `run`, then the page is compared
+// at each listed millisecond, a multiple of 16. `advance` moves it on during `run`. Without it the page has reduced motion and is compared once, settled.
+
+const click = (selector) => (page) => page.click(selector);
+
+export default {
+  button: [
+    { name: "hover", run: (page) => page.hover(".v-btn.-accent") },
+    { name: "focus", run: (page) => page.focus(".v-btn.-secondary") },
+    { name: "keyboard", run: async (page) => { await page.focus("#action"); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); } },
+    { name: "submit", run: click("#submit") },
+    { name: "blocked", run: async (page) => { await page.click("#busy"); await page.click("#action", { force: true }); } },
+    { name: "restyled", run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
+    { name: "loading", at: [0, 64, 160, 800], run: click("#busy") },
+    { name: "press", at: [64, 160], run: async (page) => { await page.hover("#action"); await page.mouse.down(); } },
+    { name: "restyled-moving", at: [80, 800], run: async (page) => { await page.click("#plain"); await page.click("#action"); } },
+  ],
+  flow: [
+    { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
+    { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
+  ],
+  presence: [
+    { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
+    { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
+  ],
+  spinner: [{ name: "moving", at: [160, 480, 1600] }],
+};
