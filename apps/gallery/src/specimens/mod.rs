@@ -41,6 +41,7 @@ specimens! {
     "attachment" => attachment,
     "avatar" => avatar,
     "badge" => badge,
+    "bar-chart" => bar_chart,
     "bento-builder" => bento_builder,
     "bento-grid" => bento_grid,
     "breadcrumb" => breadcrumb,

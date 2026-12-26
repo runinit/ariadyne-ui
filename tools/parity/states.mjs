@@ -280,6 +280,29 @@ export default {
     { name: "hover-hex", run: (page) => page.hover("#hex-group [data-slot=\"avatar-hex\"]") },
   ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
+  "bar-chart": [
+    ...[
+      ["Chart mode", "Stacked"], ["Chart mode", "Horizontal"],
+      ["Appearance", "Brief"], ["Appearance", "Ledger"],
+      ["Sample data", "Next week"], ["Sample data", "All zero"],
+      ["Sample data", "Missing observations"], ["Sample data", "Empty dataset"],
+    ].map(([control, label]) => ({
+      name: label.toLowerCase().replaceAll(" ", "-"),
+      run: async (page) => {
+        await page.getByRole("combobox", { name: control, exact: true }).click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "hidden-series", run: click(".v-chart-legend button") },
+    {
+      name: "inspect",
+      run: async (page) => {
+        await page.focus(".v-chart-svg");
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+  ],
   "bento-builder": [
     {
       name: "interlock",
