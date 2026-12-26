@@ -98,6 +98,7 @@ pub mod living_shader;
 mod magic_rings;
 mod marker;
 mod marquee;
+mod menu_shared;
 mod menubar;
 mod message;
 mod message_scroller;

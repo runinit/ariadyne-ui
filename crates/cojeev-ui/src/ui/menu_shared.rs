@@ -1,0 +1,715 @@
+//! Internal shared primitives, navigation/typeahead math, runtime hooks, and presentational
+//! shells for [`super::dropdown_menu`], [`super::context_menu`], and [`super::menubar`].
+
+use super::{
+    CheckboxState,
+    animated_icon::{AnimatedIcon, IconMotion},
+    icon::IconData,
+    scroll_area::ScrollAreaList,
+};
+use crate::{
+    attributes::{AsChild, Slot, merge},
+    motion::{
+        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, browser::dom,
+        use_flow_appearance, use_flow_group, use_morph,
+    },
+    position::Side,
+};
+use dioxus::{core::AttributeValue, prelude::*};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::{
+    marker::PhantomData,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use wasm_bindgen::JsCast;
+use web_sys::{Element as DomElement, HtmlElement, Node};
+
+pub(crate) const SUB_OPEN_DELAY_MS: f64 = 100.0;
+pub(crate) const MENU_CONTENT_SELECTOR: &str = "[data-radix-menu-content]";
+
+static NEXT_MENU_UID: AtomicUsize = AtomicUsize::new(1);
+
+pub(crate) fn next_uid() -> usize {
+    NEXT_MENU_UID.fetch_add(1, Ordering::Relaxed)
+}
+
+pub(crate) fn next_prefixed_id(prefix: &str) -> String {
+    let id = next_uid();
+    format!("{prefix}-{id}")
+}
+
+/// Collision-safe portal context parameterized by a per-component zero-sized marker `M`.
+pub(crate) struct MenuPortalContext<M> {
+    pub(crate) force_mount: bool,
+    _marker: PhantomData<fn() -> M>,
+}
+
+impl<M> MenuPortalContext<M> {
+    pub(crate) const fn new(force_mount: bool) -> Self {
+        Self {
+            force_mount,
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<M> Clone for MenuPortalContext<M> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<M> Copy for MenuPortalContext<M> {}
+
+pub(crate) fn resolve_force_mount<M: 'static>(prop: Option<bool>) -> bool {
+    let inherited = try_use_context::<MenuPortalContext<M>>().is_some_and(|p| p.force_mount);
+    prop.unwrap_or(inherited)
+}
+
+/// Collision-safe radio-group context parameterized by a per-component zero-sized marker `M`.
+pub(crate) struct MenuRadioGroupContext<M> {
+    pub(crate) value: Memo<String>,
+    pub(crate) set_value: Callback<String>,
+    _marker: PhantomData<fn() -> M>,
+}
+
+impl<M> MenuRadioGroupContext<M> {
+    pub(crate) fn new(value: Memo<String>, set_value: Callback<String>) -> Self {
+        Self {
+            value,
+            set_value,
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<M> Clone for MenuRadioGroupContext<M> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<M> Copy for MenuRadioGroupContext<M> {}
+
+pub(crate) fn state_str(open: bool) -> &'static str {
+    if open { "open" } else { "closed" }
+}
+
+pub(crate) fn checkbox_state_from_bool(checked: bool, indeterminate: bool) -> CheckboxState {
+    if indeterminate {
+        CheckboxState::Indeterminate
+    } else if checked {
+        CheckboxState::Checked
+    } else {
+        CheckboxState::Unchecked
+    }
+}
+
+pub(crate) fn checked_state_str(state: CheckboxState) -> &'static str {
+    match state {
+        CheckboxState::Checked => "checked",
+        CheckboxState::Indeterminate => "indeterminate",
+        CheckboxState::Unchecked => "unchecked",
+    }
+}
+
+pub(crate) fn aria_checked_str(state: CheckboxState) -> &'static str {
+    match state {
+        CheckboxState::Checked => "true",
+        CheckboxState::Indeterminate => "mixed",
+        CheckboxState::Unchecked => "false",
+    }
+}
+
+pub(crate) fn toggle_checkbox_state(current: CheckboxState) -> CheckboxState {
+    match current {
+        CheckboxState::Checked => CheckboxState::Unchecked,
+        CheckboxState::Unchecked | CheckboxState::Indeterminate => CheckboxState::Checked,
+    }
+}
+
+pub(crate) fn item_variant_class(is_danger: bool) -> &'static str {
+    if is_danger {
+        "v-menu__item -danger"
+    } else {
+        "v-menu__item"
+    }
+}
+
+pub(crate) fn find_attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
+    attrs.iter().find_map(|a| {
+        if a.name == name {
+            match &a.value {
+                AttributeValue::Text(s) => Some(s.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    })
+}
+
+pub(crate) fn resolve_item_identity(
+    adornment_id: Option<String>,
+    text_value: Option<String>,
+    attrs: &[Attribute],
+) -> String {
+    adornment_id
+        .or(text_value)
+        .or_else(|| find_attr_text(attrs, "id"))
+        .unwrap_or_default()
+}
+
+pub(crate) fn sub_preferred_side(rtl: bool) -> Side {
+    if rtl { Side::Left } else { Side::Right }
+}
+
+pub(crate) fn is_sub_open_key(key: &str, rtl: bool, allow_space: bool) -> bool {
+    key == "Enter"
+        || (allow_space && key == " ")
+        || if rtl {
+            key == "ArrowLeft"
+        } else {
+            key == "ArrowRight"
+        }
+}
+
+pub(crate) fn is_sub_close_key(key: &str, rtl: bool) -> bool {
+    if rtl {
+        key == "ArrowRight"
+    } else {
+        key == "ArrowLeft"
+    }
+}
+
+/// Vertical navigation command shared across menu panels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuNavKey {
+    Up,
+    Down,
+    Home,
+    End,
+}
+
+/// Computes the next item index along an enabled-item list, clamping at bounds when `!loop_focus`.
+pub(crate) fn roving_index(
+    current: Option<usize>,
+    len: usize,
+    key: MenuNavKey,
+    loop_focus: bool,
+) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    match key {
+        MenuNavKey::Home => Some(0),
+        MenuNavKey::End => Some(last),
+        MenuNavKey::Down => match current {
+            None => Some(0),
+            Some(i) if i + 1 < len => Some(i + 1),
+            Some(_) => Some(if loop_focus { 0 } else { last }),
+        },
+        MenuNavKey::Up => match current {
+            None => Some(last),
+            Some(0) => Some(if loop_focus { last } else { 0 }),
+            Some(i) => Some(i - 1),
+        },
+    }
+}
+
+/// Computes the next enabled index along a list that includes disabled slots, returning `None`
+/// past bounds when `!roving_loop`.
+pub(crate) fn next_enabled_index(
+    current: Option<usize>,
+    enabled: &[bool],
+    step: isize,
+    roving_loop: bool,
+) -> Option<usize> {
+    if enabled.is_empty() || step == 0 {
+        return None;
+    }
+    let len = enabled.len() as isize;
+    let mut idx = match current {
+        Some(c) => c as isize + step,
+        None if step > 0 => 0,
+        None => len - 1,
+    };
+    for _ in 0..enabled.len() {
+        if idx < 0 || idx >= len {
+            if !roving_loop {
+                return None;
+            }
+            idx = idx.rem_euclid(len);
+        }
+        if enabled[idx as usize] {
+            return Some(idx as usize);
+        }
+        idx += step;
+    }
+    None
+}
+
+/// Configures typeahead matching semantics per menu family.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TypeaheadOptions {
+    pub(crate) collapse_repeated: bool,
+    pub(crate) multi_char_starts_at_current: bool,
+    pub(crate) skip_current_on_single_char: bool,
+    pub(crate) trim_query: bool,
+}
+
+impl TypeaheadOptions {
+    pub(crate) const RADIX: Self = Self {
+        collapse_repeated: true,
+        multi_char_starts_at_current: true,
+        skip_current_on_single_char: false,
+        trim_query: true,
+    };
+
+    pub(crate) const CONTEXT_MENU: Self = Self {
+        collapse_repeated: true,
+        multi_char_starts_at_current: false,
+        skip_current_on_single_char: true,
+        trim_query: false,
+    };
+
+    pub(crate) const MENUBAR: Self = Self {
+        collapse_repeated: false,
+        multi_char_starts_at_current: false,
+        skip_current_on_single_char: false,
+        trim_query: true,
+    };
+}
+
+/// Matches a typeahead query against item labels with optional per-item enabled mask.
+pub(crate) fn typeahead_match<S: AsRef<str>>(
+    labels: &[S],
+    enabled: Option<&[bool]>,
+    query: &str,
+    current: Option<usize>,
+    opts: TypeaheadOptions,
+) -> Option<usize> {
+    if labels.is_empty() || query.is_empty() {
+        return None;
+    }
+    let normalized = if opts.trim_query {
+        query.trim().to_lowercase()
+    } else {
+        query.to_lowercase()
+    };
+    if normalized.is_empty() {
+        return None;
+    }
+    let chars: Vec<char> = normalized.chars().collect();
+    let is_repeated =
+        opts.collapse_repeated && chars.len() > 1 && chars.iter().all(|c| *c == chars[0]);
+    let search = if is_repeated {
+        chars[0].to_string()
+    } else {
+        normalized
+    };
+    let single_char = search.chars().count() == 1;
+    let len = labels.len();
+    let start = match current {
+        Some(idx) if opts.multi_char_starts_at_current && !single_char && !is_repeated => idx % len,
+        Some(idx) => (idx + 1) % len,
+        None => 0,
+    };
+    for offset in 0..len {
+        let idx = (start + offset) % len;
+        if let Some(mask) = enabled
+            && !mask.get(idx).copied().unwrap_or(false)
+        {
+            continue;
+        }
+        if opts.skip_current_on_single_char && single_char && current == Some(idx) {
+            continue;
+        }
+        if labels[idx]
+            .as_ref()
+            .trim()
+            .to_lowercase()
+            .starts_with(&search)
+        {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+pub(crate) fn mounted_html_element(event: &MountedEvent) -> Option<HtmlElement> {
+    event
+        .data()
+        .downcast::<DomElement>()
+        .and_then(|el| el.clone().dyn_into::<HtmlElement>().ok())
+}
+
+pub(crate) fn is_el_disabled(el: &HtmlElement) -> bool {
+    el.has_attribute("disabled") || el.has_attribute("data-disabled")
+}
+
+pub(crate) fn direct_owned_elements(
+    container: &HtmlElement,
+    item_selector: &str,
+    owner_selector: &str,
+    skip_hidden: bool,
+) -> Vec<HtmlElement> {
+    let Ok(list) = container.query_selector_all(item_selector) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(list.length() as usize);
+    for i in 0..list.length() {
+        let Some(node) = list.item(i) else { continue };
+        let Ok(el) = node.dyn_into::<HtmlElement>() else {
+            continue;
+        };
+        if skip_hidden && el.hidden() {
+            continue;
+        }
+        let owner = el.closest(owner_selector).ok().flatten();
+        if owner.is_some_and(|o| o.is_same_node(Some(container.as_ref()))) {
+            out.push(el);
+        }
+    }
+    out
+}
+
+pub(crate) fn active_item_index(items: &[HtmlElement]) -> Option<usize> {
+    let active = dom::document()?.active_element()?;
+    items
+        .iter()
+        .position(|item| item.is_same_node(Some(active.as_ref())))
+}
+
+pub(crate) fn key_event_owned_by(
+    event: &KeyboardEvent,
+    content: &HtmlElement,
+    owner_selector: &str,
+) -> bool {
+    let target = event
+        .data()
+        .downcast::<web_sys::KeyboardEvent>()
+        .and_then(|e| e.target())
+        .and_then(|t| t.dyn_into::<DomElement>().ok());
+    target.is_none_or(|t| {
+        t.closest(owner_selector)
+            .ok()
+            .flatten()
+            .is_none_or(|owner| owner.is_same_node(Some(content.as_ref())))
+    })
+}
+
+pub(crate) fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
+    !event.default_action_enabled()
+        || event
+            .data()
+            .downcast::<web_sys::Event>()
+            .is_some_and(web_sys::Event::default_prevented)
+}
+
+pub(crate) fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
+    !event.default_action_enabled()
+        || event
+            .data()
+            .downcast::<web_sys::Event>()
+            .is_some_and(web_sys::Event::default_prevented)
+}
+
+pub(crate) fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
+    let Some(host) = host else {
+        return true;
+    };
+    event
+        .data()
+        .downcast::<web_sys::Event>()
+        .and_then(|e| e.target())
+        .and_then(|t| t.dyn_into::<Node>().ok())
+        .is_none_or(|t| t.is_same_node(Some(host.as_ref())))
+}
+
+/// Manages exit-animation mount persistence for a menu panel.
+#[derive(Clone, Copy)]
+pub(crate) struct MenuPresence {
+    pub(crate) should_mount: bool,
+    pub(crate) on_exit_complete: Callback<()>,
+}
+
+pub(crate) fn use_menu_presence(open: Memo<bool>, force_mount: bool) -> MenuPresence {
+    let mut present = use_signal(move || *open.peek());
+    use_effect(move || {
+        let is_open = open();
+        if is_open && !*present.peek() {
+            present.set(true);
+        } else if !is_open && !BROWSER && *present.peek() {
+            present.set(false);
+        }
+    });
+    let on_exit_complete = use_callback(move |()| {
+        if !*open.peek() {
+            let _ = present.try_write().map(|mut p| *p = false);
+        }
+    });
+    MenuPresence {
+        should_mount: force_mount || open() || present(),
+        on_exit_complete,
+    }
+}
+
+/// Attaches a capture-phase window `pointerdown` listener while `active()` is `true`, cleaning
+/// up on deactivation and component drop.
+pub(crate) fn use_window_pointerdown_capture(
+    active: Memo<bool>,
+    on_target: impl FnMut(Option<Node>) + 'static,
+) {
+    let on_target = use_callback(on_target);
+    let mut listener = use_hook(|| CopyValue::new(None::<dom::Listener>));
+    use_effect(move || {
+        listener.set(None);
+        if !BROWSER || !active() {
+            return;
+        }
+        if let Some(win) = dom::window() {
+            let l = dom::capture(&win, "pointerdown", move |e: web_sys::PointerEvent| {
+                let node = e.target().and_then(|t| t.dyn_into::<Node>().ok());
+                on_target.call(node);
+            });
+            listener.set(Some(l));
+        }
+    });
+    use_drop(move || {
+        let _ = listener.try_write().map(|mut l| *l = None);
+    });
+}
+
+/// Composes the three standard menu surface hooks (`use_morph(Surfaces)`, `use_flow_group`,
+/// `use_flow_appearance(Grow)`) into a single `onmounted` callback.
+pub(crate) fn use_menu_surface_motion(
+    open: ReadSignal<bool>,
+    force_mount: bool,
+    on_exit_complete: Callback<()>,
+) -> Callback<MountedEvent> {
+    let morph = use_morph(MorphCategory::Surfaces);
+    let flow_group = use_flow_group(FlowOptions {
+        kind: None,
+        items: Some(".v-menu__item"),
+        active: Some("[data-highlighted]"),
+    });
+    let exit_cb = (!force_mount).then_some(on_exit_complete);
+    let appearance = use_flow_appearance(open, FlowAppearanceKind::Grow, exit_cb);
+    use_callback(move |event: MountedEvent| {
+        morph.call(event.clone());
+        flow_group.call(event.clone());
+        appearance.call(event);
+    })
+}
+
+/// Fires `on_open` once on each rising edge of `open()` once `content_el()` is mounted.
+pub(crate) fn use_menu_open_focus(
+    open: Memo<bool>,
+    content_el: Signal<Option<HtmlElement>>,
+    on_open: impl Fn(HtmlElement) + 'static,
+) {
+    let on_open = use_callback(on_open);
+    let mut auto_focused = use_hook(|| CopyValue::new(false));
+    use_effect(move || {
+        if !open() {
+            auto_focused.set(false);
+            return;
+        }
+        if *auto_focused.peek() {
+            return;
+        }
+        if let Some(el) = content_el() {
+            auto_focused.set(true);
+            if BROWSER {
+                on_open.call(el);
+            }
+        }
+    });
+}
+
+pub(crate) fn menu_overlay_layer_config(modal: bool) -> OverlayLayerConfig {
+    OverlayLayerConfig {
+        modal,
+        close_on_escape: true,
+        close_on_outside_pointer: true,
+        ignore_toast_viewport: true,
+    }
+}
+
+pub(crate) fn render_menu_group(
+    slot: &'static str,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let base = attributes!(div {
+        role: "group",
+        "data-slot": slot,
+    });
+    rsx! {
+        div { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+pub(crate) fn render_menu_label(
+    slot: &'static str,
+    inset: bool,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let base = attributes!(div {
+        class: "v-menu__group",
+        "data-slot": slot,
+        "data-part": "group",
+        "data-inset": inset.then_some("true"),
+    });
+    rsx! {
+        div { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+pub(crate) fn render_menu_separator(slot: &'static str, attributes: Vec<Attribute>) -> Element {
+    let base = attributes!(div {
+        class: "v-menu__sep",
+        role: "separator",
+        aria_orientation: "horizontal",
+        "data-slot": slot,
+        "data-part": "separator",
+    });
+    rsx! {
+        div { ..merge(vec![base, attributes]) }
+    }
+}
+
+pub(crate) fn render_menu_shortcut(
+    slot: &'static str,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let base = attributes!(span {
+        "data-slot": slot,
+    });
+    rsx! {
+        span { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+pub(crate) fn render_menu_item_indicator(
+    slot: &'static str,
+    visible: bool,
+    data_state: &'static str,
+    icon: IconData,
+) -> Element {
+    rsx! {
+        span { class: "v-menu__check", "aria-hidden": "true",
+            if visible {
+                span {
+                    "data-slot": slot,
+                    "data-part": "indicator",
+                    "data-state": data_state,
+                    AnimatedIcon { icon, preset: IconMotion::Validation }
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn render_menu_popper_shell(
+    dir: &str,
+    portal: bool,
+    on_wrapper_mount: Callback<MountedEvent>,
+    content_attrs: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    rsx! {
+        div {
+            "data-radix-popper-content-wrapper": "",
+            dir: "{dir}",
+            popover: portal.then_some("manual"),
+            onmounted: move |event| on_wrapper_mount.call(event),
+            div { ..content_attrs,
+                ScrollAreaList { {children} }
+            }
+        }
+    }
+}
+
+pub(crate) fn render_slot_div(
+    r#as: Option<AsChild>,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    match r#as {
+        Some(render) => render.call(Slot {
+            attributes,
+            children,
+        }),
+        None => rsx! {
+            div { ..attributes, {children} }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roving_index_respects_bounds_and_looping() {
+        assert_eq!(roving_index(None, 3, MenuNavKey::Down, false), Some(0));
+        assert_eq!(roving_index(None, 3, MenuNavKey::Up, false), Some(2));
+        assert_eq!(roving_index(Some(2), 3, MenuNavKey::Down, false), Some(2));
+        assert_eq!(roving_index(Some(2), 3, MenuNavKey::Down, true), Some(0));
+        assert_eq!(roving_index(Some(0), 3, MenuNavKey::Up, false), Some(0));
+        assert_eq!(roving_index(Some(0), 3, MenuNavKey::Up, true), Some(2));
+        assert_eq!(roving_index(Some(1), 3, MenuNavKey::Home, false), Some(0));
+        assert_eq!(roving_index(Some(1), 3, MenuNavKey::End, false), Some(2));
+        assert_eq!(roving_index(None, 0, MenuNavKey::Down, true), None);
+    }
+
+    #[test]
+    fn next_enabled_index_skips_disabled_and_respects_loop() {
+        let mask = [true, false, true, false];
+        assert_eq!(next_enabled_index(Some(0), &mask, 1, false), Some(2));
+        assert_eq!(next_enabled_index(Some(2), &mask, 1, false), None);
+        assert_eq!(next_enabled_index(Some(2), &mask, 1, true), Some(0));
+        assert_eq!(next_enabled_index(Some(0), &mask, -1, true), Some(2));
+    }
+
+    #[test]
+    fn typeahead_supports_radix_context_and_menubar_modes() {
+        let labels = ["Apple", "Apricot", "Banana"];
+        assert_eq!(
+            typeahead_match(&labels, None, "z", Some(0), TypeaheadOptions::RADIX),
+            None
+        );
+        assert_eq!(
+            typeahead_match(&labels, None, "a", Some(0), TypeaheadOptions::RADIX),
+            Some(1)
+        );
+        assert_eq!(
+            typeahead_match(&labels, None, "aa", Some(0), TypeaheadOptions::RADIX),
+            Some(1)
+        );
+        assert_eq!(
+            typeahead_match(&labels, None, "ap", Some(0), TypeaheadOptions::RADIX),
+            Some(0)
+        );
+        assert_eq!(
+            typeahead_match(&labels, None, "b", Some(2), TypeaheadOptions::CONTEXT_MENU),
+            None
+        );
+        let mask = [true, false, true];
+        assert_eq!(
+            typeahead_match(
+                &labels,
+                Some(&mask),
+                "a",
+                Some(0),
+                TypeaheadOptions::MENUBAR
+            ),
+            Some(0)
+        );
+    }
+}

@@ -24,40 +24,48 @@
 //! - Boolean presence attributes (`data-highlighted`, `data-disabled`, `data-inset`, `data-open`)
 //!   are emitted as `Option<&'static str>` (`cond.then_some("true")`) to match `tools/css.py`.
 
+#[cfg(test)]
+use super::item_adornment::{ItemAdornmentConfig, menu_adornment};
 use super::{
-    animated_icon::{AnimatedIcon, IconMotion, StateChevron, StateChevronDirection},
+    animated_icon::{StateChevron, StateChevronDirection},
     icon::icons,
-    item_adornment::{ItemAdornmentConfig, ItemAdornmentValue, adorn_item},
-    scroll_area::ScrollAreaList,
+    item_adornment::{ItemAdornmentValue, adorn_menu_item},
+    menu_shared::{
+        MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
+        SUB_OPEN_DELAY_MS, TypeaheadOptions, active_item_index, aria_checked_str,
+        checkbox_state_from_bool, checked_state_str, direct_owned_elements, is_sub_close_key,
+        item_variant_class, menu_overlay_layer_config, mounted_html_element, next_prefixed_id,
+        next_uid, render_menu_group, render_menu_item_indicator, render_menu_label,
+        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, render_slot_div,
+        resolve_force_mount, resolve_item_identity, roving_index, state_str, sub_preferred_side,
+        use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
+        use_window_pointerdown_capture,
+    },
 };
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
-        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
+        BROWSER, MorphCategory,
         browser::{dom, timer},
-        focus_first_or_self, restore_focus, use_body_pointer_events_none, use_flow_appearance,
-        use_flow_group, use_morph, use_overlay_layer, use_overlay_position, use_scroll_lock,
+        focus_first_or_self, restore_focus, use_body_pointer_events_none, use_morph,
+        use_overlay_layer, use_overlay_position, use_scroll_lock,
     },
     position::PositionOptions,
 };
-use dioxus::{core::AttributeValue, prelude::*};
+use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
-use wasm_bindgen::JsCast;
+use std::{cell::RefCell, rc::Rc};
 use web_sys::{HtmlElement, Node};
 
 pub use crate::position::{Align, Padding, Side, Sticky};
 
-static NEXT_MENU_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_ITEM_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_SUB_PORTAL_ID: AtomicUsize = AtomicUsize::new(1);
-
 const TYPEAHEAD_RESET_MS: f64 = 1000.0;
-const SUB_OPEN_DELAY_MS: f64 = 100.0;
+const DROPDOWN_ITEM_SELECTOR: &str =
+    "[data-part=\"item\"]:not([data-disabled=\"true\"]):not([aria-disabled=\"true\"])";
+
+struct DropdownMenuMarker;
+type PortalContext = MenuPortalContext<DropdownMenuMarker>;
+type RadioGroupContext = MenuRadioGroupContext<DropdownMenuMarker>;
 
 /// Visual tone for [`DropdownMenuItem`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,11 +95,6 @@ struct RootContext {
     sub_portals: Signal<Vec<(usize, SubPortalEntry)>>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 struct MenuContentContext {
     content_el: Signal<Option<HtmlElement>>,
@@ -111,16 +114,9 @@ struct SubContext {
     content_id: Memo<String>,
     trigger: Signal<Option<HtmlElement>>,
     content: Signal<Option<HtmlElement>>,
-    mounted: Signal<bool>,
     opened_by_keyboard: CopyValue<bool>,
     interacted_outside: CopyValue<bool>,
     parent_menu: MenuContentContext,
-}
-
-#[derive(Clone, Copy)]
-struct RadioGroupContext {
-    value: Memo<String>,
-    set_value: Callback<String>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -143,84 +139,8 @@ struct SubPortalEntry {
     children: Element,
 }
 
-fn state_str(open: bool) -> &'static str {
-    if open { "open" } else { "closed" }
-}
-
-fn checked_state_str(checked: bool, indeterminate: bool) -> &'static str {
-    if indeterminate {
-        "indeterminate"
-    } else if checked {
-        "checked"
-    } else {
-        "unchecked"
-    }
-}
-
 fn next_menu_id(prefix: &str) -> String {
-    let id = NEXT_MENU_ID.fetch_add(1, Ordering::Relaxed);
-    format!("cojeev-dropdown-menu-{prefix}-{id}")
-}
-
-fn next_item_id() -> usize {
-    NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed)
-}
-
-/// Simplifies menu adornments to a single layer: a glyph by default, or an explicit silhouette.
-fn menu_adornment(value: Option<ItemAdornmentValue>) -> ItemAdornmentValue {
-    match value {
-        Some(ItemAdornmentValue::None) => ItemAdornmentValue::None,
-        Some(ItemAdornmentValue::Custom(el)) => ItemAdornmentValue::Custom(el),
-        Some(ItemAdornmentValue::Config(mut cfg)) => {
-            let silhouette = cfg.show_background == Some(true) || cfg.show_icon == Some(false);
-            if silhouette {
-                cfg.show_icon = Some(false);
-            } else {
-                cfg.show_background = Some(false);
-            }
-            ItemAdornmentValue::Config(cfg)
-        }
-        Some(ItemAdornmentValue::Auto) | None => ItemAdornmentValue::Config(ItemAdornmentConfig {
-            show_background: Some(false),
-            ..ItemAdornmentConfig::default()
-        }),
-    }
-}
-
-fn adorn_menu_item(
-    children: Element,
-    adornment: Option<ItemAdornmentValue>,
-    identity: &str,
-    has_visual: bool,
-    trailing: Option<Element>,
-) -> Element {
-    let resolved = if adornment.is_none() && has_visual {
-        None
-    } else {
-        Some(menu_adornment(adornment))
-    };
-    adorn_item(children, resolved, identity, has_visual, trailing)
-}
-
-fn attr_id(attrs: &[Attribute]) -> Option<String> {
-    attrs
-        .iter()
-        .find(|a| a.name == "id")
-        .and_then(|a| match &a.value {
-            AttributeValue::Text(s) => Some(s.clone()),
-            _ => None,
-        })
-}
-
-fn resolve_item_identity(
-    adornment_id: Option<String>,
-    text_value: Option<String>,
-    attrs: &[Attribute],
-) -> String {
-    adornment_id
-        .or(text_value)
-        .or_else(|| attr_id(attrs))
-        .unwrap_or_default()
+    next_prefixed_id(&format!("cojeev-dropdown-menu-{prefix}"))
 }
 
 /// Computes the next enabled item index for vertical menu navigation.
@@ -230,83 +150,25 @@ pub(crate) fn next_item_index(
     step: isize,
     loop_focus: bool,
 ) -> Option<usize> {
-    if len == 0 {
-        return None;
-    }
-    let last = len - 1;
-    let Some(curr) = current else {
-        return Some(if step >= 0 { 0 } else { last });
-    };
-    let raw = curr as isize + step;
-    if raw < 0 {
-        Some(if loop_focus { last } else { 0 })
-    } else if raw >= len as isize {
-        Some(if loop_focus { 0 } else { last })
+    let key = if step >= 0 {
+        MenuNavKey::Down
     } else {
-        Some(raw as usize)
-    }
+        MenuNavKey::Up
+    };
+    roving_index(current, len, key, loop_focus)
 }
 
 /// Matches Radix menu typeahead semantics across enabled item labels.
-///
-/// Repeated single characters cycle through matches starting after `current`; multi-character
-/// queries match prefixes starting from `current + 1` (wrapping around).
 pub(crate) fn typeahead_match(
     labels: &[&str],
     query: &str,
     current: Option<usize>,
 ) -> Option<usize> {
-    if labels.is_empty() || query.is_empty() {
-        return None;
-    }
-    let normalized = query.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return None;
-    }
-    let chars: Vec<char> = normalized.chars().collect();
-    let is_repeated = chars.len() > 1 && chars.iter().all(|c| *c == chars[0]);
-    let search = if is_repeated {
-        chars[0].to_string()
-    } else {
-        normalized
-    };
-    let len = labels.len();
-    let start = match current {
-        Some(idx) if search.chars().count() == 1 || is_repeated => (idx + 1) % len,
-        Some(idx) => idx % len,
-        None => 0,
-    };
-    for offset in 0..len {
-        let idx = (start + offset) % len;
-        let label = labels[idx].trim().to_ascii_lowercase();
-        if label.starts_with(&search) {
-            return Some(idx);
-        }
-    }
-    None
+    super::menu_shared::typeahead_match(labels, None, query, current, TypeaheadOptions::RADIX)
 }
 
 fn direct_menu_items(content: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(list) = content.query_selector_all(
-        "[data-part=\"item\"]:not([data-disabled=\"true\"]):not([aria-disabled=\"true\"])",
-    ) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for i in 0..list.length() {
-        let Some(node) = list.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        if el.hidden() {
-            continue;
-        }
-        let owner = el.closest("[data-radix-menu-content]").ok().flatten();
-        if owner.is_some_and(|o| o.is_same_node(Some(content.as_ref()))) {
-            out.push(el);
-        }
-    }
-    out
+    direct_owned_elements(content, DROPDOWN_ITEM_SELECTOR, MENU_CONTENT_SELECTOR, true)
 }
 
 fn item_label(el: &HtmlElement, menu_ctx: MenuContentContext) -> String {
@@ -331,12 +193,7 @@ fn focus_menu_item_at(
     if items.is_empty() {
         return;
     }
-    let active = dom::document().and_then(|d| d.active_element());
-    let current = active.as_ref().and_then(|a| {
-        items
-            .iter()
-            .position(|item| a.is_same_node(Some(item.as_ref())))
-    });
+    let current = active_item_index(&items);
     let index = match target {
         MenuFocusTarget::First => Some(0),
         MenuFocusTarget::Last => Some(items.len() - 1),
@@ -465,8 +322,15 @@ fn handle_menu_keydown(
             kb.set(true);
             focus_menu_item_at(&content, menu_ctx, MenuFocusTarget::Last);
         }
-        Key::ArrowLeft => {
-            if let Some(sub) = sub_ctx {
+        Key::ArrowLeft | Key::ArrowRight => {
+            let key_str = if key == Key::ArrowLeft {
+                "ArrowLeft"
+            } else {
+                "ArrowRight"
+            };
+            if let Some(sub) = sub_ctx
+                && is_sub_close_key(key_str, (root_ctx.dir)() == "rtl")
+            {
                 event.prevent_default();
                 event.stop_propagation();
                 let mut kb = root_ctx.is_using_keyboard;
@@ -563,7 +427,10 @@ pub fn DropdownMenu(
     let content_id = use_hook(|| next_menu_id("content"));
     let trigger_id = use_memo(move || trigger_id.clone());
     let content_id = use_memo(move || content_id.clone());
-    let dir_sig = use_signal(move || dir.clone());
+    let mut dir_sig = use_signal(|| dir.clone());
+    if *dir_sig.peek() != dir {
+        dir_sig.set(dir);
+    }
     let dir_memo = use_memo(move || dir_sig.read().clone());
 
     let (open, set_open) = use_controlled(open, default_open, on_open_change);
@@ -600,24 +467,9 @@ pub fn DropdownMenu(
     // Track pointerdown targets on `window` in the capture phase while open so this always runs
     // before `overlay.rs`'s `document` capture-phase listener. Submenus use the recorded target to
     // distinguish clicks on an ancestor menu from clicks outside the entire menu tree.
-    let mut ptr_listener = use_hook(|| CopyValue::new(None::<dom::Listener>));
-    use_effect(move || {
-        ptr_listener.set(None);
-        if !BROWSER || !open() {
-            return;
-        }
-        let Some(window) = dom::window() else {
-            return;
-        };
+    use_window_pointerdown_capture(open, move |target| {
         let mut last = last_pointerdown_target;
-        ptr_listener.set(Some(dom::capture(
-            &window,
-            "pointerdown",
-            move |e: web_sys::PointerEvent| {
-                let target = e.target().and_then(|t| t.dyn_into::<Node>().ok());
-                last.set(target);
-            },
-        )));
+        let _ = last.try_write().map(|mut slot| *slot = target);
     });
 
     rsx! {
@@ -681,11 +533,7 @@ pub fn DropdownMenuTrigger(
     let controls = is_open.then(|| (root_ctx.content_id)());
 
     let mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        root_ctx.trigger.set(el);
+        root_ctx.trigger.set(mounted_html_element(&event));
     });
     let on_pointer_down = use_callback(move |event: PointerEvent| {
         if is_disabled {
@@ -776,7 +624,7 @@ pub fn DropdownMenuPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    use_context_provider(|| PortalContext::new(force_mount));
     rsx! { {children} }
 }
 
@@ -817,17 +665,10 @@ pub fn DropdownMenuContent(
     children: Element,
 ) -> Element {
     let root_ctx = use_context::<RootContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *root_ctx.open.peek());
+    let force_mount = resolve_force_mount::<DropdownMenuMarker>(force_mount);
+    let presence = use_menu_presence(root_ctx.open, force_mount);
 
-    use_effect(move || {
-        if (force_mount || (root_ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(root_ctx.open)() && !mounted() {
+    if !presence.should_mount {
         return rsx! {};
     }
 
@@ -843,11 +684,7 @@ pub fn DropdownMenuContent(
             portal,
             hide_when_detached,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*root_ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete: presence.on_exit_complete,
             attributes,
             {children}
         }
@@ -928,33 +765,14 @@ fn DropdownMenuContentInner(
     let body_pe_active = use_memo(move || root_ctx.modal && (!force_mount || (root_ctx.open)()));
     use_body_pointer_events_none(body_pe_active.into());
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(ref html_el) = el {
             register_menu_content(root_ctx, 0, html_el.clone());
         }
@@ -963,35 +781,24 @@ fn DropdownMenuContentInner(
 
     use_drop(move || {
         unregister_menu_content(root_ctx, 0);
-        if let Some(cell) = typeahead_timer.peek().as_ref() {
+        if let Ok(slot) = typeahead_timer.try_read()
+            && let Some(cell) = slot.as_ref()
+        {
             let _ = cell.try_borrow_mut().map(|mut t| *t = None);
         }
     });
 
     // Focus the first enabled item when opened via keyboard, or the menu container on mouse open.
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (root_ctx.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            if *root_ctx.is_using_keyboard.peek() {
-                let items = direct_menu_items(&content);
-                if let Some(first) = items.first() {
-                    let _ = first.focus();
-                } else {
-                    focus_first_or_self(&content);
-                }
+    use_menu_open_focus(root_ctx.open, content_el, move |content| {
+        if *root_ctx.is_using_keyboard.peek() {
+            let items = direct_menu_items(&content);
+            if let Some(first) = items.first() {
+                let _ = first.focus();
             } else {
-                let _ = content.focus();
+                focus_first_or_self(&content);
             }
-        } else if !open {
-            auto_focused.set(false);
+        } else {
+            let _ = content.focus();
         }
     });
 
@@ -1038,12 +845,7 @@ fn DropdownMenuContentInner(
         open_signal,
         content_el.into(),
         Some(root_ctx.trigger.into()),
-        OverlayLayerConfig {
-            modal: false,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(false),
         on_escape,
         on_outside_pointer,
     );
@@ -1086,18 +888,13 @@ fn DropdownMenuContentInner(
     base.push(style("pointer-events", "auto"));
     let merged = merge(vec![base, attributes]);
 
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: (root_ctx.dir)(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div {
-                ..merged,
-                ScrollAreaList { {children} }
-            }
-        }
-    }
+    render_menu_popper_shell(
+        &(root_ctx.dir)(),
+        portal,
+        on_wrapper_mount,
+        merged,
+        children,
+    )
 }
 
 /// Pure context provider for a nested submenu.
@@ -1123,7 +920,6 @@ pub fn DropdownMenuSub(
     let (open, set_open) = use_controlled(open, default_open, on_open_change);
     let trigger = use_signal(|| None::<HtmlElement>);
     let content = use_signal(|| None::<HtmlElement>);
-    let mounted = use_signal(move || *open.peek());
     let opened_by_keyboard = use_hook(|| CopyValue::new(false));
     let interacted_outside = use_hook(|| CopyValue::new(false));
 
@@ -1143,7 +939,6 @@ pub fn DropdownMenuSub(
         content_id,
         trigger,
         content,
-        mounted,
         opened_by_keyboard,
         interacted_outside,
         parent_menu,
@@ -1181,7 +976,7 @@ pub fn DropdownMenuSubTrigger(
     let root_ctx = use_context::<RootContext>();
     let mut sub_ctx = use_context::<SubContext>();
     let mut parent_menu = sub_ctx.parent_menu;
-    let item_id = use_hook(next_item_id);
+    let item_id = use_hook(next_uid);
     let is_disabled = disabled();
     let is_open = (sub_ctx.open)();
     let is_highlighted = (parent_menu.highlighted_id)() == Some(item_id);
@@ -1195,14 +990,18 @@ pub fn DropdownMenuSubTrigger(
     }
 
     let clear_timer = use_callback(move |()| {
-        if let Some(cell) = open_timer.peek().as_ref() {
+        if let Ok(slot) = open_timer.try_read()
+            && let Some(cell) = slot.as_ref()
+        {
             let _ = cell.try_borrow_mut().map(|mut t| *t = None);
         }
     });
 
     use_drop(move || {
         unregister_text_value(parent_menu, item_id);
-        if let Some(cell) = open_timer.peek().as_ref() {
+        if let Ok(slot) = open_timer.try_read()
+            && let Some(cell) = slot.as_ref()
+        {
             let _ = cell.try_borrow_mut().map(|mut t| *t = None);
         }
     });
@@ -1210,10 +1009,7 @@ pub fn DropdownMenuSubTrigger(
     let morph_mount = use_morph(MorphCategory::Nav);
     let on_mount = use_callback(move |event: MountedEvent| {
         morph_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        let el = mounted_html_element(&event);
         if let Some(ref html_el) = el {
             register_text_value(parent_menu, item_id, html_el.clone(), tv_for_mount.clone());
         }
@@ -1221,7 +1017,9 @@ pub fn DropdownMenuSubTrigger(
     });
 
     let on_focus = use_callback(move |_: FocusEvent| {
-        parent_menu.highlighted_id.set(Some(item_id));
+        if !*disabled.peek() {
+            parent_menu.highlighted_id.set(Some(item_id));
+        }
     });
     let on_blur = use_callback(move |_: FocusEvent| {
         if *parent_menu.highlighted_id.peek() == Some(item_id) {
@@ -1235,7 +1033,9 @@ pub fn DropdownMenuSubTrigger(
         if event.data().pointer_type() != "mouse" {
             return;
         }
-        if let Some(el) = sub_ctx.trigger.peek().as_ref() {
+        if *parent_menu.highlighted_id.peek() != Some(item_id)
+            && let Some(el) = sub_ctx.trigger.peek().as_ref()
+        {
             let _ = el.focus();
         }
         if !*sub_ctx.open.peek()
@@ -1248,8 +1048,8 @@ pub fn DropdownMenuSubTrigger(
             let set_open = sub_ctx.set_open;
             *cell.borrow_mut() = Some(timer::after(SUB_OPEN_DELAY_MS, move || {
                 let _ = cell_ref.try_borrow_mut().map(|mut t| *t = None);
-                by_kb.set(false);
-                root_kb.set(false);
+                let _ = by_kb.try_write().map(|mut v| *v = false);
+                let _ = root_kb.try_write().map(|mut v| *v = false);
                 set_open.call(true);
             }));
         }
@@ -1267,7 +1067,9 @@ pub fn DropdownMenuSubTrigger(
         by_kb.set(false);
         let mut root_kb = root_ctx.is_using_keyboard;
         root_kb.set(false);
-        if let Some(el) = sub_ctx.trigger.peek().as_ref() {
+        if *parent_menu.highlighted_id.peek() != Some(item_id)
+            && let Some(el) = sub_ctx.trigger.peek().as_ref()
+        {
             let _ = el.focus();
         }
         if !*sub_ctx.open.peek() {
@@ -1342,13 +1144,7 @@ pub fn DropdownMenuSubTrigger(
         }),
     );
 
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: inner,
-        }),
-        None => rsx! { div { ..merged, {inner} } },
-    }
+    render_slot_div(r#as, merged, inner)
 }
 
 /// Floating submenu panel anchored to [`DropdownMenuSubTrigger`].
@@ -1391,37 +1187,16 @@ pub fn DropdownMenuSubContent(
     children: Element,
 ) -> Element {
     let mut root_ctx = use_context::<RootContext>();
-    let mut sub_ctx = use_context::<SubContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let portal_id = use_hook(|| NEXT_SUB_PORTAL_ID.fetch_add(1, Ordering::Relaxed));
-    let resolved_side = side.unwrap_or_else(|| {
-        if *root_ctx.dir.peek() == "rtl" {
-            Side::Left
-        } else {
-            Side::Right
-        }
-    });
+    let sub_ctx = use_context::<SubContext>();
+    let force_mount = resolve_force_mount::<DropdownMenuMarker>(force_mount);
+    let portal_id = use_hook(next_uid);
+    let resolved_side = side.unwrap_or_else(|| sub_preferred_side(*root_ctx.dir.peek() == "rtl"));
 
-    let should_mount = force_mount || (sub_ctx.open)() || (sub_ctx.mounted)();
-    use_effect(move || {
-        if (force_mount || (sub_ctx.open)()) && !*sub_ctx.mounted.peek() {
-            sub_ctx.mounted.set(true);
-        }
-    });
+    let presence = use_menu_presence(sub_ctx.open, force_mount);
+    let should_mount = presence.should_mount;
+    let on_exit_complete = presence.on_exit_complete;
 
-    let on_exit_complete = use_callback(move |()| {
-        if !force_mount && !*sub_ctx.open.peek() {
-            sub_ctx.mounted.set(false);
-        }
-    });
-
-    // Track render revisions so updates to `children` / props propagate to the hoisted host.
-    let mut rev = use_hook(|| CopyValue::new(0u64));
-    let next_rev = rev.peek().wrapping_add(1);
-    rev.set(next_rev);
-
-    let entry = SubPortalEntry {
+    let entry = should_mount.then(|| SubPortalEntry {
         portal_id,
         root_ctx,
         sub_ctx,
@@ -1438,32 +1213,41 @@ pub fn DropdownMenuSubContent(
         on_exit_complete,
         attributes: attributes.clone(),
         children: children.clone(),
-    };
+    });
 
-    let entry_cell = use_hook(|| CopyValue::new(None::<SubPortalEntry>));
-    let mut entry_slot = entry_cell;
-    entry_slot.set(Some(entry));
-
-    use_effect(use_reactive(
-        (&next_rev, &should_mount),
-        move |(_, mount)| {
-            if !BROWSER || !portal {
-                return;
+    use_effect(use_reactive(&entry, move |entry| {
+        if !BROWSER || !portal {
+            return;
+        }
+        let Some(latest) = entry else {
+            if root_ctx
+                .sub_portals
+                .peek()
+                .iter()
+                .any(|(id, _)| *id == portal_id)
+            {
+                root_ctx
+                    .sub_portals
+                    .write()
+                    .retain(|(id, _)| *id != portal_id);
             }
+            return;
+        };
+        let unchanged = root_ctx
+            .sub_portals
+            .peek()
+            .iter()
+            .find(|(id, _)| *id == portal_id)
+            .is_some_and(|(_, existing)| existing == &latest);
+        if !unchanged {
             let mut portals = root_ctx.sub_portals.write();
-            if mount {
-                if let Some(latest) = entry_cell.peek().clone() {
-                    if let Some(existing) = portals.iter_mut().find(|(id, _)| *id == portal_id) {
-                        existing.1 = latest;
-                    } else {
-                        portals.push((portal_id, latest));
-                    }
-                }
+            if let Some(existing) = portals.iter_mut().find(|(id, _)| *id == portal_id) {
+                existing.1 = latest;
             } else {
-                portals.retain(|(id, _)| *id != portal_id);
+                portals.push((portal_id, latest));
             }
-        },
-    ));
+        }
+    }));
 
     use_drop(move || {
         if BROWSER && portal {
@@ -1570,33 +1354,14 @@ fn SubContentInner(
         hide_when_detached,
     );
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(ref html_el) = el {
             register_menu_content(root_ctx, portal_id, html_el.clone());
         }
@@ -1607,33 +1372,22 @@ fn SubContentInner(
     use_drop(move || {
         unregister_menu_content(root_ctx, portal_id);
         let _ = sub_ctx.content.try_write().map(|mut c| *c = None);
-        if let Some(cell) = typeahead_timer.peek().as_ref() {
+        if let Ok(slot) = typeahead_timer.try_read()
+            && let Some(cell) = slot.as_ref()
+        {
             let _ = cell.try_borrow_mut().map(|mut t| *t = None);
         }
     });
 
     // Focus the first enabled item when opened via keyboard.
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (sub_ctx.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            if *sub_ctx.opened_by_keyboard.peek() {
-                let items = direct_menu_items(&content);
-                if let Some(first) = items.first() {
-                    let _ = first.focus();
-                } else {
-                    focus_first_or_self(&content);
-                }
+    use_menu_open_focus(sub_ctx.open, content_el, move |content| {
+        if *sub_ctx.opened_by_keyboard.peek() {
+            let items = direct_menu_items(&content);
+            if let Some(first) = items.first() {
+                let _ = first.focus();
+            } else {
+                focus_first_or_self(&content);
             }
-        } else if !open {
-            auto_focused.set(false);
         }
     });
 
@@ -1647,7 +1401,7 @@ fn SubContentInner(
         }
     });
     use_drop(move || {
-        if *was_open.peek() && BROWSER {
+        if was_open.try_read().is_ok_and(|v| *v) && BROWSER {
             return_sub_focus(root_ctx, sub_ctx);
         }
     });
@@ -1695,12 +1449,7 @@ fn SubContentInner(
         open_signal,
         content_el.into(),
         Some(sub_ctx.trigger.into()),
-        OverlayLayerConfig {
-            modal: false,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(false),
         on_escape,
         on_outside_pointer,
     );
@@ -1749,18 +1498,141 @@ fn SubContentInner(
     base.push(style("pointer-events", "auto"));
     let merged = merge(vec![base, attributes]);
 
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: (root_ctx.dir)(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div {
-                ..merged,
-                ScrollAreaList { {children} }
+    render_menu_popper_shell(
+        &(root_ctx.dir)(),
+        portal,
+        on_wrapper_mount,
+        merged,
+        children,
+    )
+}
+
+#[component]
+fn DropdownMenuItemShell(
+    slot: &'static str,
+    role: &'static str,
+    class: &'static str,
+    inset: bool,
+    aria_checked: Option<&'static str>,
+    data_state: Option<&'static str>,
+    adornment: Option<ItemAdornmentValue>,
+    adornment_id: Option<String>,
+    text_value: Option<String>,
+    has_visual: bool,
+    disabled: ReadSignal<bool>,
+    close_on_select: bool,
+    trailing: Option<Element>,
+    on_activate: Callback<()>,
+    r#as: Option<AsChild>,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let mut menu_ctx = use_context::<MenuContentContext>();
+    let item_id = use_hook(next_uid);
+    let is_disabled = disabled();
+    let is_highlighted = (menu_ctx.highlighted_id)() == Some(item_id);
+    let mut self_el = use_signal(|| None::<HtmlElement>);
+    let identity = resolve_item_identity(adornment_id, text_value.clone(), &attributes);
+    let tv_for_mount = text_value;
+
+    let morph_mount = use_morph(MorphCategory::Nav);
+    let on_mount = use_callback(move |event: MountedEvent| {
+        morph_mount.call(event.clone());
+        let el = mounted_html_element(&event);
+        if let Some(ref html_el) = el {
+            register_text_value(menu_ctx, item_id, html_el.clone(), tv_for_mount.clone());
+        }
+        self_el.set(el);
+    });
+    use_drop(move || {
+        unregister_text_value(menu_ctx, item_id);
+    });
+    let on_focus = use_callback(move |_: FocusEvent| {
+        if !*disabled.peek() {
+            menu_ctx.highlighted_id.set(Some(item_id));
+        }
+    });
+    let on_blur = use_callback(move |_: FocusEvent| {
+        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
+            menu_ctx.highlighted_id.set(None);
+        }
+    });
+    let on_pointer_move = use_callback(move |event: PointerEvent| {
+        if !BROWSER || *disabled.peek() {
+            return;
+        }
+        if event.data().pointer_type() == "mouse"
+            && *menu_ctx.highlighted_id.peek() != Some(item_id)
+            && let Some(el) = self_el.peek().as_ref()
+        {
+            let _ = el.focus();
+        }
+    });
+    let on_pointer_leave = use_callback(move |event: PointerEvent| {
+        if !BROWSER || event.data().pointer_type() != "mouse" {
+            return;
+        }
+        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
+            menu_ctx.highlighted_id.set(None);
+            if let Some(content) = menu_ctx.content_el.peek().as_ref() {
+                let _ = content.focus();
             }
         }
-    }
+    });
+    let activate = use_callback(move |()| {
+        if *disabled.peek() {
+            return;
+        }
+        on_activate.call(());
+        if close_on_select {
+            menu_ctx.close_menu_root.call(());
+        }
+    });
+    let on_click = use_callback(move |event: MouseEvent| {
+        event.stop_propagation();
+        activate.call(());
+    });
+    let on_key_down = use_callback(move |event: KeyboardEvent| {
+        if *disabled.peek() {
+            return;
+        }
+        let is_activate = match event.key() {
+            Key::Enter => true,
+            Key::Character(ref ch) if ch == " " && menu_ctx.typeahead.peek().is_empty() => true,
+            _ => false,
+        };
+        if is_activate {
+            event.prevent_default();
+            event.stop_propagation();
+            activate.call(());
+        }
+    });
+
+    let base = attributes!(div {
+        class,
+        role,
+        tabindex: if is_highlighted { "0" } else { "-1" },
+        aria_checked,
+        aria_disabled: is_disabled.then_some("true"),
+        "data-slot": slot,
+        "data-part": "item",
+        "data-state": data_state,
+        "data-inset": inset.then_some("true"),
+        "data-highlighted": is_highlighted.then_some("true"),
+        "data-disabled": is_disabled.then_some("true"),
+        "data-orientation": "vertical",
+        "data-radix-collection-item": "",
+        onmounted: on_mount,
+        onfocus: on_focus,
+        onblur: on_blur,
+        onpointermove: on_pointer_move,
+        onpointerleave: on_pointer_leave,
+        onclick: on_click,
+        onkeydown: on_key_down,
+    });
+    let merged = merge(vec![base, attributes]);
+    let inner = adorn_menu_item(children, adornment, &identity, has_visual, trailing);
+    render_slot_div(r#as, merged, inner)
 }
 
 /// Actionable item inside a dropdown menu or submenu.
@@ -1798,121 +1670,26 @@ pub fn DropdownMenuItem(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut menu_ctx = use_context::<MenuContentContext>();
-    let item_id = use_hook(next_item_id);
-    let is_disabled = disabled();
-    let is_highlighted = (menu_ctx.highlighted_id)() == Some(item_id);
-    let mut self_el = use_signal(|| None::<HtmlElement>);
-    let identity = resolve_item_identity(adornment_id, text_value.clone(), &attributes);
-    let tv_for_mount = text_value;
-
-    let morph_mount = use_morph(MorphCategory::Nav);
-    let on_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        if let Some(ref html_el) = el {
-            register_text_value(menu_ctx, item_id, html_el.clone(), tv_for_mount.clone());
+    rsx! {
+        DropdownMenuItemShell {
+            slot: "dropdown-menu-item",
+            role: "menuitem",
+            class: item_variant_class(variant == DropdownMenuItemVariant::Danger),
+            inset,
+            aria_checked: None,
+            data_state: None,
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            close_on_select,
+            trailing: None,
+            on_activate: on_select,
+            r#as,
+            attributes,
+            {children}
         }
-        self_el.set(el);
-    });
-    use_drop(move || {
-        unregister_text_value(menu_ctx, item_id);
-    });
-    let on_focus = use_callback(move |_: FocusEvent| {
-        menu_ctx.highlighted_id.set(Some(item_id));
-    });
-    let on_blur = use_callback(move |_: FocusEvent| {
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-        }
-    });
-    let on_pointer_move = use_callback(move |event: PointerEvent| {
-        if !BROWSER || is_disabled {
-            return;
-        }
-        if event.data().pointer_type() == "mouse"
-            && let Some(el) = self_el.peek().as_ref()
-        {
-            let _ = el.focus();
-        }
-    });
-    let on_pointer_leave = use_callback(move |event: PointerEvent| {
-        if !BROWSER || event.data().pointer_type() != "mouse" {
-            return;
-        }
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-            if let Some(content) = menu_ctx.content_el.peek().as_ref() {
-                let _ = content.focus();
-            }
-        }
-    });
-    let activate = use_callback(move |()| {
-        if is_disabled {
-            return;
-        }
-        on_select.call(());
-        if close_on_select {
-            menu_ctx.close_menu_root.call(());
-        }
-    });
-    let on_click = use_callback(move |event: MouseEvent| {
-        event.stop_propagation();
-        activate.call(());
-    });
-    let on_key_down = use_callback(move |event: KeyboardEvent| {
-        if is_disabled {
-            return;
-        }
-        let is_activate = match event.key() {
-            Key::Enter => true,
-            Key::Character(ref ch) if ch == " " && menu_ctx.typeahead.peek().is_empty() => true,
-            _ => false,
-        };
-        if is_activate {
-            event.prevent_default();
-            event.stop_propagation();
-            activate.call(());
-        }
-    });
-
-    let class = match variant {
-        DropdownMenuItemVariant::Default => "v-menu__item",
-        DropdownMenuItemVariant::Danger => "v-menu__item -danger",
-    };
-
-    let base = attributes!(div {
-        class,
-        role: "menuitem",
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "dropdown-menu-item",
-        "data-part": "item",
-        "data-inset": inset.then_some("true"),
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: on_mount,
-        onfocus: on_focus,
-        onblur: on_blur,
-        onpointermove: on_pointer_move,
-        onpointerleave: on_pointer_leave,
-        onclick: on_click,
-        onkeydown: on_key_down,
-    });
-    let merged = merge(vec![base, attributes]);
-    let inner = adorn_menu_item(children, adornment, &identity, has_visual, None);
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: inner,
-        }),
-        None => rsx! { div { ..merged, {inner} } },
     }
 }
 
@@ -1956,72 +1733,12 @@ pub fn DropdownMenuCheckboxItem(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut menu_ctx = use_context::<MenuContentContext>();
     let (checked, set_checked) = use_controlled(checked, default_checked, on_checked_change);
-    let item_id = use_hook(next_item_id);
-    let is_disabled = disabled();
     let is_checked = checked();
-    let is_highlighted = (menu_ctx.highlighted_id)() == Some(item_id);
-    let mut self_el = use_signal(|| None::<HtmlElement>);
-    let identity = resolve_item_identity(adornment_id, text_value.clone(), &attributes);
-    let tv_for_mount = text_value;
-    let aria_checked = if indeterminate {
-        "mixed"
-    } else if is_checked {
-        "true"
-    } else {
-        "false"
-    };
-    let data_state = checked_state_str(is_checked, indeterminate);
+    let state = checkbox_state_from_bool(is_checked, indeterminate);
+    let data_state = checked_state_str(state);
 
-    let morph_mount = use_morph(MorphCategory::Nav);
-    let on_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        if let Some(ref html_el) = el {
-            register_text_value(menu_ctx, item_id, html_el.clone(), tv_for_mount.clone());
-        }
-        self_el.set(el);
-    });
-    use_drop(move || {
-        unregister_text_value(menu_ctx, item_id);
-    });
-    let on_focus = use_callback(move |_: FocusEvent| {
-        menu_ctx.highlighted_id.set(Some(item_id));
-    });
-    let on_blur = use_callback(move |_: FocusEvent| {
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-        }
-    });
-    let on_pointer_move = use_callback(move |event: PointerEvent| {
-        if !BROWSER || is_disabled {
-            return;
-        }
-        if event.data().pointer_type() == "mouse"
-            && let Some(el) = self_el.peek().as_ref()
-        {
-            let _ = el.focus();
-        }
-    });
-    let on_pointer_leave = use_callback(move |event: PointerEvent| {
-        if !BROWSER || event.data().pointer_type() != "mouse" {
-            return;
-        }
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-            if let Some(content) = menu_ctx.content_el.peek().as_ref() {
-                let _ = content.focus();
-            }
-        }
-    });
-    let activate = use_callback(move |()| {
-        if is_disabled {
-            return;
-        }
+    let on_activate = use_callback(move |()| {
         on_select.call(());
         let next = if indeterminate {
             true
@@ -2029,77 +1746,33 @@ pub fn DropdownMenuCheckboxItem(
             !*checked.peek()
         };
         set_checked.call(next);
-        if close_on_select {
-            menu_ctx.close_menu_root.call(());
-        }
-    });
-    let on_click = use_callback(move |event: MouseEvent| {
-        event.stop_propagation();
-        activate.call(());
-    });
-    let on_key_down = use_callback(move |event: KeyboardEvent| {
-        if is_disabled {
-            return;
-        }
-        let is_activate = match event.key() {
-            Key::Enter => true,
-            Key::Character(ref ch) if ch == " " && menu_ctx.typeahead.peek().is_empty() => true,
-            _ => false,
-        };
-        if is_activate {
-            event.prevent_default();
-            event.stop_propagation();
-            activate.call(());
-        }
     });
 
-    let base = attributes!(div {
-        class: "v-menu__item",
-        role: "menuitemcheckbox",
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_checked,
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "dropdown-menu-checkbox-item",
-        "data-part": "item",
-        "data-state": data_state,
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: on_mount,
-        onfocus: on_focus,
-        onblur: on_blur,
-        onpointermove: on_pointer_move,
-        onpointerleave: on_pointer_leave,
-        onclick: on_click,
-        onkeydown: on_key_down,
-    });
-    let merged = merge(vec![base, attributes]);
-    let inner = adorn_menu_item(
-        children,
-        adornment,
-        &identity,
-        has_visual,
-        Some(rsx! {
-            span { class: "v-menu__check", "aria-hidden": "true",
-                if is_checked || indeterminate {
-                    span {
-                        "data-slot": "dropdown-menu-item-indicator",
-                        "data-part": "indicator",
-                        "data-state": data_state,
-                        AnimatedIcon { icon: icons::CHECK, preset: IconMotion::Validation }
-                    }
-                }
-            }
-        }),
-    );
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: inner,
-        }),
-        None => rsx! { div { ..merged, {inner} } },
+    rsx! {
+        DropdownMenuItemShell {
+            slot: "dropdown-menu-checkbox-item",
+            role: "menuitemcheckbox",
+            class: "v-menu__item",
+            inset: false,
+            aria_checked: Some(aria_checked_str(state)),
+            data_state: Some(data_state),
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            close_on_select,
+            trailing: Some(render_menu_item_indicator(
+                "dropdown-menu-item-indicator",
+                is_checked || indeterminate,
+                data_state,
+                icons::CHECK,
+            )),
+            on_activate,
+            r#as,
+            attributes,
+            {children}
+        }
     }
 }
 
@@ -2118,15 +1791,8 @@ pub fn DropdownMenuRadioGroup(
     children: Element,
 ) -> Element {
     let (value, set_value) = use_controlled(value, default_value, on_value_change);
-    use_context_provider(|| RadioGroupContext { value, set_value });
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "dropdown-menu-radiogroup",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! {
-        div { ..merged, {children} }
-    }
+    use_context_provider(|| RadioGroupContext::new(value, set_value));
+    render_menu_group("dropdown-menu-radiogroup", attributes, children)
 }
 
 /// Single choice item inside a [`DropdownMenuRadioGroup`].
@@ -2161,139 +1827,41 @@ pub fn DropdownMenuRadioItem(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut menu_ctx = use_context::<MenuContentContext>();
     let radio_ctx = use_context::<RadioGroupContext>();
-    let item_id = use_hook(next_item_id);
-    let is_disabled = disabled();
     let is_checked = (radio_ctx.value)() == value;
-    let is_highlighted = (menu_ctx.highlighted_id)() == Some(item_id);
-    let mut self_el = use_signal(|| None::<HtmlElement>);
-    let identity = resolve_item_identity(adornment_id, text_value.clone(), &attributes);
-    let tv_for_mount = text_value;
-    let data_state = checked_state_str(is_checked, false);
+    let state = checkbox_state_from_bool(is_checked, false);
     let value_for_select = value.clone();
 
-    let morph_mount = use_morph(MorphCategory::Nav);
-    let on_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        if let Some(ref html_el) = el {
-            register_text_value(menu_ctx, item_id, html_el.clone(), tv_for_mount.clone());
-        }
-        self_el.set(el);
-    });
-    use_drop(move || {
-        unregister_text_value(menu_ctx, item_id);
-    });
-    let on_focus = use_callback(move |_: FocusEvent| {
-        menu_ctx.highlighted_id.set(Some(item_id));
-    });
-    let on_blur = use_callback(move |_: FocusEvent| {
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-        }
-    });
-    let on_pointer_move = use_callback(move |event: PointerEvent| {
-        if !BROWSER || is_disabled {
-            return;
-        }
-        if event.data().pointer_type() == "mouse"
-            && let Some(el) = self_el.peek().as_ref()
-        {
-            let _ = el.focus();
-        }
-    });
-    let on_pointer_leave = use_callback(move |event: PointerEvent| {
-        if !BROWSER || event.data().pointer_type() != "mouse" {
-            return;
-        }
-        if *menu_ctx.highlighted_id.peek() == Some(item_id) {
-            menu_ctx.highlighted_id.set(None);
-            if let Some(content) = menu_ctx.content_el.peek().as_ref() {
-                let _ = content.focus();
-            }
-        }
-    });
-    let activate = use_callback(move |()| {
-        if is_disabled {
-            return;
-        }
+    let on_activate = use_callback(move |()| {
         on_select.call(());
         radio_ctx.set_value.call(value_for_select.clone());
-        if close_on_select {
-            menu_ctx.close_menu_root.call(());
-        }
-    });
-    let on_click = use_callback(move |event: MouseEvent| {
-        event.stop_propagation();
-        activate.call(());
-    });
-    let on_key_down = use_callback(move |event: KeyboardEvent| {
-        if is_disabled {
-            return;
-        }
-        let is_activate = match event.key() {
-            Key::Enter => true,
-            Key::Character(ref ch) if ch == " " && menu_ctx.typeahead.peek().is_empty() => true,
-            _ => false,
-        };
-        if is_activate {
-            event.prevent_default();
-            event.stop_propagation();
-            activate.call(());
-        }
     });
 
-    let base = attributes!(div {
-        class: "v-menu__item",
-        role: "menuitemradio",
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_checked: if is_checked { "true" } else { "false" },
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "dropdown-menu-radio-item",
-        "data-part": "item",
-        "data-state": data_state,
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: on_mount,
-        onfocus: on_focus,
-        onblur: on_blur,
-        onpointermove: on_pointer_move,
-        onpointerleave: on_pointer_leave,
-        onclick: on_click,
-        onkeydown: on_key_down,
-    });
-    let merged = merge(vec![base, attributes]);
-    let inner = adorn_menu_item(
-        children,
-        adornment,
-        &identity,
-        has_visual,
-        Some(rsx! {
-            span { class: "v-menu__check", "aria-hidden": "true",
-                if is_checked {
-                    span {
-                        "data-slot": "dropdown-menu-item-indicator",
-                        "data-part": "indicator",
-                        "data-state": "checked",
-                        AnimatedIcon { icon: icons::DOT, preset: IconMotion::Validation }
-                    }
-                }
-            }
-        }),
-    );
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: inner,
-        }),
-        None => rsx! { div { ..merged, {inner} } },
+    rsx! {
+        DropdownMenuItemShell {
+            slot: "dropdown-menu-radio-item",
+            role: "menuitemradio",
+            class: "v-menu__item",
+            inset: false,
+            aria_checked: Some(aria_checked_str(state)),
+            data_state: Some(checked_state_str(state)),
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            close_on_select,
+            trailing: Some(render_menu_item_indicator(
+                "dropdown-menu-item-indicator",
+                is_checked,
+                "checked",
+                icons::DOT,
+            )),
+            on_activate,
+            r#as,
+            attributes,
+            {children}
+        }
     }
 }
 
@@ -2303,14 +1871,7 @@ pub fn DropdownMenuGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "dropdown-menu-group",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! {
-        div { ..merged, {children} }
-    }
+    render_menu_group("dropdown-menu-group", attributes, children)
 }
 
 /// Non-interactive heading labeling a section of menu items.
@@ -2322,16 +1883,7 @@ pub fn DropdownMenuLabel(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        class: "v-menu__group",
-        "data-slot": "dropdown-menu-label",
-        "data-part": "group",
-        "data-inset": inset.then_some("true"),
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! {
-        div { ..merged, {children} }
-    }
+    render_menu_label("dropdown-menu-label", inset, attributes, children)
 }
 
 /// Horizontal divider separating groups of menu items.
@@ -2339,17 +1891,7 @@ pub fn DropdownMenuLabel(
 pub fn DropdownMenuSeparator(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let base = attributes!(div {
-        class: "v-menu__sep",
-        role: "separator",
-        aria_orientation: "horizontal",
-        "data-slot": "dropdown-menu-separator",
-        "data-part": "separator",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! {
-        div { ..merged }
-    }
+    render_menu_separator("dropdown-menu-separator", attributes)
 }
 
 /// Trailing keyboard shortcut hint inside a menu item.
@@ -2358,13 +1900,7 @@ pub fn DropdownMenuShortcut(
     #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(span {
-        "data-slot": "dropdown-menu-shortcut",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! {
-        span { ..merged, {children} }
-    }
+    render_menu_shortcut("dropdown-menu-shortcut", attributes, children)
 }
 
 #[cfg(test)]

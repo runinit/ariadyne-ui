@@ -24,39 +24,51 @@
 //!   [`ContextMenuSubTrigger`]; a second `Escape` closes the root menu and restores focus to the
 //!   opener.
 
+#[cfg(test)]
+use super::item_adornment::{ItemAdornmentConfig, menu_adornment};
 use super::{
-    animated_icon::{AnimatedIcon, IconMotion, StateChevron, StateChevronDirection},
+    animated_icon::{StateChevron, StateChevronDirection},
     checkbox::CheckboxState,
     icon::icons,
-    item_adornment::{ItemAdornment, ItemAdornmentConfig, ItemAdornmentValue},
-    scroll_area::ScrollAreaList,
+    item_adornment::{ItemAdornmentValue, adorn_menu_item},
+    menu_shared::{
+        MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
+        SUB_OPEN_DELAY_MS, TypeaheadOptions, aria_checked_str, checked_state_str,
+        direct_owned_elements, is_sub_close_key, is_sub_open_key as shared_sub_open_key,
+        key_event_owned_by, menu_overlay_layer_config, mounted_html_element, next_uid,
+        render_menu_group, render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
+        render_menu_separator, render_menu_shortcut, resolve_force_mount, roving_index, state_str,
+        sub_preferred_side, toggle_checkbox_state, typeahead_match as shared_typeahead_match,
+        use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
+        use_window_pointerdown_capture,
+    },
 };
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayAnchor, OverlayLayerConfig,
+        BROWSER, OverlayAnchor,
         browser::{
-            dom::{self, ElementExt, Listener},
+            dom,
             timer::{self, Timer},
         },
-        capture_active_element, restore_focus, use_body_pointer_events_none, use_flow_appearance,
-        use_flow_group, use_morph, use_overlay_layer, use_overlay_position_anchor,
+        capture_active_element, restore_focus, use_body_pointer_events_none, use_overlay_layer,
+        use_overlay_position_anchor,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use wasm_bindgen::JsCast;
-use web_sys::{Element as DomElement, HtmlElement, Node};
+use web_sys::{HtmlElement, Node};
 
-static NEXT_MENU_ID: AtomicUsize = AtomicUsize::new(1);
 const LONG_PRESS_MS: f64 = 700.0;
-const SUB_OPEN_DELAY_MS: f64 = 100.0;
 const SUB_GRACE_MS: f64 = 300.0;
 const TYPEAHEAD_RESET_MS: f64 = 1000.0;
 const MENU_ITEM_SELECTOR: &str =
     "[data-slot^=\"context-menu-\"][data-part=\"item\"]:not([data-disabled=\"true\"])";
+
+struct ContextMenuMarker;
+type PortalContext = MenuPortalContext<ContextMenuMarker>;
+type RadioGroupContext = MenuRadioGroupContext<ContextMenuMarker>;
 
 /// Visual emphasis variant for [`ContextMenuItem`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -91,74 +103,19 @@ impl ContextMenuDir {
     }
 }
 
-/// Navigation keys handled by menu roving focus.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MenuNavKey {
-    Up,
-    Down,
-    Home,
-    End,
-}
-
-/// Computes the next focused index for menu keyboard navigation.
-pub(crate) fn roving_index(
-    current: Option<usize>,
-    len: usize,
-    key: MenuNavKey,
-    r#loop: bool,
-) -> Option<usize> {
-    if len == 0 {
-        return None;
-    }
-    let last = len - 1;
-    Some(match key {
-        MenuNavKey::Home => 0,
-        MenuNavKey::End => last,
-        MenuNavKey::Down => match current {
-            None => 0,
-            Some(i) if i < last => i + 1,
-            Some(_) if r#loop => 0,
-            Some(i) => i,
-        },
-        MenuNavKey::Up => match current {
-            None => last,
-            Some(i) if i > 0 => i - 1,
-            Some(_) if r#loop => last,
-            Some(i) => i,
-        },
-    })
-}
-
 /// Radix-compatible case-insensitive prefix typeahead matching.
 ///
 /// Repeated single characters (e.g. `"ddd"`) normalize to `"d"` and cycle through matching items
 /// after `current`.
 pub(crate) fn next_match(values: &[&str], search: &str, current: Option<&str>) -> Option<usize> {
-    if values.is_empty() || search.is_empty() {
-        return None;
-    }
-    let mut chars = search.chars();
-    let first = chars.next()?;
-    let is_repeated = search.chars().count() > 1 && chars.all(|c| c == first);
-    let normalized = if is_repeated {
-        first.to_lowercase().collect::<String>()
-    } else {
-        search.to_lowercase()
-    };
-    let single_char = normalized.chars().count() == 1;
     let current_idx = current.and_then(|cur| values.iter().position(|v| *v == cur));
-    let start = current_idx.unwrap_or(0);
-    for offset in 0..values.len() {
-        let idx = (start + offset) % values.len();
-        let candidate = values[idx];
-        if single_char && current == Some(candidate) {
-            continue;
-        }
-        if candidate.to_lowercase().starts_with(&normalized) {
-            return Some(idx);
-        }
-    }
-    None
+    shared_typeahead_match(
+        values,
+        None,
+        search,
+        current_idx,
+        TypeaheadOptions::CONTEXT_MENU,
+    )
 }
 
 /// Returns `true` when `(x, y)` falls inside the given polygon using ray casting.
@@ -183,48 +140,12 @@ pub(crate) fn is_point_in_polygon(x: f64, y: f64, polygon: &[(f64, f64)]) -> boo
 
 /// Returns `true` when `key` opens a submenu from a [`ContextMenuSubTrigger`].
 pub(crate) fn is_sub_open_key(key: &str, rtl: bool) -> bool {
-    matches!(key, "Enter" | " ")
-        || (if rtl {
-            key == "ArrowLeft"
-        } else {
-            key == "ArrowRight"
-        })
-}
-
-/// Returns `true` when `key` closes a submenu from inside [`ContextMenuSubContent`].
-pub(crate) fn is_sub_close_key(key: &str, rtl: bool) -> bool {
-    if rtl {
-        key == "ArrowRight"
-    } else {
-        key == "ArrowLeft"
-    }
+    shared_sub_open_key(key, rtl, true)
 }
 
 /// Computes the viewport center point of a trigger rect for keyboard-initiated opens.
 pub(crate) fn trigger_center(left: f64, top: f64, width: f64, height: f64) -> (f64, f64) {
     (left + width / 2.0, top + height / 2.0)
-}
-
-/// Simplifies menu row adornments to a single layer: a glyph by default, or an explicit silhouette
-/// when `show_background: Some(true)` or `show_icon: Some(false)` is requested.
-pub(crate) fn menu_adornment(value: Option<ItemAdornmentValue>) -> ItemAdornmentValue {
-    match value {
-        Some(ItemAdornmentValue::None) => ItemAdornmentValue::None,
-        Some(ItemAdornmentValue::Custom(node)) => ItemAdornmentValue::Custom(node),
-        Some(ItemAdornmentValue::Config(mut opts)) => {
-            let silhouette = opts.show_background == Some(true) || opts.show_icon == Some(false);
-            if silhouette {
-                opts.show_icon = Some(false);
-            } else {
-                opts.show_background = Some(false);
-            }
-            ItemAdornmentValue::Config(opts)
-        }
-        None | Some(ItemAdornmentValue::Auto) => ItemAdornmentValue::Config(ItemAdornmentConfig {
-            show_background: Some(false),
-            ..ItemAdornmentConfig::default()
-        }),
-    }
 }
 
 /// Tracks whether the most recent window-capture pointerdown hit inside a context-menu content.
@@ -248,6 +169,7 @@ struct SubPortalEntry {
     hide_when_detached: bool,
     r#loop: bool,
     force_mount: bool,
+    on_exit_complete: Callback<()>,
     attributes: Vec<Attribute>,
     children: Element,
 }
@@ -277,11 +199,6 @@ struct RootMenuContext {
     close_all: Callback<()>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 /// Shared state for a single menu content level (root content or one submenu content).
 #[derive(Clone, Copy)]
 struct MenuLevelContext {
@@ -309,55 +226,12 @@ struct SubMenuContext {
     opened_by_keyboard: Signal<bool>,
 }
 
-#[derive(Clone, Copy)]
-struct RadioGroupContext {
-    value: Memo<String>,
-    set_value: Callback<String>,
-}
-
-fn state_str(open: bool) -> &'static str {
-    if open { "open" } else { "closed" }
-}
-
-fn checked_state_str(state: CheckboxState) -> &'static str {
-    match state {
-        CheckboxState::Checked => "checked",
-        CheckboxState::Indeterminate => "indeterminate",
-        CheckboxState::Unchecked => "unchecked",
-    }
-}
-
-fn aria_checked_str(state: CheckboxState) -> &'static str {
-    match state {
-        CheckboxState::Checked => "true",
-        CheckboxState::Indeterminate => "mixed",
-        CheckboxState::Unchecked => "false",
-    }
-}
-
 fn focus_element(el: &HtmlElement) {
     let _ = el.focus();
 }
 
 fn enabled_items_in(content: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(list) = content.query_selector_all(MENU_ITEM_SELECTOR) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for i in 0..list.length() {
-        let Some(node) = list.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        // Only include items owned directly by THIS menu content, not nested portals.
-        if let Some(owner) = el.within("[data-radix-menu-content]")
-            && !owner.is_same_node(Some(content.as_ref()))
-        {
-            continue;
-        }
-        out.push(el);
-    }
-    out
+    direct_owned_elements(content, MENU_ITEM_SELECTOR, MENU_CONTENT_SELECTOR, false)
 }
 
 fn item_text_value(el: &HtmlElement) -> String {
@@ -433,14 +307,7 @@ fn handle_menu_keydown(
     let key = event.key().to_string();
 
     // Ignore events originating from a nested menu content.
-    if let Some(target) = event
-        .data()
-        .downcast::<web_sys::KeyboardEvent>()
-        .and_then(|ev| ev.target())
-        .and_then(|t| t.dyn_into::<DomElement>().ok())
-        && let Some(owner) = target.within("[data-radix-menu-content]")
-        && !owner.is_same_node(Some(content.as_ref()))
-    {
+    if !key_event_owned_by(event, content, MENU_CONTENT_SELECTOR) {
         return;
     }
 
@@ -542,27 +409,6 @@ fn return_root_focus(mut root: RootMenuContext, on_drop: bool) {
     }
 }
 
-/// Renders the optional leading adornment and trailing indicator for a menu row.
-fn render_menu_item_body(
-    children: Element,
-    adornment: Option<ItemAdornmentValue>,
-    identity: String,
-    skip_auto_adornment: bool,
-    trailing: Option<Element>,
-) -> Element {
-    let show = adornment.is_some() || !skip_auto_adornment;
-    let value = menu_adornment(adornment);
-    rsx! {
-        if show {
-            ItemAdornment { identity, value }
-        }
-        {children}
-        if let Some(trailing) = trailing {
-            {trailing}
-        }
-    }
-}
-
 /// Pure context provider for a context menu. Renders no wrapper element.
 #[component]
 pub fn ContextMenu(
@@ -582,10 +428,7 @@ pub fn ContextMenu(
     modal: bool,
     children: Element,
 ) -> Element {
-    let content_id_raw = use_hook(|| {
-        let id = NEXT_MENU_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-context-menu-{id}")
-    });
+    let content_id_raw = use_hook(|| format!("cojeev-context-menu-{}", next_uid()));
     let content_id = use_memo(move || content_id_raw.clone());
     let (open, set_open) = use_controlled(open, default_open, on_open_change);
     let anchor_point = use_signal(|| (0.0_f64, 0.0_f64));
@@ -671,11 +514,7 @@ pub fn ContextMenuTrigger(
     });
 
     let on_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        ctx.trigger.set(el);
+        ctx.trigger.set(mounted_html_element(&event));
     });
 
     let on_contextmenu = use_callback(move |event: MouseEvent| {
@@ -736,6 +575,9 @@ pub fn ContextMenuTrigger(
     let cancel_long_press = use_callback(move |_: PointerEvent| {
         long_press_timer.set(None);
     });
+    use_drop(move || {
+        let _ = long_press_timer.try_write().map(|mut t| *t = None);
+    });
 
     let base = attributes!(span {
         "data-slot": "context-menu-trigger",
@@ -776,7 +618,7 @@ pub fn ContextMenuPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    use_context_provider(|| PortalContext::new(force_mount));
     rsx! { {children} }
 }
 
@@ -821,17 +663,10 @@ pub fn ContextMenuContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<RootMenuContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
+    let force_mount = resolve_force_mount::<ContextMenuMarker>(force_mount);
+    let presence = use_menu_presence(ctx.open, force_mount);
 
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(ctx.open)() && !mounted() {
+    if !presence.should_mount {
         return rsx! {};
     }
 
@@ -848,11 +683,7 @@ pub fn ContextMenuContent(
             hide_when_detached,
             r#loop,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete: presence.on_exit_complete,
             attributes,
             {children}
         }
@@ -907,35 +738,18 @@ fn ContextMenuContentInner(
     // Window-capture pointerdown runs strictly before document-capture in `overlay.rs`, allowing
     // submenu `on_outside_pointer` to distinguish clicks inside an ancestor menu from clicks outside
     // the entire menu tree.
-    let mut window_capture = use_hook(|| CopyValue::new(None::<Listener>));
-    use_effect(move || {
-        window_capture.set(None);
-        if !BROWSER || !(root.open)() {
-            return;
-        }
-        let Some(win) = dom::window() else {
-            return;
-        };
-        let contents = root.menu_contents;
-        window_capture.set(Some(dom::capture(
-            &win,
-            "pointerdown",
-            move |event: web_sys::PointerEvent| {
-                let inside = event
-                    .target()
-                    .and_then(|t| t.dyn_into::<Node>().ok())
-                    .is_some_and(|node| {
-                        contents
-                            .try_read()
-                            .map(|list| list.iter().any(|el| el.contains(Some(&node))))
-                            .unwrap_or(false)
-                    });
-                let _ = root
-                    .last_pointer_in_tree
-                    .try_write()
-                    .map(|mut v| *v = inside);
-            },
-        )));
+    let contents = root.menu_contents;
+    use_window_pointerdown_capture(root.open, move |node: Option<Node>| {
+        let inside = node.is_some_and(|node| {
+            contents
+                .try_read()
+                .map(|list| list.iter().any(|el| el.contains(Some(&node))))
+                .unwrap_or(false)
+        });
+        let _ = root
+            .last_pointer_in_tree
+            .try_write()
+            .map(|mut v| *v = inside);
     });
 
     let anchor = use_memo(move || {
@@ -965,56 +779,24 @@ fn ContextMenuContentInner(
         hide_when_detached,
     );
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(ref el) = el {
             register_menu_content(root.menu_contents, el);
         }
         content_el.set(el);
     });
 
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (root.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            let active = dom::document().and_then(|d| d.active_element());
-            if !active.is_some_and(|el| content.contains(Some(&el))) {
-                focus_element(&content);
-            }
-        } else if !open {
-            auto_focused.set(false);
+    use_menu_open_focus(root.open, content_el, move |content| {
+        let active = dom::document().and_then(|d| d.active_element());
+        if !active.is_some_and(|el| content.contains(Some(&el))) {
+            focus_element(&content);
         }
     });
 
@@ -1031,11 +813,12 @@ fn ContextMenuContentInner(
         }
     });
     use_drop(move || {
-        let _ = window_capture.try_write().map(|mut l| *l = None);
+        let _ = level.grace_timer.try_write().map(|mut t| *t = None);
+        clear_search(level);
         if let Ok(Some(el)) = content_el.try_read().map(|c| c.clone()) {
             unregister_menu_content(root.menu_contents, &el);
         }
-        if *was_open.peek() && BROWSER {
+        if was_open.try_read().is_ok_and(|v| *v) && BROWSER {
             return_root_focus(root, true);
         }
     });
@@ -1057,12 +840,7 @@ fn ContextMenuContentInner(
         open_signal,
         content_el.into(),
         None,
-        OverlayLayerConfig {
-            modal: root.modal,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(root.modal),
         on_escape,
         on_outside_pointer,
     );
@@ -1102,20 +880,13 @@ fn ContextMenuContentInner(
     });
     let merged = merge(vec![base, attributes]);
 
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: root.dir.as_str(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div {
-                ..merged,
-                ScrollAreaList {
-                    {children}
-                }
-            }
-        }
-    }
+    render_menu_popper_shell(
+        root.dir.as_str(),
+        portal,
+        on_wrapper_mount,
+        merged,
+        children,
+    )
 }
 
 /// Logical grouping wrapper inside [`ContextMenuContent`] or [`ContextMenuSubContent`].
@@ -1124,12 +895,7 @@ pub fn ContextMenuGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "context-menu-group",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! { div { ..merged, {children} } }
+    render_menu_group("context-menu-group", attributes, children)
 }
 
 /// Mutually exclusive group of [`ContextMenuRadioItem`] choices.
@@ -1147,17 +913,8 @@ pub fn ContextMenuRadioGroup(
     children: Element,
 ) -> Element {
     let (selected, set_selected) = use_controlled(value, default_value, on_value_change);
-    use_context_provider(|| RadioGroupContext {
-        value: selected,
-        set_value: set_selected,
-    });
-
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "context-menu-radiogroup",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! { div { ..merged, {children} } }
+    use_context_provider(|| RadioGroupContext::new(selected, set_selected));
+    render_menu_group("context-menu-radiogroup", attributes, children)
 }
 
 /// Non-interactive section heading inside a context menu.
@@ -1169,14 +926,7 @@ pub fn ContextMenuLabel(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        class: "v-menu__group",
-        "data-slot": "context-menu-label",
-        "data-part": "group",
-        "data-inset": inset.then_some("true"),
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! { div { ..merged, {children} } }
+    render_menu_label("context-menu-label", inset, attributes, children)
 }
 
 /// Horizontal hairline divider between menu groups.
@@ -1184,15 +934,7 @@ pub fn ContextMenuLabel(
 pub fn ContextMenuSeparator(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let base = attributes!(div {
-        class: "v-menu__sep",
-        role: "separator",
-        aria_orientation: "horizontal",
-        "data-slot": "context-menu-separator",
-        "data-part": "separator",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! { div { ..merged } }
+    render_menu_separator("context-menu-separator", attributes)
 }
 
 /// Right-aligned keyboard shortcut hint inside a menu item.
@@ -1201,11 +943,7 @@ pub fn ContextMenuShortcut(
     #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(span {
-        "data-slot": "context-menu-shortcut",
-    });
-    let merged = merge(vec![base, attributes]);
-    rsx! { span { ..merged, {children} } }
+    render_menu_shortcut("context-menu-shortcut", attributes, children)
 }
 
 /// Shared event/highlight shell for standard, checkbox, and radio menu items.
@@ -1256,11 +994,7 @@ fn MenuItemShell(
     });
 
     let on_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        item_el.set(el);
+        item_el.set(mounted_html_element(&event));
     });
     let on_click = use_callback(move |_: MouseEvent| {
         activate.call(());
@@ -1308,7 +1042,9 @@ fn MenuItemShell(
             if is_pointer_moving_to_submenu(&level, x, y) {
                 return;
             }
-            if let Some(el) = item_el.peek().as_ref() {
+            if !*highlighted.peek()
+                && let Some(el) = item_el.peek().as_ref()
+            {
                 focus_element(el);
             }
         }
@@ -1364,8 +1100,13 @@ fn MenuItemShell(
             children,
         }),
         None => {
-            let body =
-                render_menu_item_body(children, adornment, identity, skip_auto_adornment, trailing);
+            let body = adorn_menu_item(
+                children,
+                adornment,
+                &identity,
+                skip_auto_adornment,
+                trailing,
+            );
             rsx! { div { ..merged, {body} } }
         }
     }
@@ -1458,25 +1199,15 @@ pub fn ContextMenuCheckboxItem(
     let is_indicator_visible = current != CheckboxState::Unchecked;
 
     let on_select = use_callback(move |()| {
-        let next = match *state.peek() {
-            CheckboxState::Checked => CheckboxState::Unchecked,
-            CheckboxState::Unchecked | CheckboxState::Indeterminate => CheckboxState::Checked,
-        };
-        set_state.call(next);
+        set_state.call(toggle_checkbox_state(*state.peek()));
     });
 
-    let trailing = rsx! {
-        span { class: "v-menu__check", "aria-hidden": "true",
-            if is_indicator_visible {
-                span {
-                    "data-slot": "context-menu-item-indicator",
-                    "data-part": "indicator",
-                    "data-state": checked_state_str(current),
-                    AnimatedIcon { icon: icons::CHECK, preset: IconMotion::Validation }
-                }
-            }
-        }
-    };
+    let trailing = render_menu_item_indicator(
+        "context-menu-item-indicator",
+        is_indicator_visible,
+        checked_state_str(current),
+        icons::CHECK,
+    );
 
     rsx! {
         MenuItemShell {
@@ -1543,18 +1274,12 @@ pub fn ContextMenuRadioItem(
         radio.set_value.call(value.clone());
     });
 
-    let trailing = rsx! {
-        span { class: "v-menu__check", "aria-hidden": "true",
-            if is_checked {
-                span {
-                    "data-slot": "context-menu-item-indicator",
-                    "data-part": "indicator",
-                    "data-state": "checked",
-                    AnimatedIcon { icon: icons::DOT, preset: IconMotion::Validation }
-                }
-            }
-        }
-    };
+    let trailing = render_menu_item_indicator(
+        "context-menu-item-indicator",
+        is_checked,
+        "checked",
+        icons::DOT,
+    );
 
     rsx! {
         MenuItemShell {
@@ -1595,7 +1320,7 @@ pub fn ContextMenuSub(
     let root = use_context::<RootMenuContext>();
     let mut parent_level = use_context::<MenuLevelContext>();
     let (id, content_id_raw, trigger_id_raw) = use_hook(|| {
-        let id = NEXT_MENU_ID.fetch_add(1, Ordering::Relaxed);
+        let id = next_uid();
         (
             id,
             format!("cojeev-context-menu-sub-content-{id}"),
@@ -1692,11 +1417,10 @@ pub fn ContextMenuSubTrigger(
     });
 
     let on_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        sub.trigger.set(el);
+        sub.trigger.set(mounted_html_element(&event));
+    });
+    use_drop(move || {
+        let _ = open_timer.try_write().map(|mut t| *t = None);
     });
     let on_click = use_callback(move |_: MouseEvent| {
         if disabled {
@@ -1843,10 +1567,10 @@ pub fn ContextMenuSubTrigger(
             children,
         }),
         None => {
-            let body = render_menu_item_body(
+            let body = adorn_menu_item(
                 children,
                 adornment,
-                identity,
+                &identity,
                 skip_auto_adornment,
                 Some(rsx! {
                     StateChevron { direction: StateChevronDirection::Right }
@@ -1879,6 +1603,7 @@ fn ContextMenuSubContentPortalItem(entry: SubPortalEntry) -> Element {
     let sub = entry.sub;
     let id = entry.id;
     let force_mount = entry.force_mount;
+    let presence_exit = entry.on_exit_complete;
     use_context_provider(|| sub);
     rsx! {
         ContextMenuSubContentInner {
@@ -1893,6 +1618,7 @@ fn ContextMenuSubContentPortalItem(entry: SubPortalEntry) -> Element {
             r#loop: entry.r#loop,
             force_mount,
             on_exit_complete: move |()| {
+                presence_exit.call(());
                 if !force_mount && !*sub.open.peek() {
                     let _ = root.sub_portals.try_write().map(|mut list| {
                         list.retain(|item| item.id != id);
@@ -1944,56 +1670,55 @@ pub fn ContextMenuSubContent(
 ) -> Element {
     let mut root = use_context::<RootMenuContext>();
     let sub = use_context::<SubMenuContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *sub.open.peek());
+    let force_mount = resolve_force_mount::<ContextMenuMarker>(force_mount);
+    let presence = use_menu_presence(sub.open, force_mount);
+    let hoist = BROWSER && portal;
 
-    use_effect(move || {
-        if (force_mount || (sub.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if BROWSER {
-        let should_mount = force_mount || (sub.open)();
-        let entry = SubPortalEntry {
-            id: sub.id,
-            sub,
-            side_offset,
-            align,
-            align_offset,
-            avoid_collisions,
-            collision_padding,
-            sticky,
-            portal,
-            hide_when_detached,
-            r#loop,
-            force_mount,
-            attributes,
-            children,
-        };
-        use_effect(use_reactive(
-            (&should_mount, &entry),
-            move |(should_mount, entry)| {
-                if should_mount {
-                    let mut list = root.sub_portals.write();
-                    if let Some(existing) = list.iter_mut().find(|item| item.id == entry.id) {
-                        *existing = entry;
-                    } else {
-                        list.push(entry);
-                    }
+    let entry = SubPortalEntry {
+        id: sub.id,
+        sub,
+        side_offset,
+        align,
+        align_offset,
+        avoid_collisions,
+        collision_padding,
+        sticky,
+        portal,
+        hide_when_detached,
+        r#loop,
+        force_mount,
+        on_exit_complete: presence.on_exit_complete,
+        attributes: attributes.clone(),
+        children: children.clone(),
+    };
+    let should_hoist = presence.should_mount;
+    use_effect(use_reactive(
+        (&should_hoist, &entry),
+        move |(should_hoist, entry)| {
+            if !hoist {
+                return;
+            }
+            let mut list = root.sub_portals.write();
+            if should_hoist {
+                if let Some(existing) = list.iter_mut().find(|item| item.id == entry.id) {
+                    *existing = entry;
+                } else {
+                    list.push(entry);
                 }
-            },
-        ));
-        use_drop(move || {
+            } else {
+                list.retain(|item| item.id != entry.id);
+            }
+        },
+    ));
+    use_drop(move || {
+        if hoist {
             let _ = root.sub_portals.try_write().map(|mut list| {
                 list.retain(|item| item.id != sub.id);
             });
-        });
-        return rsx! {};
-    }
+        }
+    });
 
-    if !force_mount && !(sub.open)() && !mounted() {
+    if !presence.should_mount || hoist {
         return rsx! {};
     }
 
@@ -2009,11 +1734,7 @@ pub fn ContextMenuSubContent(
             hide_when_detached,
             r#loop,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*sub.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete: presence.on_exit_complete,
             attributes,
             {children}
         }
@@ -2040,11 +1761,7 @@ fn ContextMenuSubContentInner(
     let mut sub = use_context::<SubMenuContext>();
     let is_open = (sub.open)();
     let open_signal: ReadSignal<bool> = sub.open.into();
-    let side = if root.dir.is_rtl() {
-        Side::Left
-    } else {
-        Side::Right
-    };
+    let side = sub_preferred_side(root.dir.is_rtl());
 
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
@@ -2092,33 +1809,14 @@ fn ContextMenuSubContentInner(
         hide_when_detached,
     );
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<DomElement>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(ref el) = el {
             register_menu_content(root.menu_contents, el);
         }
@@ -2126,30 +1824,18 @@ fn ContextMenuSubContentInner(
         sub.content.set(el);
     });
 
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (sub.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            if *sub.opened_by_keyboard.peek() {
-                if let Some(first) = enabled_items_in(&content).first() {
-                    focus_element(first);
-                } else {
-                    focus_element(&content);
-                }
+    use_menu_open_focus(sub.open, content_el, move |content| {
+        if *sub.opened_by_keyboard.peek() {
+            if let Some(first) = enabled_items_in(&content).first() {
+                focus_element(first);
+            } else {
+                focus_element(&content);
             }
-        } else if !open {
-            auto_focused.set(false);
         }
     });
 
     use_drop(move || {
+        let _ = level.grace_timer.try_write().map(|mut t| *t = None);
         if let Ok(Some(el)) = content_el.try_read().map(|c| c.clone()) {
             unregister_menu_content(root.menu_contents, &el);
         }
@@ -2184,12 +1870,7 @@ fn ContextMenuSubContentInner(
         open_signal,
         content_el.into(),
         Some(sub.trigger.into()),
-        OverlayLayerConfig {
-            modal: false,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(false),
         close_only_sub,
         on_outside_pointer,
     );
@@ -2235,20 +1916,13 @@ fn ContextMenuSubContentInner(
     });
     let merged = merge(vec![base, attributes]);
 
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: root.dir.as_str(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div {
-                ..merged,
-                ScrollAreaList {
-                    {children}
-                }
-            }
-        }
-    }
+    render_menu_popper_shell(
+        root.dir.as_str(),
+        portal,
+        on_wrapper_mount,
+        merged,
+        children,
+    )
 }
 
 #[cfg(test)]
