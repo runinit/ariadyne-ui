@@ -25,6 +25,7 @@ specimens! {
     "accordion" => accordion,
     "action-dock" => action_dock,
     "activity-feed" => activity_feed,
+    "adjuster" => adjuster,
     "agent-chat" => agent_chat,
     "agent-state" => agent_state,
     "alert" => alert,

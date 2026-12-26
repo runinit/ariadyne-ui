@@ -78,6 +78,48 @@ export default {
       },
     },
   ],
+  adjuster: [
+    { name: "open", run: click("#editor header button") },
+    { name: "compact", run: click("#toggle-preview") },
+    { name: "off", run: click('#selection [role="switch"]') },
+    { name: "jelly", run: click("#selection .v-motion-controls__characters button:nth-child(3)") },
+    { name: "replay", run: click("#selection .v-motion-controls__preview button") },
+    {
+      name: "travelling",
+      at: [64, 160, 400],
+      run: (page) => page.evaluate(() => document.querySelector("#selection .v-motion-controls__preview button").click()),
+    },
+    {
+      name: "export",
+      run: async (page) => {
+        await page.click("#editor header button");
+        await page.click('#editor [data-part="actions"] button:first-child');
+      },
+    },
+    {
+      name: "speed",
+      run: async (page) => {
+        await page.focus('#selection [aria-label="Motion speed"]');
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+    {
+      name: "spinner",
+      run: async (page) => {
+        await page.click("#editor header button");
+        await page.selectOption("#editor fieldset:nth-of-type(2) select", { value: "jelly" });
+        await page.selectOption("#editor fieldset:nth-of-type(4) select", "spinner");
+      },
+    },
+    {
+      name: "invalid-profile",
+      run: async (page) => {
+        await page.click("#editor header button");
+        await page.fill("#editor textarea", "{}");
+        await page.click('#editor [data-part="actions"] button:nth-child(2)');
+      },
+    },
+  ],
   "agent-chat": [
     { name: "permission-allowed", run: (page) => page.getByRole("button", { name: "Allow once" }).click() },
     { name: "permission-denied", run: (page) => page.getByRole("button", { name: "Deny" }).click() },
