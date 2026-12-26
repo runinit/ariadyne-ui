@@ -422,6 +422,89 @@ label:has(input:disabled) { cursor:not-allowed; }
   }
 }
 @layer utilities {
+.v-scrim:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  position: fixed;
+  inset: 0;
+  background-color: var(--v-scrim);
+  z-index: calc(var(--z-dialog) - 1);
+}
+
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, calc(100% - 48px));
+  height: fit-content;
+  background: var(--v-canvas);
+  border-radius: var(--r-sheet);
+  padding: var(--s-8);
+  z-index: var(--z-dialog);
+  display: grid;
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--v-border);
+  gap: var(--s-4);
+}
+
+.v-dialog__head:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.v-dialog__actions:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  display: flex;
+  gap: var(--s-3);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+
+.v-section:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  padding-top: 6px;
+  font-weight: var(--fw-medium);
+}
+
+.v-body-2:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--v-text-2);
+}
+
+[data-slot="alert-dialog-cancel"].absolute.right-4.top-4 {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* Matches upstream typography.css for .v-section[data-slot] and .v-body-2[data-slot] until typography is ported. */
+[data-slot="alert-dialog-title"],
+[data-slot="alert-dialog-description"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Reset UA [popover] chrome so top-layer overlay and dialog match fixed viewport geometry,
+   and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
+[popover][data-slot="alert-dialog-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="alert-dialog-content"] {
+  border: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
 .v-alert {
   display: grid;
   gap: 0 var(--s-4);
@@ -2722,6 +2805,99 @@ div[data-slot="field-group"] {
     outline: 2px solid Highlight;
     color: Highlight;
   }
+}
+/* deviates: temporary typography.css max-width:100% override for [data-slot="alert-dialog-description"]; remove once typography is ported in Phase 4 Wave 0. */
+/* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
+.v-scrim:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  position: fixed;
+  inset: 0;
+  background: var(--v-scrim);
+  z-index: var(--z-sheet);
+}
+.v-dialog__head:where(
+  [data-slot="alert-dialog"],
+  [data-slot^="alert-dialog-"]
+) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+.v-dialog__actions:where(
+  [data-slot="alert-dialog"],
+  [data-slot^="alert-dialog-"]
+) {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}
+/* Scrim paint and retained close use the shared opacity-only Motion lane. */
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  animation: v-dialog-in var(--t-max) var(--enter) both;
+}
+.v-dialog__head:where(
+  [data-slot="alert-dialog"],
+  [data-slot^="alert-dialog-"]
+) {
+  align-items: start;
+}
+.v-dialog__head:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"])
+  .v-section {
+  font-size: var(--fs-section);
+  line-height: 1.15;
+  padding-top: var(--s-2);
+}
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"])
+  > .v-body-2 {
+  max-width: 52ch;
+}
+.v-dialog__actions:where(
+  [data-slot="alert-dialog"],
+  [data-slot^="alert-dialog-"]
+) {
+  margin-top: var(--s-2);
+  gap: var(--s-3);
+}
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  scrollbar-gutter: stable;
+}
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  scrollbar-gutter: stable;
+}
+@keyframes v-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes v-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="alert-dialog"],
+  [data-slot^="alert-dialog-"],
+  [data-slot="alert-dialog"]::before,
+  [data-slot="alert-dialog"]::after,
+  [data-slot^="alert-dialog-"]::before,
+  [data-slot^="alert-dialog-"]::after {
+    animation-duration: 0s;
+    animation-iteration-count: 1;
+    transition-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+
+
+/* A long dialog stays inside the screen; its actions remain reachable. */
+[data-slot="alert-dialog-content"] { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; min-width:0; grid-template-columns:minmax(0,1fr); }
+[data-slot="alert-dialog-title"], [data-slot="alert-dialog-description"] { overflow-wrap:anywhere; }
+[data-slot="alert-dialog-footer"] { flex-wrap:wrap; }
+@media (max-width:640px) { [data-slot="alert-dialog-content"] { width:calc(100% - 24px); padding:var(--s-6); } }
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"])
+  > [data-slot="alert-dialog-description"] {
+  max-width: 100%;
 }
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-alert[data-slot].-info {
