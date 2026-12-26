@@ -39,6 +39,25 @@ export default {
     { name: "hover", at: [64, 160], run: (page) => page.hover("#frame-ratio") },
     { name: "hover-default", at: [64, 160], run: (page) => page.hover("#variant-default") },
   ],
+  "assembly-part": [
+    { name: "reshape", run: click("#reshape-btn") },
+    {
+      name: "press-after-reshape",
+      run: async (page) => {
+        await page.click("#reshape-btn");
+        await page.click("#native-btn");
+      },
+    },
+    { name: "exit", run: click("#exit-btn") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#reshape-btn");
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "reshaping", at: [64, 160, 480], run: (page) => page.evaluate(() => document.querySelector("#reshape-btn")?.click()) },
+  ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   breadcrumb: [
     { name: "hover", run: (page) => page.hover("#home-link") },

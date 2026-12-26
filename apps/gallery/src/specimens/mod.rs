@@ -27,6 +27,7 @@ specimens! {
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "aspect-ratio" => aspect_ratio,
+    "assembly-part" => assembly_part,
     "badge" => badge,
     "breadcrumb" => breadcrumb,
     "button" => button,

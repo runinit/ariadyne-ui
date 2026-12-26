@@ -13818,6 +13818,18 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
 .v-item-adornment[data-size="lg"] .v-icon { width:21px; height:21px; }
 .v-item-adornment[data-custom] > * { max-width:100%; max-height:100%; }
 :is([data-disabled="true"]:not([data-disabled="false"]),[aria-disabled="true"]) .v-item-adornment { opacity:.5; filter:saturate(.3); }
+/* Travel owns only geometry. Native component paint and interaction resume at rest. */
+.v-assembly-part[data-assembly-part] {position:absolute;margin:0;min-width:0;min-height:0;box-sizing:border-box;transform-origin:center;isolation:isolate;}
+.v-assembly-part[data-assembly-released="false"] {border-radius:0;transition:none;rotate:var(--assembly-rotation,0deg);--assembly-tone:var(--v-pink);}
+.v-assembly-part[data-assembly-tone="blue"] {--assembly-tone:var(--v-blue);}
+.v-assembly-part[data-assembly-tone="olive"] {--assembly-tone:var(--v-olive);}
+.v-assembly-part[data-assembly-tone="yellow"] {--assembly-tone:var(--v-yellow);}
+:root .v-assembly-part[data-assembly-part][data-assembly-released="false"]:not([data-assembly-paint-probe]) {--c:var(--assembly-paint-bg,var(--assembly-tone));background:var(--assembly-paint-bg,var(--assembly-tone));color:var(--assembly-paint-ink,var(--v-on-accent));box-shadow:none;border:0;}
+.v-assembly-part > .v-assembly-content {opacity:var(--assembly-content-opacity,1);transition:none;}
+.v-assembly-part[data-assembly-revealing="false"] > .v-assembly-content {opacity:0;}
+.v-assembly-part[data-assembly-released="true"] > .v-assembly-content {opacity:1;}
+@media(prefers-reduced-motion:reduce){.v-assembly-part > .v-assembly-content{transition:none;}}
+[data-flow="off"] .v-assembly-part > .v-assembly-content {transition:none;}
 /* The SVG face takes the same semantic paint as the native fallback. */
 :root .v-btn.v-hero-button[data-slot][data-hero-variant] {
   --hero-fill: var(--v-ink);
