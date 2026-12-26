@@ -143,6 +143,7 @@ specimens! {
     "popover" => popover,
     "portal-field" => portal_field,
     "presence" => presence,
+    "preview" => preview,
     "profile-card" => profile_card,
     "progress" => progress,
     "questionnaire" => questionnaire,

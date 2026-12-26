@@ -1676,6 +1676,38 @@ export default {
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
   ],
+  preview: [
+    { name: "code", run: (page) => page.getByRole("tab", { name: "Code", exact: true }).click() },
+    {
+      name: "picker-open",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Background", exact: true }).click();
+        const picker = page.getByRole("dialog", { name: "Choose preview background" });
+        await picker.getByRole("button", { name: "Dots", pressed: true }).waitFor();
+        for (const [name, count] of [["Atmosphere", 7], ["Patterns", 8]]) {
+          const group = picker.getByRole("group", { name, exact: true });
+          if (await group.getByRole("button").count() !== count) throw new Error(`Missing ${name} choices`);
+        }
+        if (await picker.locator("canvas").count()) throw new Error("Swatches mounted a canvas");
+      },
+    },
+    {
+      name: "pattern-grid",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Background", exact: true }).click();
+        await page.getByRole("button", { name: "Grid", exact: true }).click();
+        await page.waitForSelector('.v-preview__canvas [data-pattern="grid"]');
+      },
+    },
+    {
+      name: "living-pigment",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Background", exact: true }).click();
+        await page.getByRole("button", { name: "Pigment wash", exact: true }).click();
+        await page.waitForSelector('.v-preview__canvas [data-slot="pigment-field"]');
+      },
+    },
+  ],
   "profile-card": [
     { name: "follow", run: click('[data-assembly-part="primary"]') },
     { name: "composer", run: click('[data-assembly-part="secondary"]') },
