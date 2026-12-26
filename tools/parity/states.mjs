@@ -789,6 +789,9 @@ export default {
       run: (page) => page.focus("#dock-glass button[data-dock-index='1']"),
     },
   ],
+  "dots-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   drawer: [
     { name: "open-default", run: click("#open-default") },
     { name: "open-close-btn", run: async (page) => { await page.click("#open-close-btn"); await page.mouse.move(0, 0); } },

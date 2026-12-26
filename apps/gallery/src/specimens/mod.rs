@@ -75,6 +75,7 @@ specimens! {
     "direction" => direction,
     "dither-dissolve" => dither_dissolve,
     "dock" => dock,
+    "dots-background" => dots_background,
     "drawer" => drawer,
     "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,
