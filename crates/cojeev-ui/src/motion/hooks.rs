@@ -458,7 +458,7 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
 
     const SUPPRESS: &str = r#"[data-flow="off"],[data-motion="off"]"#;
 
-    let mut local_off = use_hook(|| CopyValue::new(false));
+    let local_off = use_hook(|| CopyValue::new(false));
     let enabled = move || {
         BROWSER
             && !dom::hidden()

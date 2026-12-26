@@ -36,6 +36,7 @@ pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
 }
 
 /// Where a mouse or pointer event happened in the viewport without integer truncation.
+#[cfg(target_arch = "wasm32")]
 pub(crate) fn mouse_position(event: &web_sys::MouseEvent) -> (f64, f64) {
     client_position(event)
 }
