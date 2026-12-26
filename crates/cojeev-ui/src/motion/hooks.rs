@@ -529,6 +529,66 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
     (mount, stage.into())
 }
 
+/// Visibility and local/global stillness state for decorative guidance cues.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GuidanceMotion {
+    pub enabled: bool,
+    pub in_view: bool,
+    pub quiet: bool,
+}
+
+/// Combines [`use_motion_visibility`] and [`use_choreography`] with local or ancestor
+/// `[data-flow="off"]` / `[data-no-glide]` suppression.
+#[allow(dead_code)]
+pub(crate) fn use_guidance_motion() -> (Mount, ReadSignal<GuidanceMotion>) {
+    use dom::ElementExt;
+
+    const SUPPRESS: &str = r#"[data-flow="off"],[data-no-glide]"#;
+
+    let choreography = use_choreography();
+    let (vis_mount, stage) = use_motion_visibility();
+    let local_quiet = use_signal(|| false);
+    let local_mount = use_behaviour(move |el| {
+        let el_node: Element = el.clone().unchecked_into();
+        let el_for_obs = el_node.clone();
+        let sync_local = std::rc::Rc::new(move || {
+            let mut local_quiet = local_quiet;
+            let quiet = el_node.within(SUPPRESS).is_some();
+            let changed = local_quiet.try_read().ok().is_some_and(|cur| *cur != quiet);
+            if changed {
+                let _ = local_quiet.try_write().map(|mut cur| *cur = quiet);
+            }
+        });
+        sync_local();
+        let mutations = dom::Mutations::new({
+            let sync_local = std::rc::Rc::clone(&sync_local);
+            move |_| sync_local()
+        });
+        if let Some(observer) = &mutations {
+            let attrs = &["data-flow", "data-no-glide"];
+            observer.attributes(&el_for_obs, attrs);
+            for ancestor in el_for_obs.ancestors() {
+                observer.attributes(&ancestor, attrs);
+            }
+        }
+        mutations
+    });
+    let state = use_memo(move || {
+        let current = stage();
+        GuidanceMotion {
+            enabled: current.enabled,
+            in_view: current.in_view,
+            quiet: choreography().quiet || local_quiet(),
+        }
+    });
+    let mount = use_callback(move |event: MountedEvent| {
+        vis_mount.call(event.clone());
+        local_mount.call(event);
+    });
+    (mount, state.into())
+}
+
 /// Calls `paint` with the milliseconds since `active` turned true, on every frame while it holds,
 /// and with `None` when the element should return to rest.
 pub(crate) fn use_loop(
