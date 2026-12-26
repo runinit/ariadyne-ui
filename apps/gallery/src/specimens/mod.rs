@@ -76,6 +76,7 @@ specimens! {
     "dialog" => dialog,
     "direction" => direction,
     "dither-dissolve" => dither_dissolve,
+    "dither-sculpture" => dither_sculpture,
     "dock" => dock,
     "dots-background" => dots_background,
     "drawer" => drawer,

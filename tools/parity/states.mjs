@@ -767,6 +767,12 @@ export default {
   "dither-dissolve": [
     { name: "active", run: click("#dither-toggle") },
   ],
+  "dither-sculpture": [
+    { name: "halftone", run: (page) => page.selectOption("#dither-pattern", "halftone") },
+    { name: "diffusion", run: (page) => page.selectOption("#dither-pattern", "diffusion") },
+    { name: "stipple", run: (page) => page.selectOption("#dither-pattern", "stipple") },
+    { name: "invalid", run: click("#dither-invalid") },
+  ],
   dock: [
     { name: "select", run: click("#dock-glass button[data-dock-index='1']") },
     {
