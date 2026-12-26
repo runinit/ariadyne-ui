@@ -1,0 +1,17 @@
+/* Reset UA [popover] chrome so top-layer overlay and detail match fixed viewport geometry.
+   These surfaces omit data-slot in upstream, so they keep transparent tap highlight. */
+[popover].v-linear-modal__overlay {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[popover].v-linear-modal__detail {
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
