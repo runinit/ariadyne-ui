@@ -95,5 +95,6 @@ specimens! {
     "toast" => toast,
     "toggle" => toggle,
     "toggle-group" => toggle_group,
+    "tooltip" => tooltip,
     "typography" => typography,
 }
