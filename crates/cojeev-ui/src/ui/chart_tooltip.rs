@@ -1,0 +1,516 @@
+//! Shared controlled tooltip rendered inside a chart's plot bounds.
+//!
+//! Coordinates and bounds are local to the enclosing chart plot. The tooltip keeps its visible
+//! rows bounded without adding a scrollbar; overflow series remain in assistive text.
+//!
+//! Ported from `upstream/registry/cojeev/ui/chart-tooltip.tsx`. The `className` prop is forwarded
+//! through `attributes` and `valueFormatter` is `Option<Callback<f64, String>>`, defaulting to an
+//! en-US locale-style number formatter matching `Number.prototype.toLocaleString()`.
+
+use std::cmp::Ordering;
+
+use dioxus::prelude::*;
+use dioxus_primitives::dioxus_attributes::attributes;
+
+use crate::{
+    attributes::{merge, style},
+    motion::{BROWSER, choreography, use_behaviour, use_choreography},
+    ui::{
+        card::Card,
+        chart_geometry::{ChartColor, PlotPoint, chart_color, format_coord, tooltip_position},
+    },
+};
+
+#[cfg(target_arch = "wasm32")]
+use crate::motion::browser::dom;
+
+/// Presentation mode controlling how [`ChartTooltip`] orders and summarizes series rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartTooltipPresentation {
+    /// Compare series in their original order.
+    #[default]
+    Compare,
+    /// Show the known subtotal above the series rows.
+    Summary,
+    /// Rank series from highest to lowest value, placing missing values last.
+    Ranked,
+}
+
+impl ChartTooltipPresentation {
+    /// Returns the `data-presentation` attribute value matching upstream.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Compare => "compare",
+            Self::Summary => "summary",
+            Self::Ranked => "ranked",
+        }
+    }
+}
+
+/// One series entry displayed inside a [`ChartTooltip`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChartTooltipItem {
+    /// Human-readable label for the series.
+    pub label: String,
+    /// Observed numeric value, or `None` when missing.
+    pub value: Option<f64>,
+    /// Optional explicit palette color; defaults to cycling through `CHART_COLORS`.
+    pub color: Option<ChartColor>,
+}
+
+impl ChartTooltipItem {
+    /// Creates a tooltip item with the given label and optional numeric value.
+    pub fn new(label: impl Into<String>, value: Option<f64>) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            color: None,
+        }
+    }
+
+    /// Assigns an explicit [`ChartColor`] to this entry.
+    pub fn with_color(mut self, color: ChartColor) -> Self {
+        self.color = Some(color);
+        self
+    }
+}
+
+/// Active point payload displayed by a [`ChartTooltip`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChartTooltipData {
+    /// Point or category heading shown at the top of the tooltip.
+    pub label: String,
+    /// Series observations for this point.
+    pub items: Vec<ChartTooltipItem>,
+}
+
+impl ChartTooltipData {
+    /// Creates an active tooltip payload for a point label and its series items.
+    pub fn new(label: impl Into<String>, items: Vec<ChartTooltipItem>) -> Self {
+        Self {
+            label: label.into(),
+            items,
+        }
+    }
+}
+
+/// Local width and height of the plot area containing a [`ChartTooltip`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartTooltipBounds {
+    /// Plot width in CSS pixels.
+    pub width: f64,
+    /// Plot height in CSS pixels.
+    pub height: f64,
+}
+
+impl Default for ChartTooltipBounds {
+    fn default() -> Self {
+        Self {
+            width: 320.0,
+            height: 280.0,
+        }
+    }
+}
+
+/// Formats a numeric value using en-US grouping and up to three fractional digits, matching the
+/// default `value.toLocaleString()` behavior in Chromium.
+pub(crate) fn format_tooltip_value(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-∞".to_string()
+        } else {
+            "∞".to_string()
+        };
+    }
+    let negative = value.is_sign_negative() && value != 0.0;
+    let abs = value.abs();
+    // Round to 3 decimal places to match JS en-US default maximumFractionDigits: 3.
+    let rounded = (abs * 1000.0).round() / 1000.0;
+    let raw = format!("{rounded:.3}");
+    let (int_part, frac_part) = match raw.split_once('.') {
+        Some((i, f)) => {
+            let trimmed = f.trim_end_matches('0');
+            (i, trimmed)
+        }
+        None => (raw.as_str(), ""),
+    };
+    let mut grouped = String::with_capacity(int_part.len() + int_part.len() / 3);
+    for (idx, ch) in int_part.chars().enumerate() {
+        if idx > 0 && (int_part.len() - idx).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    let mut out = String::with_capacity(grouped.len() + frac_part.len() + 2);
+    if negative && (grouped != "0" || !frac_part.is_empty()) {
+        out.push('-');
+    }
+    out.push_str(&grouped);
+    if !frac_part.is_empty() {
+        out.push('.');
+        out.push_str(frac_part);
+    }
+    out
+}
+
+/// Computes the maximum number of visible rows that fit inside the plot height.
+pub(crate) fn tooltip_row_limit(
+    bounds_height: f64,
+    presentation: ChartTooltipPresentation,
+) -> usize {
+    let summary_offset = if presentation == ChartTooltipPresentation::Summary {
+        52.0
+    } else {
+        0.0
+    };
+    let raw = ((bounds_height - 80.0 - summary_offset) / 32.0).floor();
+    if !raw.is_finite() || raw <= 0.0 {
+        0
+    } else {
+        (raw as usize).min(6)
+    }
+}
+
+/// Returns rows paired with their original index, sorted descending by value in `Ranked` mode.
+pub(crate) fn indexed_rows(
+    items: &[ChartTooltipItem],
+    presentation: ChartTooltipPresentation,
+) -> Vec<(usize, &ChartTooltipItem)> {
+    let mut rows: Vec<(usize, &ChartTooltipItem)> = items.iter().enumerate().collect();
+    if presentation == ChartTooltipPresentation::Ranked {
+        rows.sort_by(|a, b| match (a.1.value, b.1.value) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(av), Some(bv)) => bv.partial_cmp(&av).unwrap_or(Ordering::Equal),
+        });
+    }
+    rows
+}
+
+/// Counts observed values and sums them without treating missing entries as zero.
+pub(crate) fn known_subtotal(rows: &[(usize, &ChartTooltipItem)]) -> (usize, f64) {
+    let mut count = 0usize;
+    let mut sum = 0.0_f64;
+    for (_, item) in rows {
+        if let Some(value) = item.value {
+            count += 1;
+            sum += value;
+        }
+    }
+    (count, sum)
+}
+
+/// Formats a zero-padded rank label (`01`, `02`, ...) matching upstream.
+pub(crate) fn format_rank(index: usize) -> String {
+    format!("{:02}", index + 1)
+}
+
+/// Computes the clamped tooltip box width and maximum height inside `bounds`.
+pub(crate) fn tooltip_dimensions(bounds: ChartTooltipBounds) -> (f64, f64) {
+    let width = 220.0_f64.min((bounds.width - 16.0).max(1.0));
+    let max_height = (bounds.height - 16.0).max(1.0);
+    (width, max_height)
+}
+
+#[cfg(target_arch = "wasm32")]
+struct TooltipObserver {
+    _resizes: Option<dom::Resizes>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct TooltipObserver;
+
+/// A controlled tooltip shared by every chart; coordinates are local to its plot.
+#[component]
+pub fn ChartTooltip(
+    /// Optional DOM id for `aria-describedby` linking.
+    id: Option<String>,
+    /// Active point data. When `None`, nothing is rendered.
+    active: Option<ChartTooltipData>,
+    /// Pointer or anchor coordinates local to the plot.
+    #[props(default = PlotPoint { x: 0.0, y: 0.0 })]
+    position: PlotPoint,
+    /// Bounding dimensions of the enclosing plot area.
+    #[props(default)]
+    bounds: ChartTooltipBounds,
+    /// Custom formatter for numeric series values and subtotals.
+    value_formatter: Option<Callback<f64, String>>,
+    /// Compare original series, show their known subtotal, or rank them by value.
+    #[props(default)]
+    presentation: ChartTooltipPresentation,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+) -> Element {
+    let timing = use_choreography();
+    let mut measured = use_signal(|| (220.0_f64, 100.0_f64));
+    let on_measure = use_callback(move |(width, height): (f64, f64)| {
+        let current = *measured.peek();
+        if (width - current.0).abs() > 0.5 || (height - current.1).abs() > 0.5 {
+            measured.set((width, height));
+        }
+    });
+
+    let mount = use_behaviour(move |_el| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if !BROWSER {
+                return TooltipObserver { _resizes: None };
+            }
+            let measure = {
+                let el = _el.clone();
+                move || {
+                    on_measure.call((el.offset_width() as f64, el.offset_height() as f64));
+                }
+            };
+            measure();
+            let observer = dom::Resizes::new(move |_| measure());
+            if let Some(ref obs) = observer {
+                obs.observe(&_el);
+            }
+            TooltipObserver { _resizes: observer }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (BROWSER, on_measure);
+            TooltipObserver
+        }
+    });
+
+    let Some(active) = active else {
+        return rsx! {};
+    };
+
+    let (tip_w, tip_h) = measured();
+    let target = tooltip_position(
+        position.x,
+        position.y,
+        bounds.width,
+        bounds.height,
+        tip_w.min(bounds.width - 16.0),
+        tip_h,
+    );
+    let (width_px, max_height_px) = tooltip_dimensions(bounds);
+
+    let rows = indexed_rows(&active.items, presentation);
+    let (known_count, subtotal) = known_subtotal(&rows);
+    let row_limit = tooltip_row_limit(bounds.height, presentation);
+    let visible_count = row_limit.min(rows.len());
+    let visible_rows = &rows[..visible_count];
+    let remaining = &rows[visible_count..];
+
+    let format_value = |value: f64| match value_formatter {
+        Some(ref formatter) => formatter.call(value),
+        None => format_tooltip_value(value),
+    };
+
+    let mut base = attributes!(div {
+        id: id,
+        role: "tooltip",
+        class: "v-chart-tooltip",
+        "data-slot": "chart-tooltip",
+        "data-presentation": presentation.as_str(),
+        onmounted: move |event| mount.call(event),
+    });
+    base.push(style("width", format!("{}px", format_coord(width_px))));
+    base.push(style(
+        "max-height",
+        format!("{}px", format_coord(max_height_px)),
+    ));
+    base.push(style(
+        "transform",
+        format!(
+            "translateX({}px) translateY({}px)",
+            format_coord(target.x),
+            format_coord(target.y)
+        ),
+    ));
+    if !timing().quiet {
+        let [x1, y1, x2, y2] = choreography::ease::ENTER;
+        base.push(style(
+            "transition",
+            format!(
+                "transform {}s cubic-bezier({x1}, {y1}, {x2}, {y2})",
+                choreography::duration::QUICK
+            ),
+        ));
+    }
+
+    let remaining_text = remaining
+        .iter()
+        .map(|(_, item)| {
+            let formatted = match item.value {
+                None => "No observation".to_string(),
+                Some(v) => format_value(v),
+            };
+            format!("{}: {formatted}", item.label)
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+
+    rsx! {
+        div {
+            key: "tooltip",
+            ..merge(vec![base, attributes]),
+            Card {
+                class: "v-chart-tooltip__card",
+                "data-morph": "none",
+                div { class: "v-chart-tooltip__label", "{active.label}" }
+                if presentation == ChartTooltipPresentation::Summary {
+                    div { class: "v-chart-tooltip__total",
+                        span {
+                            if known_count == rows.len() { "Total" } else { "Known subtotal" }
+                        }
+                        strong {
+                            if known_count > 0 { "{format_value(subtotal)}" } else { "Not observed" }
+                        }
+                    }
+                }
+                for (index, (orig_index, item)) in visible_rows.iter().enumerate() {
+                    div {
+                        key: "{item.label}-{orig_index}",
+                        class: "v-chart-tooltip__row",
+                        if presentation == ChartTooltipPresentation::Ranked {
+                            span {
+                                class: "v-chart-tooltip__rank",
+                                "aria-label": "Rank {index + 1}",
+                                "{format_rank(index)}"
+                            }
+                        }
+                        span {
+                            class: "v-chart-key",
+                            style: "background: {chart_color(item.color, *orig_index)}",
+                            "aria-hidden": "true",
+                        }
+                        span { "{item.label}" }
+                        strong {
+                            if let Some(v) = item.value {
+                                "{format_value(v)}"
+                            } else {
+                                "No observation"
+                            }
+                        }
+                    }
+                }
+                if !remaining.is_empty() {
+                    span {
+                        class: "v-chart-tooltip__empty",
+                        "aria-hidden": "true",
+                        "+{remaining.len()} more series"
+                    }
+                    span { class: "sr-only", "{remaining_text}" }
+                }
+                if rows.is_empty() {
+                    span { class: "v-chart-tooltip__empty", "No observations for this point." }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_numbers_with_grouping_and_three_decimal_places() {
+        assert_eq!(format_tooltip_value(0.0), "0");
+        assert_eq!(format_tooltip_value(-0.0), "0");
+        assert_eq!(format_tooltip_value(18.0), "18");
+        assert_eq!(format_tooltip_value(1234.0), "1,234");
+        assert_eq!(format_tooltip_value(-1234567.0), "-1,234,567");
+        assert_eq!(format_tooltip_value(1234.5), "1,234.5");
+        assert_eq!(format_tooltip_value(1234.5678), "1,234.568");
+        assert_eq!(format_tooltip_value(f64::NAN), "NaN");
+        assert_eq!(format_tooltip_value(f64::INFINITY), "∞");
+        assert_eq!(format_tooltip_value(f64::NEG_INFINITY), "-∞");
+    }
+
+    #[test]
+    fn row_limit_respects_bounds_and_summary_offset() {
+        assert_eq!(
+            tooltip_row_limit(280.0, ChartTooltipPresentation::Compare),
+            6
+        );
+        assert_eq!(
+            tooltip_row_limit(280.0, ChartTooltipPresentation::Summary),
+            4
+        );
+        assert_eq!(
+            tooltip_row_limit(180.0, ChartTooltipPresentation::Compare),
+            3
+        );
+        assert_eq!(
+            tooltip_row_limit(180.0, ChartTooltipPresentation::Summary),
+            1
+        );
+        assert_eq!(
+            tooltip_row_limit(60.0, ChartTooltipPresentation::Compare),
+            0
+        );
+        assert_eq!(
+            tooltip_row_limit(400.0, ChartTooltipPresentation::Compare),
+            6
+        );
+        assert_eq!(
+            tooltip_row_limit(f64::NAN, ChartTooltipPresentation::Compare),
+            0
+        );
+    }
+
+    #[test]
+    fn ranked_rows_sort_descending_with_missing_last() {
+        let items = vec![
+            ChartTooltipItem::new("Low", Some(10.0)),
+            ChartTooltipItem::new("Missing", None),
+            ChartTooltipItem::new("High", Some(42.0)),
+            ChartTooltipItem::new("Mid", Some(24.0)),
+        ];
+        let compare = indexed_rows(&items, ChartTooltipPresentation::Compare);
+        assert_eq!(
+            compare
+                .iter()
+                .map(|(_, i)| i.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Low", "Missing", "High", "Mid"]
+        );
+        let ranked = indexed_rows(&items, ChartTooltipPresentation::Ranked);
+        assert_eq!(
+            ranked
+                .iter()
+                .map(|(orig, i)| (*orig, i.label.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(2, "High"), (3, "Mid"), (0, "Low"), (1, "Missing")]
+        );
+        assert_eq!(known_subtotal(&ranked), (3, 76.0));
+        assert_eq!(format_rank(0), "01");
+        assert_eq!(format_rank(9), "10");
+    }
+
+    #[test]
+    fn tooltip_dimensions_clamp_to_at_least_one_pixel() {
+        assert_eq!(
+            tooltip_dimensions(ChartTooltipBounds {
+                width: 320.0,
+                height: 280.0,
+            }),
+            (220.0, 264.0)
+        );
+        assert_eq!(
+            tooltip_dimensions(ChartTooltipBounds {
+                width: 180.0,
+                height: 120.0,
+            }),
+            (164.0, 104.0)
+        );
+        assert_eq!(
+            tooltip_dimensions(ChartTooltipBounds {
+                width: 8.0,
+                height: 10.0,
+            }),
+            (1.0, 1.0)
+        );
+    }
+}
