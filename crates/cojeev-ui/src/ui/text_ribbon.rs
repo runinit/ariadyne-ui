@@ -207,15 +207,24 @@ struct Nodes {
 }
 impl Nodes {
     fn read(host: Host) -> Option<Self> {
+        let path: SvgPathElement = host.query_selector("defs path").ok()??.dyn_into().ok()?;
+        let sample: SvgTextContentElement = host
+            .query_selector(".v-text-ribbon__sample")
+            .ok()??
+            .dyn_into()
+            .ok()?;
+        let words_text = host.query_selector(".v-text-ribbon__words").ok()??;
+        let words = host.query_selector("textPath").ok()??;
+        const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+        for el in [sample.as_ref(), &words_text] {
+            let _ = el.remove_attribute("xml:space");
+            let _ = el.set_attribute_ns(Some(XML_NS), "xml:space", "preserve");
+        }
         Some(Self {
-            path: host.query_selector("defs path").ok()??.dyn_into().ok()?,
-            sample: host
-                .query_selector(".v-text-ribbon__sample")
-                .ok()??
-                .dyn_into()
-                .ok()?,
-            words: host.query_selector("textPath").ok()??,
             host,
+            path,
+            sample,
+            words,
         })
     }
 }
