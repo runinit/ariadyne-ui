@@ -49,7 +49,6 @@ pub fn AmbientBackground(
                 if variant == AmbientBackgroundVariant::Contour {
                     svg {
                         class: "v-ambient-background__contour",
-                        "aria-hidden": "true",
                         view_box: "0 0 600 600",
                         fill: "none",
                         ellipse { cx: "300", cy: "300", rx: "260", ry: "214" }
