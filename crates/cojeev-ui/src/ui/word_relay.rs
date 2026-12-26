@@ -398,6 +398,26 @@ pub fn WordRelay(
         word_count,
     );
     let motion_quiet = !stage_val.enabled || !stage_val.in_view || paused_val;
+    let mut auto_sig = use_signal(|| auto);
+    if *auto_sig.peek() != auto {
+        auto_sig.set(auto);
+    }
+    let mut loop_sig = use_signal(|| loop_phrases);
+    if *loop_sig.peek() != loop_phrases {
+        loop_sig.set(loop_phrases);
+    }
+    let mut interval_sig = use_signal(|| interval);
+    if *interval_sig.peek() != interval {
+        interval_sig.set(interval);
+    }
+    let mut duration_sig = use_signal(|| duration);
+    if *duration_sig.peek() != duration {
+        duration_sig.set(duration);
+    }
+    let mut stagger_sig = use_signal(|| stagger);
+    if *stagger_sig.peek() != stagger {
+        stagger_sig.set(stagger);
+    }
     let running = auto
         && !paused_val
         && !hovered()
@@ -448,20 +468,25 @@ pub fn WordRelay(
             );
             let is_paused = paused();
             let st = stage();
-            let is_running = auto
+            let is_auto = auto_sig();
+            let is_loop = loop_sig();
+            let interval_val = interval_sig();
+            let duration_val = duration_sig();
+            let stagger_val = stagger_sig();
+            let is_running = is_auto
                 && !is_paused
                 && !hovered()
                 && !focused()
                 && st.enabled
                 && st.in_view
                 && count > 1
-                && (loop_phrases || cur < count - 1);
+                && (is_loop || cur < count - 1);
             if !BROWSER || !is_running {
                 return;
             }
             let longest = longest_unit_count(&words_now, split());
-            let timing = relay_timing(duration, stagger, longest);
-            let ms = timer_delay_ms(timing.window, interval);
+            let timing = relay_timing(duration_val, stagger_val, longest);
+            let ms = timer_delay_ms(timing.window, interval_val);
             *timer_eff.borrow_mut() = Some(timer::after(ms, move || advance.call(())));
         });
 
