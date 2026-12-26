@@ -4903,6 +4903,10 @@ div[data-slot="field-group"] {
 .v-target-cursor__mark i:nth-child(2) { right:0; top:0; border-left:0; border-bottom:0; border-radius:0 var(--r-xs) 0 0; }
 .v-target-cursor__mark i:nth-child(3) { right:0; bottom:0; border-left:0; border-top:0; border-radius:0 0 var(--r-xs); }
 .v-target-cursor__mark i:nth-child(4) { left:0; bottom:0; border-right:0; border-top:0; border-radius:0 0 0 var(--r-xs); }
+.v-orbit-images { position:relative; width:100%; min-width:0; height:340px; overflow:hidden; border-radius:var(--r-panel); background:var(--v-beige); }
+.v-orbit-images__center { position:absolute; inset:25% 22%; display:grid; place-items:center; text-align:center; }
+.v-orbit-images__image { position:absolute; top:0; left:0; width:72px; height:88px; object-fit:cover; border-radius:var(--r-md); }
+@media(max-width:480px) { .v-orbit-images { height:280px; } .v-orbit-images__image { width:58px; height:72px; } }
 .v-swarm-cursor { --effect-accent:var(--v-pink); }
 .v-swarm-cursor canvas { display:block; }
 .v-elastic-mesh { --effect-accent:var(--v-pink); }

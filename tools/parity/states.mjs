@@ -1403,6 +1403,17 @@ export default {
     { name: "right", run: click("#side-right") },
     { name: "empty", run: click("#toggle-empty") },
   ],
+  "orbit-images": [
+    { name: "paused", run: click('button:has-text("Pause orbit")') },
+    { name: "reverse", run: click('button:has-text("Reverse direction")') },
+    {
+      name: "replace",
+      run: async (page) => {
+        await page.click('button:has-text("Pause orbit")');
+        await page.click('button:has-text("Replace images")');
+      },
+    },
+  ],
   "organism-assembly": [
     { name: "side-panel", run: click('[data-assembly-choice="side-panel"]') },
     { name: "dock", run: click('[data-assembly-choice="dock"]') },
