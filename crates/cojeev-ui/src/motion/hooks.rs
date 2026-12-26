@@ -452,33 +452,78 @@ fn ambient_preferences_take_priority_over_visibility_and_pause() {
     assert_eq!(ambient_motion(false, true, false), "running");
 }
 
-/// Keeps an effect still while nobody can see it.
+/// Keeps an effect still while nobody can see it or motion is suppressed locally or globally.
 pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
-    let enabled = || BROWSER && !dom::hidden() && !dom::reduced() && !store::settings().is_quiet();
+    use dom::ElementExt;
+
+    const SUPPRESS: &str = r#"[data-flow="off"],[data-motion="off"]"#;
+
+    let mut local_off = use_hook(|| CopyValue::new(false));
+    let enabled = move || {
+        BROWSER
+            && !dom::hidden()
+            && !dom::reduced()
+            && !store::settings().is_quiet()
+            && !local_off.try_read().is_ok_and(|off| *off)
+    };
     let mut stage = use_signal(|| Stage {
         enabled: enabled(),
         in_view: false,
     });
     let update = use_callback(move |next: Stage| {
-        if *stage.peek() != next {
-            stage.set(next);
+        let different = stage
+            .try_read()
+            .ok()
+            .is_some_and(|current| *current != next);
+        if different {
+            let _ = stage.try_write().map(|mut current| *current = next);
         }
     });
     use_preferences(use_callback(move |()| {
-        let next = Stage {
-            enabled: enabled(),
-            ..*stage.peek()
-        };
-        update.call(next);
+        let current = stage.try_read().ok().map(|cur| *cur);
+        if let Some(current) = current {
+            update.call(Stage {
+                enabled: enabled(),
+                ..current
+            });
+        }
     }));
     let mount = use_behaviour(move |el| {
-        dom::Visibility::new(&el, 0.1, move |in_view| {
-            let next = Stage {
-                in_view,
-                ..*stage.peek()
-            };
-            update.call(next);
-        })
+        let el_node: Element = el.clone().unchecked_into();
+        let el_for_obs = el_node.clone();
+        let sync_local = std::rc::Rc::new(move || {
+            let off = el_node.within(SUPPRESS).is_some();
+            let changed = local_off.try_read().ok().is_some_and(|cur| *cur != off);
+            if changed {
+                let _ = local_off.try_write().map(|mut cur| *cur = off);
+            }
+            let current = stage.try_read().ok().map(|cur| *cur);
+            if let Some(current) = current {
+                update.call(Stage {
+                    enabled: enabled(),
+                    ..current
+                });
+            }
+        });
+        sync_local();
+        let mutations = dom::Mutations::new({
+            let sync_local = std::rc::Rc::clone(&sync_local);
+            move |_| sync_local()
+        });
+        if let Some(observer) = &mutations {
+            let attrs = &["data-flow", "data-motion"];
+            observer.attributes(&el_for_obs, attrs);
+            for ancestor in el_for_obs.ancestors() {
+                observer.attributes(&ancestor, attrs);
+            }
+        }
+        let visibility = dom::Visibility::new(&el, 0.1, move |in_view| {
+            let current = stage.try_read().ok().map(|cur| *cur);
+            if let Some(current) = current {
+                update.call(Stage { in_view, ..current });
+            }
+        });
+        (visibility, mutations)
     });
     (mount, stage.into())
 }
