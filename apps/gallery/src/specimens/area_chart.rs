@@ -83,7 +83,11 @@ pub fn Specimen() -> Element {
             div { class: "v-chart-example", "data-chart-mode": geometry,
                 div { class: "v-chart-example__tools",
                     ChartDatasetSelect { value: dataset, options, on_value_change: move |value| mode.set(value) }
-                    span { role: "status", "Local demonstration · {status}" }
+                    span { role: "status",
+                        "Local demonstration ·"
+                        " "
+                        "{status}"
+                    }
                 }
                 AreaChart {
                     data, series, variant: variant(), appearance: ChartAppearance::Analysis, summary,

@@ -89,7 +89,7 @@ pub fn Specimen() -> Element {
         div {
             class: "v-chart-example",
             "data-chart-mode": current_variant.as_str(),
-            style: "max-width:760px;min-width:0;grid-template-columns:minmax(0,1fr)",
+            style: "max-width:760px;min-width:0;max-height:820px;overflow:auto;grid-template-columns:minmax(0,1fr)",
             div { class: "v-chart-example__tools",
                 ChartDatasetSelect {
                     options,
