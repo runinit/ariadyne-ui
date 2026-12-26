@@ -441,6 +441,25 @@ export default {
       },
     },
   ],
+  chart: [
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "hidden-series", run: click(".v-chart-legend button") },
+    { name: "pointer", run: (page) => page.hover(".v-chart-svg", { position: { x: 50, y: 100 } }) },
+    ...["ArrowRight", "End", "Escape"].map((key) => ({
+      name: `inspect-${key.toLowerCase()}`,
+      run: async (page) => {
+        await page.focus(".v-chart-svg");
+        await page.keyboard.press(key);
+      },
+    })),
+    ...["Brief", "Ledger", "Empty", "Compact"].map((label) => ({
+      name: label.toLowerCase(),
+      run: async (page) => {
+        await page.click(".v-chart-control [role=combobox]");
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+  ],
   "chart-tooltip": [
     { name: "summary", run: click("#ct-pres-summary") },
     { name: "ranked", run: click("#ct-pres-ranked") },

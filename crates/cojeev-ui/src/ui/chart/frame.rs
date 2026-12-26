@@ -1,0 +1,566 @@
+//! Shared plot layout, inspection, and legend controls.
+
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+use dioxus::prelude::*;
+use dioxus_primitives::dioxus_attributes::attributes;
+
+use super::{ChartContainer, ChartDataTable, ChartDatum, use_chart_id};
+use crate::{
+    Slot,
+    attributes::merge,
+    motion::{
+        Channels, Surface,
+        browser::dom::{self, StyleExt},
+        use_behaviour, use_choreography,
+    },
+    ui::{
+        Button, ButtonSize, ButtonVariant, CHART_COLORS, Card, CardContent, CardDescription,
+        CardFooter, CardHeader, CardTitle, ChartColor, ChartPoint, ChartSeries, ChartTooltip,
+        ChartTooltipBounds, ChartTooltipData, ChartTooltipItem, MotionPresence, MotionSurface,
+        PlotPoint, PresencePreset, chart_color, chart_geometry::use_chart_motion,
+        chart_tooltip::format_tooltip_value,
+    },
+};
+
+/// Which part of a dataset a legend button controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartLegendMode {
+    /// Toggle a complete series.
+    #[default]
+    Series,
+    /// Toggle an individual observation.
+    Points,
+}
+
+/// How pointer movement selects a visible observation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartInteraction {
+    /// Nearest sample along the horizontal axis.
+    #[default]
+    X,
+    /// Containing horizontal band along the vertical axis.
+    Y,
+    /// Containing vertical band along the horizontal axis.
+    Columns,
+    /// Nearest spoke starting at twelve o'clock.
+    Radar,
+    /// Marks select themselves using the plot's inspect callback.
+    Shape,
+}
+
+/// Reading layout independent of plot geometry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartAppearance {
+    /// Prioritize the interactive plot.
+    #[default]
+    Analysis,
+    /// Include a source measure.
+    Brief,
+    /// Keep exact values visible alongside the plot.
+    Ledger,
+}
+
+impl ChartAppearance {
+    fn token(self) -> &'static str {
+        match self {
+            Self::Analysis => "analysis",
+            Self::Brief => "brief",
+            Self::Ledger => "ledger",
+        }
+    }
+}
+
+/// A source measure independent of the current legend selection.
+#[derive(Clone, PartialEq)]
+pub struct ChartSummary {
+    /// Measure name.
+    pub label: String,
+    /// Formatted value or custom content.
+    pub value: Element,
+    /// Optional context for the measure.
+    pub detail: Option<String>,
+}
+
+/// The measured coordinate system and visible rows supplied to a plot renderer.
+#[derive(Clone, PartialEq)]
+pub struct ChartPlotState {
+    /// SVG viewport width.
+    pub width: f64,
+    /// SVG viewport height.
+    pub height: f64,
+    /// Left plot boundary.
+    pub left: f64,
+    /// Right plot boundary.
+    pub right: f64,
+    /// Top plot boundary.
+    pub top: f64,
+    /// Bottom plot boundary.
+    pub bottom: f64,
+    /// Visible observations in source order.
+    pub data: Vec<ChartPoint>,
+    /// Visible series with resolved colors.
+    pub series: Vec<ChartSeries>,
+    /// Resolved palette in visible point order for point legends.
+    pub point_colors: Vec<ChartColor>,
+    /// Inspected index into the visible data.
+    pub active: Option<usize>,
+    /// Stable prefix for SVG definitions.
+    pub id: String,
+    /// Selects a visible observation, clamping to the available range.
+    pub inspect: Callback<usize>,
+}
+
+const HEIGHT: f64 = 300.0;
+const TOP: f64 = 24.0;
+const BOTTOM: f64 = HEIGHT - 42.0;
+
+#[derive(Clone, Copy)]
+struct Layout {
+    width: f64,
+    left: f64,
+    right: f64,
+    count: usize,
+    interaction: ChartInteraction,
+}
+
+impl Layout {
+    fn index(self, p: PlotPoint) -> Option<usize> {
+        let count = self.count as f64;
+        let fraction = (p.x - self.left) / (self.right - self.left);
+        let index = match self.interaction {
+            ChartInteraction::X => (fraction * (count - 1.0)).round(),
+            ChartInteraction::Columns => (fraction * count).floor(),
+            ChartInteraction::Y => ((p.y - TOP) / (BOTTOM - TOP) * count).floor(),
+            ChartInteraction::Radar => {
+                let angle =
+                    ((p.y - HEIGHT / 2.0).atan2(p.x - self.width / 2.0) + FRAC_PI_2 + TAU) % TAU;
+                (angle / TAU * count).round() % count
+            }
+            ChartInteraction::Shape => return None,
+        };
+        Some((index as usize).min(self.count.saturating_sub(1)))
+    }
+}
+
+fn use_plot_width() -> (crate::motion::Mount, f64) {
+    let mut width = use_signal(|| 640.0);
+    let update = use_callback(move |pixels: i32| {
+        let next = f64::from(pixels.max(64));
+        if pixels > 0 && *width.peek() != next {
+            width.set(next);
+        }
+    });
+    let mount = use_behaviour(move |el| {
+        let node = el.clone();
+        let measure = move || update.call(node.client_width());
+        measure();
+        let observer = dom::Resizes::new(move |_| measure());
+        if let Some(observer) = &observer {
+            observer.observe(&el);
+        }
+        observer
+    });
+    (mount, width())
+}
+
+fn use_frame_entry() -> crate::motion::Mount {
+    let timing = use_chart_motion();
+    use_behaviour(move |el| {
+        let initial = Channels {
+            opacity: 0.0,
+            y: 6.0,
+            ..Channels::SHOWN
+        };
+        let timing = *timing.peek();
+        let surface = Surface::new(
+            &el,
+            if timing.quiet {
+                Channels::SHOWN
+            } else {
+                initial
+            },
+            initial,
+            Channels::SHOWN,
+        );
+        if !timing.quiet {
+            el.style_to("transform", "translateY(var(--presence-y,0px))");
+            surface.to(Channels::SHOWN, timing.transition, move || {
+                el.style_to("transform", "")
+            });
+        }
+        surface
+    })
+}
+
+// Keep the outgoing plot mounted but inert until its fade ends. The next branch
+// mounts only then, so the plot never occupies two rows during a transition.
+fn use_plot_transition(has_values: bool) -> (bool, crate::motion::Mount) {
+    let timing = use_choreography();
+    let mut shown = use_signal(|| has_values);
+    let mut surface = use_hook(|| CopyValue::new(None::<Surface>));
+    let mut initial = use_hook(|| CopyValue::new(true));
+    let hidden = Channels {
+        opacity: 0.0,
+        ..Channels::SHOWN
+    };
+    let mount = use_behaviour(move |el| {
+        let from = if initial.replace(false) || timing.peek().quiet {
+            Channels::SHOWN
+        } else {
+            hidden
+        };
+        let next = Surface::new(&el, from, hidden, hidden);
+        next.show(&timing.peek(), 0.0);
+        surface.set(Some(next));
+    });
+    let switch = use_callback(move |next| shown.set(next));
+    use_effect(use_reactive((&has_values,), move |(target,)| {
+        let timing = timing();
+        let guard = surface.peek();
+        if let Some(surface) = guard.as_ref() {
+            if shown() == target {
+                surface.show(&timing, 0.0);
+            } else {
+                surface.to(hidden, timing.transition, move || switch.call(target));
+            }
+        } else if shown() != target {
+            switch.call(target);
+        }
+    }));
+    (shown(), mount)
+}
+
+fn table_rows(data: &[ChartPoint], series: &[ChartSeries]) -> Vec<ChartDatum> {
+    let mut rows = Vec::with_capacity(data.len() * series.len());
+    for point in data {
+        for item in series {
+            let label = if series.len() == 1 {
+                point.label.clone()
+            } else {
+                format!("{} · {}", point.label, item.label)
+            };
+            rows.push(ChartDatum::new(label, point.finite(&item.key)));
+        }
+    }
+    rows
+}
+
+#[component]
+fn LegendItem(item: ChartSeries, pressed: bool, toggle: Callback<String>) -> Element {
+    let key = item.key;
+    let color = chart_color(item.color, 0);
+    rsx! {
+        MotionSurface {
+            preset: PresencePreset::Fade,
+            aria_pressed: "{pressed}", class: "v-chart-legend__item",
+            r#as: move |slot: Slot| {
+                let key = key.clone();
+                rsx! {
+                    Button {
+                        variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        attributes: slot.attributes,
+                        onclick: move |_| toggle.call(key.clone()),
+                        {slot.children}
+                    }
+                }
+            },
+            span { class: "v-chart-key", style: "background: {color}", "aria-hidden": "true" }
+            "{item.label}"
+        }
+    }
+}
+
+/// Responsive composition with an inspectable SVG, legend, live status and source table.
+#[component]
+pub fn ChartFrame(
+    data: Vec<ChartPoint>,
+    series: Vec<ChartSeries>,
+    #[props(default = "Chart".to_string())] caption: String,
+    description: Option<String>,
+    #[props(default = true)] show_table: bool,
+    #[props(default)] table_visible: bool,
+    value_formatter: Option<Callback<f64, String>>,
+    #[props(default)] legend_mode: ChartLegendMode,
+    #[props(default)] interaction: ChartInteraction,
+    #[props(default = "No observations to plot.".to_string())] empty_message: String,
+    appearance: Option<ChartAppearance>,
+    summary: Option<ChartSummary>,
+    /// Optional source-order slice colors for point legends.
+    #[props(default)]
+    point_colors: Vec<Option<ChartColor>>,
+    /// Renders SVG marks in the measured coordinate system.
+    plot: Callback<ChartPlotState, Element>,
+    #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
+) -> Element {
+    let id = use_chart_id();
+    let entry = use_frame_entry();
+    let (measure, width) = use_plot_width();
+    let mut active = use_signal(|| None::<usize>);
+    let mut keyboard = use_signal(|| false);
+    let mut pointer = use_signal(|| PlotPoint { x: 80.0, y: 60.0 });
+    let mut hidden = use_signal(Vec::<String>::new);
+    let mut table = use_signal(|| (table_visible, table_visible));
+    if table.peek().0 != table_visible {
+        table.set((table_visible, table_visible));
+    }
+    let ledger = appearance == Some(ChartAppearance::Ledger);
+    let expanded = show_table && (ledger || table().1);
+    let points = legend_mode == ChartLegendMode::Points;
+    let mut series = series;
+    for (i, item) in series.iter_mut().enumerate() {
+        item.color
+            .get_or_insert(CHART_COLORS[i % CHART_COLORS.len()]);
+    }
+    let legend = if points {
+        data.iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let color = point_colors
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .unwrap_or(CHART_COLORS[i % CHART_COLORS.len()]);
+                ChartSeries::new(format!("point-{i}"), &row.label).with_color(color)
+            })
+            .collect::<Vec<_>>()
+    } else {
+        series.clone()
+    };
+    let excluded = hidden();
+    let toggle = use_callback(move |key: String| {
+        let mut keys = hidden.write();
+        if keys.contains(&key) {
+            keys.retain(|k| k != &key);
+        } else {
+            keys.push(key);
+        }
+        active.set(None);
+    });
+    let source_count = data.len();
+    let rows = if show_table {
+        table_rows(&data, &series)
+    } else {
+        Vec::new()
+    };
+    let (data, colors) = if points {
+        data.into_iter()
+            .zip(&legend)
+            .filter(|(_, item)| !excluded.contains(&item.key))
+            .map(|(row, item)| (row, item.color.unwrap_or_default()))
+            .unzip::<_, _, Vec<_>, Vec<_>>()
+    } else {
+        series.retain(|item| !excluded.contains(&item.key));
+        (data, Vec::new())
+    };
+    let has_values = series
+        .iter()
+        .any(|item| data.iter().any(|p| p.finite(&item.key).is_some()));
+    let (show_plot, fade) = use_plot_transition(has_values);
+    let count = data.len();
+    let left = if interaction == ChartInteraction::Y {
+        (width * 0.27).min(100.0)
+    } else {
+        42.0
+    };
+    let right = width - 18.0;
+    let layout = Layout {
+        width,
+        left,
+        right,
+        count,
+        interaction,
+    };
+    let inspect =
+        use_callback(move |index: usize| active.set(Some(index.min(count.saturating_sub(1)))));
+    let current = active().and_then(|index| data.get(index).map(|row| (index, row)));
+    let tip = current.map(|(index, row)| {
+        ChartTooltipData::new(
+            &row.label,
+            series
+                .iter()
+                .map(|item| ChartTooltipItem {
+                    label: item.label.clone(),
+                    value: row.finite(&item.key),
+                    color: if points {
+                        colors.get(index).copied()
+                    } else {
+                        item.color
+                    },
+                })
+                .collect(),
+        )
+    });
+    let status = tip.as_ref().filter(|_| keyboard()).map(|tip| {
+        let values = tip
+            .items
+            .iter()
+            .map(|item| {
+                let text = item.value.map_or_else(
+                    || "No observation".to_string(),
+                    |v| {
+                        value_formatter
+                            .map_or_else(|| format_tooltip_value(v), |format| format.call(v))
+                    },
+                );
+                format!("{}: {text}", item.label)
+            })
+            .collect::<Vec<_>>()
+            .join(". ");
+        format!("{}. {values}", tip.label)
+    });
+    let keydown = use_callback(move |event: KeyboardEvent| {
+        let index = active.peek().unwrap_or_default();
+        let last = count.saturating_sub(1);
+        let next = match event.key() {
+            Key::Escape => {
+                active.set(None);
+                return;
+            }
+            Key::Home => 0,
+            Key::End => last,
+            Key::ArrowLeft | Key::ArrowUp => index.saturating_sub(1),
+            Key::ArrowRight | Key::ArrowDown => (index + 1).min(last),
+            _ => return,
+        };
+        event.prevent_default();
+        inspect.call(next);
+        pointer.set(PlotPoint {
+            x: left + (right - left) * (next as f64 + 0.5) / count.max(1) as f64,
+            y: HEIGHT * 0.36,
+        });
+    });
+    let mut host = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let track = use_callback(move |event: PointerEvent| {
+        let data = event.data();
+        let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
+            return;
+        };
+        let Some(node) = host.peek().clone() else {
+            return;
+        };
+        let rect = node.get_bounding_client_rect();
+        let (x, y) = dom::position(native);
+        let p = PlotPoint {
+            x: (x - rect.left()) * width / rect.width(),
+            y: (y - rect.top()) * HEIGHT / rect.height(),
+        };
+        keyboard.set(false);
+        pointer.set(p);
+        if let Some(index) = layout.index(p) {
+            inspect.call(index);
+        }
+    });
+    let mut marks = use_hook(|| CopyValue::new(rsx! {}));
+    if has_values && show_plot {
+        marks.set(plot.call(ChartPlotState {
+            width,
+            height: HEIGHT,
+            left,
+            right,
+            top: TOP,
+            bottom: BOTTOM,
+            data,
+            series,
+            point_colors: colors,
+            active: active(),
+            id: id.clone(),
+            inspect,
+        }));
+    }
+    let leaving = show_plot && !has_values;
+    let summary = summary.unwrap_or_else(|| ChartSummary {
+        label: "Source observations".into(),
+        value: rsx! { "{source_count}" },
+        detail: Some("Includes rows with missing values.".into()),
+    });
+    let description = description.filter(|s| !s.is_empty());
+    let base = attributes!(figure {
+        class: "v-chart-frame", "data-appearance": appearance.map(ChartAppearance::token),
+        "data-table-visible": "{expanded}", aria_labelledby: "{id}-title",
+        aria_describedby: description.as_ref().map(|_| format!("{id}-description")),
+    });
+    rsx! {
+        ChartContainer { attributes: merge(vec![base, attributes]),
+            div { onmounted: entry,
+                Card {
+                    CardHeader { class: "v-chart-frame__header",
+                        CardTitle { id: "{id}-title", "{caption}" }
+                        if let Some(text) = description {
+                            CardDescription { id: "{id}-description", "{text}" }
+                        }
+                    }
+                    if appearance == Some(ChartAppearance::Brief) {
+                        div { class: "v-chart-summary",
+                            span { "{summary.label}" }
+                            strong { {summary.value} }
+                            if let Some(detail) = summary.detail.filter(|s| !s.is_empty()) { p { "{detail}" } }
+                            span { class: "v-chart-summary__scope", "Source measure · not filtered by the legend" }
+                        }
+                    }
+                    CardContent { class: "v-chart-frame__content",
+                        div { class: "v-chart-legend", role: "group", aria_label: "{caption} visible data",
+                            MotionPresence { present: true,
+                                for item in &legend {
+                                    LegendItem { key: "{item.key}", item: item.clone(), pressed: !excluded.contains(&item.key), toggle }
+                                }
+                            }
+                        }
+                        div { class: "v-chart-plot", "data-slot": "chart-plot", style: "height:300px",
+                            onmounted: measure, onpointerleave: move |_| active.set(None),
+                            if show_plot {
+                                svg {
+                                    view_box: "0 0 {width} 300", role: "group",
+                                    tabindex: if leaving { "-1" } else { "0" },
+                                    "aria-hidden": leaving.then_some("true"),
+                                    style: leaving.then_some("pointer-events:none"),
+                                    "aria-label": "{caption}. Use arrow keys to inspect observations; Escape dismisses the tooltip.",
+                                    "aria-describedby": tip.as_ref().map(|_| format!("{id}-tooltip")),
+                                    class: "v-chart-svg", "data-slot": "chart-svg",
+                                    onmounted: move |event: MountedEvent| {
+                                        host.set(event.data().downcast::<web_sys::Element>().cloned());
+                                        fade.call(event);
+                                    },
+                                    onfocus: move |_| {
+                                        keyboard.set(true);
+                                        if active.peek().is_none() {
+                                            inspect.call(0);
+                                            pointer.set(PlotPoint { x: left, y: TOP });
+                                        }
+                                    },
+                                    onblur: move |_| { keyboard.set(false); active.set(None); },
+                                    onkeydown: keydown, onpointermove: track,
+                                    {marks.peek().clone()}
+                                }
+                            } else {
+                                div { class: "v-chart-empty", onmounted: fade,
+                                    span { class: "v-chart-key", "aria-hidden": "true" }
+                                    if excluded.is_empty() { "{empty_message}" } else { "Choose a legend item to show its data." }
+                                }
+                            }
+                            span { class: "v-sr", role: "status", aria_live: "polite", aria_atomic: "true", {status} }
+                            ChartTooltip { id: "{id}-tooltip", active: tip, position: pointer(),
+                                bounds: ChartTooltipBounds { width, height: HEIGHT }, value_formatter }
+                        }
+                    }
+                    CardFooter { class: "v-chart-frame__footer",
+                        span { "Hover to explore · Arrow keys to inspect" }
+                        if show_table && !ledger {
+                            Button {
+                                variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                                aria_expanded: "{expanded}", aria_controls: "{id}-data",
+                                onclick: move |_| table.set((table_visible, !expanded)),
+                                if expanded { "Hide data" } else { "Show data" }
+                            }
+                        }
+                    }
+                    if show_table {
+                        div { id: "{id}-data", class: expanded.then_some("v-chart-frame__table"),
+                            ChartDataTable { data: rows, caption, visually_hidden: !expanded }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
