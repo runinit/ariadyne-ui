@@ -274,13 +274,41 @@ pub(crate) mod gl {
     }
 
     /// Retire a dedicated scene context when its canvas will never be reused.
-    #[allow(dead_code)]
     pub fn lose_context(gl: &Gl) {
         if let Ok(Some(extension)) = gl.get_extension("WEBGL_lose_context") {
             // This named extension has no JS constructor for an instanceof check.
             extension
                 .unchecked_into::<WebglLoseContext>()
                 .lose_context();
+        }
+    }
+
+    /// Retire a WebGL2 context and shrink its backing store once its canvas is detached.
+    ///
+    /// Dioxus drops component hooks during diffing before DOM removal mutations flush, so a
+    /// canvas may still report `is_connected() == true` inside `Drop`. If already detached,
+    /// retire synchronously; otherwise recheck on a microtask after mutations flush so
+    /// same-canvas re-initialisation keeps its context alive while unmounted canvases free GPU
+    /// memory.
+    pub fn retire_if_detached(gl: Gl, canvas: HtmlCanvasElement) {
+        let retire = |gl: &Gl, canvas: &HtmlCanvasElement| {
+            if !canvas.is_connected() {
+                if !gl.is_context_lost() {
+                    lose_context(gl);
+                }
+                canvas.set_width(1);
+                canvas.set_height(1);
+            }
+        };
+        if !canvas.is_connected() {
+            retire(&gl, &canvas);
+            return;
+        }
+        if let Some(window) = dom::window() {
+            let callback = wasm_bindgen::closure::Closure::once_into_js(move || {
+                retire(&gl, &canvas);
+            });
+            window.queue_microtask(callback.unchecked_ref());
         }
     }
 
@@ -410,6 +438,7 @@ void main() {
     type Location = Option<WebGlUniformLocation>;
 
     struct Program {
+        canvas: HtmlCanvasElement,
         gl: Gl,
         program: WebGlProgram,
         vertex: WebGlShader,
@@ -442,6 +471,7 @@ void main() {
             gl.vertex_attrib_pointer_with_i32(position, 2, Gl::FLOAT, false, 0, 0);
             let uniform = |name: &str| gl.get_uniform_location(&program, name);
             Some(Self {
+                canvas: canvas.clone(),
                 size: uniform("uSize"),
                 time: uniform("uTime"),
                 intensity: uniform("uIntensity"),
@@ -482,6 +512,7 @@ void main() {
                 self.gl.delete_shader(Some(&self.vertex));
                 self.gl.delete_shader(Some(&self.fragment));
             }
+            gl::retire_if_detached(self.gl.clone(), self.canvas.clone());
         }
     }
 
@@ -646,7 +677,7 @@ void main() {
 
     impl Drop for LivingShaderHandle {
         fn drop(&mut self) {
-            // The same canvas may be remounted immediately. Never force context loss here.
+            // `Program::drop` retires the WebGL2 context only once the canvas is detached.
             self.field.disposed.set(true);
             self.field.cancel();
             self.field.program.take();
