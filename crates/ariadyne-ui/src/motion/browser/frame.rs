@@ -73,6 +73,10 @@ pub(crate) struct Ticker(#[expect(dead_code, reason = "holds the closure alive")
 
 /// Calls `paint` on every frame from the next, with the milliseconds since now.
 pub(crate) fn repeat(paint: impl Fn(f64) + 'static) -> Ticker {
+    repeat_rc(Rc::new(paint))
+}
+
+fn repeat_rc(paint: Paint) -> Ticker {
     let start = dom::now();
     let paint: Paint = Rc::new(move |time| paint((time - start).max(0.0)));
     TICKERS.with_borrow_mut(|tickers| tickers.push(Rc::downgrade(&paint)));

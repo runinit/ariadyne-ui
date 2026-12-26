@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 // `dx` also links active stylesheets from the page's head, so nothing is ever drawn without them.
 // Under the default `full` feature, a single combined bundle is emitted (100% parity-identical
-// single `<link>`). Under partial feature sets (`core`, `overlays`, `charts`, `effects`, `webgl`),
+// single `<link>`). Under partial feature sets,
 // only the stylesheets for enabled Cargo features are bundled and linked.
 #[cfg(feature = "full")]
 const BUNDLE: Asset = asset!(
@@ -10,9 +10,14 @@ const BUNDLE: Asset = asset!(
     AssetOptions::css().with_static_head(true)
 );
 
-#[cfg(all(not(feature = "full"), feature = "core"))]
-const CORE_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-core.css",
+#[cfg(all(not(feature = "full"), feature = "primitives"))]
+const PRIMITIVES_BUNDLE: Asset = asset!(
+    "/assets/ariadyne-primitives.css",
+    AssetOptions::css().with_static_head(true)
+);
+#[cfg(all(not(feature = "full"), feature = "organisms"))]
+const ORGANISMS_BUNDLE: Asset = asset!(
+    "/assets/ariadyne-organisms.css",
     AssetOptions::css().with_static_head(true)
 );
 #[cfg(all(not(feature = "full"), feature = "overlays"))]
@@ -64,13 +69,25 @@ pub fn AriadyneStyles() -> Element {
     #[cfg(not(feature = "full"))]
     {
         rsx! {
-            if cfg!(feature = "core") {
+            if cfg!(feature = "primitives") {
                 {
-                    #[cfg(feature = "core")]
+                    #[cfg(feature = "primitives")]
                     {
-                        rsx! { document::Stylesheet { href: CORE_BUNDLE } }
+                        rsx! { document::Stylesheet { href: PRIMITIVES_BUNDLE } }
                     }
-                    #[cfg(not(feature = "core"))]
+                    #[cfg(not(feature = "primitives"))]
+                    {
+                        rsx! {}
+                    }
+                }
+            }
+            if cfg!(feature = "organisms") {
+                {
+                    #[cfg(feature = "organisms")]
+                    {
+                        rsx! { document::Stylesheet { href: ORGANISMS_BUNDLE } }
+                    }
+                    #[cfg(not(feature = "organisms"))]
                     {
                         rsx! {}
                     }

@@ -545,26 +545,26 @@ pub fn compute_position(
                     continue;
                 }
 
-                // Every candidate overflowed: prefer candidates fitting on the main axis, sorted
-                // by main cross-axis overflow; otherwise pick minimum total positive overflow.
-                let mut main_fit: Vec<_> = flip_overflows
-                    .iter()
-                    .filter(|(_, o)| o[0] <= 0.0)
-                    .copied()
-                    .collect();
-                let chosen = if !main_fit.is_empty() {
-                    main_fit.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
-                    main_fit[0].0
+                // Prefer a main-axis fit. Strict comparisons keep the first placement on ties.
+                let mut main_fit: Option<(_, f64)> = None;
+                for &(candidate, overflow) in &flip_overflows {
+                    if overflow[0] <= 0.0
+                        && main_fit.is_none_or(|(_, score)| overflow[1].total_cmp(&score).is_lt())
+                    {
+                        main_fit = Some((candidate, overflow[1]));
+                    }
+                }
+                let chosen = if let Some((candidate, _)) = main_fit {
+                    candidate
                 } else {
-                    let mut best = flip_overflows
-                        .iter()
-                        .map(|(p, o)| {
-                            let sum: f64 = o.iter().copied().filter(|&v| v > 0.0).sum();
-                            (*p, sum)
-                        })
-                        .collect::<Vec<_>>();
-                    best.sort_by(|a, b| a.1.total_cmp(&b.1));
-                    best[0].0
+                    let mut best: Option<(_, f64)> = None;
+                    for &(candidate, overflow) in &flip_overflows {
+                        let sum: f64 = overflow.into_iter().filter(|&v| v > 0.0).sum();
+                        if best.is_none_or(|(_, score)| sum.total_cmp(&score).is_lt()) {
+                            best = Some((candidate, sum));
+                        }
+                    }
+                    best.map_or(placement, |(candidate, _)| candidate)
                 };
                 if placement != chosen {
                     placement = chosen;

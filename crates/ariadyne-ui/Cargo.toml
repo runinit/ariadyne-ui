@@ -9,12 +9,14 @@ publish.workspace = true
 
 [features]
 default = ["full"]
-core = []
-overlays = ["core"]
-charts = ["core", "overlays"]
-effects = ["core"]
+primitives = []
+organisms = ["primitives"]
+core = ["primitives", "organisms"]
+overlays = ["primitives"]
+charts = ["primitives", "overlays"]
+effects = ["primitives"]
 webgl = [
-    "core",
+    "primitives",
     "overlays",
     "effects",
     "web-sys/ImageBitmap",
@@ -126,7 +128,7 @@ workspace = true
 
 [[test]]
 name = "accordion"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "accordion_gallery"
@@ -134,27 +136,27 @@ required-features = ["effects"]
 
 [[test]]
 name = "action_dock"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "activity_feed"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "adjuster"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "agent_chat"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "agent_state"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "alert"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "alert_dialog"
@@ -166,11 +168,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "animated_icon"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "animated_number"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "appearance"
@@ -186,23 +188,23 @@ required-features = ["effects"]
 
 [[test]]
 name = "aspect_ratio"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "assembly_part"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "attachment"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "avatar"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "badge"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "bar_chart"
@@ -210,39 +212,39 @@ required-features = ["charts"]
 
 [[test]]
 name = "bento_builder"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "bento_grid"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "breadcrumb"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "bubble"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "button"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "button_group"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "buy_me_coffee"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "calendar"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "card"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "caret_swap"
@@ -250,7 +252,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "carousel"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "chart"
@@ -262,7 +264,7 @@ required-features = ["charts"]
 
 [[test]]
 name = "checkbox"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "click_spark"
@@ -270,11 +272,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "code_block"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "collapsible"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "combobox"
@@ -286,7 +288,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "compact_dashboard"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "context_menu"
@@ -302,11 +304,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "conversation_panel"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "data_table"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "date_picker"
@@ -322,7 +324,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "direction"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "dither_dissolve"
@@ -334,7 +336,7 @@ required-features = ["webgl"]
 
 [[test]]
 name = "dock"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "dots_background"
@@ -350,7 +352,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "dropzone"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "elastic_mesh"
@@ -358,7 +360,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "empty"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "falling_text"
@@ -366,7 +368,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "field"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "float_layer"
@@ -378,7 +380,7 @@ required-features = ["webgl"]
 
 [[test]]
 name = "focus_session"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "folds_background"
@@ -410,11 +412,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "hero_button"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "hook_order"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "hover_card"
@@ -422,7 +424,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "icon"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "image_masking"
@@ -442,23 +444,23 @@ required-features = ["webgl"]
 
 [[test]]
 name = "input"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "input_group"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "input_otp"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "invite_card"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "item"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "item_adornment"
@@ -466,11 +468,11 @@ required-features = ["overlays"]
 
 [[test]]
 name = "kbd"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "label"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "line_chart"
@@ -482,7 +484,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "living_link"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "magic_rings"
@@ -490,7 +492,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "marker"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "marquee"
@@ -502,11 +504,11 @@ required-features = ["overlays"]
 
 [[test]]
 name = "message"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "message_scroller"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "meta_balls"
@@ -514,7 +516,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "milestone_path"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "motion_drawer"
@@ -526,7 +528,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "native_select"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "navigation_menu"
@@ -534,7 +536,7 @@ required-features = ["overlays"]
 
 [[test]]
 name = "number_input"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "option_wheel"
@@ -546,15 +548,15 @@ required-features = ["effects"]
 
 [[test]]
 name = "organism_assembly"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "organism_composition"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "pagination"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "particle_sculpture"
@@ -566,7 +568,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "pattern_background"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "pebbles_background"
@@ -594,7 +596,7 @@ required-features = ["webgl"]
 
 [[test]]
 name = "presence"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "preview"
@@ -602,15 +604,15 @@ required-features = ["webgl"]
 
 [[test]]
 name = "profile_card"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "progress"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "questionnaire"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "radar_chart"
@@ -622,15 +624,15 @@ required-features = ["charts"]
 
 [[test]]
 name = "radio_group"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "reading_trail"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "resizable"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "ripple_distortion"
@@ -638,7 +640,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "scroll_area"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "scroll_expand"
@@ -666,11 +668,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "separator"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "shape"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "shape_artwork"
@@ -686,19 +688,19 @@ required-features = ["overlays"]
 
 [[test]]
 name = "sidebar"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "skeleton"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "slider"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "spinner"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "sprouts_background"
@@ -714,7 +716,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "swapy"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "swarm_cursor"
@@ -722,15 +724,15 @@ required-features = ["effects"]
 
 [[test]]
 name = "switch"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "table"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "tabs"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "target_cursor"
@@ -746,11 +748,11 @@ required-features = ["effects"]
 
 [[test]]
 name = "textarea"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "theme_toggle"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "toast"
@@ -758,11 +760,11 @@ required-features = ["overlays"]
 
 [[test]]
 name = "toggle"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "toggle_group"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "tooltip"
@@ -770,11 +772,11 @@ required-features = ["overlays"]
 
 [[test]]
 name = "tree"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "typography"
-required-features = ["core"]
+required-features = ["primitives"]
 
 [[test]]
 name = "typography_vortex"
@@ -806,7 +808,7 @@ required-features = ["effects"]
 
 [[test]]
 name = "work_side_panel"
-required-features = ["core"]
+required-features = ["organisms"]
 
 [[test]]
 name = "writing_caret"

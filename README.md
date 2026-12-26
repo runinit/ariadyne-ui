@@ -19,16 +19,18 @@ fn App() -> Element {
 
 ### Cargo feature tiers & tiered CSS bundles
 
-Default features enable `full`. Opt out with `default-features = false` and pick only the tiers you need (matching stylesheets keep CSS payload small):
+Mount `AriadyneStyles {}` once. It automatically loads only the enabled tier stylesheets, including dependencies, in cascade order. The default `full` feature combines them into one file. To opt in individually, set `default-features = false`. If you previously relied on an overlay, chart, effect or WebGL feature to bring in organisms, enable `organisms` or `core` explicitly.
 
-| Feature | Components included | Stylesheet component |
+| Feature | Components included | Stylesheets loaded by `AriadyneStyles {}` |
 | --- | --- | --- |
-| `core` | Primitives, forms, layout, typography, cards, tables | `AriadyneCoreStyles` |
-| `overlays` | Dialogs, menus, popovers, tooltips, combobox, command, toast (implies `core`) | `AriadyneOverlaysStyles` |
-| `charts` | Area, bar, line, pie, radar, radial charts and tooltips (implies `core`, `overlays`) | `AriadyneChartsStyles` |
-| `effects` | Canvas 2D / SVG / pointer / text motion effects and backgrounds (implies `core`) | `AriadyneEffectsStyles` |
-| `webgl` | Pure-Rust WebGL2 shader fields, 3D sculptures and preview (implies `core`, `overlays`, `effects`) | `AriadyneStyles` |
-| `full` *(default)* | All 172 components | `AriadyneStyles` |
+| `primitives` | Controls, forms, layout, typography, cards and basic tables | `ariadyne-primitives.css` |
+| `organisms` | Primitives plus composed components such as data tables, trees and dashboards | Primitives + `ariadyne-organisms.css` |
+| `core` | Existing combination of primitives and organisms | Same as `organisms` |
+| `overlays` | Primitives plus dialogs, menus, popovers, tooltips and toasts | Primitives + `ariadyne-overlays.css` |
+| `charts` | Overlays plus area, bar, line, pie, radar and radial charts | Primitives + overlays + `ariadyne-charts.css` |
+| `effects` | Primitives plus Canvas 2D, SVG, pointer and text effects | Primitives + `ariadyne-effects.css` |
+| `webgl` | Overlays and effects plus WebGL2 shader fields, sculptures and preview | Primitives + overlays + effects + `ariadyne-webgl.css` |
+| `full` *(default)* | All 172 components | `ariadyne.css` |
 
 Set `data-mode="dark"` on the `<html>` element for dark mode.
 
