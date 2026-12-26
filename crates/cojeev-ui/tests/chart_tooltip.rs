@@ -156,10 +156,10 @@ fn renders_ranked_order_with_rank_labels_and_missing_last() {
 
 #[test]
 fn bounds_visible_rows_and_exposes_overflow_in_sr_only_text() {
-    let items = (1..=8)
-        .map(|i| ChartTooltipItem::new(format!("Series {i}"), Some(i as f64 * 10.0)))
-        .collect();
     let html = render(|| {
+        let items = (1..=8)
+            .map(|i| ChartTooltipItem::new(format!("Series {i}"), Some(i as f64 * 10.0)))
+            .collect();
         rsx! {
             ChartTooltip {
                 active: Some(ChartTooltipData::new("Busy", items)),

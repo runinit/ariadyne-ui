@@ -352,7 +352,6 @@ pub fn ChartTooltip(
 
     rsx! {
         div {
-            key: "tooltip",
             ..merge(vec![base, attributes]),
             Card {
                 class: "v-chart-tooltip__card",
