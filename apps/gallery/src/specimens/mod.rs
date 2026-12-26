@@ -44,6 +44,7 @@ specimens! {
     "dialog" => dialog,
     "direction" => direction,
     "dock" => dock,
+    "drawer" => drawer,
     "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,
     "empty" => empty,

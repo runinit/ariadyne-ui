@@ -1,0 +1,74 @@
+.v-scrim[data-slot="drawer-overlay"] {
+  position: fixed;
+  inset: 0px;
+  background-color: var(--v-scrim);
+  z-index: calc(var(--z-sheet) - 1);
+}
+
+.v-drawer[data-slot="drawer-content"] {
+  position: fixed;
+  left: var(--s-4);
+  right: var(--s-4);
+  bottom: calc(var(--dock-h) + var(--s-4));
+  background: var(--v-ink);
+  color: var(--v-on-ink);
+  border-radius: var(--r-sheet);
+  padding: var(--s-6) var(--s-5) var(--s-12);
+  z-index: var(--z-sheet);
+}
+
+.v-dialog__head[data-slot="drawer-header"] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.v-dialog__actions[data-slot="drawer-footer"] {
+  display: flex;
+  gap: var(--s-3);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+
+.v-dockpanel__title[data-slot="drawer-title"] {
+  text-align: center;
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
+  margin-bottom: var(--s-2);
+}
+
+.v-body-2[data-slot="drawer-description"] {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--v-text-2);
+}
+
+[data-slot="drawer-close"].absolute.right-4.top-4 {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* Reset UA [popover] chrome so top-layer overlay and drawer match fixed viewport geometry,
+   and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
+[popover][data-slot="drawer-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="drawer-content"] {
+  top: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  -webkit-tap-highlight-color: initial;
+}
