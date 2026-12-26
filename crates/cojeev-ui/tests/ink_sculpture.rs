@@ -1,11 +1,10 @@
-use cojeev_ui::ui::{InkSculpture, InkTreatment, SculptureGeometryInput};
-use dioxus::prelude::*;
+//! Server-rendered ink sculpture stills and invalid geometry feedback.
 
-fn render(element: Element) -> String {
-    let mut dom = VirtualDom::new_with_props(|props: Element| props, element);
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
-}
+mod common;
+
+use cojeev_ui::ui::{InkSculpture, InkTreatment, SculptureGeometryInput};
+use common::render;
+use dioxus::prelude::*;
 
 fn triangle() -> SculptureGeometryInput {
     SculptureGeometryInput {
@@ -17,10 +16,12 @@ fn triangle() -> SculptureGeometryInput {
 
 #[test]
 fn ink_sculpture_renders_valid_geometry_still() {
-    let html = render(rsx! {
-        InkSculpture {
-            geometry: triangle(),
-            paused: true,
+    let html = render(|| {
+        rsx! {
+            InkSculpture {
+                geometry: triangle(),
+                paused: true,
+            }
         }
     });
     assert!(html.contains("<svg"), "{html}");
@@ -42,13 +43,15 @@ fn ink_sculpture_renders_valid_geometry_still() {
 
 #[test]
 fn ink_sculpture_reports_invalid_geometry() {
-    let html = render(rsx! {
-        InkSculpture {
-            geometry: SculptureGeometryInput {
-                positions: vec![],
-                triangles: None,
-                normals: None,
-            },
+    let html = render(|| {
+        rsx! {
+            InkSculpture {
+                geometry: SculptureGeometryInput {
+                    positions: vec![],
+                    triangles: None,
+                    normals: None,
+                },
+            }
         }
     });
     assert!(html.contains(r#"data-renderer="error""#), "{html}");
@@ -58,14 +61,16 @@ fn ink_sculpture_reports_invalid_geometry() {
 
 #[test]
 fn ink_sculpture_forwards_caller_overrides() {
-    let html = render(rsx! {
-        InkSculpture {
-            geometry: triangle(),
-            treatment: InkTreatment::Crosshatch,
-            paused: true,
-            class: "custom-ink",
-            style: "height:240px",
-            "data-testid": "ink-test",
+    let html = render(|| {
+        rsx! {
+            InkSculpture {
+                geometry: triangle(),
+                treatment: InkTreatment::Crosshatch,
+                paused: true,
+                class: "custom-ink",
+                style: "height:240px",
+                "data-testid": "ink-test",
+            }
         }
     });
     assert!(html.contains("custom-ink"), "{html}");
