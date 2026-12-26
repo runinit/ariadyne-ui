@@ -1,0 +1,5 @@
+[application]
+name = "docs-embed"
+
+[web.app]
+title = "Ariadyne UI Embed"

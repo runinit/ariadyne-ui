@@ -1,0 +1,466 @@
+use super::EmbedConfig;
+use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+fn accordion_appearance(value: &str) -> AccordionAppearance {
+    match value {
+        "chapters" => AccordionAppearance::Chapters,
+        "editorial" => AccordionAppearance::Editorial,
+        _ => AccordionAppearance::Faq,
+    }
+}
+
+fn activity_feed_variant(value: &str) -> ActivityFeedVariant {
+    match value {
+        "ledger" => ActivityFeedVariant::Ledger,
+        "bursts" => ActivityFeedVariant::Bursts,
+        _ => ActivityFeedVariant::Thread,
+    }
+}
+
+fn agent_status(value: &str) -> AgentStatus {
+    match value {
+        "working" => AgentStatus::Working,
+        "needs-input" => AgentStatus::NeedsInput,
+        "error" => AgentStatus::Error,
+        "complete" => AgentStatus::Complete,
+        _ => AgentStatus::Thinking,
+    }
+}
+
+fn agent_state_size(value: &str) -> AgentStateSize {
+    match value {
+        "sm" => AgentStateSize::Sm,
+        "lg" => AgentStateSize::Lg,
+        _ => AgentStateSize::Md,
+    }
+}
+
+fn aspect_ratio_variant(value: &str) -> AspectRatioVariant {
+    match value {
+        "default" => AspectRatioVariant::Default,
+        "yellow" => AspectRatioVariant::Yellow,
+        "blue" => AspectRatioVariant::Blue,
+        "olive" => AspectRatioVariant::Olive,
+        _ => AspectRatioVariant::Pink,
+    }
+}
+
+fn assembly_part_tone(value: &str) -> AssemblyPartTone {
+    match value {
+        "blue" => AssemblyPartTone::Blue,
+        "olive" => AssemblyPartTone::Olive,
+        "yellow" => AssemblyPartTone::Yellow,
+        _ => AssemblyPartTone::Pink,
+    }
+}
+
+fn avatar_variant(value: &str) -> AvatarVariant {
+    match value {
+        "square" => AvatarVariant::Square,
+        "pink" => AvatarVariant::Pink,
+        "yellow" => AvatarVariant::Yellow,
+        "olive" => AvatarVariant::Olive,
+        "blue" => AvatarVariant::Blue,
+        "ink" => AvatarVariant::Ink,
+        _ => AvatarVariant::Default,
+    }
+}
+
+fn avatar_size(value: &str) -> AvatarSize {
+    match value {
+        "sm" => AvatarSize::Sm,
+        "lg" => AvatarSize::Lg,
+        _ => AvatarSize::Default,
+    }
+}
+
+fn avatar_shape(value: &str) -> AvatarShape {
+    match value {
+        "rounded" => AvatarShape::Rounded,
+        "pebble" => AvatarShape::Pebble,
+        _ => AvatarShape::Circle,
+    }
+}
+
+fn bento_variant(value: &str) -> BentoVariant {
+    match value {
+        "interlock" => BentoVariant::Interlock,
+        _ => BentoVariant::Classic,
+    }
+}
+
+fn bubble_content_variant(value: &str) -> BubbleContentVariant {
+    match value {
+        "me" => BubbleContentVariant::Me,
+        "tail" => BubbleContentVariant::Tail,
+        _ => BubbleContentVariant::Default,
+    }
+}
+
+fn table_appearance(value: &str) -> TableAppearance {
+    match value {
+        "rich" => TableAppearance::Rich,
+        "comparison" => TableAppearance::Comparison,
+        _ => TableAppearance::Ledger,
+    }
+}
+
+fn duration(value: &str) -> f64 {
+    match value {
+        "300" => 300.0,
+        "1500" => 1500.0,
+        _ => 60.0,
+    }
+}
+
+fn hover_card_appearance(value: &str) -> HoverCardAppearance {
+    match value {
+        "identity" => HoverCardAppearance::Identity,
+        "media" => HoverCardAppearance::Media,
+        _ => HoverCardAppearance::Preview,
+    }
+}
+
+pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
+    let width = if compact { "20rem" } else { "36rem" };
+    let demo = match name {
+        "accordion" => {
+            rsx! { AccordionDemo { appearance: accordion_appearance(&config.appearance) } }
+        }
+        "action-dock" => rsx! { ActionDockDemo {} },
+        "activity-feed" => {
+            rsx! { ActivityFeedDemo { variant: activity_feed_variant(&config.variant) } }
+        }
+        "agent-chat" => rsx! { AgentChatDemo {} },
+        "agent-state" => {
+            rsx! { AgentStateDemo { status: agent_status(&config.secondary), size: agent_state_size(&config.size) } }
+        }
+        "aspect-ratio" => {
+            rsx! { AspectRatioDemo { variant: aspect_ratio_variant(&config.variant) } }
+        }
+        "assembly-part" => rsx! { AssemblyPartDemo { tone: assembly_part_tone(&config.tone) } },
+        "attachment" => rsx! { AttachmentDemo {} },
+        "avatar" => {
+            rsx! { AvatarDemo { variant: avatar_variant(&config.variant), size: avatar_size(&config.size), shape: avatar_shape(&config.secondary) } }
+        }
+        "bento-builder" => {
+            rsx! { BentoBuilderDemo { variant: bento_variant(&config.variant) } }
+        }
+        "bento-grid" => rsx! { BentoGridDemo { variant: bento_variant(&config.variant) } },
+        "bubble" => rsx! { BubbleDemo { variant: bubble_content_variant(&config.variant) } },
+        "compact-dashboard" => rsx! { CompactDashboardDemo {} },
+        "conversation-panel" => rsx! { ConversationPanelDemo {} },
+        "data-table" => rsx! { DataTableDemo { appearance: table_appearance(&config.appearance) } },
+        "direction" => rsx! { DirectionDemo {} },
+        "drawer" => rsx! { DrawerDemo {} },
+        "focus-session" => {
+            rsx! { FocusSessionDemo { duration: duration(&config.secondary) } }
+        }
+        "hover-card" => {
+            rsx! { HoverCardDemo { appearance: hover_card_appearance(&config.appearance) } }
+        }
+        "invite-card" => rsx! { InviteCardDemo {} },
+        _ => return rsx! {},
+    };
+    // Some compound controls capture their initial appearance and mode in context.
+    rsx! {
+        div {
+            key: "{config:?}",
+            style: "display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3);width:100%;max-width:{width};min-width:0;max-height:36rem;overflow:auto;overscroll-behavior:contain;padding:var(--s-2);box-sizing:border-box",
+            {demo}
+        }
+    }
+}
+
+#[component]
+fn AccordionDemo(appearance: AccordionAppearance) -> Element {
+    rsx! {
+        Accordion { appearance: appearance, collapsible: true, default_value: "hours",
+            AccordionItem { value: "hours",
+                AccordionTrigger { "When is the studio open?" }
+                AccordionContent { "Weekdays from nine to five." }
+            }
+            AccordionItem { value: "visit",
+                AccordionTrigger { "Can I visit?" }
+                AccordionContent { "Drop in on Friday afternoons." }
+            }
+        }
+    }
+}
+
+#[component]
+fn ActionDockDemo() -> Element {
+    let mut assembled = use_signal(|| true);
+    rsx! {
+        Button { onclick: move |_| assembled.toggle(), if assembled() { "Scatter" } else { "Assemble" } }
+        ActionDock { assembled: assembled() }
+    }
+}
+
+#[component]
+fn ActivityFeedDemo(variant: ActivityFeedVariant) -> Element {
+    rsx! {
+        ActivityFeed {
+            variant: variant,
+            initial_visible: 2,
+            entries: vec![
+                ActivityEntry {
+                    actor: Some(ActivityActor::new("Ana Lee")),
+                    timestamp: Some("10:42".into()),
+                    date_time: Some("2026-09-08T10:42:00Z".into()),
+                    ..ActivityEntry::new("review", "Reviewed the draft")
+                },
+                ActivityEntry::new("edit", "Updated the cover"),
+                ActivityEntry::new("start", "Created a notebook"),
+            ],
+        }
+    }
+}
+
+#[component]
+fn AgentChatDemo() -> Element {
+    let mut draft = use_signal(String::new);
+    let mut messages = use_signal(Vec::<String>::new);
+    rsx! {
+        AgentChat { style: "height:30rem",
+            AgentChatHeader { title: rsx! { "Notebook assistant" } }
+            AgentChatThread {
+                AgentChatMessage { author: "Assistant", "What are you working on?" }
+                for (index, message) in messages.read().iter().enumerate() {
+                    AgentChatMessage { key: "{index}", from: AgentChatMessageFrom::User, author: "You",
+                        "{message}"
+                    }
+                }
+            }
+            AgentChatComposer {
+                label: "Message the assistant",
+                value: draft,
+                on_value_change: move |next| draft.set(next),
+                on_send: move |_| {
+                    let text = draft.peek().trim().to_owned();
+                    if !text.is_empty() {
+                        messages.write().push(text);
+                        draft.set(String::new());
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn AgentStateDemo(status: AgentStatus, size: AgentStateSize) -> Element {
+    let mut reset = use_signal(|| false);
+    rsx! {
+        AgentState { status: if reset() { AgentStatus::Idle } else { status }, size: size }
+        Button { onclick: move |_| reset.toggle(), if reset() { "Restore status" } else { "Set idle" } }
+    }
+}
+
+#[component]
+fn AspectRatioDemo(variant: AspectRatioVariant) -> Element {
+    let mut square = use_signal(|| false);
+    rsx! {
+        Button { onclick: move |_| square.toggle(), if square() { "Use 16:9" } else { "Use 1:1" } }
+        AspectRatio { variant: variant, ratio: if square() { 1.0 } else { 16.0 / 9.0 },
+            div { style: "display:grid;place-items:center;height:100%", if square() { "1:1" } else { "16:9" } }
+        }
+    }
+}
+
+#[component]
+fn AssemblyPartDemo(tone: AssemblyPartTone) -> Element {
+    let mut wide = use_signal(|| false);
+    rsx! {
+        Button { onclick: move |_| wide.toggle(), "Reshape" }
+        div { style: "position:relative;height:100px",
+            AssemblyPart {
+                identity: "sample",
+                tone: tone,
+                interactive: false,
+                rect: if wide() {
+                    AssemblyRect::new(12.0, 20.0, 180.0, 48.0)
+                } else {
+                    AssemblyRect::new(12.0, 8.0, 76.0, 76.0)
+                },
+                contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Circle },
+                "A"
+            }
+        }
+    }
+}
+
+#[component]
+fn AttachmentDemo() -> Element {
+    let mut present = use_signal(|| true);
+    rsx! {
+        if present() {
+            Attachment {
+                AttachmentType { "TXT" }
+                AttachmentName { "notes.txt" AttachmentMeta { "12 KB" } }
+                AttachmentActions {
+                    AttachmentAction {
+                        aria_label: "Remove notes.txt",
+                        onclick: move |_| present.set(false),
+                        Icon { icon: icons::X }
+                    }
+                }
+            }
+        } else {
+            Button { onclick: move |_| present.set(true), "Restore notes.txt" }
+        }
+    }
+}
+
+#[component]
+fn AvatarDemo(variant: AvatarVariant, size: AvatarSize, shape: AvatarShape) -> Element {
+    let mut alternate = use_signal(|| false);
+    rsx! {
+        Avatar {
+            variant: variant,
+            size: size,
+            shape: shape,
+            role: "img",
+            aria_label: if alternate() { "Mira Shah" } else { "Ana Lee" },
+            AvatarFallback { if alternate() { "MS" } else { "AL" } }
+        }
+        Button { onclick: move |_| alternate.toggle(), "Switch profile" }
+    }
+}
+
+#[component]
+fn BentoBuilderDemo(variant: BentoVariant) -> Element {
+    rsx! {
+        BentoBuilder { initial_variant: variant }
+    }
+}
+
+#[component]
+fn BentoGridDemo(variant: BentoVariant) -> Element {
+    let mut swapped = use_signal(|| false);
+    let (left, right) = if swapped() {
+        ("Ideas", "Notes")
+    } else {
+        ("Notes", "Ideas")
+    };
+    rsx! {
+        Button { onclick: move |_| swapped.toggle(), "Swap labels" }
+        BentoGrid { variant: variant, layout: BentoLayout {
+            columns: 2,
+            rows: 2,
+            seed: 7,
+            tiles: vec![
+                BentoTile { id: "a".into(), x: 0, y: 0, width: 1, height: 2, label: left.into() },
+                BentoTile { id: "b".into(), x: 1, y: 0, width: 1, height: 2, label: right.into() },
+            ],
+        } }
+    }
+}
+
+#[component]
+fn BubbleDemo(variant: BubbleContentVariant) -> Element {
+    let mut liked = use_signal(|| false);
+    rsx! {
+        Bubble {
+            BubbleRow {
+                BubbleContent { variant: variant, "Ana: Shall we meet at nine?" }
+                BubbleReaction {
+                    aria_label: "Like message",
+                    aria_pressed: if liked() { "true" } else { "false" },
+                    onclick: move |_| liked.toggle(),
+                    if liked() { "♥ 1" } else { "♡ 0" }
+                }
+            }
+            BubbleTime { "08:45" }
+        }
+    }
+}
+
+#[allow(deprecated)]
+#[component]
+fn CompactDashboardDemo() -> Element {
+    rsx! {
+        CompactDashboard { name: "Studio tasks" }
+    }
+}
+
+#[component]
+fn ConversationPanelDemo() -> Element {
+    rsx! {
+        ConversationPanel { name: "Studio chat" }
+    }
+}
+
+#[component]
+fn DataTableDemo(appearance: TableAppearance) -> Element {
+    let cell = use_callback(|name: &'static str| rsx! { "{name}" });
+    let sort = use_callback(|name: &'static str| DataTableSortValue::Text(name.to_owned()));
+    rsx! {
+        DataTable {
+            appearance: appearance,
+            caption: "Notebook titles",
+            data: vec!["Sketches", "Ideas", "Field notes"],
+            columns: vec![DataTableColumn::new("name", "Title", cell).sort_value(sort)],
+            page_size: 2,
+        }
+    }
+}
+
+#[component]
+fn DirectionDemo() -> Element {
+    let mut rtl = use_signal(|| true);
+    rsx! {
+        Button { onclick: move |_| rtl.toggle(), "Switch language" }
+        Direction { dir: if rtl() { TextDirection::Rtl } else { TextDirection::Ltr },
+            if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
+            else { p { lang: "en", "Welcome to the studio" } }
+        }
+    }
+}
+
+#[component]
+fn DrawerDemo() -> Element {
+    rsx! {
+        Drawer {
+            DrawerTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", "View session" }
+            DrawerContent {
+                DrawerHeader { DrawerTitle { "Open studio" } }
+                DrawerDescription { "Friday at three, in the print room." }
+                DrawerFooter { DrawerClose { "Done" } }
+            }
+        }
+    }
+}
+
+#[component]
+fn FocusSessionDemo(duration: f64) -> Element {
+    rsx! {
+        FocusSession { name: "Sketch a cover", duration_seconds: duration }
+    }
+}
+
+#[component]
+fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
+    rsx! {
+        HoverCard {
+            HoverCardTrigger { href: "avatar", "Explore Avatar" }
+            HoverCardContent { appearance: appearance,
+                strong { "Avatar" }
+                p { "Show a portrait or fall back to initials." }
+            }
+        }
+    }
+}
+
+#[component]
+fn InviteCardDemo() -> Element {
+    rsx! {
+        InviteCard {
+            name: "Open studio",
+            invite_date: "Friday, 18 September",
+            invite_time: "15:00–16:00",
+            invite_location: "Print room",
+        }
+    }
+}

@@ -1575,27 +1575,6 @@ html {
   height: 100%;
 }
 
-.docs-playground {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--s-6);
-  align-items: center;
-  padding-block: var(--s-8);
-}
-
-.docs-shape-still {
-  width: min(100%, 320px);
-  margin: auto;
-  color: var(--v-pink);
-}
-
-.docs-playground-controls {
-  display: grid;
-  justify-items: start;
-  gap: var(--s-4);
-}
-
-.docs-playground-controls label,
 .docs-workbench-controls > label {
   display: flex;
   align-items: center;
@@ -1710,8 +1689,22 @@ html {
   }
 }
 
+.docs-embed-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  transition: height var(--t-element) var(--enter);
+}
+
+.docs-atmosphere > .docs-embed-frame,
+.docs-stage-bg > .docs-embed-frame {
+  height: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .docs-catalog-card,
+  .docs-embed-frame,
   .docs-preview-viewport {
     transition: none;
   }

@@ -97,47 +97,45 @@ jobs:
       - name: Build docs (release web)
         run: |
           if [ -n "$BASE_PATH" ]; then
-            dx build --package docs --web --release --wasm-split --base-path "$BASE_PATH"
+            dx build --package docs --web --release --base-path "$BASE_PATH"
           else
-            dx build --package docs --web --release --wasm-split
+            dx build --package docs --web --release
           fi
+          dx build --package docs-embed --web --release --base-path "${BASE_PATH}/embed"
+          public=target/dx/docs/release/web/public
+          mkdir -p "$public/embed"
+          cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
 
-      - name: Optimize wasm with wasm-opt -Oz
+      - name: Optimize both Pages bundles
         run: |
+          set -euo pipefail
           shopt -s nullglob
-          wasms=(target/dx/docs/release/web/public/assets/*.wasm)
-          if [ "${#wasms[@]}" -eq 0 ]; then
-            echo "No .wasm files found in target/dx/docs/release/web/public/assets/" >&2
-            exit 1
-          fi
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
+          optimized=$(mktemp)
+          trap 'rm -f "$optimized"' EXIT
           {
-            echo "### GitHub Pages wasm optimization (\`wasm-opt -Oz\`)"
-            echo ""
-            echo "| File | Pre raw (bytes / KiB) | Pre gzip -9 (bytes / KiB) | Post raw (bytes / KiB) | Post gzip -9 (bytes / KiB) |"
-            echo "| --- | --: | --: | --: | --: |"
-            for f in "${wasms[@]}"; do
-              name=$(basename "$f")
-              pre_raw=$(wc -c < "$f" | tr -d ' ')
-              pre_gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
-              opt_tmp=$(mktemp "${f}.XXXXXX.tmp")
-              if ! wasm-opt -Oz --all-features -o "$opt_tmp" "$f"; then
-                rm -f "$opt_tmp"
+            echo "### Docs release bundles (wasm-opt -Oz)"
+            echo
+            echo "| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |"
+            echo "| --- | --- | --: | --: | --: | --: |"
+            for app in docs docs-embed; do
+              assets=target/dx/docs/release/web/public/assets
+              if [[ $app == docs-embed ]]; then assets=target/dx/docs/release/web/public/embed/assets; fi
+              files=("$assets"/*.wasm)
+              if (( ! ${#files[@]} )); then
+                echo "No wasm found in $assets" >&2
                 exit 1
               fi
-              mv "$opt_tmp" "$f"
-              post_raw=$(wc -c < "$f" | tr -d ' ')
-              post_gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
-              pre_raw_kib=$(awk -v b="$pre_raw" 'BEGIN { printf "%.1f", b / 1024 }')
-              pre_gz_kib=$(awk -v b="$pre_gz" 'BEGIN { printf "%.1f", b / 1024 }')
-              post_raw_kib=$(awk -v b="$post_raw" 'BEGIN { printf "%.1f", b / 1024 }')
-              post_gz_kib=$(awk -v b="$post_gz" 'BEGIN { printf "%.1f", b / 1024 }')
-              echo "| \`$name\` | $pre_raw ($pre_raw_kib KiB) | $pre_gz ($pre_gz_kib KiB) | $post_raw ($post_raw_kib KiB) | $post_gz ($post_gz_kib KiB) |"
+              for f in "${files[@]}"; do
+                wasm-opt -Oz --all-features "$f" -o "$optimized"
+                raw=$(wc -c < "$f")
+                gz=$(gzip -9 -c < "$f" | wc -c)
+                oz=$(wc -c < "$optimized")
+                oz_gz=$(gzip -9 -c < "$optimized" | wc -c)
+                echo "| $app | ${f##*/} | $raw | $gz | $oz | $oz_gz |"
+                cp "$optimized" "$f"
+              done
             done
-          } > "$report"
-          cat "$report"
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Finalize GitHub Pages bundle
         run: |

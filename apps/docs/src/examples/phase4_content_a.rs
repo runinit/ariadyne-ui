@@ -1,16 +1,949 @@
-//! Live guide registration for phase4 content a.
+//! Live examples and Rust source for content components from Accordion through InviteCard.
 
-use super::{ComponentGuide, PreviewConfig};
+use super::{ComponentGuide, ExtraControl, PreviewConfig};
+pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
+    Some(match name {
+        "accordion" => &ComponentGuide {
+            name: "accordion",
+            description: "Organizes related sections into expandable panels so readers can open the details they need.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "appearance",
+                label: "Appearance",
+                options: &["faq", "chapters", "editorial"],
+            }],
+            usage: &[
+                "Pair each AccordionTrigger with AccordionContent in an item with a stable value. Enable collapsible to let readers close the last open item.",
+            ],
+            accessibility: &[
+                "Use meaningful trigger text and preserve the supplied trigger and content parts for keyboard navigation and expanded-state relationships.",
+            ],
+            related: &["collapsible", "tabs"],
+            rust_exports: &[
+                "Accordion",
+                "AccordionContent",
+                "AccordionIndicator",
+                "AccordionItem",
+                "AccordionTrigger",
+                "AccordionAppearance",
+                "AccordionMode",
+                "AccordionOrientation",
+            ],
+            artwork_shape: "daisy-12",
+        },
+        "action-dock" => &ComponentGuide {
+            name: "action-dock",
+            description: "Groups frequently used actions in a compact dock with a local selection state.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Pass up to four OrganismItem values to customize the dock. Listen to on_action to connect the native controls to your application.",
+            ],
+            accessibility: &[
+                "Keep native button labels and focus indicators visible. Return the dock to its assembled state before using the actions.",
+            ],
+            related: &["organism-assembly", "organism-composition"],
+            rust_exports: &["ActionDock"],
+            artwork_shape: "cloud-3",
+        },
+        "activity-feed" => &ComponentGuide {
+            name: "activity-feed",
+            description: "Shows a chronological list of updates as a thread, ledger or grouped bursts.",
+            variants: &["thread", "ledger", "bursts"],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Provide entries in display order with stable IDs. Use group for date headings and initial_visible to reveal longer histories in steps.",
+            ],
+            accessibility: &[
+                "A semantic ordered list preserves chronology in every look. Show more announces the new count and moves focus to the first newly shown entry, opening a closed burst if that entry sits inside one. Arrivals never take focus.",
+            ],
+            related: &["presence", "button"],
+            rust_exports: &[
+                "ActivityFeed",
+                "ActivityFeedVariant",
+                "ActivityActor",
+                "ActivityBadge",
+                "ActivityEntry",
+            ],
+            artwork_shape: "ribbon-soft",
+        },
+        "agent-chat" => &ComponentGuide {
+            name: "agent-chat",
+            description: "A composable agent conversation with a bounded thread, draft composer, attachments, progress, explicit permissions and choice prompts.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Place the thread and composer inside AgentChat. Keep the draft in a signal and append messages on send. This example keeps the conversation local.",
+            ],
+            accessibility: &[
+                "The thread is a keyboard-reachable live log and follows only while the reader stays near its end.",
+            ],
+            related: &[
+                "agent-state",
+                "message-scroller",
+                "attachment",
+                "questionnaire",
+            ],
+            rust_exports: &[
+                "AgentChat",
+                "AgentChatAside",
+                "AgentChatComposer",
+                "AgentChatHeader",
+                "AgentChatLayout",
+                "AgentChatMain",
+                "AgentChatMessage",
+                "AgentChatOptions",
+                "AgentChatPermission",
+                "AgentChatProgress",
+                "AgentChatThread",
+                "AgentChatMessageFrom",
+                "AgentChatAttachment",
+                "AgentChatPermissionDecision",
+                "AgentChatOption",
+                "AgentChatStepStatus",
+                "AgentChatStep",
+            ],
+            artwork_shape: "squircle",
+        },
+        "agent-state" => &ComponentGuide {
+            name: "agent-state",
+            description: "Shows an agent’s current activity with a changing shape and a readable status label.",
+            variants: &[],
+            sizes: &["md", "sm", "lg"],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Status",
+                options: &["thinking", "working", "needs-input", "error", "complete"],
+            }],
+            usage: &[
+                "Map AgentStatus to the actual task state. Use description to tell the reader what is happening or what they need to do next.",
+            ],
+            accessibility: &[
+                "Visible labels accompany color and shape. Provide a precise label for your workflow.",
+            ],
+            related: &["agent-chat", "progress", "spinner"],
+            rust_exports: &["AgentState", "AgentStatus", "AgentStateSize"],
+            artwork_shape: "pebble-soft",
+        },
+        "aspect-ratio" => &ComponentGuide {
+            name: "aspect-ratio",
+            description: "Keeps a media container at a chosen width-to-height ratio as its available width changes.",
+            variants: &["pink", "default", "yellow", "blue", "olive"],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Set ratio to width divided by height. The frame follows its container while the content keeps the chosen proportions.",
+            ],
+            accessibility: &[
+                "Provide appropriate alternative text, captions, and controls on the media itself. The ratio wrapper adds no content description.",
+            ],
+            related: &["card", "carousel", "skeleton"],
+            rust_exports: &["AspectRatio", "AspectRatioVariant"],
+            artwork_shape: "clover-soft",
+        },
+        "assembly-part" => &ComponentGuide {
+            name: "assembly-part",
+            description: "Moves a persistent element between shapes and positions without replacing its native content.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "tone",
+                label: "Tone",
+                options: &["pink", "blue", "olive", "yellow"],
+            }],
+            usage: &[
+                "Keep identity stable as the target rectangle changes. Position the part inside a relative container and wait for on_rest before enabling interaction.",
+            ],
+            accessibility: &[
+                "Settled parts retain native keyboard behaviour. Moving parts are inert until placed.",
+            ],
+            related: &["organism-composition", "shape", "presence"],
+            rust_exports: &[
+                "AssemblyPart",
+                "AssemblyPartTone",
+                "AssemblyRect",
+                "AssemblyContour",
+            ],
+            artwork_shape: "flower-5",
+        },
+        "attachment" => &ComponentGuide {
+            name: "attachment",
+            description: "Presents a file name, type, metadata, and nearby actions as a compact attachment row.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Group the type, name and metadata in an Attachment. Place file-specific controls inside AttachmentActions and handle removal in your own state.",
+            ],
+            accessibility: &[
+                "Give each action a clear accessible name and keep the file name readable without depending on its type icon.",
+            ],
+            related: &["dropzone", "message", "bubble"],
+            rust_exports: &[
+                "Attachment",
+                "AttachmentAction",
+                "AttachmentActions",
+                "AttachmentMeta",
+                "AttachmentName",
+                "AttachmentType",
+            ],
+            artwork_shape: "sunburst-24",
+        },
+        "avatar" => &ComponentGuide {
+            name: "avatar",
+            description: "Represents a person with a portrait or fallback initials in a choice of shapes.",
+            variants: &[
+                "default", "square", "pink", "yellow", "olive", "blue", "ink",
+            ],
+            sizes: &["default", "sm", "lg"],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Shape",
+                options: &["circle", "rounded", "pebble"],
+            }],
+            usage: &[
+                "Put AvatarFallback inside Avatar for initials. Add AvatarImage when a portrait is available and choose the shape independently of the color.",
+            ],
+            accessibility: &[
+                "Give meaningful images descriptive alt text. Use empty alt text when adjacent text already identifies the person.",
+            ],
+            related: &["item", "message", "hover-card"],
+            rust_exports: &[
+                "Avatar",
+                "AvatarEdit",
+                "AvatarFallback",
+                "AvatarGroup",
+                "AvatarHex",
+                "AvatarHexGroup",
+                "AvatarImage",
+                "AvatarMore",
+                "AvatarWrapper",
+                "AvatarVariant",
+                "AvatarSize",
+                "AvatarShape",
+                "AvatarImageLoadingStatus",
+            ],
+            artwork_shape: "crescent",
+        },
+        "bento-builder" => &ComponentGuide {
+            name: "bento-builder",
+            description: "Edits a tiled layout with snapping, content swaps, undo and export.",
+            variants: &["classic", "interlock"],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Start from the built-in layout or provide initial_layout. Capture BentoBuilderValue through on_change to reuse the edited layout and variant in BentoGrid.",
+            ],
+            accessibility: &[
+                "Use the labelled Swap with control as an alternative to dragging. Escape cancels a drag and Undo restores the last edit.",
+            ],
+            related: &["bento-grid", "resizable", "aspect-ratio"],
+            rust_exports: &["BentoBuilder", "BentoBuilderValue"],
+            artwork_shape: "star-4",
+        },
+        "bento-grid" => &ComponentGuide {
+            name: "bento-grid",
+            description: "Renders a complete grid of separate cards or interlocking tiles.",
+            variants: &["classic", "interlock"],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Cover every cell of a 2–8 by 2–8 grid exactly once. Keep tile IDs stable and change the seed to reshape shared edges in Interlock mode.",
+            ],
+            accessibility: &[
+                "Keep labels short and preserve reading order when cards stack below 600px.",
+            ],
+            related: &["bento-builder", "aspect-ratio", "resizable", "card"],
+            rust_exports: &["BentoGrid", "BentoTile", "BentoLayout", "BentoVariant"],
+            artwork_shape: "aster-9",
+        },
+        "bubble" => &ComponentGuide {
+            name: "bubble",
+            description: "Groups conversational content and timestamps into visually distinct message bubbles.",
+            variants: &["default", "me", "tail"],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Place each message in BubbleRow and BubbleContent. Use BubbleTime for a timestamp and BubbleReaction for a response that can be toggled.",
+            ],
+            accessibility: &[
+                "Keep messages in a meaningful reading order and include sender and time text when needed. Bubble styling does not create a live region.",
+            ],
+            related: &["message", "message-scroller", "attachment"],
+            rust_exports: &[
+                "Bubble",
+                "BubbleContent",
+                "BubbleGap",
+                "BubbleReaction",
+                "BubbleRow",
+                "BubbleTime",
+                "BubbleTyping",
+                "BubbleRowVariant",
+                "BubbleContentVariant",
+            ],
+            artwork_shape: "daisy-12",
+        },
+        "compact-dashboard" => &ComponentGuide {
+            name: "compact-dashboard",
+            description: "Provides the historical CompactDashboard name for the WorkSidePanel task list.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "CompactDashboard is deprecated. Use WorkSidePanel for new task lists. Both expose the same composition controls and local task state.",
+            ],
+            accessibility: &[
+                "Preserve native keyboard controls and expose task completion in text.",
+            ],
+            related: &["organism-assembly", "organism-composition"],
+            rust_exports: &["CompactDashboard", "WorkSidePanel"],
+            artwork_shape: "cloud-3",
+        },
+        "conversation-panel" => &ComponentGuide {
+            name: "conversation-panel",
+            description: "Combines a message history and local reply controls in a compact conversation.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Use ConversationPanel for a ready-made conversation. Handle on_state_change to retain the local thread or on_action to connect a service.",
+            ],
+            accessibility: &[
+                "Keep the composer keyboard accessible and mark example replies as local.",
+            ],
+            related: &["organism-assembly", "organism-composition"],
+            rust_exports: &["ConversationPanel"],
+            artwork_shape: "ribbon-soft",
+        },
+        "data-table" => &ComponentGuide {
+            name: "data-table",
+            description: "Displays records with client-side filtering, sortable columns, and paginated rows.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "appearance",
+                label: "Appearance",
+                options: &["ledger", "rich", "comparison"],
+            }],
+            usage: &[
+                "Build columns with DataTableColumn::new. Supply sort_value for sortable headers and page_size to limit the number of visible rows.",
+            ],
+            accessibility: &[
+                "Supply a caption and clear column headers. Sortable headers expose their direction with aria-sort.",
+            ],
+            related: &["table", "pagination", "empty"],
+            rust_exports: &[
+                "DataTable",
+                "DataTableEmpty",
+                "DataTableFilterButton",
+                "DataTableFilters",
+                "DataTablePagination",
+                "DataTableViewport",
+                "DataTableSortDirection",
+                "DataTableSort",
+                "DataTableSortValue",
+                "DataTableColumn",
+                "DataTableFilter",
+                "TableAppearance",
+            ],
+            artwork_shape: "squircle",
+        },
+        "direction" => &ComponentGuide {
+            name: "direction",
+            description: "Sets a text direction for a subtree and shares it with direction-aware primitives.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Set dir on Direction for a region of text. Use DirectionProvider to share direction without a wrapper and use_direction to read it in descendants.",
+            ],
+            accessibility: &[
+                "Set direction to match the content and provide the appropriate lang attribute separately. Direction does not identify the language.",
+            ],
+            related: &["typography", "navigation-menu", "tabs"],
+            rust_exports: &[
+                "Direction",
+                "DirectionProvider",
+                "TextDirection",
+                "use_direction",
+            ],
+            artwork_shape: "pebble-soft",
+        },
+        "drawer" => &ComponentGuide {
+            name: "drawer",
+            description: "Presents dialog content in a drawer surface while keeping the current page underneath.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Open a secondary task from DrawerTrigger. Group its title and description in DrawerContent and put the close action in DrawerFooter.",
+            ],
+            accessibility: &[
+                "Provide DrawerTitle and an accessible close action, and retain the dialog primitives for focus management.",
+            ],
+            related: &["sheet", "dialog", "sidebar"],
+            rust_exports: &[
+                "Drawer",
+                "DrawerClose",
+                "DrawerContent",
+                "DrawerDescription",
+                "DrawerFooter",
+                "DrawerHeader",
+                "DrawerOverlay",
+                "DrawerPortal",
+                "DrawerTitle",
+                "DrawerTrigger",
+            ],
+            artwork_shape: "clover-soft",
+        },
+        "focus-session" => &ComponentGuide {
+            name: "focus-session",
+            description: "Runs a local countdown with start, pause, reset and progress controls.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Seconds",
+                options: &["60", "300", "1500"],
+            }],
+            usage: &[
+                "Set duration_seconds to a value from 1 to 86400. Use on_action to respond to start, pause, reset and completion events.",
+            ],
+            accessibility: &[
+                "Native buttons support keyboard activation. Remaining time and progress stay available as readable values.",
+            ],
+            related: &[
+                "organism-composition",
+                "assembly-part",
+                "progress",
+                "button",
+            ],
+            rust_exports: &["FocusSession"],
+            artwork_shape: "flower-5",
+        },
+        "hover-card" => &ComponentGuide {
+            name: "hover-card",
+            description: "Shows a short preview when a reader hovers over or focuses a link.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[ExtraControl {
+                key: "appearance",
+                label: "Appearance",
+                options: &["preview", "identity", "media"],
+            }],
+            usage: &[
+                "Attach HoverCardTrigger to a focusable target. Keep the preview short and put the complete information at the linked destination.",
+            ],
+            accessibility: &[
+                "Treat hover-card content as supplementary. Use a Popover or Dialog when users must interact with or reliably access the content.",
+            ],
+            related: &["popover", "tooltip", "avatar"],
+            rust_exports: &[
+                "HoverCard",
+                "HoverCardContent",
+                "HoverCardPortal",
+                "HoverCardTrigger",
+                "HoverCardAppearance",
+            ],
+            artwork_shape: "sunburst-24",
+        },
+        "invite-card" => &ComponentGuide {
+            name: "invite-card",
+            description: "Displays event details, participants and a reversible local RSVP.",
+            variants: &[],
+            sizes: &[],
+            configurable_radius: false,
+            extra_controls: &[],
+            usage: &[
+                "Set invite_date, invite_time and invite_location to describe the event. The RSVP stays local unless you handle on_action or store the state.",
+            ],
+            accessibility: &[
+                "Event details are text. Native RSVP buttons remain keyboard accessible and expose their current selection.",
+            ],
+            related: &["organism-composition", "assembly-part", "avatar", "button"],
+            rust_exports: &["InviteCard"],
+            artwork_shape: "crescent",
+        },
+        _ => return None,
+    })
+}
+
+fn accordion_appearance(value: &str) -> &'static str {
+    match value {
+        "chapters" => "Chapters",
+        "editorial" => "Editorial",
+        _ => "Faq",
+    }
+}
+
+fn activity_feed_variant(value: &str) -> &'static str {
+    match value {
+        "ledger" => "Ledger",
+        "bursts" => "Bursts",
+        _ => "Thread",
+    }
+}
+
+fn agent_status(value: &str) -> &'static str {
+    match value {
+        "working" => "Working",
+        "needs-input" => "NeedsInput",
+        "error" => "Error",
+        "complete" => "Complete",
+        _ => "Thinking",
+    }
+}
+
+fn agent_state_size(value: &str) -> &'static str {
+    match value {
+        "sm" => "Sm",
+        "lg" => "Lg",
+        _ => "Md",
+    }
+}
+
+fn aspect_ratio_variant(value: &str) -> &'static str {
+    match value {
+        "default" => "Default",
+        "yellow" => "Yellow",
+        "blue" => "Blue",
+        "olive" => "Olive",
+        _ => "Pink",
+    }
+}
+
+fn assembly_part_tone(value: &str) -> &'static str {
+    match value {
+        "blue" => "Blue",
+        "olive" => "Olive",
+        "yellow" => "Yellow",
+        _ => "Pink",
+    }
+}
+
+fn avatar_variant(value: &str) -> &'static str {
+    match value {
+        "square" => "Square",
+        "pink" => "Pink",
+        "yellow" => "Yellow",
+        "olive" => "Olive",
+        "blue" => "Blue",
+        "ink" => "Ink",
+        _ => "Default",
+    }
+}
+
+fn avatar_size(value: &str) -> &'static str {
+    match value {
+        "sm" => "Sm",
+        "lg" => "Lg",
+        _ => "Default",
+    }
+}
+
+fn avatar_shape(value: &str) -> &'static str {
+    match value {
+        "rounded" => "Rounded",
+        "pebble" => "Pebble",
+        _ => "Circle",
+    }
+}
+
+fn bento_variant(value: &str) -> &'static str {
+    match value {
+        "interlock" => "Interlock",
+        _ => "Classic",
+    }
+}
+
+fn bubble_content_variant(value: &str) -> &'static str {
+    match value {
+        "me" => "Me",
+        "tail" => "Tail",
+        _ => "Default",
+    }
+}
+
+fn table_appearance(value: &str) -> &'static str {
+    match value {
+        "rich" => "Rich",
+        "comparison" => "Comparison",
+        _ => "Ledger",
+    }
+}
+
+fn duration(value: &str) -> f64 {
+    match value {
+        "300" => 300.0,
+        "1500" => 1500.0,
+        _ => 60.0,
+    }
+}
+
+fn hover_card_appearance(value: &str) -> &'static str {
+    match value {
+        "identity" => "Identity",
+        "media" => "Media",
+        _ => "Preview",
+    }
+}
+
+pub(super) fn code(name: &str, config: &PreviewConfig) -> String {
+    match name {
+        "accordion" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
-pub(super) fn guide(_name: &str) -> Option<&'static ComponentGuide> {
-    None
-}
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        Accordion { appearance: $appearance, collapsible: true, default_value: "hours",
+            AccordionItem { value: "hours",
+                AccordionTrigger { "When is the studio open?" }
+                AccordionContent { "Weekdays from nine to five." }
+            }
+            AccordionItem { value: "visit",
+                AccordionTrigger { "Can I visit?" }
+                AccordionContent { "Drop in on Friday afternoons." }
+            }
+        }
+    }
+}"#.replace("$appearance", &format!("AccordionAppearance::{}", accordion_appearance(&config.appearance))),
+        "action-dock" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
 
-pub(super) fn render(name: &str, _config: &PreviewConfig, _compact: bool) -> Element {
-    rsx! { p { "data-chunk": "phase4_content_a", "The {name} example is coming soon." } }
-}
+#[component]
+pub fn Example() -> Element {
+    let mut assembled = use_signal(|| true);
+    rsx! {
+        Button { onclick: move |_| assembled.toggle(), if assembled() { "Scatter" } else { "Assemble" } }
+        ActionDock { assembled: assembled() }
+    }
+}"#.to_owned(),
+        "activity-feed" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
 
-pub(super) fn code(_name: &str, _config: &PreviewConfig) -> String {
-    String::new()
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        ActivityFeed {
+            variant: $variant,
+            initial_visible: 2,
+            entries: vec![
+                ActivityEntry {
+                    actor: Some(ActivityActor::new("Ana Lee")),
+                    timestamp: Some("10:42".into()),
+                    date_time: Some("2026-09-08T10:42:00Z".into()),
+                    ..ActivityEntry::new("review", "Reviewed the draft")
+                },
+                ActivityEntry::new("edit", "Updated the cover"),
+                ActivityEntry::new("start", "Created a notebook"),
+            ],
+        }
+    }
+}"#.replace("$variant", &format!("ActivityFeedVariant::{}", activity_feed_variant(&config.variant))),
+        "agent-chat" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut draft = use_signal(String::new);
+    let mut messages = use_signal(Vec::<String>::new);
+    rsx! {
+        AgentChat { style: "height:30rem",
+            AgentChatHeader { title: rsx! { "Notebook assistant" } }
+            AgentChatThread {
+                AgentChatMessage { author: "Assistant", "What are you working on?" }
+                for (index, message) in messages.read().iter().enumerate() {
+                    AgentChatMessage { key: "{index}", from: AgentChatMessageFrom::User, author: "You",
+                        "{message}"
+                    }
+                }
+            }
+            AgentChatComposer {
+                label: "Message the assistant",
+                value: draft,
+                on_value_change: move |next| draft.set(next),
+                on_send: move |_| {
+                    let text = draft.peek().trim().to_owned();
+                    if !text.is_empty() {
+                        messages.write().push(text);
+                        draft.set(String::new());
+                    }
+                },
+            }
+        }
+    }
+}"#.to_owned(),
+        "agent-state" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut reset = use_signal(|| false);
+    rsx! {
+        AgentState { status: if reset() { AgentStatus::Idle } else { $status }, size: $size }
+        Button { onclick: move |_| reset.toggle(), if reset() { "Restore status" } else { "Set idle" } }
+    }
+}"#.replace("$status", &format!("AgentStatus::{}", agent_status(&config.secondary)))
+            .replace("$size", &format!("AgentStateSize::{}", agent_state_size(&config.size))),
+        "aspect-ratio" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut square = use_signal(|| false);
+    rsx! {
+        Button { onclick: move |_| square.toggle(), if square() { "Use 16:9" } else { "Use 1:1" } }
+        AspectRatio { variant: $variant, ratio: if square() { 1.0 } else { 16.0 / 9.0 },
+            div { style: "display:grid;place-items:center;height:100%", if square() { "1:1" } else { "16:9" } }
+        }
+    }
+}"#.replace("$variant", &format!("AspectRatioVariant::{}", aspect_ratio_variant(&config.variant))),
+        "assembly-part" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut wide = use_signal(|| false);
+    rsx! {
+        Button { onclick: move |_| wide.toggle(), "Reshape" }
+        div { style: "position:relative;height:100px",
+            AssemblyPart {
+                identity: "sample",
+                tone: $tone,
+                interactive: false,
+                rect: if wide() {
+                    AssemblyRect::new(12.0, 20.0, 180.0, 48.0)
+                } else {
+                    AssemblyRect::new(12.0, 8.0, 76.0, 76.0)
+                },
+                contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Circle },
+                "A"
+            }
+        }
+    }
+}"#.replace("$tone", &format!("AssemblyPartTone::{}", assembly_part_tone(&config.tone))),
+        "attachment" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut present = use_signal(|| true);
+    rsx! {
+        if present() {
+            Attachment {
+                AttachmentType { "TXT" }
+                AttachmentName { "notes.txt" AttachmentMeta { "12 KB" } }
+                AttachmentActions {
+                    AttachmentAction {
+                        aria_label: "Remove notes.txt",
+                        onclick: move |_| present.set(false),
+                        Icon { icon: icons::X }
+                    }
+                }
+            }
+        } else {
+            Button { onclick: move |_| present.set(true), "Restore notes.txt" }
+        }
+    }
+}"#.to_owned(),
+        "avatar" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut alternate = use_signal(|| false);
+    rsx! {
+        Avatar {
+            variant: $variant,
+            size: $size,
+            shape: $shape,
+            role: "img",
+            aria_label: if alternate() { "Mira Shah" } else { "Ana Lee" },
+            AvatarFallback { if alternate() { "MS" } else { "AL" } }
+        }
+        Button { onclick: move |_| alternate.toggle(), "Switch profile" }
+    }
+}"#.replace("$variant", &format!("AvatarVariant::{}", avatar_variant(&config.variant)))
+            .replace("$size", &format!("AvatarSize::{}", avatar_size(&config.size)))
+            .replace("$shape", &format!("AvatarShape::{}", avatar_shape(&config.secondary))),
+        "bento-builder" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        BentoBuilder { initial_variant: $variant }
+    }
+}"#.replace("$variant", &format!("BentoVariant::{}", bento_variant(&config.variant))),
+        "bento-grid" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut swapped = use_signal(|| false);
+    let (left, right) = if swapped() { ("Ideas", "Notes") } else { ("Notes", "Ideas") };
+    rsx! {
+        Button { onclick: move |_| swapped.toggle(), "Swap labels" }
+        BentoGrid { variant: $variant, layout: BentoLayout {
+            columns: 2,
+            rows: 2,
+            seed: 7,
+            tiles: vec![
+                BentoTile { id: "a".into(), x: 0, y: 0, width: 1, height: 2, label: left.into() },
+                BentoTile { id: "b".into(), x: 1, y: 0, width: 1, height: 2, label: right.into() },
+            ],
+        } }
+    }
+}"#.replace("$variant", &format!("BentoVariant::{}", bento_variant(&config.variant))),
+        "bubble" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut liked = use_signal(|| false);
+    rsx! {
+        Bubble {
+            BubbleRow {
+                BubbleContent { variant: $variant, "Ana: Shall we meet at nine?" }
+                BubbleReaction {
+                    aria_label: "Like message",
+                    aria_pressed: if liked() { "true" } else { "false" },
+                    onclick: move |_| liked.toggle(),
+                    if liked() { "♥ 1" } else { "♡ 0" }
+                }
+            }
+            BubbleTime { "08:45" }
+        }
+    }
+}"#.replace("$variant", &format!("BubbleContentVariant::{}", bubble_content_variant(&config.variant))),
+        "compact-dashboard" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[allow(deprecated)]
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        CompactDashboard { name: "Studio tasks" }
+    }
+}"#.to_owned(),
+        "conversation-panel" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        ConversationPanel { name: "Studio chat" }
+    }
+}"#.to_owned(),
+        "data-table" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let cell = use_callback(|name: &'static str| rsx! { "{name}" });
+    let sort = use_callback(|name: &'static str| DataTableSortValue::Text(name.to_owned()));
+    rsx! {
+        DataTable {
+            appearance: $appearance,
+            caption: "Notebook titles",
+            data: vec!["Sketches", "Ideas", "Field notes"],
+            columns: vec![DataTableColumn::new("name", "Title", cell).sort_value(sort)],
+            page_size: 2,
+        }
+    }
+}"#.replace("$appearance", &format!("TableAppearance::{}", table_appearance(&config.appearance))),
+        "direction" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut rtl = use_signal(|| true);
+    rsx! {
+        Button { onclick: move |_| rtl.toggle(), "Switch language" }
+        Direction { dir: if rtl() { TextDirection::Rtl } else { TextDirection::Ltr },
+            if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
+            else { p { lang: "en", "Welcome to the studio" } }
+        }
+    }
+}"#.to_owned(),
+        "drawer" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        Drawer {
+            DrawerTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", "View session" }
+            DrawerContent {
+                DrawerHeader { DrawerTitle { "Open studio" } }
+                DrawerDescription { "Friday at three, in the print room." }
+                DrawerFooter { DrawerClose { "Done" } }
+            }
+        }
+    }
+}"#.to_owned(),
+        "focus-session" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        FocusSession { name: "Sketch a cover", duration_seconds: $duration }
+    }
+}"#.replace("$duration", &format!("{:?}", duration(&config.secondary))),
+        "hover-card" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        HoverCard {
+            HoverCardTrigger { href: "avatar", "Explore Avatar" }
+            HoverCardContent { appearance: $appearance,
+                strong { "Avatar" }
+                p { "Show a portrait or fall back to initials." }
+            }
+        }
+    }
+}"#.replace("$appearance", &format!("HoverCardAppearance::{}", hover_card_appearance(&config.appearance))),
+        "invite-card" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        InviteCard {
+            name: "Open studio",
+            invite_date: "Friday, 18 September",
+            invite_time: "15:00–16:00",
+            invite_location: "Print room",
+        }
+    }
+}"#.to_owned(),
+        _ => String::new(),
+    }
 }
