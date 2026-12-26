@@ -124,7 +124,7 @@ Do not copy or reintroduce upstream library bugs to chase raw attribute equality
 ## Decisions & open questions (updated 2026-12-25)
 
 - **Platform (D9):** Web-first with mobile browser and touch support; no native/webview commitment.
-- **Public release & naming:** Reusable public community crate under a **new independent name** (specific name still open), retaining upstream MIT attribution. Keep the **D1** `dioxus-primitives` git pin for now; revisit crates.io once compatible primitives publish. No repository move or Pages URL change approved yet.
+- **Public release & naming:** Project name **ARIADYNE** (inspired by Ariadne's thread through the labyrinth); public Cargo package name `ariadyne-ui`, Rust import `ariadyne_ui`. Retain upstream Cojeev MIT attribution. Keep the **D1** `dioxus-primitives` git pin for now; revisit crates.io once compatible primitives publish. No mass rename of active worktrees, repository move, Pages URL change, push, or publication requested yet.
 - **Docs & Pages:** Keep public GitHub Pages live; Docs M1 already landed on `main`.
 - **Execution cadence:** Auto-continue through Phases 4–7 in wave order on stacked phase branches (`phase-4-content`, etc.) with full checks and clean review/merge points without touching `main`, pausing only for real blockers, failed acceptance, or unresolved architecture.
 
