@@ -150,6 +150,7 @@ mod spinner;
 mod sprouts_background;
 mod strands;
 mod sunwash_background;
+pub mod svg_extrude;
 mod swapy;
 mod swarm_cursor;
 mod switch;
