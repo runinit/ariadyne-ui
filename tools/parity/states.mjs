@@ -251,6 +251,12 @@ export default {
     { name: "close-button", run: async (page) => { await page.click("#open-confirmation"); await page.click(".v-dialog__close"); } },
     { name: "opening", at: [64, 160, 480], run: click("#open-confirmation") },
   ],
+  direction: [
+    { name: "toggle-ltr", run: click("#dir-toggle") },
+    { name: "toggle-rtl", run: async (page) => { await page.click("#dir-toggle"); await page.click("#dir-toggle"); } },
+    { name: "focus-toggle", run: (page) => page.focus("#dir-toggle") },
+    { name: "keyboard", run: async (page) => { await page.focus("#dir-toggle"); await page.keyboard.press("Enter"); } },
+  ],
   dock: [
     { name: "select", run: click("#dock-glass button[data-dock-index='1']") },
     {
