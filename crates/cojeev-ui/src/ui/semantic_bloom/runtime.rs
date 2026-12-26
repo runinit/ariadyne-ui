@@ -76,7 +76,8 @@ impl Field {
                     x: r.left() - rect.left() - f64::from(self.host.client_left()) + r.width() / 2.,
                     y: r.top() - rect.top() - f64::from(self.host.client_top()) + r.height() / 2.,
                 });
-                self.words.push((el, false));
+                let active = el.get_attribute("data-active").as_deref() == Some("true");
+                self.words.push((el, active));
             }
         }
         self.draw();
