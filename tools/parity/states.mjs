@@ -1001,6 +1001,33 @@ export default {
     { name: "disabled", run: (page) => page.click("#disabled-switch", { force: true }) },
     { name: "switching", at: [64, 320], run: click("#toggle") },
   ],
+  table: [
+    { name: "select-row", run: click("#ledger-row-2") },
+    { name: "hover-row", run: (page) => page.hover("#ledger-row-2") },
+    { name: "focus-row", run: (page) => page.focus("#ledger-row-2") },
+    { name: "focus-container", run: (page) => page.focus("#comparison-container") },
+    { name: "rtl", run: click("#toggle-rtl") },
+    {
+      name: "scroll-mid",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#rich-container");
+          if (vp) vp.scrollLeft = 80;
+        });
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "scroll-end",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#rich-container");
+          if (vp) vp.scrollLeft = vp.scrollWidth;
+        });
+        await page.waitForTimeout(160);
+      },
+    },
+  ],
   tabs: [
     { name: "select", run: click('#tabs-underline [role="tab"]:nth-of-type(2)') },
     {

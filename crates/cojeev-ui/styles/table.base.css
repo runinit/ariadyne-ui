@@ -1,0 +1,43 @@
+.v-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+
+[data-slot="table-head"] {
+  height: 44px;
+  padding-inline: var(--s-3);
+  padding-block: 0;
+  text-align: left;
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--v-text-2);
+  white-space: nowrap;
+}
+
+[data-slot="table-head"].-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="table-cell"] {
+  height: 60px;
+  padding-inline: var(--s-3);
+  padding-block: 0;
+  vertical-align: middle;
+  font-size: var(--fs-control);
+  white-space: nowrap;
+}
+
+[data-slot="table-cell"].-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
+}
+
+[data-slot="table-caption"] {
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+}
