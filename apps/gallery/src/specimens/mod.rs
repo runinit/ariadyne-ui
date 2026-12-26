@@ -86,6 +86,7 @@ specimens! {
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,
+    "image-trail" => image_trail,
     "input" => input,
     "input-group" => input_group,
     "input-otp" => input_otp,
