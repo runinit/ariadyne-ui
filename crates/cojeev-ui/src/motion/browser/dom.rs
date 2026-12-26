@@ -88,6 +88,15 @@ pub(crate) fn capture<E: FromWasmAbi + 'static>(
     listen_with(target, name, true, true, f)
 }
 
+/// Listens on `target` in the capture phase without `passive`, allowing `prevent_default`.
+pub(crate) fn capture_active<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &'static str,
+    f: impl FnMut(E) + 'static,
+) -> Listener {
+    listen_with(target, name, true, false, f)
+}
+
 fn listen_with<E: FromWasmAbi + 'static>(
     target: &EventTarget,
     name: &'static str,
@@ -121,6 +130,42 @@ impl Drop for Listener {
             self.callback.unchecked_ref(),
             self.capture,
         );
+    }
+}
+
+/// Watches theme/appearance changes on `host` and its ancestors without observing inline `style`
+/// on intermediate ancestors (preventing 60fps storms from animated wrappers), plus window
+/// `cojeev:appearancechange`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct ThemeObserver {
+    _mutations: Option<Mutations>,
+    _event: Option<Listener>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl ThemeObserver {
+    pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
+        let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
+        let mutations = Mutations::new({
+            let cb = cb.clone();
+            move |_| cb()
+        });
+        if let Some(observer) = &mutations {
+            let full = &["style", "class", "data-mode", "data-theme"];
+            let ancestor_attrs = &["class", "data-mode", "data-theme"];
+            observer.attributes(host, full);
+            let doc_root = root();
+            for ancestor in host.ancestors() {
+                let is_root = doc_root.as_ref().is_some_and(|r| **r == ancestor);
+                observer.attributes(&ancestor, if is_root { full } else { ancestor_attrs });
+            }
+        }
+        let event = window()
+            .map(|win| listen::<web_sys::Event>(&win, "cojeev:appearancechange", move |_| cb()));
+        Self {
+            _mutations: mutations,
+            _event: event,
+        }
     }
 }
 

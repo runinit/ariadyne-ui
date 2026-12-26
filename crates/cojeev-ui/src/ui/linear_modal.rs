@@ -31,8 +31,8 @@ use crate::{
         },
         capture_active_element,
         choreography::ease,
-        focus_first_or_self, restore_focus, use_choreography, use_overlay_layer, use_scroll_lock,
-        use_top_layer,
+        focus_first_or_self, restore_focus, use_body_pointer_events_none, use_choreography,
+        use_overlay_layer, use_scroll_lock, use_top_layer,
     },
 };
 use dioxus::prelude::*;
@@ -54,68 +54,6 @@ const CONTENT_DURATION_S: f64 = 0.25;
 const CONTENT_ENTER_DELAY_S: f64 = 0.1;
 const CONTENT_ENTER_Y: f64 = 16.0;
 const CONTENT_EXIT_Y: f64 = 8.0;
-
-struct BodyPointerEventsState {
-    count: usize,
-    previous: String,
-}
-
-thread_local! {
-    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
-        RefCell::new(BodyPointerEventsState {
-            count: 0,
-            previous: String::new(),
-        })
-    };
-}
-
-struct BodyPointerEventsGuard(());
-
-fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
-    BODY_POINTER_EVENTS.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.count == 0
-            && let Some(body) = dom::document().and_then(|d| d.body())
-        {
-            state.previous = body
-                .style()
-                .get_property_value("pointer-events")
-                .unwrap_or_default();
-            let _ = body.style().set_property("pointer-events", "none");
-        }
-        state.count += 1;
-    });
-    BodyPointerEventsGuard(())
-}
-
-impl Drop for BodyPointerEventsGuard {
-    fn drop(&mut self) {
-        let _ = BODY_POINTER_EVENTS.try_with(|state| {
-            let mut state = state.borrow_mut();
-            state.count = state.count.saturating_sub(1);
-            if state.count == 0
-                && let Some(body) = dom::document().and_then(|d| d.body())
-            {
-                let prev = std::mem::take(&mut state.previous);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("pointer-events");
-                } else {
-                    let _ = body.style().set_property("pointer-events", &prev);
-                }
-            }
-        });
-    }
-}
-
-fn use_body_pointer_events_none(active: ReadSignal<bool>) {
-    let mut guard = use_hook(|| CopyValue::new(None::<BodyPointerEventsGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if BROWSER && active() {
-            guard.set(Some(acquire_body_pointer_events_none()));
-        }
-    });
-}
 
 /// Layout variant for [`LinearModal`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

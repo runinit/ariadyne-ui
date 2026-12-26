@@ -5,14 +5,14 @@
 //! `Tab` stays trapped inside the topmost modal layer, and outside pointer-down dismisses only the
 //! topmost dismissible layer.
 
-use super::dom::{self, ElementExt};
+use super::dom::{self, ElementExt, Listener};
 use std::{
     cell::RefCell,
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
-use wasm_bindgen::{JsCast, JsValue, closure::Closure, convert::FromWasmAbi};
-use web_sys::{AddEventListenerOptions, Document, EventTarget, HtmlElement, Node};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{Document, EventTarget, HtmlElement, Node};
 
 static NEXT_OVERLAY_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -189,49 +189,57 @@ impl Drop for ScrollLockGuard {
     }
 }
 
-struct ActiveListener {
-    target: EventTarget,
-    name: &'static str,
-    capture: bool,
-    callback: JsValue,
-    _closure: Box<dyn std::any::Any>,
+/// Ref-counted guard setting `document.body.style.pointerEvents = "none"` while any modal overlay
+/// is open, restoring the original inline value only after the last guard drops.
+pub(crate) struct BodyPointerEventsGuard(());
+
+struct BodyPointerEventsState {
+    count: usize,
+    previous: String,
 }
 
-impl ActiveListener {
-    fn new<E: FromWasmAbi + 'static>(
-        target: &EventTarget,
-        name: &'static str,
-        capture: bool,
-        passive: bool,
-        f: impl FnMut(E) + 'static,
-    ) -> Self {
-        let closure = Closure::<dyn FnMut(E)>::new(f);
-        let callback = closure.as_ref().clone();
-        let options = AddEventListenerOptions::new();
-        options.set_capture(capture);
-        options.set_passive(passive);
-        let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
-            name,
-            callback.unchecked_ref(),
-            &options,
-        );
-        Self {
-            target: target.clone(),
-            name,
-            capture,
-            callback,
-            _closure: Box::new(closure),
+thread_local! {
+    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
+        RefCell::new(BodyPointerEventsState {
+            count: 0,
+            previous: String::new(),
+        })
+    };
+}
+
+pub(crate) fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
+    BODY_POINTER_EVENTS.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.count == 0
+            && let Some(body) = dom::document().and_then(|d| d.body())
+        {
+            state.previous = body
+                .style()
+                .get_property_value("pointer-events")
+                .unwrap_or_default();
+            let _ = body.style().set_property("pointer-events", "none");
         }
-    }
+        state.count += 1;
+    });
+    BodyPointerEventsGuard(())
 }
 
-impl Drop for ActiveListener {
+impl Drop for BodyPointerEventsGuard {
     fn drop(&mut self) {
-        let _ = self.target.remove_event_listener_with_callback_and_bool(
-            self.name,
-            self.callback.unchecked_ref(),
-            self.capture,
-        );
+        let _ = BODY_POINTER_EVENTS.try_with(|state| {
+            let mut state = state.borrow_mut();
+            state.count = state.count.saturating_sub(1);
+            if state.count == 0
+                && let Some(body) = dom::document().and_then(|d| d.body())
+            {
+                let prev = std::mem::take(&mut state.previous);
+                if prev.is_empty() {
+                    let _ = body.style().remove_property("pointer-events");
+                } else {
+                    let _ = body.style().set_property("pointer-events", &prev);
+                }
+            }
+        });
     }
 }
 
@@ -248,7 +256,7 @@ struct RegisteredLayer {
 struct OverlayRuntime {
     state: OverlayStackState,
     layers: Vec<RegisteredLayer>,
-    listeners: Option<(ActiveListener, ActiveListener)>,
+    listeners: Option<(Listener, Listener)>,
 }
 
 impl OverlayRuntime {
@@ -264,12 +272,8 @@ impl OverlayRuntime {
             return;
         };
         let doc_target: EventTarget = document.clone().into();
-        let on_keydown = ActiveListener::new(
-            &doc_target,
-            "keydown",
-            true,
-            false,
-            move |e: web_sys::KeyboardEvent| {
+        let on_keydown =
+            dom::capture_active(&doc_target, "keydown", move |e: web_sys::KeyboardEvent| {
                 let key = e.key();
                 if key == "Escape" && !e.default_prevented() {
                     let callback = OVERLAY_RUNTIME.with(|rt| {
@@ -294,56 +298,43 @@ impl OverlayRuntime {
                         trap_tab(&content, &document, &e);
                     }
                 }
-            },
-        );
-        let on_pointerdown = ActiveListener::new(
-            &doc_target,
-            "pointerdown",
-            true,
-            true,
-            move |e: web_sys::Event| {
-                let Some(target) = e.target().and_then(|t| t.dyn_into::<Node>().ok()) else {
-                    return;
-                };
-                let is_right_click = e
-                    .dyn_ref::<web_sys::PointerEvent>()
-                    .is_some_and(|pe| pe.button() == 2 || (pe.button() == 0 && pe.ctrl_key()));
-                let callback = OVERLAY_RUNTIME.with(|rt| {
-                    let rt = rt.borrow();
-                    let id = rt.state.outside_pointer_target()?;
-                    let layer = rt.get(id)?;
-                    if layer.content.contains(Some(&target)) {
-                        return None;
-                    }
-                    if layer
-                        .trigger
-                        .as_ref()
-                        .is_some_and(|trigger| trigger.contains(Some(&target)))
-                    {
-                        return None;
-                    }
-                    if !layer.config.modal
-                        && layer.config.ignore_toast_viewport
-                        && target
-                            .dyn_ref::<web_sys::Element>()
-                            .is_some_and(|el| el.within("[data-slot=\"toast-viewport\"]").is_some())
-                    {
-                        return None;
-                    }
-                    Some(layer.on_outside_pointer.clone())
-                });
-                if let Some(callback) = callback {
-                    callback(is_right_click);
+            });
+        let on_pointerdown = dom::capture(&doc_target, "pointerdown", move |e: web_sys::Event| {
+            let Some(target) = e.target().and_then(|t| t.dyn_into::<Node>().ok()) else {
+                return;
+            };
+            let is_right_click = e
+                .dyn_ref::<web_sys::PointerEvent>()
+                .is_some_and(|pe| pe.button() == 2 || (pe.button() == 0 && pe.ctrl_key()));
+            let callback = OVERLAY_RUNTIME.with(|rt| {
+                let rt = rt.borrow();
+                let id = rt.state.outside_pointer_target()?;
+                let layer = rt.get(id)?;
+                if layer.content.contains(Some(&target)) {
+                    return None;
                 }
-            },
-        );
+                if layer
+                    .trigger
+                    .as_ref()
+                    .is_some_and(|trigger| trigger.contains(Some(&target)))
+                {
+                    return None;
+                }
+                if !layer.config.modal
+                    && layer.config.ignore_toast_viewport
+                    && target
+                        .dyn_ref::<web_sys::Element>()
+                        .is_some_and(|el| el.within("[data-slot=\"toast-viewport\"]").is_some())
+                {
+                    return None;
+                }
+                Some(layer.on_outside_pointer.clone())
+            });
+            if let Some(callback) = callback {
+                callback(is_right_click);
+            }
+        });
         self.listeners = Some((on_keydown, on_pointerdown));
-    }
-
-    fn detach_if_empty(&mut self) {
-        if self.state.is_empty() {
-            self.listeners = None;
-        }
     }
 }
 
@@ -361,10 +352,27 @@ impl Drop for OverlayLayerGuard {
     fn drop(&mut self) {
         let id = self.id;
         let _ = OVERLAY_RUNTIME.try_with(|rt| {
-            let mut rt = rt.borrow_mut();
-            rt.state.remove(id);
-            rt.layers.retain(|layer| layer.id != id);
-            rt.detach_if_empty();
+            let (removed_layers, removed_listeners) = {
+                let mut rt = rt.borrow_mut();
+                rt.state.remove(id);
+                let mut removed = Vec::new();
+                let mut i = 0;
+                while i < rt.layers.len() {
+                    if rt.layers[i].id == id {
+                        removed.push(rt.layers.swap_remove(i));
+                    } else {
+                        i += 1;
+                    }
+                }
+                let listeners = if rt.state.is_empty() {
+                    rt.listeners.take()
+                } else {
+                    None
+                };
+                (removed, listeners)
+            };
+            drop(removed_layers);
+            drop(removed_listeners);
         });
     }
 }

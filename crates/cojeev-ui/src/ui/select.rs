@@ -26,8 +26,9 @@ use super::{
 use crate::{
     attributes::{merge, style},
     motion::{
-        FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, use_flow_appearance,
-        use_flow_group, use_flow_press, use_morph, use_overlay_layer, use_overlay_position,
+        FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
+        use_body_pointer_events_none, use_flow_appearance, use_flow_group, use_flow_press,
+        use_morph, use_overlay_layer, use_overlay_position,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -160,58 +161,6 @@ impl Drop for AutoScrollGuard {
         self.timer.borrow_mut().take();
     }
 }
-
-#[cfg(target_arch = "wasm32")]
-struct BodyPointerGuard {
-    previous: String,
-    active: bool,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl BodyPointerGuard {
-    fn acquire() -> Option<Self> {
-        let body = dom::document()?.body()?;
-        let style = body.style();
-        let previous = style
-            .get_property_value("pointer-events")
-            .unwrap_or_default();
-        let _ = style.set_property("pointer-events", "none");
-        Some(Self {
-            previous,
-            active: true,
-        })
-    }
-
-    fn release(&mut self) {
-        if !self.active {
-            return;
-        }
-        self.active = false;
-        if let Some(body) = dom::document().and_then(|d| d.body()) {
-            let style = body.style();
-            if self.previous.is_empty() {
-                let _ = style.remove_property("pointer-events");
-            } else {
-                let _ = style.set_property("pointer-events", &self.previous);
-            }
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for BodyPointerGuard {
-    fn drop(&mut self) {
-        self.release();
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-struct BodyPointerGuardHolder(
-    #[expect(dead_code, reason = "restores body pointer-events on drop")] BodyPointerGuard,
-);
-
-#[cfg(not(target_arch = "wasm32"))]
-struct BodyPointerGuardHolder;
 
 #[cfg(target_arch = "wasm32")]
 struct AutoFocusTimerHolder(
@@ -447,11 +396,12 @@ fn highlight_and_focus(mut ctx: SelectContext, entry: &ItemEntry) {
 }
 
 fn return_focus_if_allowed(mut ctx: SelectContext) {
-    let skip = *ctx.interacted_outside.peek();
-    ctx.interacted_outside.set(false);
+    let skip = ctx.interacted_outside.try_read().is_ok_and(|v| *v);
+    let _ = ctx.interacted_outside.try_write().map(|mut v| *v = false);
     if !skip
         && BROWSER
-        && let Some(trigger) = ctx.trigger_el.peek().as_ref()
+        && let Ok(trigger) = ctx.trigger_el.try_read()
+        && let Some(trigger) = trigger.as_ref()
     {
         let _ = trigger.focus();
     }
@@ -1324,16 +1274,7 @@ fn SelectContentInner(
     });
 
     // Lock background pointer-events while the modal listbox is open, matching Radix Select.
-    let mut body_pointer_guard = use_hook(|| CopyValue::new(None::<BodyPointerGuardHolder>));
-    use_effect(move || {
-        body_pointer_guard.set(None);
-        if (ctx.open)() && BROWSER {
-            #[cfg(target_arch = "wasm32")]
-            if let Some(guard) = BodyPointerGuard::acquire() {
-                body_pointer_guard.set(Some(BodyPointerGuardHolder(guard)));
-            }
-        }
-    });
+    use_body_pointer_events_none(ctx.open.into());
 
     // Highlight and focus the selected enabled item (or first/last edge) once all mounted
     // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).
@@ -1362,18 +1303,25 @@ fn SelectContentInner(
                 auto_focus_timer.set(None);
                 let mut auto_focused_copy = auto_focused;
                 let t = timer::after(0.0, move || {
-                    if *auto_focused_copy.peek() || !*ctx.open.peek() {
+                    if auto_focused_copy.try_read().is_ok_and(|v| *v)
+                        || !ctx.open.try_read().is_ok_and(|v| *v)
+                    {
                         return;
                     }
-                    let mut sorted = ctx.items.peek().clone();
+                    let Ok(mut sorted) = ctx.items.try_read().map(|v| v.clone()) else {
+                        return;
+                    };
                     if sorted.is_empty() {
                         return;
                     }
-                    auto_focused_copy.set(true);
+                    let _ = auto_focused_copy.try_write().map(|mut v| *v = true);
                     sort_items_by_dom_order(&mut sorted);
-                    let current_hl = ctx.highlighted.peek().clone();
-                    let edge = *ctx.open_edge.peek();
-                    let selected_val = ctx.value.peek().clone();
+                    let current_hl = ctx.highlighted.try_read().ok().and_then(|v| v.clone());
+                    let edge = ctx
+                        .open_edge
+                        .try_read()
+                        .map_or(OpenEdge::SelectedOrFirst, |v| *v);
+                    let selected_val = ctx.value.try_read().map(|v| v.clone()).unwrap_or_default();
                     let target = current_hl
                         .as_deref()
                         .and_then(|val| sorted.iter().find(|i| !i.disabled && i.value == val))
@@ -1389,7 +1337,9 @@ fn SelectContentInner(
                         });
                     if let Some(entry) = target {
                         highlight_and_focus(ctx, entry);
-                    } else if let Some(content) = content_el.peek().as_ref() {
+                    } else if let Ok(content) = content_el.try_read()
+                        && let Some(content) = content.as_ref()
+                    {
                         let _ = content.focus();
                     }
                 });
