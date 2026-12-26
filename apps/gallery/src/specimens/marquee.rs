@@ -34,12 +34,14 @@ pub fn Specimen() -> Element {
                 }
             }
             Marquee { id:"mq-cards", label:"Ideas to carry with you", items:cards, speed:speed(),
+                default_paused:true,
                 direction:if right() {MarqueeDirection::Right} else {MarqueeDirection::Left}
             }
             div {
                 button { id:"mq-depth", r#type:"button", onclick:move |_|deep.toggle(), "Change depth" }
             }
             Marquee { id:"mq-words", label:"Words with a little perspective", items:words,
+                default_paused:true,
                 pixels_per_second:32.0, presentation:MarqueePresentation::Depth, respond_to_scroll:true,
                 depth:if deep() {1.0} else {0.65}
             }
