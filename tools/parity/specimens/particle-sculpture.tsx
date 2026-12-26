@@ -29,7 +29,7 @@ export default function Specimen() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
         <button type="button" id="particle-pause" style={{ minHeight: 44 }} aria-pressed={paused} onClick={() => setPaused(p => !p)}>{paused ? "Resume" : "Pause"}</button>
         <button type="button" id="particle-scatter" style={{ minHeight: 44 }} onClick={() => setPulse(p => p + 1)}>Scatter</button>
-        <button type="button" id="particle-invalid" style={{ minHeight: 44 }} aria_pressed={invalid} onClick={() => setInvalid(v => !v)}>Invalid geometry</button>
+        <button type="button" id="particle-invalid" style={{ minHeight: 44 }} aria-pressed={invalid} onClick={() => setInvalid(v => !v)}>Invalid geometry</button>
       </div>
     </div>
   );

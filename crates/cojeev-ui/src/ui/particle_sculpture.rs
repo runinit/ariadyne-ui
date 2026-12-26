@@ -6,6 +6,12 @@ use super::{
 };
 use dioxus::prelude::*;
 
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+fn clamp_pulse(pulse: f64) -> f64 {
+    sculpture_number(Some(pulse), 0.0, 0.0, MAX_SAFE_INTEGER)
+}
+
 /// Area-sampled points leave their real surface under pointer forces, then spring home.
 #[component]
 pub fn ParticleSculpture(
@@ -75,7 +81,7 @@ pub fn ParticleSculpture(
         spring: sculpture_number(Some(spring), 1., 0.25, 3.),
         damping: sculpture_number(Some(damping), 1., 0.25, 2.),
         swirl: sculpture_number(Some(swirl), 0.35, 0., 1.),
-        pulse: sculpture_number(Some(pulse), 0., 0., f64::MAX),
+        pulse: clamp_pulse(pulse),
     };
     rsx! {
         SculptureStage {
@@ -93,5 +99,19 @@ pub fn ParticleSculpture(
             on_renderer_change,
             attributes,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pulse_clamps_to_max_safe_integer() {
+        assert_eq!(clamp_pulse(1e20), MAX_SAFE_INTEGER);
+        assert_eq!(clamp_pulse(-5.0), 0.0);
+        assert_eq!(clamp_pulse(f64::NAN), 0.0);
+        assert_eq!(clamp_pulse(f64::INFINITY), 0.0);
+        assert_eq!(clamp_pulse(42.0), 42.0);
     }
 }
