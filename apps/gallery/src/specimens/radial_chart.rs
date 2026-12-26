@@ -63,7 +63,7 @@ pub fn Specimen() -> Element {
         div {
             class: "v-chart-example",
             "data-chart-mode": "{geometry}",
-            style: "max-width:760px;gap:12px",
+            style: "max-width:760px;min-width:0;max-height:820px;overflow:auto;grid-template-columns:minmax(0,1fr);gap:12px",
             div {
                 class: "v-chart-example__tools",
                 style: "align-items:end;gap:8px 16px",

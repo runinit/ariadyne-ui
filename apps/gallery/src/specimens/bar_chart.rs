@@ -108,7 +108,11 @@ pub fn Specimen() -> Element {
                             ("missing", "Missing observations"), ("empty", "Empty dataset"),
                         ]),
                     }
-                    span { role: "status", "Local demonstration · {status}" }
+                    span { role: "status",
+                        "Local demonstration ·"
+                        " "
+                        "{status}"
+                    }
                 }
                 BarChart {
                     data, series, variant, appearance, summary,

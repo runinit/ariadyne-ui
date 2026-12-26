@@ -47,7 +47,7 @@ export default function Specimen() {
     <div
       className="v-chart-example"
       data-chart-mode={variant}
-      style={{ maxWidth: 760, gap: 12 }}
+      style={{ maxWidth: 760, minWidth: 0, maxHeight: 820, overflow: "auto", gridTemplateColumns: "minmax(0,1fr)", gap: 12 }}
     >
       <div
         className="v-chart-example__tools"
