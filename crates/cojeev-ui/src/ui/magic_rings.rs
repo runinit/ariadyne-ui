@@ -30,7 +30,7 @@ pub fn MagicRings(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }

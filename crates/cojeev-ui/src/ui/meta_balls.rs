@@ -30,7 +30,7 @@ pub fn MetaBalls(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }

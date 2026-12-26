@@ -74,7 +74,7 @@ pub fn GrainDissolve(
             if layers.cover > 0.0 {
                 svg {
                     class: "v-grain-dissolve__field",
-                    aria_hidden: "true",
+                    "aria-hidden": "true",
                     "viewBox": "0 0 600 400",
                     "preserveAspectRatio": "none",
                     style: "opacity:{layers.cover}",

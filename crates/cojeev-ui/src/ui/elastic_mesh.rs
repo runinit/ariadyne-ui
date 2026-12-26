@@ -45,7 +45,7 @@ pub fn ElasticMesh(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }

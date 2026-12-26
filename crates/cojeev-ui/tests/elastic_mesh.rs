@@ -1,3 +1,5 @@
+//! SSR markup tests for `ElasticMesh`.
+
 use cojeev_ui::ui::{ElasticMesh, ReferenceFieldTone};
 use dioxus::prelude::*;
 

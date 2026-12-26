@@ -49,7 +49,7 @@ fn only_the_outgoing_scene_is_hidden_and_inert_for_both_targets() {
             .split("<div")
             .find(|layer| layer.contains(r#"aria-hidden="true""#))
             .unwrap();
-        assert_has(hidden, &[r#" inert="true""#, outgoing]);
+        assert_has(hidden, &[" inert=true", outgoing]);
         assert_lacks(hidden, &[selected]);
     }
 }

@@ -30,7 +30,7 @@ pub fn GhostCursor(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }
