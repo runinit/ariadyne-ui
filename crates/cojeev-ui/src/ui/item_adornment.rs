@@ -3,12 +3,11 @@
 //! Pure identity resolution lives in [`resolve_item_adornment`]. Because Dioxus [`Element`] values
 //! are opaque, this port adapts upstream's React helpers as follows:
 //!
-//! - [`adorn_item`] takes an explicit `has_visual: bool` parameter instead of inspecting the child
-//!   tree (`hasItemVisual`), and callers use [`crate::AsChild`] instead of React `cloneElement` for
-//!   `asChild` composition.
+//! - [`adorn_item`] and [`adorn_menu_item`] take an explicit `has_visual: bool` parameter instead of
+//!   inspecting the child tree (`hasItemVisual`), and callers use [`crate::AsChild`] instead of
+//!   React `cloneElement` for `asChild` composition.
 //! - `itemText` is omitted; pass an explicit `identity` string instead of extracting text from
 //!   opaque child elements.
-//! - `menuAdornment` and `adornMenuItem` are omitted until menu/select components are ported.
 //! - [`ItemAdornmentConfig`] splits upstream's `icon?: string | React.ReactNode` into
 //!   `icon: Option<IconData>` and `icon_node: Option<Element>`, and uses `show_icon: Some(false)`
 //!   to hide the glyph.
@@ -312,6 +311,45 @@ pub fn adorn_item(
     }
 }
 
+/// Simplifies an [`ItemAdornmentValue`] for menu rows: one glyph by default, or an explicit
+/// silhouette without a glyph when `show_background: Some(true)` or `show_icon: Some(false)`.
+pub fn menu_adornment(value: Option<ItemAdornmentValue>) -> ItemAdornmentValue {
+    match value {
+        Some(ItemAdornmentValue::None) => ItemAdornmentValue::None,
+        Some(ItemAdornmentValue::Custom(node)) => ItemAdornmentValue::Custom(node),
+        Some(ItemAdornmentValue::Config(mut config)) => {
+            let silhouette =
+                config.show_background == Some(true) || config.show_icon == Some(false);
+            if silhouette {
+                config.show_icon = Some(false);
+            } else {
+                config.show_background = Some(false);
+            }
+            ItemAdornmentValue::Config(config)
+        }
+        Some(ItemAdornmentValue::Auto) | None => ItemAdornmentValue::Config(ItemAdornmentConfig {
+            show_background: Some(false),
+            ..Default::default()
+        }),
+    }
+}
+
+/// Keeps precomposed visual handling while simplifying menu rows to a single adornment layer.
+pub fn adorn_menu_item(
+    children: Element,
+    adornment: Option<ItemAdornmentValue>,
+    identity: &str,
+    has_visual: bool,
+    trailing: Option<Element>,
+) -> Element {
+    let value = if adornment.is_none() && has_visual {
+        ItemAdornmentValue::None
+    } else {
+        menu_adornment(adornment)
+    };
+    adorn_item(children, Some(value), identity, has_visual, trailing)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,5 +444,63 @@ mod tests {
                 "hash vector mismatch for {identity:?}"
             );
         }
+    }
+
+    #[test]
+    fn menu_adornment_keeps_one_layer() {
+        assert_eq!(
+            menu_adornment(None),
+            ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_background: Some(false),
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            menu_adornment(Some(ItemAdornmentValue::Auto)),
+            ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_background: Some(false),
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            menu_adornment(Some(ItemAdornmentValue::None)),
+            ItemAdornmentValue::None
+        );
+        assert_eq!(
+            menu_adornment(Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
+                icon: Some(icons::SAVE),
+                color: Some("pink".into()),
+                ..Default::default()
+            }))),
+            ItemAdornmentValue::Config(ItemAdornmentConfig {
+                icon: Some(icons::SAVE),
+                color: Some("pink".into()),
+                show_background: Some(false),
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            menu_adornment(Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_background: Some(true),
+                icon: Some(icons::SAVE),
+                ..Default::default()
+            }))),
+            ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_background: Some(true),
+                show_icon: Some(false),
+                icon: Some(icons::SAVE),
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            menu_adornment(Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_icon: Some(false),
+                ..Default::default()
+            }))),
+            ItemAdornmentValue::Config(ItemAdornmentConfig {
+                show_icon: Some(false),
+                ..Default::default()
+            })
+        );
     }
 }
