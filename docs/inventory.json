@@ -4598,8 +4598,8 @@
   ],
   "wave": 1,
   "phase": 7,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Awaiting batched compile, parity and browser lifecycle QA."
  },
  "shape": {
   "category": "Data display",
