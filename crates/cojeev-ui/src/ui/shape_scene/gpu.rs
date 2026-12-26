@@ -139,7 +139,6 @@ impl Resources {
 pub(super) enum DrawOutcome {
     Drawn,
     ContextLost,
-    Failed,
 }
 
 pub(super) struct Engine {
@@ -256,15 +255,17 @@ impl Engine {
                     position[1] += (clock * 0.65 + i as f32 * 1.8).sin() * 0.07;
                     angles[2] += (clock * 0.4 + i as f32).sin() * 0.035;
                 }
-                let finish = match material {
-                    SculptureMaterial::Grain => 0,
-                    SculptureMaterial::Glazed => 1,
-                    SculptureMaterial::Ripple => 2,
-                    SculptureMaterial::Clay => 3,
-                    SculptureMaterial::Mixed => (i % 4) as i32,
-                };
-                gl.uniform1i(u.get("finish"), finish);
-                gl.uniform3fv_with_f32_array(u.get("color"), &self.colors[i % 4]);
+                if !depth {
+                    let finish = match material {
+                        SculptureMaterial::Grain => 0,
+                        SculptureMaterial::Glazed => 1,
+                        SculptureMaterial::Ripple => 2,
+                        SculptureMaterial::Clay => 3,
+                        SculptureMaterial::Mixed => (i % 4) as i32,
+                    };
+                    gl.uniform1i(u.get("finish"), finish);
+                    gl.uniform3fv_with_f32_array(u.get("color"), &self.colors[i % 4]);
+                }
                 gl.uniform4fv_with_f32_array(u.get("placement"), &position);
                 gl.uniform3fv_with_f32_array(u.get("angles"), &angles);
                 gl.bind_vertex_array(r.arrays.get(i));
@@ -278,10 +279,8 @@ impl Engine {
         gl.disable(Gl::BLEND);
         if gl.is_context_lost() {
             DrawOutcome::ContextLost
-        } else if gl.get_error() == Gl::NO_ERROR {
-            DrawOutcome::Drawn
         } else {
-            DrawOutcome::Failed
+            DrawOutcome::Drawn
         }
     }
 }

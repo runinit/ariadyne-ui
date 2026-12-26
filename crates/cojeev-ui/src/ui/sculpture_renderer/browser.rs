@@ -1,11 +1,7 @@
 //! The stage owns one visible animation loop and one replaceable GPU engine.
 
 use super::gpu::Engine;
-use crate::motion::{
-    Mount,
-    browser::dom::{self, ElementExt},
-    use_behaviour, use_motion_visibility,
-};
+use crate::motion::{Mount, browser::dom, use_behaviour, use_motion_visibility};
 use crate::ui::{
     MaterialEffect, SculptureRendererState as State, SculptureView,
     sculpture_core::{GlyphTone, SculptureGeometry, material_pixel_size},
@@ -52,6 +48,7 @@ struct Stage {
     callback: OnceCell<Closure<dyn FnMut(f64)>>,
     previous: Cell<f64>,
     elapsed: Cell<f64>,
+    lost: Cell<bool>,
     failed: Cell<bool>,
     dirty_size: Cell<bool>,
     dirty_theme: Cell<bool>,
@@ -76,8 +73,28 @@ impl Stage {
         self.report.call(State::Fallback);
     }
 
+    fn lose(&self) {
+        if self.failed.get() || self.lost.replace(true) {
+            return;
+        }
+        self.cancel();
+        self.painted.set(false);
+        self.engine.take();
+        self.report.call(State::Fallback);
+    }
+
+    fn restore(self: &Rc<Self>) {
+        if self.failed.get() {
+            return;
+        }
+        self.lost.set(false);
+        self.dirty_size.set(true);
+        self.dirty_theme.set(true);
+        self.request();
+    }
+
     fn visible(&self) -> bool {
-        !self.failed.get() && self.options.get().visible && !dom::hidden()
+        !self.failed.get() && !self.lost.get() && self.options.get().visible && !dom::hidden()
     }
 
     fn request(self: &Rc<Self>) {
@@ -226,7 +243,7 @@ struct Handle {
     stage: Rc<Stage>,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
-    _theme: Option<dom::Mutations>,
+    _theme: dom::ThemeObserver,
 }
 
 impl Drop for Handle {
@@ -267,6 +284,7 @@ impl Handle {
             callback: OnceCell::new(),
             previous: Cell::default(),
             elapsed: Cell::default(),
+            lost: Cell::default(),
             failed: Cell::default(),
             dirty_theme: Cell::new(true),
             dirty_size: Cell::new(true),
@@ -278,15 +296,13 @@ impl Handle {
         let pointer = stage.clone();
         let blur = stage.clone();
         let size = stage.clone();
-        let theme = stage.clone();
         let listeners = vec![
             dom::listen_active(&stage.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
-                lost.fallback();
+                lost.lose();
             }),
             dom::listen(&stage.canvas, "webglcontextrestored", move |_: Event| {
-                restored.failed.set(false);
-                restored.request();
+                restored.restore();
             }),
             dom::listen(&document, "visibilitychange", move |_: Event| {
                 visible.cancel();
@@ -298,30 +314,20 @@ impl Handle {
             }),
             dom::listen(&window, "blur", move |_: Event| blur.leave()),
             dom::listen(&window, "resize", move |_: Event| size.resize()),
-            dom::listen(&window, "cojeev:appearancechange", move |_: Event| {
-                theme.repaint()
-            }),
         ];
         let size = stage.clone();
         let resize = dom::Resizes::new(move |_| size.resize());
         if let Some(observer) = &resize {
             observer.observe(&stage.host);
         }
-        let theme = stage.clone();
-        let mutations = dom::Mutations::new(move |_| theme.repaint());
-        if let Some(observer) = &mutations {
-            let names = &["class", "style", "data-mode"];
-            observer.attributes(&stage.host, names);
-            for ancestor in stage.host.ancestors() {
-                observer.attributes(&ancestor, names);
-            }
-        }
+        let theme_stage = stage.clone();
+        let theme = dom::ThemeObserver::new(&stage.host, move || theme_stage.repaint());
         stage.request();
         Some(Self {
             stage,
             _listeners: listeners,
             _resize: resize,
-            _theme: mutations,
+            _theme: theme,
         })
     }
 }
