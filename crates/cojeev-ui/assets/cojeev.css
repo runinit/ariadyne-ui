@@ -1685,6 +1685,22 @@ div[data-slot="field-group"] {
   padding-bottom: var(--s-2);
   border-bottom: 2px solid var(--wm, var(--v-text));
 }
+.v-marker {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-meta);
+  color: var(--muted-foreground);
+  margin: var(--s-2) 0;
+}
+
+.v-marker.-ok {
+  color: var(--v-olive-ink);
+}
+
+.v-marker.-danger {
+  color: var(--v-danger-ink);
+}
 .v-menubar {
   display: inline-flex;
   gap: var(--s-1);
@@ -7683,6 +7699,14 @@ div[data-slot="field-group"] {
 .v-label[data-slot]{box-shadow:none;border:0}
 .v-stat[data-slot]{box-shadow:none;border:0}
 .v-stats[data-slot]{box-shadow:none;border:0}
+/* Orthogonal authored class modifiers remain composable with CVA axes. */
+.v-marker[data-slot].-ok{color:var(--status-ok-ink)}
+.v-marker[data-slot].-danger{color:var(--v-danger-ink)}
+
+/* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
+.v-marker[data-slot]::before{content:"";flex:1;border-top:1px dashed var(--v-border)}
+.v-marker[data-slot]::after{content:"";flex:1;border-top:1px dashed var(--v-border)}
+.v-marker[data-slot]{box-shadow:none;border:0}
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-menu__item:where([data-slot="menubar"], [data-slot^="menubar-"]) {
   display: flex;

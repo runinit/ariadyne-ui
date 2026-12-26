@@ -58,6 +58,7 @@ specimens! {
     "kbd" => kbd,
     "label" => label,
     "living-link" => living_link,
+    "marker" => marker,
     "menubar" => menubar,
     "multi-select" => multi_select,
     "native-select" => native_select,
