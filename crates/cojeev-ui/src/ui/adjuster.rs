@@ -663,7 +663,7 @@ pub fn Adjuster(
                     }
                     {shape_controls(tier(), *profile.tier(tier()))}
                 }
-                ProfileEditor { id }
+                ProfileEditor { id: id.clone() }
             }
         }
     }
