@@ -667,6 +667,12 @@ export default {
     { name: "outside-click-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.mouse.click(4, 4); } },
     { name: "opening", at: [64, 160, 480], run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
   ],
+  "contour-field": [
+    { name: "warm", run: (page) => page.getByRole("radio", { name: "Warm" }).click() },
+    { name: "balanced", run: (page) => page.getByRole("radio", { name: "Balanced" }).click() },
+    { name: "paused", run: (page) => page.getByRole("button", { name: "Pause field" }).click() },
+    { name: "playing", at: [240], run: () => {} },
+  ],
   "contours-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
   ],

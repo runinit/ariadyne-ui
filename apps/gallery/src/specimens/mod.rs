@@ -67,6 +67,7 @@ specimens! {
     "command" => command,
     "compact-dashboard" => compact_dashboard,
     "context-menu" => context_menu,
+    "contour-field" => contour_field,
     "contours-background" => contours_background,
     "conversation-panel" => conversation_panel,
     "data-table" => data_table,
