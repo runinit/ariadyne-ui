@@ -1161,11 +1161,25 @@ fn sync_thumb_transform(rail: &HtmlElement, viewport: &HtmlElement, vertical: bo
     } else {
         f64::from(rail.client_width())
     };
-    let thumb_len = if vertical {
-        f64::from(thumb.offset_height())
-    } else {
-        f64::from(thumb.offset_width())
-    };
+    // Use floating-point thumb sizing rather than rounded offsetHeight so bottom-pinned scrollports
+    // match Radix's getThumbOffsetFromScroll transform without sub-pixel drift.
+    let thumb_len = get_thumb_size(&ThumbSizes {
+        content: if vertical {
+            f64::from(viewport.scroll_height())
+        } else {
+            f64::from(viewport.scroll_width())
+        },
+        viewport: if vertical {
+            f64::from(viewport.offset_height())
+        } else {
+            f64::from(viewport.offset_width())
+        },
+        scrollbar: ScrollbarSizes {
+            size: rail_len,
+            padding_start: pad_start,
+            padding_end: pad_end,
+        },
+    });
     let travel = (rail_len - (pad_start + pad_end) - thumb_len).max(0.0);
     let max_scroll = if vertical {
         (f64::from(viewport.scroll_height()) - f64::from(viewport.offset_height())).max(0.0)
