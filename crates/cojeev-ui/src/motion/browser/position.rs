@@ -45,10 +45,6 @@ pub(crate) struct PositionGuard {
 
 impl Drop for PositionGuard {
     fn drop(&mut self) {
-        if let OverlayAnchor::Element(anchor) = &self.anchor {
-            let _ = anchor.remove_attribute("data-radix-popper-side");
-            let _ = anchor.remove_attribute("data-radix-popper-align");
-        }
         if self.portal {
             call_popover_method(&self.wrapper, "hidePopover");
         }
@@ -161,10 +157,6 @@ fn measure_and_apply(
         wrapper.style_to("pointer-events", "");
     }
 
-    if let OverlayAnchor::Element(el) = anchor {
-        el.attr("data-radix-popper-side", pos.side.as_str());
-        el.attr("data-radix-popper-align", pos.align.as_str());
-    }
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
     let prefix = config.prefix;
