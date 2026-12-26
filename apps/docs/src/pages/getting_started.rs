@@ -88,7 +88,7 @@ pub(crate) fn GettingStarted() -> Element {
             main { id: "story-main", class: "launch-guide",
                 header {
                     Badge { variant: BadgeVariant::PinkSoft, "A small beginning" }
-                    h1 { "Make something yours." }
+                    ariadyne_ui::ui::Display { "Make something yours." }
                     p {
                         "Add ariadyne-ui to a Dioxus 0.7.10 web app, mount one stylesheet component, and render organic, accessible controls directly in Rust."
                     }

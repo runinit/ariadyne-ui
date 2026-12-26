@@ -85,7 +85,7 @@ pub(crate) fn Catalog() -> Element {
         div { class: "docs-article",
             header { class: "docs-catalog-header",
                 div { class: "docs-title-row",
-                    h1 { "Components" }
+                    ariadyne_ui::ui::Display { "Components" }
                     Badge { variant: BadgeVariant::PinkSoft, "{live} / {total} live" }
                 }
                 p { style: "font-size:var(--fs-lead);color:var(--v-text-2);max-width:62ch",

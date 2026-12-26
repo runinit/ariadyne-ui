@@ -3,7 +3,6 @@
 use crate::{
     examples,
     inventory::{ComponentStatus, all_entries, done_count, total_count},
-    motion_panel::MotionSettingsContext,
     preview::PreviewConfig,
     route::Route,
     search::{DocsSearchContext, search_catalog},
@@ -27,18 +26,20 @@ fn ExampleHost(props: ExampleHostProps) -> Element {
     let initial_mode = use_hook(read_initial_mode);
     let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    let motion = MotionSettingsContext::new();
     use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
-    use_context_provider(|| motion);
 
     let Some(guide) = examples::guide(&props.name) else {
         panic!("missing guide for {}", props.name);
     };
     let config = PreviewConfig::from_guide(guide);
     rsx! {
-        ScrollbarProvider { scrollbar_size: 4.0,
-            {examples::render_example(&props.name, &config, props.compact)}
+        ariadyne_ui::ui::AppearanceProvider {
+            ariadyne_ui::ui::TooltipProvider {
+                ScrollbarProvider { scrollbar_size: 4.0,
+                    {examples::render_example(&props.name, &config, props.compact)}
+                }
+            }
         }
     }
 }
@@ -53,18 +54,18 @@ fn RouteHost(props: RouteHostProps) -> Element {
     let initial_mode = use_hook(read_initial_mode);
     let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    let motion = MotionSettingsContext::new();
     use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
-    use_context_provider(|| motion);
 
     let path = props.path.clone();
     use_hook(|| {
         provide_history_context(Rc::new(MemoryHistory::with_initial_path(path)));
     });
     rsx! {
-        ScrollbarProvider { scrollbar_size: 4.0,
-            Router::<Route> {}
+        ariadyne_ui::ui::AppearanceProvider {
+            ariadyne_ui::ui::TooltipProvider {
+                ScrollbarProvider { scrollbar_size: 4.0, Router::<Route> {} }
+            }
         }
     }
 }
@@ -157,6 +158,8 @@ fn top_level_routes_render_via_ssr() {
         landing.contains("Good things"),
         "landing missing hero title"
     );
+    assert!(landing.contains(r#"data-slot="shape-scene""#));
+    assert!(landing.contains(r#"data-slot="pigment-field""#));
     assert!(landing.contains("172"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
@@ -259,7 +262,15 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
     let button_page = render_route("/docs/button");
     for slot in [
         r#"data-slot="card""#,
-        r#"data-slot="button-group""#,
+        r#"data-slot="select-trigger""#,
+        r#"data-slot="tabs""#,
+        r#"data-slot="code-block""#,
+        r#"data-slot="copy-button""#,
+        r#"data-slot="switch""#,
+        r#"data-slot="table""#,
+        r#"data-slot="kbd""#,
+        r#"data-slot="shape-artwork""#,
+        r#"data-slot="article-headings""#,
         r#"data-slot="label""#,
         r#"data-slot="living-link""#,
         r#"data-slot="breadcrumb""#,
@@ -271,5 +282,64 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
     let dialog_page = render_route("/docs/dialog");
     for slot in [r#"data-slot="card""#, r#"data-slot="alert""#] {
         assert!(dialog_page.contains(slot), "dialog page missing {slot}");
+    }
+}
+
+#[test]
+fn split_dispatch_covers_the_remaining_inventory() {
+    use examples::{ExampleChunk::*, chunk_for};
+    for (chunk, expected) in [
+        (Overlays, 18),
+        (ContentA, 20),
+        (ContentB, 19),
+        (ChartsTools, 30),
+        (Effects, 32),
+        (WebGl, 11),
+    ] {
+        assert_eq!(
+            all_entries()
+                .iter()
+                .filter(|e| chunk_for(e.name) == Some(chunk))
+                .count(),
+            expected,
+            "{chunk:?}"
+        );
+    }
+    assert_eq!(chunk_for("invite-card"), Some(ContentA));
+    assert_eq!(chunk_for("item"), Some(ContentB));
+    assert_eq!(chunk_for("separator"), None);
+    assert_eq!(chunk_for("unknown"), None);
+}
+
+#[test]
+fn split_examples_render_synchronously_on_native() {
+    // Once a guide lands, the full and compact SSR test above exercises it.
+    const SLUGS: &[&str] = &[
+        "dialog",
+        "invite-card",
+        "item",
+        "chart",
+        "strands",
+        "shape-scene",
+    ];
+    fn split_host() -> Element {
+        let Some(guide) = examples::guide("button") else {
+            panic!("missing button guide");
+        };
+        let config = PreviewConfig::from_guide(guide);
+        rsx! {
+            for slug in SLUGS.iter().filter(|name| examples::guide(name).is_none()) {
+                {examples::render_example(slug, &config, false)}
+            }
+        }
+    }
+    let mut dom = VirtualDom::new(split_host);
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    for slug in SLUGS.iter().filter(|name| examples::guide(name).is_none()) {
+        assert!(
+            html.contains(&format!("The {slug} example is coming soon.")),
+            "{slug}: {html}"
+        );
     }
 }

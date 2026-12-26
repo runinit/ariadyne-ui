@@ -124,6 +124,7 @@ pub(crate) fn Landing() -> Element {
 
     rsx! {
         div { class: "story-page launch-home",
+            crate::examples::DocsAtmosphere {}
             SiteHeader {}
             main { id: "story-main",
                 section { class: "launch-hero", aria_labelledby: "hero-title",
@@ -132,12 +133,12 @@ pub(crate) fn Landing() -> Element {
                         span { class: "launch-eyebrow",
                             "Open-source Rust & Dioxus components, with a little character."
                         }
-                        h1 { id: "hero-title", class: "launch-hero-title",
+                        ariadyne_ui::ui::Display { id: "hero-title", class: "launch-hero-title",
                             "Good things"
                             br {}
                             span { "come together." }
                         }
-                        p { class: "launch-hero-copy",
+                        ariadyne_ui::ui::Lead { class: "launch-hero-copy",
                             "Organic silhouettes, spring-driven outlines, and accessible controls compiled straight to WebAssembly. No React, no Tailwind, no JavaScript build step."
                         }
                         div { class: "launch-hero-actions",
@@ -208,7 +209,7 @@ pub(crate) fn Landing() -> Element {
                             }
                             p {
                                 "Every specimen on this site is real Dioxus RSX. Press, focus, flip dark mode, or hit "
-                                kbd { "⌘K" }
+                                ariadyne_ui::ui::Kbd { "⌘K" }
                                 " to jump straight to any component."
                             }
                         }
@@ -216,6 +217,7 @@ pub(crate) fn Landing() -> Element {
                 }
 
                 // Collection intro
+                crate::examples::ShapePlayground {}
                 div { class: "launch-collection-intro",
                     div {
                         span { class: "launch-eyebrow", "A few of the little things" }

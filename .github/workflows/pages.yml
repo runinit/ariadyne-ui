@@ -97,9 +97,9 @@ jobs:
       - name: Build docs (release web)
         run: |
           if [ -n "$BASE_PATH" ]; then
-            dx build --package docs --web --release --base-path "$BASE_PATH"
+            dx build --package docs --web --release --wasm-split --base-path "$BASE_PATH"
           else
-            dx build --package docs --web --release
+            dx build --package docs --web --release --wasm-split
           fi
 
       - name: Optimize wasm with wasm-opt -Oz

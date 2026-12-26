@@ -82,7 +82,7 @@ jobs:
           "$HOME/.cargo/bin/dx" --version
 
       - name: Build docs (release web)
-        run: dx build --package docs --web --release
+        run: dx build --package docs --web --release --wasm-split
 
       - name: Report wasm bundle sizes
         run: |
