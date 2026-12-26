@@ -18,6 +18,7 @@ pub mod theme_transition;
 pub(crate) use hooks::{
     BROWSER, Channels, Stage, Surface, use_ambient_motion, use_behaviour, use_choreography,
     use_disclosure_height, use_live_behaviour, use_loop, use_motion_visibility,
+    use_overlay_position_with_anchor_attrs,
 };
 pub use hooks::{
     Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,

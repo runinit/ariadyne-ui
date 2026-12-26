@@ -30,12 +30,15 @@ pub(crate) struct PositionConfig {
     pub portal: bool,
     /// Whether to hide the wrapper when its anchor is completely clipped by the viewport.
     pub hide_when_detached: bool,
+    /// Whether to mirror `data-radix-popper-side` and `data-radix-popper-align` onto the anchor.
+    pub write_anchor_attrs: bool,
 }
 
 /// Keeps an overlay positioned and (when `portal` is true) open in the browser top layer until
 /// dropped.
 pub(crate) struct PositionGuard {
-    _anchor: OverlayAnchor,
+    anchor: OverlayAnchor,
+    write_anchor_attrs: bool,
     wrapper: HtmlElement,
     portal: bool,
     _resizes: Option<Resizes>,
@@ -45,6 +48,12 @@ pub(crate) struct PositionGuard {
 
 impl Drop for PositionGuard {
     fn drop(&mut self) {
+        if self.write_anchor_attrs
+            && let OverlayAnchor::Element(anchor) = &self.anchor
+        {
+            let _ = anchor.remove_attribute("data-radix-popper-side");
+            let _ = anchor.remove_attribute("data-radix-popper-align");
+        }
         if self.portal {
             call_popover_method(&self.wrapper, "hidePopover");
         }
@@ -157,6 +166,12 @@ fn measure_and_apply(
         wrapper.style_to("pointer-events", "");
     }
 
+    if config.write_anchor_attrs
+        && let OverlayAnchor::Element(el) = anchor
+    {
+        el.attr("data-radix-popper-side", pos.side.as_str());
+        el.attr("data-radix-popper-align", pos.align.as_str());
+    }
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
     let prefix = config.prefix;
@@ -241,7 +256,8 @@ pub(crate) fn mount(
     };
 
     PositionGuard {
-        _anchor: anchor,
+        anchor,
+        write_anchor_attrs: config.write_anchor_attrs,
         wrapper,
         portal: config.portal,
         _resizes: resizes,
