@@ -1,5 +1,5 @@
 import { ClickSparkExample } from "@/components/examples/reference-effects";
 
-export function Specimen() {
+export default function Specimen() {
   return <ClickSparkExample />;
 }

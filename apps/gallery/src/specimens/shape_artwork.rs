@@ -13,10 +13,8 @@ pub fn Specimen() -> Element {
                 onclick: move |_| outline.toggle(),
                 "Outline"
             }
-            if outline() {
-                ArtworkDemo { outline: true }
-            } else {
-                ArtworkDemo { outline: false }
+            for is_outline in [outline()] {
+                ArtworkDemo { key: "{is_outline}", outline: is_outline }
             }
         }
     }
@@ -58,7 +56,11 @@ fn ArtworkDemo(outline: bool) -> Element {
                 ToggleGroupItem { value: "seed-wing", "Seed" }
             }
             div { style: "display:grid;gap:12px",
-                Label { id: "artwork-rotation", size: LabelSize::Sm, "Rotation · {rotation}°" }
+                Label { id: "artwork-rotation", size: LabelSize::Sm,
+                    "Rotation · "
+                    "{rotation}"
+                    "°"
+                }
                 Slider {
                     aria_labelledby: "artwork-rotation",
                     thumb_label: SliderThumbLabel::text("Artwork rotation"),

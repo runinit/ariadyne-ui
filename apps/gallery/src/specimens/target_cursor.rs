@@ -24,7 +24,8 @@ pub fn Specimen() -> Element {
                 }
             }
             p { role: "status",
-                "{choice()} selected. Hover or Tab between the buttons; press Enter to choose."
+                "{choice()}"
+                " selected. Hover or Tab between the buttons; press Enter to choose."
             }
         }
     }
