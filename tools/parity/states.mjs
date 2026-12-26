@@ -755,6 +755,9 @@ export default {
     { name: "focus-toggle", run: (page) => page.focus("#dir-toggle") },
     { name: "keyboard", run: async (page) => { await page.focus("#dir-toggle"); await page.keyboard.press("Enter"); } },
   ],
+  "dither-dissolve": [
+    { name: "active", run: click("#dither-toggle") },
+  ],
   dock: [
     { name: "select", run: click("#dock-glass button[data-dock-index='1']") },
     {

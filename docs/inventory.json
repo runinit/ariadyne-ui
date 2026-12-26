@@ -1798,8 +1798,8 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Awaiting batched QA including SSR verification of the empty inert attribute."
  },
  "dither-sculpture": {
   "category": "3D",

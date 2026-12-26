@@ -72,6 +72,7 @@ specimens! {
     "depth-background" => depth_background,
     "dialog" => dialog,
     "direction" => direction,
+    "dither-dissolve" => dither_dissolve,
     "dock" => dock,
     "drawer" => drawer,
     "dropdown-menu" => dropdown_menu,
