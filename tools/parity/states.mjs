@@ -1878,6 +1878,17 @@ export default {
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
     { name: "redirected", at: [64, 240, 1200], run: async (page, advance) => { await page.click("#next"); await advance(96); await page.click("#next"); } },
   ],
+  "shape-artwork": [
+    { name: "outline", run: click("#artwork-outline") },
+    { name: "clover", run: (page) => page.getByRole("radio", { name: "Clover" }).click() },
+    { name: "rotate", run: (page) => page.locator("#artwork-demo [role=slider]").press("ArrowRight") },
+    { name: "face-only", run: async (page) => {
+      const layers = page.locator("#artwork-demo [role=switch]");
+      await layers.first().click();
+      await layers.last().click();
+    } },
+    { name: "snippet", run: (page) => page.locator("#artwork-demo").evaluate((el) => { el.scrollTop = el.scrollHeight; }) },
+  ],
   sheet: [
     { name: "open-end", run: click("#open-end") },
     { name: "open-start", run: click("#open-start") },
