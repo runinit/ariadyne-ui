@@ -1,4 +1,6 @@
-use cojeev_ui::ui::{Button, ButtonVariant, ImageTrail};
+//! Gallery specimen for `image-trail`, mirroring upstream `ImageTrailExample`.
+
+use cojeev_ui::ui::{Button, ImageTrail, ReferenceFieldTone};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;
@@ -7,28 +9,30 @@ use super::reference_studies::studio_images;
 pub fn Specimen() -> Element {
     let mut paused = use_signal(|| false);
     let images: Vec<String> = studio_images().into_iter().map(|img| img.src).collect();
+    let label = if paused() {
+        "Resume effect"
+    } else {
+        "Pause effect"
+    };
 
     rsx! {
         div {
-            style: "display:grid;width:100%;gap:16px",
+            style: "width: 100%; min-width: 0; display: grid; gap: 20px;",
             ImageTrail {
                 paused: paused(),
+                tone: ReferenceFieldTone::Pink,
                 images,
-                div {
-                    style: "max-width:340px;padding:18px",
-                    p {
-                        style: "margin:0;color:var(--v-ink);font-size:14px;line-height:1.45",
-                        "Move across the field to leave a trail of shape studies. Tap to place one impression."
-                    }
-                }
             }
             div {
-                style: "display:flex;gap:12px;flex-wrap:wrap",
+                style: "display: flex; gap: 16px; flex-wrap: wrap; align-items: center;",
                 Button {
-                    variant: ButtonVariant::Secondary,
                     aria_pressed: if paused() { "true" } else { "false" },
                     onclick: move |_| paused.set(!paused()),
-                    if paused() { "Resume effect" } else { "Pause effect" }
+                    "{label}"
+                }
+                p {
+                    style: "margin: 0; flex: 1 1 200px; color: var(--v-text-2); font-size: 14px;",
+                    "Move across the field to leave a trail of shape studies. Tap to place one impression."
                 }
             }
         }

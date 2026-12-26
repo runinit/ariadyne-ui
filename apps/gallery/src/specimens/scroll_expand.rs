@@ -16,7 +16,11 @@ pub fn Specimen() -> Element {
                     p { style: "font-family:var(--font-display);font-size:28px", "A little more room." }
                 }
             }
-            Label { "Expansion · {percent}%" }
+            Label {
+                "Expansion · "
+                "{percent}"
+                "%"
+            }
             Slider {
                 id: "expansion",
                 thumb_label: SliderThumbLabel::text("Expansion progress"),
