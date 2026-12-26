@@ -2,10 +2,11 @@
 
 use super::{
     dom::{self, ElementExt, Listener, Resizes, StyleExt},
+    frame::{self, Ticker},
     overlay::call_popover_method,
 };
 use crate::position::{PositionOptions, Rect, compute_position};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use web_sys::{Event, HtmlElement};
 
@@ -44,6 +45,7 @@ pub(crate) struct PositionGuard {
     _resizes: Option<Resizes>,
     _window_resize: Option<Listener>,
     _scroll: Option<Listener>,
+    _pending: Rc<RefCell<Option<Ticker>>>,
 }
 
 impl Drop for PositionGuard {
@@ -103,36 +105,52 @@ fn measure_and_apply(
     let viewport = viewport_rect();
     let ratio = dpr();
     let rtl = content.computed("direction") == "rtl";
+    let z_index = content.computed("z-index");
     let mut options = config.options;
     options.rtl = rtl;
 
     // Re-measure up to 3 passes so content constrained by `--radix-popper-available-height`
     // settles just like Floating UI's `size` reset loop.
     let mut prev_size = (0.0_f64, 0.0_f64);
+    let mut prev_vars = (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
     let mut pos = None;
     let mut measured = wrapper.get_bounding_client_rect();
     for pass in 0..3 {
         let floating_rect = Rect::new(0.0, 0.0, measured.width(), measured.height());
         let computed = compute_position(anchor_rect, floating_rect, viewport, ratio, &options);
-        wrapper.style_to(
-            "--radix-popper-available-width",
-            &format!("{}px", computed.available_width),
+        let next_vars = (
+            computed.available_width,
+            computed.available_height,
+            computed.anchor_width,
+            computed.anchor_height,
         );
-        wrapper.style_to(
-            "--radix-popper-available-height",
-            &format!("{}px", computed.available_height),
-        );
-        wrapper.style_to(
-            "--radix-popper-anchor-width",
-            &format!("{}px", computed.anchor_width),
-        );
-        wrapper.style_to(
-            "--radix-popper-anchor-height",
-            &format!("{}px", computed.anchor_height),
-        );
+        let vars_changed = next_vars != prev_vars;
+        if vars_changed {
+            wrapper.style_to(
+                "--radix-popper-available-width",
+                &format!("{}px", computed.available_width),
+            );
+            wrapper.style_to(
+                "--radix-popper-available-height",
+                &format!("{}px", computed.available_height),
+            );
+            wrapper.style_to(
+                "--radix-popper-anchor-width",
+                &format!("{}px", computed.anchor_width),
+            );
+            wrapper.style_to(
+                "--radix-popper-anchor-height",
+                &format!("{}px", computed.anchor_height),
+            );
+            prev_vars = next_vars;
+        }
         let size = (floating_rect.width, floating_rect.height);
         pos = Some(computed);
-        if pass > 0 && (size.0 - prev_size.0).abs() < 0.01 && (size.1 - prev_size.1).abs() < 0.01 {
+        if !vars_changed
+            || (pass > 0
+                && (size.0 - prev_size.0).abs() < 0.01
+                && (size.1 - prev_size.1).abs() < 0.01)
+        {
             break;
         }
         prev_size = size;
@@ -143,18 +161,13 @@ fn measure_and_apply(
     }
 
     let Some(pos) = pos else { return };
-    let z_index = content.computed("z-index");
 
-    wrapper.style_to("position", "fixed");
-    wrapper.style_to("left", "0px");
-    wrapper.style_to("top", "0px");
     wrapper.style_to("transform", &format!("translate({}px, {}px)", pos.x, pos.y));
     if ratio >= 1.5 {
         wrapper.style_to("will-change", "transform");
     } else {
         wrapper.style_to("will-change", "");
     }
-    wrapper.style_to("min-width", "max-content");
     wrapper.style_to("z-index", &z_index);
     wrapper.style_to(
         "--radix-popper-transform-origin",
@@ -176,6 +189,25 @@ fn measure_and_apply(
     }
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
+}
+
+/// Mounts positioning and optional top-layer presentation on `wrapper` for `content` anchored to
+/// `anchor`.
+pub(crate) fn mount(
+    anchor: OverlayAnchor,
+    wrapper: HtmlElement,
+    content: HtmlElement,
+    config: PositionConfig,
+) -> PositionGuard {
+    if config.portal {
+        call_popover_method(&wrapper, "showPopover");
+    }
+
+    // Write static wrapper/content properties once on mount rather than on every scroll event.
+    wrapper.style_to("position", "fixed");
+    wrapper.style_to("left", "0px");
+    wrapper.style_to("top", "0px");
+    wrapper.style_to("min-width", "max-content");
     let prefix = config.prefix;
     content.style_to(
         &format!("--radix-{prefix}-content-transform-origin"),
@@ -197,19 +229,6 @@ fn measure_and_apply(
         &format!("--radix-{prefix}-trigger-height"),
         "var(--radix-popper-anchor-height)",
     );
-}
-
-/// Mounts positioning and optional top-layer presentation on `wrapper` for `content` anchored to
-/// `anchor`.
-pub(crate) fn mount(
-    anchor: OverlayAnchor,
-    wrapper: HtmlElement,
-    content: HtmlElement,
-    config: PositionConfig,
-) -> PositionGuard {
-    if config.portal {
-        call_popover_method(&wrapper, "showPopover");
-    }
 
     let updating = Rc::new(Cell::new(false));
     let update = {
@@ -231,6 +250,24 @@ pub(crate) fn mount(
 
     update();
 
+    let pending: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
+    let schedule = {
+        let pending = pending.clone();
+        let update = update.clone();
+        Rc::new(move || {
+            if pending.borrow().is_some() {
+                return;
+            }
+            let pending_cb = pending.clone();
+            let update_cb = update.clone();
+            let ticker = frame::repeat(move |_| {
+                pending_cb.borrow_mut().take();
+                update_cb();
+            });
+            *pending.borrow_mut() = Some(ticker);
+        })
+    };
+
     let resizes = {
         let update = update.clone();
         Resizes::new(move |_| update()).inspect(|observer| {
@@ -245,12 +282,12 @@ pub(crate) fn mount(
     let (window_resize, scroll) = match dom::window() {
         Some(window) => {
             let on_resize = {
-                let update = update.clone();
-                dom::listen(&window, "resize", move |_: Event| update())
+                let schedule = schedule.clone();
+                dom::listen(&window, "resize", move |_: Event| schedule())
             };
             let on_scroll = {
-                let update = update.clone();
-                dom::capture(&window, "scroll", move |_: Event| update())
+                let schedule = schedule.clone();
+                dom::capture(&window, "scroll", move |_: Event| schedule())
             };
             (Some(on_resize), Some(on_scroll))
         }
@@ -265,5 +302,6 @@ pub(crate) fn mount(
         _resizes: resizes,
         _window_resize: window_resize,
         _scroll: scroll,
+        _pending: pending,
     }
 }

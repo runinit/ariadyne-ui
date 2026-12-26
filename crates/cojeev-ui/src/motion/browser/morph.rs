@@ -145,7 +145,7 @@ fn watch_page() -> Option<Environment> {
         style.set_css_text(&text.unwrap_or_default());
         let names: Vec<_> = (0..style.length())
             .map(|i| style.item(i))
-            .filter(|name| name.starts_with("--flow-"))
+            .filter(|name| name.starts_with("--flow-") || name.starts_with("--v-theme-"))
             .collect();
         for name in names {
             let _ = style.remove_property(&name);
@@ -422,16 +422,9 @@ impl Host {
         }
         if let Some(ancestors) = &ancestors {
             for parent in self.el.ancestors() {
-                // Style changes on the root arrive through the page observer, without the flow's.
-                let is_root = parent.parent_element().is_none();
-                ancestors.attributes(
-                    &parent,
-                    if is_root {
-                        &["data-motion", "hidden", "class"]
-                    } else {
-                        &["data-motion", "hidden", "style", "class"]
-                    },
-                );
+                // Skip inline `style` on ancestors so animated wrappers (`Collapsible`, `Depth`,
+                // `FloatLayer`, `Popover`) do not force 60fps `Host::sync` on every descendant.
+                ancestors.attributes(&parent, &["data-motion", "hidden", "class"]);
             }
         }
         self.guards.replace(Guards {

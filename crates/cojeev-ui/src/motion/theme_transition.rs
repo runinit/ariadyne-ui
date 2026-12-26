@@ -708,19 +708,22 @@ pub fn apply_theme(
         let toggle = toggle.clone();
         let glyph = glyph.clone();
         let glyph_box = glyph_box.clone();
+        let glyph_painted = std::cell::Cell::new(false);
         move |value| {
             if state.borrow().done {
                 return;
             }
-            paint_glyph(
-                &doc,
-                &canvas,
-                toggle.as_ref(),
-                glyph.as_ref(),
-                glyph_box.as_ref(),
-                glyph_tile.as_ref(),
-                (width, height),
-            );
+            if !glyph_painted.replace(true) {
+                paint_glyph(
+                    &doc,
+                    &canvas,
+                    toggle.as_ref(),
+                    glyph.as_ref(),
+                    glyph_box.as_ref(),
+                    glyph_tile.as_ref(),
+                    (width, height),
+                );
+            }
             let path = theme_reveal_path(value, origin, width, height, phase);
             canvas.style_to(
                 "--v-theme-clip",

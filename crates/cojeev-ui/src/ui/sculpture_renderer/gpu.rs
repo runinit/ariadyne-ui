@@ -276,6 +276,8 @@ pub(super) struct Engine {
     tilt: [f64; 2],
     goal: [f64; 2],
     effect: MaterialEffect,
+    studio_dirty: bool,
+    last_studio: Option<SculptureStudio>,
 }
 
 impl Engine {
@@ -379,6 +381,8 @@ impl Engine {
             model: model([0., 0.], 1.),
             tilt: [0.; 2],
             goal: [0.; 2],
+            studio_dirty: true,
+            last_studio: None,
         })
     }
 
@@ -394,6 +398,7 @@ impl Engine {
             target.resize(resources, size.width as i32, size.height as i32)?;
         }
         self.size = Some(size);
+        self.studio_dirty = true;
         Some(())
     }
 
@@ -421,6 +426,7 @@ impl Engine {
             quad.color("a", self.accent);
             quad.color("b", color("--v-yellow", "#edcf70"));
             quad.color("ink", ink);
+            self.studio_dirty = true;
         }
         if let Some(points) = &self.points {
             let mut values = Vec::with_capacity(points.spring.rest.len());
@@ -590,11 +596,15 @@ impl Engine {
                         1. / (10. * self.projection[5]),
                     )
                 };
-                gl.bind_framebuffer(Gl::FRAMEBUFFER, self.resources.framebuffer.as_ref());
-                gl.viewport(0, 0, target.width, target.height);
-                backdrop();
+                if self.studio_dirty || self.last_studio != Some(studio) {
+                    gl.bind_framebuffer(Gl::FRAMEBUFFER, self.resources.framebuffer.as_ref());
+                    gl.viewport(0, 0, target.width, target.height);
+                    backdrop();
+                    self.studio_dirty = false;
+                    self.last_studio = Some(studio);
+                }
                 screen();
-                clear(self.paper);
+                gl.clear(Gl::DEPTH_BUFFER_BIT);
                 backdrop();
                 self.surface();
                 gl.bind_texture(Gl::TEXTURE_2D, Some(&target.picture));

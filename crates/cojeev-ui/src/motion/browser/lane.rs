@@ -81,7 +81,7 @@ impl LiveLane {
     /// Travels to `target`, keeping its present speed. `complete` runs on arrival, and never if
     /// something else takes over first.
     pub fn to(&self, target: f64, transition: Transition, complete: impl FnOnce() + 'static) {
-        if transition.is_instant() {
+        if transition.is_instant() && transition.delay == 0.0 {
             self.jump(target);
             return complete();
         }

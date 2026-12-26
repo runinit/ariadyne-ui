@@ -983,14 +983,6 @@ pub fn rasterize_sculpture(
     pitch: f64,
     zoom: f64,
 ) -> SculptureFrame {
-    let n = g.columns * g.rows;
-    let mut frame = SculptureFrame {
-        grid: g,
-        coverage: vec![0; n],
-        depth: vec![f32::NEG_INFINITY; n],
-        light: vec![0.; n],
-        sampling: 1.,
-    };
     let projected = project(mesh, g, yaw, pitch, zoom);
     let faces = mesh.triangles.as_chunks::<3>().0.iter().map(|t| {
         let vertices = [t[0], t[1], t[2]].map(|v| projected[v as usize]);
@@ -1004,6 +996,14 @@ pub fn rasterize_sculpture(
         .clone()
         .map(|(_, x, y)| x.len() as f64 * y.len() as f64)
         .sum();
+    let n = g.columns * g.rows;
+    let mut frame = SculptureFrame {
+        grid: g,
+        coverage: vec![0; n],
+        depth: vec![f32::NEG_INFINITY; n],
+        light: vec![0.; n],
+        sampling: 1.,
+    };
     if work > 350_000. && (g.columns > 1 || g.rows > 1) {
         let factor = (work / 350_000.).sqrt() * 1.15;
         let small = grid(
@@ -1033,17 +1033,23 @@ pub fn rasterize_sculpture(
         if den.abs() < 1e-7 {
             continue;
         }
+        let inv_den = 1. / den;
+        let by_cy = b[1] - c[1];
+        let cx_bx = c[0] - b[0];
+        let cy_ay = c[1] - a[1];
+        let ax_cx = a[0] - c[0];
         for y in ys {
+            let dy = y as f64 + 0.5 - c[1];
+            let row = y * g.columns;
             for x in xs.clone() {
                 let dx = x as f64 + 0.5 - c[0];
-                let dy = y as f64 + 0.5 - c[1];
-                let wa = ((b[1] - c[1]) * dx + (c[0] - b[0]) * dy) / den;
-                let wb = ((c[1] - a[1]) * dx + (a[0] - c[0]) * dy) / den;
+                let wa = (by_cy * dx + cx_bx * dy) * inv_den;
+                let wb = (cy_ay * dx + ax_cx * dy) * inv_den;
                 let wc = 1. - wa - wb;
                 if wa < -0.001 || wb < -0.001 || wc < -0.001 {
                     continue;
                 }
-                let i = y * g.columns + x;
+                let i = row + x;
                 let z = wa * a[2] + wb * b[2] + wc * c[2];
                 if z <= frame.depth[i] as f64 {
                     continue;
@@ -1625,6 +1631,7 @@ pub fn step_particle_spring(
     let drag = (-dt * (6. + sculpture_number(Some(damping), 1., 0.25, 2.) * 5.)).exp();
     let pointer = pointer.filter(|p| [p.x, p.y, p.z].into_iter().all(f64::is_finite));
     let radius = sculpture_number(pointer.map(|p| p.radius), 0.35, 0.1, 0.8);
+    let radius_sq = radius * radius;
     let force = sculpture_number(pointer.map(|p| p.strength), 1., 0., 2.) * 24.;
     let swirl = sculpture_number(pointer.map(|p| p.swirl), 0.35, 0., 1.);
     let mut energy = 0_f64;
@@ -1638,16 +1645,19 @@ pub fn step_particle_spring(
         let (away, falloff) = if let Some(p) = pointer {
             let dx = xyz[0] as f64 - p.x;
             let dy = xyz[1] as f64 - p.y;
-            let distance = dx.hypot(dy);
-            let unit = distance.max(0.001);
-            (
-                [
-                    dx / unit - dy / unit * swirl,
-                    dy / unit + dx / unit * swirl,
-                    0.22,
-                ],
-                (1. - distance / radius).max(0.).powi(2),
-            )
+            let dist_sq = dx * dx + dy * dy;
+            if dist_sq >= radius_sq {
+                ([0.; 3], 0.)
+            } else {
+                let distance = dist_sq.sqrt();
+                let inv_unit = 1. / distance.max(0.001);
+                let nx = dx * inv_unit;
+                let ny = dy * inv_unit;
+                (
+                    [nx - ny * swirl, ny + nx * swirl, 0.22],
+                    (1. - distance / radius).powi(2),
+                )
+            }
         } else {
             ([0.; 3], 0.)
         };

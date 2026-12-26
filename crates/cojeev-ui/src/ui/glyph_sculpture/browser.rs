@@ -204,6 +204,9 @@ impl Runtime {
                 return;
             }
             let rect = d.host.get_bounding_client_rect();
+            if rect.width() <= 0. || rect.height() <= 0. {
+                return;
+            }
             let (x, y) = dom::position(&event);
             let x = (x - rect.left()) / rect.width();
             let y = (y - rect.top()) / rect.height();
@@ -246,12 +249,19 @@ impl Runtime {
 
 impl Driver {
     fn configure(&self, config: Configuration) {
-        self.config.set(config);
+        let prev = self.config.replace(config);
         if !config.pointer || !config.run {
             self.pointer.set((0., 0.));
         }
         self.cancel();
-        self.resize();
+        let grid_changed = prev.options.kind != config.options.kind
+            || (prev.options.cell_size - config.options.cell_size).abs() > f64::EPSILON
+            || (prev.options.grain_size - config.options.grain_size).abs() > f64::EPSILON;
+        if grid_changed || !self.painted.get() {
+            self.resize();
+        } else {
+            self.request();
+        }
     }
 
     fn cancel(&self) {

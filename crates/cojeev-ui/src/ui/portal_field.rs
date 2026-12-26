@@ -144,6 +144,14 @@ pub fn PortalField(
         onpointerleave: left,
     });
     let opacity = params.intensity.min(1.0);
+    let distortion = params.distortion;
+    let contours = use_memo(use_reactive(&distortion, |distortion| {
+        (
+            portal_contour(0.0, distortion, 14.0),
+            portal_contour(0.0, distortion, 0.0),
+        )
+    }));
+    let (fringe_d, core_d) = &*contours.read();
     rsx! {
         div { ..merge(vec![base, attributes]),
             svg {
@@ -151,8 +159,8 @@ pub fn PortalField(
                 view_box: "0 0 640 440",
                 "aria-hidden": "true",
                 style: "opacity: {opacity};",
-                path { d: portal_contour(0.0, params.distortion, 14.0), class: "v-portal-field__fringe" }
-                path { d: portal_contour(0.0, params.distortion, 0.0), class: "v-portal-field__core" }
+                path { d: "{fringe_d}", class: "v-portal-field__fringe" }
+                path { d: "{core_d}", class: "v-portal-field__core" }
             }
             canvas { class: "v-portal-field__canvas", "aria-hidden": "true" }
             if let Some(content) = children {

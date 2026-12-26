@@ -29,7 +29,9 @@ struct Options {
 }
 
 struct Stage {
-    scene: Scene,
+    pieces: Vec<SceneShape>,
+    palette: Cell<ShapeScenePalette>,
+    material: Cell<SculptureMaterial>,
     host: HtmlElement,
     canvas: HtmlCanvasElement,
     engine: RefCell<Option<Engine>>,
@@ -201,7 +203,7 @@ impl Stage {
                     return Paint::Failed;
                 }
             }
-            let Some(engine) = Engine::new(&self.canvas, &self.scene.pieces) else {
+            let Some(engine) = Engine::new(&self.canvas, &self.pieces) else {
                 return Paint::Failed;
             };
             *current = Some(engine);
@@ -210,14 +212,14 @@ impl Stage {
             return Paint::Failed;
         };
         if self.dirty_theme.replace(false) {
-            engine.repaint(&self.host, self.scene.palette);
+            engine.repaint(&self.host, self.palette.get());
         }
         let clock = if options.quiet {
             0.
         } else {
             self.elapsed.get() as f32
         };
-        match engine.draw(self.scene.material, self.tilt.get(), clock, options.moving) {
+        match engine.draw(self.material.get(), self.tilt.get(), clock, options.moving) {
             DrawOutcome::Drawn => Paint::Drawn,
             DrawOutcome::ContextLost => Paint::Lost,
         }
@@ -237,6 +239,9 @@ impl Stage {
             return;
         }
         let rect = self.host.get_bounding_client_rect();
+        if rect.width() <= 0. || rect.height() <= 0. {
+            return;
+        }
         let (x, y) = dom::position(&event);
         self.target.set([
             (((y - rect.top()) / rect.height() * 2. - 1.).clamp(-1., 1.) * 0.1) as f32,
@@ -250,6 +255,7 @@ struct Handle {
     stage: Rc<Stage>,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
+    _theme: dom::ThemeObserver,
 }
 
 impl Drop for Handle {
@@ -273,7 +279,9 @@ impl Handle {
             .ok()?;
         canvas.set_attribute("aria-hidden", "true").ok()?;
         let stage = Rc::new(Stage {
-            scene,
+            pieces: scene.pieces,
+            palette: Cell::new(scene.palette),
+            material: Cell::new(scene.material),
             host,
             canvas,
             report,
@@ -300,7 +308,8 @@ impl Handle {
         let visible = stage.clone();
         let pointer = stage.clone();
         let leave = stage.clone();
-        let theme = stage.clone();
+        let theme_stage = stage.clone();
+        let win_resize = stage.clone();
         let mut listeners = vec![
             dom::listen_active(&stage.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
@@ -322,9 +331,9 @@ impl Handle {
                     leave.request();
                 }
             }),
-            dom::listen(&window, "cojeev:appearancechange", move |_: Event| {
-                theme.dirty_theme.set(true);
-                theme.request();
+            dom::listen(&window, "resize", move |_: Event| {
+                win_resize.dirty_size.set(true);
+                win_resize.request();
             }),
         ];
         if let Some(hover) = &stage.hover {
@@ -336,6 +345,10 @@ impl Handle {
                 }
             }));
         }
+        let theme = dom::ThemeObserver::new(&stage.host, move || {
+            theme_stage.dirty_theme.set(true);
+            theme_stage.request();
+        });
         let size = stage.clone();
         let resize = dom::Resizes::new(move |_| {
             size.dirty_size.set(true);
@@ -349,6 +362,7 @@ impl Handle {
             stage,
             _listeners: listeners,
             _resize: resize,
+            _theme: theme,
         })
     }
 }
@@ -392,7 +406,10 @@ pub(super) fn use_scene(
         mounted.call(event);
     });
     let mut owner = use_hook(|| CopyValue::new(None::<Handle>));
-    let ready = owner.read().as_ref().is_none_or(|h| h.stage.scene == scene);
+    let ready = owner
+        .read()
+        .as_ref()
+        .is_none_or(|h| h.stage.pieces == scene.pieces);
     use_effect(use_reactive((&scene, &options), move |(scene, options)| {
         let Some(host) = host() else { return };
         let Ok(mut current) = owner.try_write() else {
@@ -400,10 +417,14 @@ pub(super) fn use_scene(
         };
         if let Some(handle) = current.as_ref()
             && handle.stage.host == host
-            && handle.stage.scene == scene
+            && handle.stage.pieces == scene.pieces
         {
             let stage = &handle.stage;
             stage.cancel();
+            if stage.palette.replace(scene.palette) != scene.palette {
+                stage.dirty_theme.set(true);
+            }
+            stage.material.set(scene.material);
             stage.options.set(options);
             if !options.interactive {
                 stage.reset();
