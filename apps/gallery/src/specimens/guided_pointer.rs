@@ -64,7 +64,7 @@ pub fn Specimen() -> Element {
                 Button { id: "hand", variant: ButtonVariant::Secondary, "aria-pressed": (glyph() == GuidedPointerGlyph::Hand).to_string(), onclick: move |_| glyph.set(GuidedPointerGlyph::Hand), "Hand" }
             }
             p { role: "status", class: "v-quiet", style: SMALL,
-                {LABELS[index]} " · moment " {index + 1} " of " {count}
+                {LABELS[index]} " · moment " "{index + 1}" " of " "{count}"
             }
             p { class: "v-quiet", style: SMALL, "An illustrated pointer; the story cards are a preview." }
         }

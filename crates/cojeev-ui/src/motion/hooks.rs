@@ -530,7 +530,6 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
 }
 
 /// Visibility and local/global stillness state for decorative guidance cues.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GuidanceMotion {
     pub enabled: bool,
@@ -540,7 +539,6 @@ pub(crate) struct GuidanceMotion {
 
 /// Combines [`use_motion_visibility`] and [`use_choreography`] with local or ancestor
 /// `[data-flow="off"]` / `[data-no-glide]` suppression.
-#[allow(dead_code)]
 pub(crate) fn use_guidance_motion() -> (Mount, ReadSignal<GuidanceMotion>) {
     use dom::ElementExt;
 

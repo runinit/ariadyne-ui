@@ -11,7 +11,6 @@ use dioxus::prelude::*;
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Renders one subtle background study with note counter, spacing, and strength controls.
-#[allow(dead_code)]
 #[component]
 pub fn SubtleBackgroundDemo(
     name: &'static str,

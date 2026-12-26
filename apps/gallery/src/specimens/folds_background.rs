@@ -1,4 +1,4 @@
-use cojeev_ui::FoldsBackground;
+use cojeev_ui::ui::FoldsBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

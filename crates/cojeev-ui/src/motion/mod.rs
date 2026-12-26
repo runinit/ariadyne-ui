@@ -15,6 +15,7 @@ pub(crate) mod settings;
 pub(crate) mod shapes;
 pub mod theme_transition;
 
+pub(crate) use hooks::use_guidance_motion;
 pub(crate) use hooks::{
     BROWSER, Channels, Stage, Surface, use_ambient_motion, use_behaviour, use_choreography,
     use_disclosure_height, use_live_behaviour, use_loop, use_motion_visibility,
@@ -27,8 +28,6 @@ pub use hooks::{
     use_morph, use_overlay_layer, use_overlay_position, use_overlay_position_anchor,
     use_scroll_lock, use_top_layer,
 };
-#[allow(unused_imports)]
-pub(crate) use hooks::{GuidanceMotion, use_guidance_motion};
 pub use preferences::*;
 pub use settings::{
     FlowSettings, FlowVariant, MorphCategory, MorphConfig, MorphProfile, MotionMode,

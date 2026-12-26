@@ -1,6 +1,6 @@
 //! SSR markup tests for [`FoldsBackground`].
 
-use cojeev_ui::FoldsBackground;
+use cojeev_ui::ui::FoldsBackground;
 use dioxus::prelude::*;
 
 fn render<P: Clone + PartialEq + 'static>(app: fn(P) -> Element, props: P) -> String {
