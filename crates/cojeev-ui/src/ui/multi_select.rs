@@ -19,7 +19,7 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::Cell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -144,11 +144,13 @@ fn unique_values(values: &[String]) -> Vec<String> {
 /// Deduplicates options by `value`, preserving first insertion order while letting later entries
 /// replace earlier ones (matching JS `new Map(options.map(o => [o.value, o])).values()`).
 fn index_options(options: &[MultiSelectOption]) -> Vec<MultiSelectOption> {
+    let mut positions: HashMap<&str, usize> = HashMap::with_capacity(options.len());
     let mut out: Vec<MultiSelectOption> = Vec::with_capacity(options.len());
     for option in options {
-        if let Some(existing) = out.iter_mut().find(|item| item.value == option.value) {
-            *existing = option.clone();
+        if let Some(&idx) = positions.get(option.value.as_str()) {
+            out[idx] = option.clone();
         } else {
+            positions.insert(option.value.as_str(), out.len());
             out.push(option.clone());
         }
     }
@@ -180,9 +182,10 @@ fn summary_names(selected: &[String], indexed: &[MultiSelectOption]) -> String {
 }
 
 fn unavailable_values(selected: &[String], indexed: &[MultiSelectOption]) -> Vec<String> {
+    let known: HashSet<&str> = indexed.iter().map(|option| option.value.as_str()).collect();
     selected
         .iter()
-        .filter(|item| !indexed.iter().any(|option| option.value == **item))
+        .filter(|item| !known.contains(item.as_str()))
         .cloned()
         .collect()
 }
@@ -442,13 +445,19 @@ pub fn MultiSelect(
             None => unique_values(&internal_value()),
         }
     });
-    let selected = selected_memo();
-
-    let indexed = index_options(&options());
-    let filtered = filter_options(&indexed, &query());
-    let unavailable = unavailable_values(&selected, &indexed);
-    let summary_line = summary_names(&selected, &indexed);
+    let indexed_memo = use_memo(move || index_options(&options.read()));
+    let filtered_memo = use_memo(move || filter_options(&indexed_memo.read(), &query.read()));
+    let unavailable_memo =
+        use_memo(move || unavailable_values(&selected_memo.read(), &indexed_memo.read()));
+    let summary_line_memo =
+        use_memo(move || summary_names(&selected_memo.read(), &indexed_memo.read()));
     let query_opt = use_memo(move || Some(query()));
+
+    let selected = selected_memo();
+    let indexed = indexed_memo();
+    let filtered = filtered_memo();
+    let unavailable = unavailable_memo();
+    let summary_line = summary_line_memo();
 
     let change = {
         let resetting = Rc::clone(&resetting);
