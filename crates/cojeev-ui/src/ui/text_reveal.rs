@@ -266,50 +266,8 @@ fn reveal_timing(duration: f64, stagger: f64, unit_count: usize) -> (f64, f64) {
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     use super::*;
-    use std::cell::{Cell, OnceCell};
-    use wasm_bindgen::{JsValue, closure::Closure};
-
-    struct FontWaiterState {
-        waiters: RefCell<Vec<Box<dyn FnOnce()>>>,
-        callback: OnceCell<Closure<dyn FnMut(JsValue)>>,
-    }
-
-    thread_local! {
-        static FONT_WAITERS: FontWaiterState = FontWaiterState {
-            waiters: RefCell::new(Vec::new()),
-            callback: OnceCell::new(),
-        };
-    }
-
-    fn drain_font_waiters(_value: JsValue) {
-        let pending = FONT_WAITERS.with(|state| std::mem::take(&mut *state.waiters.borrow_mut()));
-        for waiter in pending {
-            waiter();
-        }
-    }
-
-    fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
-        let Some(promise) = dom::document()
-            .and_then(|doc| doc.fonts().ready().ok())
-            .map(JsCast::unchecked_into::<js_sys::Promise>)
-        else {
-            return;
-        };
-        FONT_WAITERS.with(|state| {
-            let mut waiters = state.waiters.borrow_mut();
-            let was_empty = waiters.is_empty();
-            waiters.push(Box::new(waiter));
-            drop(waiters);
-            if was_empty {
-                // Keep one reusable closure alive so unmounting before fonts settle never drops a
-                // pending Promise callback or leaks per-mount closures.
-                let callback = state
-                    .callback
-                    .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
-                let _ = promise.then(callback);
-            }
-        });
-    }
+    use std::cell::Cell;
+    use wasm_bindgen::JsValue;
 
     /// Measures wrapped lines inside a plain-text element via `Range::get_client_rects()`.
     pub(super) fn measure_text_lines(element: &HtmlElement, text: &str) -> Option<Vec<TextLine>> {
@@ -520,7 +478,7 @@ mod wasm {
 
         let alive_fonts = Rc::clone(&alive);
         let schedule_fonts = Rc::clone(&schedule);
-        on_fonts_ready(move || {
+        dom::on_fonts_ready(move || {
             if alive_fonts.get() {
                 schedule_fonts(true);
             }

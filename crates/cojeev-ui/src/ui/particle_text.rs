@@ -11,12 +11,12 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     f64::consts::TAU,
     rc::Rc,
 };
 #[cfg(target_arch = "wasm32")]
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use wasm_bindgen::{JsCast, JsValue};
 #[cfg(target_arch = "wasm32")]
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement};
 
@@ -176,51 +176,6 @@ fn map_pointer(
         (client_x - left) * width.min(900.0) / width,
         (client_y - top) * height.min(420.0) / height,
     ))
-}
-
-#[cfg(target_arch = "wasm32")]
-type FontWaiter = Box<dyn FnOnce()>;
-
-#[cfg(target_arch = "wasm32")]
-#[derive(Default)]
-struct FontWaiters {
-    waiters: RefCell<Vec<FontWaiter>>,
-    callback: OnceCell<Closure<dyn FnMut(JsValue)>>,
-}
-
-#[cfg(target_arch = "wasm32")]
-thread_local! {
-    static FONT_WAITERS: FontWaiters = FontWaiters::default();
-}
-
-#[cfg(target_arch = "wasm32")]
-fn drain_font_waiters(_: JsValue) {
-    let pending: Vec<FontWaiter> = FONT_WAITERS.with(|state| state.waiters.take());
-    for waiter in pending {
-        waiter();
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-pub(super) fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
-    let Some(promise) = dom::document()
-        .and_then(|doc| doc.fonts().ready().ok())
-        .map(JsCast::unchecked_into::<js_sys::Promise>)
-    else {
-        return;
-    };
-    FONT_WAITERS.with(|state| {
-        let mut waiters = state.waiters.borrow_mut();
-        let was_empty = waiters.is_empty();
-        waiters.push(Box::new(waiter));
-        drop(waiters);
-        if was_empty {
-            let callback = state
-                .callback
-                .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
-            let _ = promise.then(callback);
-        }
-    });
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -426,7 +381,7 @@ impl ParticleRuntime {
         inner.borrow_mut().build();
 
         let weak = Rc::downgrade(&inner);
-        on_fonts_ready(move || {
+        dom::on_fonts_ready(move || {
             if let Some(strong) = weak.upgrade()
                 && let Ok(mut guard) = strong.try_borrow_mut()
             {

@@ -368,7 +368,7 @@ struct TrailWatcher {
     disposed: Rc<Cell<bool>>,
     frame_id: Rc<Cell<Option<i32>>>,
     _raf_cb: Closure<dyn FnMut(f64)>,
-    _fonts_cb: Option<Closure<dyn FnMut(JsValue)>>,
+    _fonts: dom::FontsReadyGuard,
     _resize_cb: dom::Listener,
     _hashchange_cb: dom::Listener,
     _visibility_cb: dom::Listener,
@@ -671,23 +671,14 @@ fn start_watcher(
         })
     };
 
-    let fonts_cb = {
-        let fonts_val = js_sys::Reflect::get(&document, &JsValue::from_str("fonts")).ok();
-        let ready_val = fonts_val
-            .and_then(|fonts| js_sys::Reflect::get(&fonts, &JsValue::from_str("ready")).ok());
-        ready_val
-            .and_then(|val| val.dyn_into::<js_sys::Promise>().ok())
-            .map(|promise| {
-                let disposed = disposed.clone();
-                let schedule = schedule.clone();
-                let cb = Closure::<dyn FnMut(JsValue)>::new(move |_| {
-                    if !disposed.get() {
-                        schedule();
-                    }
-                });
-                let _ = promise.then(&cb);
-                cb
-            })
+    let fonts = {
+        let disposed = disposed.clone();
+        let schedule = schedule.clone();
+        dom::on_fonts_ready_guard(move || {
+            if !disposed.get() {
+                schedule();
+            }
+        })
     };
 
     measure();
@@ -696,7 +687,7 @@ fn start_watcher(
         disposed,
         frame_id,
         _raf_cb: raf_cb,
-        _fonts_cb: fonts_cb,
+        _fonts: fonts,
         _resize_cb: resize_cb,
         _hashchange_cb: hashchange_cb,
         _visibility_cb: visibility_cb,
