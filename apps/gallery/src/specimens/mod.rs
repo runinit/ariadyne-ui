@@ -64,6 +64,7 @@ specimens! {
     "empty" => empty,
     "field" => field,
     "flow" => flow,
+    "focus-session" => focus_session,
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,

@@ -644,6 +644,40 @@ export default {
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
   ],
+  "focus-session": [
+    { name: "duration-15", run: click("#dur-15") },
+    { name: "duration-25", run: click("#dur-25") },
+    {
+      name: "started",
+      at: [1200],
+      run: async (page) => {
+        await page.click('[data-assembly-part="primary"]');
+        await page.mouse.move(0, 0);
+      },
+    },
+    {
+      name: "paused",
+      run: async (page) => {
+        await page.click('[data-assembly-part="primary"]');
+        await page.click('[data-assembly-part="primary"]');
+      },
+    },
+    {
+      name: "reset",
+      run: async (page) => {
+        await page.click('[data-assembly-part="primary"]');
+        await page.click('[data-assembly-part="secondary"]');
+      },
+    },
+    {
+      name: "keyboard",
+      at: [1200],
+      run: async (page) => {
+        await page.focus('[data-assembly-part="primary"]');
+        await page.keyboard.press("Enter");
+      },
+    },
+  ],
   "hero-button": [
     { name: "hover", at: [64, 180, 650], run: (page) => page.hover("#hero-main") },
     { name: "focus", run: (page) => page.focus("#hero-main") },
