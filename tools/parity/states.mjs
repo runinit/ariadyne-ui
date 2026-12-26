@@ -920,6 +920,11 @@ export default {
   "ghost-cursor": [
     { name: "paused", run: click('button:has-text("Pause effect")') },
   ],
+  "glass-sculpture": [
+    { name: "invalid", run: click("#glass-invalid") },
+    { name: "petals", run: (page) => page.selectOption("#glass-studio", "petals") },
+    { name: "tiles", run: (page) => page.selectOption("#glass-studio", "tiles") },
+  ],
   "grain-dissolve": [{ name: "active", run: click("#grain-toggle") }],
   "grid-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
