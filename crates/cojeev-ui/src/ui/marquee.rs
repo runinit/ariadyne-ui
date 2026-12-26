@@ -213,6 +213,7 @@ pub fn Marquee(
     let mut driver = use_hook(|| CopyValue::new(None));
     let last_right = use_hook(|| Rc::new(Cell::new(right)));
     let mut listener = use_hook(|| CopyValue::new(None));
+    let live_settings = use_hook(|| Rc::new(Cell::new(browser::TickerSettings::default())));
     let scroll_state = state.clone();
     use_effect(use_reactive(
         (&running, &respond_to_scroll, &scroll_target),
@@ -226,16 +227,35 @@ pub fn Marquee(
             }
         },
     ));
-    let settings = (running, right, pace, respond_to_scroll, projected, depth);
+    let live_inputs = (right, pace, respond_to_scroll, projected, depth);
+    let settings_state = state.clone();
+    let settings_live = live_settings.clone();
     use_effect(use_reactive(
-        &settings,
-        move |(running, right, pace, follow, projected, depth)| {
+        &live_inputs,
+        move |(right, pace, follow, projected, depth)| {
+            if last_right.replace(right) != right {
+                let mut motion = settings_state.get();
+                motion.scroll_direction = 1.;
+                settings_state.set(motion);
+            }
+            settings_live.set(browser::TickerSettings {
+                pace: if right { -pace } else { pace },
+                follow,
+                amount: if projected { depth } else { 0. },
+            });
+        },
+    ));
+    let measure_key = layout
+        .read()
+        .as_ref()
+        .map(|l| (l.period.to_bits(), l.width.to_bits()));
+    let run_settings = (running, measure_key, projected, depth);
+    use_effect(use_reactive(
+        &run_settings,
+        move |(running, _, projected, depth)| {
             driver.set(None);
             let Some(layout) = layout() else { return };
             let mut motion = state.get();
-            if last_right.replace(right) != right {
-                motion.scroll_direction = 1.;
-            }
             motion.phase = if layout.period > 0. {
                 motion.phase % layout.period
             } else {
@@ -248,8 +268,7 @@ pub fn Marquee(
             let amount = if projected { depth } else { 0. };
             layout.paint(motion.phase, amount);
             if running {
-                let signed = if right { -pace } else { pace };
-                let ticker = layout.run(state.clone(), signed, follow, amount);
+                let ticker = layout.run(state.clone(), live_settings.clone());
                 driver.set(Some(ticker));
             }
         },
@@ -370,15 +389,19 @@ mod browser {
         frame,
     };
     use dioxus::prelude::Callback;
-    use std::{cell::Cell, rc::Rc};
-    use wasm_bindgen::JsCast;
+    use std::{
+        cell::{Cell, OnceCell},
+        rc::Rc,
+    };
+    use wasm_bindgen::{JsCast, closure::Closure};
     use web_sys::{Element as WebElement, HtmlElement, Node};
 
-    const INTERACTIVE: &str = r#"a[href],button,input,select,textarea,[contenteditable="true"],[tabindex]:not([tabindex="-1"])"#;
+    const INTERACTIVE: &str = r#"a[href],button,input,select,textarea,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"])"#;
     const WATCH: &[&str] = &[
         "href",
         "tabindex",
         "contenteditable",
+        "controls",
         "disabled",
         "src",
         "srcset",
@@ -392,10 +415,17 @@ mod browser {
         "aria-pressed",
     ];
 
+    #[derive(Clone, Copy, Default)]
+    pub(super) struct TickerSettings {
+        pub pace: f64,
+        pub follow: bool,
+        pub amount: f64,
+    }
+
     pub(super) struct Layout {
         pub period: f64,
+        pub width: f64,
         pub interactive: bool,
-        width: f64,
         track: HtmlElement,
         positions: Vec<(HtmlElement, f64)>,
     }
@@ -422,16 +452,16 @@ mod browser {
         pub fn run(
             self: Rc<Self>,
             state: Rc<Cell<MarqueeMotion>>,
-            pace: f64,
-            follow: bool,
-            amount: f64,
+            settings: Rc<Cell<TickerSettings>>,
         ) -> frame::Ticker {
             let previous = Cell::new(None);
             frame::repeat(move |now| {
                 let dt = (now - previous.replace(Some(now)).unwrap_or(now)) / 1000.;
-                let next = advance_marquee(state.get(), dt, pace, self.period, follow);
+                let current = settings.get();
+                let next =
+                    advance_marquee(state.get(), dt, current.pace, self.period, current.follow);
                 state.set(next);
-                self.paint(next.phase, amount);
+                self.paint(next.phase, current.amount);
             })
         }
     }
@@ -560,6 +590,49 @@ mod browser {
         }
     }
 
+    struct MeasureScheduler {
+        id: Cell<Option<i32>>,
+        callback: OnceCell<Closure<dyn FnMut(f64)>>,
+    }
+
+    impl MeasureScheduler {
+        fn schedule(self: &Rc<Self>, strip: &Rc<Strip>, measured: Callback<Layout>) {
+            if self.id.get().is_some() {
+                return;
+            }
+            let Some(window) = dom::window() else {
+                return;
+            };
+            let callback = self.callback.get_or_init(|| {
+                let weak_self = Rc::downgrade(self);
+                let weak_strip = Rc::downgrade(strip);
+                Closure::new(move |_: f64| {
+                    if let Some(sched) = weak_self.upgrade() {
+                        sched.id.set(None);
+                    }
+                    if let Some(strip) = weak_strip.upgrade() {
+                        measured.call(strip.measure());
+                    }
+                })
+            });
+            if let Ok(id) = window.request_animation_frame(callback.as_ref().unchecked_ref()) {
+                self.id.set(Some(id));
+            }
+        }
+    }
+
+    struct MeasureGuard(Rc<MeasureScheduler>);
+
+    impl Drop for MeasureGuard {
+        fn drop(&mut self) {
+            if let Some(id) = self.0.id.take()
+                && let Some(window) = dom::window()
+            {
+                let _ = window.cancel_animation_frame(id);
+            }
+        }
+    }
+
     pub(super) fn observe(
         root: HtmlElement,
         measured: Callback<Layout>,
@@ -568,7 +641,21 @@ mod browser {
         let strip = Rc::new(Strip::find(root)?);
         let fonts = dom::document()?.fonts();
         let list = &strip.lists[2];
+        let scheduler = Rc::new(MeasureScheduler {
+            id: Cell::new(None),
+            callback: OnceCell::new(),
+        });
+        let make_schedule = || {
+            let weak_sched = Rc::downgrade(&scheduler);
+            let weak_strip = Rc::downgrade(&strip);
+            move || {
+                if let (Some(sched), Some(strip)) = (weak_sched.upgrade(), weak_strip.upgrade()) {
+                    sched.schedule(&strip, measured);
+                }
+            }
+        };
         let mirror = strip.clone();
+        let schedule_mutation = make_schedule();
         let mutations = dom::Mutations::new(move |records| {
             // Depth paint owns the direct li styles. Nested style edits are authored.
             if records.iter().any(|r| {
@@ -577,23 +664,19 @@ mod browser {
                         != Some(&mirror.lists[2])
             }) {
                 mirror.mirror();
-                measured.call(mirror.measure());
+                schedule_mutation();
             }
         })?;
         mutations.subtree(list, WATCH);
-        let measure = strip.clone();
-        let resize = dom::Resizes::new(move |_| measured.call(measure.measure()))?;
+        let schedule_resize = make_schedule();
+        let resize = dom::Resizes::new(move |_| schedule_resize())?;
         resize.observe(&strip.viewport);
         resize.observe(list);
-        let ready = Rc::downgrade(&strip);
-        let guard = dom::on_fonts_ready_guard(move || {
-            if let Some(strip) = ready.upgrade() {
-                measured.call(strip.measure());
-            }
-        });
-        let loaded = strip.clone();
+        let schedule_fonts = make_schedule();
+        let guard = dom::on_fonts_ready_guard(schedule_fonts);
+        let schedule_loaded = make_schedule();
         let loading = dom::listen(&fonts, "loadingdone", move |_: web_sys::Event| {
-            measured.call(loaded.measure())
+            schedule_loaded();
         });
         let enter = strip.clone();
         let focus_in = dom::capture(&strip.root, "focus", move |event: web_sys::FocusEvent| {
@@ -604,8 +687,17 @@ mod browser {
             focus.call(leave.focus(event.related_target()))
         });
         strip.mirror();
-        measured.call(strip.measure());
-        Some((mutations, resize, guard, loading, focus_in, focus_out))
+        scheduler.schedule(&strip, measured);
+        let measure_guard = MeasureGuard(scheduler);
+        Some((
+            measure_guard,
+            mutations,
+            resize,
+            guard,
+            loading,
+            focus_in,
+            focus_out,
+        ))
     }
 
     pub(super) struct Scroll {
