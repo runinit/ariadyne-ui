@@ -109,6 +109,16 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  dialog: [
+    { name: "open-default", run: click("#open-default") },
+    { name: "open-confirmation", run: click("#open-confirmation") },
+    { name: "open-editor", run: async (page) => { await page.click("#open-editor"); await page.mouse.move(0, 0); } },
+    { name: "open-exhibit", run: async (page) => { await page.click("#open-exhibit"); await page.mouse.move(0, 0); } },
+    { name: "escape-close", run: async (page) => { await page.click("#open-confirmation"); await page.keyboard.press("Escape"); } },
+    { name: "backdrop-close", run: async (page) => { await page.click("#open-confirmation"); await page.mouse.click(10, 10); } },
+    { name: "close-button", run: async (page) => { await page.click("#open-confirmation"); await page.click(".v-dialog__close"); } },
+    { name: "opening", at: [64, 160, 480], run: click("#open-confirmation") },
+  ],
   dock: [
     { name: "select", run: click("#dock-glass button[data-dock-index='1']") },
     {

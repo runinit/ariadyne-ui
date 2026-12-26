@@ -1,0 +1,78 @@
+.v-scrim[data-slot="dialog-overlay"] {
+  position: fixed;
+  inset: 0px;
+  background-color: var(--v-scrim);
+  z-index: calc(var(--z-dialog) - 1);
+}
+
+.v-dialog[data-slot="dialog-content"] {
+  position: fixed;
+  inset: 0px;
+  margin: auto;
+  width: min(520px, calc(100% - 48px));
+  height: fit-content;
+  background: var(--v-canvas);
+  border-radius: var(--r-sheet);
+  padding: var(--s-8);
+  z-index: var(--z-dialog);
+  display: grid;
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--v-border);
+  gap: var(--s-4);
+}
+
+.v-dialog__head[data-slot="dialog-header"] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.v-dialog__actions[data-slot="dialog-footer"] {
+  display: flex;
+  gap: var(--s-3);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+
+.v-section[data-slot="dialog-title"] {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  padding-top: 6px;
+  font-weight: var(--fw-medium);
+}
+
+.v-body-2[data-slot="dialog-description"] {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--v-text-2);
+}
+
+[popover][data-slot="dialog-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="dialog-content"] {
+  border: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+/* Matches upstream typography.css for .v-section/.v-body-2[data-slot] until typography is ported. */
+:is(.v-section, .v-body-2)[data-slot^="dialog-"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.v-dialog:not([data-appearance]) > .v-body-2[data-slot="dialog-description"] {
+  max-width: 100% !important;
+}

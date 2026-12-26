@@ -35,6 +35,7 @@ specimens! {
     "carousel" => carousel,
     "checkbox" => checkbox,
     "collapsible" => collapsible,
+    "dialog" => dialog,
     "dock" => dock,
     "dropzone" => dropzone,
     "empty" => empty,
