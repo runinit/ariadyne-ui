@@ -72,6 +72,7 @@ specimens! {
     "menubar" => menubar,
     "message" => message,
     "message-scroller" => message_scroller,
+    "motion-drawer" => motion_drawer,
     "multi-select" => multi_select,
     "native-select" => native_select,
     "navigation-menu" => navigation_menu,
