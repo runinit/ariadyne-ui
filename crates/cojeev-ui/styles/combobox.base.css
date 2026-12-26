@@ -1,0 +1,22 @@
+.v-combo[data-slot="combobox"] {
+  position: relative;
+}
+
+[data-slot="combobox-input"] {
+  min-width: 0px;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  background-color: transparent;
+  outline: 0;
+  padding: 1px 2px;
+}
+
+[data-slot="combobox-input"]::placeholder {
+  color: var(--v-text-2);
+}
+
+[data-slot="combobox-empty"] {
+  padding: var(--s-3);
+  color: var(--v-text-2);
+}
