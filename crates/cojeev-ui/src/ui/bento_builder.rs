@@ -532,47 +532,7 @@ pub fn BentoBuilder(
         root_base.extend(attributes!(div { onkeydown: handler }));
     }
 
-    if let Some(validation_error) = validate_bento(&layout) {
-        let mut alert_base = root_base;
-        alert_base.extend(attributes!(div { role: "alert" }));
-        return rsx! {
-            div { ..merge(vec![alert_base, attributes]),
-                "{validation_error}"
-            }
-        };
-    }
-
-    let current_selected = selected();
-    let Some(tile) = layout
-        .tiles
-        .iter()
-        .find(|t| t.id == current_selected)
-        .or_else(|| layout.tiles.first())
-        .cloned()
-    else {
-        let mut alert_base = root_base;
-        alert_base.extend(attributes!(div { role: "alert" }));
-        return rsx! {
-            div { ..merge(vec![alert_base, attributes]),
-                "Tiles must cover the whole grid."
-            }
-        };
-    };
-
-    let current_preview = preview();
-    let painted_tile = current_preview
-        .as_ref()
-        .and_then(|p| p.tiles.iter().find(|t| t.id == tile.id))
-        .cloned()
-        .unwrap_or_else(|| tile.clone());
-    let board_layout = current_preview.unwrap_or_else(|| layout.clone());
-    let dragging = gesture().map(|g| g.kind());
-    let min_board_width = 560.max(layout.columns * 120);
-    let active_tile_id = tile.id.clone();
-
-    let mut tile_render_ctx =
-        use_hook(|| CopyValue::new((layout.tiles.clone(), active_tile_id.clone())));
-    tile_render_ctx.set((layout.tiles.clone(), active_tile_id.clone()));
+    let mut tile_render_ctx = use_hook(|| CopyValue::new((Vec::<BentoTile>::new(), String::new())));
 
     let render_tile = use_callback(move |current: BentoTile| {
         let (number, is_selected) = {
@@ -657,6 +617,52 @@ pub fn BentoBuilder(
         }
     });
 
+    let viewport_wrapper = use_callback(|viewport: Element| {
+        rsx! {
+            {viewport}
+            ScrollBar { orientation: ScrollOrientation::Horizontal }
+        }
+    });
+
+    if let Some(validation_error) = validate_bento(&layout) {
+        let mut alert_base = root_base;
+        alert_base.extend(attributes!(div { role: "alert" }));
+        return rsx! {
+            div { ..merge(vec![alert_base, attributes]),
+                "{validation_error}"
+            }
+        };
+    }
+
+    let current_selected = selected();
+    let Some(tile) = layout
+        .tiles
+        .iter()
+        .find(|t| t.id == current_selected)
+        .or_else(|| layout.tiles.first())
+        .cloned()
+    else {
+        let mut alert_base = root_base;
+        alert_base.extend(attributes!(div { role: "alert" }));
+        return rsx! {
+            div { ..merge(vec![alert_base, attributes]),
+                "Tiles must cover the whole grid."
+            }
+        };
+    };
+
+    let current_preview = preview();
+    let painted_tile = current_preview
+        .as_ref()
+        .and_then(|p| p.tiles.iter().find(|t| t.id == tile.id))
+        .cloned()
+        .unwrap_or_else(|| tile.clone());
+    let board_layout = current_preview.unwrap_or_else(|| layout.clone());
+    let dragging = gesture().map(|g| g.kind());
+    let min_board_width = 560.max(layout.columns * 120);
+    let active_tile_id = tile.id.clone();
+    tile_render_ctx.set((layout.tiles.clone(), active_tile_id.clone()));
+
     root_base.extend(attributes!(div {
         "data-slot": "bento-builder",
     }));
@@ -681,12 +687,6 @@ pub fn BentoBuilder(
     let viewport_attrs = attributes!(div {
         "aria-label": "Bento editing workspace",
         style: "max-height: none; padding: 4px 4px 20px; height: auto;",
-    });
-    let viewport_wrapper = use_callback(|viewport: Element| {
-        rsx! {
-            {viewport}
-            ScrollBar { orientation: ScrollOrientation::Horizontal }
-        }
     });
 
     rsx! {

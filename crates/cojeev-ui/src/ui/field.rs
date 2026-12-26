@@ -143,7 +143,9 @@ pub fn Field(
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| generated_id.clone())
     }));
-    let is_invalid = use_memo(move || invalid() || variant == FieldVariant::Invalid);
+    let is_invalid = use_memo(use_reactive((&variant,), move |(variant,)| {
+        invalid() || variant == FieldVariant::Invalid
+    }));
     let descriptions = use_signal(Vec::<String>::new);
 
     use_context_provider(|| FieldContext {

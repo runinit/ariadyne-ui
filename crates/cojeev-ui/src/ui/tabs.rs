@@ -743,8 +743,7 @@ pub fn TabsContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<TabsContext>();
-    let value_for_memo = value.clone();
-    let selected = use_memo(move || (ctx.value)() == value_for_memo);
+    let selected = use_memo(use_reactive((&value,), move |(v,)| (ctx.value)() == v));
     let base_id = (ctx.base_id)();
     let trigger_id = make_trigger_id(&base_id, &value);
     let content_id = make_content_id(&base_id, &value);

@@ -2232,12 +2232,33 @@ mod scene {
             };
             st.last_time = Some(elapsed_ms);
 
-            // Step height animations
+            // Step height animations: batch auto-height measurements across all rows in three
+            // passes (clear -> read -> write) so N rows trigger 1 layout instead of N reflows.
             let mut done_cbs: Vec<DoneCb> = Vec::new();
             let mut finished_heights = Vec::new();
             let mut frame_calls: Vec<(FrameCb, f64)> = Vec::new();
+            let mut auto_indices: Vec<usize> = Vec::new();
+            for (idx, a) in st.heights.iter().enumerate() {
+                if a.to.is_none() {
+                    a.el.style_to("height", "");
+                    auto_indices.push(idx);
+                }
+            }
+            let mut measured_targets: Vec<(usize, f64)> = Vec::with_capacity(auto_indices.len());
+            for idx in auto_indices {
+                measured_targets
+                    .push((idx, st.heights[idx].el.get_bounding_client_rect().height()));
+            }
+            let mut next_measured = 0;
             for (idx, a) in st.heights.iter_mut().enumerate() {
-                let target = a.to.unwrap_or_else(|| natural_height(&a.el));
+                let target = match a.to {
+                    Some(t) => t,
+                    None => {
+                        let (_, h) = measured_targets[next_measured];
+                        next_measured += 1;
+                        h
+                    }
+                };
                 a.s.to = target;
                 a.s.step(dt);
                 if (a.s.to - a.s.x).abs() < 0.1 && a.s.v.abs() < 1.0 {

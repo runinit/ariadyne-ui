@@ -126,45 +126,68 @@ fn swell(elapsed: f64, seconds: f64, ease: Ease, rest: f64, peak: f64) -> f64 {
     peak - (peak - rest) * (2.0 * progress - 1.0).abs()
 }
 
+struct SpinnerTargets {
+    root: HtmlElement,
+    group: Option<SvgElement>,
+    seed: Option<SvgElement>,
+    core: Option<SvgElement>,
+    tiles: [Option<SvgElement>; 3],
+}
+
+impl SpinnerTargets {
+    fn query(root: &HtmlElement) -> Self {
+        let find = |selector: &str| {
+            root.query_selector(selector)
+                .ok()
+                .flatten()
+                .map(|el| el.unchecked_into::<SvgElement>())
+        };
+        Self {
+            root: root.clone(),
+            group: find("svg > g"),
+            seed: find(".seed"),
+            core: find(".core"),
+            tiles: [
+                find("rect.v-pulse__mark--0"),
+                find("rect.v-pulse__mark--1"),
+                find("rect.v-pulse__mark--2"),
+            ],
+        }
+    }
+}
+
 /// Draws one frame, or the resting state when `elapsed` is `None`.
-fn paint(root: &HtmlElement, elapsed: Option<f64>, pointed: bool) {
-    let find = |selector: &str| {
-        root.query_selector(selector)
-            .ok()
-            .flatten()
-            .map(|el| el.unchecked_into::<SvgElement>())
-    };
-    let set = |selector: &str, property: &str, value: Option<String>| {
-        if let Some(el) = find(selector) {
+fn paint(targets: &SpinnerTargets, elapsed: Option<f64>, pointed: bool) {
+    let set = |el: Option<&SvgElement>, property: &str, value: Option<String>| {
+        if let Some(el) = el {
             el.style_to(property, &value.unwrap_or_default());
         }
     };
     let turn = |seconds: f64| {
         elapsed.map(|t| format!("rotate({}deg)", t / 1000.0 / seconds * 360.0 % 360.0))
     };
-    if let Some(seed_path) = find(".seed") {
+    if let Some(seed_path) = targets.seed.as_ref() {
         let still = || path(if pointed { point() } else { star() }.into_iter());
         seed_path.attr("d", &elapsed.map_or_else(still, |t| seed(t, pointed)));
-        set("svg > g", "transform", turn(16.0));
+        set(targets.group.as_ref(), "transform", turn(16.0));
         let pulse = |t| format!("scale({})", there_and_back(t, 2.1, IN_OUT, 1.0, 0.6));
-        set(".core", "transform", elapsed.map(pulse));
+        set(targets.core.as_ref(), "transform", elapsed.map(pulse));
         return;
     }
-    set("svg > g", "transform", turn(3.6));
-    for i in 0..3 {
-        let selector = format!("rect.v-pulse__mark--{i}");
-        let elapsed = elapsed.map(|t| t - f64::from(i) * 220.0);
+    set(targets.group.as_ref(), "transform", turn(3.6));
+    for (i, tile) in targets.tiles.iter().enumerate() {
+        let elapsed = elapsed.map(|t| t - (i as f64) * 220.0);
         let hop = |rest, peak| elapsed.map(|t| there_and_back(t, 1.8, SETTLE, rest, peak));
-        if let Some(tile) = find(&selector) {
+        if let Some(tile) = tile.as_ref() {
             tile.attr("rx", &hop(10.0, 5.0).unwrap_or(10.0).to_string());
         }
         set(
-            &selector,
+            tile.as_ref(),
             "opacity",
             elapsed.map(|t| swell(t, 1.8, SETTLE, 0.45, 1.0).to_string()),
         );
         set(
-            &selector,
+            tile.as_ref(),
             "transform",
             hop(0.0, -15.0)
                 .filter(|y| *y != 0.0)
@@ -190,8 +213,22 @@ pub fn Spinner(
     let pointed = variant == SpinnerVariant::Point;
     let (watch, stage) = use_motion_visibility();
     let active = use_memo(move || stage().enabled && stage().in_view && !paused());
+    let cached_targets = use_hook(|| CopyValue::new(None::<SpinnerTargets>));
     let animate = use_loop(active.into(), move |root, elapsed| {
-        paint(root, elapsed, pointed)
+        let mut targets_slot = cached_targets;
+        let needs_refresh = targets_slot
+            .try_read()
+            .is_ok_and(|c| c.as_ref().is_none_or(|t| !t.root.is_same_node(Some(root))));
+        if needs_refresh {
+            let _ = targets_slot
+                .try_write()
+                .map(|mut slot| *slot = Some(SpinnerTargets::query(root)));
+        }
+        if let Ok(guard) = targets_slot.try_read()
+            && let Some(targets) = guard.as_ref()
+        {
+            paint(targets, elapsed, pointed);
+        }
     });
     let label = label.filter(|label| !label.is_empty());
     let base = attributes!(span {
