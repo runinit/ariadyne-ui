@@ -155,7 +155,6 @@ pub fn dither_cells(coverage: f64) -> Vec<DitherCell> {
 }
 
 /// Shared controlled/uncontrolled selection state matching upstream `useGallerySelection`.
-#[allow(dead_code)]
 pub(crate) fn use_gallery_selection(
     count: usize,
     initial: usize,
@@ -187,7 +186,6 @@ pub(crate) fn use_gallery_selection(
 ///
 /// Synchronously settles to `target` (`1.0` when `active`, else `0.0`) whenever motion is quiet,
 /// offscreen, paused, or `duration <= 0.0`, and during SSR.
-#[allow(dead_code)]
 pub(crate) fn use_gallery_transition(
     active: bool,
     duration: f64,

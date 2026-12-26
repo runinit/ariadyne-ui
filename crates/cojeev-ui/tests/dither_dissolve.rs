@@ -33,7 +33,7 @@ fn only_the_outgoing_scene_is_hidden_and_inert() {
             ],
         );
         assert_lacks(&html, &["<svg", "v-dither-dissolve__field"]);
-        assert_eq!(html.matches(r#" inert="""#).count(), 1, "{html}");
+        assert_eq!(html.matches(r#" inert="true""#).count(), 1, "{html}");
         assert_eq!(html.matches(r#"aria-hidden="true""#).count(), 1, "{html}");
         let hidden = html
             .split("<div")
@@ -47,7 +47,7 @@ fn only_the_outgoing_scene_is_hidden_and_inert() {
         } else {
             ("Second action", "First action")
         };
-        assert_has(hidden, &[r#" inert="""#, outgoing]);
+        assert_has(hidden, &[r#" inert="true""#, outgoing]);
         assert_lacks(hidden, &[incoming]);
     }
 }

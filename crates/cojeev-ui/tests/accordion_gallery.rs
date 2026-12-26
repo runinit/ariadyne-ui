@@ -24,7 +24,7 @@ fn items() -> Vec<AccordionGalleryItem> {
 fn invalid_controlled_index_keeps_one_story_open() {
     let html = render(|| rsx! { AccordionGallery { items: items(), selected_index: 99 } });
     assert_eq!(html.matches(r#"aria-expanded="true""#).count(), 1);
-    assert_eq!(html.matches(r#" hidden="""#).count(), 1);
+    assert_eq!(html.matches(r#" hidden="true""#).count(), 1);
     assert_eq!(html.matches(r#"data-selected="true""#).count(), 1);
     assert_eq!(html.matches(r#"type="button""#).count(), 2);
     assert_has(
