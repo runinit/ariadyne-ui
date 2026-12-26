@@ -4878,6 +4878,8 @@ div[data-slot="field-group"] {
     color: Highlight;
   }
 }
+.v-image-trail { --effect-accent:var(--v-pink); }
+.v-image-trail canvas { display:block; }
 .v-click-spark { --effect-accent:var(--v-pink); }
 .v-click-spark canvas { display:block; }
 .v-ghost-cursor { --effect-accent:var(--v-pink); }
