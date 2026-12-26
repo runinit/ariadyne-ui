@@ -217,9 +217,7 @@ struct ResetGuard {
 impl Drop for ResetGuard {
     fn drop(&mut self) {
         self.pending.borrow_mut().take();
-        if self.group_node.try_peek().is_ok() {
-            self.group_node.set(None);
-        }
+        let _ = self.group_node.try_write().map(|mut slot| *slot = None);
     }
 }
 
