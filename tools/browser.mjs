@@ -49,8 +49,11 @@ export async function serveDir(dir) {
       res.writeHead(403).end();
       return;
     }
-    const file = fs.existsSync(candidate) && fs.statSync(candidate).isFile()
-      ? candidate
+    const index = fs.statSync(candidate, { throwIfNoEntry: false })?.isDirectory()
+      ? path.join(candidate, "index.html")
+      : candidate;
+    const file = fs.statSync(index, { throwIfNoEntry: false })?.isFile()
+      ? index
       : path.join(root, "index.html");
     if (!fs.existsSync(file)) {
       res.writeHead(404).end();

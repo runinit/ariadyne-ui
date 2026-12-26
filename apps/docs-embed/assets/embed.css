@@ -1,0 +1,9 @@
+html, body { margin: 0; background: transparent; overflow-x: hidden; }
+#embed-stage { box-sizing: border-box; min-height: 120px; display: grid; align-items: center; padding: 12px; grid-template-columns: minmax(0, 1fr); }
+.embed-content { min-width: 0; display: flex; justify-content: center; }
+#embed-stage[data-widget] { padding: 0; }
+#embed-stage:is([data-widget="pigment"], [data-widget="atmosphere"]),
+#embed-stage[data-widget] :is(.docs-atmosphere, [data-slot="pigment-field"]) { width: 100%; height: 100vh; }
+.docs-playground { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:var(--s-6); align-items:center; padding-block:var(--s-8); }
+.docs-playground-controls { display:grid; justify-items:start; gap:var(--s-4); }
+.docs-playground-controls label { display:flex; align-items:center; gap:var(--s-2); min-height:var(--hit-min); }

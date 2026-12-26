@@ -81,32 +81,39 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/dx" --version
 
-      - name: Build docs (release web)
-        run: dx build --package docs --web --release --wasm-split
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
 
-      - name: Report wasm bundle sizes
+      - name: Build docs and examples (release web)
         run: |
+          dx build --package docs --web --release
+          dx build --package docs-embed --web --release --base-path /embed
+
+      - name: Measure both bundles on temporary copies
+        run: |
+          set -euo pipefail
           shopt -s nullglob
-          wasms=(target/dx/docs/release/web/public/assets/*.wasm)
-          if [ "${#wasms[@]}" -eq 0 ]; then
-            echo "No .wasm files found in target/dx/docs/release/web/public/assets/" >&2
-            exit 1
-          fi
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
+          optimized=$(mktemp)
+          trap 'rm -f "$optimized"' EXIT
           {
-            echo "### Docs release wasm bundle sizes"
-            echo ""
-            echo "| File | Raw bytes | Raw (KiB) | gzip -9 bytes | gzip -9 (KiB) |"
-            echo "| --- | --: | --: | --: | --: |"
-            for f in "${wasms[@]}"; do
-              name=$(basename "$f")
-              raw=$(wc -c < "$f" | tr -d ' ')
-              gz=$(gzip -9 -c "$f" | wc -c | tr -d ' ')
-              raw_kib=$(awk -v b="$raw" 'BEGIN { printf "%.1f", b / 1024 }')
-              gz_kib=$(awk -v b="$gz" 'BEGIN { printf "%.1f", b / 1024 }')
-              echo "| \`$name\` | $raw | $raw_kib | $gz | $gz_kib |"
+            echo "### Docs release bundles (wasm-opt -Oz)"
+            echo
+            echo "| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |"
+            echo "| --- | --- | --: | --: | --: | --: |"
+            for app in docs docs-embed; do
+              assets="target/dx/$app/release/web/public/assets"
+              files=("$assets"/*.wasm)
+              if (( ! ${#files[@]} )); then
+                echo "No wasm found in $assets" >&2
+                exit 1
+              fi
+              for f in "${files[@]}"; do
+                wasm-opt -Oz --all-features "$f" -o "$optimized"
+                raw=$(wc -c < "$f")
+                gz=$(gzip -9 -c < "$f" | wc -c)
+                oz=$(wc -c < "$optimized")
+                oz_gz=$(gzip -9 -c < "$optimized" | wc -c)
+                echo "| $app | ${f##*/} | $raw | $gz | $oz | $oz_gz |"
+              done
             done
-          } > "$report"
-          cat "$report"
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

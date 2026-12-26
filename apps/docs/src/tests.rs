@@ -95,12 +95,14 @@ fn inventory_counts_match_all_ported() {
 }
 
 #[test]
-fn every_registered_guide_has_complete_code_and_ssr_example() {
+fn every_component_has_complete_guide_code_and_ssr_example() {
+    let mut inline = 0;
     let mut registered_count = 0;
     for entry in all_entries() {
         let Some(guide) = examples::guide(entry.name) else {
-            continue;
+            panic!("missing guide for {}", entry.name);
         };
+        assert_eq!(guide.name, entry.name);
         registered_count += 1;
         assert!(
             !guide.description.trim().is_empty(),
@@ -108,17 +110,25 @@ fn every_registered_guide_has_complete_code_and_ssr_example() {
             entry.name
         );
         assert!(
-            !guide.usage.is_empty(),
+            !guide.usage.is_empty() && guide.usage.iter().all(|item| !item.trim().is_empty()),
             "empty usage list for {}",
             entry.name
         );
         assert!(
-            !guide.accessibility.is_empty(),
+            !guide.accessibility.is_empty()
+                && guide
+                    .accessibility
+                    .iter()
+                    .all(|item| !item.trim().is_empty()),
             "empty accessibility list for {}",
             entry.name
         );
         assert!(
-            !guide.rust_exports.is_empty(),
+            !guide.rust_exports.is_empty()
+                && guide
+                    .rust_exports
+                    .iter()
+                    .all(|item| !item.trim().is_empty()),
             "empty rust_exports for {}",
             entry.name
         );
@@ -131,6 +141,8 @@ fn every_registered_guide_has_complete_code_and_ssr_example() {
             entry.name
         );
 
+        let direct = entry.phase < 3 || entry.name == "separator";
+        inline += usize::from(direct);
         for compact in [false, true] {
             let mut dom = VirtualDom::new_with_props(
                 ExampleHost,
@@ -141,14 +153,29 @@ fn every_registered_guide_has_complete_code_and_ssr_example() {
             );
             dom.rebuild_in_place();
             let html = dioxus_ssr::render(&dom);
+            if direct {
+                assert!(!html.contains("<iframe"), "{}", entry.name);
+            } else {
+                assert!(
+                    html.contains("<iframe")
+                        && html.contains("docs-embed-frame")
+                        && html.contains(&format!("name={}&", entry.name)),
+                    "{}",
+                    entry.name
+                );
+            }
             assert!(
-                !html.trim().is_empty(),
-                "empty SSR render for {} (compact={compact})",
+                !html.trim().is_empty()
+                    && !html.contains("example is coming soon")
+                    && !html.contains("No live example registered")
+                    && !html.contains("Example unavailable"),
+                "empty or placeholder SSR render for {} (compact={compact})",
                 entry.name
             );
         }
     }
-    assert_eq!(registered_count, 42);
+    assert_eq!(inline, 42);
+    assert_eq!(registered_count, 172);
 }
 
 #[test]
@@ -158,8 +185,9 @@ fn top_level_routes_render_via_ssr() {
         landing.contains("Good things"),
         "landing missing hero title"
     );
-    assert!(landing.contains(r#"data-slot="shape-scene""#));
-    assert!(landing.contains(r#"data-slot="pigment-field""#));
+    assert!(landing.contains("widget=shape-playground"));
+    assert!(landing.contains("docs-atmosphere"));
+    assert!(!landing.contains("widget=atmosphere"));
     assert!(landing.contains("172"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
@@ -179,27 +207,19 @@ fn top_level_routes_render_via_ssr() {
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
 
-    let button_page = render_route("/docs/button");
-    assert!(
-        button_page.contains("docs-preview"),
-        "button page missing preview studio"
-    );
-    assert!(
-        button_page.contains("Rust API"),
-        "button page missing Rust API section"
-    );
-
-    let dialog_page = render_route("/docs/dialog");
-    assert!(dialog_page.contains("Dialog"));
-    assert!(dialog_page.contains("Interactive playground coming in Docs M5"));
-    assert!(
-        dialog_page.contains("Phase 3"),
-        "dialog page missing Phase 3 badge"
-    );
-    assert!(
-        dialog_page.contains("Back to catalog"),
-        "dialog page missing back link"
-    );
+    for slug in ["button", "dialog"] {
+        let path = format!("/docs/{slug}");
+        let page = render_route(&path);
+        assert!(
+            page.contains(&format!(r#"data-example="{slug}""#)),
+            "{path} missing its example"
+        );
+        assert!(
+            page.contains("docs-preview"),
+            "{path} missing preview studio"
+        );
+        assert!(page.contains("Rust API"), "{path} missing Rust API section");
+    }
 }
 
 #[test]
@@ -280,66 +300,13 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
     }
 
     let dialog_page = render_route("/docs/dialog");
-    for slot in [r#"data-slot="card""#, r#"data-slot="alert""#] {
-        assert!(dialog_page.contains(slot), "dialog page missing {slot}");
-    }
-}
-
-#[test]
-fn split_dispatch_covers_the_remaining_inventory() {
-    use examples::{ExampleChunk::*, chunk_for};
-    for (chunk, expected) in [
-        (Overlays, 18),
-        (ContentA, 20),
-        (ContentB, 19),
-        (ChartsTools, 30),
-        (Effects, 32),
-        (WebGl, 11),
+    assert!(dialog_page.contains("docs-embed-frame") && dialog_page.contains("name=dialog"));
+    for slot in [
+        r#"data-slot="card""#,
+        r#"data-slot="tabs""#,
+        r#"data-slot="code-block""#,
+        r#"data-slot="table""#,
     ] {
-        assert_eq!(
-            all_entries()
-                .iter()
-                .filter(|e| chunk_for(e.name) == Some(chunk))
-                .count(),
-            expected,
-            "{chunk:?}"
-        );
-    }
-    assert_eq!(chunk_for("invite-card"), Some(ContentA));
-    assert_eq!(chunk_for("item"), Some(ContentB));
-    assert_eq!(chunk_for("separator"), None);
-    assert_eq!(chunk_for("unknown"), None);
-}
-
-#[test]
-fn split_examples_render_synchronously_on_native() {
-    // Once a guide lands, the full and compact SSR test above exercises it.
-    const SLUGS: &[&str] = &[
-        "dialog",
-        "invite-card",
-        "item",
-        "chart",
-        "strands",
-        "shape-scene",
-    ];
-    fn split_host() -> Element {
-        let Some(guide) = examples::guide("button") else {
-            panic!("missing button guide");
-        };
-        let config = PreviewConfig::from_guide(guide);
-        rsx! {
-            for slug in SLUGS.iter().filter(|name| examples::guide(name).is_none()) {
-                {examples::render_example(slug, &config, false)}
-            }
-        }
-    }
-    let mut dom = VirtualDom::new(split_host);
-    dom.rebuild_in_place();
-    let html = dioxus_ssr::render(&dom);
-    for slug in SLUGS.iter().filter(|name| examples::guide(name).is_none()) {
-        assert!(
-            html.contains(&format!("The {slug} example is coming soon.")),
-            "{slug}: {html}"
-        );
+        assert!(dialog_page.contains(slot), "dialog page missing {slot}");
     }
 }

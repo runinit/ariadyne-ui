@@ -1,38 +1,38 @@
 # Roadmap
 
-Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions and the phase log are in [PLAN.md](PLAN.md). This document tracks the remaining wave-by-wave component schedule and the parallel live Rust/Dioxus documentation site (`apps/docs`) + GitHub CI/Pages track.
+Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions and the phase log are in [PLAN.md](PLAN.md). This document tracks the component wave history and the parallel live Rust/Dioxus documentation site (`apps/docs`) + GitHub CI/Pages track.
 
 ## Current status
 
-- **Phases 0–2 complete:** **42/172 components done**, `0 wip` (`separator` from Phase 0/4; `icon`, `presence`, `shape`, `spinner`, `button` in Phase 1; all **36/36** Phase 2 core controls across waves 0–3).
-- **`main`:** fast-forwarded cleanly to `2de03c6` with all checks green (`cargo fmt`, native + `wasm32-unknown-unknown` Clippy `-D warnings`, generated checks, and workspace tests).
-- **Overlay architecture confirmed:** D6 is proven on `popover` (`src/position.rs` + `motion/browser/position.rs` + `popover="manual"` top layer + `use_flow_appearance`) and exercised end-to-end with `multi-select`.
-- **Phase 2 release gallery wasm:** `2,930 KiB` raw (`3,000,500` bytes) / `1,009 KiB` gzip (`1,033,470` bytes, `gzip -9`), up from Phase 1's `877 KiB` raw / `363 KiB` gzip.
+- **Phases 0–7 complete.** All 172/172 components are ported to `ariadyne-ui`. Phase 8 release preparation is in progress.
+- **Docs M5 complete and verified locally.** The initial optimized dual-binary build passed 172/172 live component routes in Chromium (plus top-level pages and eight cold, 390px mobile, and dark-mode checks, 0 console/page errors). After switching `DocsAtmosphere` to inline `AmbientBackground` (`docs` host `3,703,908` raw / `1,415,218` bytes gzip after `wasm-opt -Oz`; `docs-embed` `5,777,373` raw / `2,153,864` bytes gzip), `/getting-started`, `/docs`, and `/docs/button` were re-verified with 0 `/embed/` requests and 0 errors (full 172-route WCAG 2.2 + runtime audit runs next in Stage 4). Note: `/` (`Landing`) eagerly preloads the `loading="lazy"` `ShapePlayground` iframe in Chromium. All 172/172 guides include interactive examples, Rust source, usage and accessibility notes, and API tables. The preview studio and site chrome use ARIADYNE components.
+- The static site has two binaries. `apps/docs` owns navigation, all guide text and code, and 42 inline examples. `apps/docs-embed` serves the other 130 examples and three widgets under `/embed/`. Same-origin messages synchronize controls, theme and height.
+- `just docs` serves the host alone. For the full site, run both release builds below and copy the embed output into the host before serving.
 
 ---
 
 ## Parallel track: Live Rust documentation site (`apps/docs`) & GitHub CI / Pages
 
-A pure Rust/Dioxus clone of the `cojeev-ui` documentation site (see **D15** and **D16** in [PLAN.md](PLAN.md)), separate from `apps/gallery` so `just parity` stays fast and isolated from site chrome.
+ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://github.com/luv-jeri/cojeev-ui) documentation (see **D15** and **D16** in [PLAN.md](PLAN.md)), separate from `apps/gallery` so `just parity` stays fast and isolated from site chrome.
 
 ### Site architecture & route map
 
-- **`/`** — Landing page: hero, live component count, featured interactive showcase, quickstart CTA, and later `ShapePlayground`.
-- **`/getting-started`** — `Cargo.toml` setup, `CojeevStyles {}`, dark mode (`data-mode="dark"`), `dx serve`, and motion / reduced-motion guide.
-- **`/docs`** — Full 172-component catalog grouped by category, synced with `docs/inventory.json` (`done` live pages vs upcoming phase badges).
+- **`/`** — Landing page: hero, live component count, featured interactive showcase, quickstart CTA, and `ShapePlayground`.
+- **`/getting-started`** — `ariadyne-ui` in `Cargo.toml`, `AriadyneStyles {}`, dark mode (`data-mode="dark"`), `dx serve`, and motion / reduced-motion guide.
+- **`/docs`** — Full 172-component catalog grouped by category, synced with `docs/inventory.json`.
 - **`/docs/<component>`** — Interactive preview (variant, size, appearance, radius, theme, and viewport toggles), copyable Rust/RSX source, usage & accessibility notes adapted from `upstream/data/component-guides.json`, exported Rust API summary, `ReadingTrail` table of contents, and related links.
 - **Shell chrome:** `DocsShell` (`Sidebar` + `ScrollArea`, responsive mobile drawer), `ThemeToggle` + `apply_theme` organic view-transition reveal, `⌘K` search, and live motion/appearance controls.
 - **Explicitly excluded:** analytics/tracking, Cloudflare workers, `feedback-admin`, `requests`, reporting, `work-with-me`, `privacy`, shadcn JSON registry, and triage/gate apps.
 
 ### Incremental docs milestones (M1–M5)
 
-| Milestone | When | Scope |
-| --- | --- | --- |
-| **M1** | Immediate (after Phase 2) | Stand up `.github/workflows/ci.yml`, `.github/workflows/pages.yml`, and `apps/docs` with all **42** Phase 0–2 live component pages using already-ported components (`Sidebar`, `ScrollArea`, `ThemeToggle`, `Button`, `Card`, `Badge`, `Input`, `InputGroup`, `Popover`, `ReadingTrail`, `Collapsible`, `MultiSelect`, etc.). |
-| **M2** | With Phase 3 (60/172) | Upgrade preview pickers to `Select`, `⌘K` search to `Command` + `Dialog`, preview/code tabs to `Tabs`, hints to `Tooltip`, switches to `Switch`; add all **18** Phase 3 live pages. |
-| **M3** | With Phase 4 (99/172) | Upgrade mobile nav to `MotionDrawer`, docs headings/prose to `Typography` + `Kbd`, API tables to `Table`; add all **39** remaining Phase 4 live pages. |
-| **M4** | With Phase 5 (129/172) | Upgrade code tabs to syntax-highlighted `CodeBlock`, add live `Appearance` / `Adjuster` motion controls (`DocsMotion`) and `ArticleHeadings`; add all **30** Phase 5 live pages. |
-| **M5** | With Phases 6–7 (172/172) | Swap in the full `Preview` studio (with subtle/shader background picker), `DocsAtmosphere` artwork, and `ShapePlayground` / `ShapeStudio`; add all **43** Phase 6–7 live pages. |
+| Milestone | Implementation | Interactive guides | Scope |
+| --- | --- | ---: | --- |
+| M1 | Complete | 42 | Phases 0–2 examples, site shell, catalog, CI and Pages workflows |
+| M2 | Complete | 60 | 18 overlay and selection pages, `Select`, `Command`, `Dialog`, `Tabs`, `Tooltip` and `Switch` |
+| M3 | Complete | 99 | 39 content pages, mobile navigation, typography, `Kbd` and `Table` API summaries |
+| M4 | Complete | 129 | 30 chart and tool pages, `CodeBlock`, appearance and motion controls, and `ArticleHeadings` |
+| M5 | Verified locally | 172 | 43 effects and WebGL pages, preview studio, background picker, `DocsAtmosphere`, `ShapePlayground` and embedded previews |
 
 ### GitHub Actions CI & GitHub Pages spec
 
@@ -42,10 +42,11 @@ A pure Rust/Dioxus clone of the `cojeev-ui` documentation site (see **D15** and 
   - `cargo clippy --workspace --all-targets --locked -- -D warnings`
   - `cargo clippy --workspace --target wasm32-unknown-unknown --locked -- -D warnings`
   - `cargo test --workspace --locked`
-  - `dx build --package docs --web --release` and raw + gzip wasm size report.
+  - Hook-order guard and native + wasm32 Clippy for all seven feature tiers.
+  - Run `dx build --package docs --web --release` and `dx build --package docs-embed --web --release --base-path /embed`. Report each binary’s raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features` on temporary copies.
 - **`.github/workflows/pages.yml`** (push to `main` + `workflow_dispatch`):
-  - Build `apps/docs` in release mode with `--base-path` support.
-  - Run `wasm-opt -Oz` on the generated `.wasm`.
+  - Build the host at the Pages base path (e.g. `/cojeev-dioxus`) and the embed at `${BASE_PATH}/embed`. Copy `target/dx/docs-embed/release/web/public/` into `target/dx/docs/release/web/public/embed/`.
+  - Optimize both asset directories with `wasm-opt -Oz --all-features` and report both sizes.
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).
 - **Optional parity workflow** (manual / scheduled): clone pinned `upstream/`, run `tools/inventory.py --check`, `tools/icons.mjs --check`, and the Playwright Chromium parity suite.
@@ -55,9 +56,9 @@ A pure Rust/Dioxus clone of the `cojeev-ui` documentation site (see **D15** and 
 
 ---
 
-## Remaining component phases (wave-by-wave)
+## Completed component waves
 
-Counts and waves match `docs/inventory.json`. Port in strict phase then wave order.
+Counts and waves follow `docs/inventory.json`.
 
 ### Phase 3 — Overlays and selection (18 components, 5 waves)
 
@@ -68,11 +69,11 @@ Counts and waves match `docs/inventory.json`. Port in strict phase then wave ord
 - **Wave 4 (1):** `combobox`
 - **Exit criteria:** Focus is trapped and returned; nested overlays close one at a time; **Docs M2** live.
 
-### Phase 4 — Content (39 remaining / 40 total, 6 waves)
+### Phase 4 — Content (39 added / 40 total, 6 waves)
 
-`separator` is already done.
+`separator` shipped in Phase 0.
 
-- **Wave 0 (14 left):** `agent-state`, `aspect-ratio`, `assembly-part`, `bento-grid`, `direction`, `drawer`, `item`, `kbd`, `marker`, `message`, `sheet`, `swapy`, `tooltip`, `typography`
+- **Wave 0 (14):** `agent-state`, `aspect-ratio`, `assembly-part`, `bento-grid`, `direction`, `drawer`, `item`, `kbd`, `marker`, `message`, `sheet`, `swapy`, `tooltip`, `typography`
 - **Wave 1 (5):** `accordion`, `attachment`, `hover-card`, `resizable`, `table`
 - **Wave 2 (5):** `avatar`, `bubble`, `message-scroller`, `motion-drawer`, `tree`
 - **Wave 3 (2):** `bento-builder`, `linear-modal`
@@ -106,19 +107,8 @@ Counts and waves match `docs/inventory.json`. Port in strict phase then wave ord
 
 ### Phase 8 — Release
 
-- Public API review across `cojeev-ui`.
+- Public API review across `ariadyne-ui`.
 - Full WCAG 2.2 accessibility audit.
 - Wasm size optimization (`wasm-opt -Oz`, Cargo feature flags if needed).
-- Complete live `apps/docs` site (172/172 pages) deployed on GitHub Pages.
+- Verify all 172 live pages on GitHub Pages.
 - crates.io publishing decision (revisit **D1** once Dioxus 0.8 and `dioxus-primitives` stabilize).
-
----
-
-## Recommended execution order going forward
-
-1. **Docs M1 + GitHub CI & Pages** (`apps/docs` initial launch with all 42 Phase 0–2 live components + `.github/workflows/{ci,pages}.yml`).
-2. **Phase 3 (Overlays & Selection)** + **Docs M2** upgrade.
-3. **Phase 4 (Content)** + **Docs M3** upgrade.
-4. **Phase 5 (Charts, Type & Tools)** + **Docs M4** upgrade.
-5. **Phases 6 & 7 (Effects + WebGL/3D)** + **Docs M5** upgrade.
-6. **Phase 8 (Release)**.

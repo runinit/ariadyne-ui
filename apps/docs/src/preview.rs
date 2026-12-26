@@ -237,15 +237,25 @@ fn Background(value: String) -> Element {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct StageMode(pub Signal<String>);
+
 #[component]
 pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> Element {
     let mut config = use_signal(|| PreviewConfig::from_guide(guide));
     let mut tab = use_signal(|| "preview".to_string());
     let mut viewport = use_signal(|| "full".to_string());
     let mut theme = use_signal(|| "auto".to_string());
+    use_context_provider(|| StageMode(theme));
     let mut background = use_signal(|| "dots".to_string());
     let mut compact = use_signal(|| false);
     let snapshot = config();
+    // The embed resets its own subtree without navigating the frame.
+    let revision = if examples::is_inline(&name) {
+        snapshot.revision
+    } else {
+        0
+    };
     let code = examples::example_code(&name, &snapshot);
     let mode = theme();
     let stage_mode = (mode != "auto").then_some(mode);
@@ -375,17 +385,19 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                             inert: true,
                             Background { value: background() }
                         }
-                        div {
-                            key: "{name}:{snapshot.revision}",
-                            class: "docs-preview-viewport",
-                            "data-viewport": viewport(),
-                            style: radius_css_override(snapshot.radius),
+                        for revision in [revision] {
                             div {
-                                class: "docs-specimen",
-                                "data-example": "{name}",
-                                "data-variant": "{snapshot.variant}",
-                                "data-size": "{snapshot.size}",
-                                {examples::render_example(&name, &snapshot, compact())}
+                                key: "{name}:{revision}",
+                                class: "docs-preview-viewport",
+                                "data-viewport": viewport(),
+                                style: radius_css_override(snapshot.radius),
+                                div {
+                                    class: "docs-specimen",
+                                    "data-example": "{name}",
+                                    "data-variant": "{snapshot.variant}",
+                                    "data-size": "{snapshot.size}",
+                                    {examples::render_example(&name, &snapshot, compact())}
+                                }
                             }
                         }
                     }
