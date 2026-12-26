@@ -90,6 +90,7 @@ specimens! {
     "focus-session" => focus_session,
     "folds-background" => folds_background,
     "ghost-cursor" => ghost_cursor,
+    "glass-sculpture" => glass_sculpture,
     "grain-dissolve" => grain_dissolve,
     "grid-background" => grid_background,
     "guided-pointer" => guided_pointer,
