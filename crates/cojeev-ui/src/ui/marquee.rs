@@ -10,7 +10,7 @@ use crate::{
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -178,15 +178,35 @@ pub fn Marquee(
     let mut content_focused = use_signal(|| false);
     let mut interactive = use_signal(|| false);
     let mut layout = use_signal(|| None::<Rc<browser::Layout>>);
+    let right = direction == MarqueeDirection::Right;
+    let projected = presentation == MarqueePresentation::Depth;
+    let state = use_hook(|| Rc::new(Cell::new(MarqueeMotion::default())));
+    let live_settings = use_hook(|| {
+        Rc::new(Cell::new(browser::TickerSettings {
+            pace: 0.,
+            follow: respond_to_scroll,
+            amount: if projected { depth } else { 0. },
+        }))
+    });
+    let active_layout = use_hook(|| Rc::new(RefCell::new(None::<Rc<browser::Layout>>)));
     let focus = use_callback(move |(inside, content): (bool, bool)| {
         focused.set(inside);
         content_focused.set(content);
     });
+    let state_for_measure = state.clone();
+    let settings_for_measure = live_settings.clone();
+    let active_for_measure = active_layout.clone();
     let measured = use_callback(move |next: browser::Layout| {
         if interactive.try_read().is_ok_and(|v| *v != next.interactive) {
             let _ = interactive.try_write().map(|mut v| *v = next.interactive);
         }
-        let _ = layout.try_write().map(|mut v| *v = Some(Rc::new(next)));
+        let next = Rc::new(next);
+        next.paint(
+            state_for_measure.get().phase,
+            settings_for_measure.get().amount,
+        );
+        *active_for_measure.borrow_mut() = Some(next.clone());
+        let _ = layout.try_write().map(|mut v| *v = Some(next));
     });
     let mount = use_behaviour(move |root| browser::observe(root, measured, focus));
     let period = layout.read().as_ref().map_or(0., |l| l.period);
@@ -196,8 +216,6 @@ pub fn Marquee(
         MarqueeSpeed::Fast => ("fast", 18.),
     };
     let pace = pixels_per_second.map_or(period / duration, |v| bounded(v, 28., 0., 160.));
-    let right = direction == MarqueeDirection::Right;
-    let projected = presentation == MarqueePresentation::Depth;
     let visibility = guidance();
     let quiet = visibility.quiet;
     let still = quiet || interactive() || content_focused();
@@ -209,11 +227,9 @@ pub fn Marquee(
         && !focused()
         && period > 0.
         && pace > 0.;
-    let state = use_hook(|| Rc::new(Cell::new(MarqueeMotion::default())));
     let mut driver = use_hook(|| CopyValue::new(None));
     let last_right = use_hook(|| Rc::new(Cell::new(right)));
     let mut listener = use_hook(|| CopyValue::new(None));
-    let live_settings = use_hook(|| Rc::new(Cell::new(browser::TickerSettings::default())));
     let scroll_state = state.clone();
     use_effect(use_reactive(
         (&running, &respond_to_scroll, &scroll_target),
@@ -250,6 +266,7 @@ pub fn Marquee(
         .as_ref()
         .map(|l| (l.period.to_bits(), l.width.to_bits()));
     let run_settings = (running, measure_key, projected, depth);
+    let run_layout = active_layout.clone();
     use_effect(use_reactive(
         &run_settings,
         move |(running, _, projected, depth)| {
@@ -268,7 +285,8 @@ pub fn Marquee(
             let amount = if projected { depth } else { 0. };
             layout.paint(motion.phase, amount);
             if running {
-                let ticker = layout.run(state.clone(), live_settings.clone());
+                let ticker =
+                    browser::Layout::run(run_layout.clone(), state.clone(), live_settings.clone());
                 driver.set(Some(ticker));
             }
         },
@@ -390,7 +408,7 @@ mod browser {
     };
     use dioxus::prelude::Callback;
     use std::{
-        cell::{Cell, OnceCell},
+        cell::{Cell, OnceCell, RefCell},
         rc::Rc,
     };
     use wasm_bindgen::{JsCast, closure::Closure};
@@ -450,18 +468,20 @@ mod browser {
         }
 
         pub fn run(
-            self: Rc<Self>,
+            current: Rc<RefCell<Option<Rc<Self>>>>,
             state: Rc<Cell<MarqueeMotion>>,
             settings: Rc<Cell<TickerSettings>>,
         ) -> frame::Ticker {
             let previous = Cell::new(None);
             frame::repeat(move |now| {
+                let Some(layout) = current.borrow().clone() else {
+                    return;
+                };
                 let dt = (now - previous.replace(Some(now)).unwrap_or(now)) / 1000.;
-                let current = settings.get();
-                let next =
-                    advance_marquee(state.get(), dt, current.pace, self.period, current.follow);
+                let opts = settings.get();
+                let next = advance_marquee(state.get(), dt, opts.pace, layout.period, opts.follow);
                 state.set(next);
-                self.paint(next.phase, current.amount);
+                layout.paint(next.phase, opts.amount);
             })
         }
     }
