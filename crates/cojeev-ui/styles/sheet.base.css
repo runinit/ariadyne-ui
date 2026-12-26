@@ -1,0 +1,81 @@
+.v-scrim[data-slot="sheet-overlay"] {
+  position: fixed;
+  inset: 0px;
+  background-color: var(--v-scrim);
+  z-index: calc(var(--z-sheet) - 1);
+}
+
+.v-sheet[data-slot="sheet-content"] {
+  position: fixed;
+  top: var(--shell-inset);
+  bottom: var(--shell-inset);
+  width: min(480px, calc(100% - 56px));
+  background: var(--v-canvas);
+  border-radius: var(--r-panel);
+  padding: var(--s-6);
+  z-index: var(--z-sheet);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-5);
+  align-content: start;
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--v-border);
+}
+
+.v-dialog__head[data-slot="sheet-header"] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.v-dialog__actions[data-slot="sheet-footer"] {
+  display: flex;
+  gap: var(--s-3);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+
+.v-section[data-slot="sheet-title"] {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  padding-top: 6px;
+  font-weight: var(--fw-medium);
+}
+
+.v-body-2[data-slot="sheet-description"] {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--v-text-2);
+}
+
+[data-slot="sheet-close"].absolute.right-4.top-4 {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* Reset UA [popover] chrome so top-layer overlay and sheet match fixed viewport geometry,
+   and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
+[popover][data-slot="sheet-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="sheet-content"] {
+  height: auto;
+  left: auto;
+  right: auto;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}

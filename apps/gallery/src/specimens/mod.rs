@@ -78,6 +78,7 @@ specimens! {
     "select" => select,
     "separator" => separator,
     "shape" => shape,
+    "sheet" => sheet,
     "sidebar" => sidebar,
     "skeleton" => skeleton,
     "slider" => slider,
