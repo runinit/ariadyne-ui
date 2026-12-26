@@ -1061,6 +1061,11 @@ export default {
     { name: "next", run: (page) => page.getByRole("button", { name: "Next image" }).click() },
     { name: "replace", run: (page) => page.getByRole("button", { name: "Replace images" }).click() },
   ],
+  "ink-sculpture": [
+    { name: "crosshatch", run: (page) => page.selectOption("#ink-treatment", "crosshatch") },
+    { name: "contour", run: (page) => page.selectOption("#ink-treatment", "contour") },
+    { name: "invalid", run: click("#ink-invalid") },
+  ],
   input: [
     { name: "focus", run: (page) => page.focus("#default-input") },
     { name: "type", run: (page) => page.fill("#clear-control", "Updated search") },

@@ -103,6 +103,7 @@ specimens! {
     "image-masking" => image_masking,
     "image-trail" => image_trail,
     "infinite-spiral" => infinite_spiral,
+    "ink-sculpture" => ink_sculpture,
     "input" => input,
     "input-group" => input_group,
     "input-otp" => input_otp,
