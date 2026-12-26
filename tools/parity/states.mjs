@@ -1959,6 +1959,9 @@ export default {
     },
   ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
+  "sprouts-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   strands: [
     { name: "paused", run: click('button:has-text("Pause effect")') },
   ],
