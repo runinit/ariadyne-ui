@@ -2363,6 +2363,9 @@ export default {
   "wave-wipe": [
     { name: "active", run: click("#wave-wipe-toggle") },
   ],
+  "weave-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   "word-relay": [
     { name: "next", run: click("#wr-next") },
     { name: "prev", run: click("#wr-prev") },

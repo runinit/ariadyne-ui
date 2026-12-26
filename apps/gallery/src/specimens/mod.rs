@@ -176,6 +176,7 @@ specimens! {
     "variable-proximity" => variable_proximity,
     "warp-text" => warp_text,
     "wave-wipe" => wave_wipe,
+    "weave-background" => weave_background,
     "word-relay" => word_relay,
     "word-stream" => word_stream,
     "work-side-panel" => work_side_panel,
