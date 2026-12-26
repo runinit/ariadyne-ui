@@ -460,7 +460,7 @@ pub fn Progress(
             fn drop(&mut self) {
                 self.0.position.stop();
                 self.0.energy.stop();
-                self.1.set(None);
+                let _ = self.1.try_write().map(|mut slot| *slot = None);
             }
         }
         Some(Guard(ctrl, controller))
