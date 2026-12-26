@@ -485,13 +485,6 @@ label:has(input:disabled) { cursor:not-allowed; }
   right: 16px;
 }
 
-/* Matches upstream typography.css for .v-section[data-slot] and .v-body-2[data-slot] until typography is ported. */
-[data-slot="alert-dialog-title"],
-[data-slot="alert-dialog-description"] {
-  min-width: 0;
-  max-width: 100%;
-}
-
 /* Reset UA [popover] chrome so top-layer overlay and dialog match fixed viewport geometry,
    and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
 [popover][data-slot="alert-dialog-overlay"] {
@@ -1023,10 +1016,6 @@ label:has(input:disabled) { cursor:not-allowed; }
   display: grid;
   gap: var(--s-3);
 }
-/* Matches upstream typography.css max-width for .v-body-2[data-slot] until typography is ported. */
-.v-card [data-slot="card-description"] {
-  max-width: 100%;
-}
 [data-slot="card-footer"] {
   display: flex;
   min-width: 0px;
@@ -1281,16 +1270,6 @@ label:has(input:disabled) { cursor:not-allowed; }
   overflow: visible;
   color: inherit;
   -webkit-tap-highlight-color: initial;
-}
-
-/* Matches upstream typography.css for .v-section/.v-body-2[data-slot] until typography is ported. */
-:is(.v-section, .v-body-2)[data-slot^="dialog-"] {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.v-dialog:not([data-appearance]) > .v-body-2[data-slot="dialog-description"] {
-  max-width: 100% !important;
 }
 :where([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"]) {
   background: var(--popover);
@@ -3200,7 +3179,6 @@ div[data-slot="field-group"] {
     color: Highlight;
   }
 }
-/* deviates: temporary typography.css max-width:100% override for [data-slot="alert-dialog-description"]; remove once typography is ported in Phase 4 Wave 0. */
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-scrim:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
   position: fixed;
@@ -3289,10 +3267,6 @@ div[data-slot="field-group"] {
 [data-slot="alert-dialog-title"], [data-slot="alert-dialog-description"] { overflow-wrap:anywhere; }
 [data-slot="alert-dialog-footer"] { flex-wrap:wrap; }
 @media (max-width:640px) { [data-slot="alert-dialog-content"] { width:calc(100% - 24px); padding:var(--s-6); } }
-.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"])
-  > [data-slot="alert-dialog-description"] {
-  max-width: 100%;
-}
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-alert[data-slot].-info {
   background: var(--status-info-bg);

@@ -66,13 +66,3 @@
   color: inherit;
   -webkit-tap-highlight-color: initial;
 }
-
-/* Matches upstream typography.css for .v-section/.v-body-2[data-slot] until typography is ported. */
-:is(.v-section, .v-body-2)[data-slot^="dialog-"] {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.v-dialog:not([data-appearance]) > .v-body-2[data-slot="dialog-description"] {
-  max-width: 100% !important;
-}
