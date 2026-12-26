@@ -146,6 +146,7 @@ specimens! {
     "scroll-expand" => scroll_expand,
     "scroll-organism" => scroll_organism,
     "scroll-reveal" => scroll_reveal,
+    "sculpture-orbit" => sculpture_orbit,
     "select" => select,
     "semantic-bloom" => semantic_bloom,
     "separator" => separator,
