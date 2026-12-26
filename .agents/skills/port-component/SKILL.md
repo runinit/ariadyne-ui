@@ -41,11 +41,26 @@ Write `src/ui/<name>.rs` to `docs/CODING_STANDARDS.md`, add it to `src/ui/mod.rs
 
 ## 6. Prove it
 
-1. Add `tests/<name>.rs` for the markup contract.
-2. Add a `Specimen` to the gallery that shows every variant, size and state.
-3. Run `just parity <name>`. Investigate each difference; do not loosen the comparison to pass.
-4. In a real browser, try the keyboard, focus order and return, disabled and error states, reduced motion, dark mode and a 390px width. After each interaction, check that the state really changed.
-5. Run `just check`.
+1. Add `tests/<name>.rs` with a crate-level `//!` doc comment for the markup contract.
+2. Add a gallery specimen at `apps/gallery/src/specimens/<snake>.rs` (and register it in `apps/gallery/src/specimens/mod.rs`) showing every variant, size and state.
+3. Add a React parity specimen at `tools/parity/specimens/<name>.tsx` (auto-discovered; there is no `tools/parity/react/` directory) and states in `tools/parity/states.mjs`.
+   - For timed states (`at: [...]`), trigger via `page.evaluate(() => document.querySelector("#id").click())` when a button click would otherwise mix button-morph frames into the component sample.
+4. Run `just parity <name>` (or batch `just parity <a b c...>` to build once). Investigate each difference; do not loosen the comparison to pass.
+5. In a real browser (for ad-hoc Playwright scripts, load `playwright-core` from `tools/node_modules` with system `chromium` `executablePath`, and call `server.closeAllConnections?.()` + `process.exit(0)`), try keyboard, focus order and return, disabled and error states, reduced motion, dark mode and 390px width.
+6. Run `just check`.
+
+### Dioxus 0.7 & SVG checklist
+
+- Quote SVG `in` attributes (`"in": "SourceGraphic"`, never `_in:`, which Dioxus emits literally).
+- Set SVG `xml:space="preserve"` with the XML namespace (`set_attribute_ns(Some("http://www.w3.org/XML/1998/namespace"), "xml:space", "preserve")`) before measuring SVG text lengths; keep `"xml:space": "preserve"` in RSX only if SSR asserts it.
+- Keep trailing spaces after inline words in separate text nodes (`"{word}" if more { " " }`) so Chromium advance rounding matches JSX.
+- Start `tests/<name>.rs` with `//! ...` so native Clippy `missing_docs` passes.
+- Sync plain component props into signals when read inside `use_effect` / `use_memo` so prop changes re-run effects.
+- Use `dom::on_fonts_ready` / `dom::on_fonts_ready_guard` instead of per-mount `document.fonts.ready` closures.
+
+### Write-only + batched QA mode
+
+When running parallel component authors on a wave, authors write code, CSS, tests and specimens, run only non-compiling checks (`just status <name>=wip`, `python3 tools/css.py && python3 tools/css.py --check`, `python3 tools/inventory.py --check`, `node --check tools/parity/states.mjs`, `cargo fmt --check`), and skip `cargo` and Btrfs build mirrors. After `just integrate <sha>...`, the coordinator runs one warm compile/clippy/test sweep in a short Btrfs mirror, and one batched QA pass runs `just check`, `just parity <a b c...>`, and a shared Chromium script before promoting passing components to `done`.
 
 ## 7. Record
 
