@@ -1,0 +1,19 @@
+.v-msg {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-end;
+  min-width: 0;
+}
+.v-msg.-me {
+  flex-direction: row-reverse;
+}
+.v-msg__stack {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  min-width: 0;
+}
+.v-prov {
+  font-size: var(--fs-caps);
+  color: var(--muted-foreground);
+}

@@ -1747,6 +1747,25 @@ div[data-slot="field-group"] {
   font-size: var(--fs-caps);
   color: var(--muted-foreground);
 }
+.v-msg {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-end;
+  min-width: 0;
+}
+.v-msg.-me {
+  flex-direction: row-reverse;
+}
+.v-msg__stack {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  min-width: 0;
+}
+.v-prov {
+  font-size: var(--fs-caps);
+  color: var(--muted-foreground);
+}
 .v-native {
   appearance: none;
   height: var(--ctl-lg);
@@ -7858,6 +7877,21 @@ div[data-slot="field-group"] {
 
 /* The shared ScrollArea owns menu overflow and its custom thumb. */
 :is([data-slot="menubar-content"],[data-slot="menubar-sub-content"]) .v-list-scroll { --list-scroll-max-height:min(320px, calc(var(--radix-popper-available-height, 60dvh) - 20px)); }
+/* Orthogonal authored class modifiers remain composable with CVA axes. */
+.v-msg[data-slot].-me{flex-direction:row-reverse}
+
+/* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
+.v-msg[data-slot].-me .v-msg__stack{justify-items:end}
+.v-prov[data-slot]{box-shadow:none;border:0}
+.v-msg[data-slot]{box-shadow:none;border:0}
+.v-msg__stack[data-slot]{box-shadow:none;border:0}
+.v-msg[data-slot] { max-width:100%; }
+.v-msg__stack[data-slot] { max-width:min(100%,65ch); overflow-wrap:anywhere; }
+.v-msg[data-slot] > :is([data-slot="avatar"],svg) { flex-shrink:0; }
+.v-prov[data-slot] { line-height:1.5; }
+.v-msg__stack[data-slot] .v-bubble{border-radius:var(--r-card)}
+.v-msg__stack[data-slot] .v-bubble:last-of-type{border-radius:var(--r-card) var(--r-card) var(--r-card) var(--r-xs)}
+.v-msg[data-slot].-me .v-msg__stack .v-bubble:last-of-type{border-radius:var(--r-card) var(--r-card) var(--r-xs) var(--r-card)}
 [data-slot="native-select"] {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 14px center;
