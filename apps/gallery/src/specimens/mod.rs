@@ -75,6 +75,7 @@ specimens! {
     "drawer" => drawer,
     "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,
+    "elastic-mesh" => elastic_mesh,
     "empty" => empty,
     "falling-text" => falling_text,
     "field" => field,
