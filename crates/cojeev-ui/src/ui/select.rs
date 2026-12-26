@@ -1,0 +1,2038 @@
+//! Opens a list of options from a trigger and stores one selected value.
+//!
+//! Exports [`Select`], [`SelectContent`], [`SelectGroup`], [`SelectItem`], [`SelectLabel`],
+//! [`SelectScrollDownButton`], [`SelectScrollUpButton`], [`SelectSeparator`], [`SelectTrigger`],
+//! and [`SelectValue`], plus [`SelectPosition`].
+//!
+//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! wrapping `dioxus_primitives::select::Select`. Primitives' `Select` requires explicit `index`
+//! props on every option, wraps the root in a `<div>`, lacks top-layer (`popover="manual"`)
+//! collision-aware positioning, omits `data-slot`/`data-part`/`data-highlighted`/`data-placeholder`
+//! markers, lacks scroll buttons, and does not handle HTML form reset semantics.
+//!
+//! Note on [`SelectValue`]: because Dioxus cannot render closed [`SelectContent`] children into a
+//! detached `DocumentFragment` portal, pass the selected label as children to [`SelectValue`] when
+//! rendering a controlled or initially non-empty value on the server or before the menu first
+//! opens. Once opened, each [`SelectItem`] registers its `text_value` (or rendered text) so
+//! subsequent selections update an empty [`SelectValue`] automatically.
+//!
+//! Note on [`SelectItem::description`]: accepts `Option<String>` (matching `MultiSelect`) rather
+//! than arbitrary rich JSX nodes.
+
+use super::{
+    AnimatedIcon, ControlRadius, FieldAppearance, Icon, IconMotion, IconSize, ItemAdornment,
+    ItemAdornmentConfig, ItemAdornmentValue, ScrollAreaList, ScrollDirection, StateChevron, icons,
+};
+use crate::{
+    attributes::{merge, style},
+    motion::{
+        FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, use_flow_appearance,
+        use_flow_group, use_flow_press, use_morph, use_overlay_layer, use_overlay_position,
+    },
+    position::{Align, Padding, PositionOptions, Side, Sticky},
+};
+use dioxus::prelude::*;
+use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use wasm_bindgen::JsCast;
+use web_sys::{HtmlElement, Node};
+
+#[cfg(target_arch = "wasm32")]
+use crate::motion::browser::{dom, timer};
+#[cfg(target_arch = "wasm32")]
+use std::{cell::RefCell, rc::Rc};
+#[cfg(target_arch = "wasm32")]
+use web_sys::HtmlFormElement;
+
+const BROWSER: bool = cfg!(target_arch = "wasm32");
+const SELECT_VIEWPORT_STYLE_CSS: &str = "[data-radix-select-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-select-viewport]::-webkit-scrollbar{display:none}";
+#[cfg(target_arch = "wasm32")]
+const TYPEAHEAD_TIMEOUT_MS: f64 = 1000.0;
+#[cfg(target_arch = "wasm32")]
+const SCROLL_STEP_PX: f64 = 5.0;
+#[cfg(target_arch = "wasm32")]
+const SCROLL_INTERVAL_MS: f64 = 50.0;
+static NEXT_SELECT_ID: AtomicUsize = AtomicUsize::new(1);
+
+/// Placement strategy for [`SelectContent`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectPosition {
+    /// Positioned relative to the trigger with collision handling (default).
+    #[default]
+    Popper,
+    /// Positioned flush against the trigger edge (`side_offset = 0.0`) inside the top layer.
+    ItemAligned,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenEdge {
+    SelectedOrFirst,
+    Last,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ItemEntry {
+    value: String,
+    label: String,
+    disabled: bool,
+    el: Option<HtmlElement>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct OptionMeta {
+    value: String,
+    label: String,
+    disabled: bool,
+}
+
+#[derive(Clone, Copy)]
+struct SelectContext {
+    content_id: Memo<String>,
+    value: Memo<String>,
+    set_value: Callback<String>,
+    open: Memo<bool>,
+    set_open: Callback<bool>,
+    disabled: ReadSignal<bool>,
+    required: bool,
+    dir: ScrollDirection,
+    pointer: Signal<bool>,
+    trigger_width: Signal<i32>,
+    trigger_el: Signal<Option<HtmlElement>>,
+    labels: Signal<Vec<(String, String)>>,
+    options: Signal<Vec<OptionMeta>>,
+    items: Signal<Vec<ItemEntry>>,
+    highlighted: Signal<Option<String>>,
+    open_edge: Signal<OpenEdge>,
+    interacted_outside: Signal<bool>,
+    resetting: Signal<bool>,
+    handled_pointer_down: Signal<bool>,
+    typeahead_buffer: Signal<String>,
+    #[cfg(target_arch = "wasm32")]
+    typeahead_timer: Signal<Option<Rc<RefCell<Option<timer::Timer>>>>>,
+}
+
+#[derive(Clone, Copy)]
+struct GroupContext {
+    label_id: Memo<String>,
+}
+
+#[derive(Clone, Copy)]
+struct ScrollStateContext {
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code))]
+    viewport: Signal<Option<HtmlElement>>,
+    can_scroll_up: Signal<bool>,
+    can_scroll_down: Signal<bool>,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct FormResetGuard {
+    _listener: dom::Listener,
+    timer: Rc<RefCell<Option<timer::Timer>>>,
+    resetting: Signal<bool>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for FormResetGuard {
+    fn drop(&mut self) {
+        self.timer.borrow_mut().take();
+        let _ = self.resetting.try_write().map(|mut r| *r = false);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ResizeWidthGuard {
+    _observer: dom::Resizes,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ScrollButtonGuard {
+    _listener: Option<dom::Listener>,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct AutoScrollGuard {
+    timer: Rc<RefCell<Option<timer::Timer>>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for AutoScrollGuard {
+    fn drop(&mut self) {
+        self.timer.borrow_mut().take();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct BodyPointerGuard {
+    previous: String,
+    active: bool,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl BodyPointerGuard {
+    fn acquire() -> Option<Self> {
+        let body = dom::document()?.body()?;
+        let style = body.style();
+        let previous = style
+            .get_property_value("pointer-events")
+            .unwrap_or_default();
+        let _ = style.set_property("pointer-events", "none");
+        Some(Self {
+            previous,
+            active: true,
+        })
+    }
+
+    fn release(&mut self) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        if let Some(body) = dom::document().and_then(|d| d.body()) {
+            let style = body.style();
+            if self.previous.is_empty() {
+                let _ = style.remove_property("pointer-events");
+            } else {
+                let _ = style.set_property("pointer-events", &self.previous);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for BodyPointerGuard {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct BodyPointerGuardHolder(
+    #[expect(dead_code, reason = "restores body pointer-events on drop")] BodyPointerGuard,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct BodyPointerGuardHolder;
+
+#[cfg(target_arch = "wasm32")]
+struct AutoFocusTimerHolder(
+    #[expect(dead_code, reason = "cancels pending focus timer on drop")] timer::Timer,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct AutoFocusTimerHolder;
+
+/// Simplifies menu row decoration to one layer: a glyph by default, or an explicit silhouette.
+pub(crate) fn menu_adornment(value: ItemAdornmentValue) -> ItemAdornmentValue {
+    match value {
+        ItemAdornmentValue::None | ItemAdornmentValue::Custom(_) => value,
+        ItemAdornmentValue::Auto => ItemAdornmentValue::Config(ItemAdornmentConfig {
+            show_background: Some(false),
+            ..Default::default()
+        }),
+        ItemAdornmentValue::Config(mut options) => {
+            let silhouette =
+                options.show_background == Some(true) || options.show_icon == Some(false);
+            if silhouette {
+                options.show_icon = Some(false);
+            } else {
+                options.show_background = Some(false);
+            }
+            ItemAdornmentValue::Config(options)
+        }
+    }
+}
+
+/// Resolves the display label for `value` from registered items, falling back to `value`.
+fn display_value_text(value: &str, labels: &[(String, String)]) -> String {
+    labels
+        .iter()
+        .find(|(k, label)| k == value && !label.is_empty())
+        .map(|(_, label)| label.clone())
+        .unwrap_or_else(|| value.to_string())
+}
+
+/// Computes whether the viewport can scroll up or down.
+#[cfg_attr(not(any(test, target_arch = "wasm32")), expect(dead_code))]
+fn can_scroll_edges(scroll_top: f64, client_height: f64, scroll_height: f64) -> (bool, bool) {
+    (
+        scroll_top > 0.5,
+        scroll_top + client_height < scroll_height - 1.0,
+    )
+}
+
+/// Finds the next or previous enabled index relative to `current`.
+fn find_next_enabled(
+    disabled: &[bool],
+    current: Option<usize>,
+    delta: isize,
+    wrap: bool,
+) -> Option<usize> {
+    let len = disabled.len();
+    if len == 0 || delta == 0 {
+        return None;
+    }
+    let step = if delta > 0 { 1isize } else { -1isize };
+    let start = match current {
+        Some(idx) if idx < len => idx as isize + step,
+        _ if step > 0 => 0,
+        _ => len as isize - 1,
+    };
+    if wrap {
+        for offset in 0..len {
+            let idx = (start + step * offset as isize).rem_euclid(len as isize) as usize;
+            if !disabled[idx] {
+                return Some(idx);
+            }
+        }
+        None
+    } else {
+        let mut idx = start;
+        while idx >= 0 && (idx as usize) < len {
+            let u = idx as usize;
+            if !disabled[u] {
+                return Some(u);
+            }
+            idx += step;
+        }
+        None
+    }
+}
+
+/// Finds the first (`from_end = false`) or last (`from_end = true`) enabled index.
+fn find_edge_enabled(disabled: &[bool], from_end: bool) -> Option<usize> {
+    if from_end {
+        disabled.iter().rposition(|&d| !d)
+    } else {
+        disabled.iter().position(|&d| !d)
+    }
+}
+
+/// Matches Radix's `findNextItem` typeahead algorithm over `(label, disabled)` pairs.
+fn find_typeahead_match(
+    items: &[(String, bool)],
+    search: &str,
+    current: Option<usize>,
+) -> Option<usize> {
+    let trimmed = search.trim_start();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let is_repeated = {
+        let mut chars = trimmed.chars();
+        if let Some(first) = chars.next() {
+            trimmed.chars().count() > 1 && chars.all(|c| c.eq_ignore_ascii_case(&first))
+        } else {
+            false
+        }
+    };
+    let normalized_search = if is_repeated {
+        trimmed.chars().next()?.to_lowercase().collect::<String>()
+    } else {
+        trimmed.to_lowercase()
+    };
+
+    let enabled: Vec<(usize, String)> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, disabled))| !*disabled)
+        .map(|(idx, (label, _))| (idx, label.trim().to_lowercase()))
+        .collect();
+    if enabled.is_empty() {
+        return None;
+    }
+
+    let current_pos = current.and_then(|c| enabled.iter().position(|(idx, _)| *idx == c));
+    let mut start_pos = if normalized_search.chars().count() == 1 {
+        current_pos.map_or(0, |p| (p + 1) % enabled.len())
+    } else {
+        current_pos.unwrap_or(0)
+    };
+
+    // If repeated single char matches current and there are multiple matches, start after current.
+    if is_repeated && let Some(pos) = current_pos {
+        start_pos = (pos + 1) % enabled.len();
+    }
+
+    for offset in 0..enabled.len() {
+        let pos = (start_pos + offset) % enabled.len();
+        let (orig_idx, ref label) = enabled[pos];
+        if label.starts_with(&normalized_search) {
+            return Some(orig_idx);
+        }
+    }
+    None
+}
+
+fn state_str(open: bool) -> &'static str {
+    if open { "open" } else { "closed" }
+}
+
+fn dir_str(dir: ScrollDirection) -> &'static str {
+    match dir {
+        ScrollDirection::Ltr => "ltr",
+        ScrollDirection::Rtl => "rtl",
+    }
+}
+
+fn register_label(mut labels: Signal<Vec<(String, String)>>, value: &str, label: &str) {
+    let label = label.trim();
+    if label.is_empty() {
+        return;
+    }
+    let mut list = labels.peek().clone();
+    if let Some((_, existing)) = list.iter_mut().find(|(k, _)| k == value) {
+        if existing == label {
+            return;
+        }
+        *existing = label.to_string();
+    } else {
+        list.push((value.to_string(), label.to_string()));
+    }
+    labels.set(list);
+}
+
+fn sync_options_from_items(items: &[ItemEntry], mut options: Signal<Vec<OptionMeta>>) {
+    let mut sorted = items.to_vec();
+    if BROWSER {
+        sort_items_by_dom_order(&mut sorted);
+    }
+    let next: Vec<OptionMeta> = sorted
+        .into_iter()
+        .map(|i| OptionMeta {
+            value: i.value,
+            label: i.label,
+            disabled: i.disabled,
+        })
+        .collect();
+    if *options.peek() != next {
+        options.set(next);
+    }
+}
+
+fn sort_items_by_dom_order(items: &mut [ItemEntry]) {
+    items.sort_by(|a, b| match (&a.el, &b.el) {
+        (Some(ea), Some(eb)) => {
+            let na: &Node = ea.as_ref();
+            let nb: &Node = eb.as_ref();
+            let pos = na.compare_document_position(nb);
+            if pos & Node::DOCUMENT_POSITION_FOLLOWING != 0 {
+                std::cmp::Ordering::Less
+            } else if pos & Node::DOCUMENT_POSITION_PRECEDING != 0 {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        }
+        _ => std::cmp::Ordering::Equal,
+    });
+}
+
+fn sorted_items(items_sig: Signal<Vec<ItemEntry>>) -> Vec<ItemEntry> {
+    let mut list = items_sig.peek().clone();
+    if BROWSER {
+        sort_items_by_dom_order(&mut list);
+    }
+    list
+}
+
+fn focus_item_entry(entry: &ItemEntry) {
+    if BROWSER && let Some(el) = &entry.el {
+        let _ = el.focus();
+    }
+}
+
+fn highlight_and_focus(mut ctx: SelectContext, entry: &ItemEntry) {
+    ctx.highlighted.set(Some(entry.value.clone()));
+    focus_item_entry(entry);
+}
+
+fn return_focus_if_allowed(mut ctx: SelectContext) {
+    let skip = *ctx.interacted_outside.peek();
+    ctx.interacted_outside.set(false);
+    if !skip
+        && BROWSER
+        && let Some(trigger) = ctx.trigger_el.peek().as_ref()
+    {
+        let _ = trigger.focus();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn update_scroll_edges(
+    viewport: Option<&HtmlElement>,
+    mut can_up: Signal<bool>,
+    mut can_down: Signal<bool>,
+) {
+    let (up, down) = match viewport {
+        Some(el) => can_scroll_edges(
+            el.scroll_top() as f64,
+            el.client_height() as f64,
+            el.scroll_height() as f64,
+        ),
+        None => (false, false),
+    };
+    if *can_up.peek() != up {
+        can_up.set(up);
+    }
+    if *can_down.peek() != down {
+        can_down.set(down);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn schedule_typeahead_clear(mut ctx: SelectContext) {
+    let existing = ctx.typeahead_timer.peek().clone();
+    let slot = existing.unwrap_or_else(|| {
+        let rc = Rc::new(RefCell::new(None));
+        let _ = ctx
+            .typeahead_timer
+            .try_write()
+            .map(|mut s| *s = Some(rc.clone()));
+        rc
+    });
+    slot.borrow_mut().take();
+    let slot_inner = slot.clone();
+    let mut buffer = ctx.typeahead_buffer;
+    *slot.borrow_mut() = Some(timer::after(TYPEAHEAD_TIMEOUT_MS, move || {
+        let _ = buffer.try_write().map(|mut b| b.clear());
+        slot_inner.borrow_mut().take();
+    }));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn schedule_typeahead_clear(_ctx: SelectContext) {}
+
+fn append_typeahead(mut ctx: SelectContext, ch: &str) -> String {
+    let mut next = ctx.typeahead_buffer.peek().clone();
+    next.push_str(ch);
+    ctx.typeahead_buffer.set(next.clone());
+    schedule_typeahead_clear(ctx);
+    next
+}
+
+fn clear_typeahead(mut ctx: SelectContext) {
+    if !ctx.typeahead_buffer.peek().is_empty() {
+        ctx.typeahead_buffer.set(String::new());
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(slot) = ctx.typeahead_timer.peek().as_ref() {
+        slot.borrow_mut().take();
+    }
+}
+
+fn select_value_and_close(mut ctx: SelectContext, next: String) {
+    if !*ctx.resetting.peek() && next != *ctx.value.peek() {
+        ctx.set_value.call(next);
+    }
+    ctx.interacted_outside.set(false);
+    ctx.set_open.call(false);
+}
+
+fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
+    let key = event.key();
+    let items = sorted_items(ctx.items);
+    let disabled: Vec<bool> = items.iter().map(|i| i.disabled).collect();
+    let current_hl = ctx.highlighted.peek().clone();
+    let current_idx = current_hl
+        .as_deref()
+        .and_then(|val| items.iter().position(|i| i.value == val));
+
+    match key {
+        Key::ArrowDown => {
+            event.prevent_default();
+            event.stop_propagation();
+            clear_typeahead(ctx);
+            if let Some(idx) = find_next_enabled(&disabled, current_idx, 1, false) {
+                highlight_and_focus(ctx, &items[idx]);
+            }
+            true
+        }
+        Key::ArrowUp => {
+            event.prevent_default();
+            event.stop_propagation();
+            clear_typeahead(ctx);
+            if let Some(idx) = find_next_enabled(&disabled, current_idx, -1, false) {
+                highlight_and_focus(ctx, &items[idx]);
+            }
+            true
+        }
+        Key::Home => {
+            event.prevent_default();
+            event.stop_propagation();
+            clear_typeahead(ctx);
+            if let Some(idx) = find_edge_enabled(&disabled, false) {
+                highlight_and_focus(ctx, &items[idx]);
+            }
+            true
+        }
+        Key::End => {
+            event.prevent_default();
+            event.stop_propagation();
+            clear_typeahead(ctx);
+            if let Some(idx) = find_edge_enabled(&disabled, true) {
+                highlight_and_focus(ctx, &items[idx]);
+            }
+            true
+        }
+        Key::Enter => {
+            event.prevent_default();
+            event.stop_propagation();
+            clear_typeahead(ctx);
+            if let Some(idx) = current_idx
+                && !items[idx].disabled
+            {
+                select_value_and_close(ctx, items[idx].value.clone());
+            }
+            true
+        }
+        Key::Character(ref ch) if ch == " " && ctx.typeahead_buffer.peek().is_empty() => {
+            event.prevent_default();
+            event.stop_propagation();
+            if let Some(idx) = current_idx
+                && !items[idx].disabled
+            {
+                select_value_and_close(ctx, items[idx].value.clone());
+            }
+            true
+        }
+        Key::Character(ref ch)
+            if !event.modifiers().ctrl()
+                && !event.modifiers().meta()
+                && !event.modifiers().alt()
+                && ch.chars().count() == 1 =>
+        {
+            let search = append_typeahead(ctx, ch);
+            let pairs: Vec<(String, bool)> = items
+                .iter()
+                .map(|i| (i.label.clone(), i.disabled))
+                .collect();
+            if let Some(idx) = find_typeahead_match(&pairs, &search, current_idx) {
+                highlight_and_focus(ctx, &items[idx]);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Root provider and inline menu host wrapper for a custom select control.
+#[component]
+pub fn Select(
+    /// Controlled selected value.
+    value: ReadSignal<Option<String>>,
+    /// Initial selected value when uncontrolled.
+    #[props(default)]
+    default_value: Option<String>,
+    /// Called when the selected value changes.
+    #[props(default)]
+    on_value_change: Callback<String>,
+    /// Controlled open state.
+    open: ReadSignal<Option<bool>>,
+    /// Initial open state when uncontrolled.
+    #[props(default)]
+    default_open: bool,
+    /// Called when the popup opens or closes.
+    #[props(default)]
+    on_open_change: Callback<bool>,
+    /// Disables the trigger and prevents opening.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Marks the control as required for assistive technologies and forms.
+    #[props(default)]
+    required: bool,
+    /// Form field name submitted via a hidden input when present inside a form.
+    #[props(default, into)]
+    name: Option<String>,
+    /// Explicit HTML form ID to associate reset and submission with.
+    #[props(default, into)]
+    form: Option<String>,
+    /// Writing direction for trigger, popup, and scrollport.
+    #[props(default)]
+    dir: ScrollDirection,
+    /// Attributes forwarded to the `span.v-menuhost` root container.
+    #[props(default)]
+    container_attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let content_id_str = use_hook(|| {
+        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
+        format!("cojeev-select-{id}")
+    });
+    let content_id = use_memo(move || content_id_str.clone());
+
+    let initial_value = use_hook(|| {
+        value
+            .peek()
+            .clone()
+            .or_else(|| default_value.clone())
+            .unwrap_or_default()
+    });
+    #[cfg(target_arch = "wasm32")]
+    let initial_value_for_reset = initial_value.clone();
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = initial_value;
+    #[cfg(target_arch = "wasm32")]
+    let is_controlled_value = value.peek().is_some();
+
+    let (current_value, set_value_inner) =
+        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
+    let (is_open, set_open) = use_controlled(open, default_open, on_open_change);
+
+    let pointer = use_signal(|| false);
+    let trigger_width = use_signal(|| 0i32);
+    let trigger_el = use_signal(|| None::<HtmlElement>);
+    let labels = use_signal(Vec::<(String, String)>::new);
+    let options = use_signal(Vec::<OptionMeta>::new);
+    let items = use_signal(Vec::<ItemEntry>::new);
+    let highlighted = use_signal(|| None::<String>);
+    let open_edge = use_signal(|| OpenEdge::SelectedOrFirst);
+    let interacted_outside = use_signal(|| false);
+    let resetting = use_signal(|| false);
+    let handled_pointer_down = use_signal(|| false);
+    let typeahead_buffer = use_signal(String::new);
+    #[cfg(target_arch = "wasm32")]
+    let typeahead_timer = use_signal(|| None::<Rc<RefCell<Option<timer::Timer>>>>);
+
+    let mut host_el = use_signal(|| None::<HtmlElement>);
+    #[cfg_attr(not(target_arch = "wasm32"), expect(unused_mut))]
+    let mut is_form_control = use_signal(|| false);
+
+    let set_value = use_callback(move |next: String| {
+        if *resetting.peek() || next == *current_value.peek() {
+            return;
+        }
+        set_value_inner.call(next);
+    });
+
+    let ctx = use_context_provider(|| SelectContext {
+        content_id,
+        value: current_value,
+        set_value,
+        open: is_open,
+        set_open,
+        disabled,
+        required,
+        dir,
+        pointer,
+        trigger_width,
+        trigger_el,
+        labels,
+        options,
+        items,
+        highlighted,
+        open_edge,
+        interacted_outside,
+        resetting,
+        handled_pointer_down,
+        typeahead_buffer,
+        #[cfg(target_arch = "wasm32")]
+        typeahead_timer,
+    });
+
+    // Clear typeahead timer on unmount.
+    #[cfg(target_arch = "wasm32")]
+    use_drop(move || {
+        if let Some(slot) = typeahead_timer.peek().as_ref() {
+            slot.borrow_mut().take();
+        }
+    });
+
+    // Associate with the enclosing or referenced HTML form for reset restoration and FormData.
+    #[cfg(target_arch = "wasm32")]
+    let form_id = form.clone();
+    let mut reset_guard = use_hook(|| CopyValue::new(None::<ResetGuardHolder>));
+    use_effect(move || {
+        reset_guard.set(None);
+        let Some(_host) = host_el() else {
+            return;
+        };
+        #[cfg(target_arch = "wasm32")]
+        if BROWSER {
+            let form_node = if let Some(ref fid) = form_id {
+                dom::document().and_then(|d| d.get_element_by_id(fid))
+            } else {
+                _host.closest("form").ok().flatten()
+            };
+            let form_el = form_node.and_then(|n| n.dyn_into::<HtmlFormElement>().ok());
+            let has_form = form_el.is_some();
+            if *is_form_control.peek() != has_form {
+                is_form_control.set(has_form);
+            }
+            if let Some(form_el) = form_el {
+                let timer_slot: Rc<RefCell<Option<timer::Timer>>> = Rc::default();
+                let timer_for_listener = timer_slot.clone();
+                let initial = initial_value_for_reset.clone();
+                let mut resetting_sig = ctx.resetting;
+                let current_val_sig = ctx.value;
+                let set_val = set_value_inner;
+                let controlled = is_controlled_value;
+                let on_change = on_value_change;
+                let listener = dom::listen(&form_el, "reset", move |event: web_sys::Event| {
+                    let _ = resetting_sig.try_write().map(|mut r| *r = true);
+                    timer_for_listener.borrow_mut().take();
+                    let event_copy = event.clone();
+                    let initial = initial.clone();
+                    let slot_inner = timer_for_listener.clone();
+                    *timer_for_listener.borrow_mut() = Some(timer::after(0.0, move || {
+                        if !event_copy.default_prevented()
+                            && current_val_sig.peek().as_str() != initial.as_str()
+                        {
+                            if !controlled {
+                                set_val.call(initial.clone());
+                            } else {
+                                on_change.call(initial.clone());
+                            }
+                        }
+                        let _ = resetting_sig.try_write().map(|mut r| *r = false);
+                        slot_inner.borrow_mut().take();
+                    }));
+                });
+                reset_guard.set(Some(ResetGuardHolder(FormResetGuard {
+                    _listener: listener,
+                    timer: timer_slot,
+                    resetting: ctx.resetting,
+                })));
+            }
+        }
+    });
+
+    let mount_host = use_callback(move |event: MountedEvent| {
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        host_el.set(el);
+    });
+
+    let show_hidden_select = name.is_some() && (form.is_some() || is_form_control());
+    let registered_options = (ctx.options)();
+    let selected_val = (ctx.value)();
+    let base = attributes!(span {
+        class: "v-menuhost",
+        "data-slot": "select",
+        "data-part": "root",
+        "data-select": "",
+        onmounted: mount_host,
+    });
+    let merged = merge(vec![base, container_attributes]);
+
+    rsx! {
+        span { ..merged,
+            {children}
+        }
+        if show_hidden_select {
+            select {
+                "aria-hidden": "true",
+                tabindex: "-1",
+                name: name.clone(),
+                disabled: disabled(),
+                required: required,
+                form: form.clone(),
+                value: selected_val.clone(),
+                style: "position:absolute;border:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;overflow-wrap:normal",
+                if registered_options.is_empty() && !selected_val.is_empty() {
+                    option { value: selected_val.clone(), selected: true, "{selected_val}" }
+                } else {
+                    for opt in registered_options {
+                        option {
+                            value: opt.value.clone(),
+                            selected: opt.value == selected_val,
+                            disabled: opt.disabled,
+                            "{opt.label}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ResetGuardHolder(
+    #[expect(dead_code, reason = "keeps form reset listener alive")] FormResetGuard,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct ResetGuardHolder;
+
+/// Button that opens and closes the select menu, acting as its positioning anchor.
+#[component]
+pub fn SelectTrigger(
+    /// Corner radius override.
+    radius: Option<ControlRadius>,
+    /// Surface treatment (`editorial` disables morph motion).
+    appearance: Option<FieldAppearance>,
+    /// Disables this trigger independently of the parent [`Select`].
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Optional pointer-down handler chained before the trigger's open logic.
+    on_pointer_down: Option<EventHandler<PointerEvent>>,
+    /// Optional key-down handler chained before the trigger's keyboard logic.
+    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    /// Optional click handler chained before the trigger's toggle logic.
+    on_click: Option<EventHandler<MouseEvent>>,
+    #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let mut ctx = use_context::<SelectContext>();
+    let is_open = (ctx.open)();
+    let is_disabled = (ctx.disabled)() || disabled();
+    let show_placeholder = (ctx.value)().is_empty();
+    let controls = is_open.then(|| (ctx.content_id)());
+
+    let morph_mount = use_morph(MorphCategory::Buttons);
+    let press_mount = use_flow_press();
+    let mut resize_guard = use_hook(|| CopyValue::new(None::<WidthGuardHolder>));
+
+    let mount = use_callback(move |event: MountedEvent| {
+        morph_mount.call(event.clone());
+        press_mount.call(event.clone());
+        resize_guard.set(None);
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        if let Some(ref _node) = el {
+            // Measure layout width (offsetWidth) so press springs cannot resize the portalled menu.
+            #[cfg(target_arch = "wasm32")]
+            {
+                let measure_node = _node.clone();
+                let mut width_sig = ctx.trigger_width;
+                let mut measure = move || {
+                    let w = measure_node.offset_width();
+                    if *width_sig.peek() != w {
+                        let _ = width_sig.try_write().map(|mut s| *s = w);
+                    }
+                };
+                measure();
+                if let Some(observer) = dom::Resizes::new(move |_| measure()) {
+                    observer.observe(_node);
+                    resize_guard.set(Some(WidthGuardHolder(ResizeWidthGuard {
+                        _observer: observer,
+                    })));
+                }
+            }
+        }
+        ctx.trigger_el.set(el);
+    });
+
+    let handle_pointer_down = use_callback(move |event: PointerEvent| {
+        if let Some(handler) = on_pointer_down {
+            handler.call(event.clone());
+        }
+        if !event.propagates() {
+            return;
+        }
+        let is_primary_mouse = event
+            .trigger_button()
+            .is_some_and(|b| b == dioxus::html::input_data::MouseButton::Primary)
+            && !event.modifiers().ctrl();
+        if is_primary_mouse {
+            ctx.pointer.set(true);
+            if !is_disabled && event.pointer_type() == "mouse" {
+                let next = !*ctx.open.peek();
+                ctx.handled_pointer_down.set(true);
+                if next {
+                    ctx.open_edge.set(OpenEdge::SelectedOrFirst);
+                    ctx.interacted_outside.set(false);
+                }
+                if BROWSER && let Some(trigger) = ctx.trigger_el.peek().as_ref() {
+                    let _ = trigger.focus();
+                }
+                ctx.set_open.call(next);
+            }
+        }
+    });
+
+    let handle_click = use_callback(move |event: MouseEvent| {
+        if let Some(handler) = on_click {
+            handler.call(event.clone());
+        }
+        if *ctx.handled_pointer_down.peek() {
+            ctx.handled_pointer_down.set(false);
+            return;
+        }
+        if is_disabled {
+            return;
+        }
+        let next = !*ctx.open.peek();
+        if next {
+            ctx.open_edge.set(OpenEdge::SelectedOrFirst);
+            ctx.interacted_outside.set(false);
+        }
+        ctx.set_open.call(next);
+    });
+
+    let handle_key_down = use_callback(move |event: KeyboardEvent| {
+        if let Some(handler) = on_key_down {
+            handler.call(event.clone());
+        }
+        ctx.pointer.set(false);
+        if is_disabled {
+            return;
+        }
+        if *ctx.open.peek() {
+            if matches!(event.key(), Key::Tab) {
+                ctx.interacted_outside.set(true);
+                ctx.set_open.call(false);
+                return;
+            }
+            if handle_open_key(ctx, &event) {
+                return;
+            }
+        }
+        let key = event.key();
+        match key {
+            Key::ArrowDown | Key::Enter => {
+                event.prevent_default();
+                event.stop_propagation();
+                ctx.open_edge.set(OpenEdge::SelectedOrFirst);
+                ctx.interacted_outside.set(false);
+                // Seed highlight immediately so flow_group sees data-highlighted on first paint
+                // and rapid consecutive ArrowDown presses advance cleanly.
+                let items = sorted_items(ctx.items);
+                if let Some(entry) = items
+                    .iter()
+                    .find(|i| !i.disabled && i.value == *ctx.value.peek())
+                    .or_else(|| items.iter().find(|i| !i.disabled))
+                {
+                    ctx.highlighted.set(Some(entry.value.clone()));
+                } else {
+                    let current_val = ctx.value.peek().clone();
+                    if !current_val.is_empty() {
+                        ctx.highlighted.set(Some(current_val));
+                    }
+                }
+                ctx.set_open.call(true);
+            }
+            Key::ArrowUp => {
+                event.prevent_default();
+                event.stop_propagation();
+                ctx.open_edge.set(OpenEdge::Last);
+                ctx.interacted_outside.set(false);
+                ctx.set_open.call(true);
+            }
+            Key::Character(ref ch) if ch == " " => {
+                event.prevent_default();
+                event.stop_propagation();
+                ctx.open_edge.set(OpenEdge::SelectedOrFirst);
+                ctx.interacted_outside.set(false);
+                let current_val = ctx.value.peek().clone();
+                if !current_val.is_empty() {
+                    ctx.highlighted.set(Some(current_val));
+                }
+                ctx.set_open.call(true);
+            }
+            Key::Character(ref ch)
+                if !event.modifiers().ctrl()
+                    && !event.modifiers().meta()
+                    && !event.modifiers().alt()
+                    && ch.chars().count() == 1 =>
+            {
+                let search = append_typeahead(ctx, ch);
+                let items = sorted_items(ctx.items);
+                let pairs: Vec<(String, bool)> = items
+                    .iter()
+                    .map(|i| (i.label.clone(), i.disabled))
+                    .collect();
+                let current_val = ctx.value.peek().clone();
+                let current_idx = items.iter().position(|i| i.value == current_val);
+                if let Some(next_idx) = find_typeahead_match(&pairs, &search, current_idx) {
+                    ctx.set_value.call(items[next_idx].value.clone());
+                }
+            }
+            _ => {}
+        }
+    });
+
+    let mut base = attributes!(button {
+        r#type: "button",
+        role: "combobox",
+        aria_controls: controls,
+        aria_expanded: if is_open { "true" } else { "false" },
+        aria_required: ctx.required.then_some("true"),
+        aria_autocomplete: "none",
+        dir: dir_str(ctx.dir),
+        "data-state": state_str(is_open),
+        disabled: is_disabled,
+        "data-disabled": is_disabled.then_some("true"),
+        "data-placeholder": show_placeholder.then_some("true"),
+        "data-slot": "select-trigger",
+        "data-stable-hit": "true",
+        "data-appearance": appearance.map(FieldAppearance::name),
+        "data-motion": (appearance == Some(FieldAppearance::Editorial)).then_some("off"),
+        "data-part": "trigger",
+        class: "v-select",
+        onmounted: mount,
+        onpointerdown: handle_pointer_down,
+        onkeydown: handle_key_down,
+        onclick: handle_click,
+    });
+    base.extend(radius.map(ControlRadius::style));
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        button { ..merged,
+            {children}
+            StateChevron { open: is_open }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct WidthGuardHolder(
+    #[expect(dead_code, reason = "keeps ResizeObserver alive")] ResizeWidthGuard,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct WidthGuardHolder;
+
+/// Displays the currently selected option's label or placeholder text inside [`SelectTrigger`].
+#[component]
+pub fn SelectValue(
+    /// Text shown when the select value is empty.
+    #[props(default, into)]
+    placeholder: Option<String>,
+    #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
+    /// Explicit label content to display when a value is selected.
+    #[props(default)]
+    children: Option<Element>,
+) -> Element {
+    let ctx = use_context::<SelectContext>();
+    let current = (ctx.value)();
+    let show_placeholder = current.is_empty();
+    let labels = (ctx.labels)();
+
+    let base = attributes!(span {
+        "data-slot": "select-value",
+        "data-value": "",
+        style: "pointer-events:none",
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        span { ..merged,
+            if show_placeholder {
+                {placeholder.unwrap_or_default()}
+            } else if let Some(children) = children {
+                {children}
+            } else {
+                {display_value_text(&current, &labels)}
+            }
+        }
+    }
+}
+
+/// Floating listbox panel anchored to [`SelectTrigger`] in the browser top layer.
+#[component]
+pub fn SelectContent(
+    /// Placement strategy (`popper` default or `item-aligned`).
+    #[props(default)]
+    position: SelectPosition,
+    /// Preferred side relative to the trigger.
+    #[props(default = Side::Bottom)]
+    side: Side,
+    /// Distance in pixels from the trigger along the main axis.
+    #[props(default = 6.0)]
+    side_offset: f64,
+    /// Preferred alignment along the cross axis.
+    #[props(default = Align::Start)]
+    align: Align,
+    /// Offset in pixels along the alignment axis.
+    #[props(default = 0.0)]
+    align_offset: f64,
+    /// Flip and shift to stay within the viewport.
+    #[props(default = true)]
+    avoid_collisions: bool,
+    /// Viewport padding kept clear during collision handling.
+    #[props(default = Padding::all(12.0))]
+    collision_padding: Padding,
+    /// Collision sticking behaviour.
+    #[props(default = Sticky::Partial)]
+    sticky: Sticky,
+    /// Hide the popup when its trigger scrolls completely out of view.
+    #[props(default)]
+    hide_when_detached: bool,
+    /// Keep content mounted even while closed.
+    #[props(default)]
+    force_mount: bool,
+    /// Optional key-down handler invoked before internal keyboard navigation.
+    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    /// Optional pointer-move handler invoked before updating pointer interaction mode.
+    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let ctx = use_context::<SelectContext>();
+    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
+
+    use_effect(move || {
+        if (force_mount || (ctx.open)()) && !*mounted.peek() {
+            mounted.set(true);
+        }
+    });
+
+    if !force_mount && !(ctx.open)() && !mounted() {
+        return rsx! {};
+    }
+
+    let effective_side_offset = match position {
+        SelectPosition::Popper => side_offset,
+        SelectPosition::ItemAligned => 0.0,
+    };
+
+    rsx! {
+        SelectContentInner {
+            side,
+            side_offset: effective_side_offset,
+            align,
+            align_offset,
+            avoid_collisions,
+            collision_padding,
+            sticky,
+            hide_when_detached,
+            force_mount,
+            on_key_down,
+            on_pointer_move,
+            on_exit_complete: move |()| {
+                if !force_mount && !*ctx.open.peek() {
+                    mounted.set(false);
+                }
+            },
+            attributes,
+            {children}
+        }
+    }
+}
+
+#[component]
+fn SelectContentInner(
+    side: Side,
+    side_offset: f64,
+    align: Align,
+    align_offset: f64,
+    avoid_collisions: bool,
+    collision_padding: Padding,
+    sticky: Sticky,
+    hide_when_detached: bool,
+    force_mount: bool,
+    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    on_exit_complete: Callback<()>,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let mut ctx = use_context::<SelectContext>();
+    let is_open = (ctx.open)();
+    let open_signal: ReadSignal<bool> = ctx.open.into();
+    let pointer = (ctx.pointer)();
+    let trigger_width = (ctx.trigger_width)();
+
+    let viewport = use_signal(|| None::<HtmlElement>);
+    let can_scroll_up = use_signal(|| false);
+    let can_scroll_down = use_signal(|| false);
+    use_context_provider(|| ScrollStateContext {
+        viewport,
+        can_scroll_up,
+        can_scroll_down,
+    });
+
+    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let mut content_el = use_signal(|| None::<HtmlElement>);
+
+    let options = use_memo(move || PositionOptions {
+        side,
+        align,
+        side_offset,
+        align_offset,
+        avoid_collisions,
+        collision_padding,
+        sticky,
+        arrow_width: 0.0,
+        arrow_height: 0.0,
+        rtl: ctx.dir == ScrollDirection::Rtl,
+    });
+
+    use_overlay_position(
+        ctx.trigger_el.into(),
+        wrapper_el.into(),
+        content_el.into(),
+        options.into(),
+        "select",
+        true,
+        hide_when_detached,
+    );
+
+    let morph_mount = use_morph(MorphCategory::Surfaces);
+    let group_mount = use_flow_group(FlowOptions {
+        kind: None,
+        items: Some(".v-menu__item"),
+        active: Some("[data-highlighted]"),
+    });
+    let flow_mount = use_flow_appearance(
+        open_signal,
+        FlowAppearanceKind::Grow,
+        (!force_mount).then_some(on_exit_complete),
+    );
+
+    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        wrapper_el.set(el);
+    });
+    let on_content_mount = use_callback(move |event: MountedEvent| {
+        morph_mount.call(event.clone());
+        group_mount.call(event.clone());
+        flow_mount.call(event.clone());
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        content_el.set(el);
+    });
+
+    // Observe viewport scrolling and resize to toggle ScrollUp/ScrollDown buttons.
+    let mut scroll_guard = use_hook(|| CopyValue::new(None::<ScrollObserverHolder>));
+    use_effect(move || {
+        scroll_guard.set(None);
+        let Some(_vp) = viewport() else {
+            return;
+        };
+        #[cfg(target_arch = "wasm32")]
+        if BROWSER {
+            update_scroll_edges(Some(&_vp), can_scroll_up, can_scroll_down);
+            let vp_scroll = _vp.clone();
+            let scroll_listener = dom::listen(&_vp, "scroll", move |_: web_sys::Event| {
+                update_scroll_edges(Some(&vp_scroll), can_scroll_up, can_scroll_down);
+            });
+            let vp_resize = _vp.clone();
+            let resize_obs = dom::Resizes::new(move |_| {
+                update_scroll_edges(Some(&vp_resize), can_scroll_up, can_scroll_down);
+            });
+            if let Some(ref obs) = resize_obs {
+                obs.observe(&_vp);
+            }
+            scroll_guard.set(Some(ScrollObserverHolder(
+                ScrollButtonGuard {
+                    _listener: Some(scroll_listener),
+                },
+                resize_obs,
+            )));
+        }
+    });
+
+    // Lock background pointer-events while the modal listbox is open, matching Radix Select.
+    let mut body_pointer_guard = use_hook(|| CopyValue::new(None::<BodyPointerGuardHolder>));
+    use_effect(move || {
+        body_pointer_guard.set(None);
+        if (ctx.open)() && BROWSER {
+            #[cfg(target_arch = "wasm32")]
+            if let Some(guard) = BodyPointerGuard::acquire() {
+                body_pointer_guard.set(Some(BodyPointerGuardHolder(guard)));
+            }
+        }
+    });
+
+    // Highlight and focus the selected enabled item (or first/last edge) once all mounted
+    // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).
+    let mut auto_focused = use_hook(|| CopyValue::new(false));
+    let mut auto_focus_timer = use_hook(|| CopyValue::new(None::<AutoFocusTimerHolder>));
+    // Synchronize the hidden form select's options whenever items register or update.
+    use_effect(move || {
+        let items = (ctx.items)();
+        if !items.is_empty() {
+            sync_options_from_items(&items, ctx.options);
+        }
+    });
+    // Highlight and focus the selected enabled item (or first/last edge) once mounted items exist.
+    use_effect(move || {
+        let open = (ctx.open)();
+        if !open {
+            auto_focus_timer.set(None);
+            auto_focused.set(false);
+            clear_typeahead(ctx);
+            if ctx.highlighted.peek().is_some() {
+                ctx.highlighted.set(None);
+            }
+        } else {
+            #[cfg(target_arch = "wasm32")]
+            if !*auto_focused.peek() && BROWSER {
+                auto_focus_timer.set(None);
+                let mut auto_focused_copy = auto_focused;
+                let t = timer::after(0.0, move || {
+                    if *auto_focused_copy.peek() || !*ctx.open.peek() {
+                        return;
+                    }
+                    let mut sorted = ctx.items.peek().clone();
+                    if sorted.is_empty() {
+                        return;
+                    }
+                    auto_focused_copy.set(true);
+                    sort_items_by_dom_order(&mut sorted);
+                    let current_hl = ctx.highlighted.peek().clone();
+                    let edge = *ctx.open_edge.peek();
+                    let selected_val = ctx.value.peek().clone();
+                    let target = current_hl
+                        .as_deref()
+                        .and_then(|val| sorted.iter().find(|i| !i.disabled && i.value == val))
+                        .or_else(|| {
+                            if edge == OpenEdge::Last {
+                                sorted.iter().rev().find(|i| !i.disabled)
+                            } else {
+                                sorted
+                                    .iter()
+                                    .find(|i| !i.disabled && i.value == selected_val)
+                                    .or_else(|| sorted.iter().find(|i| !i.disabled))
+                            }
+                        });
+                    if let Some(entry) = target {
+                        highlight_and_focus(ctx, entry);
+                    } else if let Some(content) = content_el.peek().as_ref() {
+                        let _ = content.focus();
+                    }
+                });
+                auto_focus_timer.set(Some(AutoFocusTimerHolder(t)));
+            }
+        }
+    });
+
+    // Return focus to the trigger when closing unless an outside pointer click moved focus.
+    let mut was_open = use_hook(|| CopyValue::new(false));
+    use_effect(move || {
+        let open = (ctx.open)();
+        let prev = was_open.replace(open);
+        if prev && !open && BROWSER {
+            return_focus_if_allowed(ctx);
+        }
+    });
+    use_drop(move || {
+        if *was_open.peek() && BROWSER {
+            return_focus_if_allowed(ctx);
+        }
+    });
+
+    let on_escape = use_callback(move |()| {
+        ctx.interacted_outside.set(false);
+        ctx.set_open.call(false);
+    });
+    let on_outside_pointer = use_callback(move |_is_right_click: bool| {
+        ctx.interacted_outside.set(true);
+        ctx.set_open.call(false);
+    });
+    use_overlay_layer(
+        open_signal,
+        content_el.into(),
+        Some(ctx.trigger_el.into()),
+        OverlayLayerConfig {
+            modal: false,
+            close_on_escape: true,
+            close_on_outside_pointer: true,
+            ignore_toast_viewport: true,
+        },
+        on_escape,
+        on_outside_pointer,
+    );
+
+    let handle_key_down = use_callback(move |event: KeyboardEvent| {
+        if let Some(handler) = on_key_down {
+            handler.call(event.clone());
+        }
+        ctx.pointer.set(false);
+        if matches!(event.key(), Key::Tab) {
+            ctx.interacted_outside.set(true);
+            ctx.set_open.call(false);
+            return;
+        }
+        let _ = handle_open_key(ctx, &event);
+    });
+
+    let handle_pointer_move = use_callback(move |event: PointerEvent| {
+        if let Some(handler) = on_pointer_move {
+            handler.call(event.clone());
+        }
+        if event.pointer_type() == "mouse" && !*ctx.pointer.peek() {
+            ctx.pointer.set(true);
+        }
+    });
+
+    let mount_viewport = use_callback(move |event: MountedEvent| {
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        let mut vp = viewport;
+        vp.set(el);
+    });
+
+    let mut vp_attrs = attributes!(div {
+        "data-radix-select-viewport": "",
+        onmounted: mount_viewport,
+    });
+    vp_attrs.push(style("overflow", "hidden auto"));
+    vp_attrs.push(style("position", "relative"));
+    vp_attrs.push(style("flex", "1 1 0%"));
+
+    let mut base = attributes!(div {
+        class: "v-listbox v-menu",
+        id: (ctx.content_id)(),
+        role: "listbox",
+        tabindex: "-1",
+        dir: dir_str(ctx.dir),
+        "data-slot": "select-content",
+        "data-part": "content",
+        "data-state": state_str(is_open),
+        "data-side": side.as_str(),
+        "data-align": align.as_str(),
+        "data-pointer-interaction": pointer.then_some(""),
+        onmounted: on_content_mount,
+        onkeydown: handle_key_down,
+        onpointermove: handle_pointer_move,
+        oncontextmenu: move |e: MouseEvent| e.prevent_default(),
+    });
+    base.push(style("box-sizing", "border-box"));
+    base.push(style("display", "flex"));
+    base.push(style("flex-direction", "column"));
+    base.push(style("outline", "none"));
+    base.push(style("pointer-events", "auto"));
+    base.push(style("--select-anchor-width", format!("{trigger_width}px")));
+    let merged = merge(vec![base, attributes]);
+
+    let viewport_wrapper = use_callback(move |vp: Element| {
+        rsx! {
+            style { "{SELECT_VIEWPORT_STYLE_CSS}" }
+            {vp}
+        }
+    });
+
+    rsx! {
+        div {
+            "data-radix-popper-content-wrapper": "",
+            dir: dir_str(ctx.dir),
+            popover: "manual",
+            onmounted: on_wrapper_mount,
+            div { ..merged,
+                SelectScrollUpButton {}
+                ScrollAreaList {
+                    max_height: "min(320px, calc(var(--radix-select-content-available-height, 60dvh) - 24px))".to_string(),
+                    dir: ctx.dir,
+                    viewport_attributes: vp_attrs,
+                    viewport_wrapper: Some(viewport_wrapper),
+                    {children}
+                }
+                SelectScrollDownButton {}
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ScrollObserverHolder(
+    #[expect(dead_code, reason = "keeps scroll listener alive")] ScrollButtonGuard,
+    #[expect(dead_code, reason = "keeps ResizeObserver alive")] Option<dom::Resizes>,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct ScrollObserverHolder;
+
+/// One selectable option inside [`SelectContent`].
+#[component]
+pub fn SelectItem(
+    /// Value written to [`Select`] when chosen.
+    #[props(into)]
+    value: String,
+    /// Prevents selection and skips this row during keyboard navigation.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Label text used for typeahead search and updating an empty [`SelectValue`].
+    #[props(default, into)]
+    text_value: Option<String>,
+    /// Menu row decoration mode (`Auto` renders a glyph only; `None` hides it).
+    #[props(default)]
+    adornment: Option<ItemAdornmentValue>,
+    /// Stable identity override for [`ItemAdornment`].
+    #[props(default, into)]
+    adornment_id: Option<String>,
+    /// Render an explicit checkmark indicator on the selected item.
+    #[props(default)]
+    show_indicator: bool,
+    /// Supporting text kept outside the selected label.
+    #[props(default, into)]
+    description: Option<String>,
+    /// Optional pointer-move handler chained before highlight updates.
+    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    /// Optional pointer-up handler chained before selection commit.
+    on_pointer_up: Option<EventHandler<PointerEvent>>,
+    /// Optional click handler chained before selection commit.
+    on_click: Option<EventHandler<MouseEvent>>,
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let mut ctx = use_context::<SelectContext>();
+    let morph_mount = use_morph(MorphCategory::Nav);
+
+    let (text_id, desc_id) = use_hook(|| {
+        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
+        (
+            format!("cojeev-select-item-text-{id}"),
+            format!("cojeev-select-item-desc-{id}"),
+        )
+    });
+
+    let is_disabled = disabled();
+    let is_selected = (ctx.value)() == value;
+    let is_highlighted = (ctx.highlighted)().as_deref() == Some(value.as_str());
+    let has_description = description.is_some();
+
+    let mut item_el = use_signal(|| None::<HtmlElement>);
+    let mut text_el = use_signal(|| None::<HtmlElement>);
+    let mut pointer_committed = use_hook(|| CopyValue::new(false));
+
+    let item_value_for_reg = value.clone();
+    let explicit_label = text_value.clone();
+    use_effect(move || {
+        let disabled_now = disabled();
+        let dom_label = if BROWSER {
+            text_el()
+                .and_then(|el| el.text_content())
+                .map(|t| t.trim().to_string())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let label = explicit_label
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .or_else(|| (!dom_label.is_empty()).then_some(dom_label))
+            .unwrap_or_else(|| item_value_for_reg.clone());
+
+        register_label(ctx.labels, &item_value_for_reg, &label);
+
+        let entry = ItemEntry {
+            value: item_value_for_reg.clone(),
+            label,
+            disabled: disabled_now,
+            el: item_el(),
+        };
+        let mut list = ctx.items.peek().clone();
+        if let Some(existing) = list.iter_mut().find(|i| i.value == item_value_for_reg) {
+            if *existing != entry {
+                *existing = entry;
+                ctx.items.set(list);
+            }
+        } else {
+            list.push(entry);
+            ctx.items.set(list);
+        }
+    });
+
+    let item_value_for_drop = value.clone();
+    use_drop(move || {
+        let _ = ctx.items.try_write().map(|mut list| {
+            list.retain(|i| i.value != item_value_for_drop);
+        });
+    });
+
+    let mount_item = use_callback(move |event: MountedEvent| {
+        morph_mount.call(event.clone());
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        item_el.set(el);
+    });
+    let mount_text = use_callback(move |event: MountedEvent| {
+        let el = event
+            .data()
+            .downcast::<web_sys::Element>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        text_el.set(el);
+    });
+
+    let value_for_move = value.clone();
+    let handle_pointer_move = use_callback(move |event: PointerEvent| {
+        if let Some(handler) = on_pointer_move {
+            handler.call(event.clone());
+        }
+        if is_disabled || event.pointer_type() != "mouse" {
+            return;
+        }
+        ctx.pointer.set(true);
+        if ctx.highlighted.peek().as_deref() != Some(value_for_move.as_str()) {
+            ctx.highlighted.set(Some(value_for_move.clone()));
+            if BROWSER && let Some(el) = item_el.peek().as_ref() {
+                let _ = el.focus();
+            }
+        }
+    });
+
+    let value_for_leave = value.clone();
+    let handle_pointer_leave = use_callback(move |event: PointerEvent| {
+        if event.pointer_type() != "mouse" {
+            return;
+        }
+        if ctx.highlighted.peek().as_deref() == Some(value_for_leave.as_str()) {
+            ctx.highlighted.set(None);
+        }
+    });
+
+    let value_for_up = value.clone();
+    let handle_pointer_up = use_callback(move |event: PointerEvent| {
+        if let Some(handler) = on_pointer_up {
+            handler.call(event.clone());
+        }
+        if is_disabled {
+            return;
+        }
+        if event.pointer_type() == "mouse" {
+            pointer_committed.set(true);
+            select_value_and_close(ctx, value_for_up.clone());
+        }
+    });
+
+    let value_for_click = value.clone();
+    let handle_click = use_callback(move |event: MouseEvent| {
+        if let Some(handler) = on_click {
+            handler.call(event.clone());
+        }
+        if pointer_committed.replace(false) || is_disabled {
+            return;
+        }
+        select_value_and_close(ctx, value_for_click.clone());
+    });
+
+    let identity = adornment_id
+        .or_else(|| text_value.clone())
+        .unwrap_or_else(|| value.clone());
+    let adornment_value = menu_adornment(adornment.unwrap_or_default());
+
+    let base = attributes!(div {
+        role: "option",
+        class: "v-menu__item",
+        "data-slot": "select-item",
+        "data-part": "item",
+        "data-radix-collection-item": "",
+        "data-state": if is_selected { "checked" } else { "unchecked" },
+        "data-highlighted": is_highlighted.then_some("true"),
+        "data-disabled": is_disabled.then_some("true"),
+        aria_labelledby: text_id.clone(),
+        aria_describedby: has_description.then_some(desc_id.clone()),
+        aria_selected: if is_selected && is_highlighted { "true" } else { "false" },
+        aria_disabled: is_disabled.then_some("true"),
+        tabindex: (!is_disabled).then_some("-1"),
+        onmounted: mount_item,
+        onpointermove: handle_pointer_move,
+        onpointerleave: handle_pointer_leave,
+        onpointerup: handle_pointer_up,
+        onclick: handle_click,
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged,
+            ItemAdornment {
+                identity,
+                value: adornment_value,
+            }
+            if let Some(desc) = description {
+                span { class: "v-select__rich",
+                    span { id: text_id, onmounted: mount_text, {children} }
+                    span { id: desc_id, class: "v-select__description", "{desc}" }
+                }
+            } else {
+                span { id: text_id, onmounted: mount_text, {children} }
+            }
+            if show_indicator && is_selected {
+                span {
+                    class: "v-select__indicator",
+                    "aria-hidden": "true",
+                    AnimatedIcon { icon: icons::CHECK, preset: IconMotion::Validation }
+                }
+            }
+        }
+    }
+}
+
+/// Groups related [`SelectItem`] options with an accessible label reference.
+#[component]
+pub fn SelectGroup(
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let label_id_str = use_hook(|| {
+        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
+        format!("cojeev-select-group-{id}")
+    });
+    let label_id = use_memo(move || label_id_str.clone());
+    use_context_provider(|| GroupContext { label_id });
+
+    let base = attributes!(div {
+        role: "group",
+        aria_labelledby: label_id(),
+        "data-slot": "select-group",
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged, {children} }
+    }
+}
+
+/// Heading label for a [`SelectGroup`].
+#[component]
+pub fn SelectLabel(
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let group = try_use_context::<GroupContext>();
+    let base = attributes!(div {
+        id: group.map(|g| (g.label_id)()),
+        class: "v-menu__group",
+        "data-slot": "select-label",
+        "data-part": "group",
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged, {children} }
+    }
+}
+
+/// Visual divider between option groups inside [`SelectContent`].
+#[component]
+pub fn SelectSeparator(
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+) -> Element {
+    let base = attributes!(div {
+        class: "v-menu__sep",
+        "data-slot": "select-separator",
+        "data-part": "separator",
+        "aria-hidden": "true",
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged }
+    }
+}
+
+/// Auto-scrolling upward indicator shown at the top of a scrollable [`SelectContent`].
+#[component]
+pub fn SelectScrollUpButton(
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    #[props(default)] children: Option<Element>,
+) -> Element {
+    let scroll = try_use_context::<ScrollStateContext>();
+    let visible = scroll.is_some_and(|s| (s.can_scroll_up)());
+    let mut auto_guard = use_hook(|| CopyValue::new(None::<ScrollTimerHolder>));
+
+    if !visible {
+        auto_guard.set(None);
+        return rsx! {};
+    }
+
+    let handle_pointer_enter = use_callback(move |_: PointerEvent| {
+        auto_guard.set(None);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(scroll) = scroll
+            && let Some(vp) = scroll.viewport.peek().clone()
+        {
+            auto_guard.set(Some(ScrollTimerHolder(start_auto_scroll(
+                vp,
+                -SCROLL_STEP_PX,
+            ))));
+        }
+    });
+    let handle_pointer_leave = use_callback(move |_: PointerEvent| {
+        auto_guard.set(None);
+    });
+
+    let base = attributes!(div {
+        "aria-hidden": "true",
+        "data-slot": "select-scroll-up",
+        onpointerenter: handle_pointer_enter,
+        onpointerleave: handle_pointer_leave,
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged,
+            if let Some(children) = children {
+                {children}
+            } else {
+                Icon { icon: icons::CHEVRON_UP, size: IconSize::Sm }
+            }
+        }
+    }
+}
+
+/// Auto-scrolling downward indicator shown at the bottom of a scrollable [`SelectContent`].
+#[component]
+pub fn SelectScrollDownButton(
+    #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    #[props(default)] children: Option<Element>,
+) -> Element {
+    let scroll = try_use_context::<ScrollStateContext>();
+    let visible = scroll.is_some_and(|s| (s.can_scroll_down)());
+    let mut auto_guard = use_hook(|| CopyValue::new(None::<ScrollTimerHolder>));
+
+    if !visible {
+        auto_guard.set(None);
+        return rsx! {};
+    }
+
+    let handle_pointer_enter = use_callback(move |_: PointerEvent| {
+        auto_guard.set(None);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(scroll) = scroll
+            && let Some(vp) = scroll.viewport.peek().clone()
+        {
+            auto_guard.set(Some(ScrollTimerHolder(start_auto_scroll(
+                vp,
+                SCROLL_STEP_PX,
+            ))));
+        }
+    });
+    let handle_pointer_leave = use_callback(move |_: PointerEvent| {
+        auto_guard.set(None);
+    });
+
+    let base = attributes!(div {
+        "aria-hidden": "true",
+        "data-slot": "select-scroll-down",
+        onpointerenter: handle_pointer_enter,
+        onpointerleave: handle_pointer_leave,
+    });
+    let merged = merge(vec![base, attributes]);
+
+    rsx! {
+        div { ..merged,
+            if let Some(children) = children {
+                {children}
+            } else {
+                Icon { icon: icons::CHEVRON_DOWN, size: IconSize::Sm }
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn start_auto_scroll(vp: HtmlElement, delta_y: f64) -> AutoScrollGuard {
+    let slot: Rc<RefCell<Option<timer::Timer>>> = Rc::default();
+    fn tick(vp: HtmlElement, delta_y: f64, slot: Rc<RefCell<Option<timer::Timer>>>) {
+        vp.set_scroll_top(vp.scroll_top() + delta_y as i32);
+        let slot_next = slot.clone();
+        *slot.borrow_mut() = Some(timer::after(SCROLL_INTERVAL_MS, move || {
+            tick(vp, delta_y, slot_next);
+        }));
+    }
+    tick(vp, delta_y, slot.clone());
+    AutoScrollGuard { timer: slot }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ScrollTimerHolder(
+    #[expect(dead_code, reason = "keeps auto-scroll timer alive")] AutoScrollGuard,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct ScrollTimerHolder;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_adornment_simplifies_to_one_layer() {
+        match menu_adornment(ItemAdornmentValue::Auto) {
+            ItemAdornmentValue::Config(cfg) => {
+                assert_eq!(cfg.show_background, Some(false));
+                assert_eq!(cfg.show_icon, None);
+            }
+            other => panic!("expected Config, got {other:?}"),
+        }
+
+        match menu_adornment(ItemAdornmentValue::Config(ItemAdornmentConfig {
+            show_background: Some(true),
+            icon: Some(icons::SAVE),
+            ..Default::default()
+        })) {
+            ItemAdornmentValue::Config(cfg) => {
+                assert_eq!(cfg.show_background, Some(true));
+                assert_eq!(cfg.show_icon, Some(false));
+            }
+            other => panic!("expected Config, got {other:?}"),
+        }
+
+        match menu_adornment(ItemAdornmentValue::Config(ItemAdornmentConfig {
+            show_icon: Some(false),
+            ..Default::default()
+        })) {
+            ItemAdornmentValue::Config(cfg) => {
+                assert_eq!(cfg.show_icon, Some(false));
+            }
+            other => panic!("expected Config, got {other:?}"),
+        }
+
+        assert!(matches!(
+            menu_adornment(ItemAdornmentValue::None),
+            ItemAdornmentValue::None
+        ));
+    }
+
+    #[test]
+    fn display_value_resolves_registered_label_or_falls_back() {
+        let labels = vec![
+            ("daily".into(), "Daily".into()),
+            ("weekly".into(), "Weekly".into()),
+            ("empty".into(), "".into()),
+        ];
+        assert_eq!(display_value_text("daily", &labels), "Daily");
+        assert_eq!(display_value_text("empty", &labels), "empty");
+        assert_eq!(display_value_text("missing", &labels), "missing");
+    }
+
+    #[test]
+    fn scroll_edges_detect_top_and_bottom() {
+        assert_eq!(can_scroll_edges(0.0, 200.0, 200.0), (false, false));
+        assert_eq!(can_scroll_edges(0.0, 200.0, 400.0), (false, true));
+        assert_eq!(can_scroll_edges(50.0, 200.0, 400.0), (true, true));
+        assert_eq!(can_scroll_edges(200.0, 200.0, 400.0), (true, false));
+    }
+
+    #[test]
+    fn next_and_edge_enabled_skip_disabled_items() {
+        let flags = [true, false, true, false, false, true];
+        assert_eq!(find_edge_enabled(&flags, false), Some(1));
+        assert_eq!(find_edge_enabled(&flags, true), Some(5 - 1));
+        assert_eq!(find_next_enabled(&flags, None, 1, false), Some(1));
+        assert_eq!(find_next_enabled(&flags, None, -1, false), Some(4));
+        assert_eq!(find_next_enabled(&flags, Some(1), 1, false), Some(3));
+        assert_eq!(find_next_enabled(&flags, Some(3), 1, false), Some(4));
+        assert_eq!(find_next_enabled(&flags, Some(4), 1, false), None);
+        assert_eq!(find_next_enabled(&flags, Some(4), 1, true), Some(1));
+        assert_eq!(find_next_enabled(&flags, Some(1), -1, false), None);
+        assert_eq!(find_next_enabled(&flags, Some(1), -1, true), Some(4));
+        assert_eq!(find_edge_enabled(&[true, true], false), None);
+    }
+
+    #[test]
+    fn typeahead_matches_prefix_cycles_and_skips_disabled() {
+        let items = vec![
+            ("Alpha".into(), false),
+            ("Apricot".into(), true),
+            ("Avocado".into(), false),
+            ("Banana".into(), false),
+            ("Blueberry".into(), false),
+        ];
+        assert_eq!(find_typeahead_match(&items, "b", None), Some(3));
+        assert_eq!(find_typeahead_match(&items, "b", Some(3)), Some(4));
+        assert_eq!(find_typeahead_match(&items, "bb", Some(3)), Some(4));
+        assert_eq!(find_typeahead_match(&items, "ap", None), None);
+        assert_eq!(find_typeahead_match(&items, "a", Some(0)), Some(2));
+        assert_eq!(find_typeahead_match(&items, "av", Some(0)), Some(2));
+        assert_eq!(find_typeahead_match(&items, "   ", None), None);
+    }
+}

@@ -673,6 +673,37 @@ export default {
       },
     },
   ],
+  select: [
+    { name: "open", run: click("#sel-main") },
+    { name: "open-rich", run: click("#sel-rich") },
+    {
+      name: "selected",
+      run: async (page) => {
+        await page.click("#sel-main");
+        await page.getByRole("option", { name: "Quarterly" }).click();
+      },
+    },
+    {
+      name: "keyboard-nav",
+      run: async (page) => {
+        await page.focus("#sel-main");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+      },
+    },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.click("#sel-main");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "opening",
+      at: [480],
+      run: click("#sel-main"),
+    },
+  ],
   shape: [
     { name: "changed", run: click("#next") },
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },

@@ -1,0 +1,32 @@
+.v-menuhost {
+  position: relative;
+  display: inline-block;
+}
+
+.v-select:where([data-slot="select-trigger"]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
+  white-space: nowrap;
+  cursor: pointer;
+  height: 40px;
+  padding: 0 var(--s-3) 0 var(--s-4);
+  gap: var(--s-3);
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+  background: var(--v-canvas);
+  color: var(--v-text);
+  font-weight: var(--fw-medium);
+}
+
+.v-menu__item:where([data-slot="select-item"]) {
+  --tw-outline-style: none;
+  outline-style: none;
+}
+
+[data-slot="select-scroll-up"],
+[data-slot="select-scroll-down"] {
+  display: flex;
+  justify-content: center;
+}
