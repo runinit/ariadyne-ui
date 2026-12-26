@@ -291,7 +291,6 @@ struct FieldPainter {
     active: bool,
     pointer: Point,
     last_trail: Point,
-    next_trail_index: usize,
     waves: Vec<Ripple>,
     trails: Vec<Trail>,
     bursts: Vec<Ripple>,
@@ -324,7 +323,6 @@ impl FieldPainter {
                 x: -999.0,
                 y: -999.0,
             },
-            next_trail_index: 0,
             waves: Vec::new(),
             trails: Vec::new(),
             bursts: Vec::new(),
@@ -396,8 +394,7 @@ impl FieldPainter {
         if self.kind == FieldKind::ImageTrail
             && (p.x - self.last_trail.x).hypot(p.y - self.last_trail.y) > 42.0
         {
-            let index = self.next_trail_index;
-            self.next_trail_index += 1;
+            let index = self.trails.last().map_or(0, |last| last.index + 1);
             push_capped(
                 &mut self.trails,
                 Trail {
@@ -447,8 +444,7 @@ impl FieldPainter {
             particle.vy += angle.sin() * 650.0;
         }
         if self.kind == FieldKind::ImageTrail {
-            let index = self.next_trail_index;
-            self.next_trail_index += 1;
+            let index = self.trails.last().map_or(0, |last| last.index + 1);
             push_capped(
                 &mut self.trails,
                 Trail {
@@ -1061,7 +1057,7 @@ impl FieldRuntime {
             context.clone(),
             safe_count,
         )));
-        let urls: Vec<String> = match src {
+        let urls: Vec<String> = match src.filter(|url| !url.is_empty()) {
             Some(url) => vec![url],
             None => serde_json::from_str::<Vec<String>>(&images_json).unwrap_or_default(),
         };
@@ -1195,9 +1191,10 @@ impl FieldRuntime {
             let rect = el.get_bounding_client_rect();
             let cw = el.client_width().max(1) as f64;
             let ch = el.client_height().max(1) as f64;
+            let (cx, cy) = dom::mouse_position(ev);
             Point {
-                x: (ev.client_x() as f64 - rect.left()) * cw / rect.width().max(1.0),
-                y: (ev.client_y() as f64 - rect.top()) * ch / rect.height().max(1.0),
+                x: (cx - rect.left()) * cw / rect.width().max(1.0),
+                y: (cy - rect.top()) * ch / rect.height().max(1.0),
             }
         };
 
