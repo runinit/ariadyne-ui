@@ -91,6 +91,7 @@ specimens! {
     "ghost-cursor" => ghost_cursor,
     "grain-dissolve" => grain_dissolve,
     "grid-background" => grid_background,
+    "guided-pointer" => guided_pointer,
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,
