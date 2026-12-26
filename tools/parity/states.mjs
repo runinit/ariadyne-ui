@@ -1867,7 +1867,7 @@ export default {
   "scroll-organism": [
     {
       name: "top",
-      at: [64],
+      at: [2400],
       run: (page) => page.evaluate(() => {
         document.body.style.minHeight = "calc(100vh + 120px)";
         window.scrollTo(0, 0);
