@@ -1393,6 +1393,24 @@ export default {
       },
     },
   ],
+  tree: [
+    { name: "select", run: click('[data-tree-node-id="morning"] [data-slot="tree-select"]') },
+    { name: "collapse", run: click('[data-tree-node-id="drafts"] > [data-slot="tree-row"] [data-slot="tree-expand"]') },
+    { name: "expand", run: click('[data-tree-node-id="chapters"] > [data-slot="tree-row"] [data-slot="tree-expand"]') },
+    { name: "retry", run: click('[data-slot="tree-retry"]') },
+    { name: "more-action", run: click("#tree-more") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('[data-tree-node-id="empty"] > [data-slot="tree-row"] [data-slot="tree-expand"]');
+        await page.keyboard.press("Space");
+        await page.focus('[data-tree-node-id="morning"] [data-slot="tree-select"]');
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "disabled", run: (page) => page.click('[data-tree-node-id="locked"] [data-slot="tree-select"]', { force: true }) },
+    { name: "travel", at: [64, 180, 400], run: click('[data-tree-node-id="morning"] [data-slot="tree-select"]') },
+  ],
   typography: [
     { name: "focus-link", run: (page) => page.focus("#prose-link") },
     { name: "hover-link", run: (page) => page.hover("#prose-link") },

@@ -85,6 +85,7 @@ mod toast;
 mod toggle;
 mod toggle_group;
 mod tooltip;
+mod tree;
 mod typography;
 
 pub use accordion::*;
@@ -168,4 +169,5 @@ pub use toast::*;
 pub use toggle::*;
 pub use toggle_group::*;
 pub use tooltip::*;
+pub use tree::*;
 pub use typography::*;

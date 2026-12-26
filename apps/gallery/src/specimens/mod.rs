@@ -104,5 +104,6 @@ specimens! {
     "toggle" => toggle,
     "toggle-group" => toggle_group,
     "tooltip" => tooltip,
+    "tree" => tree,
     "typography" => typography,
 }
