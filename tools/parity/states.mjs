@@ -169,6 +169,14 @@ export default {
       },
     },
   ],
+  "context-menu": [
+    { name: "open", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
+    { name: "submenu", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.click("#ctx-sub-trigger"); } },
+    { name: "keyboard", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown"); } },
+    { name: "escape-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.keyboard.press("Escape"); } },
+    { name: "outside-click-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.mouse.click(4, 4); } },
+    { name: "opening", at: [64, 160, 480], run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
+  ],
   "date-picker": [
     { name: "open-single", run: click("#trigger-single") },
     { name: "open-range", run: click("#trigger-range") },

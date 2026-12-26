@@ -37,6 +37,7 @@ specimens! {
     "checkbox" => checkbox,
     "collapsible" => collapsible,
     "command" => command,
+    "context-menu" => context_menu,
     "date-picker" => date_picker,
     "dialog" => dialog,
     "dock" => dock,
