@@ -642,6 +642,20 @@ export default {
         ]),
     },
   ],
+  "falling-text": [
+    { name: "paused", run: click("#ft-pause") },
+    { name: "size-sm", run: click("#ft-size-sm") },
+    { name: "size-lg", run: click("#ft-size-lg") },
+    { name: "gentle", run: click("#ft-gravity") },
+    {
+      name: "replay",
+      run: async (page) => {
+        await page.click("#ft-pause");
+        await page.click("#ft-replay");
+      },
+    },
+    { name: "falling", at: [64, 240, 640], run: click("#ft-replay") },
+  ],
   field: [
     { name: "focus", run: (page) => page.focus("#project") },
     { name: "label-click", run: click("#project-label") },
