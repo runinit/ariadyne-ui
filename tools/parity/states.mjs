@@ -976,6 +976,22 @@ export default {
     { name: "right", run: click("#side-right") },
     { name: "empty", run: click("#toggle-empty") },
   ],
+  "organism-composition": [
+    { name: "scatter", run: click("#toggle-assembled") },
+    { name: "follow", run: click('[data-assembly-part="primary"]') },
+    { name: "profile-composer", run: click('[data-assembly-part="secondary"]') },
+    { name: "side-panel", run: click("#kind-side-panel") },
+    { name: "dock", run: click("#kind-dock") },
+    { name: "chat", run: click("#kind-chat") },
+    { name: "focus", run: click("#kind-focus") },
+    { name: "invite", run: click("#kind-invite") },
+    { name: "dashboard", run: click("#kind-dashboard") },
+    {
+      name: "scatter-moving",
+      at: [64, 200, 600],
+      run: (page) => page.evaluate(() => document.querySelector("#toggle-assembled")?.click()),
+    },
+  ],
   pagination: [
     { name: "next", run: click('#pages [data-pager-direction="next"]') },
     {

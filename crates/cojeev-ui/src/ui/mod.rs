@@ -61,6 +61,7 @@ mod navigation_menu;
 mod number_input;
 mod number_motion;
 mod option_wheel;
+mod organism_composition;
 mod pagination;
 mod popover;
 mod presence;
@@ -102,7 +103,10 @@ pub use alert_dialog::*;
 pub use animated_icon::*;
 pub use animated_number::*;
 pub use aspect_ratio::*;
-pub use assembly_part::*;
+pub use assembly_part::{AssemblyContour, AssemblyPart, AssemblyPartTone, AssemblyRect};
+pub(crate) use assembly_part::{
+    AssemblyGeometryOptions, AssemblyPartId, floating_contour, organism_geometry,
+};
 pub use attachment::*;
 pub use avatar::*;
 pub use badge::*;
@@ -154,6 +158,7 @@ pub use native_select::*;
 pub use navigation_menu::*;
 pub use number_input::*;
 pub use option_wheel::*;
+pub use organism_composition::*;
 pub use pagination::*;
 pub use popover::*;
 pub use presence::*;
