@@ -55,13 +55,6 @@
   right: 16px;
 }
 
-/* Matches upstream typography.css for .v-section[data-slot] and .v-body-2[data-slot] until typography is ported. */
-[data-slot="alert-dialog-title"],
-[data-slot="alert-dialog-description"] {
-  min-width: 0;
-  max-width: 100%;
-}
-
 /* Reset UA [popover] chrome so top-layer overlay and dialog match fixed viewport geometry,
    and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
 [popover][data-slot="alert-dialog-overlay"] {
