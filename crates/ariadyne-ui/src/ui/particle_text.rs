@@ -312,13 +312,12 @@ impl RuntimeInner {
         let gather = gather_factor(elapsed_ms - start);
         let radius = bounded(self.repel_radius, 10.0, 200.0, 70.0);
         let dot_radius = bounded(self.particle_size, 0.7, 4.0, 1.5);
-        self.ctx.begin_path();
         for &dot in &self.particles {
             let (x, y) = particle_draw_pos(dot, gather, self.pointer, radius, REPEL_STRENGTH);
-            self.ctx.move_to(x + dot_radius, y);
+            self.ctx.begin_path();
             let _ = self.ctx.arc(x, y, dot_radius, 0.0, TAU);
+            self.ctx.fill();
         }
-        self.ctx.fill();
         gather < 1.0
     }
 }
