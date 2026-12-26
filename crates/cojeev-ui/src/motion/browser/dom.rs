@@ -379,10 +379,8 @@ pub(crate) fn svg(tag: &str, attributes: &[(&str, &str)]) -> Option<web_sys::Svg
 }
 
 /// Guard returned by [`on_fonts_ready_guard`]; dropping it cancels the pending callback.
-#[cfg(target_arch = "wasm32")]
 pub(crate) struct FontsReadyGuard(std::rc::Rc<std::cell::Cell<bool>>);
 
-#[cfg(target_arch = "wasm32")]
 impl Drop for FontsReadyGuard {
     fn drop(&mut self) {
         self.0.set(false);
@@ -430,7 +428,6 @@ pub(crate) fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
 }
 
 /// Like [`on_fonts_ready`], but cancels `waiter` if the returned guard is dropped first.
-#[cfg(target_arch = "wasm32")]
 pub(crate) fn on_fonts_ready_guard(waiter: impl FnOnce() + 'static) -> FontsReadyGuard {
     let alive = std::rc::Rc::new(std::cell::Cell::new(true));
     let flag = std::rc::Rc::clone(&alive);

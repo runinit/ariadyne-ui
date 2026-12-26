@@ -77,13 +77,12 @@ fn one_list_four_inert_copies_and_linked_controls() {
         ("aria-labelledby", "-label"),
         ("aria-controls", "-viewport"),
     ] {
-        let id = html
-            .split_once(&format!("{attr}=\""))
-            .unwrap()
-            .1
-            .split('"')
-            .next()
-            .unwrap();
+        let Some((_, rest)) = html.split_once(&format!("{attr}=\"")) else {
+            panic!("missing attribute {attr} in {html}");
+        };
+        let Some((id, _)) = rest.split_once('"') else {
+            panic!("unterminated attribute {attr} in {html}");
+        };
         assert!(id.ends_with(suffix));
         assert_eq!(html.matches(&format!("id=\"{id}\"")).count(), 1);
     }
@@ -91,18 +90,14 @@ fn one_list_four_inert_copies_and_linked_controls() {
     assert_eq!(html.matches(r#"id="original""#).count(), 1);
     assert_eq!(html.matches(r#"data-slot="marquee-copy""#).count(), 4);
     for pos in ["before-outer", "before", "after", "after-outer"] {
-        let tag = html
-            .split("<ul ")
-            .find(|tag| {
-                tag.split('>')
-                    .next()
-                    .unwrap()
-                    .contains(&format!("data-copy-position=\"{pos}\""))
-            })
-            .unwrap()
-            .split('>')
-            .next()
-            .unwrap();
+        let Some(tag) = html.split("<ul ").find_map(|tag| {
+            let (open_tag, _) = tag.split_once('>')?;
+            open_tag
+                .contains(&format!("data-copy-position=\"{pos}\""))
+                .then_some(open_tag)
+        }) else {
+            panic!("missing marquee copy {pos} in {html}");
+        };
         assert_has(tag, &[r#"aria-hidden="true""#, " inert=true"]);
     }
 }

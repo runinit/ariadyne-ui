@@ -31,12 +31,13 @@ fn stage(state: SculptureOrbitState) -> Element {
 }
 
 fn attribute<'a>(tag: &'a str, name: &str) -> &'a str {
-    tag.split_once(&format!("{name}=\""))
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap()
+    let Some((_, rest)) = tag.split_once(&format!("{name}=\"")) else {
+        panic!("missing attribute {name} in {tag}");
+    };
+    let Some((value, _)) = rest.split_once('"') else {
+        panic!("unterminated attribute {name} in {tag}");
+    };
+    value
 }
 
 #[test]
@@ -70,9 +71,13 @@ fn labelled_controls_and_help_reference_their_own_elements() {
         ],
     );
     let tag = |slot: &str| {
-        html.split('<')
+        let Some(part) = html
+            .split('<')
             .find(|part| part.contains(&format!(r#"data-slot="{slot}""#)))
-            .unwrap()
+        else {
+            panic!("missing slot {slot} in {html}");
+        };
+        part
     };
     let viewport = tag("sculpture-orbit-viewport");
     assert_has(viewport, &[r#"role="group""#, r#"tabindex="0""#]);
@@ -103,10 +108,12 @@ fn disabled_viewport_and_buttons_keep_the_controlled_view() {
             }
         }
     });
-    let viewport = html
+    let Some(viewport) = html
         .split('<')
         .find(|tag| tag.contains("sculpture-orbit-viewport"))
-        .unwrap();
+    else {
+        panic!("missing sculpture-orbit-viewport in {html}");
+    };
     assert_has(
         viewport,
         &[
@@ -121,10 +128,10 @@ fn disabled_viewport_and_buttons_keep_the_controlled_view() {
     );
     assert_eq!(html.matches("<button").count(), 5);
     for button in html.split("<button").skip(1) {
-        assert_has(
-            button.split('>').next().unwrap(),
-            &[r#"aria-disabled="true""#, " disabled"],
-        );
+        let Some((open_tag, _)) = button.split_once('>') else {
+            panic!("unterminated button tag in {html}");
+        };
+        assert_has(open_tag, &[r#"aria-disabled="true""#, " disabled"]);
     }
     assert_lacks(&html, &["data-dragging"]);
 }

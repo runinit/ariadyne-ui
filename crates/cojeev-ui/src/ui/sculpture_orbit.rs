@@ -224,7 +224,10 @@ pub fn SculptureOrbit(
     });
     // Controlled edits must leave the uncontrolled fallback intact.
     let mut local = use_signal(move || normalize_sculpture_view(default_value.unwrap_or_default()));
-    let view = normalize_sculpture_view(value.unwrap_or_else(|| local()));
+    let view = normalize_sculpture_view(match value {
+        Some(view) => view,
+        None => local(),
+    });
     let mut latest = use_hook(|| CopyValue::new(view));
     latest.set(view);
     let change = use_callback(move |next| {
