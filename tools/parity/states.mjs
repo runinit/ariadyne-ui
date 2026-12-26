@@ -821,6 +821,9 @@ export default {
         ]),
     },
   ],
+  "elastic-mesh": [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   "falling-text": [
     { name: "paused", run: click("#ft-pause") },
     { name: "size-sm", run: click("#ft-size-sm") },
