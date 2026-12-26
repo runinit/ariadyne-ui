@@ -8,8 +8,11 @@ publish.workspace = true
 
 [dependencies]
 cojeev-ui.workspace = true
-web-sys = { workspace = true, features = ["Document", "Element", "Location", "UrlSearchParams", "Window"] }
-dioxus = { workspace = true, features = ["minimal", "lib", "devtools", "logger", "web"] }
+web-sys = { workspace = true, features = ["Document", "Element", "Location", "UrlSearchParams", "Window", "console"] }
+dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
+
+[features]
+dev = ["dioxus/devtools", "dioxus/logger"]
 
 [lints]
 workspace = true
