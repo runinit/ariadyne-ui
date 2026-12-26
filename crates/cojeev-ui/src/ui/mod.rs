@@ -163,6 +163,7 @@ mod typography_vortex;
 mod variable_proximity;
 mod warp_text;
 mod wave_wipe;
+mod weave_background;
 mod word_relay;
 mod word_stream;
 pub mod work_side_panel;
@@ -358,6 +359,7 @@ pub use typography_vortex::*;
 pub use variable_proximity::*;
 pub use warp_text::{WarpText, WarpTextProps};
 pub use wave_wipe::{WaveWipe, WaveWipeProps};
+pub use weave_background::{WeaveBackground, WeaveBackgroundProps};
 pub use word_relay::{
     RelayOrder, RelayTiming, WordRelay, WordRelayDirection, WordRelayProps, WordRelaySplit,
     WordRelayTone, relay_index, relay_rank, relay_timing,
