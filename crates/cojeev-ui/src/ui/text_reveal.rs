@@ -600,11 +600,11 @@ mod wasm {
             TextRevealVariant::Settle => 1.04 + (1.0 - 1.04) * e,
             _ => 1.0,
         };
-        unit.style_to("--reveal-opacity", &format!("{opacity:.4}"));
-        unit.style_to("--reveal-y", &format!("{y:.4}em"));
-        unit.style_to("--reveal-blur", &format!("{blur:.3}px"));
-        unit.style_to("--reveal-fold", &format!("{fold:.3}deg"));
-        unit.style_to("--reveal-scale", &format!("{scale:.4}"));
+        unit.style_to("--reveal-opacity", &format!("{opacity}"));
+        unit.style_to("--reveal-y", &format!("{y}em"));
+        unit.style_to("--reveal-blur", &format!("{blur}px"));
+        unit.style_to("--reveal-fold", &format!("{fold}deg"));
+        unit.style_to("--reveal-scale", &format!("{scale}"));
     }
 
     pub(super) struct RevealAnimGuard {
@@ -666,18 +666,9 @@ mod wasm {
 
         let units_rc = Rc::new(units);
         let ticker: Rc<RefCell<Option<frame::Ticker>>> = Rc::new(RefCell::new(None));
-        let start = Rc::new(Cell::new(None::<f64>));
         let units_tick = Rc::clone(&units_rc);
         let ticker_tick = Rc::clone(&ticker);
-        let new_ticker = frame::repeat(move |elapsed_ms| {
-            let t0 = match start.get() {
-                Some(t) => t,
-                None => {
-                    start.set(Some(elapsed_ms));
-                    elapsed_ms
-                }
-            };
-            let local_ms = elapsed_ms - t0;
+        let new_ticker = frame::repeat(move |local_ms| {
             for (idx, unit) in units_tick.iter().enumerate() {
                 if !unit.is_connected() {
                     continue;
@@ -736,6 +727,26 @@ pub fn TextReveal(
     let (visibility_mount, stage) = use_motion_visibility();
     let mut host_el = use_signal(|| None::<web_sys::HtmlElement>);
     let mut line_result = use_signal(|| None::<LineMeasurement>);
+    let mut variant_sig = use_signal(|| variant);
+    if *variant_sig.peek() != variant {
+        variant_sig.set(variant);
+    }
+    let mut split_sig = use_signal(|| split);
+    if *split_sig.peek() != split {
+        split_sig.set(split);
+    }
+    let mut stagger_sig = use_signal(|| stagger);
+    if *stagger_sig.peek() != stagger {
+        stagger_sig.set(stagger);
+    }
+    let mut direction_sig = use_signal(|| direction);
+    if *direction_sig.peek() != direction {
+        direction_sig.set(direction);
+    }
+    let mut duration_sig = use_signal(|| duration);
+    if *duration_sig.peek() != duration {
+        duration_sig.set(duration);
+    }
 
     let on_line_result = use_callback(move |next: LineMeasurement| {
         if line_result.peek().as_ref() != Some(&next) {
@@ -755,11 +766,13 @@ pub fn TextReveal(
         let line_guard_eff = Rc::clone(&line_guard);
         use_effect(move || {
             let _ = line_guard_eff.borrow_mut().take();
-            if !BROWSER || split != TextRevealSplit::Line {
+            let cur_split = split_sig();
+            let el = host_el();
+            let current_text = text();
+            if !BROWSER || cur_split != TextRevealSplit::Line {
                 return;
             }
-            let Some(el) = host_el() else { return };
-            let current_text = text();
+            let Some(el) = el else { return };
             *line_guard_eff.borrow_mut() = wasm::observe_lines(el, current_text, on_line_result);
         });
 
@@ -774,39 +787,41 @@ pub fn TextReveal(
         let anim_guard_eff = Rc::clone(&anim_guard);
         use_effect(move || {
             let _ = anim_guard_eff.borrow_mut().take();
-            if !BROWSER {
+            let cur_stage = stage();
+            let el = host_el();
+            let cur_text = text();
+            let cur_replay = replay_key();
+            let cur_variant = variant_sig();
+            let cur_split = split_sig();
+            let cur_direction = direction_sig();
+            let cur_duration = duration_sig();
+            let cur_stagger = stagger_sig();
+            if !BROWSER || !cur_stage.in_view {
                 return;
             }
-            let current_stage = stage();
-            let Some(el) = host_el() else { return };
-            if !current_stage.in_view {
-                return;
-            }
-            let current_text = text();
-            if split == TextRevealSplit::Line {
-                let ready = line_result()
-                    .as_ref()
-                    .is_some_and(|r| r.text == current_text);
+            let Some(el) = el else { return };
+            if cur_split == TextRevealSplit::Line {
+                let ready = line_result().as_ref().is_some_and(|r| r.text == cur_text);
                 if !ready {
                     return;
                 }
             }
             let token = PlayToken {
-                text: current_text,
-                replay_key: replay_key(),
-                variant,
-                split,
-                direction,
+                text: cur_text,
+                replay_key: cur_replay,
+                variant: cur_variant,
+                split: cur_split,
+                direction: cur_direction,
             };
             if played.borrow().as_ref() == Some(&token) {
                 return;
             }
             *played.borrow_mut() = Some(token);
-            if !current_stage.enabled {
+            if !cur_stage.enabled {
                 return;
             }
             *anim_guard_eff.borrow_mut() =
-                wasm::play_reveal(&el, variant, direction, duration, stagger);
+                wasm::play_reveal(&el, cur_variant, cur_direction, cur_duration, cur_stagger);
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -815,6 +830,11 @@ pub fn TextReveal(
             BROWSER,
             &mut host_el,
             &mut line_result,
+            &mut variant_sig,
+            &mut split_sig,
+            &mut stagger_sig,
+            &mut direction_sig,
+            &mut duration_sig,
             on_line_result,
             replay_key,
             stagger,
