@@ -122,6 +122,7 @@ pub(crate) mod reference_text;
 mod resizable;
 mod ripple_distortion;
 mod scroll_area;
+mod scroll_expand;
 mod scroll_reveal;
 mod scroll_thumb;
 mod select;
@@ -305,6 +306,7 @@ pub use reference_text::{ReferenceTextSize, ReferenceTextTone};
 pub use resizable::*;
 pub use ripple_distortion::{RippleDistortion, RippleDistortionProps};
 pub use scroll_area::*;
+pub use scroll_expand::{ScrollExpand, ScrollExpandProps};
 pub use scroll_reveal::*;
 pub use select::*;
 pub use semantic_bloom::{

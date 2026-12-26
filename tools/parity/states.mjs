@@ -1798,6 +1798,15 @@ export default {
       },
     },
   ],
+  "scroll-expand": [
+    { name: "controlled", at: [64] },
+    { name: "full", at: [400], run: (page) => page.locator('#expansion [data-slot="slider-thumb"]').press("End") },
+    {
+      name: "expanded",
+      at: [400],
+      run: (page) => page.evaluate(() => document.querySelector('#follow-scroll').click()),
+    },
+  ],
   "scroll-reveal": [
     { name: "pause", run: click("#sr-pause") },
     { name: "range-zero", run: (page) => page.locator("#sr-range").fill("0") },

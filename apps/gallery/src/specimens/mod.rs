@@ -136,6 +136,7 @@ specimens! {
     "resizable" => resizable,
     "ripple-distortion" => ripple_distortion,
     "scroll-area" => scroll_area,
+    "scroll-expand" => scroll_expand,
     "scroll-reveal" => scroll_reveal,
     "select" => select,
     "semantic-bloom" => semantic_bloom,
