@@ -133,6 +133,7 @@ pub(crate) struct ScrollLockGuard(());
 struct ScrollLockState {
     count: usize,
     previous_overflow: String,
+    previous_position: String,
 }
 
 thread_local! {
@@ -140,6 +141,7 @@ thread_local! {
         RefCell::new(ScrollLockState {
             count: 0,
             previous_overflow: String::new(),
+            previous_position: String::new(),
         })
     };
 }
@@ -150,11 +152,11 @@ pub(crate) fn acquire_scroll_lock() -> ScrollLockGuard {
         if state.count == 0
             && let Some(body) = dom::document().and_then(|d| d.body())
         {
-            state.previous_overflow = body
-                .style()
-                .get_property_value("overflow")
-                .unwrap_or_default();
-            let _ = body.style().set_property("overflow", "hidden");
+            let style = body.style();
+            state.previous_overflow = style.get_property_value("overflow").unwrap_or_default();
+            state.previous_position = style.get_property_value("position").unwrap_or_default();
+            let _ = style.set_property("overflow", "hidden");
+            let _ = style.set_property("position", "relative");
         }
         state.count += 1;
     });
@@ -169,11 +171,18 @@ impl Drop for ScrollLockGuard {
             if state.count == 0
                 && let Some(body) = dom::document().and_then(|d| d.body())
             {
-                let prev = std::mem::take(&mut state.previous_overflow);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("overflow");
+                let style = body.style();
+                let prev_overflow = std::mem::take(&mut state.previous_overflow);
+                if prev_overflow.is_empty() {
+                    let _ = style.remove_property("overflow");
                 } else {
-                    let _ = body.style().set_property("overflow", &prev);
+                    let _ = style.set_property("overflow", &prev_overflow);
+                }
+                let prev_position = std::mem::take(&mut state.previous_position);
+                if prev_position.is_empty() {
+                    let _ = style.remove_property("position");
+                } else {
+                    let _ = style.set_property("position", &prev_position);
                 }
             }
         });
