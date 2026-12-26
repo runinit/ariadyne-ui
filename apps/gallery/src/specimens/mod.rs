@@ -29,6 +29,7 @@ specimens! {
     "aspect-ratio" => aspect_ratio,
     "assembly-part" => assembly_part,
     "badge" => badge,
+    "bento-grid" => bento_grid,
     "breadcrumb" => breadcrumb,
     "button" => button,
     "button-group" => button_group,

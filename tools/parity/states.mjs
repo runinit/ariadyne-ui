@@ -59,6 +59,43 @@ export default {
     { name: "reshaping", at: [64, 160, 480], run: (page) => page.evaluate(() => document.querySelector("#reshape-btn")?.click()) },
   ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
+  "bento-grid": [
+    { name: "interlock", run: click("#mode-interlock") },
+    {
+      name: "reshape",
+      run: async (page) => {
+        await page.click("#mode-interlock");
+        await page.click("#reshape-seed");
+      },
+    },
+    {
+      name: "regroup",
+      run: async (page) => {
+        await page.click("#mode-interlock");
+        await page.click("#mode-regroup");
+      },
+    },
+    { name: "custom", run: click("#toggle-custom") },
+    { name: "invalid", run: click("#toggle-invalid") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#mode-interlock");
+        await page.keyboard.press("Enter");
+        await page.focus("#reshape-seed");
+        await page.keyboard.press("Space");
+      },
+    },
+    {
+      name: "reshape-moving",
+      at: [64, 160, 400],
+      run: async (page, advance) => {
+        await page.evaluate(() => document.getElementById("mode-interlock")?.click());
+        await advance(64);
+        await page.evaluate(() => document.getElementById("reshape-seed")?.click());
+      },
+    },
+  ],
   breadcrumb: [
     { name: "hover", run: (page) => page.hover("#home-link") },
     { name: "focus", run: (page) => page.focus("#home-link") },
