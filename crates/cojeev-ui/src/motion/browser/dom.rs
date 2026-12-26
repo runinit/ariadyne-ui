@@ -367,3 +367,67 @@ pub(crate) fn svg(tag: &str, attributes: &[(&str, &str)]) -> Option<web_sys::Svg
     }
     element.dyn_into().ok()
 }
+
+/// Guard returned by [`on_fonts_ready_guard`]; dropping it cancels the pending callback.
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct FontsReadyGuard(std::rc::Rc<std::cell::Cell<bool>>);
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for FontsReadyGuard {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+#[derive(Default)]
+struct FontWaiters {
+    waiters: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+    callback: std::cell::OnceCell<Closure<dyn FnMut(JsValue)>>,
+}
+
+thread_local! {
+    static FONT_WAITERS: FontWaiters = FontWaiters::default();
+}
+
+fn drain_font_waiters(_: JsValue) {
+    let waiters = FONT_WAITERS.with(|state| std::mem::take(&mut *state.waiters.borrow_mut()));
+    for waiter in waiters {
+        waiter();
+    }
+}
+
+/// Runs `waiter` once `document.fonts.ready` resolves, using one reusable closure so unmounting
+/// before fonts settle never drops a pending Promise callback.
+pub(crate) fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
+    let Some(promise) = document()
+        .and_then(|doc| doc.fonts().ready().ok())
+        .map(JsCast::unchecked_into::<js_sys::Promise>)
+    else {
+        return;
+    };
+    FONT_WAITERS.with(|state| {
+        let mut waiters = state.waiters.borrow_mut();
+        let was_empty = waiters.is_empty();
+        waiters.push(Box::new(waiter));
+        drop(waiters);
+        if was_empty {
+            let callback = state
+                .callback
+                .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
+            let _ = promise.then(callback);
+        }
+    });
+}
+
+/// Like [`on_fonts_ready`], but cancels `waiter` if the returned guard is dropped first.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn on_fonts_ready_guard(waiter: impl FnOnce() + 'static) -> FontsReadyGuard {
+    let alive = std::rc::Rc::new(std::cell::Cell::new(true));
+    let flag = std::rc::Rc::clone(&alive);
+    on_fonts_ready(move || {
+        if flag.get() {
+            waiter();
+        }
+    });
+    FontsReadyGuard(alive)
+}

@@ -18,10 +18,10 @@ use crate::motion::{
     settings::FlowVariant,
 };
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use wasm_bindgen::JsCast;
 use web_sys::{Element, Event, FocusEvent, HtmlElement, KeyboardEvent, Node, PointerEvent};
 
 const GROUPS: &str = r#"[role="tablist"],[data-filters],.v-seg,.v-pager,.v-weekdays,.v-tabs,.v-nav,.v-quest__opts,.v-iradios,.v-menu,.v-cmd__list,.v-list,.v-carousel__dots,.v-cal__grid,[data-flow-group],[data-flow-fields],[data-flow-owned]"#;
@@ -396,23 +396,6 @@ struct Guards {
     _visibility: Option<Visibility>,
 }
 
-#[derive(Default)]
-struct FontWaiters {
-    waiters: RefCell<Vec<Box<dyn FnOnce()>>>,
-    callback: OnceCell<Closure<dyn FnMut(JsValue)>>,
-}
-
-thread_local! {
-    static FONT_WAITERS: FontWaiters = FontWaiters::default();
-}
-
-fn drain_font_waiters(_: JsValue) {
-    let waiters = FONT_WAITERS.with(|state| std::mem::take(&mut *state.waiters.borrow_mut()));
-    for waiter in waiters {
-        waiter();
-    }
-}
-
 /// A running group. Dropping it restores the host.
 pub(crate) struct FlowGroup {
     group: Rc<Group>,
@@ -662,30 +645,11 @@ impl Group {
     /// Text changes width when its font arrives. Until then nothing is worth animating. Call this
     /// after measuring, which is what makes the browser ask for the font.
     fn await_fonts(&self) {
-        let Some(promise) = dom::document()
-            .and_then(|doc| doc.fonts().ready().ok())
-            .map(JsCast::unchecked_into::<js_sys::Promise>)
-        else {
-            return;
-        };
         let ready = self.later(|group| {
             group.initial.set(false);
             group.place(false);
         });
-        FONT_WAITERS.with(|state| {
-            let mut waiters = state.waiters.borrow_mut();
-            let was_empty = waiters.is_empty();
-            waiters.push(Box::new(ready));
-            drop(waiters);
-            if was_empty {
-                // Keep one reusable closure alive so unmounting a group before fonts settle
-                // never drops a pending Promise callback; `self.later` holds only a Weak<Group>.
-                let callback = state
-                    .callback
-                    .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
-                let _ = promise.then(callback);
-            }
-        });
+        dom::on_fonts_ready(ready);
     }
 
     fn changed(&self, records: &[web_sys::MutationRecord]) {

@@ -232,7 +232,7 @@ impl Runtime {
             dom::listen::<web_sys::Event>(&d.fonts(), "loadingdone", move |_| measure())
         });
         #[cfg(target_arch = "wasm32")]
-        crate::ui::particle_text::on_fonts_ready(measure);
+        dom::on_fonts_ready(measure);
         field.borrow_mut().palette();
         field.borrow_mut().measure();
         Some(Self {

@@ -524,7 +524,7 @@ mod scene {
     use std::rc::Rc;
 
     use dioxus::prelude::Callback;
-    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+    use wasm_bindgen::JsCast;
     use web_sys::{Element, HtmlElement, MouseEvent, SvgElement, SvgGeometryElement};
 
     use super::{ActivityFeedVariant, UNFURL_MAX, lerp_points, spine_path};
@@ -1397,7 +1397,7 @@ mod scene {
         _resize: Option<Resizes>,
         _click: Listener,
         _toggle: Listener,
-        _fonts_cb: Option<Closure<dyn FnMut(JsValue)>>,
+        _fonts: dom::FontsReadyGuard,
     }
 
     impl Scene {
@@ -1486,23 +1486,14 @@ mod scene {
                 }
             });
 
-            let fonts_cb = dom::document().and_then(|doc| {
-                let fonts = js_sys::Reflect::get(&doc, &JsValue::from_str("fonts")).ok()?;
-                let ready = js_sys::Reflect::get(&fonts, &JsValue::from_str("ready"))
-                    .ok()?
-                    .dyn_into::<js_sys::Promise>()
-                    .ok()?;
-                let inner_fonts = Rc::clone(&inner);
-                let cb = Closure::<dyn FnMut(JsValue)>::new(move |_| {
-                    if let Ok(mut st) = inner_fonts.try_borrow_mut() {
-                        if st.heights.is_empty() {
-                            st.record();
-                        }
-                        st.draw();
+            let inner_fonts = Rc::clone(&inner);
+            let fonts = dom::on_fonts_ready_guard(move || {
+                if let Ok(mut st) = inner_fonts.try_borrow_mut() {
+                    if st.heights.is_empty() {
+                        st.record();
                     }
-                });
-                let _ = ready.then(&cb);
-                Some(cb)
+                    st.draw();
+                }
             });
 
             Self {
@@ -1510,7 +1501,7 @@ mod scene {
                 _resize: resize,
                 _click: click,
                 _toggle: toggle,
-                _fonts_cb: fonts_cb,
+                _fonts: fonts,
             }
         }
 
