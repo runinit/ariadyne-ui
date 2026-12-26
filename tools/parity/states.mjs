@@ -150,6 +150,25 @@ export default {
     { name: "focus", run: (page) => page.focus("#home-link") },
     { name: "focus-back", run: (page) => page.focus("#back") },
   ],
+  bubble: [
+    { name: "react", run: click("#bubble-reaction") },
+    {
+      name: "react-keyboard",
+      run: async (page) => {
+        await page.focus("#bubble-reaction");
+        await page.keyboard.press("Space");
+      },
+    },
+    { name: "hide-typing", run: click("#typing-toggle") },
+    {
+      name: "show-typing",
+      run: async (page) => {
+        await page.click("#typing-toggle");
+        await page.click("#typing-toggle");
+      },
+    },
+    { name: "typing-motion", at: [64, 320, 640], run: async () => {} },
+  ],
   button: [
     { name: "hover", run: (page) => page.hover(".v-btn.-accent") },
     { name: "focus", run: (page) => page.focus(".v-btn.-secondary") },

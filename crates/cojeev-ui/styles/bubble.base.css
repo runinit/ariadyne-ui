@@ -1,0 +1,55 @@
+.v-chat {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-5) var(--s-5) var(--s-4);
+  border-radius: var(--r-panel);
+  background: var(--v-beige);
+  --bubble-surface: var(--v-beige);
+}
+
+.v-chat__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+  max-width: 82%;
+  justify-self: start;
+}
+
+.v-chat__row.-me {
+  justify-self: end;
+  flex-direction: row-reverse;
+}
+
+.v-bubble {
+  display: inline-block;
+  max-width: min(80%, 52ch);
+  padding: var(--s-3) var(--s-4) var(--s-3);
+  border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-xs);
+  background: var(--v-canvas);
+  color: var(--v-text);
+  font-size: var(--fs-control);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+.v-bubble.-me {
+  background: var(--v-pink);
+  border-radius: var(--r-card) var(--r-card) var(--r-xs) var(--r-card);
+  color: var(--v-on-accent);
+}
+
+.v-bubble.-tail {
+  border-bottom-left-radius: var(--r-card);
+}
+
+.v-chat__gap {
+  height: 10px;
+}
+
+.v-chat__time {
+  font-size: var(--fs-caps);
+  color: var(--v-text-2);
+  padding: var(--s-2) 0 2px 38px;
+  font-variant-numeric: tabular-nums;
+}
