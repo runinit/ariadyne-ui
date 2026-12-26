@@ -195,6 +195,22 @@ fn command_dialog_wraps_dialog_with_sr_only_title_and_description() {
             r#"data-slot="command-input""#,
         ],
     );
+    // Regression: unlike cmdk 1.1.1, CommandDialog sets aria-activedescendant immediately when an
+    // item is selected/defaulted, without waiting for an Arrow key press.
+    let active_html = render(|| {
+        rsx! {
+            Command {
+                default_value: "new-note".to_string(),
+                CommandInput { placeholder: "Find…" }
+                CommandList {
+                    CommandEmpty { "No match." }
+                    CommandItem { id: "cmd-new-note", value: "new-note".to_string(), "New note" }
+                }
+            }
+        }
+    });
+    assert_has(&active_html, &[r#"aria-activedescendant="cmd-new-note""#]);
+    assert_lacks(&active_html, &[r#"cmdk-empty="""#, "No match."]);
 }
 
 #[test]
