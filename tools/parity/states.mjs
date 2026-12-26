@@ -19,6 +19,23 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click('#acc-default-two [data-slot="accordion-trigger"]') },
     { name: "closing", at: [64, 160, 400], run: click('#acc-default-one [data-slot="accordion-trigger"]') },
   ],
+  "action-dock": [
+    { name: "select-files", run: click('button[aria-label="Files"]') },
+    { name: "select-inbox", run: click('button[aria-label="Inbox"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('button[aria-label="Files"]');
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "scatter", run: click("#toggle-assembled") },
+    {
+      name: "scatter-moving",
+      at: [64, 200, 600],
+      run: (page) => page.evaluate(() => document.querySelector("#toggle-assembled")?.click()),
+    },
+  ],
   "activity-feed": [
     { name: "ledger", run: click("#look-ledger") },
     { name: "bursts", run: click("#look-bursts") },
