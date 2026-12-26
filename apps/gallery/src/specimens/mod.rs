@@ -156,6 +156,7 @@ specimens! {
     "spinner" => spinner,
     "sprouts-background" => sprouts_background,
     "strands" => strands,
+    "sunwash-background" => sunwash_background,
     "swapy" => swapy,
     "swarm-cursor" => swarm_cursor,
     "switch" => switch,
