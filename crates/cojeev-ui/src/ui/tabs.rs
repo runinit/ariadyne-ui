@@ -763,6 +763,10 @@ pub fn TabsContent(
     });
     let merged = merge(vec![base, attributes]);
 
+    let render_panel = use_callback(|slot: Slot| {
+        rsx! { div { ..slot.attributes, {slot.children} } }
+    });
+
     if force_mount {
         return rsx! {
             div { ..merged, {children} }
@@ -774,9 +778,7 @@ pub fn TabsContent(
             present: selected,
             MotionSurface {
                 preset: PresencePreset::Fade,
-                r#as: Callback::new(|slot: Slot| {
-                    rsx! { div { ..slot.attributes, {slot.children} } }
-                }),
+                r#as: render_panel,
                 attributes: merged,
                 {children}
             }

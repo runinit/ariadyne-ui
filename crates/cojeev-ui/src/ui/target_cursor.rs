@@ -65,7 +65,7 @@ pub fn TargetCursor(props: TargetCursorProps) -> Element {
     #[cfg(not(target_arch = "wasm32"))]
     let (on_host_mount, on_mark_mount) = {
         let _ = (stage, paused);
-        (watch_visibility, Callback::new(|_: MountedEvent| {}))
+        (watch_visibility, use_callback(|_: MountedEvent| {}))
     };
 
     let root_attrs = merge(vec![

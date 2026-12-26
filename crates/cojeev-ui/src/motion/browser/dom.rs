@@ -136,13 +136,11 @@ impl Drop for Listener {
 /// Watches theme/appearance changes on `host` and its ancestors without observing inline `style`
 /// on intermediate ancestors (preventing 60fps storms from animated wrappers), plus window
 /// `cojeev:appearancechange`.
-#[cfg(target_arch = "wasm32")]
 pub(crate) struct ThemeObserver {
     _mutations: Option<Mutations>,
     _event: Option<Listener>,
 }
 
-#[cfg(target_arch = "wasm32")]
 impl ThemeObserver {
     pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
         let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
@@ -151,8 +149,15 @@ impl ThemeObserver {
             move |_| cb()
         });
         if let Some(observer) = &mutations {
-            let full = &["style", "class", "data-mode", "data-theme"];
-            let ancestor_attrs = &["class", "data-mode", "data-theme"];
+            let full = &[
+                "style",
+                "class",
+                "data-mode",
+                "data-theme",
+                "data-palette",
+                "data-contrast",
+            ];
+            let ancestor_attrs = &full[1..];
             observer.attributes(host, full);
             let doc_root = root();
             for ancestor in host.ancestors() {

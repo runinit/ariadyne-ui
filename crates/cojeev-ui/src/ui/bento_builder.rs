@@ -570,87 +570,92 @@ pub fn BentoBuilder(
     let min_board_width = 560.max(layout.columns * 120);
     let active_tile_id = tile.id.clone();
 
-    let render_tile = {
-        let layout_tiles = layout.tiles.clone();
-        let active_id = active_tile_id.clone();
-        Callback::new(move |current: BentoTile| {
-            let number = layout_tiles
+    let mut tile_render_ctx =
+        use_hook(|| CopyValue::new((layout.tiles.clone(), active_tile_id.clone())));
+    tile_render_ctx.set((layout.tiles.clone(), active_tile_id.clone()));
+
+    let render_tile = use_callback(move |current: BentoTile| {
+        let (number, is_selected) = {
+            let ctx = tile_render_ctx.peek();
+            let number = ctx
+                .0
                 .iter()
                 .position(|t| t.id == current.id)
                 .map_or(1, |idx| idx + 1);
-            let is_selected = current.id == active_id;
-            let id_mount = current.id.clone();
-            let id_click = current.id.clone();
-            let id_down = current.id.clone();
-            rsx! {
-                button {
-                    r#type: "button",
-                    class: "v-bento-builder__tile",
-                    "aria-label": "Select {current.label}",
-                    "aria-pressed": if is_selected { "true" } else { "false" },
-                    onmounted: move |event: MountedEvent| {
-                        #[cfg(target_arch = "wasm32")]
-                        if let Some(el) = mounted_html_element(&event) {
-                            tile_els.with_mut(|map| {
-                                map.insert(id_mount.clone(), el);
-                            });
+            let is_selected = current.id == ctx.1;
+            (number, is_selected)
+        };
+        let id_mount = current.id.clone();
+        let id_click = current.id.clone();
+        let id_down = current.id.clone();
+        rsx! {
+            button {
+                r#type: "button",
+                class: "v-bento-builder__tile",
+                "aria-label": "Select {current.label}",
+                "aria-pressed": if is_selected { "true" } else { "false" },
+                onmounted: move |event: MountedEvent| {
+                    #[cfg(target_arch = "wasm32")]
+                    if let Some(el) = mounted_html_element(&event) {
+                        tile_els.with_mut(|map| {
+                            map.insert(id_mount.clone(), el);
+                        });
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (event, &id_mount);
+                },
+                onclick: move |event: MouseEvent| {
+                    // Pointer selection happens on press; its trailing click must not erase a rejected drop.
+                    #[cfg(target_arch = "wasm32")]
+                    if event
+                        .data()
+                        .downcast::<web_sys::MouseEvent>()
+                        .is_some_and(|e| e.detail() == 0)
+                    {
+                        select_tile.call(id_click.clone());
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (event, &id_click);
+                },
+                onpointerdown: move |event: PointerEvent| {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let data = event.data();
+                        let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
+                            return;
+                        };
+                        if native.button() != 0 || !native.is_primary() || gesture_ref.peek().is_some() {
+                            return;
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let _ = (event, &id_mount);
-                    },
-                    onclick: move |event: MouseEvent| {
-                        // Pointer selection happens on press; its trailing click must not erase a rejected drop.
-                        #[cfg(target_arch = "wasm32")]
-                        if event
-                            .data()
-                            .downcast::<web_sys::MouseEvent>()
-                            .is_some_and(|e| e.detail() == 0)
-                        {
-                            select_tile.call(id_click.clone());
+                        event.prevent_default();
+                        let pointer_id = native.pointer_id();
+                        let (x, y) = dom::position(native);
+                        let el = tile_els.peek().get(&id_down).cloned();
+                        if let Some(el) = el.as_ref() {
+                            focus_without_scroll(el);
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let _ = (event, &id_click);
-                    },
-                    onpointerdown: move |event: PointerEvent| {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            let data = event.data();
-                            let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
-                                return;
-                            };
-                            if native.button() != 0 || !native.is_primary() || gesture_ref.peek().is_some() {
-                                return;
-                            }
-                            event.prevent_default();
-                            let pointer_id = native.pointer_id();
-                            let (x, y) = dom::position(native);
-                            let el = tile_els.peek().get(&id_down).cloned();
-                            if let Some(el) = el.as_ref() {
-                                focus_without_scroll(el);
-                            }
-                            select_tile.call(id_down.clone());
-                            let next = Gesture::Swap {
-                                id: id_down.clone(),
-                                pointer: pointer_id,
-                                x,
-                                y,
-                            };
-                            gesture_ref.set(Some(next.clone()));
-                            gesture.set(Some(next));
-                            if let Some(el) = el {
-                                let _ = el.set_pointer_capture(pointer_id);
-                            }
+                        select_tile.call(id_down.clone());
+                        let next = Gesture::Swap {
+                            id: id_down.clone(),
+                            pointer: pointer_id,
+                            x,
+                            y,
+                        };
+                        gesture_ref.set(Some(next.clone()));
+                        gesture.set(Some(next));
+                        if let Some(el) = el {
+                            let _ = el.set_pointer_capture(pointer_id);
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let _ = (event, &id_down);
-                    },
-                    span { class: "v-bento__number", {format!("{number:02}")} }
-                    span { class: "v-bento__label", "{current.label}" }
-                    span { class: "v-bento-builder__tile-hint", "Drag to swap" }
-                }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (event, &id_down);
+                },
+                span { class: "v-bento__number", {format!("{number:02}")} }
+                span { class: "v-bento__label", "{current.label}" }
+                span { class: "v-bento-builder__tile-hint", "Drag to swap" }
             }
-        })
-    };
+        }
+    });
 
     root_base.extend(attributes!(div {
         "data-slot": "bento-builder",
