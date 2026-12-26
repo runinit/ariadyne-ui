@@ -1423,6 +1423,27 @@ export default {
     },
   ],
   "pattern-background": [],
+  "pie-chart": [
+    { name: "donut", run: click("#pie-variant-donut") },
+    { name: "brief", run: click("#pie-appearance-brief") },
+    { name: "ledger", run: click("#pie-appearance-ledger") },
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "hidden-slice", run: click(".v-chart-legend button") },
+    {
+      name: "inspect-arrowright",
+      run: async (page) => {
+        await page.focus(".v-chart-svg");
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+    ...["Next week", "All zero", "Missing observations", "Empty dataset"].map((label) => ({
+      name: label.toLowerCase().replace(/\s+/g, "-"),
+      run: async (page) => {
+        await page.click(".v-chart-control [role=combobox]");
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+  ],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
