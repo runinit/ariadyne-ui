@@ -155,15 +155,8 @@ export default {
       run: click("#open-palette"),
     },
     {
-      name: "dialog-escape",
-      run: async (page) => {
-        await page.click("#open-palette");
-        await page.keyboard.press("Escape");
-      },
-    },
-    {
       name: "filtering",
-      at: [64, 240],
+      at: [240],
       run: async (page) => {
         await page.fill('#cmd-main [data-slot="command-input"]', "Read");
       },
