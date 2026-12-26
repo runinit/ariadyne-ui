@@ -1856,7 +1856,15 @@ export default {
     },
   ],
   "scroll-organism": [
-    { name: "top", at: [64] },
+    {
+      name: "top",
+      at: [64],
+      run: (page) => page.evaluate(() => {
+        document.body.style.minHeight = "calc(100vh + 120px)";
+        window.scrollTo(0, 0);
+        window.dispatchEvent(new Event("scroll"));
+      }),
+    },
     {
       name: "halfway",
       at: [2400],
