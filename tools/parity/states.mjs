@@ -1256,6 +1256,26 @@ export default {
       },
     },
   ],
+  "particle-text": [
+    { name: "paused", run: click("#pt-pause") },
+    { name: "fine", run: click("#pt-density-fine") },
+    { name: "size-sm", run: click("#pt-size-sm") },
+    { name: "size-lg", run: click("#pt-size-lg") },
+    { name: "motion", at: [0, 480, 960] },
+    {
+      name: "replay",
+      at: [64, 480],
+      run: (page) => page.evaluate(() => document.querySelector("#pt-replay")?.click()),
+    },
+    {
+      name: "repel",
+      at: [1000],
+      run: async (page) => {
+        const box = await page.locator("#pt-main").boundingBox();
+        if (box) await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      },
+    },
+  ],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },

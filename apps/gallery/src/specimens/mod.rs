@@ -94,6 +94,7 @@ specimens! {
     "organism-assembly" => organism_assembly,
     "organism-composition" => organism_composition,
     "pagination" => pagination,
+    "particle-text" => particle_text,
     "popover" => popover,
     "presence" => presence,
     "profile-card" => profile_card,
