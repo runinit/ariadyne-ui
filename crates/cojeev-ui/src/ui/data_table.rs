@@ -415,43 +415,60 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
         set_raw_page.call(1);
     });
 
+    let filter_counts_memo = use_memo(move || {
+        let data_vec = data.read();
+        let filters_vec = filters.read();
+        filters_vec
+            .iter()
+            .map(|f| {
+                let count = data_vec
+                    .iter()
+                    .filter(|row| f.predicate.call((*row).clone()))
+                    .count();
+                (f.id.clone(), count)
+            })
+            .collect::<Vec<(String, usize)>>()
+    });
+
+    let filtered_indices_memo = use_memo(move || {
+        let data_vec = data.read();
+        let filters_vec = filters.read();
+        let active_filter = active_filter_sig();
+        match filters_vec.iter().find(|f| f.id == active_filter) {
+            Some(f) => (0..data_vec.len())
+                .filter(|&idx| f.predicate.call(data_vec[idx].clone()))
+                .collect::<Vec<usize>>(),
+            None => (0..data_vec.len()).collect::<Vec<usize>>(),
+        }
+    });
+
+    let sorted_indices_memo = use_memo(move || {
+        let filtered_indices = filtered_indices_memo.read();
+        let current_sort = sort_state();
+        let cols_vec = columns.read();
+        match current_sort.as_ref().and_then(|s| {
+            cols_vec
+                .iter()
+                .find(|c| c.id == s.id)
+                .and_then(|c| c.sort_value.as_ref().map(|sv| (s.direction, *sv)))
+        }) {
+            Some((direction, key_cb)) => {
+                let data_vec = data.read();
+                sort_indices(&filtered_indices, &data_vec, direction, |row| {
+                    key_cb.call(row.clone())
+                })
+            }
+            None => filtered_indices.clone(),
+        }
+    });
+
     let data_vec = data.read();
     let cols_vec = columns.read();
     let filters_vec = filters.read();
     let active_filter = active_filter_sig();
     let current_sort = sort_state();
-
-    let rows: Vec<(String, usize)> = data_vec
-        .iter()
-        .enumerate()
-        .map(|(source_index, row)| {
-            let id = match get_row_id {
-                Some(ref cb) => cb.call((row.clone(), source_index)),
-                None => source_index.to_string(),
-            };
-            (id, source_index)
-        })
-        .collect();
-
-    let selected_filter = filters_vec.iter().find(|f| f.id == active_filter);
-    let filtered_indices: Vec<usize> = match selected_filter {
-        Some(f) => (0..data_vec.len())
-            .filter(|&idx| f.predicate.call(data_vec[idx].clone()))
-            .collect(),
-        None => (0..data_vec.len()).collect(),
-    };
-
-    let sorted_indices = match current_sort.as_ref().and_then(|s| {
-        cols_vec
-            .iter()
-            .find(|c| c.id == s.id)
-            .and_then(|c| c.sort_value.as_ref().map(|sv| (s.direction, *sv)))
-    }) {
-        Some((direction, key_cb)) => sort_indices(&filtered_indices, &data_vec, direction, |row| {
-            key_cb.call(row.clone())
-        }),
-        None => filtered_indices.clone(),
-    };
+    let filter_counts = filter_counts_memo.read();
+    let sorted_indices = sorted_indices_memo.read();
 
     let size = clamp_page_size(page_size);
     let total_pages = total_pages_for(sorted_indices.len(), size);
@@ -460,20 +477,9 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
     let visible_indices = &sorted_indices[start..end];
 
     let data_len = data_vec.len();
-    let filtered_len = filtered_indices.len();
+    let filtered_len = sorted_indices.len();
     let col_count = cols_vec.len();
     let is_filtered = active_filter != "all";
-
-    let filter_counts: Vec<(String, usize)> = filters_vec
-        .iter()
-        .map(|f| {
-            let count = data_vec
-                .iter()
-                .filter(|row| f.predicate.call((*row).clone()))
-                .count();
-            (f.id.clone(), count)
-        })
-        .collect();
 
     let range_text = format_range_text(filtered_len, current_page, size);
     let total_suffix = is_filtered.then(|| format!(" \u{00b7} {data_len} total"));
@@ -614,72 +620,17 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
                         for &source_index in visible_indices {
                             {
                                 let row_data = data_vec[source_index].clone();
-                                let row_id = rows[source_index].0.clone();
-                                let row_id_attr = row_id.clone();
-                                let row_id_key = row_id.clone();
-                                let row_click_handler = on_row_click;
-                                let row_data_click = row_data.clone();
-                                let row_data_key = row_data.clone();
-                                let row_attrs = attributes!(tr {
-                                    "data-row-id": row_id_attr,
-                                    tabindex: row_click_handler.map(|_| "0"),
-                                });
-                                let row_onclick = row_click_handler.map(|cb| {
-                                    EventHandler::new(move |event: MouseEvent| {
-                                        if !event.default_action_enabled() {
-                                            return;
-                                        }
-                                        #[cfg(target_arch = "wasm32")]
-                                        if is_interactive_row_event(&event) {
-                                            return;
-                                        }
-                                        cb.call(row_data_click.clone());
-                                    })
-                                });
-                                let row_onkeydown = row_click_handler.map(|cb| {
-                                    EventHandler::new(move |event: KeyboardEvent| {
-                                        if !event.default_action_enabled() {
-                                            return;
-                                        }
-                                        let is_activate = matches!(event.key(), Key::Enter)
-                                            || event.key() == Key::Character(" ".to_string());
-                                        if !is_activate {
-                                            return;
-                                        }
-                                        #[cfg(target_arch = "wasm32")]
-                                        if !is_row_self_key_event(&event, &row_id_key) {
-                                            return;
-                                        }
-                                        #[cfg(not(target_arch = "wasm32"))]
-                                        let _ = &row_id_key;
-                                        event.prevent_default();
-                                        cb.call(row_data_key.clone());
-                                    })
-                                });
+                                let row_id = match get_row_id {
+                                    Some(ref cb) => cb.call((row_data.clone(), source_index)),
+                                    None => source_index.to_string(),
+                                };
                                 rsx! {
-                                    TableRow {
+                                    DataTableRow {
                                         key: "{row_id}",
-                                        onclick: row_onclick,
-                                        onkeydown: row_onkeydown,
-                                        attributes: row_attrs,
-                                        for col in cols_vec.iter() {
-                                            {
-                                                let col_id = col.id.clone();
-                                                let mut cell_attrs = Vec::new();
-                                                if let Some(class) = col.class.clone() {
-                                                    cell_attrs.extend(attributes!(td { class }));
-                                                }
-                                                let cell_content = col.cell.call(row_data.clone());
-                                                rsx! {
-                                                    TableCell {
-                                                        key: "{col_id}",
-                                                        numeric: col.numeric,
-                                                        attributes: cell_attrs,
-                                                        {cell_content}
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        row_id,
+                                        row_data,
+                                        columns,
+                                        on_row_click,
                                     }
                                 }
                             }
@@ -726,6 +677,82 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
                         page: Some(current_page),
                         total_pages: Some(total_pages),
                         on_page_change: set_page,
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn DataTableRow<T: Clone + PartialEq + 'static>(
+    row_id: ReadSignal<String>,
+    row_data: ReadSignal<T>,
+    columns: ReadSignal<Vec<DataTableColumn<T>>>,
+    on_row_click: Option<Callback<T>>,
+) -> Element {
+    let click_cb = use_callback(move |event: MouseEvent| {
+        let Some(cb) = on_row_click else {
+            return;
+        };
+        if !event.default_action_enabled() {
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if is_interactive_row_event(&event) {
+            return;
+        }
+        cb.call(row_data.peek().clone());
+    });
+
+    let keydown_cb = use_callback(move |event: KeyboardEvent| {
+        let Some(cb) = on_row_click else {
+            return;
+        };
+        if !event.default_action_enabled() {
+            return;
+        }
+        let is_activate =
+            matches!(event.key(), Key::Enter) || event.key() == Key::Character(" ".to_string());
+        if !is_activate {
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if !is_row_self_key_event(&event, &row_id.peek()) {
+            return;
+        }
+        event.prevent_default();
+        cb.call(row_data.peek().clone());
+    });
+
+    let row_id_val = row_id();
+    let row_data_val = row_data();
+    let cols_vec = columns.read();
+    let row_attrs = attributes!(tr {
+        "data-row-id": row_id_val,
+        tabindex: on_row_click.map(|_| "0"),
+    });
+
+    rsx! {
+        TableRow {
+            onclick: on_row_click.is_some().then_some(click_cb),
+            onkeydown: on_row_click.is_some().then_some(keydown_cb),
+            attributes: row_attrs,
+            for col in cols_vec.iter() {
+                {
+                    let col_id = col.id.clone();
+                    let mut cell_attrs = Vec::new();
+                    if let Some(class) = col.class.clone() {
+                        cell_attrs.extend(attributes!(td { class }));
+                    }
+                    let cell_content = col.cell.call(row_data_val.clone());
+                    rsx! {
+                        TableCell {
+                            key: "{col_id}",
+                            numeric: col.numeric,
+                            attributes: cell_attrs,
+                            {cell_content}
+                        }
                     }
                 }
             }

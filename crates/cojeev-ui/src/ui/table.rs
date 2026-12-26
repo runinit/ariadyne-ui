@@ -89,7 +89,11 @@ fn mark_scrollable(el: &HtmlElement) {
     let client_width = f64::from(el.client_width());
     let scroll_left = read_scroll_left(el);
     let rtl = el.computed("direction") == "rtl";
-    match scrollable_state(scroll_width, client_width, scroll_left, rtl) {
+    let next = scrollable_state(scroll_width, client_width, scroll_left, rtl);
+    if el.get_attribute("data-scrollable").as_deref() == next {
+        return;
+    }
+    match next {
         Some(state) => el.attr("data-scrollable", state),
         None => {
             let _ = el.remove_attribute("data-scrollable");
@@ -158,13 +162,11 @@ pub fn TableContainer(
     children: Element,
 ) -> Element {
     let scroll_dir = extract_dir(&attributes);
-    let mut viewport_el = use_signal(|| None::<HtmlElement>);
 
     let mount_viewport = use_behaviour(move |el: HtmlElement| {
         if !BROWSER {
             return None;
         }
-        viewport_el.set(Some(el.clone()));
         let resize_slot = Rc::new(RefCell::new(None::<Resizes>));
         observe_viewport(&el, &resize_slot);
 
@@ -179,28 +181,14 @@ pub fn TableContainer(
             mark_scrollable(&scroll_el);
         });
 
-        struct DropClear(Signal<Option<HtmlElement>>);
-        impl Drop for DropClear {
-            fn drop(&mut self) {
-                let _ = self.0.try_write().map(|mut s| *s = None);
-            }
-        }
-        let _clear = DropClear(viewport_el);
-
-        Some((
-            ContainerGuard {
-                _resize: resize_slot,
-                _mutation: mutation,
-                _scroll: scroll,
-            },
-            _clear,
-        ))
+        Some(ContainerGuard {
+            _resize: resize_slot,
+            _mutation: mutation,
+            _scroll: scroll,
+        })
     });
 
     let handle_scroll = use_callback(move |event: Event<ScrollData>| {
-        if BROWSER && let Some(el) = viewport_el.peek().as_ref() {
-            mark_scrollable(el);
-        }
         if let Some(handler) = onscroll {
             handler.call(event);
         }
