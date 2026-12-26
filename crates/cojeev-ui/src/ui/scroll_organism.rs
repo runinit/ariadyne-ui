@@ -57,6 +57,9 @@ pub fn ScrollOrganism(
             inner.style_to("transform", "");
             return None;
         }
+        if !stage().in_view {
+            return None;
+        }
         let window = dom::window()?;
         let travel = travel();
         let lane = Rc::new(LiveLane::new(0.0, move |p| {
