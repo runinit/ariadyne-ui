@@ -31,11 +31,12 @@ fn warp_text_renders_still_readable_markup_before_browser_apis() {
             r#"<feTurbulence"#,
             r#"type="fractalNoise""#,
             r#"<feDisplacementMap"#,
+            r#"in="SourceGraphic""#,
             r#"scale="0""#,
             "A 👩\u{200D}🚀 thought",
         ],
     );
-    assert_lacks(&html, &["NaN", "Infinity", "filter:url("]);
+    assert_lacks(&html, &["NaN", "Infinity", "filter:url(", "_in="]);
 }
 
 #[test]

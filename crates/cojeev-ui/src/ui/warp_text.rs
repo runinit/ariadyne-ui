@@ -57,7 +57,12 @@ pub fn WarpText(
         let _ = event;
     };
 
-    let active_clock = use_memo(move || (handle.running)() && pace > 0.0);
+    let mut pace_sig = use_signal(|| pace);
+    if *pace_sig.peek() != pace {
+        pace_sig.set(pace);
+    }
+
+    let active_clock = use_memo(move || (handle.running)() && pace_sig() > 0.0);
 
     #[cfg(target_arch = "wasm32")]
     let noise_tick = noise_el.clone();
@@ -67,8 +72,9 @@ pub fn WarpText(
         move |time, _delta| {
             #[cfg(target_arch = "wasm32")]
             if let Some(el) = noise_tick.borrow().as_ref() {
-                let fx = 0.012 + (time * 0.0003 * pace).sin() * 0.003;
-                let fy = 0.035 + (time * 0.0002 * pace).cos() * 0.008;
+                let p = *pace_sig.peek();
+                let fx = 0.012 + (time * 0.0003 * p).sin() * 0.003;
+                let fy = 0.035 + (time * 0.0002 * p).cos() * 0.008;
                 let _ = el.set_attribute("baseFrequency", &format!("{fx} {fy}"));
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -114,7 +120,7 @@ pub fn WarpText(
                             result: "noise",
                         }
                         feDisplacementMap {
-                            _in: "SourceGraphic",
+                            "in": "SourceGraphic",
                             in2: "noise",
                             scale: "{current_scale}",
                             "xChannelSelector": "R",
