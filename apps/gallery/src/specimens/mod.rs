@@ -123,6 +123,7 @@ specimens! {
     "pagination" => pagination,
     "particle-text" => particle_text,
     "pattern-background" => pattern_background,
+    "pebbles-background" => pebbles_background,
     "pie-chart" => pie_chart,
     "pixel-swap" => pixel_swap,
     "popover" => popover,

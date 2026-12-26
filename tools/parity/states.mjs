@@ -1534,6 +1534,9 @@ export default {
     },
   ],
   "pattern-background": [],
+  "pebbles-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   "pie-chart": [
     { name: "donut", run: click("#pie-variant-donut") },
     { name: "brief", run: click("#pie-appearance-brief") },
