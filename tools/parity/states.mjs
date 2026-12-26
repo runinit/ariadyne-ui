@@ -1941,6 +1941,11 @@ export default {
       },
     },
   ],
+  "warp-text": [
+    { name: "size-lg", run: click("#warp-size-lg") },
+    { name: "strong-warp", run: click("#warp-strength") },
+    { name: "paused", run: click("#warp-pause") },
+  ],
   "word-stream": [
     { name: "paused", run: click("#stream-pause") },
     { name: "alt", run: click("#stream-variant") },
