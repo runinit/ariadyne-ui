@@ -1989,6 +1989,21 @@ export default {
     { name: "strong-warp", run: click("#warp-strength") },
     { name: "paused", run: click("#warp-pause") },
   ],
+  "word-relay": [
+    { name: "next", run: click("#wr-next") },
+    { name: "prev", run: click("#wr-prev") },
+    { name: "paused", run: click("#wr-pause") },
+    { name: "split-word", run: click("#wr-split-word") },
+    { name: "split-grapheme", run: click("#wr-split-grapheme") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#wr-next");
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "transitioning", at: [64, 240, 640], run: click("#wr-next") },
+  ],
   "word-stream": [
     { name: "paused", run: click("#stream-pause") },
     { name: "alt", run: click("#stream-variant") },

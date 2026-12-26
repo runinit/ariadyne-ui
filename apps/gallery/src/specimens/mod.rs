@@ -135,6 +135,7 @@ specimens! {
     "typography-vortex" => typography_vortex,
     "variable-proximity" => variable_proximity,
     "warp-text" => warp_text,
+    "word-relay" => word_relay,
     "word-stream" => word_stream,
     "work-side-panel" => work_side_panel,
     "writing-caret" => writing_caret,
