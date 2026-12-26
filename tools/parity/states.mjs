@@ -1137,6 +1137,51 @@ export default {
     { name: "right", run: click("#side-right") },
     { name: "empty", run: click("#toggle-empty") },
   ],
+  "organism-assembly": [
+    { name: "side-panel", run: click('[data-assembly-choice="side-panel"]') },
+    { name: "dock", run: click('[data-assembly-choice="dock"]') },
+    { name: "chat", run: click('[data-assembly-choice="chat"]') },
+    { name: "focus", run: click('[data-assembly-choice="focus"]') },
+    { name: "invite", run: click('[data-assembly-choice="invite"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('[data-assembly-choice="profile"]');
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Home");
+      },
+    },
+    {
+      name: "scatter-rest",
+      at: [0],
+      run: async () => {},
+    },
+    {
+      name: "assemble-moving",
+      at: [64, 200, 600],
+      run: (page) =>
+        page.evaluate(() => document.querySelector(".v-organism-assembly__transport button")?.click()),
+    },
+    {
+      name: "scatter-after-panel",
+      at: [64, 200, 600],
+      run: async (page, advance) => {
+        await page.click('[data-assembly-choice="side-panel"]');
+        await advance(2400);
+        await page.evaluate(() => document.querySelector(".v-organism-assembly__transport button")?.click());
+      },
+    },
+    {
+      name: "replay-moving",
+      at: [64, 200, 600],
+      run: async (page, advance) => {
+        await page.click('[data-assembly-choice="focus"]');
+        await advance(2400);
+        await page.evaluate(() => document.querySelector('[aria-label="Replay assembly"]')?.click());
+      },
+    },
+  ],
   "organism-composition": [
     { name: "scatter", run: click("#toggle-assembled") },
     { name: "follow", run: click('[data-assembly-part="primary"]') },
