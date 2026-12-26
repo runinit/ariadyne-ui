@@ -1600,6 +1600,10 @@ export default {
       },
     },
   ],
+  "particle-sculpture": [
+    { name: "invalid", run: click("#particle-invalid") },
+    { name: "seed", run: (page) => page.selectOption("#particle-form", "seed") },
+  ],
   "particle-text": [
     { name: "paused", run: click("#pt-pause") },
     { name: "fine", run: click("#pt-density-fine") },
