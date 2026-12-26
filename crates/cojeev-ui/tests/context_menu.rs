@@ -45,7 +45,10 @@ fn disabled_trigger_emits_data_disabled() {
             }
         }
     });
-    assert_has(&html, &[r#"data-disabled="true""#, r#"data-state="closed""#]);
+    assert_has(
+        &html,
+        &[r#"data-disabled="true""#, r#"data-state="closed""#],
+    );
 }
 
 #[test]
