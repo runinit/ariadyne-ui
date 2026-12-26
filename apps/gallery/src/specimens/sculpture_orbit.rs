@@ -16,7 +16,13 @@ pub fn Specimen() -> Element {
                         div { style: "display:grid;place-items:center;height:260px;background:var(--v-beige);user-select:none",
                             div {
                                 "aria-hidden": "true",
-                                style: "width:112px;height:112px;border:3px solid var(--v-text);border-radius:50% 12% 12%;background:var(--v-pink);box-shadow:10px 10px 0 var(--v-text);transform:perspective(420px) rotateX({pitch}deg) rotateY({turn}deg) scale({zoom})",
+                                width: "112px",
+                                height: "112px",
+                                border: "3px solid var(--v-text)",
+                                border_radius: "50% 12% 12%",
+                                background: "var(--v-pink)",
+                                box_shadow: "10px 10px 0 var(--v-text)",
+                                transform: "perspective(420px) rotateX({pitch}deg) rotateY({turn}deg) scale({zoom})",
                             }
                             span { style: "font-variant-numeric:tabular-nums", "{readout}" }
                         }

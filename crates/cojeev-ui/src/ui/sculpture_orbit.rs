@@ -9,6 +9,7 @@ use crate::{
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, FocusOptions, HtmlElement};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
@@ -169,17 +170,46 @@ fn use_drag(
     });
     let mount = use_behaviour(move |viewport| {
         let target = viewport.clone();
+        let target_vp = viewport.clone();
         let mut listeners = vec![
             dom::listen(&viewport, "pointerdown", move |event| {
                 down.call((target.clone(), event))
             }),
             dom::listen(&viewport, "pointermove", move |event| drag.call(event)),
         ];
-        for name in ["pointerup", "pointercancel", "lostpointercapture"] {
-            listeners.push(dom::listen(&viewport, name, move |_: web_sys::Event| {
-                stop.call(())
-            }));
+        for name in ["pointerup", "pointercancel"] {
+            listeners.push(dom::listen(
+                &viewport,
+                name,
+                move |event: web_sys::PointerEvent| {
+                    if gesture
+                        .peek()
+                        .as_ref()
+                        .is_some_and(|current| current.id == event.pointer_id())
+                    {
+                        stop.call(());
+                    }
+                },
+            ));
         }
+        listeners.push(dom::listen(
+            &viewport,
+            "lostpointercapture",
+            move |event: web_sys::PointerEvent| {
+                let on_viewport = event
+                    .target()
+                    .and_then(|t| t.dyn_into::<WebElement>().ok())
+                    .is_some_and(|el| el.is_same_node(Some(target_vp.as_ref())));
+                if on_viewport
+                    && gesture
+                        .peek()
+                        .as_ref()
+                        .is_some_and(|current| current.id == event.pointer_id() && current.captured)
+                {
+                    stop.call(());
+                }
+            },
+        ));
         if let Some(window) = dom::window() {
             listeners.push(dom::listen(&window, "blur", move |_: web_sys::Event| {
                 stop.call(())
