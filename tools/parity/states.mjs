@@ -19,6 +19,17 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click('#acc-default-two [data-slot="accordion-trigger"]') },
     { name: "closing", at: [64, 160, 400], run: click('#acc-default-one [data-slot="accordion-trigger"]') },
   ],
+  "accordion-gallery": [
+    { name: "select-second", run: click(".v-accordion-gallery__panel:nth-child(2) button") },
+    { name: "vertical", run: click("#gallery-vertical") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus(".v-accordion-gallery__panel:first-child button");
+        await page.keyboard.press("ArrowLeft");
+      },
+    },
+  ],
   "action-dock": [
     { name: "select-files", run: click('button[aria-label="Files"]') },
     { name: "select-inbox", run: click('button[aria-label="Inbox"]') },
