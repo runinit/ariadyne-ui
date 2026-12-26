@@ -1508,8 +1508,20 @@ pub fn Slider(
                             paths[index] = Some(path);
                         }
                         let measure = move |target: &web_sys::Element| {
-                            let r = target.get_bounding_client_rect();
-                            let measured = if vertical { r.height() } else { r.width() };
+                            let measured = target
+                                .dyn_ref::<HtmlElement>()
+                                .map(|el| {
+                                    if vertical {
+                                        el.offset_height()
+                                    } else {
+                                        el.offset_width()
+                                    } as f64
+                                })
+                                .filter(|&v| v > 0.0)
+                                .unwrap_or_else(|| {
+                                    let r = target.get_bounding_client_rect();
+                                    if vertical { r.height() } else { r.width() }
+                                });
                             let mut ts = thumb_sizes_update;
                             let cur = ts.peek().get(index).copied().unwrap_or(0.0);
                             if (cur - measured).abs() > 0.01 {
