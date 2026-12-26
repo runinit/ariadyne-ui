@@ -117,6 +117,7 @@ web-sys = { workspace = true, features = [
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
+syn = { version = "2", features = ["full", "visit"] }
 
 [lints]
 workspace = true
@@ -409,6 +410,10 @@ required-features = ["effects"]
 
 [[test]]
 name = "hero_button"
+required-features = ["core"]
+
+[[test]]
+name = "hook_order"
 required-features = ["core"]
 
 [[test]]

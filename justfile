@@ -38,6 +38,19 @@ parity +NAMES:
 integrate +SHAS:
     python3 tools/integrate.py {{ SHAS }}
 
+# Sync into a short mirror under ~/.cache/cojeev/ and run a command (avoids 256-byte ConstStr limit)
+mirror *CMD:
+    tools/mirror.sh {{ CMD }}
+
+# Check all Cargo feature tiers on both native and wasm32 targets
+check-features:
+    @for tier in core overlays charts effects webgl; do \
+        echo "=== native clippy ($tier) ==="; \
+        cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings || exit 1; \
+        echo "=== wasm32 clippy ($tier) ==="; \
+        cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings || exit 1; \
+    done
+
 # Serve the gallery
 gallery:
     dx serve --package gallery
