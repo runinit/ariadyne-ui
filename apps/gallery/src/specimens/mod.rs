@@ -150,6 +150,7 @@ specimens! {
     "switch" => switch,
     "table" => table,
     "tabs" => tabs,
+    "target-cursor" => target_cursor,
     "text-reveal" => text_reveal,
     "text-ribbon" => text_ribbon,
     "textarea" => textarea,
