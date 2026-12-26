@@ -105,6 +105,7 @@ mod toggle_group;
 mod tooltip;
 mod tree;
 mod typography;
+mod variable_proximity;
 pub mod work_side_panel;
 
 pub use accordion::*;
@@ -211,3 +212,4 @@ pub use toggle_group::*;
 pub use tooltip::*;
 pub use tree::*;
 pub use typography::*;
+pub use variable_proximity::*;
