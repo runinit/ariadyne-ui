@@ -888,6 +888,9 @@ export default {
       },
     },
   ],
+  "ghost-cursor": [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   "hero-button": [
     { name: "hover", at: [64, 180, 650], run: (page) => page.hover("#hero-main") },
     { name: "focus", run: (page) => page.focus("#hero-main") },
