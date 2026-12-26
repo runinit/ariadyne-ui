@@ -137,6 +137,7 @@ specimens! {
     "pigment-field" => pigment_field,
     "pixel-swap" => pixel_swap,
     "popover" => popover,
+    "portal-field" => portal_field,
     "presence" => presence,
     "profile-card" => profile_card,
     "progress" => progress,
