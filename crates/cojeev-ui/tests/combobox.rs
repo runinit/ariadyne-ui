@@ -196,3 +196,48 @@ fn combobox_input_forwards_aria_label_and_custom_leading_without_empty_labelledb
     );
     assert_lacks(&html, &[r#"aria-labelledby=""#]);
 }
+
+#[test]
+fn combobox_links_aria_controls_without_empty_flash() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                default_open: true,
+                default_value: "notes",
+                "aria-label": "Choose collection",
+                options: vec![
+                    ComboboxOption::new("notes", "Personal notes"),
+                    ComboboxOption::new("ideas", "Project ideas"),
+                ],
+                empty_text: "No matching collections.",
+            }
+        }
+    });
+
+    // Regression against cmdk 1.1.1: aria-controls matches the live listbox id,
+    // aria-label is not blanked by an empty aria-labelledby, and empty state is omitted on mount.
+    let controls_marker = r#"aria-controls=""#;
+    let controls_start = html
+        .find(controls_marker)
+        .map(|i| i + controls_marker.len())
+        .unwrap_or_else(|| panic!("missing aria-controls in:\n{html}"));
+    let controls_end = html[controls_start..]
+        .find('"')
+        .map(|i| controls_start + i)
+        .unwrap_or_else(|| panic!("unterminated aria-controls in:\n{html}"));
+    let listbox_id = &html[controls_start..controls_end];
+    assert!(!listbox_id.is_empty(), "aria-controls must not be empty");
+    assert!(
+        html.contains(&format!(r#"id="{listbox_id}""#)) && html.contains(r#"role="listbox""#),
+        "aria-controls target {listbox_id} missing listbox in:\n{html}"
+    );
+    assert_has(&html, &[r#"aria-label="Choose collection""#]);
+    assert_lacks(
+        &html,
+        &[
+            r#"aria-labelledby=""#,
+            r#"cmdk-empty="""#,
+            "No matching collections.",
+        ],
+    );
+}
