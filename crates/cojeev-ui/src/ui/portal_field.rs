@@ -217,6 +217,7 @@ void main(){
     type Location = Option<WebGlUniformLocation>;
 
     struct Program {
+        canvas: HtmlCanvasElement,
         gl: Gl,
         program: WebGlProgram,
         vertex: WebGlShader,
@@ -250,6 +251,7 @@ void main(){
             gl.vertex_attrib_pointer_with_i32(position, 2, Gl::FLOAT, false, 0, 0);
             let uniform = |name: &str| gl.get_uniform_location(&program, name);
             Some(Self {
+                canvas: canvas.clone(),
                 size: uniform("uSize"),
                 time: uniform("uTime"),
                 intensity: uniform("uIntensity"),
@@ -294,6 +296,7 @@ void main(){
                 self.gl.delete_shader(Some(&self.vertex));
                 self.gl.delete_shader(Some(&self.fragment));
             }
+            gl::retire_if_detached(self.gl.clone(), self.canvas.clone());
         }
     }
 
@@ -469,7 +472,7 @@ void main(){
 
     impl Drop for Handle {
         fn drop(&mut self) {
-            // The same canvas may be remounted immediately. Never force context loss here.
+            // `Program::drop` retires the WebGL2 context only once the canvas is detached.
             self.field.disposed.set(true);
             self.field.cancel();
             self.field.program.take();

@@ -27,30 +27,32 @@ struct Resources {
 impl Drop for Resources {
     fn drop(&mut self) {
         let gl = &self.gl;
-        gl.use_program(None);
-        gl.bind_vertex_array(None);
-        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
-        gl.delete_framebuffer(self.framebuffer.as_ref());
-        gl.delete_renderbuffer(self.depth.as_ref());
-        for texture in &self.textures {
-            gl.delete_texture(Some(texture));
+        if !gl.is_context_lost() {
+            gl.use_program(None);
+            gl.bind_vertex_array(None);
+            gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+            gl.delete_framebuffer(self.framebuffer.as_ref());
+            gl.delete_renderbuffer(self.depth.as_ref());
+            for texture in &self.textures {
+                gl.delete_texture(Some(texture));
+            }
+            for array in &self.arrays {
+                gl.delete_vertex_array(Some(array));
+            }
+            for buffer in &self.buffers {
+                gl.delete_buffer(Some(buffer));
+            }
+            for (program, vertex, fragment) in &self.programs {
+                gl.delete_program(Some(program));
+                gl.delete_shader(Some(vertex));
+                gl.delete_shader(Some(fragment));
+            }
         }
-        for array in &self.arrays {
-            gl.delete_vertex_array(Some(array));
+        if self.canvas.is_connected() {
+            self.canvas.set_width(1);
+            self.canvas.set_height(1);
         }
-        for buffer in &self.buffers {
-            gl.delete_buffer(Some(buffer));
-        }
-        for (program, vertex, fragment) in &self.programs {
-            gl.delete_program(Some(program));
-            gl.delete_shader(Some(vertex));
-            gl.delete_shader(Some(fragment));
-        }
-        if !self.canvas.is_connected() {
-            gl::lose_context(gl);
-        }
-        self.canvas.set_width(1);
-        self.canvas.set_height(1);
+        gl::retire_if_detached(self.gl.clone(), self.canvas.clone());
     }
 }
 
