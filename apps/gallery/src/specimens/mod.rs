@@ -52,6 +52,7 @@ specimens! {
     "command" => command,
     "compact-dashboard" => compact_dashboard,
     "context-menu" => context_menu,
+    "conversation-panel" => conversation_panel,
     "data-table" => data_table,
     "date-picker" => date_picker,
     "dialog" => dialog,
