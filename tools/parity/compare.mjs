@@ -69,7 +69,12 @@ export function compare(theirs, ours) {
     const own = (list) => list.filter((c) => /^(v-|-)/.test(c) && !/[[:]/.test(c) && !/^-(m|inset|top|left|right|bottom|translate|rotate|z|space)-/.test(c)).sort().join(" ");
     if (own(a.classes) !== own(b.classes)) report(a, "class", own(a.classes), own(b.classes));
     const [x, y] = [attributes(a.attributes), attributes(b.attributes)];
-    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (!same(x[key], y[key])) report(a, key, x[key], y[key]);
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      // D6 keeps popover="manual" modal dialogs inside #main instead of hideOthers() on <body> siblings,
+      // so we emit aria-modal="true" where Radix omits it.
+      if (key === "aria-modal" && a.path.startsWith("overlay") && !a.path.includes("/") && (x.role === "dialog" || x.role === "alertdialog") && x[key] === undefined && y[key] === "true") continue;
+      if (!same(x[key], y[key])) report(a, key, x[key], y[key]);
+    }
     for (const key of Object.keys(a.state)) if (a.state[key] !== b.state[key]) report(a, key, a.state[key], b.state[key]);
     if (a.text !== b.text) report(a, "text", a.text, b.text);
     if (a.box.some((v, i) => Math.abs(v - b.box[i]) > 0.01)) report(a, "box", a.box, b.box);
