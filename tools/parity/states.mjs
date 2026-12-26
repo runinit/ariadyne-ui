@@ -554,6 +554,9 @@ export default {
       },
     },
   ],
+  "depth-background": [
+    { name: "still", run: click("#depth-toggle") },
+  ],
   dialog: [
     { name: "open-default", run: click("#open-default") },
     { name: "open-confirmation", run: click("#open-confirmation") },

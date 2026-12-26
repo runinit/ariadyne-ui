@@ -57,6 +57,7 @@ specimens! {
     "conversation-panel" => conversation_panel,
     "data-table" => data_table,
     "date-picker" => date_picker,
+    "depth-background" => depth_background,
     "dialog" => dialog,
     "direction" => direction,
     "dock" => dock,
