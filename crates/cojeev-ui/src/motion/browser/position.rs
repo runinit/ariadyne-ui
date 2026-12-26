@@ -35,7 +35,7 @@ pub(crate) struct PositionConfig {
 /// Keeps an overlay positioned and (when `portal` is true) open in the browser top layer until
 /// dropped.
 pub(crate) struct PositionGuard {
-    anchor: OverlayAnchor,
+    _anchor: OverlayAnchor,
     wrapper: HtmlElement,
     portal: bool,
     _resizes: Option<Resizes>,
@@ -241,7 +241,7 @@ pub(crate) fn mount(
     };
 
     PositionGuard {
-        anchor,
+        _anchor: anchor,
         wrapper,
         portal: config.portal,
         _resizes: resizes,
