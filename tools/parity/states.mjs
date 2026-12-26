@@ -1560,7 +1560,11 @@ export default {
     { name: "scatter", run: click("#bloom-scatter") },
     { name: "gather", run: async (page) => { await page.click("#bloom-scatter"); await page.click("#bloom-gather"); } },
     { name: "reset", run: async (page) => { await page.click("#bloom-scatter"); await page.click("#bloom-reset"); } },
-    { name: "playing", at: [64, 240], run: click("#bloom-play") },
+    {
+      name: "playing",
+      at: [64, 240],
+      run: (page) => page.evaluate(() => document.querySelector("#bloom-play").click()),
+    },
   ],
   shape: [
     { name: "changed", run: click("#next") },
@@ -1758,7 +1762,11 @@ export default {
     { name: "line-split", run: click("#tr-split-line") },
     { name: "grapheme-split", run: click("#tr-split-grapheme") },
     { name: "down", run: click("#tr-dir") },
-    { name: "revealing", at: [64, 180], run: click("#tr-replay") },
+    {
+      name: "revealing",
+      at: [64, 180],
+      run: (page) => page.evaluate(() => document.querySelector("#tr-replay").click()),
+    },
   ],
   "text-ribbon": [
     { name: "focus", run: (page) => page.focus("#ribbon-wave") },
@@ -1988,6 +1996,11 @@ export default {
     { name: "size-lg", run: click("#warp-size-lg") },
     { name: "strong-warp", run: click("#warp-strength") },
     { name: "paused", run: click("#warp-pause") },
+    {
+      name: "warping",
+      at: [64],
+      run: (page) => page.evaluate(() => document.querySelector("#warp-strength").click()),
+    },
   ],
   "word-relay": [
     { name: "next", run: click("#wr-next") },
@@ -2002,7 +2015,11 @@ export default {
         await page.keyboard.press("Enter");
       },
     },
-    { name: "transitioning", at: [64, 240, 640], run: click("#wr-next") },
+    {
+      name: "transitioning",
+      at: [64, 240, 640],
+      run: (page) => page.evaluate(() => document.querySelector("#wr-next").click()),
+    },
   ],
   "word-stream": [
     { name: "paused", run: click("#stream-pause") },
