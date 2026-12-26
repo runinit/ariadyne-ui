@@ -1816,6 +1816,36 @@ export default {
     { name: "focus-link", run: (page) => page.focus("#prose-link") },
     { name: "hover-link", run: (page) => page.hover("#prose-link") },
   ],
+  "variable-proximity": [
+    { name: "paused", run: click("#toggle-paused") },
+    { name: "large", run: click("#toggle-size") },
+    {
+      name: "hover-weight",
+      at: [64, 240],
+      run: async (page) => {
+        const box = await page.locator("#vp-weight [data-proximity-letter]").nth(3).boundingBox();
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      },
+    },
+    {
+      name: "hover-pressure",
+      at: [64, 240],
+      run: async (page) => {
+        const box = await page.locator("#vp-pressure [data-proximity-letter]").nth(4).boundingBox();
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      },
+    },
+    {
+      name: "leave-reset",
+      at: [64, 240],
+      run: async (page, advance) => {
+        const box = await page.locator("#vp-weight [data-proximity-letter]").nth(3).boundingBox();
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await advance(64);
+        await page.mouse.move(0, 0);
+      },
+    },
+  ],
   "work-side-panel": [
     { name: "toggle-task", run: click('[data-assembly-part="task-1"]') },
     { name: "reset", run: click('[data-assembly-part="secondary"]') },
