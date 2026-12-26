@@ -846,6 +846,58 @@ export default {
       },
     },
   ],
+  resizable: [
+    { name: "focus-handle", run: (page) => page.focus("#h-handle") },
+    { name: "hover-handle", run: (page) => page.hover("#h-handle") },
+    {
+      name: "keyboard-right",
+      run: async (page) => {
+        await page.focus("#h-handle");
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+    {
+      name: "keyboard-left",
+      run: async (page) => {
+        await page.focus("#h-handle");
+        await page.keyboard.press("ArrowLeft");
+      },
+    },
+    {
+      name: "keyboard-home",
+      run: async (page) => {
+        await page.focus("#h-handle");
+        await page.keyboard.press("Home");
+      },
+    },
+    {
+      name: "keyboard-end",
+      run: async (page) => {
+        await page.focus("#h-handle");
+        await page.keyboard.press("End");
+      },
+    },
+    {
+      name: "keyboard-vertical",
+      run: async (page) => {
+        await page.focus("#v-handle");
+        await page.keyboard.press("ArrowDown");
+      },
+    },
+    {
+      name: "drag",
+      run: async (page) => {
+        const box = await page.locator("#h-handle").boundingBox();
+        if (!box) return;
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx + 48, cy, { steps: 4 });
+        await page.mouse.up();
+      },
+    },
+  ],
   "scroll-area": [
     {
       name: "scrolled",

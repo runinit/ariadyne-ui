@@ -80,6 +80,7 @@ specimens! {
     "questionnaire" => questionnaire,
     "radio-group" => radio_group,
     "reading-trail" => reading_trail,
+    "resizable" => resizable,
     "scroll-area" => scroll_area,
     "select" => select,
     "separator" => separator,
