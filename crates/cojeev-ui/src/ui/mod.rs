@@ -28,6 +28,7 @@ mod checkbox;
 mod collapsible;
 mod combobox;
 mod command;
+pub mod compact_dashboard;
 mod context_menu;
 mod data_table;
 mod date_picker;

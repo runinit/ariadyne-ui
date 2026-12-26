@@ -50,6 +50,7 @@ specimens! {
     "collapsible" => collapsible,
     "combobox" => combobox,
     "command" => command,
+    "compact-dashboard" => compact_dashboard,
     "context-menu" => context_menu,
     "data-table" => data_table,
     "date-picker" => date_picker,
