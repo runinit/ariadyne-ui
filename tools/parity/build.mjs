@@ -25,6 +25,21 @@ export async function buildUpstream() {
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "error",
     logOverride: { "unsupported-directive": "silent" },
+    plugins: [
+      {
+        name: "optional-three-stub",
+        setup(b) {
+          b.onResolve({ filter: /^three(\/.*)?$/ }, (args) => ({
+            path: args.path,
+            namespace: "three-stub",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "three-stub" }, () => ({
+            contents: 'throw new Error("three is not installed in the parity harness");',
+            loader: "js",
+          }));
+        },
+      },
+    ],
   });
 }
 
