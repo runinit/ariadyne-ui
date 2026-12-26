@@ -5,7 +5,7 @@ Usage:
     python3 tools/integrate.py <sha>...
 
 For each commit SHA, runs `git cherry-pick <sha>`. If a conflict hits only
-generated files (`crates/cojeev-ui/assets/cojeev.css`, `docs/INVENTORY.md`),
+generated files (`crates/ariadyne-ui/assets/ariadyne.css`, `docs/INVENTORY.md`),
 regenerates them via `tools/css.py` and `tools/inventory.py`, validates
 `tools/parity/states.mjs` when present, stages them, and finishes the pick.
 Any non-generated conflict stops immediately with exit code 1 so source code
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 GENERATED = {
-    "crates/cojeev-ui/assets/cojeev.css",
+    "crates/ariadyne-ui/assets/ariadyne.css",
     "docs/INVENTORY.md",
 }
 ROOT = Path(__file__).resolve().parent.parent

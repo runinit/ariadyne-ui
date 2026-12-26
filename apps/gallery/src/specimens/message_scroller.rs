@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const BUBBLE_IN: &str = "padding:10px 14px;background:var(--card);font-size:var(--fs-control);line-height:1.45;color:var(--v-text)";

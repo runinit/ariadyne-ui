@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, WaveWipe};
+use ariadyne_ui::ui::{Button, WaveWipe};
 use dioxus::prelude::*;
 
 fn scene(second: bool) -> Element {

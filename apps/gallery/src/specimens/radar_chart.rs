@@ -1,6 +1,6 @@
 //! Interactive radar profiles with a shared maximum.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn observations(mode: &str) -> Vec<ChartPoint> {

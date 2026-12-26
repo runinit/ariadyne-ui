@@ -1,6 +1,6 @@
 //! The travelling surface on its own: one group per character, before any component uses it.
 
-use cojeev_ui::motion::{FlowOptions, use_flow_group};
+use ariadyne_ui::motion::{FlowOptions, use_flow_group};
 use dioxus::prelude::*;
 
 #[component]

@@ -1,7 +1,7 @@
 //! Interactive line chart specimen ported from `LineChartExample` in
 //! `upstream/components/examples/charts.tsx`.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const WEEK: [(&str, f64, f64); 7] = [

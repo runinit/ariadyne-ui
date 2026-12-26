@@ -1,6 +1,6 @@
 //! Gallery specimen for `GridBackground`.
 
-use cojeev_ui::ui::GridBackground;
+use ariadyne_ui::ui::GridBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

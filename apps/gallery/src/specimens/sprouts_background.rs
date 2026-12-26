@@ -1,6 +1,6 @@
 //! Gallery specimen for `SproutsBackground`.
 
-use cojeev_ui::ui::SproutsBackground;
+use ariadyne_ui::ui::SproutsBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

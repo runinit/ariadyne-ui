@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, RippleDistortion};
+use ariadyne_ui::ui::{Button, RippleDistortion};
 use dioxus::prelude::*;
 
 #[component]

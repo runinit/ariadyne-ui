@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, GuidedPointer, GuidedPointerGlyph, GuidedPointerPoint};
+use ariadyne_ui::ui::{Button, ButtonVariant, GuidedPointer, GuidedPointerGlyph, GuidedPointerPoint};
 use dioxus::prelude::*;
 
 const CARD: &str = "position:absolute;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px;overflow-wrap:anywhere";

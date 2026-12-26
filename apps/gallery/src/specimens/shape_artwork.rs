@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Meta, *};
+use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]

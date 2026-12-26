@@ -1,6 +1,6 @@
 //! Gallery specimen mirroring upstream `MetaBallsExample` in `reference-effects.tsx`.
 
-use cojeev_ui::ui::{Button, MetaBalls, ReferenceFieldTone};
+use ariadyne_ui::ui::{Button, MetaBalls, ReferenceFieldTone};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;

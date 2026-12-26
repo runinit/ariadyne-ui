@@ -1,6 +1,6 @@
 //! RadialChart specimen mirroring upstream `RadialChartExample`.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn sample_slices(mode: &str) -> Vec<ChartSlice> {

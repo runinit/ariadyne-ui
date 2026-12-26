@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-cojeev-ui.workspace = true
+ariadyne-ui.workspace = true
 web-sys = { workspace = true, features = ["Document", "Element", "Location", "UrlSearchParams", "Window", "console"] }
 dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
 

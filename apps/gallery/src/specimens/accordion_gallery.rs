@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation};
+use ariadyne_ui::ui::{AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation};
 use dioxus::prelude::*;
 
 #[component]

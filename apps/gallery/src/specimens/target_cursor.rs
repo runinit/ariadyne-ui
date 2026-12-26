@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, TargetCursor};
+use ariadyne_ui::ui::{Button, ButtonVariant, TargetCursor};
 use dioxus::prelude::*;
 
 #[component]

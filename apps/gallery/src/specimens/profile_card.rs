@@ -1,4 +1,4 @@
-use cojeev_ui::ui::profile_card::ProfileCard;
+use ariadyne_ui::ui::profile_card::ProfileCard;
 use dioxus::prelude::*;
 
 #[component]

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::WeaveBackground;
+use ariadyne_ui::ui::WeaveBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::conversation_panel::ConversationPanel;
+use ariadyne_ui::ui::conversation_panel::ConversationPanel;
 use dioxus::prelude::*;
 
 #[component]

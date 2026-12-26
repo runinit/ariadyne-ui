@@ -1,5 +1,5 @@
-use cojeev_ui::ui::invite_card::InviteCard;
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::invite_card::InviteCard;
+use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, Meta, OrganismAction, OrganismParticipant,
 };
 use dioxus::prelude::*;

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, Meta, Milestone, MilestoneAction, MilestoneDuration,
     MilestonePath, MilestonePresentation, MilestoneTravel,
 };

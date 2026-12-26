@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     GlassSculpture, SculptureOrbit, SculptureOrbitState, SculptureStudio,
     sculpture_core::{GlyphForm, GlyphTone, SculptureGeometryInput},
 };

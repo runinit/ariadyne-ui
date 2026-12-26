@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     Body, ResizableHandle, ResizableOrientation, ResizablePanel, ResizablePanelGroup, Title,
 };
 use dioxus::prelude::*;

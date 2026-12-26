@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     AgentChat, AgentChatAside, AgentChatAttachment, AgentChatComposer, AgentChatHeader,
     AgentChatLayout, AgentChatMain, AgentChatMessage, AgentChatMessageFrom, AgentChatOption,
     AgentChatOptions, AgentChatPermission, AgentChatPermissionDecision, AgentChatProgress,
@@ -299,7 +299,7 @@ pub fn Specimen() -> Element {
                             log.set("Stopped".to_string());
                         },
                         attachments,
-                        on_attach: move |files: Vec<cojeev_ui::ui::DropzoneFile>| {
+                        on_attach: move |files: Vec<ariadyne_ui::ui::DropzoneFile>| {
                             let mut current = attachments.peek().clone();
                             for (index, file) in files.into_iter().enumerate() {
                                 let kb = file.size.div_ceil(1024).max(1);

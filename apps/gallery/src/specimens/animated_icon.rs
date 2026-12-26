@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{icons, *};
+use ariadyne_ui::ui::{icons, *};
 use dioxus::prelude::*;
 
 #[component]

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn dock_items(on_receipt: Callback<String>) -> Vec<DockItem> {

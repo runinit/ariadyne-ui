@@ -1,4 +1,4 @@
-use cojeev_ui::{Slot, ui::*};
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 const STUDY_IMAGE: &str = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22%23aec9d1%22%2F%3E%3Cpath%20d%3D%22M0%20470Q180%20150%20370%20380T800%20290V600H0%22%20fill%3D%22%23a7b974%22%2F%3E%3Ccircle%20cx%3D%22500%22%20cy%3D%22210%22%20r%3D%22154%22%20fill%3D%22%23edacc6%22%2F%3E%3Ccircle%20cx%3D%22140%22%20cy%3D%2290%22%20r%3D%2290%22%20fill%3D%22%23f1d58d%22%2F%3E%3Cpath%20d%3D%22M50%20500Q270%2030%20710%20480M30%20550Q330%2090%20750%20530%22%20fill%3D%22none%22%20stroke%3D%22%2325332d%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M500%20110v200M400%20210h200%22%20stroke%3D%22%2325332d%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E";

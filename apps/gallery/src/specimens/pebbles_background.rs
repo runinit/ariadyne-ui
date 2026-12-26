@@ -1,6 +1,6 @@
 //! Gallery specimen for `PebblesBackground`.
 
-use cojeev_ui::ui::PebblesBackground;
+use ariadyne_ui::ui::PebblesBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

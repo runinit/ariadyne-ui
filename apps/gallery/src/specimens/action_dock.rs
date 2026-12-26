@@ -1,4 +1,4 @@
-use cojeev_ui::ui::action_dock::ActionDock;
+use ariadyne_ui::ui::action_dock::ActionDock;
 use dioxus::prelude::*;
 
 #[component]

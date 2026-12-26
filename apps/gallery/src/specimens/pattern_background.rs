@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{PatternBackground, PatternBackgroundVariant};
+use ariadyne_ui::ui::{PatternBackground, PatternBackgroundVariant};
 use dioxus::prelude::*;
 
 const VARIANTS: &[(PatternBackgroundVariant, &str)] = &[

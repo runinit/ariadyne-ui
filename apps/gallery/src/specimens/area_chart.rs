@@ -1,6 +1,6 @@
 //! Weekly notes and ideas with selectable geometry and sample observations.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn sample_points(mode: &str) -> Vec<ChartPoint> {

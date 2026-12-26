@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, SculptureOrbit, SculptureOrbitState};
+use ariadyne_ui::ui::{Button, ButtonVariant, SculptureOrbit, SculptureOrbitState};
 use dioxus::prelude::*;
 
 #[component]

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::SunwashBackground;
+use ariadyne_ui::ui::SunwashBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

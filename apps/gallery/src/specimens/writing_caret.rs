@@ -1,4 +1,4 @@
-use cojeev_ui::ui::WritingCaret;
+use ariadyne_ui::ui::WritingCaret;
 use dioxus::prelude::*;
 
 #[component]

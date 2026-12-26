@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, PortalField, PortalSize, living_shader::FieldTone,
 };
 use dioxus::prelude::*;

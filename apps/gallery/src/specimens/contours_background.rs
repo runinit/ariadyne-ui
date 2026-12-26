@@ -1,6 +1,6 @@
 //! Gallery specimen for [`ContoursBackground`].
 
-use cojeev_ui::ui::ContoursBackground;
+use ariadyne_ui::ui::ContoursBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

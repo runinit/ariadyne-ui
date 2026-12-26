@@ -1,7 +1,7 @@
 //! Shared studio and gallery sample studies matching upstream `reference-effects.tsx` and
 //! `reference-galleries.tsx`.
 
-use cojeev_ui::ui::SignatureShape;
+use ariadyne_ui::ui::SignatureShape;
 
 pub(crate) fn encode_uri_component(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";

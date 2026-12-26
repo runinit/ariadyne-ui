@@ -1,6 +1,6 @@
-use cojeev_ui::ui::Meta;
+use ariadyne_ui::ui::Meta;
 #[allow(deprecated)]
-use cojeev_ui::ui::compact_dashboard::CompactDashboard;
+use ariadyne_ui::ui::compact_dashboard::CompactDashboard;
 use dioxus::prelude::*;
 
 #[allow(deprecated)]

@@ -1,4 +1,4 @@
-use cojeev_ui::{Slot, ui::*};
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 const AVATAR_IN: &str = "width:36px;height:36px;border-radius:var(--r-pill);background:var(--v-pink-soft);color:var(--v-text);display:grid;place-items:center;font-size:var(--fs-caps);font-weight:var(--fw-semibold)";
