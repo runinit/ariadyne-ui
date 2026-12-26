@@ -111,6 +111,7 @@ specimens! {
     "profile-card" => profile_card,
     "progress" => progress,
     "questionnaire" => questionnaire,
+    "radial-chart" => radial_chart,
     "radio-group" => radio_group,
     "reading-trail" => reading_trail,
     "resizable" => resizable,

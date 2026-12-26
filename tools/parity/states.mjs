@@ -1470,6 +1470,25 @@ export default {
     { name: "weekday", run: click("#day-wed") },
     { name: "selecting", at: [64, 240], run: click("#opt-weekly") },
   ],
+  "radial-chart": [
+    { name: "semicircle", run: click("#rc-variant-semicircle") },
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "hidden-ring", run: click(".v-chart-legend button") },
+    ...["ArrowRight", "End", "Escape"].map((key) => ({
+      name: `inspect-${key.toLowerCase()}`,
+      run: async (page) => {
+        await page.focus(".v-chart-svg");
+        await page.keyboard.press(key);
+      },
+    })),
+    ...["Next week", "All zero", "Missing observations", "Empty dataset"].map((label) => ({
+      name: label.toLowerCase().replaceAll(" ", "-"),
+      run: async (page) => {
+        await page.click(".v-chart-control [role=combobox]");
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+  ],
   "radio-group": [
     { name: "focus", run: (page) => page.focus("#rhythm-daily") },
     { name: "select", run: click("#rhythm-weekly") },
