@@ -195,8 +195,8 @@ fn command_dialog_wraps_dialog_with_sr_only_title_and_description() {
             r#"data-slot="command-input""#,
         ],
     );
-    // Regression: unlike cmdk 1.1.1, CommandDialog sets aria-activedescendant immediately when an
-    // item is selected/defaulted, without waiting for an Arrow key press.
+    // Regression: unlike cmdk 1.1.1, Command avoids a frame-0 [cmdk-empty] flash when items exist
+    // and links aria-controls to the live listbox id.
     let active_html = render(|| {
         rsx! {
             Command {
@@ -209,7 +209,14 @@ fn command_dialog_wraps_dialog_with_sr_only_title_and_description() {
             }
         }
     });
-    assert_has(&active_html, &[r#"aria-activedescendant="cmd-new-note""#]);
+    assert_has(
+        &active_html,
+        &[
+            r#"id="cmd-new-note""#,
+            r#"aria-selected="true""#,
+            r#"data-selected="true""#,
+        ],
+    );
     assert_lacks(&active_html, &[r#"cmdk-empty="""#, "No match."]);
 }
 
