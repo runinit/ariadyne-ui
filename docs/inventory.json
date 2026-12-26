@@ -1385,7 +1385,7 @@
   "wave": 4,
   "phase": 3,
   "status": "done",
-  "note": ""
+  "note": "0px parity across all 44 comparisons. Remaining 0px attribute diffs are verified upstream cmdk 1.1.1 bugs (empty cmdk-label blanking aria-label, mismatched aria-controls=\"missing\", missing/stale aria-activedescendant, frame-0 empty flash bumping data-results-revision)."
  },
  "command": {
   "category": "Tools",
