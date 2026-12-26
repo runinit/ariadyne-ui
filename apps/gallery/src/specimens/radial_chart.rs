@@ -8,7 +8,7 @@ fn sample_slices(mode: &str) -> Vec<ChartSlice> {
         return Vec::new();
     }
     let base = [
-        ("Weekly review", 82.0, ChartColor::Pink),
+        ("Weekly review", 82.0_f64, ChartColor::Pink),
         ("Reading goal", 64.0, ChartColor::Blue),
         ("Project notes", 74.0, ChartColor::Olive),
     ];
