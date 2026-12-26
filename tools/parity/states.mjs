@@ -667,6 +667,9 @@ export default {
     { name: "outside-click-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.mouse.click(4, 4); } },
     { name: "opening", at: [64, 160, 480], run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
   ],
+  "contours-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   "conversation-panel": [
     { name: "typing", run: async (page) => { await page.fill('[aria-label="Your message"]', "Looks calm and crisp."); } },
     {
