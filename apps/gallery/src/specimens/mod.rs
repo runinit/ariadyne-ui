@@ -131,4 +131,5 @@ specimens! {
     "word-stream" => word_stream,
     "work-side-panel" => work_side_panel,
     "writing-caret" => writing_caret,
+    "zoom-words" => zoom_words,
 }
