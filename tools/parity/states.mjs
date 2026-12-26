@@ -237,6 +237,17 @@ export default {
       run: (page) => page.focus("#dock-glass button[data-dock-index='1']"),
     },
   ],
+  "dropdown-menu": [
+    { name: "open", run: click("#open") },
+    { name: "highlight", run: async (page) => { await page.click("#open"); await page.keyboard.press("ArrowDown"); } },
+    { name: "submenu-open", run: async (page) => { await page.click("#open"); await page.click("#sub-share"); } },
+    { name: "checkbox-toggle", run: async (page) => { await page.click("#open"); await page.click("#chk-pin"); } },
+    { name: "radio-select", run: async (page) => { await page.click("#open"); await page.click("#radio-compact"); } },
+    { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
+    { name: "outside-click-close", run: async (page) => { await page.click("#open"); await page.mouse.click(4, 4); } },
+    { name: "edge-collision", run: click("#open-edge") },
+    { name: "opening", at: [64, 160, 480], run: click("#open") },
+  ],
   dropzone: [
     { name: "hover", run: (page) => page.hover("#default") },
     { name: "focus", run: (page) => page.focus("#default") },
