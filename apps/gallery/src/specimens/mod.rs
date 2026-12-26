@@ -63,6 +63,7 @@ specimens! {
     "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,
     "empty" => empty,
+    "falling-text" => falling_text,
     "field" => field,
     "flow" => flow,
     "focus-session" => focus_session,
