@@ -1,0 +1,8 @@
+/* Reset UA [popover] chrome so the D6 top-layer edit feedback matches fixed
+   viewport positioning of the upstream body portal. */
+[popover][data-slot="bento-edit-feedback"] {
+  inset: auto;
+  margin: 0;
+  overflow: visible;
+  -webkit-tap-highlight-color: initial;
+}

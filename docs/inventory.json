@@ -736,8 +736,8 @@
   ],
   "wave": 3,
   "phase": 4,
-  "status": "todo",
-  "note": ""
+  "status": "done",
+  "note": "0 px across all 28 parity comparisons; resize-details is 0 diff / 0 px; closed <details> triggers Chromium 159 ::details-content getComputedStyle 0x0 vs 59x52 flip on the last morph SVG (both sides have identical width:59px;height:52px inline style)."
  },
  "bento-grid": {
   "category": "Layout",

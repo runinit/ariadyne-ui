@@ -33,6 +33,7 @@ specimens! {
     "attachment" => attachment,
     "avatar" => avatar,
     "badge" => badge,
+    "bento-builder" => bento_builder,
     "bento-grid" => bento_grid,
     "breadcrumb" => breadcrumb,
     "bubble" => bubble,

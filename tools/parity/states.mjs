@@ -108,6 +108,50 @@ export default {
     { name: "hover-hex", run: (page) => page.hover("#hex-group [data-slot=\"avatar-hex\"]") },
   ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
+  "bento-builder": [
+    {
+      name: "interlock",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Interlock", exact: true }).click();
+      },
+    },
+    {
+      name: "reshaped",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Interlock", exact: true }).click();
+        await page.getByRole("button", { name: "Reshape edges", exact: true }).click();
+      },
+    },
+    {
+      name: "template",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+      },
+    },
+    {
+      name: "resize-feedback",
+      run: async (page) => {
+        const handle = page.getByRole("button", { name: "Resize right seam", exact: true });
+        await handle.focus();
+        await handle.press("ArrowRight");
+        await handle.press("ArrowRight");
+      },
+    },
+    {
+      name: "resize-details",
+      run: async (page) => {
+        await page.locator(".v-bento-builder__resize summary").click();
+      },
+    },
+    {
+      name: "swapped",
+      run: async (page) => {
+        await page.getByLabel("Swap with", { exact: true }).selectOption("b");
+        await page.getByRole("button", { name: "Swap tiles", exact: true }).click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      },
+    },
+  ],
   "bento-grid": [
     { name: "interlock", run: click("#mode-interlock") },
     {
