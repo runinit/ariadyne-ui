@@ -145,8 +145,23 @@ mod browser {
         });
 
         let mo_observe = Rc::clone(&observe);
-        let mutation_closure = Closure::<dyn FnMut(Array)>::new(move |_: Array| {
-            mo_observe();
+        let mo_follow = Rc::clone(&follow);
+        let mo_target = el.clone();
+        let mutation_closure = Closure::<dyn FnMut(Array)>::new(move |records: Array| {
+            let direct_child_list = records.iter().any(|item| {
+                item.dyn_into::<web_sys::MutationRecord>()
+                    .is_ok_and(|record| {
+                        record.type_() == "childList"
+                            && record
+                                .target()
+                                .is_some_and(|t| t.is_same_node(Some(mo_target.as_ref())))
+                    })
+            });
+            if direct_child_list {
+                mo_observe();
+            } else {
+                mo_follow();
+            }
         });
         let mutation = MutationObserver::new(mutation_closure.as_ref().unchecked_ref()).ok();
         if let Some(observer) = &mutation {

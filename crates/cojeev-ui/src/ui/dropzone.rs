@@ -331,7 +331,9 @@ pub fn Dropzone(
     let is_over = over();
     let selected_now = selected();
     let rejections_now = rejections();
-    let receipt_present = use_memo(move || show_receipt && !selected().is_empty());
+    let receipt_present = use_memo(use_reactive((&show_receipt,), move |(show,)| {
+        show && !selected().is_empty()
+    }));
     let error_present = use_memo(move || !rejections().is_empty());
 
     let (caller_described_by, forwarded) = extract_described_by(attributes);

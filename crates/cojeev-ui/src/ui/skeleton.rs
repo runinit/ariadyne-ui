@@ -109,15 +109,7 @@ fn has_class(attributes: &[Attribute], needle: &str) -> bool {
     })
 }
 
-fn paint_sheen(root: &HtmlElement, elapsed: Option<f64>, effect: SkeletonEffect) {
-    let Some(sheen) = root
-        .query_selector(".v-skel__sheen")
-        .ok()
-        .flatten()
-        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
-    else {
-        return;
-    };
+fn paint_sheen_el(sheen: &HtmlElement, elapsed: Option<f64>, effect: SkeletonEffect) {
     match elapsed {
         Some(t) if effect == SkeletonEffect::Shimmer => {
             // Motion passes transform values through `sanitize` (5 decimal places).
@@ -159,13 +151,30 @@ pub fn Skeleton(
 
     let mut current_effect = use_hook(|| CopyValue::new(effect));
     current_effect.set(effect);
+    let sheen_el = use_hook(|| CopyValue::new(None::<HtmlElement>));
 
     let morph = use_morph(MorphCategory::Skeleton);
     let (watch, stage) = use_motion_visibility();
     let active =
         use_memo(move || stage().enabled && stage().in_view && !paused() && !paused_by_class());
     let animate = use_loop(active.into(), move |root, elapsed| {
-        paint_sheen(root, elapsed, *current_effect.peek())
+        let mut sheen_slot = sheen_el;
+        let cached = sheen_slot.peek().clone();
+        let sheen = match cached {
+            Some(el) if el.is_connected() => Some(el),
+            _ => {
+                let found = root
+                    .query_selector(".v-skel__sheen")
+                    .ok()
+                    .flatten()
+                    .and_then(|el| el.dyn_into::<HtmlElement>().ok());
+                let _ = sheen_slot.try_write().map(|mut slot| *slot = found.clone());
+                found
+            }
+        };
+        if let Some(el) = sheen {
+            paint_sheen_el(&el, elapsed, *current_effect.peek());
+        }
     });
 
     let class = match variant.class() {

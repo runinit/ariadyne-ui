@@ -1540,6 +1540,12 @@ pub fn ScrollBar(
         }));
     });
 
+    let thumb_mount = use_callback(move |_: MountedEvent| {
+        if let (Some(rail), Some(vp)) = (rail_el.peek().as_ref(), (ctx.viewport)().as_ref()) {
+            sync_thumb_transform(rail, vp, vertical);
+        }
+    });
+
     if !should_render {
         return rsx! {};
     }
@@ -1711,12 +1717,6 @@ pub fn ScrollBar(
 
     let drag_thumb_down = Rc::clone(&thumb_pointer_offset);
     let drag_thumb_up = Rc::clone(&thumb_pointer_offset);
-
-    let thumb_mount = use_callback(move |_: MountedEvent| {
-        if let (Some(rail), Some(vp)) = (rail_el.peek().as_ref(), (ctx.viewport)().as_ref()) {
-            sync_thumb_transform(rail, vp, vertical);
-        }
-    });
 
     base.extend(attributes!(div {
         onmounted: move |event: MountedEvent| {
@@ -1978,13 +1978,14 @@ fn OwnedScrollBar(
             move || {
                 let mut cid = controlled_id;
                 let mut mets = metrics;
-                if *cid.peek() != id_value {
-                    cid.set(id_value.clone());
+                if cid.try_read().is_ok_and(|c| *c != id_value) {
+                    let _ = cid.try_write().map(|mut c| *c = id_value.clone());
                 }
                 let scroll_top = read_scroll_pos(&owner, true);
+                let client_height = f64::from(owner.client_height());
                 let geom = page_scroll_geometry(
                     f64::from(owner.scroll_height()),
-                    f64::from(owner.client_height()),
+                    client_height,
                     rail.get_bounding_client_rect().height(),
                     scroll_top,
                 );
@@ -2006,11 +2007,11 @@ fn OwnedScrollBar(
                     thumb_offset: geom.thumb_offset,
                     travel: geom.travel,
                     scroll_top,
-                    viewport: f64::from(owner.client_height()),
+                    viewport: client_height,
                     native_fallback,
                 };
-                if *mets.peek() != next {
-                    mets.set(next);
+                if mets.try_read().is_ok_and(|m| *m != next) {
+                    let _ = mets.try_write().map(|mut m| *m = next);
                 }
             }
         };

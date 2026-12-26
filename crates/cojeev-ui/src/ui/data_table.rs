@@ -232,6 +232,7 @@ pub(crate) fn compare_sort_values(a: &DataTableSortValue, b: &DataTableSortValue
                 x.total_cmp(y)
             }
         }
+        (DataTableSortValue::Text(sa), DataTableSortValue::Text(sb)) => compare_text_locale(sa, sb),
         _ => {
             let sa = sort_value_as_text(a);
             let sb = sort_value_as_text(b);
