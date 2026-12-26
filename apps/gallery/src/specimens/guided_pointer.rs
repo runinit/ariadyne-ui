@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 
 const CARD: &str = "position:absolute;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px;overflow-wrap:anywhere";
 const CONTROLS: &str = "display:flex;gap:12px;flex-wrap:wrap";
-const SMALL: &str = "margin:0;font-size:14px;line-height:20px";
+const SMALL: &str = "margin:0;font-size:14px;line-height:20px;color:var(--v-text-2)";
 const LABELS: [&str; 3] = ["Notice an idea", "Choose a direction", "Stay with it"];
 
 #[component]
@@ -42,7 +42,7 @@ pub fn Specimen() -> Element {
             div { style: "position:relative;height:320px;border-radius:28px;background:var(--v-beige);overflow:hidden",
                 div { style: "{CARD};top:22px;left:20px",
                     "Notice an idea"
-                    small { class: "v-quiet", style: "display:block", "Make a little room." }
+                    small { class: "v-quiet", style: "display:block;color:var(--v-text-2)", "Make a little room." }
                 }
                 div { style: "{CARD};top:123px;right:24px;background:var(--v-pink);color:var(--v-on-accent)",
                     "Choose a direction"
@@ -50,7 +50,7 @@ pub fn Specimen() -> Element {
                 }
                 div { style: "{CARD};bottom:24px;left:28%",
                     "Stay with it"
-                    small { class: "v-quiet", style: "display:block", "A moment to consider." }
+                    small { class: "v-quiet", style: "display:block;color:var(--v-text-2)", "A moment to consider." }
                 }
                 GuidedPointer { points, active_id: Some(points.read()[index].id.clone()), glyph: glyph(), replay_key: replay }
             }
