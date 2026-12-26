@@ -1810,4 +1810,15 @@ export default {
     { name: "focus-link", run: (page) => page.focus("#prose-link") },
     { name: "hover-link", run: (page) => page.hover("#prose-link") },
   ],
+  "work-side-panel": [
+    { name: "toggle-task", run: click('[data-assembly-part="task-1"]') },
+    { name: "reset", run: click('[data-assembly-part="secondary"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('[data-assembly-part="task-1"]');
+        await page.keyboard.press("Enter");
+      },
+    },
+  ],
 };

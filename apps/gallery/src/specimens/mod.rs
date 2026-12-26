@@ -121,4 +121,5 @@ specimens! {
     "tooltip" => tooltip,
     "tree" => tree,
     "typography" => typography,
+    "work-side-panel" => work_side_panel,
 }
