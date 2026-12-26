@@ -18,12 +18,17 @@ export function snapshot(name) {
   // References differ by generated id, so compare what they point at.
   const reference = (value) => value.split(/\s+/).map((id) => paths.get(document.getElementById(id)) ?? `missing`).join(" ");
   const REFERENCES = new Set(["for", "aria-controls", "aria-labelledby", "aria-describedby", "aria-activedescendant", "aria-owns", "list"]);
+  const originRe = location.origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const urlRefRe = new RegExp(`url\\((["']?)(?:${originRe}[^)"']*)?#([^)"']+)\\1\\)`, "g");
+  const urlReference = (value) => value.includes("url(") && value.includes("#")
+    ? value.replace(urlRefRe, (_, _q, id) => `url(${paths.get(document.getElementById(id)) ?? "missing"})`)
+    : value;
   const SKIP = new Set(["class", "style", "id", "data-dioxus-id", "popover"]);
   const styles = (el, pseudo) => {
     const cs = getComputedStyle(el, pseudo);
     if (pseudo && cs.content === "none") return null;
     // Custom properties are inputs: dx rewrites their text when it minifies, and what they set is compared.
-    return Object.fromEntries([...cs].filter((p) => !p.startsWith("--")).map((p) => [p, cs.getPropertyValue(p)]));
+    return Object.fromEntries([...cs].filter((p) => !p.startsWith("--")).map((p) => [p, urlReference(cs.getPropertyValue(p))]));
   };
   return elements.map(([el, path]) => {
     const box = el.getBoundingClientRect();
@@ -33,7 +38,7 @@ export function snapshot(name) {
       id: el.id,
       classes: [...el.classList],
       attributes: Object.fromEntries(
-        [...el.attributes].filter((a) => !SKIP.has(a.name) && !a.name.startsWith("on")).map((a) => [a.name, REFERENCES.has(a.name) ? reference(a.value) : a.value]),
+        [...el.attributes].filter((a) => !SKIP.has(a.name) && !a.name.startsWith("on")).map((a) => [a.name, REFERENCES.has(a.name) ? reference(a.value) : urlReference(a.value)]),
       ),
       state: { value: el.value, checked: el.checked, indeterminate: el.indeterminate, focused: el === document.activeElement, inert: el.inert },
       text: [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim(),
