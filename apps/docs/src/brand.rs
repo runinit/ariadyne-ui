@@ -9,8 +9,9 @@ use crate::{
 use cojeev_ui::{
     Slot,
     ui::{
-        Button, ButtonSize, ButtonVariant, Icon, IconSize, MotionPresence, MotionSurface,
-        PresencePreset, Shape, ShapeName, icons,
+        AnimatedIcon, Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, Card,
+        CardSize, CardVariant, IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment,
+        MotionPresence, MotionSurface, PresencePreset, Separator, Shape, ShapeName, icons,
     },
 };
 use dioxus::prelude::*;
@@ -46,6 +47,11 @@ pub(crate) fn SiteHeader() -> Element {
     let search = use_docs_search();
     let current = use_route::<Route>();
     let home_href = route_href(&Route::Landing {});
+    let active_nav = match &current {
+        Route::Catalog {} | Route::Component { .. } => Some("components".to_string()),
+        Route::GettingStarted {} => Some("getting-started".to_string()),
+        _ => None,
+    };
 
     rsx! {
         a { class: "story-skip", href: "#story-main", "Skip to content" }
@@ -76,17 +82,21 @@ pub(crate) fn SiteHeader() -> Element {
                 span { class: "story-brand-ui", aria_hidden: "true", "for Dioxus" }
             }
             nav { class: "story-nav", aria_label: "Main navigation",
-                Link {
-                    to: Route::Catalog {},
-                    class: "story-link",
-                    aria_current: matches!(current, Route::Catalog {} | Route::Component { .. }).then_some("page"),
-                    "Components"
-                }
-                Link {
-                    to: Route::GettingStarted {},
-                    class: "story-link",
-                    aria_current: matches!(current, Route::GettingStarted {}).then_some("page"),
-                    "Get started"
+                ButtonGroup {
+                    value: active_nav,
+                    aria_label: "Primary routes",
+                    ButtonGroupItem {
+                        value: "components",
+                        aria_current: matches!(current, Route::Catalog {} | Route::Component { .. }).then_some("page"),
+                        r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, None),
+                        "Components"
+                    }
+                    ButtonGroupItem {
+                        value: "getting-started",
+                        aria_current: matches!(current, Route::GettingStarted {}).then_some("page"),
+                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
+                        "Get started"
+                    }
                 }
             }
             div { class: "story-header-tools",
@@ -95,7 +105,7 @@ pub(crate) fn SiteHeader() -> Element {
                     size: ButtonSize::Sm,
                     aria_label: "Search components",
                     onclick: move |_| search.open_search(),
-                    Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                    AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                 }
                 DocsMotionPanel { icon_only: true }
                 ThemeControl { show_label: true, responsive: true }
@@ -106,7 +116,7 @@ pub(crate) fn SiteHeader() -> Element {
                     aria_label: if mobile_open() { "Close navigation" } else { "Open navigation" },
                     aria_expanded: if mobile_open() { "true" } else { "false" },
                     onclick: move |_| mobile_open.toggle(),
-                    Icon {
+                    AnimatedIcon {
                         icon: if mobile_open() { icons::X } else { icons::MENU },
                         size: IconSize::Sm,
                     }
@@ -115,37 +125,45 @@ pub(crate) fn SiteHeader() -> Element {
         }
         MotionPresence { present: mobile_open(),
             MotionSurface { preset: PresencePreset::Rise,
-                nav {
+                Card {
+                    variant: CardVariant::Panel,
+                    size: CardSize::Sm,
                     class: "story-mobile-nav",
-                    aria_label: "Mobile navigation",
-                    onkeydown: move |e: KeyboardEvent| {
-                        if e.key() == Key::Escape && *mobile_open.peek() {
-                            e.prevent_default();
-                            mobile_open.set(false);
+                    nav {
+                        aria_label: "Mobile navigation",
+                        onkeydown: move |e: KeyboardEvent| {
+                            if e.key() == Key::Escape && *mobile_open.peek() {
+                                e.prevent_default();
+                                mobile_open.set(false);
+                            }
+                        },
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
+                                route_slot(Route::Catalog {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Components"
                         }
-                    },
-                    Button {
-                        variant: ButtonVariant::Ghost,
-                        r#as: move |slot: Slot| {
-                            route_slot(Route::Catalog {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
-                        },
-                        "Components"
-                    }
-                    Button {
-                        variant: ButtonVariant::Ghost,
-                        r#as: move |slot: Slot| {
-                            route_slot(Route::GettingStarted {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
-                        },
-                        "Get started"
-                    }
-                    Button {
-                        variant: ButtonVariant::Secondary,
-                        onclick: move |_| {
-                            mobile_open.set(false);
-                            search.open_search();
-                        },
-                        Icon { icon: icons::SEARCH, size: IconSize::Sm }
-                        "Search components (⌘K)"
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
+                                route_slot(Route::GettingStarted {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Get started"
+                        }
+                        Separator { decorative: true }
+                        Button {
+                            variant: ButtonVariant::Secondary,
+                            full_width: true,
+                            onclick: move |_| {
+                                mobile_open.set(false);
+                                search.open_search();
+                            },
+                            AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
+                            "Search components (⌘K)"
+                        }
                     }
                 }
             }
@@ -162,6 +180,7 @@ pub(crate) fn SiteFooter(
 ) -> Element {
     rsx! {
         footer { class: "story-footer",
+            Separator { decorative: true, class: "story-footer-sep" }
             if !compact {
                 div { class: "story-footer-wordmark", aria_hidden: "true",
                     span { "Make it feel " em { "human." } }
@@ -173,12 +192,22 @@ pub(crate) fn SiteFooter(
                 div { class: "story-footer-links",
                     Link { to: Route::Catalog {}, class: "story-link", "Components" }
                     Link { to: Route::GettingStarted {}, class: "story-link", "Get started" }
-                    a {
-                        href: "https://github.com/luv-jeri/cojeev-ui",
+                    LivingLink {
+                        href: "https://github.com/runinit/cojeev-dioxus",
+                        direction: LivingLinkDirection::UpRight,
+                        treatment: LivingLinkTreatment::UnderlineStart,
                         target: "_blank",
                         rel: "noopener noreferrer",
-                        class: "story-link",
-                        Icon { icon: icons::GITHUB, size: IconSize::Sm }
+                        class: "story-living-link",
+                        "GitHub"
+                    }
+                    LivingLink {
+                        href: "https://github.com/luv-jeri/cojeev-ui",
+                        direction: LivingLinkDirection::UpRight,
+                        treatment: LivingLinkTreatment::Contour,
+                        target: "_blank",
+                        rel: "noopener noreferrer",
+                        class: "story-living-link",
                         "Upstream"
                     }
                     DocsMotionPanel { label: "Motion settings" }

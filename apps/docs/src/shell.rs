@@ -11,10 +11,12 @@ use crate::{
 use cojeev_ui::{
     Slot,
     ui::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonShape, ButtonSize, ButtonVariant, Icon,
-        IconSize, MotionPresence, MotionSurface, PresencePreset, ScrollArea, ScrollAreaType,
-        Sidebar, SidebarAppearance, SidebarContent, SidebarFooter, SidebarLayout, SidebarMenuLabel,
-        icons,
+        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonShape, ButtonSize,
+        ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, IconSize,
+        MotionPresence, MotionSurface, PresencePreset, ScrollArea, ScrollAreaType,
+        ScrollAreaVariant, Sidebar, SidebarAppearance, SidebarContent, SidebarFooter,
+        SidebarHeader, SidebarLayout, SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel,
+        SidebarTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -66,75 +68,48 @@ pub(crate) fn DocsLayout() -> Element {
     };
 
     let render_nav_tree = |on_select: Option<Callback<()>>| {
-        let on_catalog_click = on_select;
         let is_catalog = matches!(current, Route::Catalog {});
-        let home_href = route_href(&Route::Landing {});
-        let gs_href = route_href(&Route::GettingStarted {});
-        let cat_href = route_href(&Route::Catalog {});
+        let is_home = matches!(current, Route::Landing {});
+        let is_gs = matches!(current, Route::GettingStarted {});
+        let count_badge = format!("{live_count}/{total}");
         rsx! {
             SidebarContent { aria_label: "Component documentation", class: "docs-navigation",
                 div { class: "docs-overview-links",
-                    a {
+                    SidebarMenuButton {
+                        is_active: is_home,
+                        label: "Home",
                         class: "docs-nav-item",
-                        href: "{home_href}",
-                        onclick: move |e: MouseEvent| {
-                            if e.modifiers().is_empty()
-                                && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
-                            {
-                                e.prevent_default();
-                                if let Some(cb) = on_select {
-                                    cb.call(());
-                                }
-                                navigator().push(Route::Landing {});
-                            }
-                        },
-                        "Home"
+                        r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
+                        SidebarMenuLabel { "Home" }
                     }
-                    a {
+                    SidebarMenuButton {
+                        is_active: is_gs,
+                        label: "Getting started",
                         class: "docs-nav-item",
-                        href: "{gs_href}",
-                        onclick: move |e: MouseEvent| {
-                            if e.modifiers().is_empty()
-                                && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
-                            {
-                                e.prevent_default();
-                                if let Some(cb) = on_select {
-                                    cb.call(());
-                                }
-                                navigator().push(Route::GettingStarted {});
-                            }
-                        },
-                        "Getting started"
+                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
+                        SidebarMenuLabel { "Getting started" }
                     }
-                    a {
+                    SidebarMenuButton {
+                        is_active: is_catalog,
+                        label: "All components",
                         class: "docs-nav-item",
-                        href: "{cat_href}",
-                        aria_current: is_catalog.then_some("page"),
-                        onclick: move |e: MouseEvent| {
-                            if e.modifiers().is_empty()
-                                && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
-                            {
-                                e.prevent_default();
-                                if let Some(cb) = on_catalog_click {
-                                    cb.call(());
-                                }
-                                navigator().push(Route::Catalog {});
-                            }
-                        },
-                        span { "All components" }
-                        span { class: "docs-nav-phase", "{live_count}/{total}" }
+                        r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
+                        SidebarMenuLabel { "All components" }
+                        SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
                     }
                 }
                 for (group_name, entries) in groups.iter() {
-                    details {
+                    Collapsible {
                         key: "{group_name}",
+                        default_open: true,
                         class: "docs-library-group",
-                        open: true,
-                        summary { aria_label: "{group_name}, {entries.len()} components",
+                        CollapsibleTrigger {
+                            class: "docs-library-trigger",
+                            aria_label: "{group_name}, {entries.len()} components",
                             span { "{group_name}" }
-                            small { "{entries.len()}" }
+                            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{entries.len()}" }
                         }
-                        div {
+                        CollapsibleContent { class: "docs-library-items",
                             for entry in entries.iter() {
                                 {
                                     let slug = entry.name.to_string();
@@ -142,29 +117,18 @@ pub(crate) fn DocsLayout() -> Element {
                                     let is_active = active_slug.as_deref() == Some(entry.name);
                                     let is_done = entry.status == ComponentStatus::Done;
                                     let target = Route::Component { name: slug.clone() };
-                                    let href = route_href(&target);
                                     let phase_tag = format!("P{}", entry.phase);
                                     rsx! {
-                                        a {
+                                        SidebarMenuButton {
                                             key: "{slug}",
+                                            is_active,
+                                            label: title.clone(),
                                             class: "docs-nav-item",
-                                            href: "{href}",
                                             "data-status": if is_done { "done" } else { "upcoming" },
-                                            aria_current: is_active.then_some("page"),
-                                            onclick: move |e: MouseEvent| {
-                                                if e.modifiers().is_empty()
-                                                    && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
-                                                {
-                                                    e.prevent_default();
-                                                    if let Some(cb) = on_select {
-                                                        cb.call(());
-                                                    }
-                                                    navigator().push(target.clone());
-                                                }
-                                            },
+                                            r#as: move |slot: Slot| route_slot(target.clone(), slot, on_select),
                                             SidebarMenuLabel { "{title}" }
                                             if !is_done {
-                                                span { class: "docs-nav-phase", "{phase_tag}" }
+                                                SidebarMenuBadge { class: "docs-nav-phase", "{phase_tag}" }
                                             }
                                         }
                                     }
@@ -213,7 +177,7 @@ pub(crate) fn DocsLayout() -> Element {
                     expanded.set(next);
                     save_nav_expanded(next);
                 },
-                div { class: "docs-rail-heading",
+                SidebarHeader { class: "docs-rail-heading",
                     a {
                         class: "docs-brand",
                         href: "{desktop_home_href}",
@@ -236,20 +200,8 @@ pub(crate) fn DocsLayout() -> Element {
                             }
                         }
                     }
-                    Button {
-                        variant: ButtonVariant::Ghost,
-                        size: ButtonSize::Sm,
+                    SidebarTrigger {
                         aria_label: if expanded() { "Collapse navigation" } else { "Expand navigation" },
-                        aria_expanded: if expanded() { "true" } else { "false" },
-                        onclick: move |_| {
-                            let next = !expanded();
-                            expanded.set(next);
-                            save_nav_expanded(next);
-                        },
-                        Icon {
-                            icon: if expanded() { icons::CHEVRON_LEFT } else { icons::CHEVRON_RIGHT },
-                            size: IconSize::Sm,
-                        }
                     }
                 }
                 if expanded() {
@@ -266,7 +218,7 @@ pub(crate) fn DocsLayout() -> Element {
                     class: "docs-search-launch",
                     aria_label: "Search components",
                     onclick: move |_| search.open_search(),
-                    Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                    AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     if expanded() {
                         span { "Search library" }
                         kbd { "⌘K" }
@@ -276,6 +228,7 @@ pub(crate) fn DocsLayout() -> Element {
                     ScrollArea {
                         class: "docs-navigation-scroll",
                         r#type: ScrollAreaType::Auto,
+                        variant: ScrollAreaVariant::Plain,
                         {render_nav_tree(None)}
                     }
                 }
@@ -313,7 +266,7 @@ pub(crate) fn DocsLayout() -> Element {
                             mobile_open.set(false);
                             search.open_search();
                         },
-                        Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     }
                     ThemeControl { show_label: false }
                     Button {
@@ -323,7 +276,7 @@ pub(crate) fn DocsLayout() -> Element {
                         aria_expanded: if mobile_open() { "true" } else { "false" },
                         aria_controls: "docs-mobile-nav",
                         onclick: move |_| mobile_open.toggle(),
-                        Icon {
+                        AnimatedIcon {
                             icon: if mobile_open() { icons::X } else { icons::MENU },
                             size: IconSize::Sm,
                         }
@@ -339,28 +292,38 @@ pub(crate) fn DocsLayout() -> Element {
                         role: "dialog",
                         aria_label: "Browse components",
                         tabindex: "-1",
-                        div { class: "docs-rail-settings",
-                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                                "{live_count} / {total} live"
+                        Sidebar {
+                            layout: SidebarLayout::Container,
+                            appearance: SidebarAppearance::Drawer,
+                            open: Some(true),
+                            class: "docs-mobile-sidebar",
+                            div { class: "docs-rail-settings",
+                                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
+                                    "{live_count} / {total} live"
+                                }
+                                DocsMotionPanel { label: "Motion" }
                             }
-                            DocsMotionPanel { label: "Motion" }
-                        }
-                        ScrollArea {
-                            class: "docs-mobile-drawer-scroll",
-                            r#type: ScrollAreaType::Auto,
-                            {render_nav_tree(Some(Callback::new(move |()| mobile_open.set(false))))}
-                        }
-                        Button {
-                            variant: ButtonVariant::Ghost,
-                            size: ButtonSize::Sm,
-                            r#as: move |slot: Slot| {
-                                route_slot(
-                                    Route::GettingStarted {},
-                                    slot,
-                                    Some(Callback::new(move |()| mobile_open.set(false))),
-                                )
-                            },
-                            "Getting started guide"
+                            ScrollArea {
+                                class: "docs-mobile-drawer-scroll",
+                                r#type: ScrollAreaType::Auto,
+                                variant: ScrollAreaVariant::Plain,
+                                {render_nav_tree(Some(Callback::new(move |()| mobile_open.set(false))))}
+                            }
+                            SidebarFooter {
+                                Button {
+                                    variant: ButtonVariant::Ghost,
+                                    size: ButtonSize::Sm,
+                                    full_width: true,
+                                    r#as: move |slot: Slot| {
+                                        route_slot(
+                                            Route::GettingStarted {},
+                                            slot,
+                                            Some(Callback::new(move |()| mobile_open.set(false))),
+                                        )
+                                    },
+                                    "Getting started guide"
+                                }
+                            }
                         }
                     }
                 }

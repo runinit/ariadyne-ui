@@ -8,8 +8,11 @@ use crate::{
     route::Route,
 };
 use cojeev_ui::ui::{
-    Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Icon, IconSize, InputGroup,
-    InputGroupAddon, InputGroupButton, InputGroupInput, Progress, ProgressAppearance, icons,
+    AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonGroup, ButtonGroupItem, ButtonSize,
+    ButtonVariant, Card, CardDescription, CardFooter, CardHeader, CardSize, CardTitle, CardVariant,
+    EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, IconSize, InputGroup,
+    InputGroupAddon, InputGroupButton, InputGroupInput, ItemAdornment, ItemAdornmentSize, Progress,
+    ProgressAppearance, Separator, icons,
 };
 use dioxus::prelude::*;
 
@@ -18,6 +21,16 @@ enum StatusFilter {
     All,
     Live,
     Upcoming,
+}
+
+impl StatusFilter {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Live => "live",
+            Self::Upcoming => "upcoming",
+        }
+    }
 }
 
 #[component]
@@ -35,6 +48,38 @@ pub(crate) fn Catalog() -> Element {
     let needle = filter().trim().to_lowercase();
     let active_status = status();
     let active_phase = phase_filter();
+    let phase_value = active_phase.map_or_else(|| "all".to_string(), |p| p.to_string());
+
+    let visible_groups: Vec<_> = groups
+        .iter()
+        .filter_map(|(group_name, entries)| {
+            let visible: Vec<_> = entries
+                .iter()
+                .copied()
+                .filter(|entry| match active_status {
+                    StatusFilter::All => true,
+                    StatusFilter::Live => entry.status == ComponentStatus::Done,
+                    StatusFilter::Upcoming => entry.status != ComponentStatus::Done,
+                })
+                .filter(|entry| active_phase.is_none_or(|p| entry.phase == p))
+                .filter(|entry| {
+                    if needle.is_empty() {
+                        return true;
+                    }
+                    let title = display_title(entry.name).to_lowercase();
+                    entry.name.contains(&needle)
+                        || title.contains(&needle)
+                        || entry.category.to_lowercase().contains(&needle)
+                        || entry
+                            .exports
+                            .iter()
+                            .any(|ex| ex.to_lowercase().contains(&needle))
+                })
+                .collect();
+            (!visible.is_empty()).then_some((group_name, visible))
+        })
+        .collect();
+    let total_visible: usize = visible_groups.iter().map(|(_, items)| items.len()).sum();
 
     rsx! {
         div { class: "docs-article",
@@ -54,10 +99,10 @@ pub(crate) fn Catalog() -> Element {
                 }
             }
 
-            div { class: "docs-catalog-filters",
+            Card { variant: CardVariant::Panel, class: "docs-catalog-filters",
                 InputGroup {
                     InputGroupAddon {
-                        Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     }
                     InputGroupInput {
                         aria_label: "Filter components",
@@ -72,119 +117,123 @@ pub(crate) fn Catalog() -> Element {
                                 size: ButtonSize::Sm,
                                 aria_label: "Clear filter",
                                 onclick: move |_| filter.set(String::new()),
-                                Icon { icon: icons::X, size: IconSize::Sm }
+                                AnimatedIcon { icon: icons::X, size: IconSize::Sm }
                             }
                         }
                     }
                 }
-                div { class: "docs-filter-pills", role: "group", aria_label: "Status filter",
-                    Button {
-                        size: ButtonSize::Sm,
-                        variant: if active_status == StatusFilter::All { ButtonVariant::Default } else { ButtonVariant::Outline },
-                        onclick: move |_| status.set(StatusFilter::All),
-                        "All ({total})"
-                    }
-                    Button {
-                        size: ButtonSize::Sm,
-                        variant: if active_status == StatusFilter::Live { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                        onclick: move |_| status.set(StatusFilter::Live),
-                        "Live ({live})"
-                    }
-                    Button {
-                        size: ButtonSize::Sm,
-                        variant: if active_status == StatusFilter::Upcoming { ButtonVariant::Default } else { ButtonVariant::Outline },
-                        onclick: move |_| status.set(StatusFilter::Upcoming),
-                        "Upcoming ({upcoming})"
+                div { class: "docs-filter-pills",
+                    ButtonGroup {
+                        value: Some(active_status.as_str().to_string()),
+                        aria_label: "Status filter",
+                        on_value_change: move |next: String| {
+                            status.set(match next.as_str() {
+                                "live" => StatusFilter::Live,
+                                "upcoming" => StatusFilter::Upcoming,
+                                _ => StatusFilter::All,
+                            });
+                        },
+                        ButtonGroupItem { value: "all", "All ({total})" }
+                        ButtonGroupItem { value: "live", "Live ({live})" }
+                        ButtonGroupItem { value: "upcoming", "Upcoming ({upcoming})" }
                     }
                 }
-                div { class: "docs-filter-pills", role: "group", aria_label: "Phase filter",
-                    Button {
-                        size: ButtonSize::Sm,
-                        variant: if active_phase.is_none() { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                        onclick: move |_| phase_filter.set(None),
-                        "All phases"
-                    }
-                    for phase in 1u8..=7u8 {
-                        Button {
-                            key: "{phase}",
-                            size: ButtonSize::Sm,
-                            variant: if active_phase == Some(phase) { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                            onclick: move |_| {
-                                if active_phase == Some(phase) {
+                div { class: "docs-filter-pills",
+                    ButtonGroup {
+                        class: "docs-phase-group",
+                        value: Some(phase_value),
+                        aria_label: "Phase filter",
+                        on_value_change: move |next: String| {
+                            if next == "all" {
+                                phase_filter.set(None);
+                            } else if let Ok(phase) = next.parse::<u8>() {
+                                if *phase_filter.peek() == Some(phase) {
                                     phase_filter.set(None);
                                 } else {
                                     phase_filter.set(Some(phase));
                                 }
-                            },
-                            "Phase {phase}"
+                            }
+                        },
+                        ButtonGroupItem { value: "all", "All phases" }
+                        for phase in 1u8..=7u8 {
+                            ButtonGroupItem {
+                                key: "{phase}",
+                                value: phase.to_string(),
+                                "Phase {phase}"
+                            }
                         }
                     }
                 }
             }
 
-            for (group_name, entries) in groups.iter() {
-                {
-                    let visible: Vec<_> = entries
-                        .iter()
-                        .copied()
-                        .filter(|entry| match active_status {
-                            StatusFilter::All => true,
-                            StatusFilter::Live => entry.status == ComponentStatus::Done,
-                            StatusFilter::Upcoming => entry.status != ComponentStatus::Done,
-                        })
-                        .filter(|entry| active_phase.is_none_or(|p| entry.phase == p))
-                        .filter(|entry| {
-                            if needle.is_empty() {
-                                return true;
+            if total_visible == 0 {
+                EmptyState { variant: EmptyStateVariant::Filtered, role: "status",
+                    EmptyStateTitle { "No matching components" }
+                    EmptyStateDescription {
+                        "No components match your active query and filters."
+                    }
+                    Button {
+                        variant: ButtonVariant::Secondary,
+                        size: ButtonSize::Sm,
+                        onclick: move |_| {
+                            filter.set(String::new());
+                            status.set(StatusFilter::All);
+                            phase_filter.set(None);
+                        },
+                        "Reset filters"
+                    }
+                }
+            } else {
+                for (group_name, visible) in visible_groups {
+                    section { key: "{group_name}", class: "docs-catalog-group",
+                        Separator { decorative: true, class: "docs-section-sep" }
+                        div { class: "docs-catalog-group-head",
+                            h2 { "{group_name}" }
+                            span { style: "font-size:var(--fs-meta);color:var(--v-text-2);font-variant-numeric:tabular-nums",
+                                "{visible.len()} items"
                             }
-                            let title = display_title(entry.name).to_lowercase();
-                            entry.name.contains(&needle)
-                                || title.contains(&needle)
-                                || entry.category.to_lowercase().contains(&needle)
-                                || entry.exports.iter().any(|ex| ex.to_lowercase().contains(&needle))
-                        })
-                        .collect();
-
-                    if visible.is_empty() {
-                        rsx! {}
-                    } else {
-                        rsx! {
-                            section { key: "{group_name}", class: "docs-catalog-group",
-                                div { class: "docs-catalog-group-head",
-                                    h2 { "{group_name}" }
-                                    span { style: "font-size:var(--fs-meta);color:var(--v-text-2);font-variant-numeric:tabular-nums",
-                                        "{visible.len()} items"
-                                    }
-                                }
-                                div { class: "docs-catalog-grid",
-                                    for entry in visible {
-                                        {
-                                            let is_done = entry.status == ComponentStatus::Done;
-                                            let title = display_title(entry.name);
-                                            let desc = examples::guide(entry.name)
-                                                .map(|g| g.description.to_string())
-                                                .unwrap_or_else(|| format!("Scheduled for Phase {}, Wave {}.", entry.phase, entry.wave));
-                                            let export_count = entry.exports.len();
-                                            let slug = entry.name.to_string();
-                                            rsx! {
-                                                Link {
-                                                    key: "{entry.name}",
-                                                    to: Route::Component { name: slug },
-                                                    class: "docs-catalog-card",
-                                                    "data-status": if is_done { "done" } else { "upcoming" },
-                                                    div { class: "docs-catalog-card-top",
-                                                        h3 { "{title}" }
+                        }
+                        div { class: "docs-catalog-grid",
+                            for entry in visible {
+                                {
+                                    let is_done = entry.status == ComponentStatus::Done;
+                                    let title = display_title(entry.name);
+                                    let desc = examples::guide(entry.name)
+                                        .map(|g| g.description.to_string())
+                                        .unwrap_or_else(|| format!("Scheduled for Phase {}, Wave {}.", entry.phase, entry.wave));
+                                    let export_count = entry.exports.len();
+                                    let slug = entry.name.to_string();
+                                    rsx! {
+                                        Link {
+                                            key: "{entry.name}",
+                                            to: Route::Component { name: slug },
+                                            class: "docs-catalog-link",
+                                            Card {
+                                                variant: if is_done { CardVariant::Default } else { CardVariant::Cream },
+                                                size: CardSize::Sm,
+                                                lift: is_done,
+                                                class: "docs-catalog-card",
+                                                "data-status": if is_done { "done" } else { "upcoming" },
+                                                CardHeader { class: "docs-catalog-card-top",
+                                                    div { class: "docs-catalog-card-lead",
                                                         if is_done {
-                                                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
-                                                        } else {
-                                                            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry.phase)}" }
+                                                            ItemAdornment {
+                                                                identity: entry.name,
+                                                                size: ItemAdornmentSize::Sm,
+                                                            }
                                                         }
+                                                        CardTitle { "{title}" }
                                                     }
-                                                    p { "{desc}" }
-                                                    div { class: "docs-catalog-card-meta",
-                                                        span { "{entry.name}" }
-                                                        span { "{export_count} exports" }
+                                                    if is_done {
+                                                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
+                                                    } else {
+                                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry.phase)}" }
                                                     }
+                                                }
+                                                CardDescription { "{desc}" }
+                                                CardFooter { class: "docs-catalog-card-meta",
+                                                    span { "{entry.name}" }
+                                                    span { "{export_count} exports" }
                                                 }
                                             }
                                         }
