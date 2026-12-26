@@ -973,6 +973,27 @@ export default {
     { name: "hover", at: [80], run: (page) => page.hover("#kbd-cmd") },
   ],
   label: [{ name: "click", run: click("#lbl") }],
+  "line-chart": [
+    { name: "smooth", run: click("#lc-mode-smooth") },
+    { name: "step", run: click("#lc-mode-step") },
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "hidden-series", run: click(".v-chart-legend button") },
+    { name: "pointer", run: (page) => page.hover(".v-chart-svg", { position: { x: 120, y: 120 } }) },
+    ...["ArrowRight", "End", "Escape"].map((key) => ({
+      name: `inspect-${key.toLowerCase()}`,
+      run: async (page) => {
+        await page.focus(".v-chart-svg");
+        await page.keyboard.press(key);
+      },
+    })),
+    ...["Next week", "All zero", "Missing observations", "Empty dataset"].map((label) => ({
+      name: label.toLowerCase().replace(/\s+/g, "-"),
+      run: async (page) => {
+        await page.click(".v-chart-control [role=combobox]");
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+  ],
   "linear-modal": [
     { name: "variant-compact", run: click("#variant-compact") },
     { name: "variant-centered", run: click("#variant-centered") },
