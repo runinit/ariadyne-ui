@@ -143,6 +143,7 @@ pub fn Chart(
                     ChartBar {
                         key: "{index}", value: row.value.unwrap_or_default(), max: ceiling,
                         variant: if row.value.is_none() { ChartBarVariant::Dash } else { row.variant },
+                        role: "img",
                         aria_label: row.description(), title: row.description(),
                     }
                 }
@@ -191,13 +192,41 @@ pub fn ChartLine(
     children: Element,
 ) -> Element {
     let id = use_chart_id();
+    let title_id = id.clone();
+    let title_caption = caption.clone();
+    let mut title_el = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let on_mount = move |event: MountedEvent| {
+        #[cfg(target_arch = "wasm32")]
+        if crate::motion::BROWSER
+            && let Some(svg) = event.data().downcast::<web_sys::Element>()
+            && let Some(title) = crate::motion::browser::dom::svg("title", &[("id", &title_id)])
+        {
+            let el: web_sys::Element = title.into();
+            el.set_text_content(Some(&title_caption));
+            let _ = svg.insert_before(&el, svg.first_child().as_ref());
+            title_el.set(Some(el));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (&event, &title_id, &title_caption, &mut title_el);
+    };
+    use_effect(use_reactive((&caption,), move |(next,)| {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(el) = title_el.peek().as_ref() {
+            el.set_text_content(Some(&next));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (&next, &title_el);
+    }));
     let base = attributes!(svg {
         "data-slot": "chart-line", "data-part": "root", class: "v-line",
         view_box: "0 0 300 100", role: "img", "aria-labelledby": "{id}",
+        onmounted: on_mount,
     });
     rsx! {
         svg { ..merge(vec![base, attributes]),
-            title { id: "{id}", "{caption}" }
+            if !crate::motion::BROWSER {
+                title { id: "{id}", "{caption}" }
+            }
             {children}
         }
         if let Some(rows) = data.filter(|_| show_table) {
@@ -440,7 +469,10 @@ pub fn ChartDataTable(
     let notes = data
         .iter()
         .any(|row| row.value.is_none() || row.note.as_ref().is_some_and(|s| !s.is_empty()));
-    let base = attributes!(table { "data-slot": "chart-data-table", class: visually_hidden.then_some("v-sr") });
+    let mut base = attributes!(table { "data-slot": "chart-data-table" });
+    if visually_hidden {
+        base.push(Attribute::new("class", "v-sr", None, false));
+    }
     let content = rsx! {
         Table { attributes: merge(vec![base, attributes]),
             TableCaption { "{caption}" }

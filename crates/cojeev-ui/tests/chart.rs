@@ -275,3 +275,26 @@ fn ledger_keeps_missing_rows_visible_when_no_marks_can_be_drawn() {
         &["unexpected", "chart-svg", "Show data", "Hide data"],
     );
 }
+
+#[test]
+fn visible_data_table_preserves_v_table_and_bars_have_img_role() {
+    let html = render(|| {
+        rsx! {
+            Chart {
+                data: vec![ChartDatum::new("Mon", Some(12.0))],
+                caption: "Hours",
+            }
+            ChartDataTable {
+                data: vec![ChartDatum::new("Mon", Some(12.0))],
+                caption: "Visible hours",
+                visually_hidden: false,
+            }
+        }
+    });
+    assert_has(&html, &[r#"class="v-table""#, r#"role="img""#]);
+    assert!(
+        html.split('<')
+            .any(|tag| tag.contains(r#"data-slot="chart-bar""#) && tag.contains(r#"role="img""#))
+    );
+    assert_lacks(&html, &[r#"class="v-sr""#]);
+}
