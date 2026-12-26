@@ -1646,6 +1646,13 @@ export default {
     { name: "edge-collision", run: click("#edge") },
     { name: "opening", at: [64, 160, 480], run: click("#open") },
   ],
+  "portal-field": [
+    { name: "warm", run: click("#pf-tone-warm") },
+    { name: "cool", run: click("#pf-tone-cool") },
+    { name: "small", run: click("#pf-size-sm") },
+    { name: "paused", run: click("#pf-pause") },
+    { name: "playing", at: [240], run: () => {} },
+  ],
   presence: [
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
