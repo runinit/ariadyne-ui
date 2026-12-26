@@ -4,6 +4,7 @@
 use dioxus::prelude::*;
 
 pub(crate) mod reference_studies;
+pub(crate) mod subtle_background;
 
 macro_rules! specimens {
     ($($name:literal => $module:ident,)*) => {
