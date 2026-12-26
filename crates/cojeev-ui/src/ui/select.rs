@@ -21,7 +21,7 @@
 
 use super::{
     AnimatedIcon, ControlRadius, FieldAppearance, Icon, IconMotion, IconSize, ItemAdornment,
-    ItemAdornmentConfig, ItemAdornmentValue, ScrollAreaList, ScrollDirection, StateChevron, icons,
+    ItemAdornmentValue, ScrollAreaList, ScrollDirection, StateChevron, icons,
 };
 use crate::{
     attributes::{merge, style},
@@ -171,24 +171,8 @@ struct AutoFocusTimerHolder(
 struct AutoFocusTimerHolder;
 
 /// Simplifies menu row decoration to one layer: a glyph by default, or an explicit silhouette.
-pub(crate) fn menu_adornment(value: ItemAdornmentValue) -> ItemAdornmentValue {
-    match value {
-        ItemAdornmentValue::None | ItemAdornmentValue::Custom(_) => value,
-        ItemAdornmentValue::Auto => ItemAdornmentValue::Config(ItemAdornmentConfig {
-            show_background: Some(false),
-            ..Default::default()
-        }),
-        ItemAdornmentValue::Config(mut options) => {
-            let silhouette =
-                options.show_background == Some(true) || options.show_icon == Some(false);
-            if silhouette {
-                options.show_icon = Some(false);
-            } else {
-                options.show_background = Some(false);
-            }
-            ItemAdornmentValue::Config(options)
-        }
-    }
+fn menu_adornment(value: ItemAdornmentValue) -> ItemAdornmentValue {
+    super::item_adornment::menu_adornment(Some(value))
 }
 
 /// Resolves the display label for `value` from registered items, falling back to `value`.
@@ -1893,6 +1877,7 @@ struct ScrollTimerHolder;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::ItemAdornmentConfig;
 
     #[test]
     fn menu_adornment_simplifies_to_one_layer() {

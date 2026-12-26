@@ -68,7 +68,11 @@ pub(crate) fn CircularChart(
         100.0
     };
 
-    let plot = Callback::new(move |plot: ChartPlotState| {
+    let mut plot_cfg = use_hook(|| CopyValue::new((kind, donut, semicircle, ceiling)));
+    plot_cfg.set((kind, donut, semicircle, ceiling));
+
+    let plot = use_callback(move |plot: ChartPlotState| {
+        let (kind, donut, semicircle, ceiling) = *plot_cfg.peek();
         let ChartPlotState {
             data,
             point_colors,

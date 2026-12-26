@@ -1,8 +1,5 @@
 use super::{BloomOptions, BloomPoint, BloomSimulation, Command};
-use crate::motion::browser::{
-    dom::{self, ElementExt},
-    frame,
-};
+use crate::motion::browser::{dom, frame};
 use dioxus::prelude::Callback;
 use std::{cell::RefCell, f64::consts::TAU, rc::Rc};
 use wasm_bindgen::JsCast;
@@ -143,7 +140,7 @@ pub(super) struct Runtime {
     field: Rc<RefCell<Field>>,
     ticker: Option<frame::Ticker>,
     _resize: Option<dom::Resizes>,
-    _theme: Option<dom::Mutations>,
+    _theme: dom::ThemeObserver,
     _font: Option<dom::Listener>,
 }
 
@@ -206,9 +203,9 @@ impl Runtime {
             observer.observe(&host);
             observer.observe(&wordmark);
         }
-        let theme = dom::Mutations::new({
+        let theme = dom::ThemeObserver::new(&host, {
             let weak = Rc::downgrade(&field);
-            move |_| {
+            move || {
                 let Some(field) = weak.upgrade() else {
                     return;
                 };
@@ -224,27 +221,6 @@ impl Runtime {
                 }
             }
         });
-        if let Some(observer) = &theme {
-            let root = dom::document().and_then(|d| d.document_element());
-            let names = [
-                "data-mode",
-                "data-palette",
-                "data-contrast",
-                "class",
-                "style",
-            ];
-            observer.attributes(&host, &names);
-            for parent in host.ancestors() {
-                observer.attributes(
-                    &parent,
-                    if Some(&parent) == root.as_ref() {
-                        &names
-                    } else {
-                        &names[..4]
-                    },
-                );
-            }
-        }
         let font = dom::document().map(|d| {
             let measure = measure.clone();
             dom::listen::<web_sys::Event>(&d.fonts(), "loadingdone", move |_| measure())

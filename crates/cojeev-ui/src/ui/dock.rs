@@ -589,7 +589,7 @@ pub fn Dock(
         Attribute::new("tabindex", "-1", None, false),
     ];
 
-    let viewport_wrapper = Callback::new(move |viewport: Element| {
+    let viewport_wrapper = use_callback(move |viewport: Element| {
         rsx! {
             {viewport}
             ScrollBar { orientation: ScrollOrientation::Horizontal }

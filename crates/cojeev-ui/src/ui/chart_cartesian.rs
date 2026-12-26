@@ -108,7 +108,11 @@ pub(crate) fn CartesianChart(
         ChartInteraction::X
     };
 
-    let plot = Callback::new(move |plot: ChartPlotState| {
+    let mut plot_cfg = use_hook(|| CopyValue::new((kind, stacked, horizontal, curve)));
+    plot_cfg.set((kind, stacked, horizontal, curve));
+
+    let plot = use_callback(move |plot: ChartPlotState| {
+        let (kind, stacked, horizontal, curve) = *plot_cfg.peek();
         let ChartPlotState {
             data,
             series,

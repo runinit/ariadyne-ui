@@ -523,7 +523,6 @@ mod scene {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use dioxus::prelude::Callback;
     use wasm_bindgen::JsCast;
     use web_sys::{Element, HtmlElement, MouseEvent, SvgElement, SvgGeometryElement};
 
@@ -1598,14 +1597,14 @@ mod scene {
             }
         }
 
-        pub(super) fn leave(&self, el: HtmlElement, done: Callback<()>) {
+        pub(super) fn leave(&self, el: HtmlElement, done: impl FnOnce() + 'static) {
             let (allowed, hidden, connected) = {
                 let st = self.inner.borrow();
                 (st.allowed, dom::hidden(), el.is_connected())
             };
             if !allowed || hidden || !connected {
                 self.inner.borrow_mut().forget(el.as_ref());
-                done.call(());
+                done();
                 return;
             }
             let inner_done = Rc::clone(&self.inner);
@@ -1640,7 +1639,7 @@ mod scene {
                         if let Ok(mut inner) = inner_done.try_borrow_mut() {
                             inner.forget(el_done.as_ref());
                         }
-                        done.call(());
+                        done();
                     })),
                 },
             );
@@ -2827,16 +2826,12 @@ pub fn ActivityFeed(
                             if let Some(id) = html.get_attribute("data-activity-entry")
                                 && leaving_entries.peek().contains_key(&id)
                             {
-                                let done =
-                                    Callback::new(move |()| finish_leave_entry.call(id.clone()));
-                                sc.leave(html, done);
+                                sc.leave(html, move || finish_leave_entry.call(id));
                             } else if item.entry_id.is_none()
                                 && leaving_labels.peek().contains_key(&item.key)
                             {
                                 let key = item.key.clone();
-                                let done =
-                                    Callback::new(move |()| finish_leave_label.call(key.clone()));
-                                sc.leave(html, done);
+                                sc.leave(html, move || finish_leave_label.call(key));
                             }
                         }
                     }
@@ -2902,12 +2897,10 @@ pub fn ActivityFeed(
                     if let Some(id) = html.get_attribute("data-activity-entry")
                         && le.contains_key(&id)
                     {
-                        let done = Callback::new(move |()| finish_leave_entry.call(id.clone()));
-                        sc.leave(html, done);
+                        sc.leave(html, move || finish_leave_entry.call(id));
                     } else if item.entry_id.is_none() && ll.contains_key(&item.key) {
                         let key = item.key.clone();
-                        let done = Callback::new(move |()| finish_leave_label.call(key.clone()));
-                        sc.leave(html, done);
+                        sc.leave(html, move || finish_leave_label.call(key));
                     }
                 }
             }

@@ -663,7 +663,7 @@ pub fn CarouselContent(
         use_hook(|| CopyValue::new(None::<crate::motion::browser::timer::Timer>));
     #[cfg(target_arch = "wasm32")]
     use_drop(move || {
-        settle_timer.set(None);
+        let _ = settle_timer.try_write().map(|mut t| *t = None);
     });
 
     let on_mount = use_callback(move |event: MountedEvent| {
@@ -769,6 +769,13 @@ pub fn CarouselContent(
         base.push(Attribute::new("tabindex", "0", None, false));
     }
 
+    let viewport_wrapper = use_callback(move |viewport: Element| {
+        rsx! {
+            {viewport}
+            ScrollBar { orientation: ScrollOrientation::Horizontal }
+        }
+    });
+
     if scrollbar {
         if !has_role {
             base.push(Attribute::new("role", "group", None, false));
@@ -777,12 +784,6 @@ pub fn CarouselContent(
             base.push(Attribute::new("aria-label", "Slides", None, false));
         }
         let viewport_attributes = merge(vec![base, attributes]);
-        let viewport_wrapper = Callback::new(move |viewport: Element| {
-            rsx! {
-                {viewport}
-                ScrollBar { orientation: ScrollOrientation::Horizontal }
-            }
-        });
         let scroll_area_attrs = vec![
             Attribute::new("class", "v-carousel-scroll", None, false),
             style("--h", "none"),

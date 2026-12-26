@@ -1493,7 +1493,7 @@ fn NavigationMenuContentImpl(
 
     let value_for_drop = value.clone();
     use_drop(move || {
-        lane.set(None);
+        let _ = lane.try_write().map(|mut l| *l = None);
         let _ = ctx
             .content_els
             .try_write()
