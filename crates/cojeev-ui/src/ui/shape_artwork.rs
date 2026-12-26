@@ -283,11 +283,10 @@ fn use_contour(
 ) -> crate::motion::Mount {
     use crate::motion::{
         animation::bezier,
-        browser::{dom::ElementExt, frame, lane::LiveLane},
+        browser::{dom::ElementExt, frame},
         choreography::ease,
         shapes, use_live_behaviour,
     };
-    use std::{cell::RefCell, rc::Rc};
     use web_sys::Element as WebElement;
 
     let settings = (
@@ -297,12 +296,9 @@ fn use_contour(
         model.motion_delay,
     );
     let motion = use_memo(use_reactive(&settings, |s| s));
-    let shown = use_hook(|| Rc::new(RefCell::new(model.name.path())));
     use_live_behaviour(move |svg| {
         let (name, target, duration, delay) = motion();
         let rest = name.path();
-        let from = shown.borrow().clone();
-        let shown = shown.clone();
         // A live collection follows layer toggles without restarting the cycle.
         let host: &WebElement = svg;
         let paths = host.get_elements_by_tag_name("path");
@@ -312,7 +308,6 @@ fn use_contour(
                     path.attr("d", &d);
                 }
             }
-            shown.replace(d);
         };
         let timing = choreography();
         if timing.quiet || !stage().enabled || !stage().in_view {
@@ -335,22 +330,10 @@ fn use_contour(
                 };
                 paint(shapes::blend(&rest, &far, share));
             });
-            return Some((Some(ticker), None));
+            return Some(ticker);
         }
-        if from == rest {
-            paint(rest);
-            return None;
-        }
-        paint(from.clone());
-        let lane = LiveLane::new(0.0, move |percent| {
-            paint(if percent == 100.0 {
-                rest.clone()
-            } else {
-                shapes::blend(&from, &rest, percent / 100.0)
-            });
-        });
-        lane.to(100.0, timing.transition, || {});
-        Some((None, Some(lane)))
+        paint(rest);
+        None
     })
 }
 
