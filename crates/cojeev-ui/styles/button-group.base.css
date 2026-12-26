@@ -1,4 +1,4 @@
-.v-seg {
+.v-seg[data-slot="button-group"] {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
