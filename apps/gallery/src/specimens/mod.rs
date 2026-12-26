@@ -41,6 +41,7 @@ specimens! {
     "date-picker" => date_picker,
     "dialog" => dialog,
     "dock" => dock,
+    "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,
     "empty" => empty,
     "field" => field,
