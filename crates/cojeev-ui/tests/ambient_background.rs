@@ -62,8 +62,12 @@ fn contour_has_four_hidden_outlines_instead_of_shapes() {
         ],
     );
     assert!(
+        html.split_once(r#"data-slot="ambient-background-decoration""#)
+            .is_some_and(|(_, dec)| dec.contains(r#"aria-hidden="true""#))
+    );
+    assert!(
         html.split_once("<svg")
-            .is_some_and(|(_, svg)| svg.contains(r#"aria-hidden="true""#))
+            .is_some_and(|(_, svg)| !svg.contains(r#"aria-hidden="true""#))
     );
     assert_eq!(html.matches("<ellipse").count(), 4);
     assert_lacks(&html, &["v-ambient-background__field", "v-shape"]);
