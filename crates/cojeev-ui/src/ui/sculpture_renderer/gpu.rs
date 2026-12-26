@@ -249,12 +249,15 @@ struct Points {
     spring: ParticleSpring,
     positions: WebGlBuffer,
     colors: WebGlBuffer,
+    scratch: Float32Array,
     pointer: Option<ParticlePointer>,
+    dirty: bool,
 }
 
 struct Flow {
     field: VelocityField,
     texture: WebGlTexture,
+    dirty: bool,
 }
 
 pub(super) struct Engine {
@@ -314,11 +317,14 @@ impl Engine {
             )?;
             let colors =
                 resources.attribute(&surface, "color", 3, &spring.rest, Gl::STATIC_DRAW)?;
+            let scratch = Float32Array::new_with_length(spring.positions.len() as u32);
             points = Some(Points {
                 spring,
                 positions,
                 colors,
+                scratch,
                 pointer: None,
+                dirty: false,
             });
         } else {
             surface = resources.pass(
@@ -352,6 +358,7 @@ impl Engine {
                 flow = Some(Flow {
                     texture,
                     field: create_velocity_field(80., 60.),
+                    dirty: true,
                 });
             }
             target = Some(Target::new(&mut resources, flow.is_some())?);
@@ -446,9 +453,11 @@ impl Engine {
             self.tilt = [0.; 2];
             if let Some(flow) = &mut self.flow {
                 clear_velocity_field(&mut flow.field);
+                flow.dirty = true;
             }
             if let Some(points) = &mut self.points {
                 reset_particle_spring(&mut points.spring);
+                points.dirty = true;
             }
         }
         if run {
@@ -465,6 +474,7 @@ impl Engine {
                     if let Some(flow) = &mut self.flow {
                         stir_velocity_field(&mut flow.field, 0.37, 0.47, 0.7, 0.12, spread, swirl);
                         stir_velocity_field(&mut flow.field, 0.62, 0.56, -0.2, 0.6, spread, swirl);
+                        flow.dirty = true;
                     }
                 }
                 (
@@ -475,6 +485,7 @@ impl Engine {
                 ) if old != pulse => {
                     if let Some(points) = &mut self.points {
                         pulse_particle_spring(&mut points.spring, strength);
+                        points.dirty = true;
                     }
                 }
                 _ => {}
@@ -489,6 +500,7 @@ impl Engine {
             MaterialEffect::Flow { spread, swirl, .. } => {
                 if let Some(flow) = &mut self.flow {
                     stir_velocity_field(&mut flow.field, x, y, dx * 5., dy * 5., spread, swirl);
+                    flow.dirty = true;
                 }
             }
             MaterialEffect::Particle {
@@ -615,8 +627,9 @@ impl Engine {
                 mesh();
                 screen();
                 let flow = self.flow.as_mut()?;
-                if dt > 0. {
+                if dt > 0. && flow.field.energy > 0. {
                     advance_velocity_field(&mut flow.field, dt, settle);
+                    flow.dirty = true;
                 }
                 let quad = &target.quad;
                 quad.bind();
@@ -624,18 +637,21 @@ impl Engine {
                 gl.uniform1i(quad.uniforms.get("picture"), 0);
                 gl.active_texture(Gl::TEXTURE1);
                 gl.bind_texture(Gl::TEXTURE_2D, Some(&flow.texture));
-                gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
-                    Gl::TEXTURE_2D,
-                    0,
-                    0,
-                    0,
-                    80,
-                    60,
-                    Gl::RGBA,
-                    Gl::UNSIGNED_BYTE,
-                    Some(&flow.field.texture),
-                )
-                .ok()?;
+                if flow.dirty {
+                    gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+                        Gl::TEXTURE_2D,
+                        0,
+                        0,
+                        0,
+                        80,
+                        60,
+                        Gl::RGBA,
+                        Gl::UNSIGNED_BYTE,
+                        Some(&flow.field.texture),
+                    )
+                    .ok()?;
+                    flow.dirty = false;
+                }
                 gl.uniform1i(quad.uniforms.get("field"), 1);
                 quad.float("strength", distortion * 0.12);
                 quad.float("chromatic", chromatic);
@@ -658,15 +674,20 @@ impl Engine {
                 }));
                 self.surface();
                 let points = self.points.as_mut()?;
-                if dt > 0. {
+                if dt > 0. && (points.spring.energy > 0. || points.pointer.is_some()) {
                     step_particle_spring(&mut points.spring, dt, spring, damping, points.pointer);
+                    points.dirty = true;
                 }
-                gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&points.positions));
-                gl.buffer_sub_data_with_i32_and_array_buffer_view(
-                    Gl::ARRAY_BUFFER,
-                    0,
-                    &Float32Array::from(&points.spring.positions[..]),
-                );
+                if points.dirty {
+                    points.scratch.copy_from(&points.spring.positions);
+                    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&points.positions));
+                    gl.buffer_sub_data_with_i32_and_array_buffer_view(
+                        Gl::ARRAY_BUFFER,
+                        0,
+                        &points.scratch,
+                    );
+                    points.dirty = false;
+                }
                 self.surface.float("size", diameter * size.ratio);
                 gl.enable(Gl::BLEND);
                 gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
@@ -674,6 +695,6 @@ impl Engine {
                 gl.disable(Gl::BLEND);
             }
         }
-        (gl.get_error() == Gl::NO_ERROR && !gl.is_context_lost()).then_some(())
+        (!gl.is_context_lost()).then_some(())
     }
 }

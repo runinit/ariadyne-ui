@@ -246,7 +246,7 @@ void main(){
             let data = js_sys::Float32Array::from(&triangle[..]);
             gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &data, Gl::STATIC_DRAW);
             gl.use_program(Some(&program));
-            let position = gl.get_attrib_location(&program, "aPosition") as u32;
+            let position = u32::try_from(gl.get_attrib_location(&program, "aPosition")).ok()?;
             gl.enable_vertex_attrib_array(position);
             gl.vertex_attrib_pointer_with_i32(position, 2, Gl::FLOAT, false, 0, 0);
             let uniform = |name: &str| gl.get_uniform_location(&program, name);
@@ -431,7 +431,7 @@ void main(){
         field: Rc<Field>,
         _listeners: Vec<dom::Listener>,
         _resizes: Option<dom::Resizes>,
-        _mutations: Option<dom::Mutations>,
+        _theme: dom::ThemeObserver,
     }
 
     impl Handle {
@@ -535,33 +535,18 @@ void main(){
                 },
             ));
         }
-        if let Some(window) = dom::window() {
-            let theme = field.clone();
-            listeners.push(dom::listen(
-                &window,
-                "cojeev:appearancechange",
-                move |_: Event| theme.repaint(),
-            ));
-        }
         let size = field.clone();
         let resizes = dom::Resizes::new(move |_| size.repaint());
         if let Some(observer) = &resizes {
             observer.observe(&field.host);
         }
-        let theme = field.clone();
-        let mutations = dom::Mutations::new(move |_| theme.repaint());
-        if let Some(observer) = &mutations {
-            let attrs = &["class", "style", "data-mode", "data-theme"];
-            observer.attributes(&field.host, attrs);
-            for ancestor in field.host.ancestors() {
-                observer.attributes(&ancestor, attrs);
-            }
-        }
+        let theme_field = field.clone();
+        let theme = dom::ThemeObserver::new(&field.host, move || theme_field.repaint());
         Handle {
             field,
             _listeners: listeners,
             _resizes: resizes,
-            _mutations: mutations,
+            _theme: theme,
         }
     }
 

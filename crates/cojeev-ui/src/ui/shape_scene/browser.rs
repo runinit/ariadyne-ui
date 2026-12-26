@@ -112,10 +112,6 @@ impl Stage {
         if !self.visible() || self.frame.get().is_some() {
             return;
         }
-        if !self.options.get().moving {
-            self.draw(0.);
-            return;
-        }
         let callback = self.callback.get_or_init(|| {
             let weak = Rc::downgrade(self);
             Closure::new(move |time: f64| {
@@ -184,9 +180,12 @@ impl Stage {
                 return Paint::Failed;
             };
             let ratio = window.device_pixel_ratio().min(1.5);
-            self.canvas.set_width((rect.width() * ratio).max(1.) as u32);
-            self.canvas
-                .set_height((rect.height() * ratio).max(1.) as u32);
+            let size =
+                crate::ui::living_shader::shader_resolution(rect.width(), rect.height(), ratio);
+            if self.canvas.width() != size.width || self.canvas.height() != size.height {
+                self.canvas.set_width(size.width);
+                self.canvas.set_height(size.height);
+            }
         }
         if current.is_none() {
             if !self.canvas.is_connected() {
@@ -221,7 +220,6 @@ impl Stage {
         match engine.draw(self.scene.material, self.tilt.get(), clock, options.moving) {
             DrawOutcome::Drawn => Paint::Drawn,
             DrawOutcome::ContextLost => Paint::Lost,
-            DrawOutcome::Failed => Paint::Failed,
         }
     }
 
