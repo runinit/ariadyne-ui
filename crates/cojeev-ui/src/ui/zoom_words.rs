@@ -172,10 +172,9 @@ pub fn ZoomWords(
                     },
                     for (i, word) in words.iter().enumerate() {
                         span { key: "{i}",
+                            "{word}"
                             if i + 1 < words.len() {
-                                "{word} "
-                            } else {
-                                "{word}"
+                                " "
                             }
                         }
                     }
