@@ -659,6 +659,26 @@ export default {
     },
     { name: "hover-morph", at: [64, 160, 480], run: (page) => page.hover("#tool-toggle") },
   ],
+  toast: [
+    { name: "plain-open", run: click("#toast-plain-trigger") },
+    { name: "action-undo", run: click("#toast-action-undo") },
+    { name: "dismiss-and-reopen", run: async (page) => {
+      await page.click("#toast-action-close");
+      await page.waitForSelector("#toast-actionable", { state: "detached" });
+      await page.click("#toast-save");
+      await page.waitForSelector('#toast-actionable[data-state="open"]');
+    }},
+    { name: "escape-dismiss", run: async (page) => {
+      await page.focus("#toast-actionable");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#toast-actionable", { state: "detached" });
+    }},
+    { name: "f8-focus", run: async (page) => {
+      await page.keyboard.press("F8");
+    }},
+    { name: "enter-motion", at: [64, 180], run: (page) => page.evaluate(() => document.getElementById("toast-plain-trigger")?.click()) },
+    { name: "exit-motion", at: [64, 180], run: (page) => page.evaluate(() => document.getElementById("toast-action-close")?.click()) },
+  ],
   "toggle-group": [
     { name: "single-select", run: click("#tone-warm") },
     { name: "seg-select", run: click("#shape-clover") },

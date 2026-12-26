@@ -73,6 +73,7 @@ specimens! {
     "tabs" => tabs,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
+    "toast" => toast,
     "toggle" => toggle,
     "toggle-group" => toggle_group,
 }
