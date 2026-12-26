@@ -111,6 +111,7 @@ specimens! {
     "living-link" => living_link,
     "magic-rings" => magic_rings,
     "marker" => marker,
+    "marquee" => marquee,
     "menubar" => menubar,
     "message" => message,
     "message-scroller" => message_scroller,
