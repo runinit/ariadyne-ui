@@ -98,6 +98,7 @@ specimens! {
     "line-chart" => line_chart,
     "linear-modal" => linear_modal,
     "living-link" => living_link,
+    "magic-rings" => magic_rings,
     "marker" => marker,
     "menubar" => menubar,
     "message" => message,
