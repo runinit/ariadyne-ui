@@ -4515,8 +4515,8 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Browser parity, responsive layout, motion and keyboard checks await integration QA."
  },
  "separator": {
   "category": "Layout",
