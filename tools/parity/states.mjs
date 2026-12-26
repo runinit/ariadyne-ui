@@ -372,6 +372,21 @@ export default {
       },
     },
   ],
+  "chart-tooltip": [
+    { name: "summary", run: click("#ct-pres-summary") },
+    { name: "ranked", run: click("#ct-pres-ranked") },
+    { name: "afternoon", run: click("#ct-pt-afternoon") },
+    { name: "evening", run: click("#ct-pt-evening") },
+    { name: "empty", run: click("#ct-pt-empty") },
+    { name: "hidden", run: click("#ct-pt-none") },
+    {
+      name: "keyboard-escape",
+      run: async (page) => {
+        await page.focus("#ct-pt-morning");
+        await page.keyboard.press("Escape");
+      },
+    },
+  ],
   checkbox: [
     { name: "focus", run: (page) => page.focus("#toggle") },
     { name: "checked", run: click("#toggle") },

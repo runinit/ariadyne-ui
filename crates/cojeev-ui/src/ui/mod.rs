@@ -28,6 +28,7 @@ mod card;
 mod caret_swap;
 mod carousel;
 mod chart_geometry;
+mod chart_tooltip;
 mod checkbox;
 mod code_block;
 mod collapsible;
@@ -164,6 +165,10 @@ pub use chart_geometry::{
     PieAngle, PlotPoint, StackedSegment, arc_path, area_path, chart_color, chart_domain, clamp,
     clean_chart_data, finite_value, line_path, pie_angles, polar_point, radar_path, scale_value,
     stack_chart_data, tooltip_position,
+};
+pub use chart_tooltip::{
+    ChartTooltip, ChartTooltipBounds, ChartTooltipData, ChartTooltipItem, ChartTooltipPresentation,
+    ChartTooltipProps,
 };
 pub use checkbox::*;
 pub use code_block::{
