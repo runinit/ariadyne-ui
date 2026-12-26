@@ -2284,6 +2284,9 @@ export default {
       run: (page) => page.evaluate(() => document.querySelector("#warp-strength").click()),
     },
   ],
+  "wave-wipe": [
+    { name: "active", run: click("#wave-wipe-toggle") },
+  ],
   "word-relay": [
     { name: "next", run: click("#wr-next") },
     { name: "prev", run: click("#wr-prev") },
