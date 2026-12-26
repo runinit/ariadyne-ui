@@ -11,12 +11,11 @@ use crate::{
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonShape, ButtonSize,
-        ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, IconSize,
-        MotionPresence, MotionSurface, PresencePreset, ScrollArea, ScrollAreaType,
-        ScrollAreaVariant, Sidebar, SidebarAppearance, SidebarContent, SidebarFooter,
-        SidebarHeader, SidebarLayout, SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel,
-        SidebarTrigger, icons,
+        AnimatedIcon, AppearanceMenu, Badge, BadgeSize, BadgeVariant, Button, ButtonShape,
+        ButtonSize, ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, IconSize,
+        Kbd, MotionDrawer, ScrollArea, ScrollAreaType, ScrollAreaVariant, Sidebar,
+        SidebarAppearance, SidebarContent, SidebarFooter, SidebarHeader, SidebarLayout,
+        SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel, SidebarTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -147,23 +146,7 @@ pub(crate) fn DocsLayout() -> Element {
         div {
             class: "docs-shell",
             "data-navigation": if expanded() { "expanded" } else { "collapsed" },
-            onkeydown: move |e: KeyboardEvent| {
-                if e.key() == Key::Escape && *mobile_open.peek() {
-                    e.prevent_default();
-                    mobile_open.set(false);
-                    #[cfg(target_arch = "wasm32")]
-                    {
-                        use wasm_bindgen::JsCast;
-                        if let Some(el) = web_sys::window()
-                            .and_then(|w| w.document())
-                            .and_then(|d| d.get_element_by_id("docs-mobile-browse"))
-                            && let Ok(html) = el.dyn_into::<web_sys::HtmlElement>()
-                        {
-                            let _ = html.focus();
-                        }
-                    }
-                }
-            },
+            crate::examples::DocsAtmosphere {}
             a { class: "docs-skip", href: "#docs-main", "Skip to content" }
 
             // Desktop sticky rail
@@ -221,7 +204,7 @@ pub(crate) fn DocsLayout() -> Element {
                     AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     if expanded() {
                         span { "Search library" }
-                        kbd { "⌘K" }
+                        Kbd { "⌘K" }
                     }
                 }
                 div { class: "docs-index-content",
@@ -235,6 +218,7 @@ pub(crate) fn DocsLayout() -> Element {
                 SidebarFooter {
                     div { class: "docs-rail-settings",
                         ThemeControl { show_label: expanded() }
+                        AppearanceMenu { compact:true }
                         DocsMotionPanel { label: "Motion", icon_only: !expanded() }
                     }
                 }
@@ -269,29 +253,16 @@ pub(crate) fn DocsLayout() -> Element {
                         AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     }
                     ThemeControl { show_label: false }
-                    Button {
-                        id: "docs-mobile-browse",
-                        variant: ButtonVariant::Secondary,
-                        size: ButtonSize::Sm,
-                        aria_expanded: if mobile_open() { "true" } else { "false" },
-                        aria_controls: "docs-mobile-nav",
-                        onclick: move |_| mobile_open.toggle(),
-                        AnimatedIcon {
-                            icon: if mobile_open() { icons::X } else { icons::MENU },
-                            size: IconSize::Sm,
-                        }
-                        "Browse"
-                    }
-                }
-            }
-            MotionPresence { present: mobile_open(),
-                MotionSurface { preset: PresencePreset::Rise,
-                    div {
-                        id: "docs-mobile-nav",
-                        class: "docs-mobile-drawer",
-                        role: "dialog",
-                        aria_label: "Browse components",
-                        tabindex: "-1",
+                    MotionDrawer {
+                        title:"Browse components", trigger_label:"Browse", close_label:"Close navigation",
+                        width:Some(350.0), open:Some(mobile_open()), on_open_change:move |v| mobile_open.set(v),
+                        trigger: move |slot:Slot| rsx! {
+                            Button { id:"docs-mobile-browse", size: ButtonSize::Sm, variant: ButtonVariant::Secondary,
+                                aria_label:"Browse components", attributes:slot.attributes,
+                                AnimatedIcon { icon:icons::MENU, size: IconSize::Sm }
+                                "Browse"
+                            }
+                        },
                         Sidebar {
                             layout: SidebarLayout::Container,
                             appearance: SidebarAppearance::Drawer,
@@ -301,6 +272,7 @@ pub(crate) fn DocsLayout() -> Element {
                                 Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
                                     "{live_count} / {total} live"
                                 }
+                                AppearanceMenu { compact:true }
                                 DocsMotionPanel { label: "Motion" }
                             }
                             ScrollArea {

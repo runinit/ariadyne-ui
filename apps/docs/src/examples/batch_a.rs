@@ -2,7 +2,8 @@
 //! for Batch A (11 Phase 0–2 components).
 
 use super::{ComponentGuide, ExtraControl};
-use crate::{code_panel::copy_text, preview::PreviewConfig};
+use crate::preview::PreviewConfig;
+use ariadyne_ui::ui::{CopyButton, CopyResult};
 use ariadyne_ui::{
     Slot,
     ui::{
@@ -1160,14 +1161,13 @@ fn IconExample(config: PreviewConfig, compact: bool) -> Element {
             div {
                 style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2)",
                 for (const_name, icon) in matches {
-                    button {
+                    CopyButton {
                         key: "{const_name}",
-                        r#type: "button",
+                        code: format!("icons::{const_name}"),
                         aria_label: "Copy icons::{const_name}",
                         style: "display:grid;justify-items:center;gap:var(--s-1);padding:var(--s-3) var(--s-2);border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-paper);color:var(--v-ink);cursor:pointer;font-size:var(--fs-xs)",
-                        onclick: move |_| {
-                            copy_text(&format!("icons::{const_name}"));
-                            copied_name.set(Some(const_name.to_string()));
+                        on_copy_result: move |result| {
+                            copied_name.set(matches!(result,CopyResult::Success).then(|| const_name.to_string()));
                         },
                         Icon { icon, size, treatment, tone }
                         span {

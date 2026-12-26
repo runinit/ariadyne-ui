@@ -2,15 +2,12 @@
 
 use crate::{
     examples,
-    inventory::{ComponentStatus, InventoryEntry, all_entries, display_title, phase_label},
+    inventory::{ComponentStatus, InventoryEntry, all_entries, display_title},
     route::Route,
 };
 use ariadyne_ui::ui::{
-    AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Card,
-    CardVariant, EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, IconSize,
-    InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ItemAdornment,
-    ItemAdornmentSize, ScrollArea, ScrollAreaType, ScrollAreaVariant, Separator, Shape, ShapeName,
-    icons,
+    Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut,
+    Dialog, DialogContent, DialogDescription, DialogTitle, Kbd,
 };
 use dioxus::prelude::*;
 
@@ -146,7 +143,7 @@ fn description_for(entry: &InventoryEntry) -> String {
     if let Some(guide) = examples::guide(entry.name) {
         guide.description.to_string()
     } else {
-        format!("{} · Planned for Phase {}", entry.category, entry.phase)
+        format!("{} · Phase {}", entry.category, entry.phase)
     }
 }
 
@@ -169,9 +166,9 @@ impl Drop for KeyShortcutGuard {
 /// Global keyboard shortcut listener (`⌘K` / `Ctrl+K`) and search dialog overlay.
 #[component]
 pub(crate) fn DocsSearch() -> Element {
-    let search = use_docs_search();
+    let mut search = use_docs_search();
     let mut query = use_signal(String::new);
-    let mut active_index = use_signal(|| 0usize);
+
     let nav = navigator();
 
     #[cfg(target_arch = "wasm32")]
@@ -190,9 +187,6 @@ pub(crate) fn DocsSearch() -> Element {
                     if (event.meta_key() || event.ctrl_key()) && key == "k" {
                         event.prevent_default();
                         search.toggle();
-                    } else if key == "escape" && *search.open.peek() {
-                        event.prevent_default();
-                        search.close_search();
                     }
                 },
             );
@@ -202,198 +196,54 @@ pub(crate) fn DocsSearch() -> Element {
         });
     }
 
-    if !(search.open)() {
-        return rsx! {};
-    }
-
     let results = search_catalog(&query());
-    let result_count = results.len();
-    let clamped_active = if result_count == 0 {
-        0
-    } else {
-        active_index().min(result_count - 1)
-    };
-    let active_slug = results
-        .get(clamped_active)
-        .map(|r| r.entry.name.to_string());
-
-    let focus_main = move || {
-        #[cfg(target_arch = "wasm32")]
-        {
-            use wasm_bindgen::JsCast;
-            if let Some(el) = web_sys::window()
-                .and_then(|w| w.document())
-                .and_then(|d| d.get_element_by_id("docs-main"))
-                && let Ok(html) = el.dyn_into::<web_sys::HtmlElement>()
-            {
-                let _ = html.focus();
-            }
-        }
-    };
-
     rsx! {
-        div {
-            class: "docs-search-backdrop",
-            onclick: move |_| search.close_search(),
-            div {
-                style: "width:min(640px,100%)",
-                onclick: move |event: MouseEvent| event.stop_propagation(),
-                onkeydown: move |event: KeyboardEvent| match event.key() {
-                    Key::Escape => {
-                        event.prevent_default();
-                        search.close_search();
+        Dialog {
+            open: Some((search.open)()),
+            on_open_change: move |v| search.open.set(v),
+            DialogContent { show_close_button: true, class: "docs-search-dialog",
+                DialogTitle { "Explore Ariadyne UI" }
+                DialogDescription { "Find a component or an exported symbol." }
+                // The catalog already ranks and filters by exports and guide metadata.
+                Command {
+                    label: "Search components".to_string(),
+                    should_filter: false,
+                    r#loop: true,
+                    CommandInput {
+                        placeholder: "Search components…",
+                        aria_label: "Search components",
+                        value: Some(query()),
+                        on_value_change: move |next| query.set(next),
                     }
-                    Key::ArrowDown => {
-                        if result_count > 0 {
-                            event.prevent_default();
-                            active_index.set((clamped_active + 1) % result_count);
-                        }
-                    }
-                    Key::ArrowUp => {
-                        if result_count > 0 {
-                            event.prevent_default();
-                            active_index.set((clamped_active + result_count - 1) % result_count);
-                        }
-                    }
-                    Key::Enter => {
-                        if let Some(slug) = active_slug.clone() {
-                            event.prevent_default();
-                            search.close_search();
-                            query.set(String::new());
-                            active_index.set(0);
-                            nav.push(Route::Component { name: slug });
-                            focus_main();
-                        }
-                    }
-                    _ => {}
-                },
-                Card {
-                    variant: CardVariant::Panel,
-                    class: "docs-search-dialog",
-                    role: "dialog",
-                    aria_modal: "true",
-                    aria_label: "Explore Ariadyne UI",
-                    Shape { name: ShapeName::Star4, class: "docs-search-star" }
-                div { class: "docs-search-heading",
-                    div {
-                        h2 { "Explore Ariadyne UI" }
-                        p { "Find a component or an exported symbol." }
-                    }
-                    Button {
-                        variant: ButtonVariant::Ghost,
-                        size: ButtonSize::Sm,
-                        aria_label: "Close search",
-                        onclick: move |_| search.close_search(),
-                        AnimatedIcon { icon: icons::X, size: IconSize::Sm }
-                    }
-                }
-                div {
-                    onmounted: move |_ev: MountedEvent| {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            let _ = _ev;
-                            use wasm_bindgen::JsCast;
-                            if let Some(el) = web_sys::window()
-                                .and_then(|w| w.document())
-                                .and_then(|d| d.query_selector(".docs-search-dialog input").ok().flatten())
-                                && let Ok(html) = el.dyn_into::<web_sys::HtmlElement>()
-                            {
-                                let _ = html.focus();
-                            }
-                        }
-                    },
-                    InputGroup {
-                        InputGroupAddon {
-                            AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
-                        }
-                        InputGroupInput {
-                            aria_label: "Search components",
-                            placeholder: "Try \"button\", \"popover\", or \"multi-select\"…",
-                            value: query(),
-                            oninput: move |event: FormEvent| {
-                                query.set(event.value());
-                                active_index.set(0);
-                            },
-                        }
-                        if !query().is_empty() {
-                            InputGroupAddon {
-                                InputGroupButton {
-                                    variant: ButtonVariant::Ghost,
-                                    size: ButtonSize::Sm,
-                                    aria_label: "Clear search",
-                                    onclick: move |_| {
-                                        query.set(String::new());
-                                        active_index.set(0);
-                                    },
-                                    AnimatedIcon { icon: icons::X, size: IconSize::Sm }
-                                }
-                            }
-                        }
-                    }
-                }
-                ScrollArea {
-                    class: "docs-search-scroll",
-                    r#type: ScrollAreaType::Auto,
-                    variant: ScrollAreaVariant::Plain,
-                    div { class: "docs-search-results", role: "listbox", aria_label: "Search results",
-                        if results.is_empty() {
-                            EmptyState {
-                                variant: EmptyStateVariant::Filtered,
-                                role: "status",
-                                EmptyStateTitle { "No matches yet" }
-                                EmptyStateDescription {
-                                    "Try a component slug like “input-otp” or a category like “Forms”."
-                                }
-                            }
-                        } else {
-                            for (idx, item) in results.into_iter().enumerate() {
-                                button {
-                                    key: "{item.entry.name}",
-                                    r#type: "button",
-                                    role: "option",
-                                    class: "docs-search-item",
-                                    "data-active": idx == clamped_active,
-                                    aria_selected: if idx == clamped_active { "true" } else { "false" },
-                                    onmouseenter: move |_| active_index.set(idx),
-                                    onclick: move |_| {
-                                        let slug = item.entry.name.to_string();
+                    CommandList { label: "Search results",
+                        CommandEmpty { "No matching components." }
+                        CommandGroup { heading: "Components".to_string(),
+                            for hit in results {
+                                CommandItem {
+                                    key: "{query}:{hit.entry.name}",
+                                    value: hit.entry.name.to_string(),
+                                    on_select: move |name: String| {
                                         search.close_search();
                                         query.set(String::new());
-                                        active_index.set(0);
-                                        nav.push(Route::Component { name: slug });
-                                        focus_main();
+                                        nav.push(Route::Component { name });
                                     },
-                                    ItemAdornment {
-                                        identity: item.entry.name,
-                                        size: ItemAdornmentSize::Sm,
-                                    }
                                     span { class: "docs-search-item-body",
-                                        strong { "{item.title}" }
-                                        small { "{item.subtitle}" }
+                                        strong { "{hit.title}" }
+                                        small { "{hit.subtitle}" }
                                     }
-                                    if item.entry.status == ComponentStatus::Done {
-                                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
-                                    } else {
-                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(item.entry.phase)}" }
+                                    CommandShortcut {
+                                        Kbd { "↵" }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Separator { decorative: true }
                 div { class: "docs-search-footer",
-                    span {
-                        kbd { "↑" }
-                        kbd { "↓" }
-                        " move · "
-                        kbd { "↵" }
-                        " open · "
-                        kbd { "esc" }
-                        " close"
-                    }
-                    span { "Client-side index · 172 entries" }
-                }
+                    Kbd { "↑ ↓" }
+                    "Navigate"
+                    Kbd { "Esc" }
+                    "Close"
                 }
             }
         }

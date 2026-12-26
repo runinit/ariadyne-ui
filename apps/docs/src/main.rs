@@ -20,7 +20,6 @@ use ariadyne_ui::{
     ui::{PageScrollBar, ScrollbarProvider},
 };
 use dioxus::prelude::*;
-use motion_panel::MotionSettingsContext;
 use route::Route;
 use search::DocsSearchContext;
 use theme::DocsThemeContext;
@@ -41,17 +40,19 @@ fn App() -> Element {
     let initial_mode = use_hook(theme::read_initial_mode);
     let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    let motion = MotionSettingsContext::new();
     use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
-    use_context_provider(|| motion);
 
     rsx! {
         AriadyneStyles {}
         document::Stylesheet { href: DOCS_CSS }
-        ScrollbarProvider { scrollbar_size: 4.0,
-            Router::<Route> {}
-            PageScrollBar {}
+        ariadyne_ui::ui::AppearanceProvider {
+            ariadyne_ui::ui::TooltipProvider {
+                ScrollbarProvider { scrollbar_size: 4.0,
+                    Router::<Route> {}
+                    PageScrollBar {}
+                }
+            }
         }
     }
 }

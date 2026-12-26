@@ -12,20 +12,22 @@ use ariadyne_ui::{
     Slot,
     ui::{
         Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
-        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
-        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonSize, ButtonVariant,
-        Card, CardVariant, IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment,
-        ReadingTrail, ReadingTrailItem, Separator, Shape, ShapeName, icons,
+        AnimatedIcon, ArticleHeadingItem, ArticleHeadings, Badge, BadgeSize, BadgeVariant,
+        BodySecondary, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage,
+        BreadcrumbSeparator, Button, ButtonSize, ButtonVariant, Card, CardVariant, FloatLayer,
+        IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment, ReadingTrail,
+        ReadingTrailItem, Separator, ShapeArtwork, SignatureShape, Table, TableBody, TableCell,
+        TableHead, TableHeader, TableRow, icons,
     },
 };
 use dioxus::prelude::*;
 
-fn shape_for(name: &str) -> ShapeName {
-    ShapeName::ALL
+fn shape_for(name: &str) -> SignatureShape {
+    SignatureShape::ALL
         .iter()
         .copied()
         .find(|s| s.name() == name)
-        .unwrap_or(ShapeName::Daisy12)
+        .unwrap_or(SignatureShape::Daisy12)
 }
 
 #[component]
@@ -53,7 +55,7 @@ pub(crate) fn Component(name: String) -> Element {
                 }
                 header { class: "docs-intro",
                     div { class: "docs-title-row",
-                        h1 { "{title}" }
+                        ariadyne_ui::ui::Display { "{title}" }
                         Badge { variant: BadgeVariant::Cream, "{phase_label(entry.phase)}" }
                         Badge { variant: BadgeVariant::BlueSoft, "{entry.category}" }
                     }
@@ -169,12 +171,6 @@ pub(crate) fn Component(name: String) -> Element {
         },
     ];
 
-    let art_color = if entry.phase <= 1 {
-        "color:var(--v-olive);--c:var(--v-olive)"
-    } else {
-        "color:var(--v-pink);--c:var(--v-pink)"
-    };
-
     rsx! {
         div { class: "docs-page-grid",
             article { class: "docs-article",
@@ -192,22 +188,15 @@ pub(crate) fn Component(name: String) -> Element {
                         }
                     }
                     div { class: "docs-title-row",
-                        h1 { "{title}" }
+                        ariadyne_ui::ui::Display { "{title}" }
                         Badge { variant: BadgeVariant::PinkSoft, "{entry.category}" }
                         Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry.phase)}" }
                     }
-                    p { "{guide.description}" }
+                    BodySecondary { "{guide.description}" }
                     span { class: "docs-intro-meta",
                         "Rust & Dioxus · ariadyne_ui::ui · light & dark themes · reduced motion ready"
                     }
-                    div { class: "docs-intro-art", aria_hidden: "true",
-                        Shape { name: shape_for(guide.artwork_shape), style: "{art_color}" }
-                        Shape {
-                            name: ShapeName::Star4,
-                            class: "docs-intro-art-accent",
-                            style: "color:var(--v-yellow);--c:var(--v-yellow)",
-                        }
-                    }
+                    DocsIntroArtwork { shape:shape_for(guide.artwork_shape) }
                 }
 
                 section { class: "docs-section docs-example-section", aria_labelledby: "example-heading",
@@ -222,7 +211,11 @@ pub(crate) fn Component(name: String) -> Element {
                 Separator { decorative: true, class: "docs-section-sep" }
 
                 section { class: "docs-section", aria_labelledby: "usage-heading",
-                    h2 { id: "usage-heading", "Using {title}" }
+                    div { id:"usage-heading",
+                        ArticleHeadings { heading_level:2, label:"Usage", items:vec![ArticleHeadingItem {
+                            id:format!("usage-{name}"),title:format!("Using {title}"),meta:None,href:None
+                        }] }
+                    }
                     ul { class: "docs-guidance",
                         for note in guide.usage {
                             li { key: "{note}", "{note}" }
@@ -245,9 +238,12 @@ pub(crate) fn Component(name: String) -> Element {
                         label: format!("crates/ariadyne-ui/src/ui/{}.rs", entry.name.replace('-', "_")),
                         code: imports_line,
                     }
-                    div { class: "docs-exports",
-                        for sym in guide.rust_exports {
-                            Badge { key: "{sym}", variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{sym}" }
+                    Table { aria_label:"Rust API exports",
+                        TableHeader { TableRow { TableHead { "Export" } TableHead { "Module" } } }
+                        TableBody {
+                            for sym in guide.rust_exports {
+                                TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "ariadyne_ui::ui" } }
+                            }
                         }
                     }
                     if let Some(prim) = entry.primitive {
@@ -275,7 +271,7 @@ pub(crate) fn Component(name: String) -> Element {
                 section { class: "docs-section", aria_labelledby: "states-heading",
                     h2 { id: "states-heading", "States & motion" }
                     p {
-                        "Toggle light and dark themes from the sidebar or inside the preview toolbar, and adjust global flow presets or morph categories via the Motion popover. When "
+                        "Toggle light and dark themes from the sidebar or inside the preview toolbar, and adjust global flow presets or morph categories via the Motion sheet. When "
                         code { "prefers-reduced-motion: reduce" }
                         " or Motion Off is active, components settle immediately in their final state."
                     }
@@ -337,6 +333,17 @@ pub(crate) fn Component(name: String) -> Element {
 
             aside { class: "docs-contents",
                 ReadingTrail { items: toc_items, offset: 64.0 }
+            }
+        }
+    }
+}
+
+#[component]
+fn DocsIntroArtwork(shape: SignatureShape) -> Element {
+    rsx! {
+        div { class:"docs-intro-art", aria_hidden:"true", inert:true,
+            FloatLayer { depth:0.0, drift:4.0, reveal_distance:0.0,
+                ShapeArtwork { name:shape, ambient:true, morph_to:Some(SignatureShape::Daisy12), shadow:false, echo:true }
             }
         }
     }

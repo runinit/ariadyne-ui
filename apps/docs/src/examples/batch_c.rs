@@ -570,7 +570,7 @@ fn dropzone_code(config: &PreviewConfig) -> String {
     props.push("        status.set(format!(\"{} selected\", files.len()));".to_string());
     props.push("    },".to_string());
     format!(
-        "use ariadyne_ui::ui::{{Dropzone, DropzoneFile, DropzoneVariant}};\n\nrsx! {{\n    Dropzone {{\n{}\n    }}\n}}",
+        "use ariadyne_ui::ui::{{Dropzone, DropzoneFile, DropzoneVariant}};\n\nlet mut status = use_signal(String::new);\nrsx! {{\n    Dropzone {{\n{}\n    }}\n}}",
         props.join("\n")
     )
 }
@@ -779,7 +779,8 @@ fn questionnaire_code(config: &PreviewConfig) -> String {
         .unwrap_or_default();
 
     format!(
-        r#"rsx! {{
+        r#"let mut rhythm = use_signal(|| Some("daily".to_string()));
+rsx! {{
     Questionnaire {{
         presentation: {pres},{radius_line}
         QuestionnaireProgress {{ value: 1.0, total: 2.0 }}
@@ -1160,7 +1161,9 @@ fn carousel_code(config: &PreviewConfig) -> String {
         "false"
     };
     format!(
-        r#"rsx! {{
+        r#"let mut index = use_signal(|| 0usize);
+let slides = ["Garden", "Trail", "River"];
+rsx! {{
     Carousel {{
         aria_label: "Field notes",
         presentation: {pres},
@@ -1168,8 +1171,8 @@ fn carousel_code(config: &PreviewConfig) -> String {
         CarouselContent {{
             scrollbar: {scrollbar},
             for slide in slides {{
-                CarouselItem {{ key: "{{slide.title}}",
-                    Card {{ "{{slide.title}}" }}
+                CarouselItem {{ key: "{{slide}}",
+                    Card {{ "{{slide}}" }}
                 }}
             }}
         }}
@@ -1510,7 +1513,8 @@ fn pagination_code(config: &PreviewConfig) -> String {
     };
     let total = pagination_total(config.extra("secondary"), false);
     format!(
-        r#"rsx! {{
+        r#"let mut page = use_signal(|| Some(2usize));
+rsx! {{
     Pagination {{
         page: page(),
         total_pages: {total},
