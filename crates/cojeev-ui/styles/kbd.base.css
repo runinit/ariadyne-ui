@@ -1,0 +1,9 @@
+.v-kbd {
+  display: inline-block;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--v-beige);
+  border-bottom: 2px solid var(--v-border);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+}
