@@ -35,8 +35,8 @@ use crate::{
     motion::{
         BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
         browser::{dom, timer},
-        focus_first_or_self, restore_focus, use_flow_appearance, use_flow_group, use_morph,
-        use_overlay_layer, use_overlay_position, use_scroll_lock,
+        focus_first_or_self, restore_focus, use_body_pointer_events_none, use_flow_appearance,
+        use_flow_group, use_morph, use_overlay_layer, use_overlay_position, use_scroll_lock,
     },
     position::PositionOptions,
 };
@@ -164,68 +164,6 @@ fn next_menu_id(prefix: &str) -> String {
 
 fn next_item_id() -> usize {
     NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed)
-}
-
-struct BodyPointerEventsGuard(());
-
-struct BodyPointerEventsState {
-    count: usize,
-    previous: String,
-}
-
-thread_local! {
-    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
-        RefCell::new(BodyPointerEventsState {
-            count: 0,
-            previous: String::new(),
-        })
-    };
-}
-
-fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
-    BODY_POINTER_EVENTS.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.count == 0
-            && let Some(body) = dom::document().and_then(|d| d.body())
-        {
-            state.previous = body
-                .style()
-                .get_property_value("pointer-events")
-                .unwrap_or_default();
-            let _ = body.style().set_property("pointer-events", "none");
-        }
-        state.count += 1;
-    });
-    BodyPointerEventsGuard(())
-}
-
-impl Drop for BodyPointerEventsGuard {
-    fn drop(&mut self) {
-        let _ = BODY_POINTER_EVENTS.try_with(|state| {
-            let mut state = state.borrow_mut();
-            state.count = state.count.saturating_sub(1);
-            if state.count == 0
-                && let Some(body) = dom::document().and_then(|d| d.body())
-            {
-                let prev = std::mem::take(&mut state.previous);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("pointer-events");
-                } else {
-                    let _ = body.style().set_property("pointer-events", &prev);
-                }
-            }
-        });
-    }
-}
-
-fn use_body_pointer_events_none(active: ReadSignal<bool>) {
-    let mut guard = use_hook(|| CopyValue::new(None::<BodyPointerEventsGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if BROWSER && active() {
-            guard.set(Some(acquire_body_pointer_events_none()));
-        }
-    });
 }
 
 /// Simplifies menu adornments to a single layer: a glyph by default, or an explicit silhouette.
@@ -557,9 +495,9 @@ fn handle_menu_keydown(
 
 fn return_root_focus(mut root_ctx: RootContext) {
     let skip = if root_ctx.modal {
-        *root_ctx.right_click_outside.peek()
+        root_ctx.right_click_outside.try_read().is_ok_and(|v| *v)
     } else {
-        *root_ctx.interacted_outside.peek()
+        root_ctx.interacted_outside.try_read().is_ok_and(|v| *v)
     };
     let _ = root_ctx
         .interacted_outside
@@ -569,16 +507,22 @@ fn return_root_focus(mut root_ctx: RootContext) {
         .right_click_outside
         .try_write()
         .map(|mut v| *v = false);
-    if !skip && let Some(trigger) = root_ctx.trigger.peek().as_ref() {
+    if !skip
+        && let Ok(trigger) = root_ctx.trigger.try_read()
+        && let Some(trigger) = trigger.as_ref()
+    {
         restore_focus(trigger);
     }
 }
 
 fn return_sub_focus(root_ctx: RootContext, sub_ctx: SubContext) {
     let mut outside = sub_ctx.interacted_outside;
-    let skip = *outside.peek() || !*root_ctx.open.peek();
-    outside.set(false);
-    if !skip && let Some(trigger) = sub_ctx.trigger.peek().as_ref() {
+    let skip = outside.try_read().is_ok_and(|v| *v) || !root_ctx.open.try_read().is_ok_and(|v| *v);
+    let _ = outside.try_write().map(|mut v| *v = false);
+    if !skip
+        && let Ok(trigger) = sub_ctx.trigger.try_read()
+        && let Some(trigger) = trigger.as_ref()
+    {
         restore_focus(trigger);
     }
 }

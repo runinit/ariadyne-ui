@@ -352,6 +352,18 @@ pub fn use_scroll_lock(active: ReadSignal<bool>) {
     });
 }
 
+/// Holds a shared ref-counted `document.body.style.pointerEvents = "none"` lock while `active` is
+/// `true`, preventing nested modal overlays from permanently freezing page interaction.
+pub fn use_body_pointer_events_none(active: ReadSignal<bool>) {
+    let mut guard = use_hook(|| CopyValue::new(None::<overlay::BodyPointerEventsGuard>));
+    use_effect(move || {
+        guard.set(None);
+        if BROWSER && active() {
+            guard.set(Some(overlay::acquire_body_pointer_events_none()));
+        }
+    });
+}
+
 /// Presents `el` in the browser top layer (`popover="manual"`) while `active` is `true`.
 pub fn use_top_layer(el: ReadSignal<Option<HtmlElement>>, active: ReadSignal<bool>) {
     let mut guard = use_hook(|| CopyValue::new(None::<overlay::TopLayerGuard>));
@@ -397,8 +409,10 @@ pub(crate) fn use_choreography() -> ReadSignal<Choreography> {
     let mut current = use_signal(choreography);
     use_preferences(use_callback(move |()| {
         let next = choreography();
-        if *current.peek() != next {
-            current.set(next);
+        if current.try_read().is_ok_and(|c| *c != next)
+            && let Ok(mut slot) = current.try_write()
+        {
+            *slot = next;
         }
     }));
     current.into()
@@ -423,9 +437,22 @@ pub(crate) fn use_ambient_motion(paused: bool) -> (Mount, &'static str) {
         (visible, quiet)
     };
     let mut page = use_signal(snapshot);
-    use_preferences(use_callback(move |()| page.set(snapshot())));
+    use_preferences(use_callback(move |()| {
+        let next = snapshot();
+        if page.try_read().is_ok_and(|p| *p != next)
+            && let Ok(mut slot) = page.try_write()
+        {
+            *slot = next;
+        }
+    }));
     let mut in_view = use_signal(|| false);
-    let intersect = use_callback(move |inside: bool| in_view.set(inside));
+    let intersect = use_callback(move |inside: bool| {
+        if in_view.try_read().is_ok_and(|v| *v != inside)
+            && let Ok(mut slot) = in_view.try_write()
+        {
+            *slot = inside;
+        }
+    });
     let mount = use_behaviour(move |el| {
         dom::Visibility::new(&el, 0.0, move |inside| intersect.call(inside))
     });

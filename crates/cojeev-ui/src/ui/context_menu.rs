@@ -39,17 +39,14 @@ use crate::{
             dom::{self, ElementExt, Listener},
             timer::{self, Timer},
         },
-        capture_active_element, restore_focus, use_flow_appearance, use_flow_group, use_morph,
-        use_overlay_layer, use_overlay_position_anchor,
+        capture_active_element, restore_focus, use_body_pointer_events_none, use_flow_appearance,
+        use_flow_group, use_morph, use_overlay_layer, use_overlay_position_anchor,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement, Node};
 
@@ -60,69 +57,6 @@ const SUB_GRACE_MS: f64 = 300.0;
 const TYPEAHEAD_RESET_MS: f64 = 1000.0;
 const MENU_ITEM_SELECTOR: &str =
     "[data-slot^=\"context-menu-\"][data-part=\"item\"]:not([data-disabled=\"true\"])";
-
-#[derive(Default)]
-struct BodyPointerEventsState {
-    count: usize,
-    previous: String,
-}
-
-thread_local! {
-    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
-        RefCell::new(BodyPointerEventsState {
-            count: 0,
-            previous: String::new(),
-        })
-    };
-}
-
-struct BodyPointerEventsGuard(());
-
-fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
-    BODY_POINTER_EVENTS.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.count == 0
-            && let Some(body) = dom::document().and_then(|d| d.body())
-        {
-            state.previous = body
-                .style()
-                .get_property_value("pointer-events")
-                .unwrap_or_default();
-            let _ = body.style().set_property("pointer-events", "none");
-        }
-        state.count += 1;
-    });
-    BodyPointerEventsGuard(())
-}
-
-impl Drop for BodyPointerEventsGuard {
-    fn drop(&mut self) {
-        let _ = BODY_POINTER_EVENTS.try_with(|state| {
-            let mut state = state.borrow_mut();
-            state.count = state.count.saturating_sub(1);
-            if state.count == 0
-                && let Some(body) = dom::document().and_then(|d| d.body())
-            {
-                let prev = std::mem::take(&mut state.previous);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("pointer-events");
-                } else {
-                    let _ = body.style().set_property("pointer-events", &prev);
-                }
-            }
-        });
-    }
-}
-
-fn use_body_pointer_events_none(active: ReadSignal<bool>) {
-    let mut guard = use_hook(|| CopyValue::new(None::<BodyPointerEventsGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if BROWSER && active() {
-            guard.set(Some(acquire_body_pointer_events_none()));
-        }
-    });
-}
 
 /// Visual emphasis variant for [`ContextMenuItem`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

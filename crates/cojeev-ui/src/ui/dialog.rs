@@ -24,82 +24,17 @@ use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
         BROWSER, FlowAppearanceKind, MorphCategory, OverlayLayerConfig, browser::dom,
-        capture_active_element, focus_first_or_self, restore_focus, use_flow_appearance, use_morph,
-        use_overlay_layer, use_scroll_lock, use_top_layer,
+        capture_active_element, focus_first_or_self, restore_focus, use_body_pointer_events_none,
+        use_flow_appearance, use_morph, use_overlay_layer, use_scroll_lock, use_top_layer,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, HtmlInputElement};
 
 static NEXT_DIALOG_ID: AtomicUsize = AtomicUsize::new(1);
-
-struct BodyPointerEventsState {
-    count: usize,
-    previous: String,
-}
-
-thread_local! {
-    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
-        RefCell::new(BodyPointerEventsState {
-            count: 0,
-            previous: String::new(),
-        })
-    };
-}
-
-struct BodyPointerEventsGuard(());
-
-fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
-    BODY_POINTER_EVENTS.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.count == 0
-            && let Some(body) = dom::document().and_then(|d| d.body())
-        {
-            state.previous = body
-                .style()
-                .get_property_value("pointer-events")
-                .unwrap_or_default();
-            let _ = body.style().set_property("pointer-events", "none");
-        }
-        state.count += 1;
-    });
-    BodyPointerEventsGuard(())
-}
-
-impl Drop for BodyPointerEventsGuard {
-    fn drop(&mut self) {
-        let _ = BODY_POINTER_EVENTS.try_with(|state| {
-            let mut state = state.borrow_mut();
-            state.count = state.count.saturating_sub(1);
-            if state.count == 0
-                && let Some(body) = dom::document().and_then(|d| d.body())
-            {
-                let prev = std::mem::take(&mut state.previous);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("pointer-events");
-                } else {
-                    let _ = body.style().set_property("pointer-events", &prev);
-                }
-            }
-        });
-    }
-}
-
-fn use_body_pointer_events_none(active: ReadSignal<bool>) {
-    let mut guard = use_hook(|| CopyValue::new(None::<BodyPointerEventsGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if BROWSER && active() {
-            guard.set(Some(acquire_body_pointer_events_none()));
-        }
-    });
-}
 
 /// Visual surface approach for [`DialogContent`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

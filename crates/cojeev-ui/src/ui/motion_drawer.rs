@@ -30,8 +30,8 @@ use crate::{
             lane::LiveLane,
             timer::{self, Timer},
         },
-        capture_active_element, focus_first_or_self, restore_focus, use_motion_visibility,
-        use_overlay_layer, use_scroll_lock, use_top_layer,
+        capture_active_element, focus_first_or_self, restore_focus, use_body_pointer_events_none,
+        use_motion_visibility, use_overlay_layer, use_scroll_lock, use_top_layer,
     },
     ui::ElementScrollBar,
 };
@@ -56,17 +56,6 @@ const OVERLAY_FADE_EASE: [f64; 4] = [0.0, 0.0, 0.58, 1.0];
 // panel is mounted, avoiding a document-wide body:has(...) restyle.
 thread_local! {
     static OPEN_PANELS: Cell<usize> = const { Cell::new(0) };
-    static BODY_POINTER_EVENTS: RefCell<BodyPointerEventsState> = const {
-        RefCell::new(BodyPointerEventsState {
-            count: 0,
-            previous: String::new(),
-        })
-    };
-}
-
-struct BodyPointerEventsState {
-    count: usize,
-    previous: String,
 }
 
 struct OpenPanelGuard(());
@@ -96,54 +85,6 @@ impl Drop for OpenPanelGuard {
             }
         });
     }
-}
-
-struct BodyPointerEventsGuard(());
-
-fn acquire_body_pointer_events_none() -> BodyPointerEventsGuard {
-    BODY_POINTER_EVENTS.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.count == 0
-            && let Some(body) = dom::document().and_then(|d| d.body())
-        {
-            state.previous = body
-                .style()
-                .get_property_value("pointer-events")
-                .unwrap_or_default();
-            let _ = body.style().set_property("pointer-events", "none");
-        }
-        state.count += 1;
-    });
-    BodyPointerEventsGuard(())
-}
-
-impl Drop for BodyPointerEventsGuard {
-    fn drop(&mut self) {
-        let _ = BODY_POINTER_EVENTS.try_with(|state| {
-            let mut state = state.borrow_mut();
-            state.count = state.count.saturating_sub(1);
-            if state.count == 0
-                && let Some(body) = dom::document().and_then(|d| d.body())
-            {
-                let prev = std::mem::take(&mut state.previous);
-                if prev.is_empty() {
-                    let _ = body.style().remove_property("pointer-events");
-                } else {
-                    let _ = body.style().set_property("pointer-events", &prev);
-                }
-            }
-        });
-    }
-}
-
-fn use_body_pointer_events_none(active: ReadSignal<bool>) {
-    let mut guard = use_hook(|| CopyValue::new(None::<BodyPointerEventsGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if BROWSER && active() {
-            guard.set(Some(acquire_body_pointer_events_none()));
-        }
-    });
 }
 
 /// Structural layout variant of [`MotionDrawer`].
@@ -1857,13 +1798,14 @@ fn StackPanels(
         }
         let mut timers = Vec::with_capacity(panel_count + 1);
         timers.push(timer::after(0.0, move || {
-            revealed_count.set(0);
+            let _ = revealed_count.try_write().map(|mut v| *v = 0);
         }));
         for idx in 0..panel_count {
             let delay_ms = idx as f64 * stagger * 1000.0;
             timers.push(timer::after(delay_ms, move || {
-                let next = (*revealed_count.peek()).max(idx + 1);
-                revealed_count.set(next);
+                let _ = revealed_count
+                    .try_write()
+                    .map(|mut v| *v = (*v).max(idx + 1));
             }));
         }
         reveal_timers.set(timers);
@@ -1889,8 +1831,8 @@ fn StackPanels(
                         48.0
                     };
                     let next = (rect.width(), rect.height(), tab_h);
-                    if *deck_size.peek() != next {
-                        deck_size.set(next);
+                    if deck_size.try_read().is_ok_and(|d| *d != next) {
+                        let _ = deck_size.try_write().map(|mut d| *d = next);
                     }
                 }
             };
@@ -1996,7 +1938,12 @@ fn StackPanels(
                         let active = active_value.as_deref() == Some(item.value.as_str());
                         let tab_id = format!("{group_id}-tab-{index}");
                         let pane_id = format!("{group_id}-pane-{index}");
-                        let raw_depth = (index + panel_count - active_index) % panel_count;
+                        let safe_active = active_index.min(panel_count.saturating_sub(1));
+                        let raw_depth = if panel_count == 0 {
+                            0
+                        } else {
+                            (index + panel_count - safe_active) % panel_count
+                        };
                         let depth = if active {
                             0
                         } else if raw_depth == 0 {
