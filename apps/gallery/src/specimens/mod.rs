@@ -41,6 +41,7 @@ specimens! {
     "context-menu" => context_menu,
     "date-picker" => date_picker,
     "dialog" => dialog,
+    "direction" => direction,
     "dock" => dock,
     "dropdown-menu" => dropdown_menu,
     "dropzone" => dropzone,

@@ -6519,6 +6519,8 @@ div[data-slot="field-group"] {
     font-size: var(--fs-title);
   }
 }
+/* Direction is inherited through the DOM and Radix context. Brand geometry is never mirrored. */
+[data-slot="direction"]{text-align:start}
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-menu__item:where(
   [data-slot="dropdown-menu"],
