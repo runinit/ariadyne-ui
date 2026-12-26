@@ -88,6 +88,7 @@ mod label;
 mod line_chart;
 mod linear_modal;
 mod living_link;
+pub mod living_shader;
 mod magic_rings;
 mod marker;
 mod marquee;
