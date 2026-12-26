@@ -1,3 +1,5 @@
+//! Server-rendered markup contract for TextReveal.
+
 mod common;
 
 use cojeev_ui::ui::{
