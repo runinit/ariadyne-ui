@@ -205,10 +205,15 @@ impl Body {
         }
         (self.inside, self.near) = (inside, near);
         // Resting breath does not count: a settled page redraws nothing.
+        let hold_active = if self.focus {
+            self.hold.x != self.hold.to || self.hold.v != 0.0
+        } else {
+            self.hold.x > 0.02
+        };
         let active = near
             || inside
             || self.lobe.x > 0.02
-            || self.hold.x > 0.02
+            || hold_active
             || self.press.x > 0.002
             || self.press.to != 0.0
             || self.ripple > 0.0
@@ -431,5 +436,58 @@ mod tests {
         let frame = body.step((60.0, 20.0), 0.016, 0.0, &profile.cfg, true, false);
         assert!(!frame.active);
         assert_eq!(frame.d, include_str!("testdata/rim-120x40.txt").trim_end());
+    }
+
+    #[test]
+    fn a_focused_body_settles_without_staying_active() {
+        let profile = MorphProfile::default();
+        let mut body = Body::new(*profile.tier(TierName::Pill), TierName::Pill, 0.0);
+        (body.w, body.h) = (120.0, 40.0);
+        body.base = rim(120.0, 40.0, 20.0, profile.cfg.quality);
+        body.bounds = Bounds {
+            left: 0.0,
+            top: 0.0,
+            width: 120.0,
+            height: 40.0,
+        };
+        let rest_d = body.step(AWAY, 0.016, 0.0, &profile.cfg, false, false).d;
+
+        body.focus = true;
+        let first = body.step(AWAY, 0.016, 0.016, &profile.cfg, false, false);
+        assert!(first.active);
+
+        let expected_hold = body.tier.inside * 0.6;
+        let mut settled = first;
+        for i in 2..=150 {
+            settled = body.step(AWAY, 0.016, i as f64 * 0.016, &profile.cfg, false, false);
+            if !settled.active {
+                break;
+            }
+        }
+        assert!(!settled.active, "focused body never settled");
+        assert!(expected_hold > 0.02);
+        assert!((body.hold.x - expected_hold).abs() < 1e-9);
+        assert_ne!(settled.d, rest_d);
+
+        body.focus = false;
+        let blurred = body.step(AWAY, 0.016, 3.0, &profile.cfg, false, false);
+        assert!(blurred.active);
+
+        let mut returned = blurred;
+        for i in 1..=150 {
+            returned = body.step(
+                AWAY,
+                0.016,
+                3.0 + i as f64 * 0.016,
+                &profile.cfg,
+                false,
+                false,
+            );
+            if !returned.active {
+                break;
+            }
+        }
+        assert!(!returned.active, "blurred body never settled");
+        assert!(body.hold.x <= 0.02);
     }
 }
