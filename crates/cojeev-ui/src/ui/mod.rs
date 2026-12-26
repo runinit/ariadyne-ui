@@ -31,6 +31,8 @@ mod card;
 mod caret_swap;
 mod carousel;
 mod chart;
+mod chart_cartesian;
+mod chart_circular;
 mod chart_geometry;
 mod chart_tooltip;
 mod checkbox;
