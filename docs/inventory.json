@@ -359,8 +359,8 @@
   ],
   "wave": 1,
   "phase": 5,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Pending coordinator compile, tests and browser parity including the explicit aria-hidden on the contour SVG."
  },
  "animated-icon": {
   "category": "Effects",
