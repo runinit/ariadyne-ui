@@ -99,6 +99,14 @@ export default {
       },
     },
   ],
+  avatar: [
+    { name: "initials", run: click("#toggle-initials") },
+    { name: "broken", run: click("#trigger-broken") },
+    { name: "cycle-art", run: click("#avatar-edit") },
+    { name: "edit-disabled", run: click("#toggle-edit-disabled") },
+    { name: "focus-edit", run: (page) => page.focus("#avatar-edit") },
+    { name: "hover-hex", run: (page) => page.hover("#hex-group [data-slot=\"avatar-hex\"]") },
+  ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   "bento-grid": [
     { name: "interlock", run: click("#mode-interlock") },
