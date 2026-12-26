@@ -55,6 +55,10 @@ check-features:
 gallery:
     dx serve --package gallery
 
+# Serve the documentation site
+docs:
+    dx serve --package docs
+
 # Everything that must pass before a commit
 [parallel]
 check: generated fmt native wasm

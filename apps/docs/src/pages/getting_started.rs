@@ -1,0 +1,248 @@
+//! Getting started guide for Rust & Dioxus consumers.
+
+use crate::{
+    brand::{SiteFooter, SiteHeader},
+    code_panel::CodePanel,
+    inventory::{done_count, total_count},
+    motion_panel::DocsMotionPanel,
+    route::{Route, route_slot},
+    theme::ThemeControl,
+};
+use ariadyne_ui::{
+    Slot,
+    ui::{
+        Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
+        AnimatedIcon, Badge, BadgeVariant, Button, ButtonVariant, Card, CardSize, CardVariant,
+        IconSize, Separator, Stat, StatVariant, Stats, icons,
+    },
+};
+use dioxus::prelude::*;
+
+const CARGO_TOML: &str = r#"[dependencies]
+ariadyne-ui = { path = "crates/ariadyne-ui" }
+dioxus = { version = "=0.7.10", default-features = false, features = [
+    "minimal", "lib", "devtools", "logger", "web",
+] }"#;
+
+const STYLES_SNIPPET: &str = r#"use ariadyne_ui::AriadyneStyles;
+use dioxus::prelude::*;
+
+#[component]
+fn App() -> Element {
+    rsx! {
+        // Links the bundled CSS and bundled variable fonts from <head>.
+        AriadyneStyles {}
+        main { "Hello, Ariadyne!" }
+    }
+}"#;
+
+const FIRST_BUTTON: &str = r#"use ariadyne_ui::ui::{Button, ButtonVariant};
+use dioxus::prelude::*;
+
+#[component]
+fn SaveAction() -> Element {
+    let mut count = use_signal(|| 0);
+    rsx! {
+        Button {
+            variant: ButtonVariant::Accent,
+            onclick: move |_| count += 1,
+            "Pressed {count} times"
+        }
+    }
+}"#;
+
+const DARK_MODE_SNIPPET: &str = r#"use ariadyne_ui::motion::theme_transition::{
+    ThemeChangeDetails, ThemeMode, ThemeRevealOptions, apply_theme,
+};
+use ariadyne_ui::ui::ThemeToggle;
+
+ThemeToggle {
+    mode,
+    on_mode_change: move |(next, details): (ThemeMode, Option<ThemeChangeDetails>)| {
+        mode.set(next);
+        let options = ThemeRevealOptions {
+            origin: details.map(|d| d.origin),
+        };
+        apply_theme(next, false, None, options);
+    },
+}"#;
+
+const DX_COMMANDS: &str = r#"# Local development with hot reload
+dx serve --package docs
+
+# Production release bundle (root domain)
+dx build --package docs --web --release
+
+# Production release bundle for a GitHub Pages project site
+dx build --package docs --web --release --base-path /cojeev-dioxus"#;
+
+#[component]
+pub(crate) fn GettingStarted() -> Element {
+    let mut presses = use_signal(|| 0u32);
+    let live = done_count();
+    let total = total_count();
+
+    rsx! {
+        div { class: "story-page",
+            SiteHeader {}
+            main { id: "story-main", class: "launch-guide",
+                header {
+                    Badge { variant: BadgeVariant::PinkSoft, "A small beginning" }
+                    h1 { "Make something yours." }
+                    p {
+                        "Add ariadyne-ui to a Dioxus 0.7.10 web app, mount one stylesheet component, and render organic, accessible controls directly in Rust."
+                    }
+                    Stats {
+                        Stat { variant: StatVariant::Ul,
+                            small { "Edition" }
+                            strong { "Rust 2024" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "Framework" }
+                            strong { "Dioxus 0.7.10" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "Components" }
+                            strong { "{live} / {total} live" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "JS build step" }
+                            strong { "0 deps" }
+                        }
+                    }
+                }
+                div { class: "launch-prose",
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "prepare-your-project", "01 / Add ariadyne-ui to Cargo.toml" }
+                        p {
+                            "ariadyne-ui ships its plain CSS bundle, variable fonts (DM Sans and Bricolage Grotesque), icons, and motion engine inside a single crate. No Node.js, Tailwind, or PostCSS setup is required."
+                        }
+                        CodePanel { label: "Cargo.toml", code: CARGO_TOML }
+                    }
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "mount-styles", "02 / Mount AriadyneStyles {{}}" }
+                        p {
+                            "Render "
+                            code { "AriadyneStyles {{}}" }
+                            " once near the root of your app. Dioxus links the bundled stylesheet from "
+                            code { "<head>" }
+                            " so controls paint with their final tokens and fonts on the first frame."
+                        }
+                        CodePanel { label: "src/main.rs", code: STYLES_SNIPPET }
+                    }
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "first-component", "03 / Render your first component" }
+                        p {
+                            "Start with a button. Every component uses strongly typed variant enums, forwards global attributes cleanly, and chains event handlers through "
+                            code { "attributes::merge" }
+                            "."
+                        }
+                        Card { variant: CardVariant::Cream, class: "launch-first-preview",
+                            Button {
+                                variant: ButtonVariant::Accent,
+                                onclick: move |_| presses += 1,
+                                if presses() == 0 {
+                                    "A little more alive"
+                                } else {
+                                    "Pressed {presses} times"
+                                }
+                            }
+                            Button {
+                                variant: ButtonVariant::Outline,
+                                r#as: move |slot: Slot| {
+                                    route_slot(Route::Component { name: "button".into() }, slot, None)
+                                },
+                                "Button docs"
+                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                            }
+                        }
+                        CodePanel { label: "src/save_action.rs", code: FIRST_BUTTON }
+                    }
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "dark-mode", "04 / Dark mode & ThemeToggle" }
+                        p {
+                            "Light and dark palettes share the same spacing, radii, and typography tokens. Toggle "
+                            code { "data-mode=\"dark\"" }
+                            " on "
+                            code { "document.documentElement" }
+                            ", or wire "
+                            code { "ThemeToggle" }
+                            " to "
+                            code { "apply_theme" }
+                            " for an organic View Transition reveal."
+                        }
+                        div { class: "docs-paper-pair", aria_hidden: "true",
+                            Card { size: CardSize::Sm, style: "background:#faf5eb;color:#171b1c",
+                                "Aa"
+                                small { "Paper (light)" }
+                            }
+                            Card { size: CardSize::Sm, style: "background:#20262b;color:#f7efe1",
+                                "Aa"
+                                small { "After hours (dark)" }
+                            }
+                        }
+                        Alert {
+                            variant: AlertVariant::Info,
+                            presentation: Some(AlertPresentation::Note),
+                            AlertBody {
+                                AlertTitle { "Try the live theme switch" }
+                                AlertDescription { "Changes apply across every page with an organic View Transition reveal." }
+                                div { style: "margin-top:var(--s-2)",
+                                    ThemeControl { show_label: true }
+                                }
+                            }
+                        }
+                        CodePanel { label: "src/theme.rs", code: DARK_MODE_SNIPPET }
+                    }
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "serve-and-build", "05 / Serve locally & build for GitHub Pages" }
+                        p {
+                            "Use "
+                            code { "dx serve" }
+                            " for hot reload during development, and "
+                            code { "dx build --web --release" }
+                            " for static hosting. For project sites hosted under a subpath, pass "
+                            code { "--base-path" }
+                            " and copy "
+                            code { "index.html" }
+                            " to "
+                            code { "404.html" }
+                            " so deep links like "
+                            code { "/docs/button" }
+                            " resolve on refresh."
+                        }
+                        CodePanel { label: "terminal", code: DX_COMMANDS }
+                    }
+                    Separator { decorative: true, class: "docs-section-sep" }
+                    section {
+                        h2 { id: "motion", "06 / Motion & reduced motion" }
+                        p {
+                            "A single shared "
+                            code { "requestAnimationFrame" }
+                            " loop drives springs, morphing outlines, and travelling selection surfaces. System "
+                            code { "prefers-reduced-motion: reduce" }
+                            ", hidden tabs, and Motion Off settle immediately in the final resting state."
+                        }
+                        Alert {
+                            variant: AlertVariant::Info,
+                            presentation: Some(AlertPresentation::Note),
+                            AlertBody {
+                                AlertTitle { "Tune the live motion engine" }
+                                AlertDescription { "Adjust flow preset, speed, and morph categories across the entire site." }
+                                div { style: "margin-top:var(--s-2)",
+                                    DocsMotionPanel { label: "Open motion settings" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SiteFooter {}
+        }
+    }
+}
