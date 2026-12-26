@@ -908,6 +908,9 @@ export default {
       },
     },
   ],
+  "folds-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   "ghost-cursor": [
     { name: "paused", run: click('button:has-text("Pause effect")') },
   ],

@@ -87,6 +87,7 @@ specimens! {
     "float-layer" => float_layer,
     "flow" => flow,
     "focus-session" => focus_session,
+    "folds-background" => folds_background,
     "ghost-cursor" => ghost_cursor,
     "grain-dissolve" => grain_dissolve,
     "grid-background" => grid_background,
