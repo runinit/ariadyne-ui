@@ -3,7 +3,7 @@ export function snapshot(name) {
   const section = document.getElementById(name);
   // Upstream portals overlays to the body; we keep them in place, in the top layer. Compare them as
   // separate trees, in the order they were opened, wherever each side put them.
-  const overlays = [...document.querySelectorAll('[data-parity-overlay], [popover], [data-radix-popper-content-wrapper], [data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-slot="alert-dialog-overlay"], [data-slot="alert-dialog-content"]')];
+  const overlays = [...document.querySelectorAll('[data-parity-overlay], [popover], [data-radix-popper-content-wrapper], [data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-slot="alert-dialog-overlay"], [data-slot="alert-dialog-content"], [data-slot="drawer-overlay"], [data-slot="drawer-content"], [data-slot="sheet-overlay"], [data-slot="sheet-content"], [data-slot="motion-drawer-overlay"], [data-slot="motion-drawer-content"], .v-linear-modal__overlay, .v-linear-modal__detail, [data-slot="bento-edit-feedback"]')];
   const roots = [section, ...overlays.filter((el) => !overlays.some((o) => o !== el && o.contains(el)))];
   const paths = new Map();
   const elements = [];
