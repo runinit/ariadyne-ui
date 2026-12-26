@@ -18,7 +18,9 @@ macro_rules! specimens {
         pub fn Specimen(name: String) -> Element {
             match name.as_str() {
                 $($name => rsx! { $module::Specimen {} },)*
-                _ => rsx! { "No specimen named {name}" },
+                _ => rsx! {
+                    p { "No specimen named {name}. " a { href: "/", "Back to gallery" } }
+                },
             }
         }
     };
