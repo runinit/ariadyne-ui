@@ -82,6 +82,7 @@ specimens! {
     "float-layer" => float_layer,
     "flow" => flow,
     "focus-session" => focus_session,
+    "ghost-cursor" => ghost_cursor,
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,
