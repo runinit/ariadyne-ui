@@ -13,6 +13,7 @@ mod animated_icon;
 mod animated_number;
 mod appearance;
 mod appearance_tokens;
+mod area_chart;
 mod article_headings;
 mod aspect_ratio;
 mod assembly_part;
@@ -154,6 +155,7 @@ pub use appearance::{
     AppearanceControls, AppearanceMenu, AppearanceProvider, AppearanceSettings, Palette,
     PaletteName, appearance_tokens, default_appearance, normalize_appearance, palettes,
 };
+pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};
 pub use article_headings::*;
 pub use aspect_ratio::*;
 pub use assembly_part::{AssemblyContour, AssemblyPart, AssemblyPartTone, AssemblyRect};

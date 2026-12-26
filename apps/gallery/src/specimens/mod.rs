@@ -34,6 +34,7 @@ specimens! {
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "appearance" => appearance,
+    "area-chart" => area_chart,
     "article-headings" => article_headings,
     "aspect-ratio" => aspect_ratio,
     "assembly-part" => assembly_part,
