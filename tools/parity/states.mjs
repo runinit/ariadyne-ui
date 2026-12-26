@@ -590,6 +590,58 @@ export default {
     { name: "me", run: click("#msg-toggle") },
     { name: "keyboard", run: async (page) => { await page.focus("#msg-toggle"); await page.keyboard.press("Enter"); } },
   ],
+  "message-scroller": [
+    {
+      name: "scrolled-up",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#ms-primary");
+          if (vp) {
+            vp.scrollTop = 0;
+            vp.dispatchEvent(new Event("scroll"));
+          }
+        });
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "jumped",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#ms-primary");
+          if (vp) {
+            vp.scrollTop = 0;
+            vp.dispatchEvent(new Event("scroll"));
+          }
+        });
+        await page.waitForSelector("#ms-jump:not([hidden])");
+        await page.click("#ms-jump");
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "appended-attached",
+      run: async (page) => {
+        await page.click("#ms-add");
+        await page.waitForTimeout(160);
+      },
+    },
+    {
+      name: "appended-detached",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#ms-primary");
+          if (vp) {
+            vp.scrollTop = 0;
+            vp.dispatchEvent(new Event("scroll"));
+          }
+        });
+        await page.waitForSelector("#ms-jump:not([hidden])");
+        await page.click("#ms-add");
+        await page.waitForTimeout(160);
+      },
+    },
+  ],
   menubar: [
     { name: "open-file", run: click("#trigger-file") },
     { name: "open-edit", run: click("#trigger-edit") },

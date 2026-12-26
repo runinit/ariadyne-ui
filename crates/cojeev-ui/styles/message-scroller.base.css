@@ -1,0 +1,21 @@
+.v-scroller {
+  position: relative;
+  display: grid;
+  align-content: flex-start;
+  grid-auto-rows: min-content;
+  min-width: 0;
+  gap: var(--s-3);
+  max-height: var(--h, 360px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--s-4);
+  background-color: var(--card);
+  border-radius: var(--r-card);
+  overscroll-behavior: contain;
+}
+
+.v-scroller__jump {
+  position: sticky;
+  bottom: 0;
+  justify-self: center;
+}
