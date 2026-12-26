@@ -244,8 +244,8 @@
   "features": [],
   "wave": 0,
   "phase": 4,
-  "status": "todo",
-  "note": ""
+  "status": "done",
+  "note": "0 px across all 36 parity checks; 112 diff lines are SVG url(#id) refs not normalized by snapshot.mjs."
  },
  "alert-dialog": {
   "category": "Feedback",

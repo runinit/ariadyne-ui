@@ -7,6 +7,14 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  "agent-state": [
+    { name: "thinking", run: click("#agent-btn-thinking") },
+    { name: "working", run: click("#agent-btn-working") },
+    { name: "needs-input", run: click("#agent-btn-needs-input") },
+    { name: "complete", run: click("#agent-btn-complete") },
+    { name: "error", run: click("#agent-btn-error") },
+    { name: "working-motion", at: [64, 480, 1200], run: click("#agent-btn-working") },
+  ],
   alert: [
     { name: "dismiss", run: click("#dismiss-btn") },
     { name: "restore", run: async (page) => { await page.click("#dismiss-btn"); await page.click("#restore-btn"); } },
