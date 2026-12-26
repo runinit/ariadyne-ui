@@ -89,6 +89,7 @@ specimens! {
     "navigation-menu" => navigation_menu,
     "number-input" => number_input,
     "option-wheel" => option_wheel,
+    "organism-assembly" => organism_assembly,
     "organism-composition" => organism_composition,
     "pagination" => pagination,
     "popover" => popover,
