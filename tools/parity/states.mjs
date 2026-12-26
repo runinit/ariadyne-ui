@@ -178,6 +178,33 @@ export default {
     { name: "updating", at: [64, 160, 480], run: click("#update") },
     { name: "keyboard", run: async (page) => { await page.focus("#update"); await page.keyboard.press("Enter"); } },
   ],
+  appearance: [
+    { name: "menu-open", run: click(".menu-default") },
+    { name: "menu-opening", at: [64, 160, 400], run: (page) => page.evaluate(() => document.querySelector(".menu-default").click()) },
+    {
+      name: "palette-tide",
+      run: async (page) => {
+        await page.click('#appearance-controls [data-slot="select-trigger"]');
+        await page.click('[role="option"]:has-text("Tide")');
+      },
+    },
+    {
+      name: "contrast-keyboard",
+      run: async (page) => {
+        await page.focus('#appearance-controls [role="slider"]');
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+    {
+      name: "reset",
+      run: async (page) => {
+        await page.focus('#appearance-controls [role="slider"]');
+        await page.keyboard.press("Home");
+        await page.click('#appearance-controls button:has-text("Reset appearance")');
+      },
+    },
+  ],
   "article-headings": [
     { name: "focus", run: (page) => page.keyboard.press("Tab") },
     { name: "paused", run: click("#headings-pause") },

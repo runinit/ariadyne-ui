@@ -11,6 +11,8 @@ mod alert_dialog;
 mod ambient_background;
 mod animated_icon;
 mod animated_number;
+mod appearance;
+mod appearance_tokens;
 mod article_headings;
 mod aspect_ratio;
 mod assembly_part;
@@ -142,6 +144,10 @@ pub use alert_dialog::*;
 pub use ambient_background::{AmbientBackground, AmbientBackgroundProps, AmbientBackgroundVariant};
 pub use animated_icon::*;
 pub use animated_number::*;
+pub use appearance::{
+    AppearanceControls, AppearanceMenu, AppearanceProvider, AppearanceSettings, Palette,
+    PaletteName, appearance_tokens, default_appearance, normalize_appearance, palettes,
+};
 pub use article_headings::*;
 pub use aspect_ratio::*;
 pub use assembly_part::{AssemblyContour, AssemblyPart, AssemblyPartTone, AssemblyRect};
