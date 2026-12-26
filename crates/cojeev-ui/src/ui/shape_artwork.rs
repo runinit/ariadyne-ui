@@ -302,21 +302,23 @@ fn use_contour(
         // A live collection follows layer toggles without restarting the cycle.
         let host: &WebElement = svg;
         let paths = host.get_elements_by_tag_name("path");
-        let paint = move |d: String| {
+        let paint = move |d: &str| {
             for index in 0..paths.length() {
                 if let Some(path) = paths.item(index) {
-                    path.attr("d", &d);
+                    path.attr("d", d);
                 }
             }
         };
         let timing = choreography();
         if timing.quiet || !stage().enabled || !stage().in_view {
-            paint(rest);
+            paint(&rest);
             return None;
         }
         if let Some(target) = target.filter(|t| *t != name) {
             let far = target.path();
-            paint(rest.clone());
+            let blended = shapes::BlendedPath::new(&rest, &far);
+            let scratch = std::cell::RefCell::new(String::new());
+            paint(&rest);
             let ticker = frame::repeat(move |ms| {
                 let seconds = ms / 1000.0 - delay;
                 if seconds < 0.0 {
@@ -328,11 +330,13 @@ fn use_contour(
                 } else {
                     1.0 - bezier(ease::SETTLE, phase - 1.0)
                 };
-                paint(shapes::blend(&rest, &far, share));
+                let mut buf = scratch.borrow_mut();
+                blended.write_into(share, &mut buf);
+                paint(&buf);
             });
             return Some(ticker);
         }
-        paint(rest);
+        paint(&rest);
         None
     })
 }

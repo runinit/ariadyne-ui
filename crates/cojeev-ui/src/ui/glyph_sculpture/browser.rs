@@ -81,7 +81,11 @@ pub(super) fn use_canvas(
 ) -> Callback<MountedEvent> {
     let mut canvas = use_signal(|| None::<HtmlCanvasElement>);
     let mut runtime = use_hook(|| CopyValue::new(None::<Runtime>));
-    let report = use_callback(move |name: &'static str| renderer.set(name));
+    let report = use_callback(move |name: &'static str| {
+        if renderer.try_read().is_ok_and(|r| *r != name) {
+            let _ = renderer.try_write().map(|mut r| *r = name);
+        }
+    });
     use_effect(use_reactive((&config, &tone), move |(config, _)| {
         let (Some(canvas), Ok(mesh)) = (canvas(), mesh()) else {
             runtime.set(None);
@@ -105,7 +109,9 @@ pub(super) fn use_canvas(
     }));
     use_callback(move |event: MountedEvent| {
         if let Some(el) = event.data().downcast::<WebElement>() {
-            canvas.set(el.clone().dyn_into().ok());
+            let _ = canvas
+                .try_write()
+                .map(|mut slot| *slot = el.clone().dyn_into().ok());
         }
     })
 }
@@ -113,7 +119,7 @@ pub(super) fn use_canvas(
 struct Runtime {
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
-    _appearance: Option<dom::Mutations>,
+    _theme: dom::ThemeObserver,
     driver: Rc<Driver>,
 }
 
@@ -129,8 +135,10 @@ struct Driver {
     frame: Cell<Option<i32>>,
     lost: Cell<bool>,
     painted: Cell<bool>,
+    adaptive_sampling: Cell<Option<bool>>,
     grid: Cell<SculptureGrid>,
     ratio: Cell<f64>,
+    font_size: Cell<f64>,
     ink: RefCell<String>,
     last: Cell<f64>,
     elapsed: Cell<f64>,
@@ -159,8 +167,10 @@ impl Runtime {
             frame: Cell::new(None),
             lost: Cell::new(false),
             painted: Cell::new(false),
+            adaptive_sampling: Cell::new(None),
             grid: Cell::new(glyph_grid(1., 1., config.options.cell_size)),
             ratio: Cell::new(1.),
+            font_size: Cell::new(0.),
             ink: RefCell::default(),
             last: Cell::new(0.),
             elapsed: Cell::new(0.),
@@ -181,12 +191,7 @@ impl Runtime {
             observer.observe(&driver.host);
         }
         let d = driver.clone();
-        let appearance = dom::Mutations::new(move |_| d.repaint());
-        if let Some(observer) = &appearance {
-            for el in std::iter::once(driver.host.clone()).chain(driver.host.ancestors()) {
-                observer.attributes(&el, &["class", "style", "data-mode", "data-tone"]);
-            }
-        }
+        let theme = dom::ThemeObserver::new(&driver.host, move || d.repaint());
         let hover = dom::media("(any-hover: hover) and (any-pointer: fine)");
         let d = driver.clone();
         let pointer = dom::listen(&window, "pointermove", move |event: PointerEvent| {
@@ -212,10 +217,6 @@ impl Runtime {
         let d = driver.clone();
         let resized = dom::listen(&window, "resize", move |_: Event| d.resize());
         let d = driver.clone();
-        let changed = dom::listen(&window, "cojeev:appearancechange", move |_: Event| {
-            d.repaint()
-        });
-        let d = driver.clone();
         let visibility = dom::listen(&document, "visibilitychange", move |_: Event| {
             d.cancel();
             d.request();
@@ -235,9 +236,9 @@ impl Runtime {
         });
         driver.resize();
         Some(Self {
-            _listeners: vec![pointer, resized, changed, visibility, lost, restored],
+            _listeners: vec![pointer, resized, visibility, lost, restored],
             _resize: resize,
-            _appearance: appearance,
+            _theme: theme,
             driver,
         })
     }
@@ -350,14 +351,11 @@ impl Driver {
     }
 
     fn paint(&self, frame: &SculptureFrame, options: SurfaceOptions) {
-        self.canvas.attr(
-            "data-sampling",
-            if frame.sampling > 1. {
-                "adaptive"
-            } else {
-                "full"
-            },
-        );
+        let adaptive = frame.sampling > 1.;
+        if self.adaptive_sampling.replace(Some(adaptive)) != Some(adaptive) {
+            self.canvas
+                .attr("data-sampling", if adaptive { "adaptive" } else { "full" });
+        }
         let g = frame.grid;
         let ratio = self.ratio.get();
         let ctx = &self.ctx;
@@ -367,12 +365,15 @@ impl Driver {
         ctx.set_global_alpha(1.);
         if options.kind == SurfaceKind::Glyph {
             let chars = sculpture_characters(frame, options.glyph_set, options.edge_matching);
-            ctx.set_font(&format!(
-                "600 {}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-                g.cell_height * 0.94
-            ));
-            ctx.set_text_align("center");
-            ctx.set_text_baseline("middle");
+            let font_size = g.cell_height * 0.94;
+            if (self.font_size.get() - font_size).abs() > 1e-6 {
+                self.font_size.set(font_size);
+                ctx.set_font(&format!(
+                    "600 {font_size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                ));
+                ctx.set_text_align("center");
+                ctx.set_text_baseline("middle");
+            }
             for (i, ch) in chars.into_iter().enumerate() {
                 if ch != ' ' {
                     let _ = ctx.fill_text(
@@ -383,6 +384,7 @@ impl Driver {
                 }
             }
         } else {
+            ctx.begin_path();
             for (y, row) in options.marks(frame).chunks(g.columns).enumerate() {
                 let mut x = 0;
                 while x < row.len() {
@@ -394,7 +396,7 @@ impl Driver {
                     while x < row.len() && row[x] != 0 {
                         x += 1;
                     }
-                    ctx.fill_rect(
+                    ctx.rect(
                         start as f64 * g.cell_width,
                         y as f64 * g.cell_height,
                         (x - start) as f64 * g.cell_width + 0.25,
@@ -402,6 +404,7 @@ impl Driver {
                     );
                 }
             }
+            ctx.fill();
         }
     }
 }

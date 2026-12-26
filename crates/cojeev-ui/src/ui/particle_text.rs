@@ -21,7 +21,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement};
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::dom::{self, ElementExt};
+use crate::motion::browser::dom;
 use crate::{
     attributes::merge,
     motion::BROWSER,
@@ -192,12 +192,28 @@ struct RuntimeInner {
     ink: String,
     particles: Vec<ParticlePoint>,
     start_elapsed: Option<f64>,
+    last_elapsed: f64,
     pointer: Option<(f64, f64)>,
     disposed: bool,
 }
 
 #[cfg(target_arch = "wasm32")]
 impl RuntimeInner {
+    fn update_ink(&mut self) {
+        if self.disposed {
+            return;
+        }
+        let Some(window) = dom::window() else { return };
+        let Ok(Some(style)) = window.get_computed_style(self.host.as_ref()) else {
+            return;
+        };
+        let next_ink = style.get_property_value("color").unwrap_or_default();
+        if next_ink != self.ink {
+            self.ink = next_ink;
+            self.draw(self.last_elapsed);
+        }
+    }
+
     fn build(&mut self) {
         if self.disposed {
             return;
@@ -267,8 +283,12 @@ impl RuntimeInner {
         }
 
         let Ok(image) = mask.get_image_data(0.0, 0.0, self.width, self.height) else {
+            sample.set_width(1);
+            sample.set_height(1);
             return;
         };
+        sample.set_width(1);
+        sample.set_height(1);
         let data = image.data();
         let step = sampling_step(self.density, self.width, self.height);
         self.particles = sample_particles(&data.0, w, h, step);
@@ -281,10 +301,11 @@ impl RuntimeInner {
         self.start_elapsed = None;
     }
 
-    fn draw(&mut self, elapsed_ms: f64) {
+    fn draw(&mut self, elapsed_ms: f64) -> bool {
         if self.disposed {
-            return;
+            return false;
         }
+        self.last_elapsed = elapsed_ms;
         let start = *self.start_elapsed.get_or_insert(elapsed_ms);
         self.ctx.clear_rect(0.0, 0.0, self.width, self.height);
         self.ctx.set_fill_style_str(&self.ink);
@@ -297,6 +318,7 @@ impl RuntimeInner {
             let _ = self.ctx.arc(x, y, dot_radius, 0.0, TAU);
             self.ctx.fill();
         }
+        gather < 1.0
     }
 }
 
@@ -304,8 +326,7 @@ impl RuntimeInner {
 struct ParticleRuntime {
     inner: Rc<RefCell<RuntimeInner>>,
     _resize: Option<dom::Resizes>,
-    _appearance: Option<dom::Mutations>,
-    _appearance_event: Option<dom::Listener>,
+    _theme: dom::ThemeObserver,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -337,6 +358,7 @@ impl ParticleRuntime {
             ink: String::new(),
             particles: Vec::new(),
             start_elapsed: None,
+            last_elapsed: 0.0,
             pointer: pointer.get(),
             disposed: false,
         }));
@@ -353,29 +375,13 @@ impl ParticleRuntime {
             observer.observe(host.as_ref());
         }
 
-        let appearance = dom::Mutations::new({
+        let theme = dom::ThemeObserver::new(host.as_ref(), {
             let inner = inner.clone();
-            move |_| {
+            move || {
                 if let Ok(mut guard) = inner.try_borrow_mut() {
-                    guard.build();
+                    guard.update_ink();
                 }
             }
-        });
-        if let Some(observer) = &appearance {
-            let host_el: &web_sys::Element = host.as_ref();
-            observer.attributes(host_el, &["data-mode", "class"]);
-            for ancestor in host_el.ancestors() {
-                observer.attributes(&ancestor, &["data-mode", "class"]);
-            }
-        }
-
-        let appearance_event = dom::window().map(|win| {
-            let inner = inner.clone();
-            dom::listen::<web_sys::Event>(&win, "cojeev:appearancechange", move |_| {
-                if let Ok(mut guard) = inner.try_borrow_mut() {
-                    guard.build();
-                }
-            })
         });
 
         inner.borrow_mut().build();
@@ -392,8 +398,7 @@ impl ParticleRuntime {
         Some(Self {
             inner,
             _resize: resize,
-            _appearance: appearance,
-            _appearance_event: appearance_event,
+            _theme: theme,
         })
     }
 }
@@ -404,6 +409,8 @@ impl Drop for ParticleRuntime {
         if let Ok(mut guard) = self.inner.try_borrow_mut() {
             guard.disposed = true;
             guard.pointer = None;
+            guard.canvas.set_width(1);
+            guard.canvas.set_height(1);
             let _ = guard.host.set_attribute("data-ready", "false");
         }
     }
@@ -507,9 +514,9 @@ pub fn ParticleText(
                 && let Ok(mut guard) = rt.inner.try_borrow_mut()
             {
                 guard.pointer = pointer_draw.get();
-                guard.draw(elapsed_ms);
+                return guard.draw(elapsed_ms);
             }
-            true
+            false
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -550,6 +557,8 @@ pub fn ParticleText(
     #[cfg(target_arch = "wasm32")]
     let pointer_move_cell = pointer_cell.clone();
     #[cfg(target_arch = "wasm32")]
+    let runtime_move = runtime_slot.clone();
+    #[cfg(target_arch = "wasm32")]
     let host_move = host_el;
     let on_pointer_move = use_callback(move |event: PointerEvent| {
         if let Some(handler) = onpointermove.as_ref() {
@@ -572,25 +581,50 @@ pub fn ParticleText(
             };
             let rect = host.get_bounding_client_rect();
             let (client_x, client_y) = dom::position(native);
-            pointer_move_cell.set(map_pointer(
+            let next = map_pointer(
                 client_x,
                 client_y,
                 rect.left(),
                 rect.top(),
                 rect.width(),
                 rect.height(),
-            ));
+            );
+            pointer_move_cell.set(next);
+            if let Some(rt) = runtime_move.borrow().as_ref()
+                && let Ok(mut guard) = rt.inner.try_borrow_mut()
+                && guard
+                    .start_elapsed
+                    .is_some_and(|s| gather_factor(guard.last_elapsed - s) >= 1.0)
+            {
+                guard.pointer = next;
+                let elapsed = guard.last_elapsed;
+                guard.draw(elapsed);
+            }
         }
     });
 
     #[cfg(target_arch = "wasm32")]
     let pointer_leave_cell = pointer_cell;
+    #[cfg(target_arch = "wasm32")]
+    let runtime_leave = runtime_slot;
     let on_pointer_leave = use_callback(move |event: PointerEvent| {
         if let Some(handler) = onpointerleave.as_ref() {
             handler.call(event);
         }
         #[cfg(target_arch = "wasm32")]
-        pointer_leave_cell.set(None);
+        {
+            pointer_leave_cell.set(None);
+            if let Some(rt) = runtime_leave.borrow().as_ref()
+                && let Ok(mut guard) = rt.inner.try_borrow_mut()
+                && guard
+                    .start_elapsed
+                    .is_some_and(|s| gather_factor(guard.last_elapsed - s) >= 1.0)
+            {
+                guard.pointer = None;
+                let elapsed = guard.last_elapsed;
+                guard.draw(elapsed);
+            }
+        }
     });
 
     let base = attributes!(div {

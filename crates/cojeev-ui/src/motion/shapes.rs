@@ -293,25 +293,62 @@ pub(crate) fn contour(sample: fn(f64) -> (f64, f64)) -> String {
     d
 }
 
+/// Pre-parsed pair of SVG paths sharing structure, for allocation-free per-frame blending.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) struct BlendedPath {
+    literals: Vec<String>,
+    pairs: Vec<(f64, f64)>,
+    capacity: usize,
+}
+
+impl BlendedPath {
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn new(from: &str, to: &str) -> Self {
+        let is_number = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+        let mut targets = to
+            .split(|c| !is_number(c))
+            .filter_map(|n| n.parse::<f64>().ok());
+        let mut literals = Vec::new();
+        let mut pairs = Vec::new();
+        let mut rest = from;
+        while !rest.is_empty() {
+            let start = rest.find(is_number).unwrap_or(rest.len());
+            literals.push(rest[..start].to_owned());
+            rest = &rest[start..];
+            let end = rest.find(|c| !is_number(c)).unwrap_or(rest.len());
+            if let (Ok(a), Some(b)) = (rest[..end].parse::<f64>(), targets.next()) {
+                pairs.push((a, b));
+            }
+            rest = &rest[end..];
+        }
+        Self {
+            literals,
+            pairs,
+            capacity: from.len() * 2,
+        }
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn write_into(&self, share: f64, out: &mut String) {
+        use std::fmt::Write;
+        out.clear();
+        if out.capacity() < self.capacity {
+            out.reserve(self.capacity - out.capacity());
+        }
+        for (i, literal) in self.literals.iter().enumerate() {
+            out.push_str(literal);
+            if let Some(&(a, b)) = self.pairs.get(i) {
+                let _ = write!(out, "{}", js_round((a + (b - a) * share) * 1e5) / 1e5);
+            }
+        }
+    }
+}
+
 /// A path between two that differ only in their numbers.
 pub(crate) fn blend(from: &str, to: &str, share: f64) -> String {
-    use std::fmt::Write;
-    let is_number = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
-    let mut targets = to
-        .split(|c| !is_number(c))
-        .filter_map(|n| n.parse::<f64>().ok());
-    let mut out = String::with_capacity(from.len() * 2);
-    let mut rest = from;
-    while !rest.is_empty() {
-        let start = rest.find(is_number).unwrap_or(rest.len());
-        out.push_str(&rest[..start]);
-        rest = &rest[start..];
-        let end = rest.find(|c| !is_number(c)).unwrap_or(rest.len());
-        if let (Ok(a), Some(b)) = (rest[..end].parse::<f64>(), targets.next()) {
-            let _ = write!(out, "{}", js_round((a + (b - a) * share) * 1e5) / 1e5);
-        }
-        rest = &rest[end..];
-    }
+    let parsed = BlendedPath::new(from, to);
+    let mut out = String::with_capacity(parsed.capacity);
+    parsed.write_into(share, &mut out);
     out
 }
 
