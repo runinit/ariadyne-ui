@@ -68,6 +68,7 @@ specimens! {
     "item-adornment" => item_adornment,
     "kbd" => kbd,
     "label" => label,
+    "linear-modal" => linear_modal,
     "living-link" => living_link,
     "marker" => marker,
     "menubar" => menubar,

@@ -626,6 +626,54 @@ export default {
     { name: "hover", at: [80], run: (page) => page.hover("#kbd-cmd") },
   ],
   label: [{ name: "click", run: click("#lbl") }],
+  "linear-modal": [
+    { name: "variant-compact", run: click("#variant-compact") },
+    { name: "variant-centered", run: click("#variant-centered") },
+    { name: "open-card", run: click(".v-linear-modal__card") },
+    {
+      name: "open-compact",
+      run: async (page) => {
+        await page.click("#variant-compact");
+        await page.click(".v-linear-modal__card");
+      },
+    },
+    {
+      name: "open-centered",
+      run: async (page) => {
+        await page.click("#variant-centered");
+        await page.click(".v-linear-modal__card");
+      },
+    },
+    {
+      name: "keep-study",
+      run: async (page) => {
+        await page.click(".v-linear-modal__card");
+        await page.click("#keep-study");
+      },
+    },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.click(".v-linear-modal__card");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "backdrop-close",
+      run: async (page) => {
+        await page.click(".v-linear-modal__card");
+        await page.mouse.click(10, 10);
+      },
+    },
+    {
+      name: "close-button",
+      run: async (page) => {
+        await page.click(".v-linear-modal__card");
+        await page.click(".v-linear-modal__close");
+      },
+    },
+    { name: "opening", at: [64, 160, 480], run: click(".v-linear-modal__card") },
+  ],
   "living-link": [
     { name: "focus", run: (page) => page.focus("#contour") },
     { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
