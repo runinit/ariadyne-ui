@@ -883,6 +883,32 @@ export default {
     },
     { name: "opening", at: [64, 160, 480], run: click("#trigger-file") },
   ],
+  "milestone-path": [
+    { name: "droplet", run: click("#mp-travel-droplet") },
+    { name: "division", run: click("#mp-travel-division") },
+    { name: "review", run: click("#mp-pres-review") },
+    { name: "sequence", run: click("#mp-pres-sequence") },
+    { name: "needs", run: click("#mp-fail") },
+    {
+      name: "retry",
+      run: async (page) => {
+        await page.click("#mp-fail");
+        await page.click(".v-milestone-path__action");
+      },
+    },
+    { name: "complete", run: click("#mp-complete") },
+    {
+      name: "finish",
+      run: async (page) => {
+        await page.click("#mp-complete");
+        await page.click("#mp-complete");
+      },
+    },
+    { name: "details", run: click(".v-milestone-path__details summary") },
+    { name: "select", run: click('[data-milestone-id="m-0"] .v-milestone-path__select') },
+    { name: "handoff-seed", at: [64, 160, 400], run: (page) => page.evaluate(() => document.querySelector("#mp-complete")?.click()) },
+    { name: "recoil", at: [64, 160, 400], run: (page) => page.evaluate(() => document.querySelector("#mp-fail")?.click()) },
+  ],
   "motion-drawer": [
     { name: "open-default", run: click("#drawer-default button") },
     { name: "open-floating", run: click("#drawer-floating button") },
