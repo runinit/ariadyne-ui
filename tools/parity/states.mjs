@@ -462,6 +462,10 @@ export default {
       },
     },
   ],
+  "compact-dashboard": [
+    { name: "toggle-task", run: click('[data-assembly-part="task-1"]') },
+    { name: "reset", run: click('[data-assembly-part="secondary"]') },
+  ],
   "context-menu": [
     { name: "open", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
     { name: "submenu", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.click("#ctx-sub-trigger"); } },
