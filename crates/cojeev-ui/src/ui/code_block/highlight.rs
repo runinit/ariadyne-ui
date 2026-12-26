@@ -556,11 +556,7 @@ fn tag(s: &str, grammar: Grammar, depth: usize) -> Option<Token<'_>> {
         }
         if jsx && rest.starts_with("{...") {
             let spread = balanced(rest, '{', '}')?;
-            children.push(group(
-                "spread",
-                spread,
-                scan(spread, Grammar::Jsx, depth + 1),
-            ));
+            children.push(group("spread", spread, scan(spread, grammar, depth + 1)));
             rest = &rest[spread.len()..];
             continue;
         }
@@ -574,7 +570,7 @@ fn tag(s: &str, grammar: Grammar, depth: usize) -> Option<Token<'_>> {
             if jsx && value.starts_with('{') {
                 let expr = balanced(value, '{', '}')?;
                 let mut inner = vec![token("script-punctuation", "=")];
-                inner.extend(scan(expr, Grammar::Jsx, depth + 1));
+                inner.extend(scan(expr, grammar, depth + 1));
                 children.push(group("script", &rest[..1 + expr.len()], inner));
                 rest = &value[expr.len()..];
             } else {
@@ -1035,5 +1031,24 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn preserves_tsx_grammar_inside_jsx_attribute_expressions() {
+        fn has_literal_property(tokens: &[Token<'_>], text: &str) -> bool {
+            tokens.iter().any(|t| {
+                (t.kind == "literal-property" && t.text == text)
+                    || has_literal_property(&t.children, text)
+            })
+        }
+
+        let source = r#"<ShapeArtwork style={{ width: "100%", maxWidth: 400 }} />"#;
+        let tsx = scan(source, Grammar::Tsx, 0);
+        assert!(!has_literal_property(&tsx, "width"));
+        assert!(!has_literal_property(&tsx, "maxWidth"));
+
+        let jsx = scan(source, Grammar::Jsx, 0);
+        assert!(has_literal_property(&jsx, "width"));
+        assert!(has_literal_property(&jsx, "maxWidth"));
     }
 }
