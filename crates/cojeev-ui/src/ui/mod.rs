@@ -39,6 +39,7 @@ mod chart_geometry;
 mod chart_mark_motion;
 mod chart_tooltip;
 mod checkbox;
+mod click_spark;
 mod code_block;
 mod collapsible;
 mod combobox;
@@ -203,6 +204,7 @@ pub use chart_tooltip::{
     ChartTooltipProps,
 };
 pub use checkbox::*;
+pub use click_spark::{ClickSpark, ClickSparkProps};
 pub use code_block::{
     CodeBlock, CodeBlockProps, CodeBlockVariant, CopyButton, CopyButtonProps, CopyResult,
 };

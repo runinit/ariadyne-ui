@@ -58,6 +58,7 @@ specimens! {
     "chart" => chart,
     "chart-tooltip" => chart_tooltip,
     "checkbox" => checkbox,
+    "click-spark" => click_spark,
     "code-block" => code_block,
     "collapsible" => collapsible,
     "combobox" => combobox,
