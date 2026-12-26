@@ -23,6 +23,7 @@ macro_rules! specimens {
 
 specimens! {
     "accordion" => accordion,
+    "agent-chat" => agent_chat,
     "agent-state" => agent_state,
     "alert" => alert,
     "alert-dialog" => alert_dialog,

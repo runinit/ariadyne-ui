@@ -1,6 +1,7 @@
 //! Components, one module per upstream `registry/cojeev/ui` file.
 
 mod accordion;
+mod agent_chat;
 mod agent_state;
 mod alert;
 mod alert_dialog;
@@ -94,6 +95,7 @@ mod tree;
 mod typography;
 
 pub use accordion::*;
+pub use agent_chat::*;
 pub use agent_state::*;
 pub use alert::*;
 pub use alert_dialog::*;

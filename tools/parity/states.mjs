@@ -19,6 +19,21 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click('#acc-default-two [data-slot="accordion-trigger"]') },
     { name: "closing", at: [64, 160, 400], run: click('#acc-default-one [data-slot="accordion-trigger"]') },
   ],
+  "agent-chat": [
+    { name: "permission-allowed", run: (page) => page.getByRole("button", { name: "Allow once" }).click() },
+    { name: "permission-denied", run: (page) => page.getByRole("button", { name: "Deny" }).click() },
+    { name: "options", run: click("#ac-mode-options") },
+    {
+      name: "options-selected",
+      run: async (page) => {
+        await page.click("#ac-mode-options");
+        await page.getByText("A short brief").click();
+      },
+    },
+    { name: "running", run: click("#ac-mode-running") },
+    { name: "error", run: click("#ac-mode-error") },
+    { name: "attached", run: click("#ac-attach-toggle") },
+  ],
   "agent-state": [
     { name: "thinking", run: click("#agent-btn-thinking") },
     { name: "working", run: click("#agent-btn-working") },
