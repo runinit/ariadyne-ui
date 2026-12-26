@@ -34,6 +34,10 @@ parity +NAMES:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node tools/parity/run.mjs {{ NAMES }}
 
+# Cherry-pick component commits, auto-regenerating generated-only conflicts
+integrate +SHAS:
+    python3 tools/integrate.py {{ SHAS }}
+
 # Serve the gallery
 gallery:
     dx serve --package gallery
@@ -55,7 +59,10 @@ fmt:
 # One recipe, because both commands wait on the same target directory
 [private]
 native:
-    cargo clippy --workspace --all-targets --locked -- -D warnings
+    @if [ -z "${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-}" ] && command -v ld.lld >/dev/null 2>&1; then \
+        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"; \
+    fi; \
+    cargo clippy --workspace --all-targets --locked -- -D warnings && \
     cargo test --workspace --locked
 
 [private]
