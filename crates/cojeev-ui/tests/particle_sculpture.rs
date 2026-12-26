@@ -35,11 +35,13 @@ fn particle_sculpture_has_static_preview_before_gpu_initialization() {
 
 #[test]
 fn invalid_geometry_reports_an_error_instead_of_a_substitute_shape() {
-    let invalid = SculptureGeometryInput {
-        positions: vec![1., 2., f32::NAN],
-        ..Default::default()
-    };
-    let html = render(|| rsx! { ParticleSculpture { geometry: invalid } });
+    let html = render(|| {
+        let invalid = SculptureGeometryInput {
+            positions: vec![1., 2., f32::NAN],
+            ..Default::default()
+        };
+        rsx! { ParticleSculpture { geometry: invalid } }
+    });
     assert_has(
         &html,
         &[

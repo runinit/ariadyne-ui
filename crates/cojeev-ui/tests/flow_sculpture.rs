@@ -35,11 +35,13 @@ fn flow_sculpture_has_static_preview() {
 
 #[test]
 fn invalid_geometry_reports_an_error_instead_of_a_substitute_shape() {
-    let geometry = SculptureGeometryInput {
-        positions: vec![1.0, 2.0, f32::NAN],
-        ..Default::default()
-    };
-    let html = render(|| rsx! { FlowSculpture { geometry } });
+    let html = render(|| {
+        let geometry = SculptureGeometryInput {
+            positions: vec![1.0, 2.0, f32::NAN],
+            ..Default::default()
+        };
+        rsx! { FlowSculpture { geometry } }
+    });
     assert_has(
         &html,
         &[
