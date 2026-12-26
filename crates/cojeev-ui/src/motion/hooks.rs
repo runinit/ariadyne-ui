@@ -456,7 +456,7 @@ fn ambient_preferences_take_priority_over_visibility_and_pause() {
 pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
     use dom::ElementExt;
 
-    const SUPPRESS: &str = r#"[data-flow="off"],[data-motion="off"]"#;
+    const SUPPRESS: &str = r#"[data-flow="off"]"#;
 
     let local_off = use_hook(|| CopyValue::new(false));
     let enabled = move || {
@@ -512,7 +512,7 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
             move |_| sync_local()
         });
         if let Some(observer) = &mutations {
-            let attrs = &["data-flow", "data-motion"];
+            let attrs = &["data-flow"];
             observer.attributes(&el_for_obs, attrs);
             for ancestor in el_for_obs.ancestors() {
                 observer.attributes(&ancestor, attrs);
