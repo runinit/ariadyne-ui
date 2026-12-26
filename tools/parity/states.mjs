@@ -925,6 +925,13 @@ export default {
     { name: "petals", run: (page) => page.selectOption("#glass-studio", "petals") },
     { name: "tiles", run: (page) => page.selectOption("#glass-studio", "tiles") },
   ],
+  "glyph-sculpture": [
+    { name: "seed", run: (page) => page.selectOption("#glyph-form", "seed") },
+    { name: "digits", run: (page) => page.selectOption("#glyph-set", "digits") },
+    { name: "no-edges", run: click("#glyph-edges") },
+    { name: "invalid", run: click("#glyph-invalid") },
+    { name: "playing", at: [240], run: (page) => page.evaluate(() => document.querySelector("#glyph-pause").click()) },
+  ],
   "grain-dissolve": [{ name: "active", run: click("#grain-toggle") }],
   "grid-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },

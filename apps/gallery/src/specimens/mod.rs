@@ -91,6 +91,7 @@ specimens! {
     "folds-background" => folds_background,
     "ghost-cursor" => ghost_cursor,
     "glass-sculpture" => glass_sculpture,
+    "glyph-sculpture" => glyph_sculpture,
     "grain-dissolve" => grain_dissolve,
     "grid-background" => grid_background,
     "guided-pointer" => guided_pointer,
