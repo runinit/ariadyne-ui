@@ -154,6 +154,7 @@ specimens! {
     "skeleton" => skeleton,
     "slider" => slider,
     "spinner" => spinner,
+    "sprouts-background" => sprouts_background,
     "strands" => strands,
     "swapy" => swapy,
     "swarm-cursor" => swarm_cursor,
