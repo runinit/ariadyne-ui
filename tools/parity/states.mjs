@@ -1699,6 +1699,9 @@ export default {
       },
     },
   ],
+  "ripple-distortion": [
+    { name: "paused", run: (page) => page.getByRole("button", { name: "Pause effect" }).click() },
+  ],
   "scroll-area": [
     {
       name: "scrolled",
