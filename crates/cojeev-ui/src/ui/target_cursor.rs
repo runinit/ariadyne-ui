@@ -111,6 +111,8 @@ mod driver {
     const TRACK_DURATION: f64 = 0.24;
     const TRACK_EASE: [f64; 4] = [0.22, 1.0, 0.36, 1.0];
 
+    type TargetBox = (f64, f64, f64, f64);
+
     pub(super) struct CursorDriver {
         host: HtmlElement,
         marker: HtmlElement,
@@ -119,7 +121,7 @@ mod driver {
         width: Rc<LiveLane>,
         height: Rc<LiveLane>,
         active: Rc<Cell<bool>>,
-        last_target: Rc<Cell<Option<(f64, f64, f64, f64)>>>,
+        last_target: Rc<Cell<Option<TargetBox>>>,
         _listeners: [dom::Listener; 4],
         _resize: Option<dom::Resizes>,
     }
@@ -172,7 +174,7 @@ mod driver {
         initial_active: bool,
     ) -> CursorDriver {
         let active = Rc::new(Cell::new(initial_active));
-        let last_target = Rc::new(Cell::new(None::<(f64, f64, f64, f64)>));
+        let last_target = Rc::new(Cell::new(None::<TargetBox>));
         let pos = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
 
         let x_mark = marker.clone();
