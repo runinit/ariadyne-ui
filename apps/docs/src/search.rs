@@ -6,8 +6,11 @@ use crate::{
     route::Route,
 };
 use cojeev_ui::ui::{
-    Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Icon, IconSize, InputGroup,
-    InputGroupAddon, InputGroupButton, InputGroupInput, icons,
+    AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Card,
+    CardVariant, EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, IconSize,
+    InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ItemAdornment,
+    ItemAdornmentSize, ScrollArea, ScrollAreaType, ScrollAreaVariant, Separator, Shape, ShapeName,
+    icons,
 };
 use dioxus::prelude::*;
 
@@ -233,10 +236,7 @@ pub(crate) fn DocsSearch() -> Element {
             class: "docs-search-backdrop",
             onclick: move |_| search.close_search(),
             div {
-                class: "docs-search-dialog",
-                role: "dialog",
-                aria_modal: "true",
-                aria_label: "Explore Cojeev UI",
+                style: "width:min(640px,100%)",
                 onclick: move |event: MouseEvent| event.stop_propagation(),
                 onkeydown: move |event: KeyboardEvent| match event.key() {
                     Key::Escape => {
@@ -267,6 +267,13 @@ pub(crate) fn DocsSearch() -> Element {
                     }
                     _ => {}
                 },
+                Card {
+                    variant: CardVariant::Panel,
+                    class: "docs-search-dialog",
+                    role: "dialog",
+                    aria_modal: "true",
+                    aria_label: "Explore Cojeev UI",
+                    Shape { name: ShapeName::Star4, class: "docs-search-star" }
                 div { class: "docs-search-heading",
                     div {
                         h2 { "Explore Cojeev UI" }
@@ -277,7 +284,7 @@ pub(crate) fn DocsSearch() -> Element {
                         size: ButtonSize::Sm,
                         aria_label: "Close search",
                         onclick: move |_| search.close_search(),
-                        Icon { icon: icons::X, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::X, size: IconSize::Sm }
                     }
                 }
                 div {
@@ -297,7 +304,7 @@ pub(crate) fn DocsSearch() -> Element {
                     },
                     InputGroup {
                         InputGroupAddon {
-                            Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                            AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                         }
                         InputGroupInput {
                             aria_label: "Search components",
@@ -318,48 +325,63 @@ pub(crate) fn DocsSearch() -> Element {
                                         query.set(String::new());
                                         active_index.set(0);
                                     },
-                                    Icon { icon: icons::X, size: IconSize::Sm }
+                                    AnimatedIcon { icon: icons::X, size: IconSize::Sm }
                                 }
                             }
                         }
                     }
                 }
-                div { class: "docs-search-results", role: "listbox", aria_label: "Search results",
-                    if results.is_empty() {
-                        div { class: "docs-search-empty", role: "status",
-                            "No matches yet. Try a component slug like “input-otp” or a category like “Forms”."
-                        }
-                    } else {
-                        for (idx, item) in results.into_iter().enumerate() {
-                            button {
-                                key: "{item.entry.name}",
-                                r#type: "button",
-                                role: "option",
-                                class: "docs-search-item",
-                                "data-active": idx == clamped_active,
-                                aria_selected: if idx == clamped_active { "true" } else { "false" },
-                                onmouseenter: move |_| active_index.set(idx),
-                                onclick: move |_| {
-                                    let slug = item.entry.name.to_string();
-                                    search.close_search();
-                                    query.set(String::new());
-                                    active_index.set(0);
-                                    nav.push(Route::Component { name: slug });
-                                    focus_main();
-                                },
-                                span { class: "docs-search-item-body",
-                                    strong { "{item.title}" }
-                                    small { "{item.subtitle}" }
+                ScrollArea {
+                    class: "docs-search-scroll",
+                    r#type: ScrollAreaType::Auto,
+                    variant: ScrollAreaVariant::Plain,
+                    div { class: "docs-search-results", role: "listbox", aria_label: "Search results",
+                        if results.is_empty() {
+                            EmptyState {
+                                variant: EmptyStateVariant::Filtered,
+                                role: "status",
+                                EmptyStateTitle { "No matches yet" }
+                                EmptyStateDescription {
+                                    "Try a component slug like “input-otp” or a category like “Forms”."
                                 }
-                                if item.entry.status == ComponentStatus::Done {
-                                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
-                                } else {
-                                    Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(item.entry.phase)}" }
+                            }
+                        } else {
+                            for (idx, item) in results.into_iter().enumerate() {
+                                button {
+                                    key: "{item.entry.name}",
+                                    r#type: "button",
+                                    role: "option",
+                                    class: "docs-search-item",
+                                    "data-active": idx == clamped_active,
+                                    aria_selected: if idx == clamped_active { "true" } else { "false" },
+                                    onmouseenter: move |_| active_index.set(idx),
+                                    onclick: move |_| {
+                                        let slug = item.entry.name.to_string();
+                                        search.close_search();
+                                        query.set(String::new());
+                                        active_index.set(0);
+                                        nav.push(Route::Component { name: slug });
+                                        focus_main();
+                                    },
+                                    ItemAdornment {
+                                        identity: item.entry.name,
+                                        size: ItemAdornmentSize::Sm,
+                                    }
+                                    span { class: "docs-search-item-body",
+                                        strong { "{item.title}" }
+                                        small { "{item.subtitle}" }
+                                    }
+                                    if item.entry.status == ComponentStatus::Done {
+                                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
+                                    } else {
+                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(item.entry.phase)}" }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-search-footer",
                     span {
                         kbd { "↑" }
@@ -371,6 +393,7 @@ pub(crate) fn DocsSearch() -> Element {
                         " close"
                     }
                     span { "Client-side index · 172 entries" }
+                }
                 }
             }
         }

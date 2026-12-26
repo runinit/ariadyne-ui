@@ -1,6 +1,8 @@
 //! Reusable copyable code block for Rust/RSX snippets.
 
-use cojeev_ui::ui::{Button, ButtonSize, ButtonVariant, Icon, IconSize, icons};
+use cojeev_ui::ui::{
+    AnimatedIcon, Button, ButtonSize, ButtonVariant, Card, CardVariant, IconSize, icons,
+};
 use dioxus::prelude::*;
 
 /// Renders a monospace code block with a header label and clipboard copy button.
@@ -17,7 +19,7 @@ pub(crate) fn CodePanel(
     let to_copy = code.clone();
 
     rsx! {
-        div { class: "docs-code-panel",
+        Card { variant: CardVariant::Default, class: "docs-code-panel",
             div { class: "docs-code-bar",
                 span { "{label}" }
                 Button {
@@ -29,10 +31,10 @@ pub(crate) fn CodePanel(
                         copied.set(true);
                     },
                     if copied() {
-                        Icon { icon: icons::CHECK, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::CHECK, size: IconSize::Sm }
                         "Copied"
                     } else {
-                        Icon { icon: icons::COPY, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::COPY, size: IconSize::Sm }
                         "Copy"
                     }
                 }

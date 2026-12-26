@@ -3,13 +3,18 @@
 use crate::{
     brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
+    inventory::{done_count, total_count},
     motion_panel::DocsMotionPanel,
     route::{Route, route_slot},
     theme::ThemeControl,
 };
 use cojeev_ui::{
     Slot,
-    ui::{Badge, BadgeVariant, Button, ButtonVariant, Icon, IconSize, icons},
+    ui::{
+        Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
+        AnimatedIcon, Badge, BadgeVariant, Button, ButtonVariant, Card, CardSize, CardVariant,
+        IconSize, Separator, Stat, StatVariant, Stats, icons,
+    },
 };
 use dioxus::prelude::*;
 
@@ -74,6 +79,8 @@ dx build --package docs --web --release --base-path /cojeev-dioxus"#;
 #[component]
 pub(crate) fn GettingStarted() -> Element {
     let mut presses = use_signal(|| 0u32);
+    let live = done_count();
+    let total = total_count();
 
     rsx! {
         div { class: "story-page",
@@ -85,8 +92,27 @@ pub(crate) fn GettingStarted() -> Element {
                     p {
                         "Add cojeev-ui to a Dioxus 0.7.10 web app, mount one stylesheet component, and render organic, accessible controls directly in Rust."
                     }
+                    Stats {
+                        Stat { variant: StatVariant::Ul,
+                            small { "Edition" }
+                            strong { "Rust 2024" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "Framework" }
+                            strong { "Dioxus 0.7.10" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "Components" }
+                            strong { "{live} / {total} live" }
+                        }
+                        Stat { variant: StatVariant::Ul,
+                            small { "JS build step" }
+                            strong { "0 deps" }
+                        }
+                    }
                 }
                 div { class: "launch-prose",
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "prepare-your-project", "01 / Add cojeev-ui to Cargo.toml" }
                         p {
@@ -94,6 +120,7 @@ pub(crate) fn GettingStarted() -> Element {
                         }
                         CodePanel { label: "Cargo.toml", code: CARGO_TOML }
                     }
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "mount-styles", "02 / Mount CojeevStyles {{}}" }
                         p {
@@ -105,6 +132,7 @@ pub(crate) fn GettingStarted() -> Element {
                         }
                         CodePanel { label: "src/main.rs", code: STYLES_SNIPPET }
                     }
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "first-component", "03 / Render your first component" }
                         p {
@@ -112,7 +140,7 @@ pub(crate) fn GettingStarted() -> Element {
                             code { "attributes::merge" }
                             "."
                         }
-                        div { class: "launch-first-preview",
+                        Card { variant: CardVariant::Cream, class: "launch-first-preview",
                             Button {
                                 variant: ButtonVariant::Accent,
                                 onclick: move |_| presses += 1,
@@ -128,11 +156,12 @@ pub(crate) fn GettingStarted() -> Element {
                                     route_slot(Route::Component { name: "button".into() }, slot, None)
                                 },
                                 "Button docs"
-                                Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                             }
                         }
                         CodePanel { label: "src/save_action.rs", code: FIRST_BUTTON }
                     }
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "dark-mode", "04 / Dark mode & ThemeToggle" }
                         p {
@@ -147,17 +176,29 @@ pub(crate) fn GettingStarted() -> Element {
                             " for an organic View Transition reveal."
                         }
                         div { class: "docs-paper-pair", aria_hidden: "true",
-                            span { "Aa" small { "Paper (light)" } }
-                            span { "Aa" small { "After hours (dark)" } }
+                            Card { size: CardSize::Sm, style: "background:#faf5eb;color:#171b1c",
+                                "Aa"
+                                small { "Paper (light)" }
+                            }
+                            Card { size: CardSize::Sm, style: "background:#20262b;color:#f7efe1",
+                                "Aa"
+                                small { "After hours (dark)" }
+                            }
                         }
-                        div { class: "launch-guide-note",
-                            p { "Try the live theme switch right here:" }
-                            div {
-                                ThemeControl { show_label: true }
+                        Alert {
+                            variant: AlertVariant::Info,
+                            presentation: Some(AlertPresentation::Note),
+                            AlertBody {
+                                AlertTitle { "Try the live theme switch" }
+                                AlertDescription { "Changes apply across every page with an organic View Transition reveal." }
+                                div { style: "margin-top:var(--s-2)",
+                                    ThemeControl { show_label: true }
+                                }
                             }
                         }
                         CodePanel { label: "src/theme.rs", code: DARK_MODE_SNIPPET }
                     }
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "serve-and-build", "05 / Serve locally & build for GitHub Pages" }
                         p {
@@ -177,6 +218,7 @@ pub(crate) fn GettingStarted() -> Element {
                         }
                         CodePanel { label: "terminal", code: DX_COMMANDS }
                     }
+                    Separator { decorative: true, class: "docs-section-sep" }
                     section {
                         h2 { id: "motion", "06 / Motion & reduced motion" }
                         p {
@@ -186,10 +228,15 @@ pub(crate) fn GettingStarted() -> Element {
                             code { "prefers-reduced-motion: reduce" }
                             ", hidden tabs, and Motion Off settle immediately in the final resting state."
                         }
-                        div { class: "launch-guide-note",
-                            p { "Tune the live motion preset, speed, and morph categories across the entire site:" }
-                            div {
-                                DocsMotionPanel { label: "Open motion settings" }
+                        Alert {
+                            variant: AlertVariant::Info,
+                            presentation: Some(AlertPresentation::Note),
+                            AlertBody {
+                                AlertTitle { "Tune the live motion engine" }
+                                AlertDescription { "Adjust flow preset, speed, and morph categories across the entire site." }
+                                div { style: "margin-top:var(--s-2)",
+                                    DocsMotionPanel { label: "Open motion settings" }
+                                }
                             }
                         }
                     }

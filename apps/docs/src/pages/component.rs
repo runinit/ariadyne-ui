@@ -6,14 +6,16 @@ use crate::{
     inventory::{ComponentStatus, display_title, find_entry, phase_label},
     pages::not_found::NotFound,
     preview::ComponentPreview,
-    route::{Route, route_slot},
+    route::{Route, route_href, route_slot},
 };
 use cojeev_ui::{
     Slot,
     ui::{
-        Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList,
-        BreadcrumbPage, BreadcrumbSeparator, Button, ButtonSize, ButtonVariant, Icon, IconSize,
-        ReadingTrail, ReadingTrailItem, Shape, ShapeName, icons,
+        Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
+        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonSize, ButtonVariant,
+        Card, CardVariant, IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment,
+        ReadingTrail, ReadingTrailItem, Separator, Shape, ShapeName, icons,
     },
 };
 use dioxus::prelude::*;
@@ -59,7 +61,17 @@ pub(crate) fn Component(name: String) -> Element {
                         "This component is tracked in docs/inventory.json and scheduled for Phase {entry.phase}, Wave {entry.wave}."
                     }
                 }
-                div { class: "docs-upcoming-card",
+                Card { variant: CardVariant::Panel, class: "docs-upcoming-card",
+                    Alert {
+                        variant: AlertVariant::Info,
+                        presentation: Some(AlertPresentation::Note),
+                        AlertBody {
+                            AlertTitle { "Scheduled for {phase_label(entry.phase)}, Wave {entry.wave}" }
+                            AlertDescription {
+                                "Tracked in docs/inventory.json and ready to slot in as Phase {entry.phase} lands."
+                            }
+                        }
+                    }
                     div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2)",
                         Badge { variant: BadgeVariant::Default, "Wave {entry.wave}" }
                         if let Some(prim) = entry.primitive {
@@ -96,7 +108,7 @@ pub(crate) fn Component(name: String) -> Element {
                                                 },
                                                 "{dep_title}"
                                                 if dep_live {
-                                                    Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                                    AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                                                 }
                                             }
                                         }
@@ -109,7 +121,7 @@ pub(crate) fn Component(name: String) -> Element {
                         Button {
                             variant: ButtonVariant::Secondary,
                             r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, None),
-                            Icon { icon: icons::ARROW_LEFT, size: IconSize::Sm }
+                            AnimatedIcon { icon: icons::ARROW_LEFT, size: IconSize::Sm }
                             "Back to catalog"
                         }
                     }
@@ -216,6 +228,8 @@ pub(crate) fn Component(name: String) -> Element {
                     }
                 }
 
+                Separator { decorative: true, class: "docs-section-sep" }
+
                 section { class: "docs-section", aria_labelledby: "usage-heading",
                     h2 { id: "usage-heading", "Using {title}" }
                     ul { class: "docs-guidance",
@@ -224,6 +238,8 @@ pub(crate) fn Component(name: String) -> Element {
                         }
                     }
                 }
+
+                Separator { decorative: true, class: "docs-section-sep" }
 
                 section { class: "docs-section", aria_labelledby: "api-heading",
                     h2 { id: "api-heading", "Rust API" }
@@ -252,6 +268,8 @@ pub(crate) fn Component(name: String) -> Element {
                     }
                 }
 
+                Separator { decorative: true, class: "docs-section-sep" }
+
                 section { class: "docs-section", aria_labelledby: "accessibility-heading",
                     h2 { id: "accessibility-heading", "Accessibility" }
                     ul { class: "docs-guidance",
@@ -260,6 +278,8 @@ pub(crate) fn Component(name: String) -> Element {
                         }
                     }
                 }
+
+                Separator { decorative: true, class: "docs-section-sep" }
 
                 section { class: "docs-section", aria_labelledby: "states-heading",
                     h2 { id: "states-heading", "States & motion" }
@@ -270,7 +290,20 @@ pub(crate) fn Component(name: String) -> Element {
                     }
                     p {
                         "For conditional mounting and exit transitions, wrap keyed "
-                        Link { to: Route::Component { name: "presence".into() }, "MotionSurface" }
+                        LivingLink {
+                            href: route_href(&Route::Component { name: "presence".into() }),
+                            direction: LivingLinkDirection::Forward,
+                            treatment: LivingLinkTreatment::UnderlineStart,
+                            onclick: move |e: MouseEvent| {
+                                if e.modifiers().is_empty()
+                                    && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
+                                {
+                                    e.prevent_default();
+                                    navigator().push(Route::Component { name: "presence".into() });
+                                }
+                            },
+                            "MotionSurface"
+                        }
                         " children inside "
                         code { "MotionPresence" }
                         "."
@@ -278,6 +311,7 @@ pub(crate) fn Component(name: String) -> Element {
                 }
 
                 if !guide.related.is_empty() {
+                    Separator { decorative: true, class: "docs-section-sep" }
                     nav { class: "docs-section", aria_labelledby: "related-heading",
                         h2 { id: "related-heading", "Works well with" }
                         div { class: "docs-related",
@@ -297,7 +331,7 @@ pub(crate) fn Component(name: String) -> Element {
                                             },
                                             "{rel_title}"
                                             if rel_done {
-                                                Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                                             } else {
                                                 Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "Soon" }
                                             }
