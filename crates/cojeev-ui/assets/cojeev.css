@@ -4890,6 +4890,8 @@ div[data-slot="field-group"] {
 .v-ghost-cursor canvas { display:block; }
 .v-magic-rings { --effect-accent:var(--v-pink); }
 .v-magic-rings canvas { display:block; }
+.v-swarm-cursor { --effect-accent:var(--v-pink); }
+.v-swarm-cursor canvas { display:block; }
 .v-elastic-mesh { --effect-accent:var(--v-pink); }
 .v-elastic-mesh canvas { display:block; }
 .v-ripple-distortion { --effect-accent:var(--v-pink); }

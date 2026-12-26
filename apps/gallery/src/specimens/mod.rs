@@ -141,6 +141,7 @@ specimens! {
     "spinner" => spinner,
     "strands" => strands,
     "swapy" => swapy,
+    "swarm-cursor" => swarm_cursor,
     "switch" => switch,
     "table" => table,
     "tabs" => tabs,
