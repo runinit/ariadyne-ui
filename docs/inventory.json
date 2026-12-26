@@ -1543,7 +1543,7 @@
   ],
   "wave": 0,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "contours-background": {
@@ -1818,7 +1818,7 @@
   "features": [],
   "wave": 1,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "dock": {
@@ -2189,7 +2189,7 @@
   "features": [],
   "wave": 1,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "focus-session": {
@@ -2298,7 +2298,7 @@
   ],
   "wave": 0,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "glyph-sculpture": {
@@ -2332,7 +2332,7 @@
   ],
   "wave": 0,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "grain-dissolve": {
@@ -2631,7 +2631,7 @@
   "features": [],
   "wave": 1,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "input-group": {
@@ -3670,7 +3670,7 @@
   "features": [],
   "wave": 1,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "particle-text": {
@@ -3799,7 +3799,7 @@
   ],
   "wave": 0,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "pixel-swap": {
@@ -3901,7 +3901,7 @@
   ],
   "wave": 0,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "presence": {
@@ -3971,7 +3971,7 @@
   "features": [],
   "wave": 3,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "profile-card": {
@@ -4598,7 +4598,7 @@
   ],
   "wave": 1,
   "phase": 7,
-  "status": "wip",
+  "status": "done",
   "note": "Awaiting batched compile, parity and browser lifecycle QA."
  },
  "shape": {
