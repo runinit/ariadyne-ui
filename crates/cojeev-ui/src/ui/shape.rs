@@ -89,6 +89,15 @@ names! {
     SeedWing = "seed-wing",
 }
 
+impl SignatureShape {
+    /// Returns the 96-cubic-segment SVG path string matching upstream `signatureShapePaths[name]`.
+    pub fn path(self) -> String {
+        shapes::find(self.name())
+            .map(shapes::Shape::path)
+            .unwrap_or_default()
+    }
+}
+
 fn path(name: &str) -> String {
     shapes::find(name)
         .map(shapes::Shape::path)
