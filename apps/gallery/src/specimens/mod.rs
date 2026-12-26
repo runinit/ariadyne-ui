@@ -128,4 +128,5 @@ specimens! {
     "typography-vortex" => typography_vortex,
     "variable-proximity" => variable_proximity,
     "work-side-panel" => work_side_panel,
+    "writing-caret" => writing_caret,
 }
