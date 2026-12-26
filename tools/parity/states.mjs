@@ -33,6 +33,12 @@ export default {
     { name: "updating", at: [64, 160, 480], run: click("#update") },
     { name: "keyboard", run: async (page) => { await page.focus("#update"); await page.keyboard.press("Enter"); } },
   ],
+  "aspect-ratio": [
+    { name: "square", run: click("#ratio-toggle") },
+    { name: "keyboard", run: async (page) => { await page.focus("#ratio-toggle"); await page.keyboard.press("Enter"); } },
+    { name: "hover", at: [64, 160], run: (page) => page.hover("#frame-ratio") },
+    { name: "hover-default", at: [64, 160], run: (page) => page.hover("#variant-default") },
+  ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   breadcrumb: [
     { name: "hover", run: (page) => page.hover("#home-link") },
