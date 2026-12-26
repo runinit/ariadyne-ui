@@ -121,6 +121,7 @@ specimens! {
     "switch" => switch,
     "table" => table,
     "tabs" => tabs,
+    "text-reveal" => text_reveal,
     "text-ribbon" => text_ribbon,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,

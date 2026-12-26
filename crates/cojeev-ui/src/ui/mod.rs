@@ -104,6 +104,7 @@ mod swapy;
 mod switch;
 mod table;
 mod tabs;
+mod text_reveal;
 mod text_ribbon;
 mod textarea;
 mod theme_toggle;
@@ -227,6 +228,10 @@ pub use swapy::*;
 pub use switch::*;
 pub use table::*;
 pub use tabs::*;
+pub use text_reveal::{
+    MeasuredGrapheme, TEXT_LINE_LIMIT, TextLine, TextReveal, TextRevealAs, TextRevealDirection,
+    TextRevealProps, TextRevealSplit, TextRevealVariant, group_text_lines,
+};
 pub use text_ribbon::*;
 pub use textarea::*;
 pub use theme_toggle::*;

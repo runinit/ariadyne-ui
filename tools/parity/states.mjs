@@ -1749,6 +1749,14 @@ export default {
       },
     },
   ],
+  "text-reveal": [
+    { name: "replay", run: click("#tr-replay") },
+    { name: "bloom", run: click("#tr-variant-bloom") },
+    { name: "line-split", run: click("#tr-split-line") },
+    { name: "grapheme-split", run: click("#tr-split-grapheme") },
+    { name: "down", run: click("#tr-dir") },
+    { name: "revealing", at: [64, 180], run: click("#tr-replay") },
+  ],
   "text-ribbon": [
     { name: "focus", run: (page) => page.focus("#ribbon-wave") },
     {
