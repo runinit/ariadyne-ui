@@ -4564,8 +4564,8 @@
   "features": [],
   "wave": 0,
   "phase": 6,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Write-only port awaiting batched compilation, tests, parity and browser checks."
  },
  "shape-scene": {
   "category": "3D",

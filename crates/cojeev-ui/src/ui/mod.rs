@@ -130,6 +130,7 @@ mod selector;
 mod semantic_bloom;
 mod separator;
 mod shape;
+mod shape_artwork;
 mod sheet;
 mod sidebar;
 mod skeleton;
@@ -315,6 +316,7 @@ pub use semantic_bloom::{
 };
 pub use separator::*;
 pub use shape::*;
+pub use shape_artwork::*;
 pub use sheet::*;
 pub use sidebar::*;
 pub use skeleton::*;

@@ -142,6 +142,7 @@ specimens! {
     "semantic-bloom" => semantic_bloom,
     "separator" => separator,
     "shape" => shape,
+    "shape-artwork" => shape_artwork,
     "sheet" => sheet,
     "sidebar" => sidebar,
     "skeleton" => skeleton,
