@@ -178,3 +178,14 @@ fn unknown_and_oversized_sources_are_plain_text() {
     assert_lacks(&html, &["token keyword"]);
     assert_eq!(code_text(&html).encode_utf16().count(), 100_002);
 }
+
+#[test]
+fn copy_button_forces_native_type_button() {
+    let html = render(|| {
+        rsx! {
+            CopyButton { code: "echo hi", r#type: "submit", "Copy" }
+        }
+    });
+    assert_has(&html, &[r#"type="button""#]);
+    assert_lacks(&html, &[r#"type="submit""#]);
+}

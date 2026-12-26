@@ -139,11 +139,22 @@ pub fn CopyButton(
         })
         .unwrap_or_else(|| id.clone());
     let busy = state == State::Copying;
-    let action = attributes!(button {
-        "data-slot": "copy-button",
-        aria_describedby: described,
-        onmounted: mount,
-    });
+    let mut attributes = attributes;
+    let action = if r#as.is_none() {
+        attributes.retain(|a| a.name != "type");
+        attributes!(button {
+            r#type: "button",
+            "data-slot": "copy-button",
+            aria_describedby: described,
+            onmounted: mount,
+        })
+    } else {
+        attributes!(button {
+            "data-slot": "copy-button",
+            aria_describedby: described,
+            onmounted: mount,
+        })
+    };
 
     let action = merge(vec![attributes, action]);
     rsx! {
@@ -207,7 +218,10 @@ pub fn CodeBlock(
                         "{caption}"
                         span { {lang.to_uppercase()} }
                     }
-                    span { "{lines} lines" }
+                    span {
+                        "{lines}"
+                        " lines"
+                    }
                 }
             } else {
                 figcaption { "data-slot": "code-block-header",
