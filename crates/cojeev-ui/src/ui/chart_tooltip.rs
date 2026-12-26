@@ -14,7 +14,7 @@ use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::{merge, style},
-    motion::{BROWSER, choreography, use_behaviour, use_choreography},
+    motion::{BROWSER, use_behaviour, use_choreography},
     ui::{
         card::Card,
         chart_geometry::{ChartColor, PlotPoint, chart_color, format_coord, tooltip_position},
@@ -22,7 +22,16 @@ use crate::{
 };
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::dom;
+use crate::motion::{
+    animation::Transition,
+    browser::{
+        dom::{self, StyleExt},
+        lane::LiveLane,
+    },
+    choreography,
+};
+#[cfg(target_arch = "wasm32")]
+use std::{cell::Cell, rc::Rc};
 
 /// Presentation mode controlling how [`ChartTooltip`] orders and summarizes series rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -217,6 +226,103 @@ pub(crate) fn tooltip_dimensions(bounds: ChartTooltipBounds) -> (f64, f64) {
 }
 
 #[cfg(target_arch = "wasm32")]
+struct TooltipMotion {
+    el: web_sys::HtmlElement,
+    x: LiveLane,
+    y: LiveLane,
+    opacity: LiveLane,
+    scale: LiveLane,
+    cur_x: Rc<Cell<f64>>,
+    cur_y: Rc<Cell<f64>>,
+    cur_scale: Rc<Cell<f64>>,
+    exit_gen: Rc<Cell<u64>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn paint_tooltip_transform(el: &web_sys::HtmlElement, x: f64, y: f64, scale: f64) {
+    let tx = format_coord(x);
+    let ty = format_coord(y);
+    let value = if (scale - 1.0).abs() <= 1e-4 {
+        format!("translateX({tx}px) translateY({ty}px)")
+    } else {
+        format!("translateX({tx}px) translateY({ty}px) scale({scale})")
+    };
+    el.style_to("transform", &value);
+}
+
+#[cfg(target_arch = "wasm32")]
+impl TooltipMotion {
+    fn new(
+        el: web_sys::HtmlElement,
+        init_x: f64,
+        init_y: f64,
+        quiet: bool,
+        enter: Transition,
+    ) -> Self {
+        let initial_scale = if quiet { 1.0 } else { 0.97 };
+        let cur_x = Rc::new(Cell::new(init_x));
+        let cur_y = Rc::new(Cell::new(init_y));
+        let cur_scale = Rc::new(Cell::new(initial_scale));
+
+        el.style_to("opacity", "1");
+        paint_tooltip_transform(&el, init_x, init_y, initial_scale);
+
+        let x = {
+            let el = el.clone();
+            let cx = Rc::clone(&cur_x);
+            let cy = Rc::clone(&cur_y);
+            let cs = Rc::clone(&cur_scale);
+            LiveLane::new(init_x, move |val| {
+                cx.set(val);
+                paint_tooltip_transform(&el, val, cy.get(), cs.get());
+            })
+        };
+        let y = {
+            let el = el.clone();
+            let cx = Rc::clone(&cur_x);
+            let cy = Rc::clone(&cur_y);
+            let cs = Rc::clone(&cur_scale);
+            LiveLane::new(init_y, move |val| {
+                cy.set(val);
+                paint_tooltip_transform(&el, cx.get(), val, cs.get());
+            })
+        };
+        let scale = {
+            let el = el.clone();
+            let cx = Rc::clone(&cur_x);
+            let cy = Rc::clone(&cur_y);
+            let cs = Rc::clone(&cur_scale);
+            LiveLane::new(initial_scale, move |val| {
+                cs.set(val);
+                paint_tooltip_transform(&el, cx.get(), cy.get(), val);
+            })
+        };
+        let opacity = {
+            let el = el.clone();
+            LiveLane::new(1.0, move |val| {
+                el.style_to("opacity", &val.to_string());
+            })
+        };
+
+        if !quiet {
+            scale.to(1.0, enter, || {});
+        }
+
+        Self {
+            el,
+            x,
+            y,
+            opacity,
+            scale,
+            cur_x,
+            cur_y,
+            cur_scale,
+            exit_gen: Rc::new(Cell::new(0)),
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 struct TooltipObserver {
     _resizes: Option<dom::Resizes>,
 }
@@ -229,7 +335,7 @@ struct TooltipObserver;
 pub fn ChartTooltip(
     /// Optional DOM id for `aria-describedby` linking.
     id: Option<String>,
-    /// Active point data. When `None`, nothing is rendered.
+    /// Active point data. When `None`, the tooltip exits and unmounts cleanly.
     active: Option<ChartTooltipData>,
     /// Pointer or anchor coordinates local to the plot.
     #[props(default = PlotPoint { x: 0.0, y: 0.0 })]
@@ -245,6 +351,59 @@ pub fn ChartTooltip(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let timing = use_choreography();
+    let mut cached = use_signal(|| active.clone());
+    let mut mounted = use_signal(|| active.is_some());
+
+    let open = active.is_some();
+    if let Some(ref data) = active {
+        if cached.peek().as_ref() != Some(data) {
+            cached.set(Some(data.clone()));
+        }
+        if !*mounted.peek() {
+            mounted.set(true);
+        }
+    } else if (!BROWSER || timing.peek().quiet) && *mounted.peek() {
+        mounted.set(false);
+    }
+
+    if !mounted() {
+        return rsx! {};
+    }
+    let Some(payload) = active.or_else(|| cached()) else {
+        return rsx! {};
+    };
+    let on_exited = use_callback(move |()| {
+        let _ = mounted.try_write().map(|mut m| *m = false);
+    });
+
+    rsx! {
+        ChartTooltipSurface {
+            id,
+            open,
+            active: payload,
+            position,
+            bounds,
+            value_formatter,
+            presentation,
+            attributes,
+            on_exited,
+        }
+    }
+}
+
+#[component]
+fn ChartTooltipSurface(
+    id: Option<String>,
+    open: bool,
+    active: ChartTooltipData,
+    position: PlotPoint,
+    bounds: ChartTooltipBounds,
+    value_formatter: Option<Callback<f64, String>>,
+    presentation: ChartTooltipPresentation,
+    attributes: Vec<Attribute>,
+    on_exited: Callback<()>,
+) -> Element {
+    let timing = use_choreography();
     let mut measured = use_signal(|| (220.0_f64, 100.0_f64));
     let on_measure = use_callback(move |(width, height): (f64, f64)| {
         let current = *measured.peek();
@@ -252,6 +411,22 @@ pub fn ChartTooltip(
             measured.set((width, height));
         }
     });
+
+    let (tip_w, tip_h) = measured();
+    let target = tooltip_position(
+        position.x,
+        position.y,
+        bounds.width,
+        bounds.height,
+        tip_w.min(bounds.width - 16.0),
+        tip_h,
+    );
+    let (width_px, max_height_px) = tooltip_dimensions(bounds);
+
+    #[cfg(target_arch = "wasm32")]
+    let mut motion_state = use_hook(|| CopyValue::new(None::<TooltipMotion>));
+    #[cfg(target_arch = "wasm32")]
+    let init_target = use_hook(|| CopyValue::new(target));
 
     let mount = use_behaviour(move |_el| {
         #[cfg(target_arch = "wasm32")]
@@ -270,6 +445,15 @@ pub fn ChartTooltip(
             if let Some(ref obs) = observer {
                 obs.observe(&_el);
             }
+            let current = *timing.peek();
+            let start = *init_target.peek();
+            motion_state.set(Some(TooltipMotion::new(
+                _el.clone(),
+                start.x,
+                start.y,
+                current.quiet,
+                current.transition,
+            )));
             TooltipObserver { _resizes: observer }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -279,20 +463,88 @@ pub fn ChartTooltip(
         }
     });
 
-    let Some(active) = active else {
-        return rsx! {};
-    };
-
-    let (tip_w, tip_h) = measured();
-    let target = tooltip_position(
-        position.x,
-        position.y,
-        bounds.width,
-        bounds.height,
-        tip_w.min(bounds.width - 16.0),
-        tip_h,
-    );
-    let (width_px, max_height_px) = tooltip_dimensions(bounds);
+    use_effect(use_reactive(
+        (&open, &target.x, &target.y),
+        move |(is_open, tx, ty)| {
+            let current = timing();
+            #[cfg(target_arch = "wasm32")]
+            {
+                let state = motion_state.peek();
+                let Some(m) = state.as_ref() else {
+                    if !is_open {
+                        on_exited.call(());
+                    }
+                    return;
+                };
+                if is_open {
+                    m.exit_gen.set(m.exit_gen.get().wrapping_add(1));
+                    let move_tr = if current.quiet {
+                        Transition::INSTANT
+                    } else {
+                        Transition::tween(choreography::duration::QUICK, choreography::ease::ENTER)
+                    };
+                    let body_tr = if current.quiet {
+                        Transition::INSTANT
+                    } else {
+                        current.transition
+                    };
+                    m.x.to(tx, move_tr, || {});
+                    m.y.to(ty, move_tr, || {});
+                    m.opacity.to(1.0, body_tr.native(), || {});
+                    m.scale.to(1.0, body_tr, || {});
+                } else if current.quiet {
+                    m.exit_gen.set(m.exit_gen.get().wrapping_add(1));
+                    m.opacity.jump(0.0);
+                    m.scale.jump(1.0);
+                    on_exited.call(());
+                } else {
+                    let generation = m.exit_gen.get().wrapping_add(1);
+                    m.exit_gen.set(generation);
+                    let exit_gen = Rc::clone(&m.exit_gen);
+                    let remaining = Rc::new(Cell::new(2u8));
+                    let finish = {
+                        let exit_gen = Rc::clone(&exit_gen);
+                        let remaining = Rc::clone(&remaining);
+                        move || {
+                            if exit_gen.get() != generation {
+                                return;
+                            }
+                            let left = remaining.get().saturating_sub(1);
+                            remaining.set(left);
+                            if left == 0 {
+                                on_exited.call(());
+                            }
+                        }
+                    };
+                    let finish_scale = {
+                        let exit_gen = Rc::clone(&exit_gen);
+                        let remaining = Rc::clone(&remaining);
+                        move || {
+                            if exit_gen.get() != generation {
+                                return;
+                            }
+                            let left = remaining.get().saturating_sub(1);
+                            remaining.set(left);
+                            if left == 0 {
+                                on_exited.call(());
+                            }
+                        }
+                    };
+                    let _ = &m.el;
+                    let _ = (&m.cur_x, &m.cur_y, &m.cur_scale);
+                    m.opacity.to(0.0, current.transition.native(), finish);
+                    m.scale.to(0.98, current.transition, finish_scale);
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (tx, ty, current.quiet);
+                if !is_open {
+                    on_exited.call(());
+                }
+            }
+        },
+    ));
 
     let rows = indexed_rows(&active.items, presentation);
     let (known_count, subtotal) = known_subtotal(&rows);
@@ -327,16 +579,6 @@ pub fn ChartTooltip(
             format_coord(target.y)
         ),
     ));
-    if !timing().quiet {
-        let [x1, y1, x2, y2] = choreography::ease::ENTER;
-        base.push(style(
-            "transition",
-            format!(
-                "transform {}s cubic-bezier({x1}, {y1}, {x2}, {y2})",
-                choreography::duration::QUICK
-            ),
-        ));
-    }
 
     let remaining_text = remaining
         .iter()
@@ -397,7 +639,9 @@ pub fn ChartTooltip(
                     span {
                         class: "v-chart-tooltip__empty",
                         "aria-hidden": "true",
-                        "+{remaining.len()} more series"
+                        "+"
+                        "{remaining.len()}"
+                        " more series"
                     }
                     span { class: "sr-only", "{remaining_text}" }
                 }
