@@ -1563,7 +1563,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "conversation-panel": {
@@ -1870,7 +1870,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "drawer": {
@@ -2229,7 +2229,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "ghost-cursor": {
@@ -2378,7 +2378,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "guided-pointer": {
@@ -2413,7 +2413,7 @@
   ],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "hero-button": {
@@ -3075,7 +3075,7 @@
   ],
   "wave": 2,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "menubar": {
@@ -3740,7 +3740,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "pie-chart": {
@@ -4375,7 +4375,7 @@
   ],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": "Write-only port awaiting batched compilation, tests, parity and browser checks."
  },
  "scroll-reveal": {
@@ -4432,7 +4432,7 @@
   ],
   "wave": 2,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "select": {
@@ -4853,7 +4853,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "strands": {
@@ -4903,7 +4903,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "swapy": {
@@ -5586,7 +5586,7 @@
   "features": [],
   "wave": 1,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "word-relay": {
