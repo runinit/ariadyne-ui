@@ -1483,6 +1483,27 @@ export default {
       },
     },
   ],
+  "scroll-reveal": [
+    { name: "pause", run: click("#sr-pause") },
+    { name: "range-zero", run: (page) => page.locator("#sr-range").fill("0") },
+    { name: "range-full", run: (page) => page.locator("#sr-range").fill("100") },
+    { name: "size-lg", run: click("#sr-size-lg") },
+    {
+      name: "scroll-native",
+      run: async (page) => {
+        await page.evaluate(() => {
+          const vp = document.querySelector("#sr-story [data-radix-scroll-area-viewport]");
+          if (vp) {
+            vp.scrollTop = 90;
+            vp.dispatchEvent(new Event("scroll"));
+          }
+        });
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      },
+    },
+  ],
   select: [
     { name: "open", run: click("#sel-main") },
     { name: "open-rich", run: click("#sel-rich") },

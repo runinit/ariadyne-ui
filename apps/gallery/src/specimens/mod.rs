@@ -104,6 +104,7 @@ specimens! {
     "reading-trail" => reading_trail,
     "resizable" => resizable,
     "scroll-area" => scroll_area,
+    "scroll-reveal" => scroll_reveal,
     "select" => select,
     "separator" => separator,
     "shape" => shape,
