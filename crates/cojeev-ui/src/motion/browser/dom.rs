@@ -20,8 +20,7 @@ pub(crate) fn root() -> Option<HtmlElement> {
     document()?.document_element()?.dyn_into().ok()
 }
 
-/// Where a pointer event happened in the viewport. `web-sys` cuts these fractions to integers.
-pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
+fn client_position(event: &JsValue) -> (f64, f64) {
     let read = |name| {
         js_sys::Reflect::get(event, &JsValue::from_str(name))
             .ok()
@@ -29,6 +28,16 @@ pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
             .unwrap_or_default()
     };
     (read("clientX"), read("clientY"))
+}
+
+/// Where a pointer event happened in the viewport. `web-sys` cuts these fractions to integers.
+pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
+    client_position(event)
+}
+
+/// Where a mouse or pointer event happened in the viewport without integer truncation.
+pub(crate) fn mouse_position(event: &web_sys::MouseEvent) -> (f64, f64) {
+    client_position(event)
 }
 
 /// Milliseconds on the same clock as animation frames.
