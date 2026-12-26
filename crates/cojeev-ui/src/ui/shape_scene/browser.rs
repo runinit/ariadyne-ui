@@ -1,6 +1,9 @@
 //! Intersection and motion preferences come from the shared motion hook.
 
-use super::{SceneShape, SculptureMaterial, ShapeScenePalette, State, gpu::Engine};
+use super::{
+    SceneShape, SculptureMaterial, ShapeScenePalette, State,
+    gpu::{DrawOutcome, Engine},
+};
 use crate::motion::{Mount, browser::dom, use_behaviour, use_motion_visibility};
 use dioxus::prelude::*;
 use std::{
@@ -39,10 +42,18 @@ struct Stage {
     callback: OnceCell<Closure<dyn FnMut(f64)>>,
     previous: Cell<f64>,
     elapsed: Cell<f64>,
+    lost: Cell<bool>,
     failed: Cell<bool>,
     dirty_size: Cell<bool>,
     dirty_theme: Cell<bool>,
     painted: Cell<bool>,
+}
+
+enum Paint {
+    Drawn,
+    Skipped,
+    Lost,
+    Failed,
 }
 
 impl Stage {
@@ -58,8 +69,8 @@ impl Stage {
     fn release(&self) {
         self.failed.set(true);
         self.cancel();
-        self.engine.take();
         self.canvas.remove();
+        self.engine.take();
     }
 
     fn fallback(&self) {
@@ -69,8 +80,32 @@ impl Stage {
         }
     }
 
+    fn lose(&self) {
+        if self.failed.get() || self.lost.replace(true) {
+            return;
+        }
+        self.cancel();
+        // Keep the canvas attached so `webglcontextrestored` fires on it.
+        self.engine.take();
+        self.painted.set(false);
+        self.dirty_size.set(true);
+        self.dirty_theme.set(true);
+        self.report.call(State::Fallback);
+    }
+
+    fn restore(self: &Rc<Self>) {
+        if self.failed.get() {
+            return;
+        }
+        self.lost.set(false);
+        self.painted.set(false);
+        self.dirty_size.set(true);
+        self.dirty_theme.set(true);
+        self.request();
+    }
+
     fn visible(&self) -> bool {
-        !self.failed.get() && self.options.get().visible && !dom::hidden()
+        !self.failed.get() && !self.lost.get() && self.options.get().visible && !dom::hidden()
     }
 
     fn request(self: &Rc<Self>) {
@@ -123,9 +158,10 @@ impl Stage {
         }
         self.tilt.set(tilt);
         match self.paint(options) {
-            None => self.fallback(),
-            Some(false) => self.cancel(),
-            Some(true) => {
+            Paint::Failed => self.fallback(),
+            Paint::Lost => self.lose(),
+            Paint::Skipped => self.cancel(),
+            Paint::Drawn => {
                 if !self.painted.replace(true) {
                     self.report.call(State::Webgl);
                 }
@@ -136,28 +172,44 @@ impl Stage {
         }
     }
 
-    fn paint(&self, options: Options) -> Option<bool> {
+    fn paint(&self, options: Options) -> Paint {
         let mut current = self.engine.borrow_mut();
         if self.dirty_size.replace(false) {
             let rect = self.host.get_bounding_client_rect();
             if rect.width() <= 0. || rect.height() <= 0. {
                 self.dirty_size.set(true);
-                return Some(false);
+                return Paint::Skipped;
             }
-            let ratio = dom::window()?.device_pixel_ratio().min(1.5);
+            let Some(window) = dom::window() else {
+                return Paint::Failed;
+            };
+            let ratio = window.device_pixel_ratio().min(1.5);
             self.canvas.set_width((rect.width() * ratio).max(1.) as u32);
             self.canvas
                 .set_height((rect.height() * ratio).max(1.) as u32);
         }
         if current.is_none() {
-            let surface = self
-                .host
-                .query_selector("[data-slot='shape-scene-surface']")
-                .ok()??;
-            surface.append_child(&self.canvas).ok()?;
-            *current = Some(Engine::new(&self.canvas, &self.scene.pieces)?);
+            if !self.canvas.is_connected() {
+                let Some(surface) = self
+                    .host
+                    .query_selector("[data-slot='shape-scene-surface']")
+                    .ok()
+                    .flatten()
+                else {
+                    return Paint::Failed;
+                };
+                if surface.append_child(&self.canvas).is_err() {
+                    return Paint::Failed;
+                }
+            }
+            let Some(engine) = Engine::new(&self.canvas, &self.scene.pieces) else {
+                return Paint::Failed;
+            };
+            *current = Some(engine);
         }
-        let engine = current.as_mut()?;
+        let Some(engine) = current.as_mut() else {
+            return Paint::Failed;
+        };
         if self.dirty_theme.replace(false) {
             engine.repaint(&self.host, self.scene.palette);
         }
@@ -166,8 +218,11 @@ impl Stage {
         } else {
             self.elapsed.get() as f32
         };
-        engine.draw(self.scene.material, self.tilt.get(), clock, options.moving)?;
-        Some(true)
+        match engine.draw(self.scene.material, self.tilt.get(), clock, options.moving) {
+            DrawOutcome::Drawn => Paint::Drawn,
+            DrawOutcome::ContextLost => Paint::Lost,
+            DrawOutcome::Failed => Paint::Failed,
+        }
     }
 
     fn reset(&self) {
@@ -236,12 +291,14 @@ impl Handle {
             callback: OnceCell::new(),
             previous: Cell::default(),
             elapsed: Cell::default(),
+            lost: Cell::default(),
             failed: Cell::default(),
             dirty_theme: Cell::new(true),
             dirty_size: Cell::new(true),
             painted: Cell::default(),
         });
         let lost = stage.clone();
+        let restored = stage.clone();
         let visible = stage.clone();
         let pointer = stage.clone();
         let leave = stage.clone();
@@ -249,7 +306,10 @@ impl Handle {
         let mut listeners = vec![
             dom::listen_active(&stage.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
-                lost.fallback();
+                lost.lose();
+            }),
+            dom::listen(&stage.canvas, "webglcontextrestored", move |_: Event| {
+                restored.restore();
             }),
             dom::listen(&document, "visibilitychange", move |_: Event| {
                 visible.cancel();

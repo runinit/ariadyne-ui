@@ -29,6 +29,7 @@ const PLACEMENTS: [([f32; 4], [f32; 3]); 6] = [
 // Record allocations immediately so partial initialization also releases everything.
 struct Resources {
     gl: Gl,
+    canvas: HtmlCanvasElement,
     program: Option<(WebGlProgram, WebGlShader, WebGlShader)>,
     arrays: Vec<WebGlVertexArrayObject>,
     buffers: Vec<WebGlBuffer>,
@@ -40,24 +41,26 @@ struct Resources {
 impl Drop for Resources {
     fn drop(&mut self) {
         let gl = &self.gl;
-        gl.use_program(None);
-        gl.bind_vertex_array(None);
-        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
-        gl.delete_framebuffer(self.framebuffer.as_ref());
-        gl.delete_renderbuffer(self.color.as_ref());
-        gl.delete_texture(self.depth.as_ref());
-        for array in &self.arrays {
-            gl.delete_vertex_array(Some(array));
+        if !gl.is_context_lost() {
+            gl.use_program(None);
+            gl.bind_vertex_array(None);
+            gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+            gl.delete_framebuffer(self.framebuffer.as_ref());
+            gl.delete_renderbuffer(self.color.as_ref());
+            gl.delete_texture(self.depth.as_ref());
+            for array in &self.arrays {
+                gl.delete_vertex_array(Some(array));
+            }
+            for buffer in &self.buffers {
+                gl.delete_buffer(Some(buffer));
+            }
+            if let Some((program, vertex, fragment)) = &self.program {
+                gl.delete_program(Some(program));
+                gl.delete_shader(Some(vertex));
+                gl.delete_shader(Some(fragment));
+            }
         }
-        for buffer in &self.buffers {
-            gl.delete_buffer(Some(buffer));
-        }
-        if let Some((program, vertex, fragment)) = &self.program {
-            gl.delete_program(Some(program));
-            gl.delete_shader(Some(vertex));
-            gl.delete_shader(Some(fragment));
-        }
-        gl::lose_context(gl);
+        gl::retire_if_detached(self.gl.clone(), self.canvas.clone());
     }
 }
 
@@ -133,19 +136,25 @@ impl Resources {
     }
 }
 
+pub(super) enum DrawOutcome {
+    Drawn,
+    ContextLost,
+    Failed,
+}
+
 pub(super) struct Engine {
     resources: Resources,
     uniforms: HashMap<&'static str, WebGlUniformLocation>,
     counts: Vec<i32>,
     probe: gl::ColorProbe,
     colors: [[f32; 3]; 4],
-    canvas: HtmlCanvasElement,
 }
 
 impl Engine {
     pub(super) fn new(canvas: &HtmlCanvasElement, pieces: &[SceneShape]) -> Option<Self> {
         let mut resources = Resources {
             gl: gl::create_context(canvas, true, true, true)?,
+            canvas: canvas.clone(),
             program: None,
             arrays: Vec::new(),
             buffers: Vec::new(),
@@ -198,7 +207,6 @@ impl Engine {
             counts,
             probe: gl::ColorProbe::new()?,
             colors: [[0.; 3]; 4],
-            canvas: canvas.clone(),
         })
     }
 
@@ -219,11 +227,11 @@ impl Engine {
         tilt: [f32; 2],
         clock: f32,
         moving: bool,
-    ) -> Option<()> {
+    ) -> DrawOutcome {
         let r = &self.resources;
         let gl = &r.gl;
         let u = &self.uniforms;
-        let (width, height) = (self.canvas.width() as i32, self.canvas.height() as i32);
+        let (width, height) = (r.canvas.width() as i32, r.canvas.height() as i32);
         let aspect = width as f32 / height as f32;
         let half = 3.05_f32.max(3.05 / aspect);
         gl.uniform2f(u.get("extent"), half * aspect, half);
@@ -268,6 +276,12 @@ impl Engine {
         gl.bind_vertex_array(r.arrays.last());
         gl.draw_elements_with_i32(Gl::TRIANGLES, 6, Gl::UNSIGNED_SHORT, 0);
         gl.disable(Gl::BLEND);
-        (gl.get_error() == Gl::NO_ERROR && !gl.is_context_lost()).then_some(())
+        if gl.is_context_lost() {
+            DrawOutcome::ContextLost
+        } else if gl.get_error() == Gl::NO_ERROR {
+            DrawOutcome::Drawn
+        } else {
+            DrawOutcome::Failed
+        }
     }
 }
