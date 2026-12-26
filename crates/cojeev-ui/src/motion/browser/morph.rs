@@ -92,11 +92,6 @@ fn hosts() -> Vec<Rc<Host>> {
 
 /// Every host reads before any writes, so a frame costs one layout at most.
 pub(super) fn tick(time: f64) -> bool {
-    let dt = ENGINE.with(|engine| {
-        engine.previous.replace(Some(time)).map_or(0.0, |previous| {
-            ((time - previous) / 1000.0).clamp(0.0, 0.05)
-        })
-    });
     let live: Vec<_> = hosts()
         .into_iter()
         .filter_map(|host| {
@@ -104,6 +99,17 @@ pub(super) fn tick(time: f64) -> bool {
             Some((host, live))
         })
         .collect();
+    if live.is_empty() {
+        // Match upstream `useMorph`: never advance `previous` while no live morph bodies exist,
+        // otherwise the first frame of a later interaction jumps by a clamped 50ms.
+        ENGINE.with(|engine| engine.previous.set(None));
+        return false;
+    }
+    let dt = ENGINE.with(|engine| {
+        engine.previous.replace(Some(time)).map_or(0.0, |previous| {
+            ((time - previous) / 1000.0).clamp(0.0, 0.05)
+        })
+    });
     for (host, live) in &live {
         live.measure(host, time);
     }
