@@ -223,3 +223,25 @@ fn empty_and_hidden_table_options_are_honored() {
         &["chart-svg", "chart-data-table", "Show data", "Hide data"],
     );
 }
+
+#[test]
+fn radial_chart_without_table_does_not_call_value_formatter() {
+    use std::cell::Cell;
+    thread_local! {
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+    CALLS.set(0);
+    let _html = render(|| {
+        rsx! {
+            RadialChart {
+                data: sample_goals(),
+                show_table: false,
+                value_formatter: |value: f64| {
+                    CALLS.with(|c| c.set(c.get() + 1));
+                    format!("{value:.0}%")
+                },
+            }
+        }
+    });
+    assert_eq!(CALLS.get(), 0);
+}

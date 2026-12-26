@@ -9,7 +9,8 @@ use super::{
     ChartSummary,
     chart_cartesian::truncate_chart_label,
     chart_color,
-    chart_geometry::{format_coord, use_chart_motion},
+    chart_geometry::format_coord,
+    chart_mark_motion::{AnimatedChartCircle, AnimatedChartGroup, AnimatedChartPath},
     polar_point, radar_path,
 };
 
@@ -43,8 +44,6 @@ pub fn RadarChart(
     summary: Option<ChartSummary>,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
 ) -> Element {
-    let motion = use_chart_motion();
-    let _quiet = motion().quiet;
     rsx! {
         ChartFrame {
             data, series, caption, description, show_table, table_visible, value_formatter,
@@ -144,19 +143,34 @@ fn radar_plot(state: ChartPlotState, variant: RadarChartVariant, max: Option<f64
                 let incomplete = points.iter().any(Option::is_none);
                 let d = radar_path(&points, variant == RadarChartVariant::Rounded);
                 rsx! {
-                    g { key: "{item.key}", style: "transform-origin:{cx_s}px {cy_s}px",
-                        path {
-                            "data-slot": "chart-mark", d: "{d}",
-                            fill: if incomplete { "none" } else { color },
-                            "fill-opacity": ".18", stroke: "{color}", "stroke-width": "2",
+                    AnimatedChartGroup {
+                        key: "{item.key}",
+                        opacity: 1.0,
+                        initial_scale: Some(0.94),
+                        use_scale_box: true,
+                        AnimatedChartPath {
+                            d,
+                            fill: if incomplete { "none".to_string() } else { color.to_string() },
+                            fill_opacity: Some(".18"),
+                            stroke: Some(color.to_string()),
+                            stroke_width: Some("2"),
+                            animate_path_length: false,
+                            opacity: 1.0,
+                            use_scale_box: false,
                         }
                         for (point_index, point) in points.iter().enumerate() {
                             if let Some(point) = point {
-                                circle {
+                                AnimatedChartCircle {
                                     key: "{data[point_index].label}-{point_index}",
-                                    "data-slot": "chart-point", cx: format_coord(point.x), cy: format_coord(point.y),
-                                    r: if active == Some(point_index) { "5" } else { "2.5" },
-                                    fill: "{color}", stroke: "var(--card)", "stroke-width": "1.5",
+                                    data_slot: Some("chart-point"),
+                                    cx: point.x,
+                                    cy: point.y,
+                                    r: if active == Some(point_index) { 5.0 } else { 2.5 },
+                                    fill: color.to_string(),
+                                    stroke: "var(--card)",
+                                    stroke_width: "1.5",
+                                    use_scale_box: false,
+                                    initial_r: Some(0.0),
                                     onpointerenter: move |_| inspect.call(point_index),
                                 }
                             }

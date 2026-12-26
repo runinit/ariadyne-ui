@@ -7,7 +7,11 @@ use crate::ui::{
     chart::{ChartAppearance, ChartFrame, ChartInteraction, ChartPlotState, ChartSummary},
     chart_geometry::{
         ChartCurve, ChartPoint, ChartSeries, PlotPoint, area_path, chart_color, chart_domain,
-        format_coord, line_path, scale_value, stack_chart_data, use_chart_motion,
+        format_coord, line_path, scale_value, stack_chart_data,
+    },
+    chart_mark_motion::{
+        AnimatedChartBar, AnimatedChartCircle, AnimatedChartGroup, AnimatedChartLine,
+        AnimatedChartPath,
     },
     chart_tooltip::format_tooltip_value,
 };
@@ -31,19 +35,45 @@ pub(crate) fn format_tick(value: f64) -> String {
     if value == 0.0 {
         return "0".to_string();
     }
-    let rounded = format!("{value:.1e}").parse::<f64>().unwrap_or(value);
-    format_tooltip_value(if rounded == 0.0 { 0.0 } else { rounded })
+    let abs = value.abs();
+    let exp = abs.log10().floor() as i32;
+    let shift = 1 - exp;
+    let rounded_abs = if shift.abs() > 300 {
+        format!("{abs:.1e}").parse::<f64>().unwrap_or(abs)
+    } else if shift >= 0 {
+        let scale = 10_f64.powi(shift);
+        (abs * scale + 0.5).floor() / scale
+    } else {
+        let scale = 10_f64.powi(-shift);
+        (abs / scale + 0.5).floor() * scale
+    };
+    let signed = if value.is_sign_negative() && rounded_abs != 0.0 {
+        -rounded_abs
+    } else {
+        rounded_abs
+    };
+    format_tooltip_value(signed)
 }
 
-/// Truncates an SVG axis label to `max_chars` characters, appending an ellipsis when shortened.
-pub(crate) fn truncate_chart_label(label: &str, max_chars: usize) -> String {
-    if label.chars().count() > max_chars {
-        let mut out: String = label.chars().take(max_chars.saturating_sub(1)).collect();
-        out.push('…');
-        out
-    } else {
-        label.to_string()
+/// Truncates an SVG axis label to `max_units` UTF-16 code units, matching JavaScript
+/// `label.length > max ? `${label.slice(0, max - 1)}…` : label`.
+pub(crate) fn truncate_chart_label(label: &str, max_units: usize) -> String {
+    if label.encode_utf16().count() <= max_units {
+        return label.to_string();
     }
+    let keep = max_units.saturating_sub(1);
+    let mut units = 0;
+    let mut out = String::new();
+    for ch in label.chars() {
+        let len = ch.len_utf16();
+        if units + len > keep {
+            break;
+        }
+        out.push(ch);
+        units += len;
+    }
+    out.push('…');
+    out
 }
 
 /// Shared Cartesian plot wrapper around [`ChartFrame`].
@@ -63,10 +93,6 @@ pub(crate) fn CartesianChart(
     summary: Option<ChartSummary>,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
 ) -> Element {
-    // Subscribe to choreography changes so reduced-motion/Motion Off updates stay reactive.
-    let motion = use_chart_motion();
-    let _quiet = motion().quiet;
-
     let stacked = variant == "stacked";
     let horizontal = kind == CartesianChartKind::Bar && variant == "horizontal";
     let curve = match variant.as_str() {
@@ -244,12 +270,11 @@ pub(crate) fn CartesianChart(
             }
             g { "clip-path": "{clip_url}",
                 if active.is_some() {
-                    line {
-                        class: "v-chart-crosshair",
-                        x1: "{format_coord(cursor.0)}",
-                        x2: "{format_coord(cursor.1)}",
-                        y1: "{format_coord(cursor.2)}",
-                        y2: "{format_coord(cursor.3)}",
+                    AnimatedChartLine {
+                        x1: cursor.0,
+                        x2: cursor.1,
+                        y1: cursor.2,
+                        y2: cursor.3,
                     }
                 }
                 for (series_index, item) in series.iter().enumerate() {
@@ -293,7 +318,10 @@ pub(crate) fn CartesianChart(
                         let fill = area_path(&points, &bottoms, curve);
                         let fill_url = format!("url(#{id}-fill-{series_index})");
                         rsx! {
-                            g { key: "{item.key}",
+                            AnimatedChartGroup {
+                                key: "{item.key}",
+                                opacity: 1.0,
+                                use_scale_box: false,
                                 if kind == CartesianChartKind::Bar {
                                     for (index, point) in data.iter().enumerate() {
                                         if let Some(value) = point.finite(&item.key) {
@@ -344,21 +372,23 @@ pub(crate) fn CartesianChart(
                                                     )
                                                 };
                                                 let opacity = if active.is_none() || active == Some(index) {
-                                                    "1"
+                                                    1.0
                                                 } else {
-                                                    "0.48"
+                                                    0.48
                                                 };
+                                                let bar_rx = if stacked { "2" } else { "5" };
                                                 rsx! {
-                                                    rect {
+                                                    AnimatedChartBar {
                                                         key: "{point.label}-{index}",
-                                                        "data-slot": "chart-mark",
-                                                        fill: "{color}",
-                                                        rx: if stacked { "2" } else { "5" },
-                                                        x: "{format_coord(bx)}",
-                                                        y: "{format_coord(by)}",
-                                                        width: "{format_coord(bw)}",
-                                                        height: "{format_coord(bh)}",
-                                                        opacity: "{opacity}",
+                                                        x: bx,
+                                                        y: by,
+                                                        width: bw,
+                                                        height: bh,
+                                                        start_y: y(start),
+                                                        horizontal,
+                                                        opacity,
+                                                        fill: color.to_string(),
+                                                        rx: bar_rx,
                                                         onpointerenter: move |_| inspect.call(index),
                                                     }
                                                 }
@@ -367,33 +397,40 @@ pub(crate) fn CartesianChart(
                                     }
                                 } else {
                                     if kind == CartesianChartKind::Area && !fill.is_empty() {
-                                        path {
-                                            "data-slot": "chart-mark",
-                                            d: "{fill}",
-                                            fill: "{fill_url}",
+                                        AnimatedChartPath {
+                                            d: fill,
+                                            fill: fill_url,
+                                            animate_path_length: false,
+                                            initial_opacity: Some(0.0),
+                                            opacity: 1.0,
+                                            use_scale_box: false,
                                         }
                                     }
                                     if !path.is_empty() {
-                                        path {
-                                            "data-slot": "chart-mark",
-                                            d: "{path}",
-                                            fill: "none",
-                                            stroke: "{color}",
-                                            "stroke-width": "2.5",
-                                            "stroke-linecap": "round",
-                                            "stroke-linejoin": "round",
+                                        AnimatedChartPath {
+                                            d: path,
+                                            fill: "none".to_string(),
+                                            stroke: Some(color.to_string()),
+                                            stroke_width: Some("2.5"),
+                                            stroke_linecap: Some("round"),
+                                            stroke_linejoin: Some("round"),
+                                            animate_path_length: true,
+                                            opacity: 1.0,
+                                            use_scale_box: false,
                                         }
                                     }
                                     for (index, point) in points.iter().copied().enumerate() {
                                         if let Some(point) = point.filter(|_| data.len() == 1 || active == Some(index)) {
-                                            circle {
+                                            AnimatedChartCircle {
                                                 key: "{data[index].label}-{index}",
-                                                cx: "{format_coord(point.x)}",
-                                                cy: "{format_coord(point.y)}",
-                                                r: if active == Some(index) { "5" } else { "3" },
-                                                fill: "{color}",
+                                                cx: point.x,
+                                                cy: point.y,
+                                                r: if active == Some(index) { 5.0 } else { 3.0 },
+                                                fill: color.to_string(),
                                                 stroke: "var(--card)",
-                                                "stroke-width": "2",
+                                                stroke_width: "2",
+                                                use_scale_box: true,
+                                                initial_scale: Some(0.0),
                                             }
                                         }
                                     }
@@ -439,6 +476,11 @@ mod tests {
         assert_eq!(format_tick(0.01234), "0.012");
         assert_eq!(format_tick(0.15), "0.15");
         assert_eq!(format_tick(0.00012), "0");
+        assert_eq!(format_tick(40.5), "41");
+        assert_eq!(format_tick(-40.5), "-41");
+        assert_eq!(format_tick(94.5), "95");
+        assert_eq!(format_tick(405.0), "410");
+        assert_eq!(format_tick(99.5), "100");
         assert_eq!(format_tick(f64::NAN), "NaN");
     }
 
@@ -450,5 +492,7 @@ mod tests {
         assert_eq!(truncate_chart_label("Connection!", 11), "Connection!");
         assert_eq!(truncate_chart_label("Connections!", 11), "Connection…");
         assert_eq!(truncate_chart_label("überprüfung!", 11), "überprüfun…");
+        assert_eq!(truncate_chart_label("😀abcdefghijk", 12), "😀abcdefghi…");
+        assert_eq!(truncate_chart_label("😀😀😀😀😀😀x", 12), "😀😀😀😀😀…");
     }
 }
