@@ -43,7 +43,7 @@ fn only_the_outgoing_scene_is_hidden_and_inert() {
         );
         let hidden = html
             .split("<div")
-            .find(|tag| tag.contains(r#"aria-hidden="true""#))
+            .find(|tag| tag.contains(r#"class="v-wave-wipe__layer" aria-hidden="true""#))
             .unwrap_or_default()
             .split("</div>")
             .next()

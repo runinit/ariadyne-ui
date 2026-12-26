@@ -2,13 +2,12 @@
 //!
 //! Ported from `upstream/registry/cojeev/lib/reference-effect-geometry.ts`.
 
-#![allow(dead_code)]
-
 use std::f64::consts::TAU;
 
 use crate::motion::geometry::js_round;
 
 /// Two-dimensional point in local CSS pixels.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Point {
     pub x: f64,
@@ -16,6 +15,7 @@ pub(crate) struct Point {
 }
 
 /// One particle in a damped spring swarm.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct SwarmPoint {
     pub x: f64,
@@ -25,6 +25,7 @@ pub(crate) struct SwarmPoint {
 }
 
 /// Expanding radial wave anchored at `(x, y)` and spawn timestamp `time` (seconds).
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Ripple {
     pub x: f64,
@@ -52,6 +53,7 @@ pub(crate) fn bounded_number(n: f64, fallback: f64, min: f64, max: f64) -> f64 {
 }
 
 /// Initializes a phyllotaxis ring of `count` swarm particles (bounded to `1..=64`).
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 pub(crate) fn make_swarm(count: usize) -> Vec<SwarmPoint> {
     let len = bounded_count(count as f64, 18, 64);
     (0..len)
@@ -68,6 +70,7 @@ pub(crate) fn make_swarm(count: usize) -> Vec<SwarmPoint> {
 }
 
 /// Advances bounded semi-implicit springs; long background-tab deltas clamp to 33ms.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 pub(crate) fn step_swarm(
     points: &mut [SwarmPoint],
     target: Point,
@@ -91,7 +94,7 @@ pub(crate) fn step_swarm(
 }
 
 /// Places an orbiting item on a closed ellipse inside `(width, height)`.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 pub(crate) fn orbit_point(progress: f64, width: f64, height: f64) -> Point {
     let angle = ((progress % 1.0) + 1.0) % 1.0 * TAU;
     Point {
@@ -101,6 +104,7 @@ pub(crate) fn orbit_point(progress: f64, width: f64, height: f64) -> Point {
 }
 
 /// Computes cumulative radial ripple displacement at `(x, y)` for active waves at `time`.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 pub(crate) fn ripple_offset(x: f64, y: f64, waves: &[Ripple], time: f64) -> Point {
     let mut dx = 0.0;
     let mut dy = 0.0;
@@ -120,7 +124,6 @@ pub(crate) fn ripple_offset(x: f64, y: f64, waves: &[Ripple], time: f64) -> Poin
 }
 
 /// Percent-encodes UTF-8 bytes matching JavaScript `encodeURIComponent`.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn encode_uri_component(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(input.len() + 16);

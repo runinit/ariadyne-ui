@@ -19,27 +19,31 @@ pub struct TargetCursorProps {
     pub attributes: Vec<Attribute>,
 }
 
+/// Axis-aligned rectangle in CSS pixels.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy)]
+struct Rect {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+}
+
 /// Computes the marker box `(x, y, width, height)` in host coordinates with a 6px margin.
 #[cfg(any(target_arch = "wasm32", test))]
 fn target_rect(
-    box_left: f64,
-    box_top: f64,
-    box_width: f64,
-    box_height: f64,
+    host: Rect,
     client_width: f64,
     client_height: f64,
-    item_left: f64,
-    item_top: f64,
-    item_width: f64,
-    item_height: f64,
+    item: Rect,
 ) -> (f64, f64, f64, f64) {
-    let sx = client_width / box_width.max(1.0);
-    let sy = client_height / box_height.max(1.0);
+    let sx = client_width / host.width.max(1.0);
+    let sy = client_height / host.height.max(1.0);
     (
-        (item_left - box_left) * sx - 6.0,
-        (item_top - box_top) * sy - 6.0,
-        item_width * sx + 12.0,
-        item_height * sy + 12.0,
+        (item.left - host.left) * sx - 6.0,
+        (item.top - host.top) * sy - 6.0,
+        item.width * sx + 12.0,
+        item.height * sy + 12.0,
     )
 }
 
@@ -68,6 +72,7 @@ pub fn TargetCursor(props: TargetCursorProps) -> Element {
         attributes!(div {
             class: "v-target-cursor",
             "data-slot": "target-cursor",
+            onmounted: move |event: MountedEvent| on_host_mount.call(event),
         }),
         caller,
     ]);
@@ -75,7 +80,6 @@ pub fn TargetCursor(props: TargetCursorProps) -> Element {
     rsx! {
         div {
             ..root_attrs,
-            onmounted: move |event| on_host_mount.call(event),
             {children}
             div {
                 aria_hidden: "true",
@@ -92,7 +96,7 @@ pub fn TargetCursor(props: TargetCursorProps) -> Element {
 
 #[cfg(target_arch = "wasm32")]
 mod driver {
-    use super::target_rect;
+    use super::{Rect, target_rect};
     use crate::motion::{
         Mount, Stage,
         animation::Transition,
@@ -196,16 +200,20 @@ mod driver {
                 let box_rect = host.get_bounding_client_rect();
                 let item_rect = item.get_bounding_client_rect();
                 let (tx, ty, tw, th) = target_rect(
-                    box_rect.left(),
-                    box_rect.top(),
-                    box_rect.width(),
-                    box_rect.height(),
+                    Rect {
+                        left: box_rect.left(),
+                        top: box_rect.top(),
+                        width: box_rect.width(),
+                        height: box_rect.height(),
+                    },
                     f64::from(host.client_width()),
                     f64::from(host.client_height()),
-                    item_rect.left(),
-                    item_rect.top(),
-                    item_rect.width(),
-                    item_rect.height(),
+                    Rect {
+                        left: item_rect.left(),
+                        top: item_rect.top(),
+                        width: item_rect.width(),
+                        height: item_rect.height(),
+                    },
                 );
                 let _ = marker.style().set_property("opacity", "1");
                 let transition = if active.get() {
@@ -322,19 +330,47 @@ mod driver {
 
 #[cfg(test)]
 mod tests {
-    use super::target_rect;
+    use super::{Rect, target_rect};
 
     #[test]
     fn computes_local_rect_with_margin_and_scale() {
         let (x, y, w, h) = target_rect(
-            100.0, 200.0, 200.0, 100.0, 400.0, 200.0, 120.0, 210.0, 50.0, 20.0,
+            Rect {
+                left: 100.0,
+                top: 200.0,
+                width: 200.0,
+                height: 100.0,
+            },
+            400.0,
+            200.0,
+            Rect {
+                left: 120.0,
+                top: 210.0,
+                width: 50.0,
+                height: 20.0,
+            },
         );
         assert_eq!((x, y, w, h), (34.0, 14.0, 112.0, 52.0));
     }
 
     #[test]
     fn guards_zero_width_and_height_boxes() {
-        let (x, y, w, h) = target_rect(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 20.0, 30.0, 40.0);
+        let (x, y, w, h) = target_rect(
+            Rect {
+                left: 0.0,
+                top: 0.0,
+                width: 0.0,
+                height: 0.0,
+            },
+            0.0,
+            0.0,
+            Rect {
+                left: 10.0,
+                top: 20.0,
+                width: 30.0,
+                height: 40.0,
+            },
+        );
         assert_eq!((x, y, w, h), (-6.0, -6.0, 12.0, 12.0));
     }
 }

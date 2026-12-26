@@ -63,7 +63,11 @@ fn ArtworkDemo(outline: bool) -> Element {
                     aria_labelledby: "artwork-rotation",
                     thumb_label: SliderThumbLabel::text("Artwork rotation"),
                     min: -180.0, max: 180.0, value: vec![rotation()],
-                    on_value_change: move |v| rotation.set(v[0]),
+                    on_value_change: move |v: Vec<f64>| {
+                        if let Some(&angle) = v.first() {
+                            rotation.set(angle);
+                        }
+                    },
                 }
             }
             div { style: "display:flex;flex-wrap:wrap;gap:24px",
