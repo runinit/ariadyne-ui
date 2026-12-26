@@ -66,6 +66,7 @@ specimens! {
     "empty" => empty,
     "falling-text" => falling_text,
     "field" => field,
+    "float-layer" => float_layer,
     "flow" => flow,
     "focus-session" => focus_session,
     "hero-button" => hero_button,

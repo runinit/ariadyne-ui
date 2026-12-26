@@ -665,6 +665,14 @@ export default {
     { name: "focus", run: (page) => page.focus("#project") },
     { name: "label-click", run: click("#project-label") },
   ],
+  "float-layer": [
+    { name: "keyboard", run: async (page) => {
+      await page.focus("#float-control");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector('#float-control[aria-pressed="true"]');
+    } },
+    { name: "drift", at: [640], run: async () => {} },
+  ],
   flow: [
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
