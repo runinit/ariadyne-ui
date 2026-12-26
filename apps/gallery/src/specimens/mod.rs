@@ -87,6 +87,7 @@ specimens! {
     "item-adornment" => item_adornment,
     "kbd" => kbd,
     "label" => label,
+    "line-chart" => line_chart,
     "linear-modal" => linear_modal,
     "living-link" => living_link,
     "marker" => marker,
