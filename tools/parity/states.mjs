@@ -319,6 +319,67 @@ export default {
     { name: "focus", run: (page) => page.focus("#contour") },
     { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
   ],
+  menubar: [
+    { name: "open-file", run: click("#trigger-file") },
+    { name: "open-edit", run: click("#trigger-edit") },
+    { name: "open-view", run: click("#trigger-view") },
+    {
+      name: "open-submenu",
+      run: async (page) => {
+        await page.click("#trigger-file");
+        await page.click("#sub-share");
+      },
+    },
+    {
+      name: "switch-hover",
+      run: async (page) => {
+        await page.click("#trigger-file");
+        await page.hover("#trigger-edit");
+      },
+    },
+    {
+      name: "keyboard-switch",
+      run: async (page) => {
+        await page.focus("#trigger-file");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowRight");
+      },
+    },
+    {
+      name: "submenu-close",
+      run: async (page) => {
+        await page.click("#trigger-file");
+        await page.click("#sub-share");
+        await page.waitForSelector("#sub-share-content");
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowLeft");
+      },
+    },
+    {
+      name: "double-escape",
+      run: async (page) => {
+        await page.click("#trigger-file");
+        await page.click("#sub-share");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "select-checkbox",
+      run: async (page) => {
+        await page.click("#trigger-view");
+        await page.click("#item-sidebar");
+      },
+    },
+    {
+      name: "select-radio",
+      run: async (page) => {
+        await page.click("#trigger-view");
+        await page.click("#radio-compact");
+      },
+    },
+    { name: "opening", at: [64, 160, 480], run: click("#trigger-file") },
+  ],
   "multi-select": [
     { name: "open", run: click("#ms-main") },
     {

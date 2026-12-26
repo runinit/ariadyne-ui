@@ -1,0 +1,46 @@
+.v-menubar {
+  display: inline-flex;
+  gap: var(--s-1);
+  padding: var(--spacing);
+  background-color: var(--card);
+  border-radius: var(--r-pill);
+}
+
+.v-menubar__trigger {
+  height: calc(var(--spacing) * 8);
+  padding-inline: var(--s-4);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
+  font-weight: var(--font-weight-medium);
+}
+
+.v-menu {
+  background: var(--popover);
+  border-radius: var(--r-card-sm);
+  padding: var(--s-2);
+  min-width: 200px;
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--v-border);
+  display: grid;
+  gap: 2px;
+}
+
+.v-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--spacing) * 10);
+  padding-inline: var(--s-3);
+  border-radius: var(--r-md);
+  font-size: var(--fs-control);
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  outline-style: none;
+}
+
+[data-slot="menubar-shortcut"] {
+  margin-left: auto;
+  font-size: var(--fs-caps);
+  color: var(--muted-foreground);
+}
