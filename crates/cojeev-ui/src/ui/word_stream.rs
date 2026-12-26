@@ -82,7 +82,6 @@ pub fn WordStream(
     let phrases = parse_phrases(&text);
     let joined = phrases.join(". ");
     let schedule = build_schedule(&phrases, gap, rest);
-    let final_end = schedule.last().map(|p| p.end);
 
     let signature = replay_signature(replay_key, &text, gap, rest);
     let mut key_sig = use_signal(|| signature);
@@ -90,103 +89,138 @@ pub fn WordStream(
         key_sig.set(signature);
     }
 
-    let mut elapsed = use_signal(|| None::<f64>);
-    let on_tick = use_callback(move |time: f64| {
-        elapsed.set(Some(time));
-    });
+    let mut gap_sig = use_signal(|| gap);
+    if *gap_sig.peek() != gap {
+        gap_sig.set(gap);
+    }
+    let mut drift_sig = use_signal(|| drift_px);
+    if *drift_sig.peek() != drift_px {
+        drift_sig.set(drift_px);
+    }
+    let mut sched_sig = use_signal(|| schedule.clone());
+    if *sched_sig.peek() != schedule {
+        sched_sig.set(schedule.clone());
+    }
 
+    #[cfg(target_arch = "wasm32")]
+    let host_el: std::rc::Rc<std::cell::RefCell<Option<web_sys::Element>>> =
+        use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(None)));
+
+    #[cfg(target_arch = "wasm32")]
+    let host_mount = host_el.clone();
+    let on_mounted = move |event: MountedEvent| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            *host_mount.borrow_mut() = event.data().downcast::<web_sys::Element>().cloned();
+        }
+        handle.onmounted.call(event);
+    };
+
+    #[cfg(target_arch = "wasm32")]
+    let host_tick = host_el.clone();
     use_reference_clock(
         handle.running.into(),
         key_sig.into(),
         move |time, _delta| {
-            on_tick.call(time);
-            final_end.is_some_and(|end| time < end)
+            #[cfg(target_arch = "wasm32")]
+            {
+                use wasm_bindgen::JsCast;
+                let Some(el) = host_tick.borrow().clone() else {
+                    return false;
+                };
+                let _ = el.set_attribute("data-ready", "true");
+                let sched = sched_sig.peek();
+                let final_end = sched.last().map(|p| p.end);
+                let cur_gap = *gap_sig.peek();
+                let cur_drift = *drift_sig.peek();
+                let count = sched.len();
+                if let Ok(nodes) = el.query_selector_all("[data-stream-phrase]") {
+                    for (i, item) in sched.iter().enumerate() {
+                        let Some(phrase_el) = nodes
+                            .item(i as u32)
+                            .and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok())
+                        else {
+                            continue;
+                        };
+                        let last = i + 1 == count;
+                        let active = time >= item.start && (last || time < item.end);
+                        let style = phrase_el.style();
+                        let _ = style
+                            .set_property("visibility", if active { "visible" } else { "hidden" });
+                        if !active {
+                            continue;
+                        }
+                        let life = (time - item.start).min(item.end - item.start);
+                        let enter = 1.0 - bounded(life / 400.0, 0.0, 1.0, 1.0);
+                        let exit = if last {
+                            0.0
+                        } else {
+                            bounded((time - item.end + 240.0) / 240.0, 0.0, 1.0, 0.0)
+                        };
+                        let x = enter * 24.0 - (cur_drift * life / 1000.0).min(24.0) - exit * 80.0;
+                        let _ = style.set_property("transform", &format!("translateX({x}px)"));
+                        if let Ok(words) = phrase_el.query_selector_all("[data-stream-word]") {
+                            for j in 0..words.length() {
+                                let Some(word_el) = words
+                                    .item(j)
+                                    .and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok())
+                                else {
+                                    continue;
+                                };
+                                let p = bounded(
+                                    (life - 150.0 - (j as f64) * cur_gap) / 200.0,
+                                    0.0,
+                                    1.0,
+                                    1.0,
+                                );
+                                let ws = word_el.style();
+                                let _ = ws.set_property("opacity", &p.to_string());
+                                let _ = ws.set_property(
+                                    "filter",
+                                    &format!("blur({}px)", (1.0 - p) * 2.0),
+                                );
+                            }
+                        }
+                    }
+                }
+                let done = final_end.is_none_or(|end| time >= end);
+                let _ = el.set_attribute("data-state", if done { "complete" } else { "streaming" });
+                !done
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (time, &gap_sig, &drift_sig, &sched_sig);
+                false
+            }
         },
     );
 
     let running = (handle.running)();
-    let current_time = elapsed();
-    let ready = current_time.is_some();
-    let state = current_time.map(|time| {
-        if final_end.is_none_or(|end| time >= end) {
-            "complete"
-        } else {
-            "streaming"
-        }
-    });
 
     let base = attributes!(div {
         class: "v-word-stream",
         "data-slot": "word-stream",
         "data-size": size.as_str(),
         "data-running": if running { "true" } else { "false" },
-        "data-ready": ready.then_some("true"),
-        "data-state": state,
-        onmounted: handle.onmounted,
+        onmounted: on_mounted,
     });
     let merged = merge(vec![base, attributes]);
-
-    let phrase_count = schedule.len();
 
     rsx! {
         div { ..merged,
             span { class: "v-word-stream__words", "{joined}" }
             div { "aria-hidden": "true", class: "v-word-stream__visual",
                 for (i, phrase) in schedule.into_iter().enumerate() {
-                    {
-                        let last = i + 1 == phrase_count;
-                        let (phrase_style, active_life) = match current_time {
-                            Some(time) => {
-                                let active = time >= phrase.start && (last || time < phrase.end);
-                                if active {
-                                    let life = (time - phrase.start).min(phrase.end - phrase.start);
-                                    let enter = 1.0 - bounded(life / 400.0, 0.0, 1.0, 1.0);
-                                    let exit = if last {
-                                        0.0
-                                    } else {
-                                        bounded((time - phrase.end + 240.0) / 240.0, 0.0, 1.0, 0.0)
-                                    };
-                                    let x = enter * 24.0
-                                        - (drift_px * life / 1000.0).min(24.0)
-                                        - exit * 80.0;
-                                    (
-                                        Some(format!("visibility:visible;transform:translateX({x}px)")),
-                                        Some(life),
-                                    )
-                                } else {
-                                    (Some("visibility:hidden".to_string()), None)
-                                }
-                            }
-                            None => (None, None),
-                        };
-                        rsx! {
+                    span {
+                        key: "{i}",
+                        "data-stream-phrase": "",
+                        for (j, word) in phrase.words.into_iter().enumerate() {
                             span {
-                                key: "{i}",
-                                "data-stream-phrase": "",
-                                style: phrase_style,
-                                for (j, word) in phrase.words.into_iter().enumerate() {
-                                    {
-                                        let word_style = active_life.map(|life| {
-                                            let p = bounded(
-                                                (life - 150.0 - (j as f64) * gap) / 200.0,
-                                                0.0,
-                                                1.0,
-                                                1.0,
-                                            );
-                                            format!("opacity:{p};filter:blur({}px)", (1.0 - p) * 2.0)
-                                        });
-                                        rsx! {
-                                            span {
-                                                key: "{j}",
-                                                "data-stream-word": "",
-                                                style: word_style,
-                                                "{word}"
-                                            }
-                                            " "
-                                        }
-                                    }
-                                }
+                                key: "{j}",
+                                "data-stream-word": "",
+                                "{word}"
                             }
+                            " "
                         }
                     }
                 }
