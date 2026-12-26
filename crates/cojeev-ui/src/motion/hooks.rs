@@ -362,6 +362,46 @@ pub(crate) struct Stage {
     pub in_view: bool,
 }
 
+/// Ambient CSS animations pause out of sight and ignore the separate flow setting.
+pub(crate) fn use_ambient_motion(paused: bool) -> (Mount, &'static str) {
+    let snapshot = || {
+        let visible = BROWSER
+            && dom::document()
+                .is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible);
+        let quiet =
+            BROWSER && (dom::reduced() || store::settings().motion.mode == super::MotionMode::Off);
+        (visible, quiet)
+    };
+    let mut page = use_signal(snapshot);
+    use_preferences(use_callback(move |()| page.set(snapshot())));
+    let mut in_view = use_signal(|| false);
+    let intersect = use_callback(move |inside: bool| in_view.set(inside));
+    let mount = use_behaviour(move |el| {
+        dom::Visibility::new(&el, 0.0, move |inside| intersect.call(inside))
+    });
+    let (visible, quiet) = page();
+    (mount, ambient_motion(quiet, visible && in_view(), paused))
+}
+
+fn ambient_motion(quiet: bool, showing: bool, paused: bool) -> &'static str {
+    if quiet {
+        "static"
+    } else if showing && !paused {
+        "running"
+    } else {
+        "paused"
+    }
+}
+
+#[test]
+fn ambient_preferences_take_priority_over_visibility_and_pause() {
+    assert_eq!(ambient_motion(true, true, false), "static");
+    assert_eq!(ambient_motion(true, false, true), "static");
+    assert_eq!(ambient_motion(false, false, false), "paused");
+    assert_eq!(ambient_motion(false, true, true), "paused");
+    assert_eq!(ambient_motion(false, true, false), "running");
+}
+
 /// Keeps an effect still while nobody can see it.
 pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
     let enabled = || BROWSER && !dom::hidden() && !dom::reduced() && !store::settings().is_quiet();

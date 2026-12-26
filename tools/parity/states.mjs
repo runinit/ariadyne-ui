@@ -116,6 +116,15 @@ export default {
     { name: "action-close", run: async (page) => { await page.click("#open"); await page.click('[data-slot="alert-dialog-action"]'); } },
     { name: "opening", at: [64, 160, 480], run: click("#open-close-btn") },
   ],
+  "ambient-background": [
+    { name: "running", at: [160, 640], run: async (page) => { await page.waitForSelector('[data-slot="ambient-background"][data-motion="running"]'); } },
+    { name: "paused", at: [160], run: click("#ambient-pause") },
+    { name: "resume", at: [160], run: async (page) => {
+      await page.focus("#ambient-pause");
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Enter");
+    } },
+  ],
   "animated-icon": [
     { name: "hover", at: [64, 160, 480], run: (page) => page.hover("#preset-pulse") },
     { name: "replay", at: [64, 160, 480], run: click("#preset-auto") },

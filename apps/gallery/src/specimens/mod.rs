@@ -29,6 +29,7 @@ specimens! {
     "agent-state" => agent_state,
     "alert" => alert,
     "alert-dialog" => alert_dialog,
+    "ambient-background" => ambient_background,
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "article-headings" => article_headings,
