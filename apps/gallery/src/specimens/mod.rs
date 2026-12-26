@@ -162,6 +162,7 @@ specimens! {
     "separator" => separator,
     "shape" => shape,
     "shape-artwork" => shape_artwork,
+    "shape-scene" => shape_scene,
     "sheet" => sheet,
     "sidebar" => sidebar,
     "skeleton" => skeleton,

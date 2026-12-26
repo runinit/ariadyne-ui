@@ -2029,6 +2029,11 @@ export default {
     } },
     { name: "snippet", run: (page) => page.locator("#artwork-demo").evaluate((el) => { el.scrollTop = el.scrollHeight; }) },
   ],
+  "shape-scene": [
+    { name: "alternate", run: click("#scene-alternate") },
+    { name: "cool", run: click("#scene-cool") },
+    { name: "clay", run: click("#scene-clay") },
+  ],
   sheet: [
     { name: "open-end", run: click("#open-end") },
     { name: "open-start", run: click("#open-start") },
