@@ -8702,6 +8702,35 @@ div[data-slot="field-group"] {
 .v-check[data-slot="checkbox"][data-appearance]:not([data-disabled="true"]):is([data-state="checked"],[data-state="indeterminate"]) { background:color-mix(in oklab,var(--selector-accent) 18%,var(--v-canvas)); }
 .v-check[data-slot="checkbox"][data-appearance]:focus-visible { outline:2px solid var(--ring); outline-offset:3px; }
 .v-check[data-slot="checkbox"][data-appearance]:focus-visible [data-slot="checkbox-indicator"] { outline:none; }
+/* Decorative paint only: the containing surface owns layout and interaction. */
+.v-pattern-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background-position: center;
+  background-size: var(--pattern-spacing) var(--pattern-spacing);
+  color: var(--pattern-color);
+}
+.v-pattern-background[data-pattern="dots"] {
+  background-image: radial-gradient(circle, var(--pattern-color) 1px, transparent 1px);
+}
+.v-pattern-background[data-pattern="grid"] {
+  background-image: linear-gradient(var(--pattern-color) 1px, transparent 1px), linear-gradient(90deg, var(--pattern-color) 1px, transparent 1px);
+}
+.v-pattern-background[data-pattern="none"] { background-image: none; }
+.v-pattern-background[data-pattern="contours"],
+.v-pattern-background[data-pattern="weave"],
+.v-pattern-background[data-pattern="pebbles"],
+.v-pattern-background[data-pattern="sunwash"],
+.v-pattern-background[data-pattern="folds"],
+.v-pattern-background[data-pattern="sprouts"] { background-image: none; }
+[data-slot="pattern-background-svg"] { display:block; width:100%; height:100%; overflow:hidden; }
+[data-slot="pattern-background-svg"] path { vector-effect: non-scaling-stroke; }
+@media (forced-colors: active) { .v-pattern-background { display: none; } }
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-collapsible:where([data-slot="collapsible"], [data-slot^="collapsible-"])
   [data-slot="collapsible-trigger"] {

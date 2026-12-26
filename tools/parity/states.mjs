@@ -1289,6 +1289,7 @@ export default {
       },
     },
   ],
+  "pattern-background": [],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
