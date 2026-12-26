@@ -1822,6 +1822,20 @@ export default {
       run: (page) => page.evaluate(() => document.querySelector('#follow-scroll').click()),
     },
   ],
+  "scroll-organism": [
+    { name: "top", at: [64] },
+    {
+      name: "halfway",
+      at: [2400],
+      run: (page) => page.evaluate(() => {
+        // Give the compact example a short native scroll range while keeping it visible.
+        document.body.style.minHeight = "calc(100vh + 120px)";
+        const root = document.documentElement;
+        window.scrollTo(0, (root.scrollHeight - root.clientHeight) / 2);
+        window.dispatchEvent(new Event("scroll"));
+      }),
+    },
+  ],
   "scroll-reveal": [
     { name: "pause", run: click("#sr-pause") },
     { name: "range-zero", run: (page) => page.locator("#sr-range").fill("0") },

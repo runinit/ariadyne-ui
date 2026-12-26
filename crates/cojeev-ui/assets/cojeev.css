@@ -21957,6 +21957,11 @@ summary.v-activity-feed__card-head:focus-visible {
 @container(max-width:340px){.v-organism-assembly__toolbar{gap:var(--s-2)}.v-organism-assembly__choices{gap:0;padding:2px}.v-organism-assembly__choices .v-btn{padding-inline:var(--s-3)}}
 
 @container(max-width:480px){.v-organism-assembly__choices:has(>button:nth-of-type(5)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-card-sm)}.v-organism-assembly__toolbar{align-items:center}}
+.v-scroll-organism { position:fixed; z-index:0; top:48%; right:1%; width:var(--organism-size,104px); height:var(--organism-size,104px); color:var(--v-olive); pointer-events:none; opacity:.55; }
+.v-scroll-organism > div, .v-scroll-organism svg { width:100%; height:100%; }
+.v-scroll-organism > div { filter:drop-shadow(3px 9px 0 color-mix(in srgb,var(--v-olive-deep) 30%,transparent)); }
+.v-scroll-organism[data-quiet=true] { opacity:.2; }
+@media(max-width:700px) { .v-scroll-organism { width:46px; height:46px; right:-9px; opacity:.25; } }
 /* The SVG face takes the same semantic paint as the native fallback. */
 :root .v-btn.v-hero-button[data-slot][data-hero-variant] {
   --hero-fill: var(--v-ink);
