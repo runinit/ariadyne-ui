@@ -1216,6 +1216,9 @@ export default {
     },
     { name: "opening", at: [64, 160, 480], run: click("#trigger-file") },
   ],
+  "meta-balls": [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   "milestone-path": [
     { name: "droplet", run: click("#mp-travel-droplet") },
     { name: "division", run: click("#mp-travel-division") },
