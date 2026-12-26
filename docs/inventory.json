@@ -3720,7 +3720,7 @@
   "features": [],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "pebbles-background": {
@@ -4515,7 +4515,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": "Browser parity, responsive layout, motion and keyboard checks await integration QA."
  },
  "separator": {
@@ -5131,7 +5131,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "text-ribbon": {
@@ -5165,7 +5165,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": "Browser parity, interaction and reduced-motion checks await batched QA."
  },
  "textarea": {
@@ -5540,7 +5540,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "wave-wipe": {
@@ -5616,7 +5616,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "word-stream": {
@@ -5644,7 +5644,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "work-side-panel": {
@@ -5723,7 +5723,7 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  }
 }
