@@ -37,6 +37,7 @@ pub(crate) fn position(event: &PointerEvent) -> (f64, f64) {
 
 /// Where a mouse or pointer event happened in the viewport without integer truncation.
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(not(feature = "effects"), allow(dead_code))]
 pub(crate) fn mouse_position(event: &web_sys::MouseEvent) -> (f64, f64) {
     client_position(event)
 }
@@ -136,11 +137,13 @@ impl Drop for Listener {
 /// Watches theme/appearance changes on `host` and its ancestors without observing inline `style`
 /// on intermediate ancestors (preventing 60fps storms from animated wrappers), plus window
 /// `cojeev:appearancechange`.
+#[cfg(any(feature = "effects", feature = "webgl"))]
 pub(crate) struct ThemeObserver {
     _mutations: Option<Mutations>,
     _event: Option<Listener>,
 }
 
+#[cfg(any(feature = "effects", feature = "webgl"))]
 impl ThemeObserver {
     pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
         let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
@@ -449,6 +452,10 @@ pub(crate) fn svg(tag: &str, attributes: &[(&str, &str)]) -> Option<web_sys::Svg
 }
 
 /// Guard returned by [`on_fonts_ready_guard`]; dropping it cancels the pending callback.
+#[cfg_attr(
+    not(any(target_arch = "wasm32", feature = "effects")),
+    allow(dead_code)
+)]
 pub(crate) struct FontsReadyGuard(std::rc::Rc<std::cell::Cell<bool>>);
 
 impl Drop for FontsReadyGuard {
@@ -498,6 +505,10 @@ pub(crate) fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
 }
 
 /// Like [`on_fonts_ready`], but cancels `waiter` if the returned guard is dropped first.
+#[cfg_attr(
+    not(any(target_arch = "wasm32", feature = "effects")),
+    allow(dead_code)
+)]
 pub(crate) fn on_fonts_ready_guard(waiter: impl FnOnce() + 'static) -> FontsReadyGuard {
     let alive = std::rc::Rc::new(std::cell::Cell::new(true));
     let flag = std::rc::Rc::clone(&alive);

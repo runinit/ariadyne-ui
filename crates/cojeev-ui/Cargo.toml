@@ -7,6 +7,33 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["full"]
+core = []
+overlays = ["core"]
+charts = ["core", "overlays"]
+effects = ["core"]
+webgl = [
+    "core",
+    "overlays",
+    "effects",
+    "web-sys/ImageBitmap",
+    "web-sys/WebGl2RenderingContext",
+    "web-sys/WebGlBuffer",
+    "web-sys/WebGlContextAttributes",
+    "web-sys/WebGlFramebuffer",
+    "web-sys/WebGlPowerPreference",
+    "web-sys/WebGlProgram",
+    "web-sys/WebGlRenderbuffer",
+    "web-sys/WebGlRenderingContext",
+    "web-sys/WebGlShader",
+    "web-sys/WebGlTexture",
+    "web-sys/WebGlUniformLocation",
+    "web-sys/WebGlVertexArrayObject",
+    "web-sys/WebglLoseContext",
+]
+full = ["core", "overlays", "charts", "effects", "webgl"]
+
 [dependencies]
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
@@ -50,7 +77,6 @@ web-sys = { workspace = true, features = [
     "HtmlInputElement",
     "HtmlLabelElement",
     "HtmlTextAreaElement",
-    "ImageBitmap",
     "ImageData",
     "IntersectionObserver",
     "IntersectionObserverEntry",
@@ -85,19 +111,6 @@ web-sys = { workspace = true, features = [
     "TextMetrics",
     "VisibilityState",
     "VisualViewport",
-    "WebGl2RenderingContext",
-    "WebGlBuffer",
-    "WebGlContextAttributes",
-    "WebGlFramebuffer",
-    "WebGlPowerPreference",
-    "WebGlProgram",
-    "WebGlRenderbuffer",
-    "WebGlRenderingContext",
-    "WebGlShader",
-    "WebGlTexture",
-    "WebGlUniformLocation",
-    "WebGlVertexArrayObject",
-    "WebglLoseContext",
     "WheelEvent",
     "Window",
 ] }
@@ -107,3 +120,693 @@ dioxus-ssr.workspace = true
 
 [lints]
 workspace = true
+
+# Feature-gated integration tests (keeps `cargo test --no-default-features --features <tier>` fast and green).
+
+[[test]]
+name = "accordion"
+required-features = ["core"]
+
+[[test]]
+name = "accordion_gallery"
+required-features = ["effects"]
+
+[[test]]
+name = "action_dock"
+required-features = ["core"]
+
+[[test]]
+name = "activity_feed"
+required-features = ["core"]
+
+[[test]]
+name = "adjuster"
+required-features = ["core"]
+
+[[test]]
+name = "agent_chat"
+required-features = ["core"]
+
+[[test]]
+name = "agent_state"
+required-features = ["core"]
+
+[[test]]
+name = "alert"
+required-features = ["core"]
+
+[[test]]
+name = "alert_dialog"
+required-features = ["overlays"]
+
+[[test]]
+name = "ambient_background"
+required-features = ["effects"]
+
+[[test]]
+name = "animated_icon"
+required-features = ["core"]
+
+[[test]]
+name = "animated_number"
+required-features = ["core"]
+
+[[test]]
+name = "appearance"
+required-features = ["overlays"]
+
+[[test]]
+name = "area_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "article_headings"
+required-features = ["effects"]
+
+[[test]]
+name = "aspect_ratio"
+required-features = ["core"]
+
+[[test]]
+name = "assembly_part"
+required-features = ["core"]
+
+[[test]]
+name = "attachment"
+required-features = ["core"]
+
+[[test]]
+name = "avatar"
+required-features = ["core"]
+
+[[test]]
+name = "badge"
+required-features = ["core"]
+
+[[test]]
+name = "bar_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "bento_builder"
+required-features = ["core"]
+
+[[test]]
+name = "bento_grid"
+required-features = ["core"]
+
+[[test]]
+name = "breadcrumb"
+required-features = ["core"]
+
+[[test]]
+name = "bubble"
+required-features = ["core"]
+
+[[test]]
+name = "button"
+required-features = ["core"]
+
+[[test]]
+name = "button_group"
+required-features = ["core"]
+
+[[test]]
+name = "buy_me_coffee"
+required-features = ["core"]
+
+[[test]]
+name = "calendar"
+required-features = ["core"]
+
+[[test]]
+name = "card"
+required-features = ["core"]
+
+[[test]]
+name = "caret_swap"
+required-features = ["effects"]
+
+[[test]]
+name = "carousel"
+required-features = ["core"]
+
+[[test]]
+name = "chart"
+required-features = ["charts"]
+
+[[test]]
+name = "chart_tooltip"
+required-features = ["charts"]
+
+[[test]]
+name = "checkbox"
+required-features = ["core"]
+
+[[test]]
+name = "click_spark"
+required-features = ["effects"]
+
+[[test]]
+name = "code_block"
+required-features = ["core"]
+
+[[test]]
+name = "collapsible"
+required-features = ["core"]
+
+[[test]]
+name = "combobox"
+required-features = ["overlays"]
+
+[[test]]
+name = "command"
+required-features = ["overlays"]
+
+[[test]]
+name = "compact_dashboard"
+required-features = ["core"]
+
+[[test]]
+name = "context_menu"
+required-features = ["overlays"]
+
+[[test]]
+name = "contour_field"
+required-features = ["webgl"]
+
+[[test]]
+name = "contours_background"
+required-features = ["effects"]
+
+[[test]]
+name = "conversation_panel"
+required-features = ["core"]
+
+[[test]]
+name = "data_table"
+required-features = ["core"]
+
+[[test]]
+name = "date_picker"
+required-features = ["overlays"]
+
+[[test]]
+name = "depth_background"
+required-features = ["effects"]
+
+[[test]]
+name = "dialog"
+required-features = ["overlays"]
+
+[[test]]
+name = "direction"
+required-features = ["core"]
+
+[[test]]
+name = "dither_dissolve"
+required-features = ["effects"]
+
+[[test]]
+name = "dither_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "dock"
+required-features = ["core"]
+
+[[test]]
+name = "dots_background"
+required-features = ["effects"]
+
+[[test]]
+name = "drawer"
+required-features = ["overlays"]
+
+[[test]]
+name = "dropdown_menu"
+required-features = ["overlays"]
+
+[[test]]
+name = "dropzone"
+required-features = ["core"]
+
+[[test]]
+name = "elastic_mesh"
+required-features = ["effects"]
+
+[[test]]
+name = "empty"
+required-features = ["core"]
+
+[[test]]
+name = "falling_text"
+required-features = ["effects"]
+
+[[test]]
+name = "field"
+required-features = ["core"]
+
+[[test]]
+name = "float_layer"
+required-features = ["effects"]
+
+[[test]]
+name = "flow_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "focus_session"
+required-features = ["core"]
+
+[[test]]
+name = "folds_background"
+required-features = ["effects"]
+
+[[test]]
+name = "ghost_cursor"
+required-features = ["effects"]
+
+[[test]]
+name = "glass_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "glyph_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "grain_dissolve"
+required-features = ["effects"]
+
+[[test]]
+name = "grid_background"
+required-features = ["effects"]
+
+[[test]]
+name = "guided_pointer"
+required-features = ["effects"]
+
+[[test]]
+name = "hero_button"
+required-features = ["core"]
+
+[[test]]
+name = "hover_card"
+required-features = ["overlays"]
+
+[[test]]
+name = "icon"
+required-features = ["core"]
+
+[[test]]
+name = "image_masking"
+required-features = ["effects"]
+
+[[test]]
+name = "image_trail"
+required-features = ["effects"]
+
+[[test]]
+name = "infinite_spiral"
+required-features = ["effects"]
+
+[[test]]
+name = "ink_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "input"
+required-features = ["core"]
+
+[[test]]
+name = "input_group"
+required-features = ["core"]
+
+[[test]]
+name = "input_otp"
+required-features = ["core"]
+
+[[test]]
+name = "invite_card"
+required-features = ["core"]
+
+[[test]]
+name = "item"
+required-features = ["core"]
+
+[[test]]
+name = "item_adornment"
+required-features = ["overlays"]
+
+[[test]]
+name = "kbd"
+required-features = ["core"]
+
+[[test]]
+name = "label"
+required-features = ["core"]
+
+[[test]]
+name = "line_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "linear_modal"
+required-features = ["overlays"]
+
+[[test]]
+name = "living_link"
+required-features = ["core"]
+
+[[test]]
+name = "magic_rings"
+required-features = ["effects"]
+
+[[test]]
+name = "marker"
+required-features = ["core"]
+
+[[test]]
+name = "marquee"
+required-features = ["effects"]
+
+[[test]]
+name = "menubar"
+required-features = ["overlays"]
+
+[[test]]
+name = "message"
+required-features = ["core"]
+
+[[test]]
+name = "message_scroller"
+required-features = ["core"]
+
+[[test]]
+name = "meta_balls"
+required-features = ["effects"]
+
+[[test]]
+name = "milestone_path"
+required-features = ["core"]
+
+[[test]]
+name = "motion_drawer"
+required-features = ["overlays"]
+
+[[test]]
+name = "multi_select"
+required-features = ["overlays"]
+
+[[test]]
+name = "native_select"
+required-features = ["core"]
+
+[[test]]
+name = "navigation_menu"
+required-features = ["overlays"]
+
+[[test]]
+name = "number_input"
+required-features = ["core"]
+
+[[test]]
+name = "option_wheel"
+required-features = ["effects"]
+
+[[test]]
+name = "orbit_images"
+required-features = ["effects"]
+
+[[test]]
+name = "organism_assembly"
+required-features = ["core"]
+
+[[test]]
+name = "organism_composition"
+required-features = ["core"]
+
+[[test]]
+name = "pagination"
+required-features = ["core"]
+
+[[test]]
+name = "particle_sculpture"
+required-features = ["webgl"]
+
+[[test]]
+name = "particle_text"
+required-features = ["effects"]
+
+[[test]]
+name = "pattern_background"
+required-features = ["core"]
+
+[[test]]
+name = "pebbles_background"
+required-features = ["effects"]
+
+[[test]]
+name = "pie_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "pigment_field"
+required-features = ["webgl"]
+
+[[test]]
+name = "pixel_swap"
+required-features = ["effects"]
+
+[[test]]
+name = "popover"
+required-features = ["overlays"]
+
+[[test]]
+name = "portal_field"
+required-features = ["webgl"]
+
+[[test]]
+name = "presence"
+required-features = ["core"]
+
+[[test]]
+name = "preview"
+required-features = ["webgl"]
+
+[[test]]
+name = "profile_card"
+required-features = ["core"]
+
+[[test]]
+name = "progress"
+required-features = ["core"]
+
+[[test]]
+name = "questionnaire"
+required-features = ["core"]
+
+[[test]]
+name = "radar_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "radial_chart"
+required-features = ["charts"]
+
+[[test]]
+name = "radio_group"
+required-features = ["core"]
+
+[[test]]
+name = "reading_trail"
+required-features = ["core"]
+
+[[test]]
+name = "resizable"
+required-features = ["core"]
+
+[[test]]
+name = "ripple_distortion"
+required-features = ["effects"]
+
+[[test]]
+name = "scroll_area"
+required-features = ["core"]
+
+[[test]]
+name = "scroll_expand"
+required-features = ["effects"]
+
+[[test]]
+name = "scroll_organism"
+required-features = ["effects"]
+
+[[test]]
+name = "scroll_reveal"
+required-features = ["effects"]
+
+[[test]]
+name = "sculpture_orbit"
+required-features = ["webgl"]
+
+[[test]]
+name = "select"
+required-features = ["overlays"]
+
+[[test]]
+name = "semantic_bloom"
+required-features = ["effects"]
+
+[[test]]
+name = "separator"
+required-features = ["core"]
+
+[[test]]
+name = "shape"
+required-features = ["core"]
+
+[[test]]
+name = "shape_artwork"
+required-features = ["effects"]
+
+[[test]]
+name = "shape_scene"
+required-features = ["webgl"]
+
+[[test]]
+name = "sheet"
+required-features = ["overlays"]
+
+[[test]]
+name = "sidebar"
+required-features = ["core"]
+
+[[test]]
+name = "skeleton"
+required-features = ["core"]
+
+[[test]]
+name = "slider"
+required-features = ["core"]
+
+[[test]]
+name = "spinner"
+required-features = ["core"]
+
+[[test]]
+name = "sprouts_background"
+required-features = ["effects"]
+
+[[test]]
+name = "strands"
+required-features = ["effects"]
+
+[[test]]
+name = "sunwash_background"
+required-features = ["effects"]
+
+[[test]]
+name = "swapy"
+required-features = ["core"]
+
+[[test]]
+name = "swarm_cursor"
+required-features = ["effects"]
+
+[[test]]
+name = "switch"
+required-features = ["core"]
+
+[[test]]
+name = "table"
+required-features = ["core"]
+
+[[test]]
+name = "tabs"
+required-features = ["core"]
+
+[[test]]
+name = "target_cursor"
+required-features = ["effects"]
+
+[[test]]
+name = "text_reveal"
+required-features = ["effects"]
+
+[[test]]
+name = "text_ribbon"
+required-features = ["effects"]
+
+[[test]]
+name = "textarea"
+required-features = ["core"]
+
+[[test]]
+name = "theme_toggle"
+required-features = ["core"]
+
+[[test]]
+name = "toast"
+required-features = ["overlays"]
+
+[[test]]
+name = "toggle"
+required-features = ["core"]
+
+[[test]]
+name = "toggle_group"
+required-features = ["core"]
+
+[[test]]
+name = "tooltip"
+required-features = ["overlays"]
+
+[[test]]
+name = "tree"
+required-features = ["core"]
+
+[[test]]
+name = "typography"
+required-features = ["core"]
+
+[[test]]
+name = "typography_vortex"
+required-features = ["effects"]
+
+[[test]]
+name = "variable_proximity"
+required-features = ["effects"]
+
+[[test]]
+name = "warp_text"
+required-features = ["effects"]
+
+[[test]]
+name = "wave_wipe"
+required-features = ["effects"]
+
+[[test]]
+name = "weave_background"
+required-features = ["effects"]
+
+[[test]]
+name = "word_relay"
+required-features = ["effects"]
+
+[[test]]
+name = "word_stream"
+required-features = ["effects"]
+
+[[test]]
+name = "work_side_panel"
+required-features = ["core"]
+
+[[test]]
+name = "writing_caret"
+required-features = ["effects"]
+
+[[test]]
+name = "zoom_words"
+required-features = ["effects"]

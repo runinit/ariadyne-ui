@@ -8,11 +8,8 @@ use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::{merge, style},
-    motion::use_motion_visibility,
-    ui::{
-        chart_geometry::format_coord,
-        reference_effect_geometry::{bounded_count, bounded_number},
-    },
+    motion::{geometry::format_coord, use_motion_visibility},
+    ui::reference_effect_geometry::{bounded_count, bounded_number},
 };
 
 #[cfg(target_arch = "wasm32")]

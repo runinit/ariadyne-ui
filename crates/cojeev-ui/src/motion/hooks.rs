@@ -229,6 +229,7 @@ pub fn use_overlay_position(
 /// Same as [`use_overlay_position`], allowing callers to suppress `data-radix-popper-side`/`align`
 /// on the anchor when composed with a closed `Tooltip` trigger.
 #[allow(clippy::too_many_arguments)]
+#[cfg(feature = "overlays")]
 pub(crate) fn use_overlay_position_with_anchor_attrs(
     anchor: ReadSignal<Option<HtmlElement>>,
     wrapper: ReadSignal<Option<HtmlElement>>,
@@ -427,6 +428,7 @@ pub(crate) struct Stage {
 }
 
 /// Ambient CSS animations pause out of sight and ignore the separate flow setting.
+#[cfg(feature = "effects")]
 pub(crate) fn use_ambient_motion(paused: bool) -> (Mount, &'static str) {
     let snapshot = || {
         let visible = BROWSER
@@ -460,6 +462,7 @@ pub(crate) fn use_ambient_motion(paused: bool) -> (Mount, &'static str) {
     (mount, ambient_motion(quiet, visible && in_view(), paused))
 }
 
+#[cfg(any(feature = "effects", test))]
 fn ambient_motion(quiet: bool, showing: bool, paused: bool) -> &'static str {
     if quiet {
         "static"
@@ -557,6 +560,7 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
 }
 
 /// Visibility and local/global stillness state for decorative guidance cues.
+#[cfg(feature = "effects")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GuidanceMotion {
     pub enabled: bool,
@@ -566,6 +570,7 @@ pub(crate) struct GuidanceMotion {
 
 /// Combines [`use_motion_visibility`] and [`use_choreography`] with local or ancestor
 /// `[data-flow="off"]` / `[data-no-glide]` suppression.
+#[cfg(feature = "effects")]
 pub(crate) fn use_guidance_motion() -> (Mount, ReadSignal<GuidanceMotion>) {
     use dom::ElementExt;
 
