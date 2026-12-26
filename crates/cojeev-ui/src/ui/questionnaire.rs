@@ -12,7 +12,7 @@ use super::{
     selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles},
 };
 use crate::{
-    attributes::merge,
+    attributes::{AsChild, Slot, merge},
     motion::{
         BROWSER, FlowOptions, MorphCategory,
         browser::{
@@ -355,6 +355,8 @@ pub fn QuestionnaireOption(
     /// Extra attributes merged onto the underlying native `<input type="radio">`.
     #[props(default)]
     input_attributes: Vec<Attribute>,
+    /// Render as another element.
+    r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = label)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -435,26 +437,32 @@ pub fn QuestionnaireOption(
     });
     let merged_input = merge(vec![base_input, input_attributes]);
 
-    rsx! {
-        label { ..merge(vec![base, attributes]),
-            input { ..merged_input }
-            span { "data-slot": "questionnaire-selector",
-                SelectorGlyph {
-                    shape,
-                    tone,
-                    state: if checked {
-                        SelectorState::Checked
-                    } else {
-                        SelectorState::Unchecked
-                    },
-                    kind: SelectorKind::Radio,
-                    disabled: input_disabled,
-                    indicator,
-                    show_indicator,
-                }
+    let merged_label = merge(vec![base, attributes]);
+    let content = rsx! {
+        input { ..merged_input }
+        span { "data-slot": "questionnaire-selector",
+            SelectorGlyph {
+                shape,
+                tone,
+                state: if checked {
+                    SelectorState::Checked
+                } else {
+                    SelectorState::Unchecked
+                },
+                kind: SelectorKind::Radio,
+                disabled: input_disabled,
+                indicator,
+                show_indicator,
             }
-            {children}
         }
+        {children}
+    };
+    match r#as {
+        Some(render) => render.call(Slot {
+            attributes: merged_label,
+            children: content,
+        }),
+        None => rsx! { label { ..merged_label, {content} } },
     }
 }
 

@@ -4,13 +4,15 @@
 //! [`AttachmentActions`], and [`AttachmentAction`].
 
 use super::{Disk, IconButton};
-use crate::attributes::merge;
+use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Pill container for a file attachment row.
 #[component]
 pub fn Attachment(
+    /// Render as another element.
+    r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -19,8 +21,13 @@ pub fn Attachment(
         "data-slot": "attachment",
         "data-part": "root",
     });
-    rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
+    let merged = merge(vec![base, attributes]);
+    match r#as {
+        Some(render) => render.call(Slot {
+            attributes: merged,
+            children,
+        }),
+        None => rsx! { div { ..merged, {children} } },
     }
 }
 
