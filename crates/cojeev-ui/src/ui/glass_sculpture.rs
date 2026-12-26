@@ -317,7 +317,7 @@ pub fn SculptureStage(
         "data-slot": effect.slot(),
         "data-tone": tone.as_str(),
         "data-renderer": state.as_str(),
-        "data-moving": moving,
+        "data-moving": if moving { "true" } else { "false" },
         onmounted: mount,
     });
     let fallback = state == SculptureRendererState::Fallback;
@@ -326,7 +326,7 @@ pub fn SculptureStage(
             if let Some(message) = &error {
                 span { "data-slot": "material-status", role: "status", "{message}" }
             } else if let Some((bounds, path)) = still.read().as_ref() {
-                svg { "data-slot": "material-still", view_box: "{bounds}", aria_hidden: "true",
+                svg { "data-slot": "material-still", view_box: "{bounds}", "aria-hidden": "true",
                     path { d: "{path}", fill: "currentColor" }
                 }
             }
