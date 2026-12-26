@@ -68,14 +68,14 @@ pub fn PixelSwap(
             }
             div {
                 class: "v-pixel-swap__layer",
-                inert: active,
+                inert: active.then_some(true),
                 "aria-hidden": if active { "true" } else { "false" },
                 style: if initial { "visibility:hidden" } else { "visibility:visible" },
                 {first}
             }
             div {
                 class: "v-pixel-swap__layer v-pixel-swap__incoming",
-                inert: !active,
+                inert: (!active).then_some(true),
                 "aria-hidden": if active { "false" } else { "true" },
                 style: "clip-path:url(#pixel-{id})",
                 {second}

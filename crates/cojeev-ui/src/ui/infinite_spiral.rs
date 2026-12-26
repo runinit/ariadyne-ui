@@ -103,7 +103,8 @@ pub fn InfiniteSpiral(
     let (mount, stage) = use_motion_visibility();
     let mut selected = use_signal(|| 0usize);
     let mut local_paused = use_signal(|| false);
-    let mut engaged = use_signal(|| false);
+    let mut hovered = use_signal(|| false);
+    let mut focused = use_signal(|| false);
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
     let mut position = use_hook(|| CopyValue::new(0.0f64));
     #[cfg(target_arch = "wasm32")]
@@ -118,8 +119,13 @@ pub fn InfiniteSpiral(
 
     let visibility = stage();
     let enabled = visibility.enabled;
-    let running =
-        enabled && visibility.in_view && !paused && !local_paused() && !engaged() && count > 1;
+    let running = enabled
+        && visibility.in_view
+        && !paused
+        && !local_paused()
+        && !hovered()
+        && !focused()
+        && count > 1;
     let rate = if speed.is_finite() {
         speed.clamp(0.1, 2.0)
     } else {
@@ -197,7 +203,7 @@ pub fn InfiniteSpiral(
         let _ = (rate, dir_sign, item_key);
     }
 
-    let choose = Callback::new(move |index: isize| {
+    let choose = use_callback(move |index: isize| {
         let cnt = *latest_count.peek();
         let next = gallery_index(index as f64, cnt);
         if next < 0 {
@@ -228,19 +234,19 @@ pub fn InfiniteSpiral(
             }
         },
         onmouseenter: move |event: MouseEvent| {
-            engaged.set(true);
+            hovered.set(true);
             if let Some(handler) = onmouseenter {
                 handler.call(event);
             }
         },
         onmouseleave: move |event: MouseEvent| {
-            engaged.set(false);
+            hovered.set(false);
             if let Some(handler) = onmouseleave {
                 handler.call(event);
             }
         },
         onfocusin: move |event: FocusEvent| {
-            engaged.set(true);
+            focused.set(true);
             if let Some(handler) = onfocusin {
                 handler.call(event);
             }
@@ -257,12 +263,12 @@ pub fn InfiniteSpiral(
                         .is_some_and(|node| host.contains(Some(&node)))
                 });
                 if !still_inside {
-                    engaged.set(false);
+                    focused.set(false);
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                engaged.set(false);
+                focused.set(false);
             }
             if let Some(handler) = onfocusout {
                 handler.call(event);
@@ -328,12 +334,19 @@ pub fn InfiniteSpiral(
                     "→"
                 }
             }
-            div { class: "v-infinite-spiral__choices", aria_label: "Select image",
+            div {
+                class: "v-infinite-spiral__choices",
+                role: "group",
+                aria_label: "Select image",
                 for (index, item) in current_items.iter().enumerate() {
                     button {
                         key: "{item.id}",
                         r#type: "button",
-                        aria_label: format!("Show {}", item.title.as_deref().unwrap_or(item.alt.as_str())),
+                        aria_label: format!(
+                            "{:02} — Show {}",
+                            index + 1,
+                            item.title.as_deref().unwrap_or(item.alt.as_str())
+                        ),
                         aria_pressed: if active == Some(index) { "true" } else { "false" },
                         onclick: move |_| choose.call(index as isize),
                         "{index + 1:02}"

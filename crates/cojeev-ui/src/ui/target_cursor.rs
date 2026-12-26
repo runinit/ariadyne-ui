@@ -112,11 +112,14 @@ mod driver {
     const TRACK_EASE: [f64; 4] = [0.22, 1.0, 0.36, 1.0];
 
     pub(super) struct CursorDriver {
+        host: HtmlElement,
+        marker: HtmlElement,
         x: Rc<LiveLane>,
         y: Rc<LiveLane>,
         width: Rc<LiveLane>,
         height: Rc<LiveLane>,
         active: Rc<Cell<bool>>,
+        last_target: Rc<Cell<Option<(f64, f64, f64, f64)>>>,
         _listeners: [dom::Listener; 4],
         _resize: Option<dom::Resizes>,
     }
@@ -124,6 +127,27 @@ mod driver {
     impl CursorDriver {
         fn set_active(&self, active: bool) {
             self.active.set(active);
+            if !active {
+                self.x.stop();
+                self.y.stop();
+                self.width.stop();
+                self.height.stop();
+                if let Some((tx, ty, tw, th)) = self.last_target.get() {
+                    let active_el = dom::document().and_then(|doc| doc.active_element());
+                    let still_inside = active_el
+                        .as_ref()
+                        .is_some_and(|el| self.host.contains(Some(el)));
+                    if still_inside {
+                        self.x.jump(tx);
+                        self.y.jump(ty);
+                        self.width.jump(tw);
+                        self.height.jump(th);
+                    } else {
+                        let _ = self.marker.style().set_property("opacity", "0");
+                        self.last_target.set(None);
+                    }
+                }
+            }
         }
     }
 
@@ -148,6 +172,7 @@ mod driver {
         initial_active: bool,
     ) -> CursorDriver {
         let active = Rc::new(Cell::new(initial_active));
+        let last_target = Rc::new(Cell::new(None::<(f64, f64, f64, f64)>));
         let pos = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
 
         let x_mark = marker.clone();
@@ -180,6 +205,7 @@ mod driver {
             let host = host.clone();
             let marker = marker.clone();
             let active = active.clone();
+            let last_target = last_target.clone();
             let x = x.clone();
             let y = y.clone();
             let width = width.clone();
@@ -215,6 +241,7 @@ mod driver {
                         height: item_rect.height(),
                     },
                 );
+                last_target.set(Some((tx, ty, tw, th)));
                 let _ = marker.style().set_property("opacity", "1");
                 let transition = if active.get() {
                     Transition::tween(TRACK_DURATION, TRACK_EASE)
@@ -235,10 +262,12 @@ mod driver {
         let make_hide_handler = || {
             let host = host.clone();
             let marker = marker.clone();
+            let last_target = last_target.clone();
             move |_event: Event| {
                 let active_el = dom::document().and_then(|doc| doc.active_element());
                 let still_inside = active_el.as_ref().is_some_and(|el| host.contains(Some(el)));
                 if !still_inside {
+                    last_target.set(None);
                     let _ = marker.style().set_property("opacity", "0");
                 }
             }
@@ -253,6 +282,7 @@ mod driver {
 
         let resize = dom::Resizes::new({
             let marker = marker.clone();
+            let last_target = last_target.clone();
             let x = x.clone();
             let y = y.clone();
             let width = width.clone();
@@ -262,6 +292,7 @@ mod driver {
                 y.stop();
                 width.stop();
                 height.stop();
+                last_target.set(None);
                 let _ = marker.style().set_property("opacity", "0");
             }
         });
@@ -270,11 +301,14 @@ mod driver {
         }
 
         CursorDriver {
+            host,
+            marker,
             x,
             y,
             width,
             height,
             active,
+            last_target,
             _listeners: listeners,
             _resize: resize,
         }

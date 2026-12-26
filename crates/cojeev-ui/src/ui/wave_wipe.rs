@@ -92,14 +92,14 @@ pub fn WaveWipe(
             div {
                 class: "v-wave-wipe__layer",
                 "aria-hidden": if active { "true" } else { "false" },
-                inert: active,
+                inert: active.then_some(true),
                 style: "transform:translateY({offset_y}%);opacity:{first_opacity}",
                 {first}
             }
             div {
                 class: "v-wave-wipe__layer",
                 "aria-hidden": if !active { "true" } else { "false" },
-                inert: !active,
+                inert: (!active).then_some(true),
                 style: second_style,
                 {second}
             }

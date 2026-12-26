@@ -60,14 +60,14 @@ pub fn GrainDissolve(
             div {
                 class: "v-grain-dissolve__layer",
                 aria_hidden: if active { "true" } else { "false" },
-                inert: active,
+                inert: active.then_some(true),
                 style: "opacity:{layers.first};filter:blur({first_blur}px)",
                 {first}
             }
             div {
                 class: "v-grain-dissolve__layer",
                 aria_hidden: if active { "false" } else { "true" },
-                inert: !active,
+                inert: (!active).then_some(true),
                 style: "opacity:{layers.second};filter:blur({second_blur}px);transform:scale({scale})",
                 {second}
             }
