@@ -1247,6 +1247,11 @@ export default {
     { name: "exit", at: [0, 64, 128, 560], run: click("#toggle") },
     { name: "enter", at: [48, 160, 960], run: async (page, advance) => { await page.click("#toggle"); await advance(800); await page.click("#toggle"); } },
   ],
+  "profile-card": [
+    { name: "follow", run: click('[data-assembly-part="primary"]') },
+    { name: "composer", run: click('[data-assembly-part="secondary"]') },
+    { name: "save", run: click('[data-assembly-part="save"]') },
+  ],
   progress: [
     { name: "advanced", run: click("#advance") },
     { name: "advancing", at: [64, 160, 640], run: click("#advance") },

@@ -94,6 +94,7 @@ specimens! {
     "pagination" => pagination,
     "popover" => popover,
     "presence" => presence,
+    "profile-card" => profile_card,
     "progress" => progress,
     "questionnaire" => questionnaire,
     "radio-group" => radio_group,
