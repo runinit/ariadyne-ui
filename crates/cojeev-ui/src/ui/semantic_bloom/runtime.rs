@@ -43,7 +43,7 @@ impl Field {
         self.connection = color("--bloom-connection", &self.colors[0]);
     }
 
-    fn measure(&mut self) {
+    fn measure(&mut self) -> Vec<(String, usize)> {
         let rect = self.host.get_bounding_client_rect();
         let w = f64::from(self.host.client_width().max(1));
         let h = f64::from(self.host.client_height().max(1));
@@ -80,26 +80,31 @@ impl Field {
                 self.words.push((el, active));
             }
         }
-        self.draw();
+        self.draw()
     }
 
-    fn draw(&mut self) {
+    fn draw(&mut self) -> Vec<(String, usize)> {
         let ctx = &self.ctx;
         let sim = &self.simulation;
         ctx.clear_rect(0., 0., sim.width, sim.height);
         ctx.set_line_width(self.width);
+        let dist = sim.options().connection_distance;
+        let dist2 = dist * dist;
         // Each disc covers the earlier connections beneath it.
-        for (i, p) in sim.particles().iter().enumerate() {
+        let particles = sim.particles();
+        for (i, p) in particles.iter().enumerate() {
             ctx.set_global_alpha(0.8);
             ctx.set_fill_style_str(&self.colors[p.color]);
             ctx.begin_path();
             let _ = ctx.arc(p.x, p.y, p.radius, 0., TAU);
             ctx.fill();
-            ctx.set_global_alpha(0.15);
-            ctx.set_stroke_style_str(&self.connection);
             if self.width > 0. {
-                for q in &sim.particles()[i + 1..] {
-                    if (p.x - q.x).hypot(p.y - q.y) < sim.options().connection_distance {
+                ctx.set_global_alpha(0.15);
+                ctx.set_stroke_style_str(&self.connection);
+                for q in &particles[i + 1..] {
+                    let dx = p.x - q.x;
+                    let dy = p.y - q.y;
+                    if dx * dx + dy * dy < dist2 {
                         ctx.begin_path();
                         ctx.move_to(p.x, p.y);
                         ctx.line_to(q.x, q.y);
@@ -109,28 +114,27 @@ impl Field {
             }
         }
         ctx.set_global_alpha(1.);
+        let mut activated = Vec::new();
         for (i, ((el, active), &center)) in self.words.iter_mut().zip(&self.centers).enumerate() {
             let threshold = if *active { 60. } else { 30. };
-            let next = sim
-                .particles()
-                .iter()
-                .any(|p| p.distance(center) < threshold);
+            let next = particles.iter().any(|p| p.distance(center) < threshold);
             if next != *active {
                 *active = next;
                 let _ = el.set_attribute("data-active", if next { "true" } else { "false" });
                 if next {
-                    self.notify.call((el.text_content().unwrap_or_default(), i));
+                    activated.push((el.text_content().unwrap_or_default(), i));
                 }
             }
         }
+        activated
     }
 
-    fn tick(&mut self, now: f64) {
+    fn tick(&mut self, now: f64) -> Vec<(String, usize)> {
         if let Some(previous) = self.previous.replace(now) {
             self.simulation
                 .advance((now - previous) / 1000., &self.centers, self.pointer);
         }
-        self.draw();
+        self.draw()
     }
 }
 
@@ -180,10 +184,17 @@ impl Runtime {
         let measure = {
             let weak = Rc::downgrade(&field);
             move || {
-                if let Some(field) = weak.upgrade()
-                    && let Ok(mut f) = field.try_borrow_mut()
-                {
-                    f.measure();
+                let Some(field) = weak.upgrade() else {
+                    return;
+                };
+                let (notify, events) = {
+                    let Ok(mut f) = field.try_borrow_mut() else {
+                        return;
+                    };
+                    (f.notify, f.measure())
+                };
+                for event in events {
+                    notify.call(event);
                 }
             }
         };
@@ -198,11 +209,18 @@ impl Runtime {
         let theme = dom::Mutations::new({
             let weak = Rc::downgrade(&field);
             move |_| {
-                if let Some(field) = weak.upgrade()
-                    && let Ok(mut f) = field.try_borrow_mut()
-                {
+                let Some(field) = weak.upgrade() else {
+                    return;
+                };
+                let (notify, events) = {
+                    let Ok(mut f) = field.try_borrow_mut() else {
+                        return;
+                    };
                     f.palette();
-                    f.draw();
+                    (f.notify, f.draw())
+                };
+                for event in events {
+                    notify.call(event);
                 }
             }
         });
@@ -252,26 +270,42 @@ impl Runtime {
         moving: bool,
         interactive: bool,
     ) {
-        let mut f = self.field.borrow_mut();
+        let Ok(mut f) = self.field.try_borrow_mut() else {
+            return;
+        };
         f.simulation.configure(options);
         f.width = width;
         f.palette();
-        f.measure();
+        let events = f.measure();
+        let notify = f.notify;
         if !moving {
             self.ticker = None;
             f.previous = None;
         } else if self.ticker.is_none() {
             let weak = Rc::downgrade(&self.field);
             self.ticker = Some(frame::repeat(move |now| {
-                if let Some(field) = weak.upgrade()
-                    && let Ok(mut f) = field.try_borrow_mut()
-                {
-                    f.tick(now);
+                let Some(field) = weak.upgrade() else {
+                    return;
+                };
+                let (notify, events) = {
+                    let Ok(mut f) = field.try_borrow_mut() else {
+                        return;
+                    };
+                    let notify = f.notify;
+                    let events = f.tick(now);
+                    (notify, events)
+                };
+                for event in events {
+                    notify.call(event);
                 }
             }));
         }
         if !interactive || !moving {
             f.pointer = None;
+        }
+        drop(f);
+        for event in events {
+            notify.call(event);
         }
     }
 
@@ -279,7 +313,9 @@ impl Runtime {
         if self.ticker.is_none() {
             return;
         }
-        let mut f = self.field.borrow_mut();
+        let Ok(mut f) = self.field.try_borrow_mut() else {
+            return;
+        };
         let rect = f.host.get_bounding_client_rect();
         let (x, y) = dom::position(event);
         f.pointer = Some(BloomPoint {
@@ -288,34 +324,41 @@ impl Runtime {
         });
     }
     pub fn clear_pointer(&self) {
-        self.field.borrow_mut().pointer = None;
+        if let Ok(mut f) = self.field.try_borrow_mut() {
+            f.pointer = None;
+        }
     }
     pub fn command(&self, command: Command) {
-        let Ok(mut field) = self.field.try_borrow_mut() else {
-            return;
-        };
-        let f = &mut *field;
-        match command {
-            Command::Gather => {
-                f.simulation.gather();
-                if self.ticker.is_some() {
-                    return;
+        let (notify, events) = {
+            let Ok(mut field) = self.field.try_borrow_mut() else {
+                return;
+            };
+            let f = &mut *field;
+            match command {
+                Command::Gather => {
+                    f.simulation.gather();
+                    if self.ticker.is_some() {
+                        return;
+                    }
+                    f.simulation.settle(&f.centers);
                 }
-                f.simulation.settle(&f.centers);
+                Command::Scatter => f.simulation.scatter(),
+                Command::Reset => {
+                    f.simulation = BloomSimulation::new(
+                        f.simulation.width,
+                        f.simulation.height,
+                        f.simulation.options(),
+                        self.seed as u32,
+                    );
+                    f.previous = None;
+                    f.pointer = None;
+                }
             }
-            Command::Scatter => f.simulation.scatter(),
-            Command::Reset => {
-                f.simulation = BloomSimulation::new(
-                    f.simulation.width,
-                    f.simulation.height,
-                    f.simulation.options(),
-                    self.seed as u32,
-                );
-                f.previous = None;
-                f.pointer = None;
-            }
+            (f.notify, f.draw())
+        };
+        for event in events {
+            notify.call(event);
         }
-        f.draw();
     }
 }
 

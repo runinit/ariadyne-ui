@@ -116,10 +116,9 @@ pub fn CopyButton(
                 Some(el) => clipboard::copy(&el, &source).await,
                 None => false,
             };
-            result.set(Some((
-                source,
-                if copied { State::Copied } else { State::Error },
-            )));
+            let _ = result.try_write().map(|mut r| {
+                *r = Some((source, if copied { State::Copied } else { State::Error }));
+            });
             if let Some(handler) = on_copy_result {
                 handler.call(if copied {
                     CopyResult::Success

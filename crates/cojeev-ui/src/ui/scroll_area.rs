@@ -1248,7 +1248,7 @@ pub fn ScrollBar(
     });
     use_drop(move || {
         if let Some((mut target, _)) = enabled_guard.take() {
-            target.set(false);
+            let _ = target.try_write().map(|mut v| *v = false);
         }
     });
 
@@ -1341,12 +1341,12 @@ pub fn ScrollBar(
                 let enter_timer = Rc::clone(&hide_timer);
                 let enter = dom::listen(&root, "pointerenter", move |_: web_sys::Event| {
                     enter_timer.borrow_mut().take();
-                    visible.set(true);
+                    let _ = visible.try_write().map(|mut v| *v = true);
                 });
                 let leave_timer = Rc::clone(&hide_timer);
                 let leave = dom::listen(&root, "pointerleave", move |_: web_sys::Event| {
                     *leave_timer.borrow_mut() = Some(timer::after(hide_delay, move || {
-                        visible.set(false);
+                        let _ = visible.try_write().map(|mut v| *v = false);
                     }));
                 });
                 vis_guard.set(Some(VisGuard {
@@ -1374,10 +1374,10 @@ pub fn ScrollBar(
                     };
                     if pos != prev.get() {
                         prev.set(pos);
-                        visible.set(true);
+                        let _ = visible.try_write().map(|mut v| *v = true);
                         *scroll_timer.borrow_mut() =
                             Some(timer::after(100.0 + hide_delay, move || {
-                                visible.set(false);
+                                let _ = visible.try_write().map(|mut v| *v = false);
                             }));
                     }
                 });

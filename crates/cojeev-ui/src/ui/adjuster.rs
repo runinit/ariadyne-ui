@@ -24,14 +24,24 @@ fn use_panel_id() -> String {
 
 fn use_settings() -> Settings {
     let mut snapshot = use_signal(motion::settings);
-    let refresh = use_callback(move |()| snapshot.set(motion::settings()));
+    let refresh = use_callback(move |()| {
+        let next = motion::settings();
+        if snapshot.try_read().is_ok_and(|s| *s != next) {
+            let _ = snapshot.try_write().map(|mut s| *s = next);
+        }
+    });
     use_hook(|| CopyValue::new(BROWSER.then(|| store::subscribe(move || refresh.call(())))));
     snapshot()
 }
 
 fn use_reduced_motion() -> bool {
     let mut reduced = use_signal(|| BROWSER && dom::reduced());
-    let refresh = use_callback(move |()| reduced.set(dom::reduced()));
+    let refresh = use_callback(move |()| {
+        let next = dom::reduced();
+        if reduced.try_read().is_ok_and(|r| *r != next) {
+            let _ = reduced.try_write().map(|mut r| *r = next);
+        }
+    });
     use_hook(|| CopyValue::new(BROWSER.then(|| dom::on_reduced(move |_| refresh.call(())))));
     reduced()
 }

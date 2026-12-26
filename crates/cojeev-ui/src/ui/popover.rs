@@ -160,8 +160,8 @@ pub fn PopoverAnchor(
         }
     });
     use_drop(move || {
-        ctx.has_custom_anchor.set(false);
-        ctx.custom_anchor.set(None);
+        let _ = ctx.has_custom_anchor.try_write().map(|mut v| *v = false);
+        let _ = ctx.custom_anchor.try_write().map(|mut v| *v = None);
     });
 
     let mount = use_callback(move |event: MountedEvent| {
@@ -485,13 +485,16 @@ fn PopoverContentInner(
 
 fn return_focus_if_allowed(mut ctx: PopoverContext) {
     let skip = if ctx.modal {
-        *ctx.right_click_outside.peek()
+        ctx.right_click_outside.try_read().is_ok_and(|v| *v)
     } else {
-        *ctx.interacted_outside.peek()
+        ctx.interacted_outside.try_read().is_ok_and(|v| *v)
     };
-    ctx.interacted_outside.set(false);
-    ctx.right_click_outside.set(false);
-    if !skip && let Some(trigger) = ctx.trigger.peek().as_ref() {
+    let _ = ctx.interacted_outside.try_write().map(|mut v| *v = false);
+    let _ = ctx.right_click_outside.try_write().map(|mut v| *v = false);
+    if !skip
+        && let Ok(trigger) = ctx.trigger.try_read()
+        && let Some(trigger) = trigger.as_ref()
+    {
         let _ = trigger.focus();
     }
 }

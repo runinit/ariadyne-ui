@@ -175,6 +175,12 @@ struct InteractionGuard {
     _release: Rc<RefCell<Option<Timer>>>,
 }
 
+impl Drop for InteractionGuard {
+    fn drop(&mut self) {
+        self._release.borrow_mut().take();
+    }
+}
+
 struct AnimGuard {
     anim: Option<AnimKind>,
     painter: Rc<RefCell<Painter>>,

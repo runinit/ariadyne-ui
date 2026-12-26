@@ -68,6 +68,13 @@ struct InputMountGuard {
     _lost_capture: Option<dom::Listener>,
 }
 
+#[cfg(target_arch = "wasm32")]
+impl Drop for InputMountGuard {
+    fn drop(&mut self) {
+        self._pending_reset.borrow_mut().take();
+    }
+}
+
 fn finite_opt(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite())
 }
@@ -406,19 +413,25 @@ pub fn NumberInput(
                         let mut draft = draft;
                         let mut invalid = invalid;
                         Some(dom::listen(&form, "reset", move |event: web_sys::Event| {
-                            let pending_inner = Rc::clone(&pending_reset);
+                            let pending_inner = Rc::downgrade(&pending_reset);
                             let locale = locale.clone();
                             let timer = timer::after(0.0, move || {
-                                *pending_inner.borrow_mut() = None;
+                                if let Some(slot) = pending_inner.upgrade() {
+                                    *slot.borrow_mut() = None;
+                                } else {
+                                    return;
+                                }
                                 if event.default_prevented() {
                                     return;
                                 }
                                 let next = finite_opt(default_value);
                                 let next_draft = raw_text(next, &locale);
-                                internal.set(next);
-                                draft.set(next_draft.clone());
-                                invalid.set(false);
-                                sync_input_dom(&input_ref.peek(), &next_draft, &locale);
+                                let _ = internal.try_write().map(|mut v| *v = next);
+                                let _ = draft.try_write().map(|mut v| *v = next_draft.clone());
+                                let _ = invalid.try_write().map(|mut v| *v = false);
+                                if let Ok(el) = input_ref.try_read() {
+                                    sync_input_dom(&el, &next_draft, &locale);
+                                }
                             });
                             *pending_reset.borrow_mut() = Some(timer);
                         }))

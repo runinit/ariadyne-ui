@@ -1041,10 +1041,12 @@ fn start_focus_clock(tick: Callback<()>) -> FocusClockGuard {
 }
 
 fn schedule_focus_tick(slot: Rc<RefCell<Option<timer::Timer>>>, tick: Callback<()>) {
-    let next_slot = slot.clone();
+    let weak_slot = Rc::downgrade(&slot);
     let timer = timer::after(250.0, move || {
         tick.call(());
-        schedule_focus_tick(next_slot, tick);
+        if let Some(slot) = weak_slot.upgrade() {
+            schedule_focus_tick(slot, tick);
+        }
     });
     *slot.borrow_mut() = Some(timer);
 }
