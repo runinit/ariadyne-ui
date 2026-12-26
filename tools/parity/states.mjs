@@ -1096,6 +1096,9 @@ export default {
     { name: "focus", run: (page) => page.focus("#contour") },
     { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
   ],
+  "magic-rings": [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   message: [
     { name: "me", run: click("#msg-toggle") },
     { name: "keyboard", run: async (page) => { await page.focus("#msg-toggle"); await page.keyboard.press("Enter"); } },
