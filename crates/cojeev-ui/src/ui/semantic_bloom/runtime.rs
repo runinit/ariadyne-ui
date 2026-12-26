@@ -87,7 +87,11 @@ impl Field {
         ctx.set_line_width(self.width);
         let dist = sim.options().connection_distance;
         let dist2 = dist * dist;
-        // Each disc covers the earlier connections beneath it.
+        // Each disc covers the earlier connections beneath it; batch all segments per particle
+        // into a single `stroke()` call to cut up to 4,950 strokes/frame to <= 100.
+        if self.width > 0. {
+            ctx.set_stroke_style_str(&self.connection);
+        }
         let particles = sim.particles();
         for (i, p) in particles.iter().enumerate() {
             ctx.set_global_alpha(0.8);
@@ -96,17 +100,22 @@ impl Field {
             let _ = ctx.arc(p.x, p.y, p.radius, 0., TAU);
             ctx.fill();
             if self.width > 0. {
-                ctx.set_global_alpha(0.15);
-                ctx.set_stroke_style_str(&self.connection);
+                let mut any = false;
                 for q in &particles[i + 1..] {
                     let dx = p.x - q.x;
                     let dy = p.y - q.y;
                     if dx * dx + dy * dy < dist2 {
-                        ctx.begin_path();
+                        if !any {
+                            ctx.set_global_alpha(0.15);
+                            ctx.begin_path();
+                            any = true;
+                        }
                         ctx.move_to(p.x, p.y);
                         ctx.line_to(q.x, q.y);
-                        ctx.stroke();
                     }
+                }
+                if any {
+                    ctx.stroke();
                 }
             }
         }
@@ -114,7 +123,12 @@ impl Field {
         let mut activated = Vec::new();
         for (i, ((el, active), &center)) in self.words.iter_mut().zip(&self.centers).enumerate() {
             let threshold = if *active { 60. } else { 30. };
-            let next = particles.iter().any(|p| p.distance(center) < threshold);
+            let threshold2 = threshold * threshold;
+            let next = particles.iter().any(|p| {
+                let dx = p.x - center.x;
+                let dy = p.y - center.y;
+                dx * dx + dy * dy < threshold2
+            });
             if next != *active {
                 *active = next;
                 let _ = el.set_attribute("data-active", if next { "true" } else { "false" });

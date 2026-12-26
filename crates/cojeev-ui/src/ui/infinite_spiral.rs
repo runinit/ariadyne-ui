@@ -157,38 +157,45 @@ pub fn InfiniteSpiral(
     {
         let mut ticker = use_hook(|| CopyValue::new(None::<frame::Ticker>));
         let mut resize_observer = use_hook(|| CopyValue::new(None::<dom::Resizes>));
+        let cards_for_measure = cached_cards.clone();
+        let width_for_measure = cached_width.clone();
+        use_effect(use_reactive((&count, &item_key), move |(cnt, _key)| {
+            resize_observer.set(None);
+            let Some(root) = stage_el() else {
+                return;
+            };
+            *cards_for_measure.borrow_mut() = collect_cards(&root);
+            width_for_measure.set(f64::from(root.client_width()));
+            let root_for_resize = root.clone();
+            let cards_for_resize = cards_for_measure.clone();
+            let width_for_resize = width_for_measure.clone();
+            let pos_for_resize = position;
+            if let Some(observer) = dom::Resizes::new(move |_| {
+                let w = f64::from(root_for_resize.client_width());
+                width_for_resize.set(w);
+                let cur = pos_for_resize.try_read().map_or(0.0, |p| *p);
+                paint_cards(&cards_for_resize.borrow(), w, cur, cnt);
+            }) {
+                observer.observe(&root);
+                resize_observer.set(Some(observer));
+            }
+            let initial_pos = position.try_read().map_or(0.0, |p| *p);
+            paint_cards(
+                &cards_for_measure.borrow(),
+                width_for_measure.get(),
+                initial_pos,
+                cnt,
+            );
+        }));
         let cards_for_eff = cached_cards.clone();
         let width_for_eff = cached_width.clone();
         use_effect(use_reactive(
-            (&running, &rate, &dir_sign, &count, &item_key),
-            move |(is_running, r, ds, cnt, _key)| {
+            (&running, &rate, &dir_sign, &count),
+            move |(is_running, r, ds, cnt)| {
                 ticker.set(None);
-                resize_observer.set(None);
-                let Some(root) = stage_el() else {
+                let Some(_) = stage_el() else {
                     return;
                 };
-                *cards_for_eff.borrow_mut() = collect_cards(&root);
-                width_for_eff.set(f64::from(root.client_width()));
-                let root_for_resize = root.clone();
-                let cards_for_resize = cards_for_eff.clone();
-                let width_for_resize = width_for_eff.clone();
-                let pos_for_resize = position;
-                if let Some(observer) = dom::Resizes::new(move |_| {
-                    let w = f64::from(root_for_resize.client_width());
-                    width_for_resize.set(w);
-                    let cur = pos_for_resize.try_read().map_or(0.0, |p| *p);
-                    paint_cards(&cards_for_resize.borrow(), w, cur, cnt);
-                }) {
-                    observer.observe(&root);
-                    resize_observer.set(Some(observer));
-                }
-                let initial_pos = position.try_read().map_or(0.0, |p| *p);
-                paint_cards(
-                    &cards_for_eff.borrow(),
-                    width_for_eff.get(),
-                    initial_pos,
-                    cnt,
-                );
                 if is_running {
                     let cards_for_tick = cards_for_eff.clone();
                     let width_for_tick = width_for_eff.clone();

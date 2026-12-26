@@ -47,6 +47,7 @@ pub fn DitherDissolve(
         onmounted: move |event| mount.call(event),
     });
 
+    let accent = format!("var(--v-{})", tone.as_str());
     rsx! {
         div { ..merge(vec![base, attributes]),
             div {
@@ -80,9 +81,9 @@ pub fn DitherDissolve(
                             "x": "{cell.x}", "y": "{cell.y}",
                             "width": "1.01", "height": "1.01",
                             "fill": if (cell.x + cell.y) % 3 == 0 {
-                                "var(--v-ink)".to_string()
+                                "var(--v-ink)"
                             } else {
-                                format!("var(--v-{})", tone.as_str())
+                                accent.as_str()
                             },
                         }
                     }

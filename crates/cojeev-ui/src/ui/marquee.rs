@@ -271,7 +271,9 @@ pub fn Marquee(
         &run_settings,
         move |(running, _, projected, depth)| {
             driver.set(None);
-            let Some(layout) = layout() else { return };
+            let Some(layout) = layout.peek().clone() else {
+                return;
+            };
             let mut motion = state.get();
             motion.phase = if layout.period > 0. {
                 motion.phase % layout.period
