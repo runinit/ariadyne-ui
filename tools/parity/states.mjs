@@ -1952,6 +1952,9 @@ export default {
       run: click('#swapy-main [aria-label="Move Collect later"]'),
     },
   ],
+  "swarm-cursor": [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   switch: [
     { name: "focus", run: (page) => page.focus("#toggle") },
     { name: "checked", run: click("#toggle") },
