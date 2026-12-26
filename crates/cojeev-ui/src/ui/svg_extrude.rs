@@ -976,14 +976,16 @@ mod tests {
     fn volume(m: &ExtrudedMesh) -> f32 {
         let point = |i: u16| vertex(&m.positions[usize::from(i) * 3..]);
         m.indices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|t| dot(point(t[0]), cross(point(t[1]), point(t[2]))) / 6.)
             .sum()
     }
     fn validate(m: &ExtrudedMesh) {
         assert_eq!(m.positions.len(), m.normals.len());
         assert!(m.positions.iter().all(|v| v.is_finite()));
-        for n in m.normals.chunks_exact(3) {
+        for n in m.normals.as_chunks::<3>().0 {
             assert!((dot(vertex(n), vertex(n)).sqrt() - 1.).abs() < 1e-3);
         }
         assert_eq!(m.indices.len() % 3, 0);
@@ -994,7 +996,7 @@ mod tests {
         );
         assert!(m.positions.len() / 3 <= 16_000);
         assert!(m.indices.len() / 3 <= 20_000);
-        let (lo, hi) = bounds(m.positions.chunks_exact(3).map(vertex));
+        let (lo, hi) = bounds(m.positions.as_chunks::<3>().0.iter().map(|v| vertex(v)));
         assert!(lo.into_iter().zip(hi).all(|(a, b)| a < b));
         assert!(volume(m) > 0.);
     }
@@ -1087,7 +1089,7 @@ mod tests {
         for (ratio, depth) in [(0.2, 4.), (1., 10.), (-1., 0.2), (f32::NAN, 2.8)] {
             let m = extrude_shape_for_sculpture(svg, ratio)?;
             validate(&m);
-            let (lo, hi) = bounds(m.positions.chunks_exact(3).map(vertex));
+            let (lo, hi) = bounds(m.positions.as_chunks::<3>().0.iter().map(|v| vertex(v)));
             assert_eq!(lo, [0., -20., 0.]);
             assert!((hi[2] - depth).abs() < 1e-5);
         }
