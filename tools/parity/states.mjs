@@ -775,6 +775,25 @@ export default {
     { name: "disabled", run: (page) => page.click("#disabled", { force: true }) },
     { name: "moving", at: [64, 240], run: async (page, advance) => { await page.focus("#otp"); await advance(32); await page.keyboard.type("1"); } },
   ],
+  "invite-card": [
+    { name: "rsvp-yes", run: click('[data-assembly-part="primary"]') },
+    { name: "rsvp-no", run: click('[data-assembly-part="secondary"]') },
+    {
+      name: "rsvp-toggle",
+      run: async (page) => {
+        await page.click('[data-assembly-part="primary"]');
+        await page.click('[data-assembly-part="secondary"]');
+      },
+    },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('[data-assembly-part="primary"]');
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "scatter", run: click("#toggle-assembled") },
+  ],
   item: [
     { name: "select-second", run: click("#item-row-1") },
     { name: "select-second-settled", at: [520], run: click("#item-row-1") },

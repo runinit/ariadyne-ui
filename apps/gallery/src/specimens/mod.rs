@@ -71,6 +71,7 @@ specimens! {
     "input" => input,
     "input-group" => input_group,
     "input-otp" => input_otp,
+    "invite-card" => invite_card,
     "item" => item,
     "item-adornment" => item_adornment,
     "kbd" => kbd,

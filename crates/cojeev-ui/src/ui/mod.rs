@@ -48,6 +48,7 @@ mod icon;
 mod input;
 mod input_group;
 mod input_otp;
+pub mod invite_card;
 mod item;
 mod item_adornment;
 mod kbd;
