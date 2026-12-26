@@ -1,19 +1,17 @@
 import * as React from "react";
 import { Marquee, type MarqueeSpeed } from "@/registry/cojeev/ui/marquee";
 
-export default function Specimen() {
+function CardMarquee() {
   const [right, setRight] = React.useState(false);
   const [speed, setSpeed] = React.useState<MarqueeSpeed>("slow");
-  const [deep, setDeep] = React.useState(false);
   const cards = [
     ["Make something useful", "Ideas into everyday tools"],
     ["Leave room to explore", "Small experiments welcome"],
     ["Share what you learn", "A good idea travels"],
     ["Find your own rhythm", "Steady is a good speed"],
   ];
-  const words = ["A little wonder", "Room to grow", "Ideas in motion"];
   return (
-    <div style={{ display: "grid", gap: 16, width: "100%", minWidth: 0 }}>
+    <>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
         <button id="mq-direction" type="button" onClick={() => setRight(!right)}>Reverse direction</button>
         <label htmlFor="mq-pace">Pace</label>
@@ -31,6 +29,15 @@ export default function Specimen() {
           </div>
         ))}
       </Marquee>
+    </>
+  );
+}
+
+function WordMarquee() {
+  const [deep, setDeep] = React.useState(false);
+  const words = ["A little wonder", "Room to grow", "Ideas in motion"];
+  return (
+    <>
       <div>
         <button id="mq-depth" type="button" onClick={() => setDeep(!deep)}>Change depth</button>
       </div>
@@ -39,6 +46,15 @@ export default function Specimen() {
           <strong key={word} style={{ display: "block", fontSize: "clamp(24px,4vw,48px)", lineHeight: 1.2 }}>{word}</strong>
         ))}
       </Marquee>
+    </>
+  );
+}
+
+export default function Specimen() {
+  return (
+    <div style={{ display: "grid", gap: 16, width: "100%", minWidth: 0 }}>
+      <CardMarquee />
+      <WordMarquee />
     </div>
   );
 }
