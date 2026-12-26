@@ -133,6 +133,7 @@ specimens! {
     "organism-assembly" => organism_assembly,
     "organism-composition" => organism_composition,
     "pagination" => pagination,
+    "particle-sculpture" => particle_sculpture,
     "particle-text" => particle_text,
     "pattern-background" => pattern_background,
     "pebbles-background" => pebbles_background,
