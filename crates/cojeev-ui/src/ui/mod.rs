@@ -207,13 +207,16 @@ pub use ambient_background::{AmbientBackground, AmbientBackgroundProps, AmbientB
 pub use animated_icon::*;
 pub use animated_number::*;
 pub use appearance::{
-    AppearanceControls, AppearanceMenu, AppearanceProvider, AppearanceSettings, Palette,
-    PaletteName, appearance_tokens, default_appearance, normalize_appearance, palettes,
+    AppearanceControls, AppearanceControlsProps, AppearanceMenu, AppearanceMenuProps,
+    AppearanceProvider, AppearanceProviderProps, AppearanceSettings, Palette, PaletteName,
+    appearance_tokens, default_appearance, normalize_appearance, palettes,
 };
 pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};
 pub use article_headings::*;
 pub use aspect_ratio::*;
-pub use assembly_part::{AssemblyContour, AssemblyPart, AssemblyPartTone, AssemblyRect};
+pub use assembly_part::{
+    AssemblyContour, AssemblyPart, AssemblyPartProps, AssemblyPartTone, AssemblyRect,
+};
 pub(crate) use assembly_part::{
     AssemblyGeometryOptions, AssemblyPartId, floating_contour, organism_geometry,
 };
@@ -307,6 +310,7 @@ pub use label::*;
 pub use line_chart::{LineChart, LineChartProps, LineChartVariant};
 pub use linear_modal::*;
 pub use living_link::*;
+pub use living_shader::FieldTone;
 pub use magic_rings::{MagicRings, MagicRingsProps};
 pub use marker::*;
 pub use marquee::*;

@@ -145,4 +145,3 @@ guided-pointer
 glass-sculpture
 number-input
 control-appearance
-choice-foundations
