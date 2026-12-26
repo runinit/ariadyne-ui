@@ -985,6 +985,10 @@ export default {
     { name: "drawn", at: [96, 240, 560], run: click("#draw") },
     { name: "renamed", at: [96, 720], run: async (page) => { await page.hover("#swap"); await page.mouse.down(); await page.mouse.up(); } },
   ],
+  "image-masking": [
+    { name: "daisy", run: (page) => page.getByRole("button", { name: "daisy 12" }).click() },
+    { name: "pebble", run: (page) => page.getByRole("button", { name: "pebble soft" }).click() },
+  ],
   "image-trail": [
     { name: "paused", run: (page) => page.getByRole("button", { name: "Pause effect" }).click() },
   ],

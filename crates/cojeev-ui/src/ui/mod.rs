@@ -69,6 +69,7 @@ mod grain_dissolve;
 mod hero_button;
 mod hover_card;
 mod icon;
+mod image_masking;
 mod image_trail;
 mod infinite_spiral;
 mod input;
@@ -248,6 +249,7 @@ pub use grain_dissolve::{GrainDissolve, GrainDissolveProps};
 pub use hero_button::*;
 pub use hover_card::*;
 pub use icon::*;
+pub use image_masking::{ImageMasking, ImageMaskingFit, ImageMaskingMethod, ImageMaskingProps};
 pub use image_trail::{ImageTrail, ImageTrailProps};
 pub use infinite_spiral::{
     InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem, InfiniteSpiralProps,
