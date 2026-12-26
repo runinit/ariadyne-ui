@@ -66,6 +66,27 @@ export default {
     },
     { name: "reshaping", at: [64, 160, 480], run: (page) => page.evaluate(() => document.querySelector("#reshape-btn")?.click()) },
   ],
+  attachment: [
+    { name: "hover-row", run: (page) => page.hover("#attach-main") },
+    { name: "hover-action", run: (page) => page.hover("#attach-download") },
+    { name: "focus-action", run: (page) => page.focus("#attach-download") },
+    { name: "download", run: click("#attach-download") },
+    { name: "remove", run: click("#attach-remove") },
+    {
+      name: "restore",
+      run: async (page) => {
+        await page.click("#attach-remove");
+        await page.click("#attach-restore");
+      },
+    },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#attach-preview");
+        await page.keyboard.press("Enter");
+      },
+    },
+  ],
   badge: [{ name: "hover", at: [80], run: (page) => page.hover("#stamp") }],
   "bento-grid": [
     { name: "interlock", run: click("#mode-interlock") },
