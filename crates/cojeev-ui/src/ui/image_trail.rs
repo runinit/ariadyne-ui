@@ -31,7 +31,7 @@ pub fn ImageTrail(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }

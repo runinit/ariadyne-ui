@@ -18,7 +18,7 @@ fn ghost_cursor_renders_default_markup() {
     });
 
     assert!(
-        html.contains(r#"class="v-reference-field v-ghost-cursor""#),
+        html.contains(r#"class="v-ghost-cursor""#),
         "missing class: {html}"
     );
     assert!(
@@ -58,7 +58,7 @@ fn ghost_cursor_respects_tone_height_clamping_and_caller_attributes() {
 
     assert!(html.contains(r#"id="my-ghost""#), "missing id: {html}");
     assert!(
-        html.contains("v-reference-field v-ghost-cursor extra-field"),
+        html.contains("v-ghost-cursor extra-field"),
         "missing merged class: {html}"
     );
     assert!(

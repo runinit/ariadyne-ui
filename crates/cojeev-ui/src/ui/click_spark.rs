@@ -30,7 +30,7 @@ pub fn ClickSpark(
             src,
             images,
             attributes,
-            {children}
+            children,
         }
     }
 }

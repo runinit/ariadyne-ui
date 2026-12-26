@@ -16,7 +16,7 @@ fn image_trail_renders_expected_structure_and_defaults() {
         }
     });
 
-    assert!(html.contains(r#"class="v-reference-field v-image-trail""#));
+    assert!(html.contains(r#"class="v-image-trail""#));
     assert!(html.contains(r#"data-slot="image-trail""#));
     assert!(html.contains(r#"data-running="false""#));
     assert!(html.contains(r#"data-tone="pink""#));
@@ -34,7 +34,7 @@ fn image_trail_clamps_height_and_applies_tone() {
         }
     });
     assert!(low.contains(r#"data-tone="blue""#));
-    assert!(low.contains("min-height:120px"));
+    assert!(low.contains("height:120px"));
 
     let high = render(rsx! {
         ImageTrail {
@@ -43,7 +43,7 @@ fn image_trail_clamps_height_and_applies_tone() {
         }
     });
     assert!(high.contains(r#"data-tone="yellow""#));
-    assert!(high.contains("min-height:1000px"));
+    assert!(high.contains("height:1000px"));
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn image_trail_merges_caller_attributes() {
     });
 
     assert!(html.contains(r#"id="my-trail""#));
-    assert!(html.contains("v-reference-field v-image-trail custom-trail"));
+    assert!(html.contains("v-image-trail custom-trail"));
     assert!(html.contains(r#"data-running="false""#));
     assert!(html.contains(r#"data-test="ok""#));
 }

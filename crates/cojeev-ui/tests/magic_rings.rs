@@ -1,3 +1,5 @@
+//! SSR markup tests for `MagicRings`.
+
 use cojeev_ui::ui::{MagicRings, ReferenceFieldTone};
 use dioxus::prelude::*;
 

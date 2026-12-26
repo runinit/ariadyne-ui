@@ -1,3 +1,5 @@
+//! SSR markup tests for `ClickSpark`.
+
 use cojeev_ui::ui::{ClickSpark, ReferenceFieldTone};
 use dioxus::prelude::*;
 use dioxus_ssr::render_element;
@@ -7,10 +9,7 @@ fn click_spark_default_markup() {
     let html = render_element(rsx! { ClickSpark {} });
 
     assert!(html.contains(r#"data-slot="click-spark""#), "{html}");
-    assert!(
-        html.contains(r#"class="v-reference-field v-click-spark""#),
-        "{html}"
-    );
+    assert!(html.contains(r#"class="v-click-spark""#), "{html}");
     assert!(html.contains(r#"data-tone="pink""#), "{html}");
     assert!(html.contains(r#"data-running="false""#), "{html}");
     assert!(html.contains(r#"height:320px"#), "{html}");
@@ -46,10 +45,7 @@ fn click_spark_children_and_caller_attributes() {
     });
 
     assert!(html.contains(r#"id="spark-host""#), "{html}");
-    assert!(
-        html.contains(r#"v-reference-field v-click-spark extra"#),
-        "{html}"
-    );
+    assert!(html.contains(r#"v-click-spark extra"#), "{html}");
     assert!(html.contains("margin-top: 8px"), "{html}");
     assert!(html.contains(r#"height:320px"#), "{html}");
     assert!(html.contains(r#"data-test="ok""#), "{html}");
