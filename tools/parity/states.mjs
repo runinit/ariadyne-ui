@@ -2046,6 +2046,22 @@ export default {
       },
     },
   ],
+  "target-cursor": [
+    {
+      name: "focus-first",
+      run: (page) =>
+        page.focus('[data-slot="target-cursor"] button:nth-of-type(1)'),
+    },
+    {
+      name: "hover-second",
+      run: (page) =>
+        page.hover('[data-slot="target-cursor"] button:nth-of-type(2)'),
+    },
+    {
+      name: "select-motion",
+      run: click('[data-slot="target-cursor"] button:nth-of-type(3)'),
+    },
+  ],
   "text-reveal": [
     { name: "replay", run: click("#tr-replay") },
     { name: "bloom", run: click("#tr-variant-bloom") },

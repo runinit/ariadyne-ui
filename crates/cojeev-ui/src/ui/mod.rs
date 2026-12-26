@@ -138,6 +138,7 @@ mod swarm_cursor;
 mod switch;
 mod table;
 mod tabs;
+mod target_cursor;
 mod text_reveal;
 mod text_ribbon;
 mod textarea;
@@ -319,6 +320,7 @@ pub use swarm_cursor::{SwarmCursor, SwarmCursorProps};
 pub use switch::*;
 pub use table::*;
 pub use tabs::*;
+pub use target_cursor::{TargetCursor, TargetCursorProps};
 pub use text_reveal::{
     MeasuredGrapheme, TEXT_LINE_LIMIT, TextLine, TextReveal, TextRevealAs, TextRevealDirection,
     TextRevealProps, TextRevealSplit, TextRevealVariant, group_text_lines,
