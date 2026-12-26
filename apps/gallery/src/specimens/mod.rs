@@ -60,6 +60,7 @@ specimens! {
     "living-link" => living_link,
     "marker" => marker,
     "menubar" => menubar,
+    "message" => message,
     "multi-select" => multi_select,
     "native-select" => native_select,
     "navigation-menu" => navigation_menu,

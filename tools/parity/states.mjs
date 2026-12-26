@@ -379,6 +379,10 @@ export default {
     { name: "focus", run: (page) => page.focus("#contour") },
     { name: "hover", at: [0, 96, 320], run: (page) => page.hover("#wash") },
   ],
+  message: [
+    { name: "me", run: click("#msg-toggle") },
+    { name: "keyboard", run: async (page) => { await page.focus("#msg-toggle"); await page.keyboard.press("Enter"); } },
+  ],
   menubar: [
     { name: "open-file", run: click("#trigger-file") },
     { name: "open-edit", run: click("#trigger-edit") },
