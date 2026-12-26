@@ -118,6 +118,58 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  combobox: [
+    { name: "open", run: click('#combo-main [data-slot="combobox-input"]') },
+    {
+      name: "filter",
+      run: async (page) => {
+        await page.click('#combo-main [data-slot="combobox-input"]');
+        await page.fill('#combo-main [data-slot="combobox-input"]', "idea");
+      },
+    },
+    {
+      name: "empty",
+      run: async (page) => {
+        await page.click('#combo-main [data-slot="combobox-input"]');
+        await page.fill('#combo-main [data-slot="combobox-input"]', "zzzz");
+      },
+    },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.click('#combo-main [data-slot="combobox-input"]');
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+      },
+    },
+    {
+      name: "select-enter",
+      run: async (page) => {
+        await page.click('#combo-main [data-slot="combobox-input"]');
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+      },
+    },
+    {
+      name: "escape",
+      run: async (page) => {
+        await page.click('#combo-main [data-slot="combobox-input"]');
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "grouped",
+      run: async (page) => {
+        await page.click('#combo-grouped [data-slot="combobox-input"]');
+        await page.fill('#combo-grouped [data-slot="combobox-input"]', "");
+      },
+    },
+    {
+      name: "opening",
+      at: [64, 160, 400],
+      run: click('#combo-main [data-slot="combobox-input"]'),
+    },
+  ],
   command: [
     { name: "focus", run: (page) => page.focus('#cmd-main [data-slot="command-input"]') },
     {
