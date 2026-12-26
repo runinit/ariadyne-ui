@@ -294,6 +294,14 @@ export default {
       run: (page) => page.focus("#dock-glass button[data-dock-index='1']"),
     },
   ],
+  drawer: [
+    { name: "open-default", run: click("#open-default") },
+    { name: "open-close-btn", run: async (page) => { await page.click("#open-close-btn"); await page.mouse.move(0, 0); } },
+    { name: "escape-close", run: async (page) => { await page.click("#open-default"); await page.keyboard.press("Escape"); } },
+    { name: "backdrop-close", run: async (page) => { await page.click("#open-default"); await page.mouse.click(10, 10); } },
+    { name: "close-button", run: async (page) => { await page.click("#open-close-btn"); await page.click('[data-slot="drawer-close"][aria-label="Close"]'); } },
+    { name: "opening", at: [64, 160, 480], run: click("#open-close-btn") },
+  ],
   "dropdown-menu": [
     { name: "open", run: click("#open") },
     { name: "highlight", run: async (page) => { await page.click("#open"); await page.keyboard.press("ArrowDown"); } },
