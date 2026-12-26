@@ -102,7 +102,9 @@ pub fn sculpture_geometry(input: &SculptureGeometryInput) -> Result<SculptureGeo
     }
     let center = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.);
     let radius = p
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|v| length(sub(point(v, 0), center)))
         .fold(0., f64::max);
     if !radius.is_finite() || radius < 1e-9 {
@@ -123,7 +125,7 @@ pub fn sculpture_geometry(input: &SculptureGeometryInput) -> Result<SculptureGeo
         ns.clone()
     } else {
         let mut ns = vec![0f32; p.len()];
-        for t in triangles.chunks_exact(3) {
+        for t in triangles.as_chunks::<3>().0 {
             let direction = normal(face(&positions, t));
             for &v in t {
                 for (axis, d) in direction.into_iter().enumerate() {
@@ -134,7 +136,7 @@ pub fn sculpture_geometry(input: &SculptureGeometryInput) -> Result<SculptureGeo
         }
         ns
     };
-    for v in normals.chunks_exact_mut(3) {
+    for v in normals.as_chunks_mut::<3>().0 {
         let size = length(point(v, 0));
         if size < 1e-8 {
             v[2] = 1.;
@@ -463,7 +465,7 @@ impl Model<'_> {
         if !indices.len().is_multiple_of(3) || indices.iter().any(|&v| v >= count as f64) {
             return Err("A model triangle refers to a missing vertex.".into());
         }
-        for p in source.chunks_exact(3) {
+        for p in source.as_chunks::<3>().0 {
             out.positions.extend(
                 (0..3)
                     .map(|i| (m[i] * p[0] + m[i + 4] * p[1] + m[i + 8] * p[2] + m[i + 12]) as f32),
@@ -946,8 +948,10 @@ fn project(
         [cz * a - sz * c, sz * a + cz * c, sx * y + cx * b]
     };
     mesh.positions
-        .chunks_exact(3)
-        .zip(mesh.normals.chunks_exact(3))
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(mesh.normals.as_chunks::<3>().0.iter())
         .map(|(p, n)| {
             let [x, y, z] = rotate(point(p, 0));
             let n = rotate(point(n, 0));
@@ -988,7 +992,7 @@ pub fn rasterize_sculpture(
         sampling: 1.,
     };
     let projected = project(mesh, g, yaw, pitch, zoom);
-    let faces = mesh.triangles.chunks_exact(3).map(|t| {
+    let faces = mesh.triangles.as_chunks::<3>().0.iter().map(|t| {
         let vertices = [t[0], t[1], t[2]].map(|v| projected[v as usize]);
         (
             vertices,
@@ -1340,7 +1344,7 @@ pub struct MaterialPixelSize {
 /// Orient faces toward their supplied normals without mutating the mesh.
 pub fn orient_sculpture_triangles(mesh: &SculptureGeometry) -> Vec<u16> {
     let mut indices = mesh.triangles.clone();
-    for t in indices.chunks_exact_mut(3) {
+    for t in indices.as_chunks_mut::<3>().0 {
         let n = normal(face(&mesh.positions, t));
         let [a, b, c] = face(&mesh.normals, t);
         if dot(n, std::array::from_fn(|i| a[i] + b[i] + c[i])) < 0. {
@@ -1412,7 +1416,7 @@ pub fn clear_velocity_field(field: &mut VelocityField) {
     field.next_x.fill(0.);
     field.next_y.fill(0.);
     field.energy = 0.;
-    for pixel in field.texture.chunks_exact_mut(4) {
+    for pixel in field.texture.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[128, 128, 0, 255]);
     }
 }
@@ -1495,7 +1499,7 @@ pub fn advance_velocity_field(field: &mut VelocityField, seconds: f64, settle: f
         clear_velocity_field(field);
         return;
     }
-    for (i, pixel) in field.texture.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in field.texture.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (field.x[i] as f64, field.y[i] as f64);
         pixel.copy_from_slice(&[
             (128. + x * 127.).round() as u8,
@@ -1550,7 +1554,7 @@ pub fn sample_sculpture_surface(
     };
     let mut total = 0.;
     let mut cumulative = Vec::with_capacity(mesh.triangles.len() / 3);
-    for t in mesh.triangles.chunks_exact(3) {
+    for t in mesh.triangles.as_chunks::<3>().0 {
         total += length(normal(face(&mesh.positions, t))) * 0.5;
         cumulative.push(total);
     }
@@ -1590,7 +1594,7 @@ pub fn reset_particle_spring(state: &mut ParticleSpring) {
 /// Add a radial impulse with a deterministic angular variation.
 pub fn pulse_particle_spring(state: &mut ParticleSpring, strength: f64) {
     let strength = sculpture_number(Some(strength), 1., 0., 2.);
-    for (n, p) in state.rest.chunks_exact(3).enumerate() {
+    for (n, p) in state.rest.as_chunks::<3>().0.iter().enumerate() {
         let angle = (n * 3) as f64 * 0.61803398875;
         let [x, y, z] = point(p, 0);
         let size = length([x, y, z]);
@@ -1624,7 +1628,13 @@ pub fn step_particle_spring(
     let force = sculpture_number(pointer.map(|p| p.strength), 1., 0., 2.) * 24.;
     let swirl = sculpture_number(pointer.map(|p| p.swirl), 0.35, 0., 1.);
     let mut energy = 0_f64;
-    for (n, xyz) in state.positions.chunks_exact_mut(3).enumerate() {
+    for (n, xyz) in state
+        .positions
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let (away, falloff) = if let Some(p) = pointer {
             let dx = xyz[0] as f64 - p.x;
             let dy = xyz[1] as f64 - p.y;
@@ -1686,7 +1696,9 @@ mod tests {
         assert_eq!(input.positions, [0., 0., 0., 2., 0., 0., 0., 2., 0.]);
         assert!(
             mesh.positions
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .all(|p| length(point(p, 0)) <= 1.000001)
         );
         assert_eq!(mesh.normals[2], 1.);
@@ -1816,7 +1828,9 @@ mod tests {
         assert!(mesh.triangles.len() < 71 * 71 * 6);
         assert!(
             mesh.positions
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|p| p[2].to_bits())
                 .collect::<HashSet<_>>()
                 .len()
@@ -2062,7 +2076,13 @@ mod tests {
         assert!(f.width * f.height <= 96 * 72);
         assert_eq!(f.texture.len(), f.width * f.height * 4);
         advance_velocity_field(&mut f, f64::NAN, f64::NAN);
-        assert!(f.texture.chunks_exact(4).all(|p| p == [128, 128, 0, 255]));
+        assert!(
+            f.texture
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| *p == [128, 128, 0, 255])
+        );
     }
 
     #[test]
@@ -2071,7 +2091,7 @@ mod tests {
         let a = sample_sculpture_surface(&mesh, 800., 9.)?;
         assert_eq!(a, sample_sculpture_surface(&mesh, 800., 9.)?);
         assert_eq!(a.len(), 2400);
-        for p in a.chunks_exact(3) {
+        for p in a.as_chunks::<3>().0 {
             assert_eq!(p[2], 0.);
             assert!((-0.9..=0.9).contains(&p[0]));
         }
