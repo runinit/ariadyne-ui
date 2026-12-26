@@ -35,6 +35,7 @@ specimens! {
     "badge" => badge,
     "bento-grid" => bento_grid,
     "breadcrumb" => breadcrumb,
+    "bubble" => bubble,
     "button" => button,
     "button-group" => button_group,
     "buy-me-coffee" => buy_me_coffee,
