@@ -29,6 +29,7 @@ mod caret_swap;
 mod carousel;
 mod chart_geometry;
 mod checkbox;
+mod code_block;
 mod collapsible;
 mod combobox;
 mod command;
@@ -165,6 +166,9 @@ pub use chart_geometry::{
     stack_chart_data, tooltip_position,
 };
 pub use checkbox::*;
+pub use code_block::{
+    CodeBlock, CodeBlockProps, CodeBlockVariant, CopyButton, CopyButtonProps, CopyResult,
+};
 pub use collapsible::*;
 pub use combobox::*;
 pub use command::*;
