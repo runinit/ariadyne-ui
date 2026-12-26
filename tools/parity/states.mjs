@@ -1850,6 +1850,22 @@ export default {
     { name: "focus-link", run: (page) => page.focus("#prose-link") },
     { name: "hover-link", run: (page) => page.hover("#prose-link") },
   ],
+  "typography-vortex": [
+    { name: "paused", run: click("#vortex-pause") },
+    { name: "focused", run: click("#vortex-rings-focused") },
+    { name: "size-sm", run: click("#vortex-size-sm") },
+    { name: "size-lg", run: click("#vortex-size-lg") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus("#vortex-pause");
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "orbit-moving", at: [64, 200, 400], run: click("#vortex-rings-focused") },
+    { name: "suction-moving", at: [64, 320, 704], run: click("#vortex-pulse") },
+    { name: "pointer-lens", at: [64], run: (page) => page.hover("#vortex-main") },
+  ],
   "variable-proximity": [
     { name: "paused", run: click("#toggle-paused") },
     { name: "large", run: click("#toggle-size") },

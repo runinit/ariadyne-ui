@@ -124,6 +124,7 @@ specimens! {
     "tooltip" => tooltip,
     "tree" => tree,
     "typography" => typography,
+    "typography-vortex" => typography_vortex,
     "variable-proximity" => variable_proximity,
     "work-side-panel" => work_side_panel,
 }
