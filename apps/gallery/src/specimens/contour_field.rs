@@ -1,7 +1,7 @@
 //! Gallery specimen for [`ContourField`].
 
 use cojeev_ui::{
-    attributes::{AsChild, Slot},
+    AsChild, Slot,
     ui::{
         BodySecondary, Button, ButtonSize, ButtonVariant, Card, ContourField, Label, LabelSize,
         Meta, SectionTitle, Slider, SliderOutput, ToggleGroup, ToggleGroupItem, ToggleGroupMode,
