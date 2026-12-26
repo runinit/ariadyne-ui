@@ -1,6 +1,7 @@
 //! Components, one module per upstream `registry/cojeev/ui` file.
 
 mod accordion;
+mod accordion_gallery;
 pub mod action_dock;
 mod activity_feed;
 mod adjuster;
@@ -153,6 +154,9 @@ mod writing_caret;
 mod zoom_words;
 
 pub use accordion::*;
+pub use accordion_gallery::{
+    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, AccordionGalleryProps,
+};
 pub use activity_feed::{
     ActivityActor, ActivityBadge, ActivityEntry, ActivityFeed, ActivityFeedProps,
     ActivityFeedVariant,

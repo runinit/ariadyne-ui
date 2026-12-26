@@ -25,6 +25,7 @@ macro_rules! specimens {
 
 specimens! {
     "accordion" => accordion,
+    "accordion-gallery" => accordion_gallery,
     "action-dock" => action_dock,
     "activity-feed" => activity_feed,
     "adjuster" => adjuster,

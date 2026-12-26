@@ -22,8 +22,8 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Verify hidden stories during batched QA because Dioxus 0.7.10 filters empty boolean attributes."
  },
  "accordion": {
   "category": "Layout",
