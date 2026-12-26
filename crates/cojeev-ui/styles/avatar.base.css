@@ -1,0 +1,95 @@
+.v-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--c, var(--v-beige));
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  flex: none;
+  color: var(--v-text);
+  box-shadow: 0 0 0 2px var(--v-canvas);
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
+}
+
+.v-avatar.-square {
+  border-radius: var(--r-card-sm);
+}
+
+.v-avatar.-pink {
+  --c: var(--v-pink);
+  color: var(--v-on-accent);
+}
+
+.v-avatar.-yellow {
+  --c: var(--v-yellow);
+  color: var(--v-on-accent);
+}
+
+.v-avatar.-olive {
+  --c: var(--v-olive);
+  color: var(--v-on-accent);
+}
+
+.v-avatar.-blue {
+  --c: var(--v-blue);
+  color: var(--v-on-accent);
+}
+
+.v-avatar.-ink {
+  --c: var(--v-ink);
+  color: var(--v-on-ink);
+}
+
+.v-avatar.-sm {
+  width: 28px;
+  height: 28px;
+  font-size: var(--fs-caps);
+}
+
+.v-avatar.-lg {
+  width: 110px;
+  height: 110px;
+  font-size: 34px;
+  letter-spacing: -0.01em;
+}
+
+.v-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.v-avatar-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.v-hex {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-bold);
+  background: var(--c, var(--v-blue));
+  clip-path: polygon(25% 6.7%, 75% 6.7%, 100% 50%, 75% 93.3%, 25% 93.3%, 0 50%);
+  flex: none;
+  color: var(--v-on-accent);
+  filter: drop-shadow(0 0 0 var(--v-canvas));
+}
+
+.v-hexgroup {
+  display: flex;
+  gap: 0;
+  align-items: center;
+}
+
+[data-slot="avatar-image"] {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
