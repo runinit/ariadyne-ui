@@ -886,6 +886,10 @@ export default {
     { name: "travel", at: [48, 160, 240, 400, 1200], run: (page) => page.evaluate(() => document.querySelectorAll("[data-group] button:last-of-type").forEach((b) => b.click())) },
     { name: "preview", at: [80, 400], run: (page) => page.hover("[data-group=glide] button:nth-of-type(2)") },
   ],
+  "flow-sculpture": [
+    { name: "invalid", run: click("#flow-invalid") },
+    { name: "seed", run: (page) => page.selectOption("#flow-form", "seed") },
+  ],
   "focus-session": [
     { name: "duration-15", run: click("#dur-15") },
     { name: "duration-25", run: click("#dur-25") },

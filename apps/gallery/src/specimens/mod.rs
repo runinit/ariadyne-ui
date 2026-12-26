@@ -88,6 +88,7 @@ specimens! {
     "field" => field,
     "float-layer" => float_layer,
     "flow" => flow,
+    "flow-sculpture" => flow_sculpture,
     "focus-session" => focus_session,
     "folds-background" => folds_background,
     "ghost-cursor" => ghost_cursor,
