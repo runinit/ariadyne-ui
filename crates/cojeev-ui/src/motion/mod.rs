@@ -16,7 +16,7 @@ pub(crate) mod shapes;
 pub mod theme_transition;
 
 pub(crate) use hooks::{
-    BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
+    BROWSER, Channels, Stage, Surface, use_behaviour, use_choreography, use_disclosure_height,
     use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
