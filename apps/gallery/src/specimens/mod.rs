@@ -116,6 +116,7 @@ specimens! {
     "navigation-menu" => navigation_menu,
     "number-input" => number_input,
     "option-wheel" => option_wheel,
+    "orbit-images" => orbit_images,
     "organism-assembly" => organism_assembly,
     "organism-composition" => organism_composition,
     "pagination" => pagination,
