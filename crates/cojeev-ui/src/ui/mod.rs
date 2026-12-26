@@ -73,6 +73,7 @@ mod organism_composition;
 mod pagination;
 mod popover;
 mod presence;
+pub mod profile_card;
 mod progress;
 mod questionnaire;
 mod radio_group;
