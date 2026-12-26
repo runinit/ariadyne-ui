@@ -3302,7 +3302,10 @@ pub fn OrganismComposition(
                                     value: Some(f64::from(progress_pct)),
                                     "aria-label": "Completed tasks",
                                 }
-                                Meta { class: "v-assembly-content", "{progress_pct}%" }
+                                Meta { class: "v-assembly-content",
+                                    "{progress_pct}"
+                                    "%"
+                                }
                             }
                         }
                         if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Secondary) {
