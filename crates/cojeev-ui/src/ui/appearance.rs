@@ -351,7 +351,7 @@ pub fn AppearanceControls(
                 div { class: "v-appearance__swatches", "aria-hidden": "true",
                     for (i, color) in palette.accents.iter().enumerate() {
                         Shape {
-                            key: "{i}",
+                            key: "{palette.id.id()}-{i}",
                             name: SWATCH_SHAPES[i],
                             style: "color:{color};--c:{color}",
                         }
@@ -362,7 +362,10 @@ pub fn AppearanceControls(
             div { class: "v-appearance__field",
                 div { class: "v-appearance__label",
                     Label { id: "{contrast_id}", "Contrast" }
-                    output { "{contrast_pct}%" }
+                    output {
+                        "{contrast_pct}"
+                        "%"
+                    }
                 }
                 Slider {
                     aria_labelledby: "{contrast_id}",
@@ -488,6 +491,7 @@ pub fn AppearanceMenu(
                 PopoverContent {
                     class: "v-appearance-popover",
                     align: Align::End,
+                    aria_label: "Colours and contrast",
                     ScrollAreaList {
                         max_height: "min(620px, calc(var(--radix-popover-content-available-height, 80dvh) - 48px))",
                         AppearanceControls {}

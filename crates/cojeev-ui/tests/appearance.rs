@@ -95,3 +95,18 @@ fn appearance_menu_renders_default_compact_and_responsive_triggers() {
     );
     common::assert_lacks(&compact, &["v-appearance-trigger__label"]);
 }
+
+#[test]
+fn appearance_controls_split_contrast_output_and_key_swatches() {
+    let html = common::render(|| {
+        rsx! {
+            AppearanceControls {
+                value: Some(AppearanceSettings {
+                    palette: PaletteName::Tide,
+                    contrast: 70.0,
+                }),
+            }
+        }
+    });
+    common::assert_has(&html, &["70", "%", "mask:var(--m)"]);
+}
