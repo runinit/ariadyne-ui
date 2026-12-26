@@ -424,6 +424,7 @@ pub fn ChartFrame(
             _ => return,
         };
         event.prevent_default();
+        keyboard.set(true);
         inspect.call(next);
         pointer.set(PlotPoint {
             x: left + (right - left) * (next as f64 + 0.5) / count.max(1) as f64,
