@@ -251,7 +251,7 @@ struct CaptureGuard {
 #[cfg(target_arch = "wasm32")]
 impl Drop for CaptureGuard {
     fn drop(&mut self) {
-        self.root.set(None);
+        let _ = self.root.try_write().map(|mut slot| *slot = None);
     }
 }
 
