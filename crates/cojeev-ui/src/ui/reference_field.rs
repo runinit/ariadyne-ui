@@ -3,8 +3,6 @@
 //! Ported from `upstream/registry/cojeev/lib/reference-field.tsx` and
 //! `upstream/registry/cojeev/lib/reference-field-paint.ts`.
 
-#![allow(dead_code)]
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 

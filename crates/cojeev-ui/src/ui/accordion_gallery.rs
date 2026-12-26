@@ -130,7 +130,7 @@ pub fn AccordionGallery(
                     div {
                         id: "{id}-{index}",
                         class: "v-accordion-gallery__story",
-                        hidden: (selected != index as isize).then_some(""),
+                        hidden: selected != index as isize,
                         if let Some(description) = item.description.as_deref().filter(|s| !s.is_empty()) {
                             p { "{description}" }
                         }

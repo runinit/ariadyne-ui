@@ -52,14 +52,14 @@ pub fn DitherDissolve(
             div {
                 class: "v-dither-dissolve__layer",
                 "aria-hidden": if active { "true" } else { "false" },
-                inert: active.then_some(""),
+                inert: active,
                 style: "opacity:{layers.first}",
                 {first}
             }
             div {
                 class: "v-dither-dissolve__layer",
                 "aria-hidden": if !active { "true" } else { "false" },
-                inert: (!active).then_some(""),
+                inert: !active,
                 style: "opacity:{layers.second}",
                 {second}
             }
