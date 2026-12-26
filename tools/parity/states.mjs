@@ -918,6 +918,31 @@ export default {
   "grid-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
   ],
+  "guided-pointer": [
+    { name: "hand", run: click("#hand") },
+    { name: "held", run: async (page) => { await page.click("#next"); await page.click("#next"); } },
+    { name: "keyboard", run: async (page) => { await page.focus("#next"); await page.keyboard.press("Enter"); } },
+    {
+      name: "arrival", at: [160, 480, 752, 912, 1248],
+      run: (page) => page.evaluate(() => document.querySelector("#next").click()),
+    },
+    {
+      name: "redirect", at: [80, 320, 704],
+      run: async (page, advance) => {
+        await page.evaluate(() => document.querySelector("#next").click());
+        await advance(192);
+        await page.evaluate(() => document.querySelector("#next").click());
+      },
+    },
+    {
+      name: "replay", at: [320, 752, 912, 1248],
+      run: async (page, advance) => {
+        await page.evaluate(() => document.querySelector("#next").click());
+        await advance(1280);
+        await page.evaluate(() => document.querySelector("#replay").click());
+      },
+    },
+  ],
   "hero-button": [
     { name: "hover", at: [64, 180, 650], run: (page) => page.hover("#hero-main") },
     { name: "focus", run: (page) => page.focus("#hero-main") },
