@@ -82,6 +82,7 @@ mod icon;
 mod image_masking;
 mod image_trail;
 mod infinite_spiral;
+mod ink_sculpture;
 mod input;
 mod input_group;
 mod input_otp;
@@ -292,6 +293,7 @@ pub use image_trail::{ImageTrail, ImageTrailProps};
 pub use infinite_spiral::{
     InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem, InfiniteSpiralProps,
 };
+pub use ink_sculpture::*;
 pub use input::*;
 pub use input_group::*;
 pub use input_otp::*;
