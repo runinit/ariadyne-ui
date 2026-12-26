@@ -223,6 +223,12 @@ color-scheme:dark;
 }}
 /* Tailwind CSS 4.3.3 preflight (MIT, Copyright Tailwind Labs, Inc.), compiled. Upstream's components
    are drawn on this reset, so it has to sit below base.css. */
+@layer theme {
+  :root, :host {
+    /* Upstream's Tailwind @layer theme points preflight's mono stack at tokens.css --font-mono. */
+    --default-mono-font-family: var(--font-mono);
+  }
+}
 @layer base {
   *, ::after, ::before, ::backdrop, ::file-selector-button {
     box-sizing: border-box;
