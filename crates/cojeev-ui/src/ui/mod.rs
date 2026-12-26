@@ -3,6 +3,7 @@
 mod accordion;
 pub mod action_dock;
 mod activity_feed;
+mod adjuster;
 mod agent_chat;
 mod agent_state;
 mod alert;
@@ -133,6 +134,7 @@ pub use activity_feed::{
     ActivityActor, ActivityBadge, ActivityEntry, ActivityFeed, ActivityFeedProps,
     ActivityFeedVariant,
 };
+pub use adjuster::{Adjuster, AdjusterProps, MotionControls, MotionControlsProps};
 pub use agent_chat::*;
 pub use agent_state::*;
 pub use alert::*;

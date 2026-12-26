@@ -173,8 +173,8 @@
   "features": [],
   "wave": 3,
   "phase": 5,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Write-only port awaiting coordinator compilation, SSR tests, parity and browser QA."
  },
  "agent-chat": {
   "category": "Conversation",
