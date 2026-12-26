@@ -173,7 +173,7 @@
   "features": [],
   "wave": 3,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": "Write-only port awaiting coordinator compilation, SSR tests, parity and browser QA."
  },
  "agent-chat": {
@@ -458,7 +458,7 @@
   ],
   "wave": 4,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "area-chart": {
@@ -1140,7 +1140,7 @@
   ],
   "wave": 3,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "chart": {
@@ -1198,7 +1198,7 @@
   ],
   "wave": 4,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": "Write-only port awaiting coordinator compilation, SSR tests, parity and browser QA."
  },
  "checkbox": {
@@ -1299,7 +1299,7 @@
   ],
   "wave": 2,
   "phase": 5,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "collapsible": {
