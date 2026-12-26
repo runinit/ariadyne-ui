@@ -36,6 +36,7 @@ specimens! {
     "carousel" => carousel,
     "checkbox" => checkbox,
     "collapsible" => collapsible,
+    "date-picker" => date_picker,
     "dialog" => dialog,
     "dock" => dock,
     "dropzone" => dropzone,

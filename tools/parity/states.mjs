@@ -118,6 +118,25 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  "date-picker": [
+    { name: "open-single", run: click("#trigger-single") },
+    { name: "open-range", run: click("#trigger-range") },
+    { name: "open-multiple", run: click("#trigger-multiple") },
+    {
+      name: "select-single",
+      run: async (page) => {
+        await page.click("#trigger-empty");
+        await page.click('[data-slot="date-picker-content"] [data-slot="calendar-day"][data-date="2026-09-18"]');
+      },
+    },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.click("#trigger-single");
+        await page.keyboard.press("Escape");
+      },
+    },
+  ],
   dialog: [
     { name: "open-default", run: click("#open-default") },
     { name: "open-confirmation", run: click("#open-confirmation") },
