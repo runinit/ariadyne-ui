@@ -492,6 +492,7 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
         let el_node: Element = el.clone().unchecked_into();
         let el_for_obs = el_node.clone();
         let sync_local = std::rc::Rc::new(move || {
+            let mut local_off = local_off;
             let off = el_node.within(SUPPRESS).is_some();
             let changed = local_off.try_read().ok().is_some_and(|cur| *cur != off);
             if changed {
