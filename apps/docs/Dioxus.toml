@@ -1,0 +1,5 @@
+[application]
+name = "docs"
+
+[web.app]
+title = "Ariadyne UI — Rust & Dioxus UI (Cojeev port)"
