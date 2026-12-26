@@ -22,52 +22,52 @@
 //! menu content close only the submenu; outside the whole menu tree close the root menu too.
 
 use super::{
-    animated_icon::{AnimatedIcon, IconMotion, StateChevron, StateChevronDirection},
-    icon::{IconSize, icons},
+    animated_icon::{StateChevron, StateChevronDirection},
+    icon::icons,
     item_adornment::{ItemAdornmentValue, adorn_item, adorn_menu_item},
-    scroll_area::ScrollAreaList,
+    menu_shared::{
+        MenuPortalContext, MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TypeaheadOptions,
+        active_item_index, aria_checked_str, checked_state_str, direct_owned_elements,
+        is_el_disabled, is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
+        item_variant_class, menu_overlay_layer_config, mounted_html_element, next_enabled_index,
+        next_uid, render_menu_group, render_menu_item_indicator, render_menu_label,
+        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, render_slot_div,
+        resolve_force_mount, resolve_item_identity, state_str, sub_preferred_side,
+        toggle_checkbox_state, typeahead_match as shared_typeahead_match, use_menu_open_focus,
+        use_menu_presence, use_menu_surface_motion, use_window_pointerdown_capture,
+    },
 };
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
+        BROWSER, MorphCategory,
         browser::{
             dom::{self, Listener},
             timer::{self, Timer},
         },
-        restore_focus, use_behaviour, use_flow_appearance, use_flow_group, use_morph,
-        use_overlay_layer, use_overlay_position,
+        restore_focus, use_behaviour, use_morph, use_overlay_layer, use_overlay_position,
     },
     position::PositionOptions,
 };
-use dioxus::core::AttributeValue;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{FocusEvent as WebFocusEvent, HtmlElement, Node};
 
 pub use crate::position::{Align, Padding, Side, Sticky};
 pub use dioxus_primitives::checkbox::CheckboxState;
 
-const BROWSER: bool = cfg!(target_arch = "wasm32");
-const SUB_OPEN_DELAY_MS: f64 = 100.0;
 const SUB_CLOSE_DELAY_MS: f64 = 120.0;
 const TYPEAHEAD_RESET_MS: f64 = 500.0;
 const PANEL_SELECTOR: &str = r#"[data-slot="menubar-content"],[data-slot="menubar-sub-content"]"#;
 const ITEM_SELECTOR: &str = r#"[data-slot="menubar-item"],[data-slot="menubar-sub-trigger"],[data-slot="menubar-checkbox-item"],[data-slot="menubar-radio-item"]"#;
 const TRIGGER_SELECTOR: &str = r#"[data-slot="menubar-trigger"]"#;
 
-static NEXT_MENUBAR_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_MENU_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_PANEL_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_SUB_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_ITEM_ID: AtomicUsize = AtomicUsize::new(1);
+struct MenubarMarker;
+type PortalContext = MenuPortalContext<MenubarMarker>;
+type MenubarRadioGroupContext = MenuRadioGroupContext<MenubarMarker>;
 
 /// Horizontal reading direction for Left/Right arrow navigation in [`Menubar`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -152,11 +152,6 @@ struct MenubarMenuContext {
     trigger_el: Signal<Option<HtmlElement>>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 struct MenuPanelContext {
     panel_id: usize,
@@ -179,89 +174,6 @@ struct MenubarSubContext {
     content_el: Signal<Option<HtmlElement>>,
     auto_focus: Signal<MenuOpenFocus>,
     open_timer: CopyValue<Option<Timer>>,
-    close_timer: CopyValue<Option<Timer>>,
-}
-
-#[derive(Clone, Copy)]
-struct MenubarRadioGroupContext {
-    value: Memo<String>,
-    set_value: Callback<String>,
-}
-
-fn state_str(open: bool) -> &'static str {
-    if open { "open" } else { "closed" }
-}
-
-fn checked_state_str(state: CheckboxState) -> &'static str {
-    match state {
-        CheckboxState::Checked => "checked",
-        CheckboxState::Unchecked => "unchecked",
-        CheckboxState::Indeterminate => "indeterminate",
-    }
-}
-
-fn checked_aria_str(state: CheckboxState) -> &'static str {
-    match state {
-        CheckboxState::Checked => "true",
-        CheckboxState::Unchecked => "false",
-        CheckboxState::Indeterminate => "mixed",
-    }
-}
-
-fn toggle_checkbox_state(current: CheckboxState) -> CheckboxState {
-    match current {
-        CheckboxState::Checked => CheckboxState::Unchecked,
-        CheckboxState::Unchecked | CheckboxState::Indeterminate => CheckboxState::Checked,
-    }
-}
-
-fn find_attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
-    attrs.iter().find_map(|a| {
-        if a.name == name {
-            match &a.value {
-                AttributeValue::Text(s) => Some(s.clone()),
-                _ => None,
-            }
-        } else {
-            None
-        }
-    })
-}
-
-fn is_el_disabled(el: &HtmlElement) -> bool {
-    el.has_attribute("disabled") || el.has_attribute("data-disabled")
-}
-
-/// Computes the next enabled index along a roving horizontal or vertical list.
-#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-fn next_enabled_index(
-    current: Option<usize>,
-    enabled: &[bool],
-    step: isize,
-    roving_loop: bool,
-) -> Option<usize> {
-    if enabled.is_empty() || step == 0 {
-        return None;
-    }
-    let len = enabled.len() as isize;
-    let mut idx = match current {
-        Some(c) => c as isize + step,
-        None if step > 0 => 0,
-        None => len - 1,
-    };
-    for _ in 0..enabled.len() {
-        if idx < 0 || idx >= len {
-            if !roving_loop {
-                return None;
-            }
-            idx = idx.rem_euclid(len);
-        }
-        if enabled[idx as usize] {
-            return Some(idx as usize);
-        }
-        idx += step;
-    }
-    None
 }
 
 /// Maps a key event inside a horizontal menubar trigger row to a navigation step or boundary jump.
@@ -292,21 +204,13 @@ fn next_typeahead_index(
     query: &str,
     current: Option<usize>,
 ) -> Option<usize> {
-    let needle = query.trim().to_ascii_lowercase();
-    if needle.is_empty() || labels.is_empty() {
-        return None;
-    }
-    let len = labels.len();
-    let start = current.map_or(0, |c| (c + 1) % len);
-    for offset in 0..len {
-        let idx = (start + offset) % len;
-        if enabled.get(idx).copied().unwrap_or(false)
-            && labels[idx].trim().to_ascii_lowercase().starts_with(&needle)
-        {
-            return Some(idx);
-        }
-    }
-    None
+    shared_typeahead_match(
+        labels,
+        Some(enabled),
+        query,
+        current,
+        TypeaheadOptions::MENUBAR,
+    )
 }
 
 /// Pure classifier deciding what a submenu's outside pointer-down should close.
@@ -337,47 +241,11 @@ fn classify_sub_outside_pointer(
 }
 
 fn owned_triggers(root: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(nodes) = root.query_selector_all(TRIGGER_SELECTOR) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(nodes.length() as usize);
-    for i in 0..nodes.length() {
-        let Some(node) = nodes.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(r#"[data-slot="menubar"]"#)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(root)));
-        if owned {
-            out.push(el);
-        }
-    }
-    out
+    direct_owned_elements(root, TRIGGER_SELECTOR, r#"[data-slot="menubar"]"#, false)
 }
 
 fn owned_items(panel: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(nodes) = panel.query_selector_all(ITEM_SELECTOR) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(nodes.length() as usize);
-    for i in 0..nodes.length() {
-        let Some(node) = nodes.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(PANEL_SELECTOR)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(panel)));
-        if owned {
-            out.push(el);
-        }
-    }
-    out
+    direct_owned_elements(panel, ITEM_SELECTOR, PANEL_SELECTOR, false)
 }
 
 fn is_ancestor_panel_of(
@@ -414,60 +282,6 @@ fn is_in_enabled_menubar_trigger(root: Option<&HtmlElement>, target: &Node) -> b
     owned_triggers(root)
         .into_iter()
         .any(|t| !is_el_disabled(&t) && t.contains(Some(target)))
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let Some(host) = host else {
-            return true;
-        };
-        event
-            .data()
-            .downcast::<web_sys::Event>()
-            .and_then(|e| e.target())
-            .and_then(|t| t.dyn_into::<Node>().ok())
-            .is_none_or(|n| n.is_same_node(Some(host.as_ref())))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = (event, host);
-        true
-    }
 }
 
 fn focus_panel_item(panel: &HtmlElement, focus_mode: MenuOpenFocus) {
@@ -518,10 +332,7 @@ fn handle_panel_keydown(
         }
         let items = owned_items(panel);
         let enabled: Vec<bool> = items.iter().map(|el| !is_el_disabled(el)).collect();
-        let active = dom::document().and_then(|d| d.active_element());
-        let current = active
-            .as_ref()
-            .and_then(|a| items.iter().position(|el| el.is_same_node(Some(a))));
+        let current = active_item_index(&items);
         let next = match key {
             Key::ArrowDown => next_enabled_index(current, &enabled, 1, true),
             Key::ArrowUp => next_enabled_index(current, &enabled, -1, true),
@@ -590,10 +401,7 @@ fn handle_panel_keydown(
             .map(|el| el.text_content().unwrap_or_default())
             .collect();
         let enabled: Vec<bool> = items.iter().map(|el| !is_el_disabled(el)).collect();
-        let active = dom::document().and_then(|d| d.active_element());
-        let current = active
-            .as_ref()
-            .and_then(|a| items.iter().position(|el| el.is_same_node(Some(a))));
+        let current = active_item_index(&items);
         if let Some(idx) = next_typeahead_index(&labels, &enabled, &query, current)
             && let Some(target) = items.get(idx)
         {
@@ -626,7 +434,6 @@ pub fn Menubar(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let _menubar_id = use_hook(|| NEXT_MENUBAR_ID.fetch_add(1, Ordering::Relaxed));
     let (open_value, set_open_raw) =
         use_controlled(value, default_value.unwrap_or_default(), on_value_change);
     let mut root_el = use_signal(|| None::<HtmlElement>);
@@ -696,25 +503,10 @@ pub fn Menubar(
 
     // Record every pointerdown target on `window` capture phase so it runs before
     // `overlay.rs`'s `document` capture listener and submenus can inspect the exact target.
-    let mut pointer_capture = use_hook(|| CopyValue::new(None::<Listener>));
+    let any_open = use_memo(move || !open_value().is_empty());
     let target_cell = last_pointer_target.peek().clone();
-    use_effect(move || {
-        pointer_capture.set(None);
-        if !BROWSER || open_value().is_empty() {
-            return;
-        }
-        let Some(window) = dom::window() else {
-            return;
-        };
-        let target_cell = target_cell.clone();
-        pointer_capture.set(Some(dom::capture(
-            &window,
-            "pointerdown",
-            move |e: web_sys::PointerEvent| {
-                let node = e.target().and_then(|t| t.dyn_into::<Node>().ok());
-                *target_cell.borrow_mut() = node;
-            },
-        )));
+    use_window_pointerdown_capture(any_open, move |node| {
+        *target_cell.borrow_mut() = node;
     });
 
     use_context_provider(|| MenubarContext {
@@ -797,6 +589,13 @@ pub fn Menubar(
 
     rsx! {
         div { ..merge(vec![base, attributes]), {children} }
+        MenubarSubPortalList { sub_portals }
+    }
+}
+
+#[component]
+fn MenubarSubPortalList(sub_portals: Signal<Vec<SubPortalEntry>>) -> Element {
+    rsx! {
         for entry in sub_portals() {
             MenubarSubPortalHost { key: "{entry.id}", entry }
         }
@@ -811,10 +610,7 @@ pub fn MenubarMenu(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let generated = use_hook(|| {
-        let id = NEXT_MENU_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-menubar-menu-{id}")
-    });
+    let generated = use_hook(|| format!("cojeev-menubar-menu-{}", next_uid()));
     let menu_value = value.unwrap_or(generated);
     let value_memo = use_memo(move || menu_value.clone());
     let trigger_id = use_memo(move || format!("{}-trigger", value_memo()));
@@ -844,7 +640,7 @@ pub fn MenubarPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    use_context_provider(|| PortalContext::new(force_mount));
     rsx! { {children} }
 }
 
@@ -1124,17 +920,10 @@ pub fn MenubarContent(
     children: Element,
 ) -> Element {
     let menu_ctx = use_context::<MenubarMenuContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *menu_ctx.is_open.peek());
+    let force_mount = resolve_force_mount::<MenubarMarker>(force_mount);
+    let presence = use_menu_presence(menu_ctx.is_open, force_mount);
 
-    use_effect(move || {
-        if (force_mount || (menu_ctx.is_open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(menu_ctx.is_open)() && !mounted() {
+    if !presence.should_mount {
         return rsx! {};
     }
 
@@ -1150,11 +939,7 @@ pub fn MenubarContent(
             portal,
             hide_when_detached,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*menu_ctx.is_open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete: presence.on_exit_complete,
             attributes,
             {children}
         }
@@ -1179,7 +964,7 @@ fn MenubarContentInner(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let menu_ctx = use_context::<MenubarMenuContext>();
-    let panel_id = use_hook(|| NEXT_PANEL_ID.fetch_add(1, Ordering::Relaxed));
+    let panel_id = use_hook(next_uid);
     let is_open = (menu_ctx.is_open)();
     let open_signal: ReadSignal<bool> = menu_ctx.is_open.into();
 
@@ -1227,38 +1012,21 @@ fn MenubarContentInner(
         hide_when_detached,
     );
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let flow_group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        flow_group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(el) = el.as_ref() {
-            bar_ctx
-                .open_panels
-                .write()
-                .push((panel_id, None, el.clone()));
+            let mut panels = bar_ctx.open_panels.write();
+            if let Some(existing) = panels.iter_mut().find(|(id, _, _)| *id == panel_id) {
+                existing.2 = el.clone();
+            } else {
+                panels.push((panel_id, None, el.clone()));
+            }
         }
         content_el.set(el);
     });
@@ -1271,22 +1039,9 @@ fn MenubarContentInner(
     });
 
     // Focus content (or first/last item for keyboard open) when opening.
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (menu_ctx.is_open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            let mode = *bar_ctx.open_focus.peek();
-            focus_panel_item(&content, mode);
-        } else if !open {
-            auto_focused.set(false);
-        }
+    use_menu_open_focus(menu_ctx.is_open, content_el, move |content: HtmlElement| {
+        let mode = *bar_ctx.open_focus.peek();
+        focus_panel_item(&content, mode);
     });
 
     // Register on shared LIFO overlay stack. `active` drops immediately when closing starts so a
@@ -1313,12 +1068,7 @@ fn MenubarContentInner(
         open_signal,
         content_el.into(),
         Some(menu_ctx.trigger_el.into()),
-        OverlayLayerConfig {
-            modal: false,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(false),
         on_escape,
         on_outside_pointer,
     );
@@ -1347,19 +1097,13 @@ fn MenubarContentInner(
         onmounted: on_content_mount,
         onkeydown: on_keydown,
     });
-    let merged = merge(vec![base, attributes]);
-
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: bar_ctx.dir.as_str(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div { ..merged,
-                ScrollAreaList { {children} }
-            }
-        }
-    }
+    render_menu_popper_shell(
+        bar_ctx.dir.as_str(),
+        portal,
+        on_wrapper_mount,
+        merge(vec![base, attributes]),
+        children,
+    )
 }
 
 /// Pure context provider for a nested submenu within a [`MenubarContent`] or another
@@ -1377,7 +1121,7 @@ pub fn MenubarSub(
     children: Element,
 ) -> Element {
     let mut parent_panel = use_context::<MenuPanelContext>();
-    let sub_id = use_hook(|| NEXT_SUB_ID.fetch_add(1, Ordering::Relaxed));
+    let sub_id = use_hook(next_uid);
     let base_id = use_hook(|| format!("cojeev-menubar-sub-{sub_id}"));
     let trigger_base = base_id.clone();
     let trigger_id = use_memo(move || format!("{trigger_base}-trigger"));
@@ -1387,11 +1131,9 @@ pub fn MenubarSub(
     let content_el = use_signal(|| None::<HtmlElement>);
     let auto_focus = use_signal(|| MenuOpenFocus::Container);
     let mut open_timer = use_hook(|| CopyValue::new(None::<Timer>));
-    let mut close_timer = use_hook(|| CopyValue::new(None::<Timer>));
 
     let set_open = use_callback(move |next: bool| {
         open_timer.set(None);
-        close_timer.set(None);
         if next {
             parent_panel.active_sub_id.set(Some(sub_id));
         } else if *parent_panel.active_sub_id.peek() == Some(sub_id) {
@@ -1414,7 +1156,6 @@ pub fn MenubarSub(
 
     use_drop(move || {
         let _ = open_timer.try_write().map(|mut t| *t = None);
-        let _ = close_timer.try_write().map(|mut t| *t = None);
     });
 
     use_context_provider(|| MenubarSubContext {
@@ -1427,7 +1168,6 @@ pub fn MenubarSub(
         content_el,
         auto_focus,
         open_timer,
-        close_timer,
     });
 
     rsx! { {children} }
@@ -1471,7 +1211,7 @@ pub fn MenubarSubTrigger(
     let bar_ctx = use_context::<MenubarContext>();
     let mut sub_ctx = use_context::<MenubarSubContext>();
     let mut panel_ctx = sub_ctx.parent_panel;
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
+    let item_id = use_hook(next_uid);
     let morph = use_morph(MorphCategory::Nav);
 
     let mount_item = use_behaviour(move |el| {
@@ -1493,8 +1233,7 @@ pub fn MenubarSubTrigger(
     let is_open = (sub_ctx.open)();
     let is_highlighted = !is_disabled && ((panel_ctx.highlighted_id)() == Some(item_id) || is_open);
     let controls = is_open.then(|| (sub_ctx.content_id)());
-    let id_attr = find_attr_text(&attributes, "id");
-    let identity = adornment_id.or(text_value).or(id_attr).unwrap_or_default();
+    let identity = resolve_item_identity(adornment_id, text_value, &attributes);
 
     let base = attributes!(div {
         role: "menuitem",
@@ -1528,19 +1267,20 @@ pub fn MenubarSubTrigger(
             if *disabled.peek() {
                 return;
             }
-            if let Some(el) = sub_ctx.trigger_el.peek().as_ref() {
-                let _ = el.focus();
+            if *panel_ctx.highlighted_id.peek() != Some(item_id) {
+                if let Some(el) = sub_ctx.trigger_el.peek().as_ref() {
+                    let _ = el.focus();
+                }
+                panel_ctx.highlighted_id.set(Some(item_id));
             }
-            panel_ctx.highlighted_id.set(Some(item_id));
             panel_ctx.sub_close_timer.set(None);
-            sub_ctx.close_timer.set(None);
             if !*sub_ctx.open.peek() && sub_ctx.open_timer.peek().is_none() {
                 let mut open_timer = sub_ctx.open_timer;
                 let mut auto_focus = sub_ctx.auto_focus;
                 let set_open = sub_ctx.set_open;
                 open_timer.set(Some(timer::after(SUB_OPEN_DELAY_MS, move || {
-                    open_timer.set(None);
-                    auto_focus.set(MenuOpenFocus::Container);
+                    let _ = open_timer.try_write().map(|mut t| *t = None);
+                    let _ = auto_focus.try_write().map(|mut f| *f = MenuOpenFocus::Container);
                     set_open.call(true);
                 })));
             }
@@ -1645,24 +1385,12 @@ pub fn MenubarSubContent(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let sub_ctx = use_context::<MenubarSubContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *sub_ctx.open.peek());
-    let portal_id = use_hook(|| NEXT_PANEL_ID.fetch_add(1, Ordering::Relaxed));
+    let force_mount = resolve_force_mount::<MenubarMarker>(force_mount);
+    let presence = use_menu_presence(sub_ctx.open, force_mount);
+    let portal_id = use_hook(next_uid);
 
-    use_effect(move || {
-        if (force_mount || (sub_ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    let on_exit_complete = use_callback(move |()| {
-        if !force_mount && !*sub_ctx.open.peek() {
-            mounted.set(false);
-        }
-    });
-
-    let is_mounted = force_mount || (sub_ctx.open)() || mounted();
+    let is_mounted = presence.should_mount;
+    let on_exit_complete = presence.on_exit_complete;
     let entry = is_mounted.then(|| SubPortalEntry {
         id: portal_id,
         bar_ctx,
@@ -1774,15 +1502,11 @@ fn MenubarSubContentInner(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let mut sub_ctx = use_context::<MenubarSubContext>();
-    let panel_id = use_hook(|| NEXT_PANEL_ID.fetch_add(1, Ordering::Relaxed));
+    let panel_id = use_hook(next_uid);
     let parent_panel_id = Some(sub_ctx.parent_panel.panel_id);
     let is_open = (sub_ctx.open)();
     let open_signal: ReadSignal<bool> = sub_ctx.open.into();
-    let preferred_side = if bar_ctx.dir == MenubarDir::Rtl {
-        Side::Left
-    } else {
-        Side::Right
-    };
+    let preferred_side = sub_preferred_side(bar_ctx.dir == MenubarDir::Rtl);
 
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
@@ -1828,38 +1552,21 @@ fn MenubarSubContentInner(
         hide_when_detached,
     );
 
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let flow_group_mount = use_flow_group(FlowOptions {
-        kind: None,
-        items: Some(".v-menu__item"),
-        active: Some("[data-highlighted]"),
-    });
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        wrapper_el.set(el);
+        wrapper_el.set(mounted_html_element(&event));
     });
     let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        flow_group_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        surface_mount.call(event.clone());
+        let el = mounted_html_element(&event);
         if let Some(el) = el.as_ref() {
-            bar_ctx
-                .open_panels
-                .write()
-                .push((panel_id, parent_panel_id, el.clone()));
+            let mut panels = bar_ctx.open_panels.write();
+            if let Some(existing) = panels.iter_mut().find(|(id, _, _)| *id == panel_id) {
+                existing.2 = el.clone();
+            } else {
+                panels.push((panel_id, parent_panel_id, el.clone()));
+            }
         }
         sub_ctx.content_el.set(el.clone());
         content_el.set(el);
@@ -1873,25 +1580,12 @@ fn MenubarSubContentInner(
         let _ = content_el.try_write().map(|mut slot| *slot = None);
     });
 
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (sub_ctx.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            let mode = *sub_ctx.auto_focus.peek();
-            // Opening a submenu by pointer keeps focus on its trigger (matching Radix); keyboard
-            // open moves focus to the first/last submenu item.
-            if mode != MenuOpenFocus::Container {
-                focus_panel_item(&content, mode);
-            }
-        } else if !open {
-            auto_focused.set(false);
+    use_menu_open_focus(sub_ctx.open, content_el, move |content: HtmlElement| {
+        let mode = *sub_ctx.auto_focus.peek();
+        // Opening a submenu by pointer keeps focus on its trigger (matching Radix); keyboard
+        // open moves focus to the first/last submenu item.
+        if mode != MenuOpenFocus::Container {
+            focus_panel_item(&content, mode);
         }
     });
 
@@ -1928,12 +1622,7 @@ fn MenubarSubContentInner(
         open_signal,
         content_el.into(),
         Some(sub_ctx.trigger_el.into()),
-        OverlayLayerConfig {
-            modal: false,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
+        menu_overlay_layer_config(false),
         on_escape,
         on_outside_pointer,
     );
@@ -1963,22 +1652,15 @@ fn MenubarSubContentInner(
         onkeydown: on_keydown,
         onpointerenter: move |_| {
             sub_ctx.parent_panel.sub_close_timer.set(None);
-            sub_ctx.close_timer.set(None);
         },
     });
-    let merged = merge(vec![base, attributes]);
-
-    rsx! {
-        div {
-            "data-radix-popper-content-wrapper": "",
-            dir: bar_ctx.dir.as_str(),
-            popover: portal.then_some("manual"),
-            onmounted: on_wrapper_mount,
-            div { ..merged,
-                ScrollAreaList { {children} }
-            }
-        }
-    }
+    render_menu_popper_shell(
+        bar_ctx.dir.as_str(),
+        portal,
+        on_wrapper_mount,
+        merge(vec![base, attributes]),
+        children,
+    )
 }
 
 /// Groups related menu items under an optional [`MenubarLabel`].
@@ -1987,13 +1669,7 @@ pub fn MenubarGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "menubar-group",
-    });
-    rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
-    }
+    render_menu_group("menubar-group", attributes, children)
 }
 
 /// Non-interactive heading labeling a group of menu items.
@@ -2005,15 +1681,156 @@ pub fn MenubarLabel(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(div {
-        class: "v-menu__group",
-        "data-slot": "menubar-label",
-        "data-part": "group",
-        "data-inset": inset.then_some("true"),
+    render_menu_label("menubar-label", inset, attributes, children)
+}
+
+#[component]
+fn MenubarItemShell(
+    r#as: Option<AsChild>,
+    role: &'static str,
+    slot: &'static str,
+    class: &'static str,
+    inset: bool,
+    aria_checked: Option<&'static str>,
+    data_state: Option<&'static str>,
+    adornment: Option<ItemAdornmentValue>,
+    adornment_id: Option<String>,
+    text_value: Option<String>,
+    has_visual: bool,
+    disabled: ReadSignal<bool>,
+    on_activate: Callback<()>,
+    onmounted: Option<EventHandler<MountedEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
+    onpointerleave: Option<EventHandler<PointerEvent>>,
+    onclick: Option<EventHandler<MouseEvent>>,
+    onfocus: Option<EventHandler<FocusEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    trailing: Option<Element>,
+    attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let mut panel_ctx = use_context::<MenuPanelContext>();
+    let item_id = use_hook(next_uid);
+    let mut item_el = use_signal(|| None::<HtmlElement>);
+    let morph = use_morph(MorphCategory::Nav);
+
+    let mount_item = use_behaviour(move |el| {
+        item_el.set(Some(el));
+        struct Clear {
+            item_el: Signal<Option<HtmlElement>>,
+        }
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                let _ = self.item_el.try_write().map(|mut slot| *slot = None);
+            }
+        }
+        Clear { item_el }
     });
-    rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
-    }
+
+    let is_disabled = disabled();
+    let is_highlighted = !is_disabled && (panel_ctx.highlighted_id)() == Some(item_id);
+    let identity = resolve_item_identity(adornment_id, text_value, &attributes);
+
+    let base = attributes!(div {
+        role,
+        class,
+        tabindex: if is_highlighted { "0" } else { "-1" },
+        aria_checked,
+        aria_disabled: is_disabled.then_some("true"),
+        "data-slot": slot,
+        "data-part": "item",
+        "data-state": data_state,
+        "data-inset": inset.then_some("true"),
+        "data-highlighted": is_highlighted.then_some("true"),
+        "data-disabled": is_disabled.then_some("true"),
+        "data-orientation": "vertical",
+        "data-radix-collection-item": "",
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            mount_item.call(event.clone());
+            if let Some(handler) = onmounted {
+                handler.call(event);
+            }
+        },
+        onpointermove: move |event: PointerEvent| {
+            if let Some(handler) = onpointermove {
+                handler.call(event);
+            }
+            if *disabled.peek() {
+                return;
+            }
+            if *panel_ctx.highlighted_id.peek() != Some(item_id) {
+                if let Some(el) = item_el.peek().as_ref() {
+                    let _ = el.focus();
+                }
+                panel_ctx.highlighted_id.set(Some(item_id));
+            }
+            if panel_ctx.active_sub_id.peek().is_some()
+                && panel_ctx.sub_close_timer.peek().is_none()
+            {
+                let mut active = panel_ctx.active_sub_id;
+                let mut close_timer = panel_ctx.sub_close_timer;
+                close_timer.set(Some(timer::after(SUB_CLOSE_DELAY_MS, move || {
+                    let _ = close_timer.try_write().map(|mut t| *t = None);
+                    let _ = active.try_write().map(|mut a| *a = None);
+                })));
+            }
+        },
+        onpointerleave: move |event: PointerEvent| {
+            if let Some(handler) = onpointerleave {
+                handler.call(event);
+            }
+            if *panel_ctx.highlighted_id.peek() == Some(item_id) {
+                panel_ctx.highlighted_id.set(None);
+                if *panel_ctx.is_open.peek() && let Some(panel) = panel_ctx.content_el.peek().as_ref() {
+                    let _ = panel.focus();
+                }
+            }
+        },
+        onclick: move |event: MouseEvent| {
+            if let Some(handler) = onclick {
+                handler.call(event.clone());
+            }
+            if is_mouse_default_prevented(&event) || *disabled.peek() {
+                return;
+            }
+            on_activate.call(());
+        },
+        onfocus: move |event: FocusEvent| {
+            if let Some(handler) = onfocus {
+                handler.call(event);
+            }
+            if !*disabled.peek() {
+                panel_ctx.highlighted_id.set(Some(item_id));
+            }
+        },
+        onkeydown: move |event: KeyboardEvent| {
+            if let Some(handler) = onkeydown {
+                handler.call(event.clone());
+            }
+            if is_key_default_prevented(&event) || *disabled.peek() {
+                return;
+            }
+            if !is_self_key_event(&event, item_el.peek().as_ref()) {
+                return;
+            }
+            let key = event.key();
+            if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") {
+                event.prevent_default();
+                event.stop_propagation();
+                on_activate.call(());
+            }
+        },
+    });
+    let merged = merge(vec![base, attributes]);
+    let content = adorn_menu_item(
+        children,
+        adornment,
+        &identity,
+        has_visual || r#as.is_some(),
+        trailing,
+    );
+    render_slot_div(r#as, merged, content)
 }
 
 /// Action row inside a [`MenubarContent`] or [`MenubarSubContent`].
@@ -2058,135 +1875,35 @@ pub fn MenubarItem(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let mut panel_ctx = use_context::<MenuPanelContext>();
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
-    let mut item_el = use_signal(|| None::<HtmlElement>);
-    let morph = use_morph(MorphCategory::Nav);
-
-    let mount_item = use_behaviour(move |el| {
-        item_el.set(Some(el));
-        struct Clear {
-            item_el: Signal<Option<HtmlElement>>,
-        }
-        impl Drop for Clear {
-            fn drop(&mut self) {
-                let _ = self.item_el.try_write().map(|mut slot| *slot = None);
-            }
-        }
-        Clear { item_el }
+    let on_activate = use_callback(move |()| {
+        on_select.call(());
+        bar_ctx.close_all_menus.call(true);
     });
-
-    let is_disabled = disabled();
-    let is_highlighted = !is_disabled && (panel_ctx.highlighted_id)() == Some(item_id);
-    let class = match variant {
-        MenubarItemVariant::Default => "v-menu__item",
-        MenubarItemVariant::Danger => "v-menu__item -danger",
-    };
-    let id_attr = find_attr_text(&attributes, "id");
-    let identity = adornment_id.or(text_value).or(id_attr).unwrap_or_default();
-
-    let base = attributes!(div {
-        role: "menuitem",
-        class,
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "menubar-item",
-        "data-part": "item",
-        "data-inset": inset.then_some("true"),
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: move |event: MountedEvent| {
-            morph.call(event.clone());
-            mount_item.call(event.clone());
-            if let Some(handler) = onmounted {
-                handler.call(event);
-            }
-        },
-        onpointermove: move |event: PointerEvent| {
-            if let Some(handler) = onpointermove {
-                handler.call(event);
-            }
-            if *disabled.peek() {
-                return;
-            }
-            if let Some(el) = item_el.peek().as_ref() {
-                let _ = el.focus();
-            }
-            panel_ctx.highlighted_id.set(Some(item_id));
-            if panel_ctx.active_sub_id.peek().is_some() {
-                let mut active = panel_ctx.active_sub_id;
-                let mut close_timer = panel_ctx.sub_close_timer;
-                close_timer.set(Some(timer::after(SUB_CLOSE_DELAY_MS, move || {
-                    close_timer.set(None);
-                    active.set(None);
-                })));
-            }
-        },
-        onpointerleave: move |event: PointerEvent| {
-            if let Some(handler) = onpointerleave {
-                handler.call(event);
-            }
-            if *panel_ctx.highlighted_id.peek() == Some(item_id) {
-                panel_ctx.highlighted_id.set(None);
-                if *panel_ctx.is_open.peek() && let Some(panel) = panel_ctx.content_el.peek().as_ref() {
-                    let _ = panel.focus();
-                }
-            }
-        },
-        onclick: move |event: MouseEvent| {
-            if let Some(handler) = onclick {
-                handler.call(event.clone());
-            }
-            if is_mouse_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            on_select.call(());
-            bar_ctx.close_all_menus.call(true);
-        },
-        onfocus: move |event: FocusEvent| {
-            if let Some(handler) = onfocus {
-                handler.call(event);
-            }
-            if !*disabled.peek() {
-                panel_ctx.highlighted_id.set(Some(item_id));
-            }
-        },
-        onkeydown: move |event: KeyboardEvent| {
-            if let Some(handler) = onkeydown {
-                handler.call(event.clone());
-            }
-            if is_key_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            if !is_self_key_event(&event, item_el.peek().as_ref()) {
-                return;
-            }
-            let key = event.key();
-            if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") {
-                event.prevent_default();
-                event.stop_propagation();
-                on_select.call(());
-                bar_ctx.close_all_menus.call(true);
-            }
-        },
-    });
-    let merged = merge(vec![base, attributes]);
-    let content = adorn_menu_item(
-        children,
-        adornment,
-        &identity,
-        has_visual || r#as.is_some(),
-        None,
-    );
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: content,
-        }),
-        None => rsx! { div { ..merged, {content} } },
+    rsx! {
+        MenubarItemShell {
+            r#as,
+            role: "menuitem",
+            slot: "menubar-item",
+            class: item_variant_class(variant == MenubarItemVariant::Danger),
+            inset,
+            aria_checked: None,
+            data_state: None,
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            on_activate,
+            onmounted,
+            onpointermove,
+            onpointerleave,
+            onclick,
+            onfocus,
+            onkeydown,
+            trailing: None,
+            attributes,
+            {children}
+        }
     }
 }
 
@@ -2234,152 +1951,45 @@ pub fn MenubarCheckboxItem(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let mut panel_ctx = use_context::<MenuPanelContext>();
     let (state, set_state) = use_controlled(checked, default_checked, on_checked_change);
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
-    let mut item_el = use_signal(|| None::<HtmlElement>);
-    let morph = use_morph(MorphCategory::Nav);
-
-    let mount_item = use_behaviour(move |el| {
-        item_el.set(Some(el));
-        struct Clear {
-            item_el: Signal<Option<HtmlElement>>,
-        }
-        impl Drop for Clear {
-            fn drop(&mut self) {
-                let _ = self.item_el.try_write().map(|mut slot| *slot = None);
-            }
-        }
-        Clear { item_el }
-    });
-
     let current = state();
-    let is_disabled = disabled();
-    let is_highlighted = !is_disabled && (panel_ctx.highlighted_id)() == Some(item_id);
-    let show_indicator = current != CheckboxState::Unchecked;
-    let id_attr = find_attr_text(&attributes, "id");
-    let identity = adornment_id.or(text_value).or(id_attr).unwrap_or_default();
-
-    let toggle = use_callback(move |()| {
+    let on_activate = use_callback(move |()| {
         let next = toggle_checkbox_state(*state.peek());
         set_state.call(next);
         on_select.call(());
         bar_ctx.close_all_menus.call(true);
     });
-
-    let base = attributes!(div {
-        role: "menuitemcheckbox",
-        class: "v-menu__item",
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_checked: checked_aria_str(current),
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "menubar-checkbox-item",
-        "data-part": "item",
-        "data-state": checked_state_str(current),
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: move |event: MountedEvent| {
-            morph.call(event.clone());
-            mount_item.call(event.clone());
-            if let Some(handler) = onmounted {
-                handler.call(event);
-            }
-        },
-        onpointermove: move |event: PointerEvent| {
-            if let Some(handler) = onpointermove {
-                handler.call(event);
-            }
-            if *disabled.peek() {
-                return;
-            }
-            if let Some(el) = item_el.peek().as_ref() {
-                let _ = el.focus();
-            }
-            panel_ctx.highlighted_id.set(Some(item_id));
-            if panel_ctx.active_sub_id.peek().is_some() {
-                let mut active = panel_ctx.active_sub_id;
-                let mut close_timer = panel_ctx.sub_close_timer;
-                close_timer.set(Some(timer::after(SUB_CLOSE_DELAY_MS, move || {
-                    close_timer.set(None);
-                    active.set(None);
-                })));
-            }
-        },
-        onpointerleave: move |event: PointerEvent| {
-            if let Some(handler) = onpointerleave {
-                handler.call(event);
-            }
-            if *panel_ctx.highlighted_id.peek() == Some(item_id) {
-                panel_ctx.highlighted_id.set(None);
-                if *panel_ctx.is_open.peek() && let Some(panel) = panel_ctx.content_el.peek().as_ref() {
-                    let _ = panel.focus();
-                }
-            }
-        },
-        onclick: move |event: MouseEvent| {
-            if let Some(handler) = onclick {
-                handler.call(event.clone());
-            }
-            if is_mouse_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            toggle.call(());
-        },
-        onfocus: move |event: FocusEvent| {
-            if let Some(handler) = onfocus {
-                handler.call(event);
-            }
-            if !*disabled.peek() {
-                panel_ctx.highlighted_id.set(Some(item_id));
-            }
-        },
-        onkeydown: move |event: KeyboardEvent| {
-            if let Some(handler) = onkeydown {
-                handler.call(event.clone());
-            }
-            if is_key_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            if !is_self_key_event(&event, item_el.peek().as_ref()) {
-                return;
-            }
-            let key = event.key();
-            if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") {
-                event.prevent_default();
-                event.stop_propagation();
-                toggle.call(());
-            }
-        },
-    });
-    let merged = merge(vec![base, attributes]);
-    let trailing = rsx! {
-        span { class: "v-menu__check", "aria-hidden": "true",
-            if show_indicator {
-                span {
-                    "data-slot": "menubar-item-indicator",
-                    "data-part": "indicator",
-                    "data-state": checked_state_str(current),
-                    AnimatedIcon { icon: icons::CHECK, preset: IconMotion::Validation, size: IconSize::Default }
-                }
-            }
-        }
-    };
-    let content = adorn_menu_item(
-        children,
-        adornment,
-        &identity,
-        has_visual || r#as.is_some(),
-        Some(trailing),
+    let trailing = render_menu_item_indicator(
+        "menubar-item-indicator",
+        current != CheckboxState::Unchecked,
+        checked_state_str(current),
+        icons::CHECK,
     );
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: content,
-        }),
-        None => rsx! { div { ..merged, {content} } },
+    rsx! {
+        MenubarItemShell {
+            r#as,
+            role: "menuitemcheckbox",
+            slot: "menubar-checkbox-item",
+            class: "v-menu__item",
+            inset: false,
+            aria_checked: Some(aria_checked_str(current)),
+            data_state: Some(checked_state_str(current)),
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            on_activate,
+            onmounted,
+            onpointermove,
+            onpointerleave,
+            onclick,
+            onfocus,
+            onkeydown,
+            trailing: Some(trailing),
+            attributes,
+            {children}
+        }
     }
 }
 
@@ -2398,17 +2008,8 @@ pub fn MenubarRadioGroup(
     children: Element,
 ) -> Element {
     let (current, set_value) = use_controlled(value, default_value, on_value_change);
-    use_context_provider(|| MenubarRadioGroupContext {
-        value: current,
-        set_value,
-    });
-    let base = attributes!(div {
-        role: "group",
-        "data-slot": "menubar-radiogroup",
-    });
-    rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
-    }
+    use_context_provider(|| MenubarRadioGroupContext::new(current, set_value));
+    render_menu_group("menubar-radiogroup", attributes, children)
 }
 
 /// Radio option row inside a [`MenubarRadioGroup`].
@@ -2449,150 +2050,40 @@ pub fn MenubarRadioItem(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let mut panel_ctx = use_context::<MenuPanelContext>();
     let radio_ctx = use_context::<MenubarRadioGroupContext>();
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
-    let mut item_el = use_signal(|| None::<HtmlElement>);
-    let morph = use_morph(MorphCategory::Nav);
-
-    let mount_item = use_behaviour(move |el| {
-        item_el.set(Some(el));
-        struct Clear {
-            item_el: Signal<Option<HtmlElement>>,
-        }
-        impl Drop for Clear {
-            fn drop(&mut self) {
-                let _ = self.item_el.try_write().map(|mut slot| *slot = None);
-            }
-        }
-        Clear { item_el }
-    });
-
     let is_checked = (radio_ctx.value)() == value;
-    let is_disabled = disabled();
-    let is_highlighted = !is_disabled && (panel_ctx.highlighted_id)() == Some(item_id);
-    let id_attr = find_attr_text(&attributes, "id");
-    let identity = adornment_id.or(text_value).or(id_attr).unwrap_or_default();
-
-    let select = use_callback(move |()| {
+    let on_activate = use_callback(move |()| {
         radio_ctx.set_value.call(value.clone());
         on_select.call(());
         bar_ctx.close_all_menus.call(true);
     });
-
-    let base = attributes!(div {
-        role: "menuitemradio",
-        class: "v-menu__item",
-        tabindex: if is_highlighted { "0" } else { "-1" },
-        aria_checked: if is_checked { "true" } else { "false" },
-        aria_disabled: is_disabled.then_some("true"),
-        "data-slot": "menubar-radio-item",
-        "data-part": "item",
-        "data-state": if is_checked { "checked" } else { "unchecked" },
-        "data-highlighted": is_highlighted.then_some("true"),
-        "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": "vertical",
-        "data-radix-collection-item": "",
-        onmounted: move |event: MountedEvent| {
-            morph.call(event.clone());
-            mount_item.call(event.clone());
-            if let Some(handler) = onmounted {
-                handler.call(event);
-            }
-        },
-        onpointermove: move |event: PointerEvent| {
-            if let Some(handler) = onpointermove {
-                handler.call(event);
-            }
-            if *disabled.peek() {
-                return;
-            }
-            if let Some(el) = item_el.peek().as_ref() {
-                let _ = el.focus();
-            }
-            panel_ctx.highlighted_id.set(Some(item_id));
-            if panel_ctx.active_sub_id.peek().is_some() {
-                let mut active = panel_ctx.active_sub_id;
-                let mut close_timer = panel_ctx.sub_close_timer;
-                close_timer.set(Some(timer::after(SUB_CLOSE_DELAY_MS, move || {
-                    close_timer.set(None);
-                    active.set(None);
-                })));
-            }
-        },
-        onpointerleave: move |event: PointerEvent| {
-            if let Some(handler) = onpointerleave {
-                handler.call(event);
-            }
-            if *panel_ctx.highlighted_id.peek() == Some(item_id) {
-                panel_ctx.highlighted_id.set(None);
-                if *panel_ctx.is_open.peek() && let Some(panel) = panel_ctx.content_el.peek().as_ref() {
-                    let _ = panel.focus();
-                }
-            }
-        },
-        onclick: move |event: MouseEvent| {
-            if let Some(handler) = onclick {
-                handler.call(event.clone());
-            }
-            if is_mouse_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            select.call(());
-        },
-        onfocus: move |event: FocusEvent| {
-            if let Some(handler) = onfocus {
-                handler.call(event);
-            }
-            if !*disabled.peek() {
-                panel_ctx.highlighted_id.set(Some(item_id));
-            }
-        },
-        onkeydown: move |event: KeyboardEvent| {
-            if let Some(handler) = onkeydown {
-                handler.call(event.clone());
-            }
-            if is_key_default_prevented(&event) || *disabled.peek() {
-                return;
-            }
-            if !is_self_key_event(&event, item_el.peek().as_ref()) {
-                return;
-            }
-            let key = event.key();
-            if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") {
-                event.prevent_default();
-                event.stop_propagation();
-                select.call(());
-            }
-        },
-    });
-    let merged = merge(vec![base, attributes]);
-    let trailing = rsx! {
-        span { class: "v-menu__check", "aria-hidden": "true",
-            if is_checked {
-                span {
-                    "data-slot": "menubar-item-indicator",
-                    "data-part": "indicator",
-                    "data-state": "checked",
-                    AnimatedIcon { icon: icons::DOT, preset: IconMotion::Validation, size: IconSize::Default }
-                }
-            }
+    let trailing =
+        render_menu_item_indicator("menubar-item-indicator", is_checked, "checked", icons::DOT);
+    rsx! {
+        MenubarItemShell {
+            r#as,
+            role: "menuitemradio",
+            slot: "menubar-radio-item",
+            class: "v-menu__item",
+            inset: false,
+            aria_checked: Some(if is_checked { "true" } else { "false" }),
+            data_state: Some(if is_checked { "checked" } else { "unchecked" }),
+            adornment,
+            adornment_id,
+            text_value,
+            has_visual,
+            disabled,
+            on_activate,
+            onmounted,
+            onpointermove,
+            onpointerleave,
+            onclick,
+            onfocus,
+            onkeydown,
+            trailing: Some(trailing),
+            attributes,
+            {children}
         }
-    };
-    let content = adorn_menu_item(
-        children,
-        adornment,
-        &identity,
-        has_visual || r#as.is_some(),
-        Some(trailing),
-    );
-
-    match r#as {
-        Some(render) => render.call(Slot {
-            attributes: merged,
-            children: content,
-        }),
-        None => rsx! { div { ..merged, {content} } },
     }
 }
 
@@ -2601,16 +2092,7 @@ pub fn MenubarRadioItem(
 pub fn MenubarSeparator(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let base = attributes!(div {
-        role: "separator",
-        class: "v-menu__sep",
-        aria_orientation: "horizontal",
-        "data-slot": "menubar-separator",
-        "data-part": "separator",
-    });
-    rsx! {
-        div { ..merge(vec![base, attributes]) }
-    }
+    render_menu_separator("menubar-separator", attributes)
 }
 
 /// Trailing keyboard shortcut hint aligned to the end of a menu item.
@@ -2619,12 +2101,7 @@ pub fn MenubarShortcut(
     #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base = attributes!(span {
-        "data-slot": "menubar-shortcut",
-    });
-    rsx! {
-        span { ..merge(vec![base, attributes]), {children} }
-    }
+    render_menu_shortcut("menubar-shortcut", attributes, children)
 }
 
 #[cfg(test)]
@@ -2730,9 +2207,9 @@ mod tests {
             toggle_checkbox_state(CheckboxState::Checked),
             CheckboxState::Unchecked
         );
-        assert_eq!(checked_aria_str(CheckboxState::Checked), "true");
-        assert_eq!(checked_aria_str(CheckboxState::Unchecked), "false");
-        assert_eq!(checked_aria_str(CheckboxState::Indeterminate), "mixed");
+        assert_eq!(aria_checked_str(CheckboxState::Checked), "true");
+        assert_eq!(aria_checked_str(CheckboxState::Unchecked), "false");
+        assert_eq!(aria_checked_str(CheckboxState::Indeterminate), "mixed");
         assert_eq!(checked_state_str(CheckboxState::Checked), "checked");
         assert_eq!(checked_state_str(CheckboxState::Unchecked), "unchecked");
         assert_eq!(
