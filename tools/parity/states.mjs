@@ -205,6 +205,21 @@ export default {
       },
     },
   ],
+  "area-chart": [
+    ...["step", "stacked"].map((name) => ({
+      name, run: (page) => page.selectOption("#area-mode", name),
+    })),
+    ...["Next week", "All zero", "Missing observations", "Empty dataset"].map((label) => ({
+      name: label.toLowerCase().replaceAll(" ", "-"),
+      run: async (page) => {
+        await page.click(".v-chart-control [role=combobox]");
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+    { name: "hidden-series", run: click(".v-chart-legend button") },
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    { name: "inspect", run: (page) => page.press(".v-chart-svg", "ArrowRight") },
+  ],
   "article-headings": [
     { name: "focus", run: (page) => page.keyboard.press("Tab") },
     { name: "paused", run: click("#headings-pause") },
