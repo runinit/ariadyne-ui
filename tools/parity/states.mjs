@@ -519,6 +519,9 @@ export default {
     { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); } },
     { name: "checking", at: [64, 320], run: click("#toggle") },
   ],
+  "click-spark": [
+    { name: "click", run: click('[data-slot="click-spark"] button') },
+  ],
   "code-block": [
     { name: "viewport-focus", run: (page) => page.focus('#source [data-slot="scroll-area-viewport"]') },
     { name: "copy-focus", run: (page) => page.focus("#copy") },
