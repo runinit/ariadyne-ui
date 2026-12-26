@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ClickSpark};
+use ariadyne_ui::ui::{Button, ClickSpark};
 use dioxus::prelude::*;
 
 #[component]

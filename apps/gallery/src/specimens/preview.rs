@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, Preview};
+use ariadyne_ui::ui::{Button, ButtonVariant, Preview};
 use dioxus::prelude::*;
 
 #[component]

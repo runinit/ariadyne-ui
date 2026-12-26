@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/cojeev-ui", "apps/gallery"]
+members = ["crates/ariadyne-ui", "apps/gallery"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,7 +10,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-cojeev-ui = { path = "crates/cojeev-ui" }
+ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }
 # Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", default-features = false }

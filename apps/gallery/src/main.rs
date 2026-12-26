@@ -6,7 +6,7 @@
 mod parity;
 mod specimens;
 
-use cojeev_ui::CojeevStyles;
+use ariadyne_ui::AriadyneStyles;
 use dioxus::prelude::*;
 use specimens::Specimen;
 
@@ -37,7 +37,7 @@ fn App() -> Element {
     });
 
     rsx! {
-        CojeevStyles {}
+        AriadyneStyles {}
         main { padding: "var(--s-8)",
             if let Some(name) = only {
                 section { id: "{name}", Specimen { name: name.clone() } }

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{AgentState, AgentStateSize, AgentStatus, Button, ButtonSize, ButtonVariant};
+use ariadyne_ui::ui::{AgentState, AgentStateSize, AgentStatus, Button, ButtonSize, ButtonVariant};
 use dioxus::prelude::*;
 
 fn demo_description(status: AgentStatus) -> &'static str {

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, Label, ScrollExpand, Slider, SliderThumbLabel};
+use ariadyne_ui::ui::{Button, ButtonVariant, Label, ScrollExpand, Slider, SliderThumbLabel};
 use dioxus::prelude::*;
 
 #[component]

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const SAMPLE_SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'%3E%3Crect width='160' height='120' fill='%232e6fa8'/%3E%3Ccircle cx='120' cy='38' r='22' fill='%23f4d35e'/%3E%3Cpath d='M0 88 L48 52 L92 84 L126 60 L160 92 L160 120 L0 120 Z' fill='%235b7c4f'/%3E%3C/svg%3E";

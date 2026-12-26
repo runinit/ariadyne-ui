@@ -1,6 +1,6 @@
 //! Weekly collections with selectable bar geometry, presentation and sample data.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn sample_points(mode: &str) -> Vec<ChartPoint> {

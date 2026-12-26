@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

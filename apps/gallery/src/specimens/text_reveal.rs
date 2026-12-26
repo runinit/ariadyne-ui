@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, TextReveal, TextRevealAs, TextRevealDirection,
     TextRevealSplit, TextRevealVariant,
 };

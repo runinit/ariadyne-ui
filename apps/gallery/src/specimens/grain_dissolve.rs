@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, GrainDissolve};
+use ariadyne_ui::ui::{Button, ButtonVariant, GrainDissolve};
 use dioxus::prelude::*;
 
 fn study(color: &str, title: &str, caption: &str) -> Element {

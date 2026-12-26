@@ -1,6 +1,6 @@
 //! Interactive pie and donut chart specimen matching upstream `PieChartExample`.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn base_slices() -> Vec<ChartSlice> {

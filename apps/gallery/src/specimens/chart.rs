@@ -1,6 +1,6 @@
 //! Interactive chart frame and compact chart compositions.
 
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn marks(plot: ChartPlotState) -> Element {

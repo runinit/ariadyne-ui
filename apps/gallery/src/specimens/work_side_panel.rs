@@ -1,4 +1,4 @@
-use cojeev_ui::ui::work_side_panel::WorkSidePanel;
+use ariadyne_ui::ui::work_side_panel::WorkSidePanel;
 use dioxus::prelude::*;
 
 #[component]

@@ -1,6 +1,6 @@
 //! Gallery specimen for `dots-background`.
 
-use cojeev_ui::ui::DotsBackground;
+use ariadyne_ui::ui::DotsBackground;
 use dioxus::prelude::*;
 
 use super::subtle_background::SubtleBackgroundDemo;

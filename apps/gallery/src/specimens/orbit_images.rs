@@ -1,5 +1,5 @@
 use super::reference_studies::studio_images;
-use cojeev_ui::ui::{Button, ButtonVariant, OrbitImage, OrbitImages};
+use ariadyne_ui::ui::{Button, ButtonVariant, OrbitImage, OrbitImages};
 use dioxus::prelude::*;
 
 #[component]

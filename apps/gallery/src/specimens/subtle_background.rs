@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     BodySecondary, Button, ButtonSize, Icon, IconSize, Label, Meta, Slider, SliderOutput,
     SliderRow, SliderWrapper, Title, icons,
 };

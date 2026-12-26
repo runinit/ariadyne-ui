@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const SCROLL_TEXT: &str = "Line 01 — Quiet margin notes\nLine 02 — Keep the draft moving\nLine 03 — Short paragraphs breathe\nLine 04 — Measure before trimming\nLine 05 — Let headings carry weight\nLine 06 — Save the rough sketches\nLine 07 — Review spacing at rest\nLine 08 — Check focus visibility\nLine 09 — Preserve native editing\nLine 10 — Scrollbars track edits\nLine 11 — Resize from lower edge\nLine 12 — Keyboard navigation works\nLine 13 — Respect reduced motion\nLine 14 — Keep light and dark clear\nLine 15 — Verify narrow viewports\nLine 16 — Final line in the buffer";

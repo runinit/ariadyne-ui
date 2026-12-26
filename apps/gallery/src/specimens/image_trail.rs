@@ -1,6 +1,6 @@
 //! Gallery specimen for `image-trail`, mirroring upstream `ImageTrailExample`.
 
-use cojeev_ui::ui::{Button, ImageTrail, ReferenceFieldTone};
+use ariadyne_ui::ui::{Button, ImageTrail, ReferenceFieldTone};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;

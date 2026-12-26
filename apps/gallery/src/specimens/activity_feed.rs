@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 fn base_entries(on_undo_brief: EventHandler<MouseEvent>) -> Vec<ActivityEntry> {

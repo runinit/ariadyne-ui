@@ -10,10 +10,10 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 
 | Path | Contents |
 | --- | --- |
-| `crates/cojeev-ui/src/ui` | Components, one module per upstream file |
-| `crates/cojeev-ui/src/motion` | Springs, contours, clock, browser driver (Phase 1) |
-| `crates/cojeev-ui/styles` | `x.css` copied from upstream, `x.base.css` written here |
-| `crates/cojeev-ui/assets` | Fonts and the generated `cojeev.css` |
+| `crates/ariadyne-ui/src/ui` | Components, one module per upstream file |
+| `crates/ariadyne-ui/src/motion` | Springs, contours, clock, browser driver (Phase 1) |
+| `crates/ariadyne-ui/styles` | `x.css` copied from upstream, `x.base.css` written here |
+| `crates/ariadyne-ui/assets` | Fonts and the generated `ariadyne.css` |
 | `apps/gallery/src/specimens` | One specimen per component. `?only=button` shows it alone |
 | `apps/docs` *(planned)* | Live Rust/Dioxus documentation site deployed to GitHub Pages (separate from `apps/gallery` parity specimens) |
 | `.github/workflows` *(planned)* | GitHub Actions CI and Pages deployment workflows |
@@ -40,7 +40,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 1. **Upstream is the specification.** Read the component's TSX, CSS, helpers and tests before writing Rust. If the port and upstream disagree, the port is wrong unless a decision in the plan says otherwise.
 2. **Port in order.** Lowest phase, then lowest wave. Never stub a dependency to get ahead.
 3. **Wrap `dioxus-primitives`, never fork it.** Check the pinned source, not memory: `~/.cargo/git/checkouts/components-*/8db95e8`.
-4. **Never edit generated files:** `assets/cojeev.css`, `docs/INVENTORY.md`, generated icons. The only hand-edited field in `docs/inventory.json` is `note`.
+4. **Never edit generated files:** `assets/ariadyne*.css`, `docs/INVENTORY.md`, generated icons. The only hand-edited field in `docs/inventory.json` is `note`.
 5. **Look up Dioxus APIs before using them.** This is 0.7.10. Much online material covers 0.5, 0.6 or 0.8 pre-releases.
 6. **Do not mark a component done** until every point below holds. Say what you did not verify.
 

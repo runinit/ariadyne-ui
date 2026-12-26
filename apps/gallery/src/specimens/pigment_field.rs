@@ -1,4 +1,4 @@
-use cojeev_ui::{
+use ariadyne_ui::{
     Slot,
     ui::{
         BodySecondary, Button, ButtonSize, ButtonVariant, Card, Label, LabelSize, Meta,

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, Strands};
+use ariadyne_ui::ui::{Button, Strands};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;

@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Adjuster, MotionControls};
+use ariadyne_ui::ui::{Adjuster, MotionControls};
 use dioxus::prelude::*;
 
 #[component]

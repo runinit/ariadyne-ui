@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Meta, focus_session::FocusSession, *};
+use ariadyne_ui::ui::{Meta, focus_session::FocusSession, *};
 use dioxus::prelude::*;
 
 #[component]

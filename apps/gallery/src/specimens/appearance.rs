@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{AppearanceControls, AppearanceMenu, AppearanceProvider, default_appearance};
+use ariadyne_ui::ui::{AppearanceControls, AppearanceMenu, AppearanceProvider, default_appearance};
 use dioxus::prelude::*;
 
 #[component]

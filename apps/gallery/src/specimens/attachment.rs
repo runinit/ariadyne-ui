@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const WRAP: &str = "display:grid;gap:12px;width:100%;max-width:480px;min-width:0";

@@ -1,6 +1,6 @@
 //! Gallery specimen for `ghost-cursor`, mirroring upstream `GhostCursorExample`.
 
-use cojeev_ui::ui::{Button, GhostCursor, ReferenceFieldTone};
+use ariadyne_ui::ui::{Button, GhostCursor, ReferenceFieldTone};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;

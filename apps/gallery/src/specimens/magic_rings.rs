@@ -1,6 +1,6 @@
 //! Gallery specimen mirroring upstream `MagicRingsExample`.
 
-use cojeev_ui::ui::{Button, MagicRings, ReferenceFieldTone};
+use ariadyne_ui::ui::{Button, MagicRings, ReferenceFieldTone};
 use dioxus::prelude::*;
 
 use super::reference_studies::studio_images;

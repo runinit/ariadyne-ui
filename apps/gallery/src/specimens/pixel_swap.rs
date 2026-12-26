@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, PixelSwap};
+use ariadyne_ui::ui::{Button, PixelSwap};
 use dioxus::prelude::*;
 
 fn study(color: &str, caption: &str) -> Element {

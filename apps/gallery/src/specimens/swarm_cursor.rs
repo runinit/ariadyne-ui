@@ -1,5 +1,5 @@
 use super::reference_studies::studio_images;
-use cojeev_ui::ui::{Button, SwarmCursor};
+use ariadyne_ui::ui::{Button, SwarmCursor};
 use dioxus::prelude::*;
 
 #[component]

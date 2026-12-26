@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonSize, ButtonVariant, ParticleText, ReferenceTextSize};
+use ariadyne_ui::ui::{Button, ButtonSize, ButtonVariant, ParticleText, ReferenceTextSize};
 use dioxus::prelude::*;
 
 #[component]

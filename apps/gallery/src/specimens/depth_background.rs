@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{DepthBackground, DepthBackgroundVariant::*};
+use ariadyne_ui::ui::{DepthBackground, DepthBackgroundVariant::*};
 use dioxus::prelude::*;
 
 #[component]

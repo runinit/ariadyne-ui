@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Separator, SeparatorOrientation};
+use ariadyne_ui::ui::{Separator, SeparatorOrientation};
 use dioxus::prelude::*;
 
 #[component]

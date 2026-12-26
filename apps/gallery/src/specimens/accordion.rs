@@ -1,4 +1,4 @@
-use cojeev_ui::{Slot, ui::*};
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 #[component]

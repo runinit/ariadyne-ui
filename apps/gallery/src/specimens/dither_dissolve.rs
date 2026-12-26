@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, DitherDissolve};
+use ariadyne_ui::ui::{Button, DitherDissolve};
 use dioxus::prelude::*;
 
 fn scene(second: bool) -> Element {

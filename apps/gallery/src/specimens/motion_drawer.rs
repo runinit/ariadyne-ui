@@ -1,4 +1,4 @@
-use cojeev_ui::ui::*;
+use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 const CHAPTERS: &[(&str, &str)] = &[
@@ -241,7 +241,7 @@ pub fn Specimen() -> Element {
                     title: "Chapters",
                     description: "Opened from a plain trigger to isolate drawer spring motion.",
                     width: 300.0,
-                    trigger: move |slot: cojeev_ui::Slot| rsx! {
+                    trigger: move |slot: ariadyne_ui::Slot| rsx! {
                         button { style: plain_trigger, ..slot.attributes, "Plain trigger" }
                     },
                     p { style: "margin:0;line-height:1.5;color:var(--v-text-2)",

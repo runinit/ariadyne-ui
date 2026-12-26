@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Button, ButtonVariant, InfiniteSpiral, InfiniteSpiralItem};
+use ariadyne_ui::ui::{Button, ButtonVariant, InfiniteSpiral, InfiniteSpiralItem};
 use dioxus::prelude::*;
 
 #[component]

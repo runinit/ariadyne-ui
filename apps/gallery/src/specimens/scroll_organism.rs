@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{Body, ScrollOrganism};
+use ariadyne_ui::ui::{Body, ScrollOrganism};
 use dioxus::prelude::*;
 
 #[component]

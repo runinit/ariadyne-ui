@@ -1,4 +1,4 @@
-use cojeev_ui::ui::{
+use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, SemanticBloom, SemanticBloomControls, SemanticBloomTone,
 };
 use dioxus::prelude::*;

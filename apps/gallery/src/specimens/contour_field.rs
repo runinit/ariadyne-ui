@@ -1,6 +1,6 @@
 //! Gallery specimen for [`ContourField`].
 
-use cojeev_ui::{
+use ariadyne_ui::{
     AsChild, Slot,
     ui::{
         BodySecondary, Button, ButtonSize, ButtonVariant, Card, ContourField, Label, LabelSize,
