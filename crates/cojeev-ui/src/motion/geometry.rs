@@ -173,10 +173,11 @@ pub(crate) fn js_round(v: f64) -> f64 {
 /// JavaScript's `toFixed`. Rust rounds exact halves to even; JavaScript rounds them away from zero.
 pub(crate) fn push_fixed(out: &mut String, v: f64, digits: usize) {
     use std::fmt::Write;
-    let scale = 10f64.powi(digits as i32);
-    let scaled = v.abs() * scale;
-    let tie = scaled.fract() == 0.5 && scaled / scale == v.abs();
+    let p = v.abs() * 2f64.powi(digits as i32 + 1);
+    let tie = p.is_finite() && p.fract() == 0.0 && p % 2.0 == 1.0;
     let v = if tie {
+        let scale = 10f64.powi(digits as i32);
+        let scaled = v.abs() * scale;
         scaled.ceil() / scale * v.signum()
     } else {
         v + 0.0
@@ -226,12 +227,19 @@ mod tests {
             (-0.125, "-0.13"),
             (10.375, "10.38"),
             (1.005, "1.00"),
+            (96.475, "96.47"),
+            (164.575, "164.57"),
+            (221.325, "221.32"),
+            (12.825, "12.82"),
+            (27.075, "27.07"),
+            (44.175, "44.17"),
             (-0.001, "-0.00"),
             (-0.0, "0.00"),
             (3.0, "3.00"),
         ] {
             assert_eq!(fixed(v, 2), expected, "{v}");
         }
+        assert_eq!(fixed(65.5625, 3), "65.563");
     }
 
     #[test]
