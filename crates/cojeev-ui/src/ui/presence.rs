@@ -201,12 +201,19 @@ pub fn MotionSurface(
     let mut counted = use_hook(|| CopyValue::new(false));
     let mut count = move |on: bool| {
         if let Some(mut boundary) = boundary
-            && counted.replace(on) != on
+            && counted.try_write().is_ok_and(|mut c| {
+                let changed = *c != on;
+                *c = on;
+                changed
+            })
         {
-            let surfaces = *boundary.surfaces.peek();
-            boundary
-                .surfaces
-                .set(if on { surfaces + 1 } else { surfaces - 1 });
+            let _ = boundary.surfaces.try_write().map(|mut surfaces| {
+                *surfaces = if on {
+                    surfaces.saturating_add(1)
+                } else {
+                    surfaces.saturating_sub(1)
+                };
+            });
         }
     };
     let left = use_callback(move |()| count(false));

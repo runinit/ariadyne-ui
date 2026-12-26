@@ -950,9 +950,20 @@ fn use_now(running: bool) -> Option<f64> {
         };
         use std::{cell::RefCell, rc::Rc};
 
+        type SampleFn = Rc<dyn Fn()>;
+        type SampleSlot = Rc<RefCell<Option<SampleFn>>>;
+
         struct NowGuard {
-            _timer: Rc<RefCell<Option<Timer>>>,
+            timer: Rc<RefCell<Option<Timer>>>,
+            sample_fn: SampleSlot,
             _vis: Option<Listener>,
+        }
+
+        impl Drop for NowGuard {
+            fn drop(&mut self) {
+                self.timer.borrow_mut().take();
+                self.sample_fn.borrow_mut().take();
+            }
         }
 
         let now = use_signal(|| None::<f64>);
@@ -962,20 +973,24 @@ fn use_now(running: bool) -> Option<f64> {
             if !running || !BROWSER {
                 return;
             }
-            type SampleFn = Rc<dyn Fn()>;
             let slot: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
-            let sample_fn: Rc<RefCell<Option<SampleFn>>> = Rc::new(RefCell::new(None));
+            let sample_fn: SampleSlot = Rc::new(RefCell::new(None));
             let tick: Rc<dyn Fn()> = {
-                let slot = Rc::clone(&slot);
-                let sample_fn = Rc::clone(&sample_fn);
+                let slot_weak = Rc::downgrade(&slot);
+                let sample_weak = Rc::downgrade(&sample_fn);
                 Rc::new(move || {
+                    let Some(slot) = slot_weak.upgrade() else {
+                        return;
+                    };
                     slot.borrow_mut().take();
                     if dom::hidden() {
                         return;
                     }
                     let mut now = now;
                     let _ = now.try_write().map(|mut s| *s = Some(js_sys::Date::now()));
-                    if let Some(cb) = sample_fn.borrow().clone() {
+                    if let Some(sample_fn) = sample_weak.upgrade()
+                        && let Some(cb) = sample_fn.borrow().clone()
+                    {
                         *slot.borrow_mut() = Some(timer::after(1000.0, move || cb()));
                     }
                 })
@@ -986,7 +1001,8 @@ fn use_now(running: bool) -> Option<f64> {
             let vis = dom::document()
                 .map(|doc| dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| tick()));
             guard.set(Some(NowGuard {
-                _timer: slot,
+                timer: slot,
+                sample_fn,
                 _vis: vis,
             }));
         }));

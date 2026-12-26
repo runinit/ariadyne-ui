@@ -259,8 +259,8 @@ fn use_global_appearance() -> Signal<AppearanceSettings> {
         let _listeners = use_hook(move || {
             CopyValue::new(browser::subscribe(move || {
                 let next = browser::get_snapshot();
-                if *settings.peek() != next {
-                    settings.set(next);
+                if settings.try_read().is_ok_and(|s| *s != next) {
+                    let _ = settings.try_write().map(|mut s| *s = next);
                 }
             }))
         });

@@ -231,6 +231,7 @@ struct ToastInteractiveCtx {
 
 struct SlotRegistrationGuard {
     id: usize,
+    sig: Signal<ToastSlotState>,
     slots: Signal<Vec<(usize, Signal<ToastSlotState>)>>,
 }
 
@@ -240,6 +241,7 @@ impl Drop for SlotRegistrationGuard {
             .slots
             .try_write()
             .map(|mut list| list.retain(|(id, _)| *id != self.id));
+        self.sig.manually_drop();
     }
 }
 
@@ -762,6 +764,7 @@ pub fn Toast(
     let _guard = use_hook(|| {
         CopyValue::new(SlotRegistrationGuard {
             id: slot_id,
+            sig: slot_sig,
             slots: provider.slots,
         })
     });
