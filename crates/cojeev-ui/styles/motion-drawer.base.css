@@ -1,0 +1,25 @@
+/* Reset UA [popover] chrome so top-layer overlay and panel match fixed viewport geometry,
+   and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
+[popover][data-slot="motion-drawer-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="motion-drawer-content"] {
+  height: auto;
+  left: auto;
+  right: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}

@@ -703,6 +703,36 @@ export default {
     },
     { name: "opening", at: [64, 160, 480], run: click("#trigger-file") },
   ],
+  "motion-drawer": [
+    { name: "open-default", run: click("#drawer-default button") },
+    { name: "open-floating", run: click("#drawer-floating button") },
+    { name: "open-stack", run: click("#drawer-stack button") },
+    {
+      name: "stack-select-tab",
+      run: async (page) => {
+        await page.click("#drawer-stack button");
+        await page.click('[role="tab"]:has-text("Shapes")');
+      },
+    },
+    { name: "open-stack-legacy", run: click("#drawer-stack-legacy button") },
+    { name: "open-bottom", run: click("#drawer-bottom button") },
+    { name: "open-rtl-start", run: click("#drawer-rtl button") },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.click("#drawer-default button");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "backdrop-close",
+      run: async (page) => {
+        await page.click("#drawer-floating button");
+        await page.mouse.click(10, 10);
+      },
+    },
+    { name: "opening", at: [64, 160, 480], run: click("#drawer-plain button") },
+  ],
   "multi-select": [
     { name: "open", run: click("#ms-main") },
     {
