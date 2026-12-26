@@ -816,6 +816,68 @@ export default {
     },
   ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
+  swapy: [
+    { name: "list", run: click("#mode-list") },
+    { name: "disabled", run: click("#toggle-disabled") },
+    { name: "empty", run: click("#toggle-empty") },
+    { name: "button-swap", run: click('#swapy-main [aria-label="Move Collect later"]') },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#swapy-main [aria-label="Move Collect"]');
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          () =>
+            document.querySelector('#swapy-main [data-swap-id]')?.getAttribute("data-swap-id") ===
+            "connect",
+        );
+      },
+    },
+    {
+      name: "drag-hover",
+      run: async (page) => {
+        const handle = await page.locator('#swapy-main [aria-label="Move Collect"]').boundingBox();
+        const target = await page.locator('#swapy-main [data-swap-id="connect"]').boundingBox();
+        if (!handle || !target) return;
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {
+          steps: 4,
+        });
+      },
+    },
+    {
+      name: "drag-swap",
+      run: async (page) => {
+        const handle = await page.locator('#swapy-main [aria-label="Move Collect"]').boundingBox();
+        const target = await page.locator('#swapy-main [data-swap-id="connect"]').boundingBox();
+        if (!handle || !target) return;
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {
+          steps: 6,
+        });
+        await page.mouse.up();
+        await page.waitForFunction(
+          () =>
+            document.querySelector('#swapy-main [data-swap-id]')?.getAttribute("data-swap-id") ===
+            "connect",
+        );
+      },
+    },
+    {
+      name: "restore",
+      run: async (page) => {
+        await page.click('#swapy-main [aria-label="Move Collect later"]');
+        await page.click("#restore-order");
+      },
+    },
+    {
+      name: "swapping",
+      at: [64, 160, 400],
+      run: click('#swapy-main [aria-label="Move Collect later"]'),
+    },
+  ],
   switch: [
     { name: "focus", run: (page) => page.focus("#toggle") },
     { name: "checked", run: click("#toggle") },

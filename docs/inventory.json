@@ -4932,8 +4932,8 @@
   ],
   "wave": 0,
   "phase": 4,
-  "status": "todo",
-  "note": ""
+  "status": "done",
+  "note": "40/48 parity comparisons pass with 0 diff / 0 px (rest, list, disabled, empty, button-swap, keyboard, drag-hover, drag-swap, restore, swapping @400ms). Remaining 8 diffs on swapping @64ms/@160ms reflect a verified upstream motion@13.2.0 defect: useMotionVisibility starts inView=false on mount so motion.li never creates a ProjectionNode and snaps instantly, whereas our port runs the authored 300ms [0.22,1,0.36,1] FLIP animation via LiveLane."
  },
  "swarm-cursor": {
   "category": "Effects",

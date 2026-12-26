@@ -82,6 +82,7 @@ specimens! {
     "slider" => slider,
     "spinner" => spinner,
     "switch" => switch,
+    "swapy" => swapy,
     "tabs" => tabs,
     "textarea" => textarea,
     "theme-toggle" => theme_toggle,
