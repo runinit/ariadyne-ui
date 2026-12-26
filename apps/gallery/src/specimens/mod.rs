@@ -105,6 +105,7 @@ specimens! {
     "pagination" => pagination,
     "particle-text" => particle_text,
     "pattern-background" => pattern_background,
+    "pie-chart" => pie_chart,
     "popover" => popover,
     "presence" => presence,
     "profile-card" => profile_card,
