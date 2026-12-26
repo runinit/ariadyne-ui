@@ -1112,6 +1112,30 @@ export default {
     { name: "disabled", run: (page) => page.click("#tone-cool", { force: true }) },
     { name: "hover", run: (page) => page.hover("#shape-clover") },
   ],
+  tooltip: [
+    { name: "plain-open", run: (page) => page.focus("#tip-plain") },
+    { name: "callout-open", run: (page) => page.focus("#tip-callout") },
+    { name: "shortcut-open", run: (page) => page.focus("#tip-shortcut") },
+    { name: "annotation-open", run: (page) => page.focus("#tip-annotation") },
+    { name: "inline-open", run: (page) => page.focus("#tip-inline") },
+    { name: "edge-collision", run: (page) => page.focus("#tip-edge") },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.focus("#tip-callout");
+        await page.keyboard.press("Escape");
+      },
+    },
+    { name: "opening", at: [64, 160, 480], run: (page) => page.focus("#tip-plain") },
+    {
+      name: "hover-delayed",
+      at: [64, 720],
+      run: async (page) => {
+        const box = await page.locator("#tip-plain").boundingBox();
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      },
+    },
+  ],
   typography: [
     { name: "focus-link", run: (page) => page.focus("#prose-link") },
     { name: "hover-link", run: (page) => page.hover("#prose-link") },

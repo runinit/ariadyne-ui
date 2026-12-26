@@ -76,6 +76,7 @@ mod theme_toggle;
 mod toast;
 mod toggle;
 mod toggle_group;
+mod tooltip;
 mod typography;
 
 pub use agent_state::*;
@@ -150,4 +151,5 @@ pub use theme_toggle::*;
 pub use toast::*;
 pub use toggle::*;
 pub use toggle_group::*;
+pub use tooltip::*;
 pub use typography::*;
