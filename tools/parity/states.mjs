@@ -1928,4 +1928,30 @@ export default {
       },
     },
   ],
+  "writing-caret": [
+    { name: "reduced", run: click("#replay") },
+    {
+      name: "blink",
+      at: [64, 240, 528, 704, 944, 2672],
+      run: (page) => page.evaluate(() => document.querySelector("#replay").click()),
+    },
+    {
+      name: "replay",
+      at: [64, 512],
+      run: async (page, advance) => {
+        await page.evaluate(() => document.querySelector("#replay").click());
+        await advance(512);
+        await page.evaluate(() => document.querySelector("#replay").click());
+      },
+    },
+    {
+      name: "stop",
+      at: [64],
+      run: async (page, advance) => {
+        await page.evaluate(() => document.querySelector("#replay").click());
+        await advance(512);
+        await page.evaluate(() => document.querySelector("#stop").click());
+      },
+    },
+  ],
 };

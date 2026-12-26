@@ -111,6 +111,7 @@ mod typography;
 mod typography_vortex;
 mod variable_proximity;
 pub mod work_side_panel;
+mod writing_caret;
 
 pub use accordion::*;
 pub use activity_feed::{
@@ -221,3 +222,4 @@ pub use tree::*;
 pub use typography::*;
 pub use typography_vortex::*;
 pub use variable_proximity::*;
+pub use writing_caret::*;
