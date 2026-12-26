@@ -693,7 +693,7 @@ pub fn Toast(
     #[props(extends = GlobalAttributes, extends = li)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut provider = use_context::<ToastProviderCtx>();
+    let provider = use_context::<ToastProviderCtx>();
     let (open_memo, set_open) = use_controlled(open, default_open, on_open_change);
     let is_open = open_memo();
     let mut exiting = use_signal(|| false);
@@ -743,6 +743,14 @@ pub fn Toast(
         };
     }
 
+    rsx! {
+        ToastPortalSlot { state }
+    }
+}
+
+#[component]
+fn ToastPortalSlot(state: ToastSlotState) -> Element {
+    let mut provider = use_context::<ToastProviderCtx>();
     // Sibling of <ToastViewport>: register into the provider's slot list only while `present` so
     // dismissed-and-reopened toasts append to the end, matching Radix Presence + createPortal.
     // On wasm, dioxus-core's `load_placeholders` instantiates dynamic nodes in a template in
