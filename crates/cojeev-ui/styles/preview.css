@@ -1,3 +1,4 @@
+/* deviates: restores .v-btn and .v-btn[data-slot] .v-icon values inside .v-preview-background-picker because D6 keeps [popover="manual"] inside .v-preview__actions instead of portaling to <body>. */
 @layer cojeev-states {
   .v-preview {
     display: grid;
@@ -227,11 +228,14 @@
   align-items: stretch;
   justify-content: start;
   gap: var(--s-2);
+  width: auto;
   height: auto;
   min-width: 0;
   min-height: 86px;
   padding: var(--s-1);
   border-radius: var(--r-md);
+  font-size: var(--fs-control);
+  line-height: 1;
   text-align: start;
   white-space: normal;
 }
@@ -250,6 +254,10 @@
   border-radius: var(--r-sm);
   background: var(--v-canvas);
   color: var(--v-text-3);
+}
+.v-preview-background-picker__swatch [data-slot="icon"].-sm {
+  width: 18px;
+  height: 18px;
 }
 .v-preview-background-picker__label {
   display: flex;
