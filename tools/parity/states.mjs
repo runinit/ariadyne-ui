@@ -371,6 +371,9 @@ export default {
     { name: "disabled", run: (page) => page.click("#disabled", { force: true }) },
     { name: "moving", at: [64, 240], run: async (page, advance) => { await page.focus("#otp"); await advance(32); await page.keyboard.type("1"); } },
   ],
+  kbd: [
+    { name: "hover", at: [80], run: (page) => page.hover("#kbd-cmd") },
+  ],
   label: [{ name: "click", run: click("#lbl") }],
   "living-link": [
     { name: "focus", run: (page) => page.focus("#contour") },

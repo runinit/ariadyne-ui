@@ -55,6 +55,7 @@ specimens! {
     "input-group" => input_group,
     "input-otp" => input_otp,
     "item-adornment" => item_adornment,
+    "kbd" => kbd,
     "label" => label,
     "living-link" => living_link,
     "menubar" => menubar,

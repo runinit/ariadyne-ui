@@ -1645,6 +1645,15 @@ div[data-slot="field-group"] {
   place-items: center;
   color: var(--v-text-2);
 }
+.v-kbd {
+  display: inline-block;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--v-beige);
+  border-bottom: 2px solid var(--v-border);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+}
 .v-label {
   font-size: var(--fs-control);
   font-weight: var(--fw-semibold);
@@ -7653,6 +7662,10 @@ div[data-slot="field-group"] {
 /* Clear is a real shared button; the tiny icon is not its hit rectangle. */
 .v-input:has([data-slot="input-clear"]) { min-height:44px; padding-inline-end:var(--s-1); }
 .v-input [data-slot="input-clear"].v-btn { width:44px; height:44px; min-width:44px; padding:0; margin:0; border-radius:50%; }
+/* Orthogonal authored class modifiers remain composable with CVA axes. */
+
+/* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
+:root[data-mode="dark"] .v-kbd[data-slot]{color:var(--v-text)}
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-stat[data-slot].-ul{padding-bottom:var(--s-2);border-bottom:2px solid var(--wm,var(--v-text))}
 .v-label[data-slot].-sm{font-size:var(--fs-small)}
