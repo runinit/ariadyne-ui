@@ -820,9 +820,9 @@ pub fn Command(
     let list_el = use_signal(|| None::<HtmlElement>);
 
     let filtered = use_memo(move || {
-        let current_search = search();
-        let all_items = items();
-        let all_groups = groups();
+        let current_search = search.read();
+        let all_items = items.read();
+        let all_groups = groups.read();
         let entries: Vec<CommandFilterEntry<'_>> = all_items
             .iter()
             .map(|item| CommandFilterEntry {
@@ -855,14 +855,15 @@ pub fn Command(
     });
 
     let selected_item_id = use_memo(move || {
-        let val = selected_value();
+        let val = selected_value.read();
         if val.is_empty() {
             return None;
         }
-        let filtered_now = filtered();
-        items()
+        let filtered_now = filtered.read();
+        items
+            .read()
             .iter()
-            .find(|item| item.value == val && filtered_now.visible_items.contains(&item.id))
+            .find(|item| item.value == *val && filtered_now.visible_items.contains(&item.id))
             .map(|item| item.id.clone())
     });
 
@@ -1241,10 +1242,10 @@ pub fn CommandEmpty(
     children: Element,
 ) -> Element {
     let ctx = use_context::<CommandContext>();
-    let filtered = (ctx.filtered)();
+    let count = ctx.filtered.read().count;
     let ready = (ctx.items_ready)();
-    let has_search = !(ctx.search)().is_empty();
-    let show = filtered.count == 0 && (ready || has_search);
+    let has_search = !ctx.search.read().is_empty();
+    let show = count == 0 && (ready || has_search);
 
     if !show {
         return rsx! {};
@@ -1315,12 +1316,13 @@ pub fn CommandGroup(
             .map(|mut groups| groups.retain(|g| g.id != drop_id));
     });
 
-    let search_active = ctx.should_filter && !(ctx.search)().is_empty();
-    let visible =
-        force_mount || !search_active || (ctx.filtered)().visible_groups.contains(&group_id);
+    let search_active = ctx.should_filter && !ctx.search.read().is_empty();
+    let filtered = ctx.filtered.read();
+    let visible = force_mount || !search_active || filtered.visible_groups.contains(&group_id);
     let heading_order = search_active
-        .then(|| (ctx.filtered)().group_heading_order.get(&group_id).copied())
+        .then(|| filtered.group_heading_order.get(&group_id).copied())
         .flatten();
+    drop(filtered);
     let data_value = value
         .as_deref()
         .or(heading.as_deref())
@@ -1473,15 +1475,16 @@ pub fn CommandItem(
             .map(|mut items| items.retain(|i| i.id != drop_id));
     });
 
-    let search_active = ctx.should_filter && !(ctx.search)().is_empty();
-    let filtered = (ctx.filtered)();
+    let search_active = ctx.should_filter && !ctx.search.read().is_empty();
+    let filtered = ctx.filtered.read();
     let visible =
         effective_force_mount || !search_active || filtered.visible_items.contains(&item_id);
 
-    let selected = !resolved_value.is_empty() && (ctx.selected_value)() == resolved_value;
+    let selected = !resolved_value.is_empty() && *ctx.selected_value.read() == resolved_value;
     let item_order = search_active
         .then(|| filtered.item_order.get(&item_id).copied())
         .flatten();
+    drop(filtered);
 
     let morph_mount = use_morph(MorphCategory::Nav);
     let read_text_on_mount = value.is_none();

@@ -516,9 +516,9 @@ pub fn Combobox(
     let suppress_focus_open = use_hook(|| CopyValue::new(false));
 
     let filtered = use_memo(move || {
-        let current_search = query();
-        let all_items = items();
-        let all_groups = groups();
+        let current_search = query.read();
+        let all_items = items.read();
+        let all_groups = groups.read();
         let entries: Vec<CommandFilterEntry<'_>> = all_items
             .iter()
             .map(|item| CommandFilterEntry {
@@ -554,15 +554,18 @@ pub fn Combobox(
         if !is_open() {
             return None;
         }
-        let val = active_value();
+        let val = active_value.read();
         if val.is_empty() {
             return None;
         }
-        let filtered_now = filtered();
-        items()
+        let filtered_now = filtered.read();
+        items
+            .read()
             .iter()
             .find(|item| {
-                !item.disabled && item.value == val && filtered_now.visible_items.contains(&item.id)
+                !item.disabled
+                    && item.value == *val
+                    && filtered_now.visible_items.contains(&item.id)
             })
             .map(|item| item.id.clone())
     });
@@ -1279,16 +1282,17 @@ pub fn ComboboxItem(
             .map(|mut items| items.retain(|i| i.id != drop_id));
     });
 
-    let search_active = ctx.should_filter && !(ctx.query)().is_empty() && (ctx.items_ready)();
-    let filtered = (ctx.filtered)();
+    let search_active = ctx.should_filter && !ctx.query.read().is_empty() && (ctx.items_ready)();
+    let filtered = ctx.filtered.read();
     let visible =
         effective_force_mount || !search_active || filtered.visible_items.contains(&item_id);
 
-    let is_highlighted = !resolved_value.is_empty() && (ctx.active_value)() == resolved_value;
-    let is_selected_option = !resolved_value.is_empty() && (ctx.selected)() == resolved_value;
+    let is_highlighted = !resolved_value.is_empty() && *ctx.active_value.read() == resolved_value;
+    let is_selected_option = !resolved_value.is_empty() && *ctx.selected.read() == resolved_value;
     let item_order = search_active
         .then(|| filtered.item_order.get(&item_id).copied())
         .flatten();
+    drop(filtered);
 
     let morph_mount = use_morph(MorphCategory::Nav);
     let read_text_on_mount = value.is_none() || label.is_none();
@@ -1399,10 +1403,10 @@ pub fn ComboboxEmpty(
     children: Element,
 ) -> Element {
     let ctx = use_context::<ComboboxContext>();
-    let filtered = (ctx.filtered)();
+    let count = ctx.filtered.read().count;
     let ready = (ctx.items_ready)();
-    let known_empty = ctx.has_options && (ctx.options)().is_empty();
-    let show = filtered.count == 0 && (ready || known_empty);
+    let known_empty = ctx.has_options && ctx.options.read().is_empty();
+    let show = count == 0 && (ready || known_empty);
 
     if !show {
         return rsx! {};
@@ -1474,12 +1478,13 @@ pub fn ComboboxGroup(
             .map(|mut groups| groups.retain(|g| g.id != drop_id));
     });
 
-    let search_active = ctx.should_filter && !(ctx.query)().is_empty() && (ctx.items_ready)();
-    let visible =
-        force_mount || !search_active || (ctx.filtered)().visible_groups.contains(&group_id);
+    let search_active = ctx.should_filter && !ctx.query.read().is_empty() && (ctx.items_ready)();
+    let filtered = ctx.filtered.read();
+    let visible = force_mount || !search_active || filtered.visible_groups.contains(&group_id);
     let heading_order = search_active
-        .then(|| (ctx.filtered)().group_heading_order.get(&group_id).copied())
+        .then(|| filtered.group_heading_order.get(&group_id).copied())
         .flatten();
+    drop(filtered);
     let data_value = value
         .as_deref()
         .or(heading.as_deref())

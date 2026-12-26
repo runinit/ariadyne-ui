@@ -104,7 +104,11 @@ pub(crate) fn CircularChart(
             .iter()
             .map(|item| item.value.unwrap_or(0.0).max(0.0))
             .sum();
-        let angles = pie_angles(&slices);
+        let angles = if kind == CircularChartKind::Pie {
+            pie_angles(&slices)
+        } else {
+            Vec::new()
+        };
         let band = 18.0_f64.min(outer / (slices.len() + 1).max(2) as f64 * 0.72);
         let gap = band * 0.35;
         let cx_s = format_coord(cx);

@@ -571,9 +571,11 @@ fn start_close_animation(
         state.borrow_mut().exit_surface_done = true;
         // Defer unmount by one macrotask so a backdrop click's trailing mousedown still hits the
         // overlay's prevent_default() and does not blur the restored trigger focus to <body>.
-        let state_done = state.clone();
+        let state_done = Rc::downgrade(&state);
         let exit_timer = timer::after(0.0, move || {
-            try_finish_exit(&state_done, generation, on_exit_complete);
+            if let Some(state_done) = state_done.upgrade() {
+                try_finish_exit(&state_done, generation, on_exit_complete);
+            }
         });
         state.borrow_mut().exit_timer = Some(exit_timer);
         return;
@@ -604,14 +606,16 @@ fn start_close_animation(
             ov_ref.style_to("opacity", &fmt_num(v.clamp(0.0, 1.0)));
         });
         let ov_done = ov.clone();
-        let state_done = state.clone();
+        let state_done = Rc::downgrade(&state);
         lane.to(
             0.0,
             Transition::tween(OVERLAY_DURATION_S, ease::OUT),
             move || {
                 ov_done.style_to("opacity", "0");
-                state_done.borrow_mut().exit_overlay_done = true;
-                try_finish_exit(&state_done, generation, on_exit_complete);
+                if let Some(state_done) = state_done.upgrade() {
+                    state_done.borrow_mut().exit_overlay_done = true;
+                    try_finish_exit(&state_done, generation, on_exit_complete);
+                }
             },
         );
         state.borrow_mut().overlay_lane = Some(lane);
@@ -674,9 +678,11 @@ fn start_close_animation(
     let card_done = card.clone();
     let img_done = card_img.clone();
     let title_done = card_title.clone();
-    let state_done = state.clone();
+    let state_done = Rc::downgrade(&state);
     lane.to(1000.0, transition, move || {
-        if state_done.borrow().generation == generation {
+        if let Some(state_done) = state_done.upgrade()
+            && state_done.borrow().generation == generation
+        {
             clear_surface_rest(
                 &card_done,
                 img_done.as_ref(),
@@ -902,7 +908,9 @@ pub fn LinearModal(
     });
 
     use_drop(move || {
-        if *was_open.peek() && BROWSER {
+        #[cfg(target_arch = "wasm32")]
+        let _ = motion.try_read().map(|m| m.borrow_mut().stop_all());
+        if was_open.try_read().is_ok_and(|w| *w) && BROWSER {
             return_focus_on_drop(ctx);
         }
     });

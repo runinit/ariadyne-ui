@@ -444,6 +444,9 @@ pub fn ChartFrame(
             return;
         };
         let rect = node.get_bounding_client_rect();
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return;
+        }
         let (x, y) = dom::position(native);
         let p = PlotPoint {
             x: (x - rect.left()) * width / rect.width(),
@@ -543,8 +546,13 @@ pub fn ChartFrame(
                                 }
                             }
                             span { class: "v-sr", role: "status", aria_live: "polite", aria_atomic: "true", {status} }
-                            ChartTooltip { id: "{id}-tooltip", active: tip, position: pointer(),
-                                bounds: ChartTooltipBounds { width, height: HEIGHT }, value_formatter }
+                            ChartTooltipSlot {
+                                id: format!("{id}-tooltip"),
+                                active: tip,
+                                pointer,
+                                bounds: ChartTooltipBounds { width, height: HEIGHT },
+                                value_formatter,
+                            }
                         }
                     }
                     CardFooter { class: "v-chart-frame__footer",
@@ -565,6 +573,27 @@ pub fn ChartFrame(
                     }
                 }
             }
+        }
+    }
+}
+
+/// Isolates high-frequency `pointer` signal subscriptions from [`ChartFrame`] so moving the mouse
+/// across a chart only updates the tooltip instead of re-rendering the entire frame and data table.
+#[component]
+fn ChartTooltipSlot(
+    id: String,
+    active: Option<ChartTooltipData>,
+    pointer: Signal<PlotPoint>,
+    bounds: ChartTooltipBounds,
+    value_formatter: Option<Callback<f64, String>>,
+) -> Element {
+    rsx! {
+        ChartTooltip {
+            id,
+            active,
+            position: pointer(),
+            bounds,
+            value_formatter,
         }
     }
 }

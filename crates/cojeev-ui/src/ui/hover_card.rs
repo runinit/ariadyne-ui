@@ -193,7 +193,9 @@ fn has_document_selection() -> bool {
 
 #[cfg(target_arch = "wasm32")]
 fn disable_tabbable_descendants(container: &HtmlElement) {
-    let Ok(nodes) = container.query_selector_all("*") else {
+    let Ok(nodes) = container
+        .query_selector_all("a, button, input, select, textarea, summary, iframe, [tabindex]")
+    else {
         return;
     };
     for i in 0..nodes.length() {
