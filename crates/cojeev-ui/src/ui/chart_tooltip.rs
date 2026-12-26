@@ -630,7 +630,6 @@ fn ChartTooltipSurface(
                             let color = chart_color(item.color, *orig_index);
                             rsx! {
                                 span {
-                                    key: "{color}",
                                     class: "v-chart-key",
                                     background: "{color}",
                                     "aria-hidden": "true",

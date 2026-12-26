@@ -201,22 +201,14 @@ fn focus_without_scroll(el: &HtmlElement) {
 
 #[cfg(target_arch = "wasm32")]
 fn copy_text_to_clipboard(text: String, mut notice: Signal<String>) {
+    let anchor = dom::document()
+        .and_then(|d| d.active_element())
+        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
+        .or_else(|| dom::document().and_then(|d| d.body()));
     spawn(async move {
-        let mut eval = document::eval(
-            r#"
-            const text = await dioxus.recv();
-            try {
-                await navigator.clipboard.writeText(text);
-                dioxus.send(true);
-            } catch {
-                dioxus.send(false);
-            }
-            "#,
-        );
-        let ok = if eval.send(text).is_ok() {
-            eval.recv::<bool>().await.unwrap_or(false)
-        } else {
-            false
+        let ok = match anchor {
+            Some(el) => crate::motion::browser::clipboard::copy(&el, &text).await,
+            None => false,
         };
         let _ = notice.try_write().map(|mut msg| {
             *msg = if ok {

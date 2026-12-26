@@ -1524,13 +1524,15 @@ pub fn CalendarCaption(
 
     rsx! {
         div { ..merge(vec![base, attributes]),
-            span {
-                key: "{caption_key}",
-                "data-slot": "calendar-caption",
-                class: "v-cal__month",
-                "aria-live": "polite",
-                b { "{month.month_name()}" }
-                span { "{month.year}" }
+            for key in [caption_key] {
+                span {
+                    key: "{key}",
+                    "data-slot": "calendar-caption",
+                    class: "v-cal__month",
+                    "aria-live": "polite",
+                    b { "{month.month_name()}" }
+                    span { "{month.year}" }
+                }
             }
             span { "data-slot": "calendar-nav", class: "v-cal__nav",
                 IconButton {

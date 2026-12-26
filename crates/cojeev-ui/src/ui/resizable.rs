@@ -1304,7 +1304,7 @@ pub fn ResizablePanel(
         orientation.group_touch_action()
     );
     let viewport_attrs = vec![Attribute::new("aria-label", viewport_label, None, false)];
-    let viewport_wrapper = Callback::new(|vp: Element| {
+    let viewport_wrapper = use_callback(|vp: Element| {
         rsx! {
             {vp}
             ScrollBar { orientation: ScrollOrientation::Horizontal }
