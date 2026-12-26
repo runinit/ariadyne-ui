@@ -443,6 +443,15 @@ export default {
     { name: "disabled", run: (page) => page.click("#disabled", { force: true }) },
     { name: "moving", at: [64, 240], run: async (page, advance) => { await page.focus("#otp"); await advance(32); await page.keyboard.type("1"); } },
   ],
+  item: [
+    { name: "select-second", run: click("#item-row-1") },
+    { name: "select-second-settled", at: [520], run: click("#item-row-1") },
+    { name: "hover", at: [80], run: (page) => page.hover("#item-row-1") },
+    { name: "focus", run: (page) => page.focus("#item-row-0") },
+    { name: "keep-detail", run: click("#item-detail-keep") },
+    { name: "disabled", run: (page) => page.click("#item-row-2", { force: true }) },
+    { name: "keyboard", run: async (page) => { await page.focus("#item-row-1"); await page.keyboard.press("Enter"); } },
+  ],
   kbd: [
     { name: "hover", at: [80], run: (page) => page.hover("#kbd-cmd") },
   ],
