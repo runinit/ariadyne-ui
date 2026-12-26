@@ -213,3 +213,66 @@ fn search_ranks_exact_matches_first() {
     let none = search_catalog("zzzz-no-such-component");
     assert!(none.is_empty());
 }
+
+#[test]
+fn docs_chrome_dogfoods_cojeev_ui_components() {
+    let landing = render_route("/");
+    for slot in [
+        r#"data-slot="card""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="living-link""#,
+        r#"data-slot="separator""#,
+        r#"data-slot="animated-icon""#,
+        r#"data-slot="progress""#,
+        r#"data-slot="dock""#,
+    ] {
+        assert!(landing.contains(slot), "landing missing {slot}");
+    }
+
+    let getting_started = render_route("/getting-started");
+    for slot in [
+        r#"data-slot="label-stats""#,
+        r#"data-slot="alert""#,
+        r#"data-slot="card""#,
+        r#"data-slot="separator""#,
+    ] {
+        assert!(
+            getting_started.contains(slot),
+            "getting-started missing {slot}"
+        );
+    }
+
+    let catalog = render_route("/docs");
+    for slot in [
+        r#"data-slot="sidebar""#,
+        r#"data-slot="sidebar-header""#,
+        r#"data-slot="sidebar-trigger""#,
+        r#"data-slot="sidebar-menu-button""#,
+        r#"data-slot="collapsible""#,
+        r#"data-slot="card""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="item-adornment""#,
+    ] {
+        assert!(catalog.contains(slot), "catalog missing {slot}");
+    }
+
+    let button_page = render_route("/docs/button");
+    for slot in [
+        r#"data-slot="card""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="label""#,
+        r#"data-slot="living-link""#,
+        r#"data-slot="breadcrumb""#,
+        r#"data-slot="reading-trail""#,
+    ] {
+        assert!(button_page.contains(slot), "button page missing {slot}");
+    }
+
+    let upcoming_page = render_route("/docs/dialog");
+    for slot in [r#"data-slot="card""#, r#"data-slot="alert""#] {
+        assert!(
+            upcoming_page.contains(slot),
+            "upcoming dialog page missing {slot}"
+        );
+    }
+}

@@ -6,8 +6,9 @@ use crate::{
     motion_panel::DocsMotionPanel,
 };
 use cojeev_ui::ui::{
-    Button, ButtonSize, ButtonVariant, ControlRadius, Icon, IconSize, NativeSelect,
-    NativeSelectOption, icons,
+    AnimatedIcon, Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, Card, CardSize,
+    CardVariant, ControlRadius, IconSize, Label, LabelSize, NativeSelect, NativeSelectOption,
+    icons,
 };
 use dioxus::prelude::*;
 
@@ -196,55 +197,69 @@ pub(crate) fn ComponentPreview(
         ScopedTheme::Dark => Some("dark"),
     };
 
+    let tab_key = match tab() {
+        StudioTab::Preview => "preview".to_string(),
+        StudioTab::Code => "code".to_string(),
+    };
+    let variant_id = format!("preview-{name}-variant");
+    let size_id = format!("preview-{name}-size");
+    let radius_id = format!("preview-{name}-radius");
+
     rsx! {
-        div { class: "docs-preview",
+        Card { variant: CardVariant::Panel, class: "docs-preview",
             // Toolbar
             div { class: "docs-preview-toolbar",
-                div { class: "docs-preview-tabs", role: "tablist", aria_label: "Preview mode",
-                    Button {
+                ButtonGroup {
+                    class: "docs-preview-tabs",
+                    role: "tablist",
+                    aria_label: "Preview mode",
+                    value: Some(tab_key),
+                    on_value_change: move |next: String| {
+                        tab.set(if next == "code" { StudioTab::Code } else { StudioTab::Preview });
+                    },
+                    ButtonGroupItem {
+                        value: "preview",
                         role: "tab",
-                        size: ButtonSize::Sm,
-                        variant: if tab() == StudioTab::Preview { ButtonVariant::Default } else { ButtonVariant::Ghost },
                         aria_selected: if tab() == StudioTab::Preview { "true" } else { "false" },
-                        onclick: move |_| tab.set(StudioTab::Preview),
-                        Icon { icon: icons::EYE, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::EYE, size: IconSize::Sm }
                         "Preview"
                     }
-                    Button {
+                    ButtonGroupItem {
+                        value: "code",
                         role: "tab",
-                        size: ButtonSize::Sm,
-                        variant: if tab() == StudioTab::Code { ButtonVariant::Default } else { ButtonVariant::Ghost },
                         aria_selected: if tab() == StudioTab::Code { "true" } else { "false" },
-                        onclick: move |_| tab.set(StudioTab::Code),
-                        Icon { icon: icons::CODE, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::CODE, size: IconSize::Sm }
                         "Rust RSX"
                     }
                 }
                 div { class: "docs-preview-tools",
                     if tab() == StudioTab::Preview {
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: if viewport() == PreviewViewport::Full { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                            aria_label: "Full width viewport",
-                            aria_pressed: if viewport() == PreviewViewport::Full { "true" } else { "false" },
-                            onclick: move |_| viewport.set(PreviewViewport::Full),
-                            Icon { icon: icons::MONITOR, size: IconSize::Sm }
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: if viewport() == PreviewViewport::Tablet { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                            aria_label: "Tablet 768px viewport",
-                            aria_pressed: if viewport() == PreviewViewport::Tablet { "true" } else { "false" },
-                            onclick: move |_| viewport.set(PreviewViewport::Tablet),
-                            Icon { icon: icons::TABLET, size: IconSize::Sm }
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: if viewport() == PreviewViewport::Mobile { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                            aria_label: "Mobile 390px viewport",
-                            aria_pressed: if viewport() == PreviewViewport::Mobile { "true" } else { "false" },
-                            onclick: move |_| viewport.set(PreviewViewport::Mobile),
-                            Icon { icon: icons::SMARTPHONE, size: IconSize::Sm }
+                        ButtonGroup {
+                            aria_label: "Preview viewport",
+                            value: Some(viewport().as_str().to_string()),
+                            on_value_change: move |next: String| {
+                                let next_vp = match next.as_str() {
+                                    "tablet" => PreviewViewport::Tablet,
+                                    "mobile" => PreviewViewport::Mobile,
+                                    _ => PreviewViewport::Full,
+                                };
+                                viewport.set(next_vp);
+                            },
+                            ButtonGroupItem {
+                                value: "full",
+                                aria_label: "Full width viewport",
+                                AnimatedIcon { icon: icons::MONITOR, size: IconSize::Sm }
+                            }
+                            ButtonGroupItem {
+                                value: "tablet",
+                                aria_label: "Tablet 768px viewport",
+                                AnimatedIcon { icon: icons::TABLET, size: IconSize::Sm }
+                            }
+                            ButtonGroupItem {
+                                value: "mobile",
+                                aria_label: "Mobile 390px viewport",
+                                AnimatedIcon { icon: icons::SMARTPHONE, size: IconSize::Sm }
+                            }
                         }
                         Button {
                             size: ButtonSize::Sm,
@@ -260,8 +275,8 @@ pub(crate) fn ComponentPreview(
                             },
                             match scoped_theme() {
                                 ScopedTheme::Auto => rsx! { "Theme: Auto" },
-                                ScopedTheme::Light => rsx! { Icon { icon: icons::SUN, size: IconSize::Sm } "Light" },
-                                ScopedTheme::Dark => rsx! { Icon { icon: icons::MOON, size: IconSize::Sm } "Dark" },
+                                ScopedTheme::Light => rsx! { AnimatedIcon { icon: icons::SUN, size: IconSize::Sm } "Light" },
+                                ScopedTheme::Dark => rsx! { AnimatedIcon { icon: icons::MOON, size: IconSize::Sm } "Dark" },
                             }
                         }
                     }
@@ -274,7 +289,7 @@ pub(crate) fn ComponentPreview(
                             let mut current = config.write();
                             current.revision = current.revision.wrapping_add(1);
                         },
-                        Icon { icon: icons::REFRESH_CW, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::REFRESH_CW, size: IconSize::Sm }
                         "Reset"
                     }
                     Button {
@@ -286,10 +301,10 @@ pub(crate) fn ComponentPreview(
                             copied.set(true);
                         },
                         if copied() {
-                            Icon { icon: icons::CHECK, size: IconSize::Sm }
+                            AnimatedIcon { icon: icons::CHECK, size: IconSize::Sm }
                             "Copied"
                         } else {
-                            Icon { icon: icons::COPY, size: IconSize::Sm }
+                            AnimatedIcon { icon: icons::COPY, size: IconSize::Sm }
                             "Copy"
                         }
                     }
@@ -300,9 +315,10 @@ pub(crate) fn ComponentPreview(
             if has_controls && tab() == StudioTab::Preview {
                 div { class: "docs-workbench-controls",
                     if guide.variants.len() > 1 {
-                        label { class: "docs-workbench-choice",
-                            span { "Variant" }
+                        div { class: "docs-workbench-choice",
+                            Label { size: LabelSize::Sm, r#for: "{variant_id}", "Variant" }
                             NativeSelect {
+                                id: "{variant_id}",
                                 value: snapshot.variant.clone(),
                                 aria_label: "Example variant",
                                 onchange: move |e: FormEvent| {
@@ -316,9 +332,10 @@ pub(crate) fn ComponentPreview(
                         }
                     }
                     if guide.sizes.len() > 1 {
-                        label { class: "docs-workbench-choice",
-                            span { "Size" }
+                        div { class: "docs-workbench-choice",
+                            Label { size: LabelSize::Sm, r#for: "{size_id}", "Size" }
                             NativeSelect {
+                                id: "{size_id}",
                                 value: snapshot.size.clone(),
                                 aria_label: "Example size",
                                 onchange: move |e: FormEvent| {
@@ -332,25 +349,32 @@ pub(crate) fn ComponentPreview(
                         }
                     }
                     for axis in guide.extra_controls {
-                        label { key: "{axis.key}", class: "docs-workbench-choice",
-                            span { "{axis.label}" }
-                            NativeSelect {
-                                value: snapshot.extra(axis.key).to_string(),
-                                aria_label: "{axis.label}",
-                                onchange: move |e: FormEvent| {
-                                    config.write().set_extra(axis.key, e.value());
-                                    copied.set(false);
-                                },
-                                for &opt in axis.options {
-                                    NativeSelectOption { key: "{opt}", value: "{opt}", "{option_label(opt)}" }
+                        {
+                            let axis_id = format!("preview-{name}-{}", axis.key);
+                            rsx! {
+                                div { key: "{axis.key}", class: "docs-workbench-choice",
+                                    Label { size: LabelSize::Sm, r#for: "{axis_id}", "{axis.label}" }
+                                    NativeSelect {
+                                        id: "{axis_id}",
+                                        value: snapshot.extra(axis.key).to_string(),
+                                        aria_label: "{axis.label}",
+                                        onchange: move |e: FormEvent| {
+                                            config.write().set_extra(axis.key, e.value());
+                                            copied.set(false);
+                                        },
+                                        for &opt in axis.options {
+                                            NativeSelectOption { key: "{opt}", value: "{opt}", "{option_label(opt)}" }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                     if guide.configurable_radius {
-                        label { class: "docs-workbench-choice",
-                            span { "Corners" }
+                        div { class: "docs-workbench-choice",
+                            Label { size: LabelSize::Sm, r#for: "{radius_id}", "Corners" }
                             NativeSelect {
+                                id: "{radius_id}",
                                 value: radius_to_str(snapshot.radius).to_string(),
                                 aria_label: "Example corner radius",
                                 onchange: move |e: FormEvent| {
@@ -405,8 +429,12 @@ pub(crate) fn ComponentPreview(
                     class: "docs-specimen-gallery",
                     style: radius_css_override(snapshot.radius),
                     for &variant in guide.variants {
-                        figure { key: "{variant}",
-                            figcaption { "{option_label(variant)}" }
+                        Card {
+                            key: "{variant}",
+                            variant: CardVariant::Default,
+                            size: CardSize::Sm,
+                            class: "docs-specimen-card",
+                            span { class: "docs-specimen-caption", "{option_label(variant)}" }
                             div {
                                 class: "docs-specimen",
                                 "data-example": "{name}",

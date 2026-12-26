@@ -1,13 +1,15 @@
 //! Live motion, flow, and morph settings panel backed by `cojeev_ui::motion::preferences`.
 
 use cojeev_ui::{
+    Slot,
     motion::{
         self, FlowSettings, FlowVariant, MorphCategory, MotionMode, MotionSettings,
         PRODUCT_CATEGORIES, Settings,
     },
     ui::{
-        Button, ButtonSize, ButtonVariant, Checkbox, CheckboxState, Icon, IconSize, Popover,
-        PopoverClose, PopoverContent, PopoverTrigger, Side, icons,
+        AnimatedIcon, Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, Checkbox,
+        CheckboxState, IconSize, Popover, PopoverClose, PopoverContent, PopoverTrigger, Separator,
+        Side, icons,
     },
 };
 use dioxus::prelude::*;
@@ -111,12 +113,26 @@ pub(crate) fn DocsMotionPanel(
     let flow = current.flow.variant;
     let speed = current.flow.speed;
 
+    let speed_key = SPEED_OPTIONS
+        .iter()
+        .find(|(_, v)| (speed - *v).abs() < 0.01)
+        .map(|(k, _)| *k)
+        .unwrap_or("1×")
+        .to_string();
+
     rsx! {
         Popover {
             PopoverTrigger {
-                class: "v-btn -secondary -sm",
-                aria_label: "Motion settings",
-                Icon { icon: icons::SLIDERS_HORIZONTAL, size: IconSize::Sm }
+                r#as: move |slot: Slot| rsx! {
+                    Button {
+                        variant: ButtonVariant::Secondary,
+                        size: ButtonSize::Sm,
+                        aria_label: "Motion settings",
+                        attributes: slot.attributes,
+                        {slot.children}
+                    }
+                },
+                AnimatedIcon { icon: icons::SLIDERS_HORIZONTAL, size: IconSize::Sm }
                 if !icon_only {
                     "{label}"
                 }
@@ -131,60 +147,76 @@ pub(crate) fn DocsMotionPanel(
                         p { "Shared across every control and saved locally." }
                     }
                     PopoverClose {
-                        class: "v-btn -ghost -sm",
-                        aria_label: "Close motion settings",
-                        Icon { icon: icons::X, size: IconSize::Sm }
+                        r#as: move |slot: Slot| rsx! {
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                size: ButtonSize::Sm,
+                                aria_label: "Close motion settings",
+                                attributes: slot.attributes,
+                                {slot.children}
+                            }
+                        },
+                        AnimatedIcon { icon: icons::X, size: IconSize::Sm }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-motion-group",
                     span { class: "docs-motion-label", "Mode" }
-                    div { class: "docs-motion-chips",
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: if mode == MotionMode::Subtle { ButtonVariant::Default } else { ButtonVariant::Outline },
-                            aria_pressed: if mode == MotionMode::Subtle { "true" } else { "false" },
-                            onclick: move |_| ctx.set_mode(MotionMode::Subtle),
-                            "Subtle"
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: if mode == MotionMode::Off { ButtonVariant::Default } else { ButtonVariant::Outline },
-                            aria_pressed: if mode == MotionMode::Off { "true" } else { "false" },
-                            onclick: move |_| ctx.set_mode(MotionMode::Off),
-                            "Off"
-                        }
+                    ButtonGroup {
+                        value: Some(mode.as_str().to_string()),
+                        aria_label: "Motion mode",
+                        on_value_change: move |next: String| {
+                            if let Some(parsed) = MotionMode::parse(&next) {
+                                ctx.set_mode(parsed);
+                            }
+                        },
+                        ButtonGroupItem { value: "subtle", "Subtle" }
+                        ButtonGroupItem { value: "off", "Off" }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-motion-group",
                     span { class: "docs-motion-label", "Flow character" }
-                    div { class: "docs-motion-chips",
+                    ButtonGroup {
+                        class: "-pink docs-motion-flow-group",
+                        value: Some(flow.as_str().to_string()),
+                        aria_label: "Flow character",
+                        on_value_change: move |next: String| {
+                            if let Some(parsed) = FlowVariant::parse(&next) {
+                                ctx.set_flow_variant(parsed);
+                            }
+                        },
                         for variant in FlowVariant::ALL.iter().copied() {
-                            Button {
+                            ButtonGroupItem {
                                 key: "{variant.as_str()}",
-                                size: ButtonSize::Sm,
-                                variant: if flow == variant { ButtonVariant::Accent } else { ButtonVariant::Ghost },
-                                aria_pressed: if flow == variant { "true" } else { "false" },
-                                onclick: move |_| ctx.set_flow_variant(variant),
+                                value: variant.as_str(),
                                 "{flow_label(variant)}"
                             }
                         }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-motion-group",
                     span { class: "docs-motion-label", "Speed" }
-                    div { class: "docs-motion-chips",
-                        for &(text, value) in SPEED_OPTIONS {
-                            Button {
+                    ButtonGroup {
+                        class: "docs-motion-speed-group",
+                        value: Some(speed_key),
+                        aria_label: "Motion speed",
+                        on_value_change: move |next: String| {
+                            if let Some(&(_, value)) = SPEED_OPTIONS.iter().find(|(k, _)| *k == next) {
+                                ctx.set_speed(value);
+                            }
+                        },
+                        for &(text, _) in SPEED_OPTIONS {
+                            ButtonGroupItem {
                                 key: "{text}",
-                                size: ButtonSize::Sm,
-                                variant: if (speed - value).abs() < 0.01 { ButtonVariant::Default } else { ButtonVariant::Outline },
-                                aria_pressed: if (speed - value).abs() < 0.01 { "true" } else { "false" },
-                                onclick: move |_| ctx.set_speed(value),
+                                value: text,
                                 "{text}"
                             }
                         }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-motion-group",
                     span { class: "docs-motion-label", "Morph outlines" }
                     div { class: "docs-motion-checks",
@@ -200,12 +232,13 @@ pub(crate) fn DocsMotionPanel(
                         }
                     }
                 }
+                Separator { decorative: true }
                 div { class: "docs-motion-group",
                     Button {
                         variant: ButtonVariant::Ghost,
                         size: ButtonSize::Sm,
                         onclick: move |_| ctx.reset(),
-                        Icon { icon: icons::ROTATE_CCW, size: IconSize::Sm }
+                        AnimatedIcon { icon: icons::ROTATE_CCW, size: IconSize::Sm }
                         "Reset defaults"
                     }
                 }
