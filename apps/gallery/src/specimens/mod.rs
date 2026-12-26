@@ -127,6 +127,7 @@ specimens! {
     "radio-group" => radio_group,
     "reading-trail" => reading_trail,
     "resizable" => resizable,
+    "ripple-distortion" => ripple_distortion,
     "scroll-area" => scroll_area,
     "scroll-reveal" => scroll_reveal,
     "select" => select,
