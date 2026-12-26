@@ -89,6 +89,7 @@ specimens! {
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,
+    "image-masking" => image_masking,
     "image-trail" => image_trail,
     "infinite-spiral" => infinite_spiral,
     "input" => input,
