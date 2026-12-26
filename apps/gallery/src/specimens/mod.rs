@@ -23,6 +23,7 @@ macro_rules! specimens {
 
 specimens! {
     "accordion" => accordion,
+    "action-dock" => action_dock,
     "activity-feed" => activity_feed,
     "agent-chat" => agent_chat,
     "agent-state" => agent_state,
