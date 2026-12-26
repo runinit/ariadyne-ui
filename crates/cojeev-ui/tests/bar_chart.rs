@@ -42,7 +42,9 @@ fn grouped_by_default_keeps_zero_and_skips_missing_marks() {
             r#"aria-expanded="false""#,
             "Tue · Ideas",
             "Not observed",
-            r#"height="0""#,
+            r#"height="0px""#,
+            "translateX(",
+            "translateY(",
         ],
     );
     assert_eq!(html.matches(r#"data-slot="chart-mark""#).count(), 3);

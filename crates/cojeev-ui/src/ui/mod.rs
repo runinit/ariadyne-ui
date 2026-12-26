@@ -36,6 +36,7 @@ mod chart;
 mod chart_cartesian;
 mod chart_circular;
 mod chart_geometry;
+mod chart_mark_motion;
 mod chart_tooltip;
 mod checkbox;
 mod code_block;

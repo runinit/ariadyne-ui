@@ -14,8 +14,9 @@ use crate::{
         },
         chart_geometry::{
             ChartPoint, ChartSeries, ChartSlice, arc_path, chart_color, clamp, format_coord,
-            pie_angles, use_chart_motion,
+            pie_angles,
         },
+        chart_mark_motion::{AnimatedChartGroup, AnimatedChartPath},
         chart_tooltip::format_tooltip_value,
     },
 };
@@ -46,10 +47,6 @@ pub(crate) fn CircularChart(
     summary: Option<ChartSummary>,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
 ) -> Element {
-    // Subscribe to choreography changes so reduced-motion/Motion Off updates stay reactive.
-    let motion = use_chart_motion();
-    let _quiet = motion().quiet;
-
     let points: Vec<ChartPoint> = data
         .iter()
         .map(|item| ChartPoint::new(item.label.clone(), [("value", item.value)]))
@@ -110,16 +107,6 @@ pub(crate) fn CircularChart(
         let cy_s = format_coord(cy);
         let outer_s = format_coord(outer);
         let inner_mask_s = format_coord(outer * 0.62);
-        let pie_total_text = if total > 0.0 {
-            value_formatter.map_or_else(|| format_tooltip_value(total), |f| f.call(total))
-        } else {
-            "—".to_string()
-        };
-        let pie_total_label = if total > 0.0 {
-            "Total"
-        } else {
-            "No positive values"
-        };
         let radial_primary = match active {
             None => slices.len().to_string(),
             Some(index) => {
@@ -150,18 +137,19 @@ pub(crate) fn CircularChart(
                             let end = arc.start.max(arc.end - if slices.len() > 1 { 0.022 } else { 0.0 });
                             let path = arc_path(cx, cy, radius, inner, arc.start, end);
                             let color = chart_color(slices[index].color, index);
-                            let opacity = if active.is_none() || selected { "1" } else { "0.5" };
-                            let origin = format!("transform-origin:{cx_s}px {cy_s}px");
+                            let opacity = if active.is_none() || selected { 1.0 } else { 0.5 };
                             rsx! {
-                                path {
+                                AnimatedChartPath {
                                     key: "{slices[index].label}-{index}",
-                                    "data-slot": "chart-mark",
-                                    d: "{path}",
-                                    fill: "{color}",
-                                    stroke: "var(--card)",
-                                    "stroke-width": "2",
-                                    opacity: "{opacity}",
-                                    style: "{origin}",
+                                    d: path,
+                                    fill: color.to_string(),
+                                    stroke: Some("var(--card)".to_string()),
+                                    stroke_width: Some("2"),
+                                    animate_path_length: false,
+                                    initial_opacity: Some(0.0),
+                                    opacity,
+                                    initial_scale: Some(0.94),
+                                    use_scale_box: true,
                                     onpointerenter: move |_| inspect.call(index),
                                 }
                             }
@@ -172,9 +160,26 @@ pub(crate) fn CircularChart(
                     circle { cx: "{cx_s}", cy: "{cy_s}", r: "{inner_mask_s}", fill: "var(--card)" }
                 }
                 if donut || total <= 0.0 {
-                    g { class: "v-chart-center", "aria-hidden": "true",
-                        text { x: "{cx_s}", y: "{pie_center_y}", "text-anchor": "middle", "{pie_total_text}" }
-                        text { class: "v-chart-center__label", x: "{cx_s}", y: "{pie_label_y}", "text-anchor": "middle", "{pie_total_label}" }
+                    {
+                        let pie_total_text = if donut && total > 0.0 {
+                            value_formatter
+                                .map_or_else(|| format_tooltip_value(total), |f| f.call(total))
+                        } else if total > 0.0 {
+                            format_tooltip_value(total)
+                        } else {
+                            "—".to_string()
+                        };
+                        let pie_total_label = if total > 0.0 {
+                            "Total"
+                        } else {
+                            "No positive values"
+                        };
+                        rsx! {
+                            g { class: "v-chart-center", "aria-hidden": "true",
+                                text { x: "{cx_s}", y: "{pie_center_y}", "text-anchor": "middle", "{pie_total_text}" }
+                                text { class: "v-chart-center__label", x: "{cx_s}", y: "{pie_label_y}", "text-anchor": "middle", "{pie_total_label}" }
+                            }
+                        }
                     }
                 }
             } else {
@@ -189,21 +194,25 @@ pub(crate) fn CircularChart(
                         let fill = arc_path(cx, cy, radius, inner, start, start + sweep * progress);
                         let color = chart_color(slice.color, index);
                         let opacity = if active.is_none() || active == Some(index) {
-                            "1"
+                            1.0
                         } else {
-                            "0.45"
+                            0.45
                         };
                         rsx! {
-                            g {
+                            AnimatedChartGroup {
                                 key: "{slice.label}-{index}",
-                                opacity: "{opacity}",
+                                opacity,
+                                use_scale_box: false,
                                 onpointerenter: move |_| inspect.call(index),
                                 path { d: "{track}", fill: "var(--v-beige)" }
                                 if !fill.is_empty() {
-                                    path {
-                                        "data-slot": "chart-mark",
-                                        d: "{fill}",
-                                        fill: "{color}",
+                                    AnimatedChartPath {
+                                        d: fill,
+                                        fill: color.to_string(),
+                                        animate_path_length: false,
+                                        initial_opacity: Some(0.0),
+                                        opacity: 1.0,
+                                        use_scale_box: false,
                                     }
                                 }
                             }

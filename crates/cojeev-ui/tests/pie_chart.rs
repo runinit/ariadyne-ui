@@ -125,3 +125,38 @@ fn zero_and_negative_only_slices_show_no_positive_values_center() {
         &[r#"data-slot="chart-mark""#, "Total", "chart-data-table"],
     );
 }
+
+#[test]
+fn plain_pie_without_table_does_not_call_value_formatter() {
+    use std::cell::Cell;
+    thread_local! {
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+    CALLS.set(0);
+    let _html = render(|| {
+        let data = vec![
+            ChartSlice {
+                label: "Making".into(),
+                value: Some(38.0),
+                color: Some(ChartColor::Pink),
+            },
+            ChartSlice {
+                label: "Reading".into(),
+                value: Some(27.0),
+                color: Some(ChartColor::Blue),
+            },
+        ];
+        rsx! {
+            PieChart {
+                data,
+                variant: PieChartVariant::Pie,
+                show_table: false,
+                value_formatter: |value: f64| {
+                    CALLS.with(|c| c.set(c.get() + 1));
+                    format!("{value:.0} h")
+                },
+            }
+        }
+    });
+    assert_eq!(CALLS.get(), 0);
+}
