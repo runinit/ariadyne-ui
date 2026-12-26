@@ -1,0 +1,198 @@
+//! Server-rendered markup contract for `Dialog` and its subcomponents.
+
+mod common;
+
+use cojeev_ui::{Slot, ui::*};
+use common::*;
+use dioxus::prelude::*;
+
+#[test]
+fn closed_trigger_exposes_dialog_aria_and_omits_content() {
+    let html = render(|| {
+        rsx! {
+            Dialog {
+                DialogTrigger { id: "open", "Open dialog" }
+                DialogContent {
+                    DialogTitle { "Settings" }
+                    DialogDescription { "Manage preferences." }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"type="button""#,
+            r#"aria-haspopup="dialog""#,
+            r#"aria-expanded="false""#,
+            r#"data-state="closed""#,
+            r#"data-slot="dialog-trigger""#,
+            r#"data-part="trigger""#,
+            r#"data-dialog-open="""#,
+            r#"id="open""#,
+        ],
+    );
+    assert_lacks(
+        &html,
+        &[
+            "aria-controls=",
+            r#"role="dialog""#,
+            r#"data-slot="dialog-overlay""#,
+            "Settings",
+        ],
+    );
+}
+
+#[test]
+fn open_dialog_renders_overlay_content_close_and_appearance_attrs() {
+    let html = render(|| {
+        rsx! {
+            Dialog { default_open: true,
+                DialogTrigger { "Open" }
+                DialogPortal {
+                    DialogContent {
+                        appearance: DialogAppearance::Confirmation,
+                        show_close_button: true,
+                        DialogHeader {
+                            DialogTitle { "Give this idea a home." }
+                            DialogDescription { "Keep this note locally." }
+                        }
+                        DialogBody { "aria-label": "Note detail",
+                            p { "Body copy" }
+                        }
+                        DialogFooter {
+                            DialogClose { "Cancel" }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"aria-expanded="true""#,
+            "aria-controls=",
+            r#"data-slot="dialog-overlay""#,
+            r#"data-part="overlay""#,
+            r#"data-state="open""#,
+            r#"data-aria-hidden="true""#,
+            r#"aria-hidden="true""#,
+            "v-scrim",
+            r#"popover="manual""#,
+            r#"pointer-events:auto"#,
+            r#"role="dialog""#,
+            r#"aria-modal="true""#,
+            "aria-labelledby=",
+            r#"tabindex="-1""#,
+            r#"data-slot="dialog-content""#,
+            r#"data-part="content""#,
+            r#"data-appearance="confirmation""#,
+            r#"data-morph="both""#,
+            r#"data-r="css""#,
+            r#"data-stable-hit="""#,
+            r#"data-slot="dialog-header""#,
+            r#"data-part="header""#,
+            "v-dialog__head",
+            r#"data-slot="dialog-title""#,
+            r#"data-part="title""#,
+            "v-section",
+            r#"data-slot="dialog-description""#,
+            r#"data-part="description""#,
+            "v-body-2",
+            "v-dialog__body",
+            r#"data-slot="scroll-area""#,
+            r#"data-slot="scroll-area-viewport""#,
+            r#"data-slot="dialog-footer""#,
+            r#"data-part="footer""#,
+            "v-dialog__actions",
+            r#"data-slot="dialog-close""#,
+            r#"data-part="close""#,
+            r#"data-close="""#,
+            r#"aria-label="Close""#,
+            "v-dialog__close",
+            r#"data-icon-name="x""#,
+        ],
+    );
+}
+
+#[test]
+fn plain_dialog_omits_morph_and_appearance_attributes() {
+    let html = render(|| {
+        rsx! {
+            Dialog { open: Some(true),
+                DialogTrigger { "Open" }
+                DialogContent {
+                    id: "custom-dialog",
+                    class: "custom-class",
+                    "data-appearance": "exhibit",
+                    DialogTitle { "Plain" }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"id="custom-dialog""#,
+            "v-dialog custom-class",
+            r#"data-appearance="exhibit""#,
+            r#"data-stable-hit="""#,
+        ],
+    );
+    assert_lacks(&html, &["data-morph=", "data-r=", r#"aria-label="Close""#]);
+}
+
+#[test]
+fn editor_and_exhibit_appearances_and_as_child_forwarding() {
+    let html = render(|| {
+        rsx! {
+            Dialog { default_open: true,
+                DialogTrigger {
+                    r#as: |slot: Slot| rsx! { a { href: "#edit", ..slot.attributes, {slot.children} } },
+                    "Edit"
+                }
+                DialogContent { appearance: DialogAppearance::Editor, portal: false,
+                    DialogTitle { "Edit note" }
+                    DialogFooter {
+                        DialogClose {
+                            r#as: |slot: Slot| rsx! { span { role: "button", ..slot.attributes, {slot.children} } },
+                            "Done"
+                        }
+                    }
+                }
+            }
+            Dialog { default_open: true,
+                DialogTrigger { "Exhibit" }
+                DialogContent { appearance: DialogAppearance::Exhibit,
+                    DialogTitle { "Field study" }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r##"<a href="#edit""##,
+            r#"data-appearance="editor""#,
+            r#"<span role="button""#,
+            r#"data-appearance="exhibit""#,
+        ],
+    );
+}
+
+#[test]
+fn non_modal_dialog_omits_overlay_aria_hidden() {
+    let html = render(|| {
+        rsx! {
+            Dialog { default_open: true, modal: false,
+                DialogTrigger { "Open" }
+                DialogContent {
+                    DialogTitle { "Inspector" }
+                }
+            }
+        }
+    });
+    assert_has(&html, &[r#"role="dialog""#]);
+    assert_lacks(&html, &["aria-modal=", "data-aria-hidden="]);
+}
