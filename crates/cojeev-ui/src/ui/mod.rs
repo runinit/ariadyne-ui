@@ -54,6 +54,7 @@ mod switch;
 mod tabs;
 mod textarea;
 mod theme_toggle;
+mod toast;
 mod toggle;
 mod toggle_group;
 
@@ -107,5 +108,6 @@ pub use switch::*;
 pub use tabs::*;
 pub use textarea::*;
 pub use theme_toggle::*;
+pub use toast::*;
 pub use toggle::*;
 pub use toggle_group::*;
