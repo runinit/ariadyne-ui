@@ -301,7 +301,7 @@ pub fn appearance_tokens(settings: AppearanceSettings, dark: bool) -> Vec<(&'sta
         ("--v-skel-face", inset.to_string()),
         ("--v-skel-sheen", paper.to_string()),
         ("--v-skel-edge", line),
-        ("--sel-bg", selection),
+        ("--sel-bg", selection.clone()),
         ("--sel-ink", selection_ink),
         (
             "--sel-edge",

@@ -2,7 +2,7 @@
 
 mod common;
 
-use cojeev_ui::{
+use cojeev_ui::ui::{
     AppearanceControls, AppearanceMenu, AppearanceProvider, AppearanceSettings, PaletteName,
 };
 use dioxus::prelude::*;

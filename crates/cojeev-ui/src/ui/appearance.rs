@@ -26,7 +26,9 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[cfg(target_arch = "wasm32")]
 const STORAGE_KEY: &str = "cojeev-appearance";
+#[cfg(target_arch = "wasm32")]
 const SETTINGS_EVENT: &str = "cojeev:appearance-settings";
 const SWATCH_SHAPES: [ShapeName; 4] = [
     ShapeName::PebbleSoft,
@@ -127,10 +129,12 @@ mod browser {
         vec![settings_listener, storage_listener]
     }
 
+    type RafCallback = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
+
     pub(super) struct ProviderGuard {
         previous: Rc<RefCell<Vec<(&'static str, String)>>>,
         frame_id: Rc<RefCell<Option<i32>>>,
-        _raf_cb: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>,
+        _raf_cb: RafCallback,
         _listeners: Vec<Listener>,
         _observer: Option<Mutations>,
     }
@@ -155,7 +159,7 @@ mod browser {
         let root = dom::root()?;
         let previous: Rc<RefCell<Vec<(&'static str, String)>>> = Rc::new(RefCell::new(Vec::new()));
         let frame_id: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(None));
-        let raf_cb: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
+        let raf_cb: RafCallback = Rc::new(RefCell::new(None));
 
         let apply_prev = Rc::clone(&previous);
         let apply_root = root.clone();
@@ -286,12 +290,15 @@ pub fn AppearanceControls(
     let contrast_id = format!("{base_id}-contrast");
 
     let controlled = value.is_some();
-    let raw = value.unwrap_or_else(|| global_value());
+    let raw = match value {
+        Some(v) => v,
+        None => global_value(),
+    };
     let settings = normalize_appearance(Some(raw.palette.id()), Some(raw.contrast));
     let palette = find_palette(settings.palette);
     let contrast_pct = js_round(settings.contrast) as i64;
 
-    let update = move |next: AppearanceSettings| {
+    let mut update = move |next: AppearanceSettings| {
         if !controlled {
             browser::set_appearance(next);
             global_value.set(normalize_appearance(
@@ -460,7 +467,7 @@ pub fn AppearanceMenu(
                             height: "22",
                             fill: "none",
                             "aria-hidden": "true",
-                            focusable: "false",
+                            "focusable": "false",
                             path {
                                 d: "M12 3C6.8 3 3 6.7 3 11.5C3 16.7 6.7 21 11.8 21C13.4 21 14.3 20.2 14.3 19C14.3 18.1 13.5 17.6 13.5 16.7C13.5 15.7 14.3 15 15.4 15H17C19.6 15 21 13.4 21 11.2C21 6.6 17.1 3 12 3Z",
                                 stroke: "currentColor",
