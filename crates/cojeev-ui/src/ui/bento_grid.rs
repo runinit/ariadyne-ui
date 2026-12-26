@@ -95,7 +95,6 @@ impl BentoTemplate {
             .unwrap_or(0) as i64
     }
 
-    #[expect(dead_code, reason = "reused by bento-builder in Wave 3")]
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Editorial => "Editorial",
@@ -116,7 +115,6 @@ pub(crate) const BENTO_TEMPLATES: [BentoTemplate; 4] = [
 
 /// Edge side of a tile resized by [`resize_bento_seam`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(dead_code, reason = "reused by bento-builder in Wave 3")]
 pub(crate) enum BentoSide {
     Left,
     Right,
@@ -141,10 +139,6 @@ const DEFAULT_LABELS: [&str; 6] = [
 ];
 
 /// Default six tiles matching upstream `defaults`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "reused by bento-builder in Wave 3")
-)]
 pub(crate) fn default_bento_content() -> Vec<(String, String)> {
     DEFAULT_LABELS
         .iter()
@@ -209,10 +203,6 @@ struct Rect {
 }
 
 /// Deterministically generates a complete rectangular partition preserving every content entry.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "reused by bento-builder in Wave 3")
-)]
 pub(crate) fn generate_bento(
     columns: i32,
     rows: i32,
@@ -315,10 +305,6 @@ pub(crate) fn generate_bento(
 }
 
 /// Exchanges the identities and labels of two tiles while retaining their rectangles.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "reused by bento-builder in Wave 3")
-)]
 pub(crate) fn swap_bento_tiles(layout: &BentoLayout, first: &str, second: &str) -> BentoLayout {
     let Some(a_idx) = layout.tiles.iter().position(|t| t.id == first) else {
         return layout.clone();
@@ -343,10 +329,6 @@ pub(crate) fn swap_bento_tiles(layout: &BentoLayout, first: &str, second: &str) 
 
 /// Expands along touching edge intervals until the entire connected seam is owned, then moves it
 /// to `position`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "reused by bento-builder in Wave 3")
-)]
 pub(crate) fn resize_bento_seam(
     layout: &BentoLayout,
     id: &str,
@@ -583,10 +565,6 @@ pub(crate) fn bento_tile_path(tile: &BentoTile, layout: &BentoLayout) -> String 
 
 /// Exports a validated layout as a self-contained React `BentoGrid` snippet with JSON-escaped
 /// content matching upstream `exportBento`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "reused by bento-builder in Wave 3")
-)]
 pub(crate) fn export_bento(
     layout: &BentoLayout,
     variant: BentoVariant,
