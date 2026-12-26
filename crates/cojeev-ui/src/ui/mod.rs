@@ -98,7 +98,10 @@ mod tree;
 mod typography;
 
 pub use accordion::*;
-pub use activity_feed::*;
+pub use activity_feed::{
+    ActivityActor, ActivityBadge, ActivityEntry, ActivityFeed, ActivityFeedProps,
+    ActivityFeedVariant,
+};
 pub use agent_chat::*;
 pub use agent_state::*;
 pub use alert::*;
@@ -154,7 +157,10 @@ pub use marker::*;
 pub use menubar::*;
 pub use message::*;
 pub use message_scroller::*;
-pub use milestone_path::*;
+pub use milestone_path::{
+    Milestone, MilestoneAction, MilestoneDuration, MilestonePath, MilestonePathProps,
+    MilestonePresentation, MilestoneState, MilestoneStatusLabels,
+};
 pub use milestone_travel::MilestoneTravel;
 pub use motion_drawer::*;
 pub use multi_select::*;
