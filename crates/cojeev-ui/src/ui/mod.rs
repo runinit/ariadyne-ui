@@ -134,6 +134,7 @@ mod scroll_expand;
 mod scroll_organism;
 mod scroll_reveal;
 mod scroll_thumb;
+pub mod sculpture_core;
 mod sculpture_orbit;
 mod select;
 mod selector;
