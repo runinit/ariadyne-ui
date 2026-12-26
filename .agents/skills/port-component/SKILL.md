@@ -29,7 +29,7 @@ If the inventory names one, read it in `~/.cargo/git/checkouts/components-*/8db9
 
 ## 4. Styles
 
-1. Copy the sidecar unchanged into `crates/cojeev-ui/styles/`.
+1. Copy the sidecar unchanged into `crates/ariadyne-ui/styles/`.
 2. Run `just tw <name>` and write `<name>.base.css` from the class strings. Skip it if there are none.
 3. Run `just css`.
 
@@ -46,7 +46,7 @@ Write `src/ui/<name>.rs` to `docs/CODING_STANDARDS.md`, add it to `src/ui/mod.rs
 3. Add a React parity specimen at `tools/parity/specimens/<name>.tsx` (auto-discovered; there is no `tools/parity/react/` directory) and states in `tools/parity/states.mjs`.
    - For timed states (`at: [...]`), trigger via `page.evaluate(() => document.querySelector("#id").click())` when a button click would otherwise mix button-morph frames into the component sample.
 4. Run `just parity <name>` (or batch `just parity <a b c...>` to build once). Investigate each difference; do not loosen the comparison to pass.
-5. In a real browser (for ad-hoc Playwright scripts, load `playwright-core` from `tools/node_modules` with system `chromium` `executablePath`, and call `server.closeAllConnections?.()` + `process.exit(0)`), try keyboard, focus order and return, disabled and error states, reduced motion, dark mode and 390px width.
+5. In a real browser (for ad-hoc Playwright scripts, import `launchBrowser` and `serveDir` from `tools/browser.mjs`), try keyboard, focus order and return, disabled and error states, reduced motion, dark mode, 390px width, **stationary idle `0 RAF`** after mount settle (motion ON, no user input) for event-driven overlays/effects, and **non-blank live canvas pixels** (not only `paused` parity) for Canvas 2D / WebGL components.
 6. Run `just check`.
 
 ### Dioxus 0.7 & SVG checklist

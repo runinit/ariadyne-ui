@@ -24,18 +24,19 @@
 
 ## CSS
 
-- **Copy the sidecar unchanged.** `cp upstream/registry/cojeev/styles/x.css crates/cojeev-ui/styles/`. If it must differ, start it with `/* deviates: <reason> */`.
+- **Copy the sidecar unchanged.** `cp upstream/registry/cojeev/styles/x.css crates/ariadyne-ui/styles/`. If it must differ, start it with `/* deviates: <reason> */`.
 - **Write the Tailwind classes as `x.base.css`.** `just tw x` prints the CSS behind them. Put shared declarations on `.v-x`, and each variant's on `.v-x.-variant` after it. A later class wins upstream, so its declaration replaces the earlier one.
 - Use the tokens in `styles/tokens.css`. No raw colours, font sizes or weights.
 - Run `just css` after any change and commit the bundle with it.
 
 ## Reactivity
 
-- Call hooks unconditionally, before any early return.
+- Call hooks unconditionally, before any early return (enforced by `tests/hook_order.rs`).
 - Read a signal in the smallest scope that needs it. Use `peek()` in event handlers that only need the current value.
 - Derive with `use_memo`. An effect that only sets another signal is a memo in disguise.
 - Never hold a `read()` or `write()` guard across an `.await`.
 - Create callbacks with `use_callback`, not inside the render body.
+- In Dioxus 0.7 `rsx!`, do not place `let` bindings directly inside `if` branches (hoist them above `rsx!`). Inside `Fn` closures such as `use_loop`, copy a `CopyValue` handle into a local `let mut slot = val;` before mutating it.
 
 ## Motion and browser code
 
@@ -48,6 +49,7 @@
 - **One frame loop.** Register with it and stop when settled. Animated values go straight to the DOM; writing a signal every frame re-renders every frame.
 - **Reduced motion, Motion Off and hidden tabs** end in the final state at once. Nothing loops offscreen.
 - Keep upstream's constants and order of floating-point operations, so its test values still hold.
+- **Canvas 2D parity:** hoisting invariant `set_stroke_style_str` / `set_fill_style_str` calls out of loops is 0-pixel safe, but do not batch overlapping semi-transparent strokes (`global_alpha < 1`) or overlapping filled arcs into a single `begin_path()`/`stroke()`/`fill()` call — Canvas 2D composites a single path once instead of accumulating per-primitive overlap and anti-aliasing pixels.
 - `document::eval` is for one-off calls only.
 
 ## Accessibility
@@ -64,6 +66,7 @@
 - Keep generics out of large components. Each instantiation adds wasm.
 - Add a dependency only when it replaces substantial code, and say why in the commit.
 - Comments explain why. Do not restate the code or mention the React version.
+- Helpers in `core` called only from `#[cfg(target_arch = "wasm32")]` paths (such as `dom::on_fonts_ready_guard`) need `#[cfg_attr(not(any(target_arch = "wasm32", feature = "effects")), allow(dead_code))]` so both native and `wasm32` `--no-default-features --features core` builds pass `-D warnings`.
 
 ## Tests
 
