@@ -103,6 +103,7 @@ specimens! {
     "menubar" => menubar,
     "message" => message,
     "message-scroller" => message_scroller,
+    "meta-balls" => meta_balls,
     "milestone-path" => milestone_path,
     "motion-drawer" => motion_drawer,
     "multi-select" => multi_select,

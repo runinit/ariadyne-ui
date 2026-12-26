@@ -83,6 +83,7 @@ mod marker;
 mod menubar;
 mod message;
 mod message_scroller;
+mod meta_balls;
 mod milestone_path;
 pub(crate) mod milestone_travel;
 mod motion_drawer;
@@ -250,6 +251,7 @@ pub use marker::*;
 pub use menubar::*;
 pub use message::*;
 pub use message_scroller::*;
+pub use meta_balls::{MetaBalls, MetaBallsProps};
 pub use milestone_path::{
     Milestone, MilestoneAction, MilestoneDuration, MilestonePath, MilestonePathProps,
     MilestonePresentation, MilestoneState, MilestoneStatusLabels,
