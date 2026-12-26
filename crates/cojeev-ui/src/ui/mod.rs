@@ -30,6 +30,7 @@ mod combobox;
 mod command;
 pub mod compact_dashboard;
 mod context_menu;
+pub mod conversation_panel;
 mod data_table;
 mod date_picker;
 mod dialog;

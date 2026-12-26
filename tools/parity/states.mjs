@@ -474,6 +474,25 @@ export default {
     { name: "outside-click-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.mouse.click(4, 4); } },
     { name: "opening", at: [64, 160, 480], run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
   ],
+  "conversation-panel": [
+    { name: "typing", run: async (page) => { await page.fill('[aria-label="Your message"]', "Looks calm and crisp."); } },
+    {
+      name: "send",
+      run: async (page) => {
+        await page.fill('[aria-label="Your message"]', "Looks calm and crisp.");
+        await page.click('[aria-label="Send message"]');
+      },
+    },
+    {
+      name: "send-enter",
+      run: async (page) => {
+        await page.focus('[aria-label="Your message"]');
+        await page.fill('[aria-label="Your message"]', "Sent with Enter.");
+        await page.keyboard.press("Enter");
+      },
+    },
+    { name: "clear", run: click('[aria-label="Clear conversation"]') },
+  ],
   "data-table": [
     { name: "filter-ready", run: (page) => page.getByRole("button", { name: "Ready 3", exact: true }).click() },
     { name: "filter-empty", run: (page) => page.getByRole("button", { name: "Empty 0", exact: true }).click() },
