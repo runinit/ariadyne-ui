@@ -55,6 +55,7 @@ specimens! {
     "field" => field,
     "flow" => flow,
     "hero-button" => hero_button,
+    "hover-card" => hover_card,
     "icon" => icon,
     "input" => input,
     "input-group" => input_group,
