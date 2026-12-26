@@ -1965,6 +1965,9 @@ export default {
   strands: [
     { name: "paused", run: click('button:has-text("Pause effect")') },
   ],
+  "sunwash-background": [
+    { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
+  ],
   swapy: [
     { name: "list", run: click("#mode-list") },
     { name: "disabled", run: click("#toggle-disabled") },
