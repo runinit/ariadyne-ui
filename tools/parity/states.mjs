@@ -1529,6 +1529,17 @@ export default {
     { name: "weekday", run: click("#day-wed") },
     { name: "selecting", at: [64, 240], run: click("#opt-weekly") },
   ],
+  "radar-chart": [
+    { name: "values", run: click(".v-chart-frame__footer button") },
+    ...["Rounded", "Grid", "Missing observations", "Next week", "All zero", "Empty dataset"].map((label) => ({
+      name: label.toLowerCase().replaceAll(" ", "-"),
+      run: async (page) => {
+        const control = ["Rounded", "Grid"].includes(label) ? "Chart mode" : "Sample data";
+        await page.getByRole("combobox", { name: control }).click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+      },
+    })),
+  ],
   "radial-chart": [
     { name: "semicircle", run: click("#rc-variant-semicircle") },
     { name: "values", run: click(".v-chart-frame__footer button") },
