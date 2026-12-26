@@ -1511,11 +1511,11 @@ pub fn Slider(
                             let measured = target
                                 .dyn_ref::<HtmlElement>()
                                 .map(|el| {
-                                    if vertical {
+                                    (if vertical {
                                         el.offset_height()
                                     } else {
                                         el.offset_width()
-                                    } as f64
+                                    }) as f64
                                 })
                                 .filter(|&v| v > 0.0)
                                 .unwrap_or_else(|| {

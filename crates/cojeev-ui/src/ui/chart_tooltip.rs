@@ -369,8 +369,14 @@ pub fn ChartTooltip(
     if !mounted() {
         return rsx! {};
     }
-    let Some(payload) = active.or_else(|| cached()) else {
-        return rsx! {};
+    let payload = match active {
+        Some(data) => data,
+        None => {
+            let Some(data) = cached() else {
+                return rsx! {};
+            };
+            data
+        }
     };
     let on_exited = use_callback(move |()| {
         let _ = mounted.try_write().map(|mut m| *m = false);

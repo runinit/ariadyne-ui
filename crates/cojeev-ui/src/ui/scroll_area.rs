@@ -1281,7 +1281,7 @@ pub fn ScrollBar(
             }
             ScrollAreaType::Auto => {
                 let Some(vp) = (ctx.viewport)() else { return };
-                let mut measure = {
+                let measure = {
                     let vp = vp.clone();
                     move || {
                         let overflow = if is_horizontal {
@@ -1296,12 +1296,12 @@ pub fn ScrollBar(
                 };
                 let debounce: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
                 let init_timer = Rc::clone(&debounce);
-                let mut init_m = measure.clone();
-                *init_timer.borrow_mut() = Some(timer::after(10.0, move || init_m()));
+                let init_m = measure.clone();
+                *init_timer.borrow_mut() = Some(timer::after(10.0, init_m));
                 let resize_timer = Rc::clone(&debounce);
                 let observer = Resizes::new(move |_| {
-                    let mut m = measure.clone();
-                    *resize_timer.borrow_mut() = Some(timer::after(10.0, move || m()));
+                    let m = measure.clone();
+                    *resize_timer.borrow_mut() = Some(timer::after(10.0, m));
                 });
                 if let Some(obs) = &observer {
                     obs.observe(&vp);
@@ -1416,17 +1416,17 @@ pub fn ScrollBar(
     });
 
     // Measure thumb sizes, follow scroll position on rAF until settled, and intercept wheel over the rail.
-    struct TrackingGuard(
-        Option<Resizes>,
-        Option<Listener>,
-        Option<Listener>,
-        Rc<RefCell<Option<Ticker>>>,
-        Rc<RefCell<Option<Timer>>>,
-    );
+    struct TrackingGuard {
+        _resize: Option<Resizes>,
+        _scroll: Option<Listener>,
+        _wheel: Option<Listener>,
+        ticker: Rc<RefCell<Option<Ticker>>>,
+        resize_timer: Rc<RefCell<Option<Timer>>>,
+    }
     impl Drop for TrackingGuard {
         fn drop(&mut self) {
-            self.3.borrow_mut().take();
-            self.4.borrow_mut().take();
+            self.ticker.borrow_mut().take();
+            self.resize_timer.borrow_mut().take();
         }
     }
     let mut tracking_guard = use_hook(|| CopyValue::new(None::<TrackingGuard>));
@@ -1498,8 +1498,8 @@ pub fn ScrollBar(
         let resize_timer: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
         let resize_slot = Rc::clone(&resize_timer);
         let observer = Resizes::new(move |_| {
-            let mut resize_sync = sync_sizes.clone();
-            *resize_slot.borrow_mut() = Some(timer::after(10.0, move || resize_sync()));
+            let resize_sync = sync_sizes.clone();
+            *resize_slot.borrow_mut() = Some(timer::after(10.0, resize_sync));
         });
         if let Some(obs) = &observer {
             obs.observe(&vp);
@@ -1508,13 +1508,13 @@ pub fn ScrollBar(
                 obs.observe(&content);
             }
         }
-        tracking_guard.set(Some(TrackingGuard(
-            observer,
-            Some(on_scroll),
-            Some(on_wheel),
+        tracking_guard.set(Some(TrackingGuard {
+            _resize: observer,
+            _scroll: Some(on_scroll),
+            _wheel: Some(on_wheel),
             ticker,
             resize_timer,
-        )));
+        }));
     });
 
     if !should_render {

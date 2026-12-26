@@ -329,8 +329,8 @@ fn SyncedToggle(
             onmounted: move |event: MountedEvent| {
                 #[cfg(target_arch = "wasm32")]
                 if let Some(el) = event.data().downcast::<web_sys::Element>() {
-                    sync_checked_attr(&el, checked);
-                    node.set(Some(el));
+                    sync_checked_attr(el, checked);
+                    node.set(Some(el.clone()));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 let _ = (&event, &mut node);
@@ -390,7 +390,7 @@ fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
                         #[cfg(target_arch = "wasm32")]
                         if let Some(el) = event.data().downcast::<web_sys::Element>() {
                             let _ = el.set_attribute("value", &value_attr);
-                            range_el.set(Some(el));
+                            range_el.set(Some(el.clone()));
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         let _ = (&event, &mut range_el, &value_attr);
@@ -403,7 +403,7 @@ fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
                         #[cfg(target_arch = "wasm32")]
                         if let Some(el) = event.data().downcast::<web_sys::Element>() {
                             let _ = el.set_attribute("value", &number_attr);
-                            number_el.set(Some(el));
+                            number_el.set(Some(el.clone()));
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         let _ = (&event, &mut number_el, &number_attr);
@@ -597,7 +597,7 @@ fn ProfileEditor(id: String) -> Element {
         #[cfg(target_arch = "wasm32")]
         if let Some(el) = textarea_el.peek().as_ref() {
             if let Some(ta) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlTextAreaElement>(el) {
-                ta.set_default_value(&current);
+                let _ = ta.set_default_value(&current);
                 if ta.value() != current {
                     ta.set_value(&current);
                 }
@@ -622,12 +622,12 @@ fn ProfileEditor(id: String) -> Element {
                     #[cfg(target_arch = "wasm32")]
                     if let Some(el) = event.data().downcast::<web_sys::Element>() {
                         let current = text.peek().clone();
-                        if let Some(ta) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlTextAreaElement>(&el) {
-                            ta.set_default_value(&current);
+                        if let Some(ta) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlTextAreaElement>(el) {
+                            let _ = ta.set_default_value(&current);
                         } else {
                             el.set_text_content(Some(&current));
                         }
-                        textarea_el.set(Some(el));
+                        textarea_el.set(Some(el.clone()));
                     }
                     #[cfg(not(target_arch = "wasm32"))]
                     let _ = (&event, &mut textarea_el);
