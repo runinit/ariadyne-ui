@@ -5,10 +5,10 @@
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, frame};
+#[cfg(target_arch = "wasm32")]
+use crate::ui::reference_gallery::{gallery_offset, spiral_placement};
 use crate::{
-    attributes::merge,
-    motion::use_motion_visibility,
-    ui::reference_gallery::{gallery_index, gallery_offset, spiral_placement},
+    attributes::merge, motion::use_motion_visibility, ui::reference_gallery::gallery_index,
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -197,7 +197,7 @@ pub fn InfiniteSpiral(
         let _ = (rate, dir_sign, item_key);
     }
 
-    let choose = move |index: isize| {
+    let choose = Callback::new(move |index: isize| {
         let cnt = *latest_count.peek();
         let next = gallery_index(index as f64, cnt);
         if next < 0 {
@@ -206,7 +206,7 @@ pub fn InfiniteSpiral(
         local_paused.set(true);
         position.set(next as f64);
         selected.set(next as usize);
-    };
+    });
 
     let pause_label = if !enabled {
         "Motion is still"
@@ -308,7 +308,7 @@ pub fn InfiniteSpiral(
             div { class: "v-infinite-spiral__controls",
                 button {
                     r#type: "button",
-                    onclick: move |_| choose(active_idx - 1),
+                    onclick: move |_| choose.call(active_idx - 1),
                     disabled: count < 2,
                     aria_label: "Previous image",
                     "←"
@@ -322,7 +322,7 @@ pub fn InfiniteSpiral(
                 }
                 button {
                     r#type: "button",
-                    onclick: move |_| choose(active_idx + 1),
+                    onclick: move |_| choose.call(active_idx + 1),
                     disabled: count < 2,
                     aria_label: "Next image",
                     "→"
@@ -335,7 +335,7 @@ pub fn InfiniteSpiral(
                         r#type: "button",
                         aria_label: format!("Show {}", item.title.as_deref().unwrap_or(item.alt.as_str())),
                         aria_pressed: if active == Some(index) { "true" } else { "false" },
-                        onclick: move |_| choose(index as isize),
+                        onclick: move |_| choose.call(index as isize),
                         "{index + 1:02}"
                     }
                 }

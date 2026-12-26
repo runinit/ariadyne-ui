@@ -97,7 +97,7 @@ fn merges_caller_attributes_and_respects_paused_prop() {
             "max-width:480px",
             r#"aria-label="Spiral gallery""#,
             r#"data-running="false""#,
-            "Resume spiral",
+            r#"disabled=true aria-pressed="true">Motion is still</button>"#,
         ],
     );
 }

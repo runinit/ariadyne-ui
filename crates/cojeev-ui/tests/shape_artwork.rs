@@ -132,7 +132,7 @@ fn every_control_hull_including_round_strokes_fits_at_any_angle() {
             .collect::<Result<Vec<_>, _>>()
             .unwrap_or_default();
         assert_eq!(points.len(), 2 + 96 * 6);
-        for pair in points.chunks_exact(2) {
+        for pair in points.as_chunks::<2>().0 {
             let radius = (pair[0] - 50.0).hypot(pair[1] - 50.0);
             assert!(radius + 9.0 + 1.5 / 2.0 < 70.0);
             assert!(radius + 9.0_f64.hypot(-6.0) + 0.85 / 2.0 < 70.0);

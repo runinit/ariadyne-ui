@@ -12,7 +12,10 @@ const SHAPES: [SignatureShape; 3] = [
 #[component]
 pub fn Specimen() -> Element {
     let mut shape = use_signal(|| SignatureShape::CloverSoft);
-    let image = use_hook(|| studio_images().into_iter().next().unwrap());
+    let image = use_hook(|| studio_images().into_iter().next());
+    let Some(image) = image else {
+        return rsx! {};
+    };
 
     rsx! {
         div { style: "display:grid;gap:20px;width:100%",
