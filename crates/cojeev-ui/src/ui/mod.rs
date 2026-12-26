@@ -118,6 +118,7 @@ mod typography;
 mod typography_vortex;
 mod variable_proximity;
 mod warp_text;
+mod word_relay;
 mod word_stream;
 pub mod work_side_panel;
 mod writing_caret;
@@ -246,6 +247,10 @@ pub use typography::*;
 pub use typography_vortex::*;
 pub use variable_proximity::*;
 pub use warp_text::{WarpText, WarpTextProps};
+pub use word_relay::{
+    RelayOrder, RelayTiming, WordRelay, WordRelayDirection, WordRelayProps, WordRelaySplit,
+    WordRelayTone, relay_index, relay_rank, relay_timing,
+};
 pub use word_stream::{WordStream, WordStreamProps};
 pub use writing_caret::*;
 pub use zoom_words::*;
