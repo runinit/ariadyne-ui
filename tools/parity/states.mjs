@@ -7,6 +7,18 @@
 const click = (selector) => (page) => page.click(selector);
 
 export default {
+  accordion: [
+    { name: "opened", run: click('#acc-faq-two [data-slot="accordion-trigger"]') },
+    { name: "collapsed", run: click('#acc-default-one [data-slot="accordion-trigger"]') },
+    { name: "second-card", run: click('#acc-default-two [data-slot="accordion-trigger"]') },
+    { name: "multiple", run: async (page) => { await page.click('#acc-multi-one [data-slot="accordion-trigger"]'); await page.click('#acc-multi-two [data-slot="accordion-trigger"]'); } },
+    { name: "chapters", run: click('#acc-chapters-one [data-slot="accordion-trigger"]') },
+    { name: "editorial", run: click('#acc-editorial-one [data-slot="accordion-trigger"]') },
+    { name: "keyboard", run: async (page) => { await page.focus('#acc-faq-one [data-slot="accordion-trigger"]'); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Space"); } },
+    { name: "disabled", run: (page) => page.click('#acc-default-disabled [data-slot="accordion-trigger"]', { force: true }) },
+    { name: "opening", at: [64, 160, 400], run: click('#acc-default-two [data-slot="accordion-trigger"]') },
+    { name: "closing", at: [64, 160, 400], run: click('#acc-default-one [data-slot="accordion-trigger"]') },
+  ],
   "agent-state": [
     { name: "thinking", run: click("#agent-btn-thinking") },
     { name: "working", run: click("#agent-btn-working") },
