@@ -18,6 +18,9 @@
 - Boolean `data-*` attributes take a Rust `bool`. Dioxus writes `data-disabled="false"` where React omits it, so the CSS bundle rewrites bare `[data-disabled]` to `[data-disabled="true"]`. If you need another such attribute, add it to `BOOLEAN` in `tools/css.py`.
 - Attributes that must disappear take an `Option`: `aria_orientation: (!decorative).then_some("vertical")`.
 - Check what primitives emit before relying on it. Its `data-state` values and element structure do not always match Radix.
+- Quote SVG `in` attributes (`"in": "SourceGraphic"`, never `_in:`, which Dioxus emits literally). For SVG `<text xml:space="preserve">` measured via `getComputedTextLength()`, set the XML-namespaced attribute with `set_attribute_ns(Some("http://www.w3.org/XML/1998/namespace"), "xml:space", "preserve")` before measurement.
+- Keep trailing spaces after inline words in separate text nodes (`"{word}" if more { " " }`) so Chromium text-advance rounding matches JSX.
+- Start every integration test file `tests/<name>.rs` with a crate-level `//!` doc comment (`missing_docs` is denied under Clippy).
 
 ## CSS
 
@@ -41,7 +44,7 @@
 - **Start from the element.** `use_behaviour(|el| ..)` gives an `onmounted` handler and keeps what the closure returns until the component is gone.
 - **Call back into Dioxus through a `Callback`.** A listener or timer of our own runs outside the runtime, where signals cannot be written.
 - **Read pointer positions with `dom::position`.** `web-sys` cuts `clientX` to an integer and browsers do not.
-- **Own what you start.** Listeners, observers, timers and frames are held by a guard that releases them on drop. No `Closure::forget`.
+- **Own what you start.** Listeners, observers, timers and frames are held by a guard that releases them on drop. No `Closure::forget`. For `document.fonts.ready`, use `dom::on_fonts_ready` or `dom::on_fonts_ready_guard` instead of per-mount `Closure`s.
 - **One frame loop.** Register with it and stop when settled. Animated values go straight to the DOM; writing a signal every frame re-renders every frame.
 - **Reduced motion, Motion Off and hidden tabs** end in the final state at once. Nothing loops offscreen.
 - Keep upstream's constants and order of floating-point operations, so its test values still hold.

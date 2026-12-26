@@ -4,6 +4,8 @@ A Rust and Dioxus port of the React library [cojeev-ui](https://github.com/luv-j
 
 Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [docs/ROADMAP.md](docs/ROADMAP.md) for the upcoming wave schedule and docs site plan, [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) for how to write code, [docs/INVENTORY.md](docs/INVENTORY.md) for what is next.
 
+**ADRs:** no — architectural decisions (D1–D13) and intentional upstream divergences live in [docs/PLAN.md](docs/PLAN.md).
+
 ## Layout
 
 | Path | Contents |
@@ -15,7 +17,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `apps/gallery/src/specimens` | One specimen per component. `?only=button` shows it alone |
 | `apps/docs` *(planned)* | Live Rust/Dioxus documentation site deployed to GitHub Pages (separate from `apps/gallery` parity specimens) |
 | `.github/workflows` *(planned)* | GitHub Actions CI and Pages deployment workflows |
-| `tools/parity` | The same specimens in React, the states to try, and the comparison |
+| `tools/parity` | Auto-discovered React specimens in `specimens/<name>.tsx`, states in `states.mjs`, and comparison |
 | `tools` | Development scripts; nothing here ships |
 | `upstream` | Pinned React source. Git-ignored and read-only |
 
@@ -65,6 +67,8 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 - Cascade layers put unlayered application CSS above ours. That is intended.
 - Headless Chromium and `dx` need to run outside a restrictive command sandbox.
 - `dx build` output in debug mode logs a failed `/_dioxus` WebSocket when served as static files. Harmless.
+- Long git worktree paths exceed `manganis-core 0.7.10`'s 256-byte `ConstStr` limit (`E0080`); run builds in a short Btrfs reflink mirror under `/home/chris/.cache/cojeev/`.
+- Batch parallel integration with `just integrate <sha>...` and parity with `just parity <a b c...>` (builds once); `just check` auto-uses host `ld.lld` for native tests when installed.
 
 ## Skills
 
