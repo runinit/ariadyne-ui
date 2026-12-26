@@ -1,6 +1,6 @@
 //! SSR markup tests for [`SproutsBackground`].
 
-use cojeev_ui::{SproutsBackground, SproutsBackgroundProps};
+use cojeev_ui::ui::{SproutsBackground, SproutsBackgroundProps};
 use dioxus::prelude::*;
 
 fn render<P: Clone + PartialEq + 'static>(component: fn(P) -> Element, props: P) -> String {
@@ -55,5 +55,5 @@ fn forwards_spacing_opacity_color_and_merges_caller_attributes() {
     assert!(html.contains("--pattern-spacing:32px"));
     assert!(html.contains("--pattern-color:rebeccapurple"));
     assert!(html.contains("opacity:0.25"));
-    assert!(html.contains("z-index:2"));
+    assert!(html.contains("z-index: 2"));
 }
