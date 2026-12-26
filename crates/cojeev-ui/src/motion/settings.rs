@@ -618,9 +618,19 @@ impl<H: Host> Store<H> {
     }
 
     pub fn unsubscribe(&self, id: u64) {
-        self.listeners
-            .borrow_mut()
-            .retain(|(listener, _)| *listener != id);
+        let mut removed = Vec::new();
+        {
+            let mut listeners = self.listeners.borrow_mut();
+            let mut i = 0;
+            while i < listeners.len() {
+                if listeners[i].0 == id {
+                    removed.push(listeners.swap_remove(i));
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        drop(removed);
     }
 
     fn load(&self, key: &str) -> Value {
