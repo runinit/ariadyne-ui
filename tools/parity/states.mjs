@@ -1887,6 +1887,9 @@ export default {
     },
   ],
   spinner: [{ name: "moving", at: [160, 480, 1600] }],
+  strands: [
+    { name: "paused", run: click('button:has-text("Pause effect")') },
+  ],
   swapy: [
     { name: "list", run: click("#mode-list") },
     { name: "disabled", run: click("#toggle-disabled") },
