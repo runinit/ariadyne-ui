@@ -9,6 +9,7 @@ mod alert;
 mod alert_dialog;
 mod animated_icon;
 mod animated_number;
+mod article_headings;
 mod aspect_ratio;
 mod assembly_part;
 mod attachment;
@@ -124,6 +125,7 @@ pub use alert::*;
 pub use alert_dialog::*;
 pub use animated_icon::*;
 pub use animated_number::*;
+pub use article_headings::*;
 pub use aspect_ratio::*;
 pub use assembly_part::{AssemblyContour, AssemblyPart, AssemblyPartTone, AssemblyRect};
 pub(crate) use assembly_part::{
