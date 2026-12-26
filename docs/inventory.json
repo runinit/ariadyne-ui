@@ -245,7 +245,7 @@
   "wave": 0,
   "phase": 4,
   "status": "done",
-  "note": "0 px across all 36 parity checks; 112 diff lines are SVG url(#id) refs not normalized by snapshot.mjs."
+  "note": ""
  },
  "alert-dialog": {
   "category": "Feedback",
@@ -2841,8 +2841,8 @@
   "features": [],
   "wave": 0,
   "phase": 4,
-  "status": "wip",
-  "note": "Parity 0 px across all 32 states (390px 16/16 0-diff; 1280px 16/16 2x 0.01px SVG path diffs on square item-detail due to pre-existing motion/geometry.rs push_fixed tie rounding vs JS toFixed(2))."
+  "status": "done",
+  "note": ""
  },
  "kbd": {
   "category": "Data display",
