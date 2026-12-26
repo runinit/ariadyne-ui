@@ -14,6 +14,7 @@ conflicts are always resolved deliberately.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -75,7 +76,11 @@ def integrate_one(sha: str) -> int:
         sys.stderr.write(add.stdout + add.stderr)
         return add.returncode
 
-    cont = run(["git", "-c", "core.editor=true", "cherry-pick", "--continue"], check=False)
+    cont = run(
+        ["git", "-c", "core.editor=true", "cherry-pick", "--continue"],
+        check=False,
+        env={**os.environ, "GIT_EDITOR": "true"},
+    )
     if cont.returncode != 0:
         sys.stderr.write(cont.stdout + cont.stderr)
         return cont.returncode
