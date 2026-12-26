@@ -1457,6 +1457,80 @@ label:has(input:disabled) { cursor:not-allowed; }
   padding-top: var(--s-6);
   padding-right: var(--s-7);
 }
+[data-slot="chart-container"] {
+  min-width: 0;
+}
+.v-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+  height: var(--h, 88px);
+}
+[data-slot="chart-bar"] {
+  flex: 1;
+  max-width: 16px;
+  border-radius: var(--r-pill);
+  background-color: var(--wm, var(--v-beige));
+  height: var(--p);
+  min-height: 8px;
+}
+[data-slot="chart-bar"].-ink {
+  background-color: var(--v-ink);
+}
+[data-slot="chart-bar"].-dash {
+  background-color: transparent;
+  border: 1px dashed var(--v-ink);
+}
+[data-slot="chart-bar"].-pink {
+  background-color: var(--v-pink);
+}
+.v-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-caps);
+  color: var(--muted-foreground);
+  margin-top: var(--s-2);
+  font-variant-numeric: tabular-nums;
+}
+.v-line {
+  width: 100%;
+  height: var(--h, 120px);
+}
+.v-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, var(--sz, 240px));
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.v-ring__c {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.v-prow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: var(--utility);
+}
+.v-prow__lab {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.v-prow__val {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .v-check {
   display: inline-flex;
   cursor: pointer;

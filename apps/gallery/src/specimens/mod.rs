@@ -51,6 +51,7 @@ specimens! {
     "card" => card,
     "caret-swap" => caret_swap,
     "carousel" => carousel,
+    "chart" => chart,
     "chart-tooltip" => chart_tooltip,
     "checkbox" => checkbox,
     "code-block" => code_block,

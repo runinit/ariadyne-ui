@@ -30,6 +30,7 @@ mod calendar;
 mod card;
 mod caret_swap;
 mod carousel;
+mod chart;
 mod chart_geometry;
 mod chart_tooltip;
 mod checkbox;
@@ -168,6 +169,16 @@ pub use calendar::*;
 pub use card::*;
 pub use caret_swap::*;
 pub use carousel::*;
+pub use chart::{
+    Chart, ChartAppearance, ChartAxis, ChartAxisProps, ChartBar, ChartBarProps, ChartBarVariant,
+    ChartContainer, ChartContainerProps, ChartDataTable, ChartDataTableProps, ChartDatasetOption,
+    ChartDatasetSelect, ChartDatasetSelectProps, ChartDatum, ChartFrame, ChartFrameProps,
+    ChartInteraction, ChartLegendMode, ChartLine, ChartLinePath, ChartLinePathProps,
+    ChartLinePathVariant, ChartLineProps, ChartPlotState, ChartProps, ChartRankedLabel,
+    ChartRankedLabelProps, ChartRankedRow, ChartRankedRowProps, ChartRankedValue,
+    ChartRankedValueProps, ChartRing, ChartRingCenter, ChartRingCenterProps, ChartRingColor,
+    ChartRingProps, ChartRingSegment, ChartSummary,
+};
 pub use chart_geometry::{
     CHART_COLORS, ChartColor, ChartCurve, ChartPoint, ChartSeries, ChartSlice, CleanedPoint,
     PieAngle, PlotPoint, StackedSegment, arc_path, area_path, chart_color, chart_domain, clamp,
