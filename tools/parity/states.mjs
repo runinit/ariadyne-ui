@@ -781,6 +781,18 @@ export default {
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
     { name: "redirected", at: [64, 240, 1200], run: async (page, advance) => { await page.click("#next"); await advance(96); await page.click("#next"); } },
   ],
+  sheet: [
+    { name: "open-end", run: click("#open-end") },
+    { name: "open-start", run: click("#open-start") },
+    { name: "open-rtl-start", run: click("#open-rtl-start") },
+    { name: "open-rtl-override", run: click("#open-rtl-override") },
+    { name: "toggle-switch", run: async (page) => { await page.click("#open-end"); await page.click("#sheet-switch"); } },
+    { name: "escape-close", run: async (page) => { await page.click("#open-end"); await page.keyboard.press("Escape"); } },
+    { name: "backdrop-close", run: async (page) => { await page.click("#open-end"); await page.mouse.click(10, 10); } },
+    { name: "close-button", run: async (page) => { await page.click("#open-start"); await page.click('[data-slot="sheet-close"][aria-label="Close"]'); } },
+    { name: "opening", at: [64, 160, 480], run: click("#open-plain-end") },
+    { name: "opening-start", at: [64, 160, 480], run: click("#open-start") },
+  ],
   sidebar: [
     { name: "collapse", run: click("#sidebar-trigger") },
     { name: "expand", run: async (page) => { await page.click("#sidebar-trigger"); await page.click("#sidebar-trigger"); } },
