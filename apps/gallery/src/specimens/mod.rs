@@ -22,6 +22,7 @@ macro_rules! specimens {
 }
 
 specimens! {
+    "agent-state" => agent_state,
     "alert" => alert,
     "alert-dialog" => alert_dialog,
     "animated-icon" => animated_icon,
