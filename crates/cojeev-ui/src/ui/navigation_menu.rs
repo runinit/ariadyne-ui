@@ -1343,6 +1343,24 @@ pub fn NavigationMenuContent(
             .map(|mut list| list.retain(|e| e.value != v));
     });
 
+    let mut mounted = use_signal(|| *is_open.peek());
+    let timing = use_choreography();
+    use_effect(move || {
+        if has_vp || force_mount {
+            return;
+        }
+        if is_open() {
+            mounted.set(true);
+        } else if timing().quiet {
+            mounted.set(false);
+        }
+    });
+    let on_exit_done = use_callback(move |_val: String| {
+        if !*is_open.peek() {
+            mounted.set(false);
+        }
+    });
+
     if has_vp {
         return rsx! {};
     }
@@ -1360,21 +1378,6 @@ pub fn NavigationMenuContent(
             }
         };
     }
-
-    let mut mounted = use_signal(|| *is_open.peek());
-    let timing = use_choreography();
-    use_effect(move || {
-        if is_open() {
-            mounted.set(true);
-        } else if timing().quiet {
-            mounted.set(false);
-        }
-    });
-    let on_exit_done = use_callback(move |_val: String| {
-        if !*is_open.peek() {
-            mounted.set(false);
-        }
-    });
 
     rsx! {
         if is_open() || mounted() {

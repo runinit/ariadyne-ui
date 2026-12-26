@@ -353,6 +353,9 @@ pub fn ChartTooltip(
     let timing = use_choreography();
     let mut cached = use_signal(|| active.clone());
     let mut mounted = use_signal(|| active.is_some());
+    let on_exited = use_callback(move |()| {
+        let _ = mounted.try_write().map(|mut m| *m = false);
+    });
 
     let open = active.is_some();
     if let Some(ref data) = active {
@@ -378,9 +381,6 @@ pub fn ChartTooltip(
             data
         }
     };
-    let on_exited = use_callback(move |()| {
-        let _ = mounted.try_write().map(|mut m| *m = false);
-    });
 
     rsx! {
         ChartTooltipSurface {
@@ -577,14 +577,25 @@ fn ChartTooltipSurface(
         "max-height",
         format!("{}px", format_coord(max_height_px)),
     ));
-    base.push(style(
-        "transform",
+    // On wasm32, freeze initial transform so VDOM diffing doesn't overwrite live `TooltipMotion`
+    // spring lanes between renders.
+    let initial_transform = use_hook(|| {
         format!(
             "translateX({}px) translateY({}px)",
             format_coord(target.x),
             format_coord(target.y)
-        ),
-    ));
+        )
+    });
+    let transform_css = if BROWSER {
+        initial_transform
+    } else {
+        format!(
+            "translateX({}px) translateY({}px)",
+            format_coord(target.x),
+            format_coord(target.y)
+        )
+    };
+    base.push(style("transform", transform_css));
 
     let remaining_text = remaining
         .iter()

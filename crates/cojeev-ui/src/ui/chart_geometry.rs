@@ -251,15 +251,23 @@ pub fn clean_chart_data(data: &[ChartPoint], series: &[ChartSeries]) -> Vec<Clea
 pub fn chart_domain(data: &[ChartPoint], series: &[ChartSeries], stacked: bool) -> (f64, f64) {
     let mut low = 0.0_f64;
     let mut high = 0.0_f64;
-    for point in clean_chart_data(data, series) {
+    for point in data {
         if stacked {
-            let neg: f64 = point.values.iter().map(|v| v.unwrap_or(0.0).min(0.0)).sum();
-            let pos: f64 = point.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).sum();
+            let mut neg = 0.0_f64;
+            let mut pos = 0.0_f64;
+            for item in series {
+                let v = point.finite(&item.key).unwrap_or(0.0);
+                if v < 0.0 {
+                    neg += v;
+                } else {
+                    pos += v;
+                }
+            }
             low = low.min(neg);
             high = high.max(pos);
         } else {
-            for value in point.values {
-                let v = value.unwrap_or(0.0);
+            for item in series {
+                let v = point.finite(&item.key).unwrap_or(0.0);
                 low = low.min(v);
                 high = high.max(v);
             }
@@ -290,16 +298,14 @@ pub fn stack_chart_data(
     data: &[ChartPoint],
     series: &[ChartSeries],
 ) -> Vec<Vec<Option<StackedSegment>>> {
-    clean_chart_data(data, series)
-        .into_iter()
+    data.iter()
         .map(|point| {
             let mut positive = 0.0_f64;
             let mut negative = 0.0_f64;
-            point
-                .values
-                .into_iter()
-                .map(|opt| {
-                    let value = opt?;
+            series
+                .iter()
+                .map(|item| {
+                    let value = point.finite(&item.key)?;
                     let start = if value >= 0.0 { positive } else { negative };
                     let end = start + value;
                     if value >= 0.0 {

@@ -862,7 +862,9 @@ pub fn SelectTrigger(
             .is_some_and(|b| b == dioxus::html::input_data::MouseButton::Primary)
             && !event.modifiers().ctrl();
         if is_primary_mouse {
-            ctx.pointer.set(true);
+            if !*ctx.pointer.peek() {
+                ctx.pointer.set(true);
+            }
             if !is_disabled && event.pointer_type() == "mouse" {
                 let next = !*ctx.open.peek();
                 ctx.handled_pointer_down.set(true);
@@ -1593,7 +1595,9 @@ pub fn SelectItem(
         if is_disabled || event.pointer_type() != "mouse" {
             return;
         }
-        ctx.pointer.set(true);
+        if !*ctx.pointer.peek() {
+            ctx.pointer.set(true);
+        }
         if ctx.highlighted.peek().as_deref() != Some(value_for_move.as_str()) {
             ctx.highlighted.set(Some(value_for_move.clone()));
             if BROWSER && let Some(el) = item_el.peek().as_ref() {
@@ -1761,12 +1765,6 @@ pub fn SelectScrollUpButton(
     let scroll = try_use_context::<ScrollStateContext>();
     let visible = scroll.is_some_and(|s| (s.can_scroll_up)());
     let mut auto_guard = use_hook(|| CopyValue::new(None::<ScrollTimerHolder>));
-
-    if !visible {
-        auto_guard.set(None);
-        return rsx! {};
-    }
-
     let handle_pointer_enter = use_callback(move |_: PointerEvent| {
         auto_guard.set(None);
         #[cfg(target_arch = "wasm32")]
@@ -1782,6 +1780,11 @@ pub fn SelectScrollUpButton(
     let handle_pointer_leave = use_callback(move |_: PointerEvent| {
         auto_guard.set(None);
     });
+
+    if !visible {
+        auto_guard.set(None);
+        return rsx! {};
+    }
 
     let base = attributes!(div {
         "aria-hidden": "true",
@@ -1811,12 +1814,6 @@ pub fn SelectScrollDownButton(
     let scroll = try_use_context::<ScrollStateContext>();
     let visible = scroll.is_some_and(|s| (s.can_scroll_down)());
     let mut auto_guard = use_hook(|| CopyValue::new(None::<ScrollTimerHolder>));
-
-    if !visible {
-        auto_guard.set(None);
-        return rsx! {};
-    }
-
     let handle_pointer_enter = use_callback(move |_: PointerEvent| {
         auto_guard.set(None);
         #[cfg(target_arch = "wasm32")]
@@ -1832,6 +1829,11 @@ pub fn SelectScrollDownButton(
     let handle_pointer_leave = use_callback(move |_: PointerEvent| {
         auto_guard.set(None);
     });
+
+    if !visible {
+        auto_guard.set(None);
+        return rsx! {};
+    }
 
     let base = attributes!(div {
         "aria-hidden": "true",

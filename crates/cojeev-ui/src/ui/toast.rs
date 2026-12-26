@@ -25,7 +25,6 @@ use web_sys::{Element as WebElement, HtmlElement};
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{
     dom::{self, ElementExt, Listener},
-    frame,
     timer::{self, Timer},
 };
 
@@ -269,7 +268,7 @@ struct ViewportBehaviour {
 struct AnnouncerGuard {
     node: Option<WebElement>,
     _timer: Option<Timer>,
-    _cancel_frames: Option<frame::Ticker>,
+    _delay_timer: Option<Timer>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -398,6 +397,11 @@ pub fn ToastViewport(
 
         use_effect(move || {
             guard.set(None);
+            let slots_now = provider.slots.read();
+            let has_toasts = slots_now.iter().any(|(_, sig)| sig.read().present)
+                || *provider.toast_count.read() > 0;
+            drop(slots_now);
+            let _ = (head_proxy_ref(), tail_proxy_ref());
             let Some(wrapper) = wrapper_ref() else {
                 return;
             };
@@ -969,8 +973,8 @@ fn ToastImpl(state: ToastSlotState) -> Element {
             let text = collect_announce_text(&el);
             let prefix = label_sig.peek().clone();
             let span_clone = span.clone();
-            let delay_frames = frame::repeat(move |elapsed| {
-                if elapsed >= 16.0 && span_clone.text_content().unwrap_or_default().is_empty() {
+            let delay_timer = timer::after(16.0, move || {
+                if span_clone.text_content().unwrap_or_default().is_empty() {
                     span_clone.set_text_content(Some(&format!("{prefix} {}", text.join(""))));
                 }
             });
@@ -981,7 +985,7 @@ fn ToastImpl(state: ToastSlotState) -> Element {
             announcer_guard.set(Some(AnnouncerGuard {
                 node: Some(span),
                 _timer: Some(remove_timer),
-                _cancel_frames: Some(delay_frames),
+                _delay_timer: Some(delay_timer),
             }));
         });
     }
@@ -1193,16 +1197,15 @@ pub fn ToastAction(
     children: Element,
 ) -> Element {
     let interactive = use_context::<ToastInteractiveCtx>();
-    if alt_text.trim().is_empty() {
-        return rsx! {};
-    }
-
     let on_click = use_callback(move |event: MouseEvent| {
         if let Some(handler) = onclick {
             handler.call(event);
         }
         interactive.on_close.call(());
     });
+    if alt_text.trim().is_empty() {
+        return rsx! {};
+    }
 
     let base = attributes!(button {
         "data-radix-toast-announce-exclude": "",
