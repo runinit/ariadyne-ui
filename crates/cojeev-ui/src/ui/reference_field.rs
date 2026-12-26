@@ -29,10 +29,7 @@ use web_sys::{
 
 #[cfg(target_arch = "wasm32")]
 use crate::{
-    motion::browser::{
-        dom::{self, ElementExt},
-        frame,
-    },
+    motion::browser::{dom, frame},
     ui::reference_effect_geometry::{
         Point, Ripple, SwarmPoint, make_swarm, ripple_offset, step_swarm,
     },
@@ -77,7 +74,6 @@ impl ReferenceFieldTone {
 
 /// Which scoped Canvas 2D effect painter [`ReferenceField`] runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum FieldKind {
     SwarmCursor,
     GhostCursor,
@@ -125,12 +121,14 @@ pub(crate) fn ReferenceField(
     let safe_speed = bounded_number(speed, 1.0, 0.1, 3.0);
     let safe_height = bounded_number(height, 320.0, 120.0, 1000.0);
     let running = stage().enabled && stage().in_view && !paused;
-    let images_key = serde_json::to_string(&images).unwrap_or_else(|_| "[]".to_string());
+    let images_key = images.join("\u{0}");
 
     #[cfg(target_arch = "wasm32")]
     let mut host_el = use_signal(|| None::<HtmlElement>);
     #[cfg(target_arch = "wasm32")]
     let mut canvas_el = use_signal(|| None::<HtmlCanvasElement>);
+    #[cfg(target_arch = "wasm32")]
+    let mut mount_rev = use_signal(|| 0_u64);
     #[cfg(target_arch = "wasm32")]
     let live_state = use_hook(|| {
         CopyValue::new(Rc::new(RefCell::new(LiveParams {
@@ -151,7 +149,7 @@ pub(crate) fn ReferenceField(
     #[cfg(target_arch = "wasm32")]
     use_effect(use_reactive(
         (&kind, &safe_count, &src, &images_key, &tone),
-        move |(k, cnt, src_opt, imgs_json, t)| {
+        move |(k, cnt, src_opt, imgs_key, t)| {
             ticker.set(None);
             runtime.set(None);
             let (Some(element), Some(canvas)) = (host_el(), canvas_el()) else {
@@ -163,33 +161,22 @@ pub(crate) fn ReferenceField(
                 k,
                 cnt,
                 src_opt,
-                imgs_json,
+                imgs_key,
                 t,
                 Rc::clone(&*live_state.peek()),
             ) else {
                 return;
             };
-            let active = live_state.peek().borrow().running;
-            if active {
-                let painter = Rc::clone(&rt.painter);
-                let live = Rc::clone(&*live_state.peek());
-                let prev = RefCell::new(0.0_f64);
-                ticker.set(Some(frame::repeat(move |elapsed| {
-                    let mut last = prev.borrow_mut();
-                    let raw_delta = (elapsed - *last).max(0.0);
-                    *last = elapsed;
-                    let delta = raw_delta.min(33.0) * live.borrow().speed;
-                    painter.borrow_mut().draw(delta, true);
-                })));
-            } else {
-                rt.painter.borrow_mut().draw(0.0, false);
-            }
             runtime.set(Some(rt));
+            let _ = mount_rev
+                .try_write()
+                .map(|mut rev| *rev = rev.wrapping_add(1));
         },
     ));
 
     #[cfg(target_arch = "wasm32")]
     use_effect(use_reactive((&running,), move |(is_running,)| {
+        let _ = mount_rev();
         ticker.set(None);
         let guard = runtime.peek();
         let Some(rt) = guard.as_ref() else {
@@ -224,7 +211,9 @@ pub(crate) fn ReferenceField(
             vis_mount.call(event.clone());
             #[cfg(target_arch = "wasm32")]
             if let Some(el) = event.data().downcast::<WebElement>() {
-                host_el.set(Some(el.clone().unchecked_into::<HtmlElement>()));
+                let _ = host_el
+                    .try_write()
+                    .map(|mut slot| *slot = Some(el.clone().unchecked_into::<HtmlElement>()));
             }
         },
     });
@@ -283,6 +272,7 @@ struct Trail {
 #[cfg(target_arch = "wasm32")]
 struct FieldPainter {
     kind: FieldKind,
+    canvas: HtmlCanvasElement,
     ctx: CanvasRenderingContext2d,
     count: usize,
     width: f64,
@@ -296,6 +286,9 @@ struct FieldPainter {
     bursts: Vec<Ripple>,
     swarm: Vec<SwarmPoint>,
     mesh: Vec<SwarmPoint>,
+    meta_prev: Vec<f64>,
+    meta_curr: Vec<f64>,
+    vertices: Vec<Point>,
     texture: Option<HtmlCanvasElement>,
     texture_dirty: bool,
     palette: [String; 4],
@@ -306,12 +299,23 @@ struct FieldPainter {
 
 #[cfg(target_arch = "wasm32")]
 impl FieldPainter {
-    fn new(kind: FieldKind, ctx: CanvasRenderingContext2d, count: usize) -> Self {
-        let texture = dom::document()
-            .and_then(|d| d.create_element("canvas").ok())
-            .and_then(|el| el.dyn_into::<HtmlCanvasElement>().ok());
+    fn new(
+        kind: FieldKind,
+        canvas: HtmlCanvasElement,
+        ctx: CanvasRenderingContext2d,
+        count: usize,
+    ) -> Self {
+        let needs_texture = matches!(kind, FieldKind::ElasticMesh | FieldKind::RippleDistortion);
+        let texture = needs_texture
+            .then(|| {
+                dom::document()
+                    .and_then(|d| d.create_element("canvas").ok())
+                    .and_then(|el| el.dyn_into::<HtmlCanvasElement>().ok())
+            })
+            .flatten();
         Self {
             kind,
+            canvas,
             ctx,
             count,
             width: 1.0,
@@ -326,8 +330,19 @@ impl FieldPainter {
             waves: Vec::new(),
             trails: Vec::new(),
             bursts: Vec::new(),
-            swarm: make_swarm(count),
-            mesh: vec![SwarmPoint::default(); 17 * 11],
+            swarm: if kind == FieldKind::SwarmCursor {
+                make_swarm(count)
+            } else {
+                Vec::new()
+            },
+            mesh: if kind == FieldKind::ElasticMesh {
+                vec![SwarmPoint::default(); 17 * 11]
+            } else {
+                Vec::new()
+            },
+            meta_prev: Vec::new(),
+            meta_curr: Vec::new(),
+            vertices: Vec::new(),
             texture,
             texture_dirty: true,
             palette: [
@@ -647,74 +662,94 @@ impl FieldPainter {
             }
             FieldKind::MetaBalls => {
                 let n = self.count.clamp(1, 10);
-                let mut balls: Vec<(f64, f64, f64)> = (0..n)
-                    .map(|i| {
-                        (
-                            width / 2.0 + (time * 0.4 + i as f64 * 2.2).sin() * width * 0.24,
-                            height / 2.0 + (time * 0.47 + i as f64 * 1.7).cos() * height * 0.22,
-                            21.0 + (i % 3) as f64 * 5.0,
-                        )
-                    })
-                    .collect();
-                if self.active {
-                    balls.push((self.pointer.x, self.pointer.y, 26.0));
+                let mut balls = [(0.0_f64, 0.0_f64, 0.0_f64); 11];
+                for (i, slot) in balls.iter_mut().take(n).enumerate() {
+                    let br = 21.0 + (i % 3) as f64 * 5.0;
+                    *slot = (
+                        width / 2.0 + (time * 0.4 + i as f64 * 2.2).sin() * width * 0.24,
+                        height / 2.0 + (time * 0.47 + i as f64 * 1.7).cos() * height * 0.22,
+                        br * br,
+                    );
                 }
-                let step = (width / 110.0).max(4.0);
-                let field = |x: f64, y: f64| -> f64 {
-                    balls
-                        .iter()
-                        .map(|&(bx, by, br)| {
-                            (br * br) / ((x - bx).powi(2) + (y - by).powi(2)).max(1.0)
-                        })
-                        .sum()
+                let ball_count = if self.active {
+                    balls[n] = (self.pointer.x, self.pointer.y, 26.0 * 26.0);
+                    n + 1
+                } else {
+                    n
                 };
+                let active_balls = &balls[..ball_count];
+                let step = (width / 110.0).max(4.0);
+                let cols = (width / step).ceil().max(1.0) as usize;
+                let rows = (height / step).ceil().max(1.0) as usize;
+                let field = |x: f64, y: f64| -> f64 {
+                    let mut acc = 0.0;
+                    for &(bx, by, r2) in active_balls {
+                        let dx = x - bx;
+                        let dy = y - by;
+                        acc += r2 / (dx * dx + dy * dy).max(1.0);
+                    }
+                    acc
+                };
+                self.meta_prev.resize(cols + 1, 0.0);
+                self.meta_curr.resize(cols + 1, 0.0);
+                for gx in 0..=cols {
+                    self.meta_prev[gx] = field(gx as f64 * step, 0.0);
+                }
                 self.ctx.set_fill_style_str(&color);
                 self.ctx.begin_path();
-                let mut y = 0.0;
-                while y < height {
-                    let mut x = 0.0;
-                    while x < width {
+                for gy in 0..rows {
+                    let y = gy as f64 * step;
+                    let y1 = y + step;
+                    for gx in 0..=cols {
+                        self.meta_curr[gx] = field(gx as f64 * step, y1);
+                    }
+                    for gx in 0..cols {
+                        let x = gx as f64 * step;
+                        let x1 = x + step;
+                        let values = [
+                            self.meta_prev[gx],
+                            self.meta_prev[gx + 1],
+                            self.meta_curr[gx + 1],
+                            self.meta_curr[gx],
+                        ];
+                        if values[0] < 1.0 && values[1] < 1.0 && values[2] < 1.0 && values[3] < 1.0
+                        {
+                            continue;
+                        }
                         let corners = [
                             Point { x, y },
-                            Point { x: x + step, y },
-                            Point {
-                                x: x + step,
-                                y: y + step,
-                            },
-                            Point { x, y: y + step },
+                            Point { x: x1, y },
+                            Point { x: x1, y: y1 },
+                            Point { x, y: y1 },
                         ];
-                        let values = [
-                            field(corners[0].x, corners[0].y),
-                            field(corners[1].x, corners[1].y),
-                            field(corners[2].x, corners[2].y),
-                            field(corners[3].x, corners[3].y),
-                        ];
-                        let mut poly = Vec::with_capacity(6);
+                        let mut poly = [Point { x: 0.0, y: 0.0 }; 8];
+                        let mut len = 0usize;
                         for i in 0..4 {
-                            let next = (i + 1) % 4;
+                            let next = (i + 1) & 3;
                             let (a, b) = (corners[i], corners[next]);
                             let (av, bv) = (values[i], values[next]);
                             if av >= 1.0 {
-                                poly.push(a);
+                                poly[len] = a;
+                                len += 1;
                             }
                             if (av >= 1.0) != (bv >= 1.0) {
                                 let t = (1.0 - av) / (bv - av);
-                                poly.push(Point {
+                                poly[len] = Point {
                                     x: a.x + (b.x - a.x) * t,
                                     y: a.y + (b.y - a.y) * t,
-                                });
+                                };
+                                len += 1;
                             }
                         }
-                        if let Some((first, rest)) = poly.split_first() {
-                            self.ctx.move_to(first.x, first.y);
-                            for pt in rest {
+                        if len > 0 {
+                            self.ctx.move_to(poly[0].x, poly[0].y);
+                            for pt in &poly[1..len] {
                                 self.ctx.line_to(pt.x, pt.y);
                             }
                             self.ctx.close_path();
                         }
-                        x += step;
                     }
-                    y += step;
+                    std::mem::swap(&mut self.meta_prev, &mut self.meta_curr);
                 }
                 self.ctx.fill();
             }
@@ -822,13 +857,21 @@ impl FieldPainter {
                     self.texture_dirty = false;
                 }
                 self.waves.retain(|wave| time - wave.time < 1.6);
+                if self.kind == FieldKind::RippleDistortion && self.waves.is_empty() {
+                    let _ = self
+                        .ctx
+                        .draw_image_with_html_canvas_element(&texture, 0.0, 0.0);
+                    self.ctx.set_global_alpha(1.0);
+                    return;
+                }
                 let (columns, rows) = if self.kind == FieldKind::ElasticMesh {
                     (16usize, 10usize)
                 } else {
                     (32usize, 20usize)
                 };
                 let stride = columns + 1;
-                let mut vertices = Vec::with_capacity((rows + 1) * stride);
+                self.vertices.clear();
+                self.vertices.reserve((rows + 1) * stride);
                 let dt = (delta / 1000.0).min(0.033);
                 let damp = (-8.0 * dt).exp();
                 for y in 0..=rows {
@@ -859,7 +902,7 @@ impl FieldPainter {
                         }
                         let edge = (x as f64 / columns as f64 * PI).sin()
                             * (y as f64 / rows as f64 * PI).sin();
-                        vertices.push(Point {
+                        self.vertices.push(Point {
                             x: px + offset.x * edge,
                             y: py + offset.y * edge,
                         });
@@ -869,10 +912,10 @@ impl FieldPainter {
                 let sh = height / rows as f64;
                 for y in 0..rows {
                     for x in 0..columns {
-                        let a = vertices[y * stride + x];
-                        let b = vertices[y * stride + x + 1];
-                        let c = vertices[(y + 1) * stride + x];
-                        let d = vertices[(y + 1) * stride + x + 1];
+                        let a = self.vertices[y * stride + x];
+                        let b = self.vertices[y * stride + x + 1];
+                        let c = self.vertices[(y + 1) * stride + x];
+                        let d = self.vertices[(y + 1) * stride + x + 1];
                         let sx = x as f64 / columns as f64 * width;
                         let sy = y as f64 / rows as f64 * height;
                         draw_triangle(
@@ -898,18 +941,25 @@ impl FieldPainter {
                             ],
                             [d, c, b],
                         );
-                        if self.kind == FieldKind::ElasticMesh {
-                            self.ctx.set_stroke_style_str(&self.ink);
-                            self.ctx.set_global_alpha(0.13);
-                            self.ctx.set_line_width(0.5);
-                            self.ctx.begin_path();
+                    }
+                }
+                if self.kind == FieldKind::ElasticMesh {
+                    self.ctx.set_stroke_style_str(&self.ink);
+                    self.ctx.set_global_alpha(0.13);
+                    self.ctx.set_line_width(0.5);
+                    self.ctx.begin_path();
+                    for y in 0..rows {
+                        for x in 0..columns {
+                            let a = self.vertices[y * stride + x];
+                            let b = self.vertices[y * stride + x + 1];
+                            let d = self.vertices[(y + 1) * stride + x + 1];
                             self.ctx.move_to(a.x, a.y);
                             self.ctx.line_to(b.x, b.y);
                             self.ctx.line_to(d.x, d.y);
-                            self.ctx.stroke();
-                            self.ctx.set_global_alpha(1.0);
                         }
                     }
+                    self.ctx.stroke();
+                    self.ctx.set_global_alpha(1.0);
                 }
             }
         }
@@ -1012,8 +1062,7 @@ struct FieldRuntime {
     painter: Rc<RefCell<FieldPainter>>,
     assets: Vec<AssetHandle>,
     _resize: Option<dom::Resizes>,
-    _theme: Vec<dom::Mutations>,
-    _appearance: Option<dom::Listener>,
+    _theme: dom::ThemeObserver,
     _move: dom::Listener,
     _leave: dom::Listener,
     _click: dom::Listener,
@@ -1025,6 +1074,14 @@ impl Drop for FieldRuntime {
         for asset in &self.assets {
             asset.image.set_onload(None);
             asset.image.set_onerror(None);
+        }
+        if let Ok(painter) = self.painter.try_borrow() {
+            painter.canvas.set_width(1);
+            painter.canvas.set_height(1);
+            if let Some(tex) = &painter.texture {
+                tex.set_width(1);
+                tex.set_height(1);
+            }
         }
     }
 }
@@ -1038,7 +1095,7 @@ impl FieldRuntime {
         kind: FieldKind,
         safe_count: usize,
         src: Option<String>,
-        images_json: String,
+        images_key: String,
         tone: ReferenceFieldTone,
         live: Rc<RefCell<LiveParams>>,
     ) -> Option<Self> {
@@ -1054,12 +1111,14 @@ impl FieldRuntime {
 
         let painter = Rc::new(RefCell::new(FieldPainter::new(
             kind,
+            canvas.clone(),
             context.clone(),
             safe_count,
         )));
         let urls: Vec<String> = match src.filter(|url| !url.is_empty()) {
             Some(url) => vec![url],
-            None => serde_json::from_str::<Vec<String>>(&images_json).unwrap_or_default(),
+            None if images_key.is_empty() => Vec::new(),
+            None => images_key.split('\u{0}').map(str::to_owned).collect(),
         };
         let mut assets = Vec::new();
         let mut img_els = Vec::new();
@@ -1098,7 +1157,7 @@ impl FieldRuntime {
                 let Some(style_decl) =
                     dom::window().and_then(|w| w.get_computed_style(&el).ok()?)
                 else {
-                    return;
+                    return false;
                 };
                 let fallbacks = ["#f5b8db", "#9aab63", "#b6caeb", "#f5d867"];
                 let vars = ["--v-pink", "--v-olive", "--v-blue", "--v-yellow"];
@@ -1111,7 +1170,7 @@ impl FieldRuntime {
                 let ink = style_decl.get_property_value("color").unwrap_or_default();
                 let next_key = format!("{}|{ink}", palette.join("|"));
                 if *appearance_key.borrow() == next_key {
-                    return;
+                    return false;
                 }
                 *appearance_key.borrow_mut() = next_key;
                 let mut r = painter.borrow_mut();
@@ -1119,6 +1178,7 @@ impl FieldRuntime {
                 r.ink = ink;
                 r.invalidate();
                 r.draw(0.0, false);
+                true
             }
         };
 
@@ -1146,8 +1206,9 @@ impl FieldRuntime {
                     r.resize(w, h);
                     r.tone = tone_idx;
                 }
-                repaint();
-                painter.borrow_mut().draw(0.0, false);
+                if !repaint() {
+                    painter.borrow_mut().draw(0.0, false);
+                }
                 let _ = el.set_attribute("data-render-state", "ready");
             }
         };
@@ -1160,31 +1221,9 @@ impl FieldRuntime {
             obs.observe(element.as_ref());
         }
 
-        let mut theme_obs = Vec::new();
-        let el_base: WebElement = element.clone().unchecked_into();
-        let ancestors = std::iter::once(el_base.clone()).chain(el_base.ancestors());
-        for ancestor in ancestors {
-            let rp = repaint.clone();
-            if let Some(obs) = dom::Mutations::new(move |_| rp()) {
-                obs.attributes(
-                    &ancestor,
-                    &[
-                        "data-mode",
-                        "data-palette",
-                        "data-contrast",
-                        "class",
-                        "style",
-                    ],
-                );
-                theme_obs.push(obs);
-            }
-        }
-
-        let appearance_listener = dom::window().map(|w| {
-            let rp = repaint.clone();
-            dom::listen(&w, "cojeev:appearancechange", move |_: web_sys::Event| {
-                rp();
-            })
+        let rp = repaint.clone();
+        let theme = dom::ThemeObserver::new(element.as_ref(), move || {
+            let _ = rp();
         });
 
         let point_from = |el: &HtmlElement, ev: &MouseEvent| {
@@ -1242,8 +1281,7 @@ impl FieldRuntime {
             painter,
             assets,
             _resize: resize_obs,
-            _theme: theme_obs,
-            _appearance: appearance_listener,
+            _theme: theme,
             _move: move_listener,
             _leave: leave_listener,
             _click: click_listener,

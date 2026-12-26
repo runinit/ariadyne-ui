@@ -190,8 +190,8 @@ pub fn Marquee(
     });
     let active_layout = use_hook(|| Rc::new(RefCell::new(None::<Rc<browser::Layout>>)));
     let focus = use_callback(move |(inside, content): (bool, bool)| {
-        focused.set(inside);
-        content_focused.set(content);
+        let _ = focused.try_write().map(|mut v| *v = inside);
+        let _ = content_focused.try_write().map(|mut v| *v = content);
     });
     let state_for_measure = state.clone();
     let settings_for_measure = live_settings.clone();
@@ -446,6 +446,7 @@ mod browser {
         pub interactive: bool,
         track: HtmlElement,
         positions: Vec<(HtmlElement, f64)>,
+        had_depth: Cell<bool>,
     }
 
     impl Layout {
@@ -455,6 +456,16 @@ mod browser {
                 "--marquee-transform",
                 &format!("translate3d({}px, 0, 0)", -offset),
             );
+            if amount <= 0. {
+                if self.had_depth.replace(false) {
+                    for (item, _) in &self.positions {
+                        item.style_to("--marquee-item-filter", "none");
+                        item.style_to("--marquee-item-opacity", "1");
+                    }
+                }
+                return;
+            }
+            self.had_depth.set(true);
             for (item, midpoint) in &self.positions {
                 let (blur, opacity) = marquee_depth(midpoint - offset, self.width, amount);
                 let filter = if blur > 0. {
@@ -568,6 +579,7 @@ mod browser {
                 track: self.track.clone(),
                 positions,
                 interactive: list.query_selector(INTERACTIVE).ok().flatten().is_some(),
+                had_depth: Cell::new(true),
             }
         }
 

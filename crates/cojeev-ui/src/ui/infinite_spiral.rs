@@ -43,23 +43,25 @@ pub enum InfiniteSpiralDirection {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn paint_cards(root: &WebElement, position: f64, count: usize) {
+fn collect_cards(root: &WebElement) -> Vec<web_sys::HtmlElement> {
     let Ok(list) = root.query_selector_all("[data-spiral-card]") else {
-        return;
+        return Vec::new();
     };
-    let width = f64::from(root.client_width());
+    let mut cards = Vec::with_capacity(list.length() as usize);
     for index in 0..list.length() {
-        let Some(node) = list.item(index) else {
-            continue;
-        };
-        let Ok(card) = node.dyn_into::<web_sys::HtmlElement>() else {
-            continue;
-        };
-        let p = spiral_placement(
-            gallery_offset(f64::from(index), position, count),
-            count,
-            width,
-        );
+        if let Some(node) = list.item(index)
+            && let Ok(card) = node.dyn_into::<web_sys::HtmlElement>()
+        {
+            cards.push(card);
+        }
+    }
+    cards
+}
+
+#[cfg(target_arch = "wasm32")]
+fn paint_cards(cards: &[web_sys::HtmlElement], width: f64, position: f64, count: usize) {
+    for (index, card) in cards.iter().enumerate() {
+        let p = spiral_placement(gallery_offset(index as f64, position, count), count, width);
         let style = card.style();
         let _ = style.set_property(
             "transform",
@@ -146,29 +148,50 @@ pub fn InfiniteSpiral(
         .join("\u{0}");
 
     #[cfg(target_arch = "wasm32")]
+    let cached_cards =
+        use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(Vec::<web_sys::HtmlElement>::new())));
+    #[cfg(target_arch = "wasm32")]
+    let cached_width = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(0.0_f64)));
+
+    #[cfg(target_arch = "wasm32")]
     {
         let mut ticker = use_hook(|| CopyValue::new(None::<frame::Ticker>));
         let mut resize_observer = use_hook(|| CopyValue::new(None::<dom::Resizes>));
+        let cards_for_eff = cached_cards.clone();
+        let width_for_eff = cached_width.clone();
         use_effect(use_reactive(
-            (&running, &rate, &dir_sign, &count, &selected_val, &item_key),
-            move |(is_running, r, ds, cnt, _sel, _key)| {
+            (&running, &rate, &dir_sign, &count, &item_key),
+            move |(is_running, r, ds, cnt, _key)| {
                 ticker.set(None);
                 resize_observer.set(None);
                 let Some(root) = stage_el() else {
                     return;
                 };
+                *cards_for_eff.borrow_mut() = collect_cards(&root);
+                width_for_eff.set(f64::from(root.client_width()));
                 let root_for_resize = root.clone();
+                let cards_for_resize = cards_for_eff.clone();
+                let width_for_resize = width_for_eff.clone();
                 let pos_for_resize = position;
                 if let Some(observer) = dom::Resizes::new(move |_| {
+                    let w = f64::from(root_for_resize.client_width());
+                    width_for_resize.set(w);
                     let cur = pos_for_resize.try_read().map_or(0.0, |p| *p);
-                    paint_cards(&root_for_resize, cur, cnt);
+                    paint_cards(&cards_for_resize.borrow(), w, cur, cnt);
                 }) {
                     observer.observe(&root);
                     resize_observer.set(Some(observer));
                 }
                 let initial_pos = position.try_read().map_or(0.0, |p| *p);
-                paint_cards(&root, initial_pos, cnt);
+                paint_cards(
+                    &cards_for_eff.borrow(),
+                    width_for_eff.get(),
+                    initial_pos,
+                    cnt,
+                );
                 if is_running {
+                    let cards_for_tick = cards_for_eff.clone();
+                    let width_for_tick = width_for_eff.clone();
                     let last_now = std::cell::Cell::new(dom::now());
                     let handle = frame::repeat(move |_| {
                         let now = dom::now();
@@ -184,7 +207,12 @@ pub fn InfiniteSpiral(
                         let cur = pos_h.try_read().map_or(0.0, |p| *p);
                         let next_pos = cur + delta * 0.001 * r * ds;
                         let _ = pos_h.try_write().map(|mut p| *p = next_pos);
-                        paint_cards(&root, next_pos, cnt);
+                        paint_cards(
+                            &cards_for_tick.borrow(),
+                            width_for_tick.get(),
+                            next_pos,
+                            cnt,
+                        );
                         let next_idx = gallery_index(next_pos, cnt);
                         if next_idx >= 0 {
                             let next_u = next_idx as usize;
@@ -203,6 +231,10 @@ pub fn InfiniteSpiral(
         let _ = (rate, dir_sign, item_key);
     }
 
+    #[cfg(target_arch = "wasm32")]
+    let cards_for_choose = cached_cards.clone();
+    #[cfg(target_arch = "wasm32")]
+    let width_for_choose = cached_width.clone();
     let choose = use_callback(move |index: isize| {
         let cnt = *latest_count.peek();
         let next = gallery_index(index as f64, cnt);
@@ -212,6 +244,13 @@ pub fn InfiniteSpiral(
         local_paused.set(true);
         position.set(next as f64);
         selected.set(next as usize);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let cards = cards_for_choose.borrow();
+            if !cards.is_empty() {
+                paint_cards(&cards, width_for_choose.get(), next as f64, cnt);
+            }
+        }
     });
 
     let pause_label = if !enabled {
