@@ -214,12 +214,30 @@ pub(crate) fn CartesianChart(
                             "{truncate_chart_label(&point.label, 12)}"
                         }
                     } else if index % label_every == 0 || index == last_index {
-                        text {
-                            key: "{index}",
-                            x: "{format_coord(if kind == CartesianChartKind::Bar { left + column * (index as f64 + 0.5) } else { x(index) })}",
-                            y: "{label_x_axis}",
-                            "text-anchor": if kind == CartesianChartKind::Bar { "middle" } else if index == 0 { "start" } else if index == last_index { "end" } else { "middle" },
-                            "{truncate_chart_label(&point.label, 12)}"
+                        {
+                            let axis_x = format_coord(if kind == CartesianChartKind::Bar {
+                                left + column * (index as f64 + 0.5)
+                            } else {
+                                x(index)
+                            });
+                            let anchor = if kind == CartesianChartKind::Bar {
+                                "middle"
+                            } else if index == 0 {
+                                "start"
+                            } else if index == last_index {
+                                "end"
+                            } else {
+                                "middle"
+                            };
+                            rsx! {
+                                text {
+                                    key: "{index}",
+                                    x: "{axis_x}",
+                                    y: "{label_x_axis}",
+                                    "text-anchor": anchor,
+                                    "{truncate_chart_label(&point.label, 12)}"
+                                }
+                            }
                         }
                     }
                 }
