@@ -1966,4 +1966,9 @@ export default {
       },
     },
   ],
+  "zoom-words": [
+    { name: "size-lg", run: click("#zoom-size-lg") },
+    { name: "paused", run: click("#zoom-pause") },
+    { name: "playing", at: [64, 650, 1400, 2200, 3000], run: click("#zoom-replay") },
+  ],
 };

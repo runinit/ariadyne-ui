@@ -114,6 +114,7 @@ mod variable_proximity;
 mod word_stream;
 pub mod work_side_panel;
 mod writing_caret;
+mod zoom_words;
 
 pub use accordion::*;
 pub use activity_feed::{
@@ -227,3 +228,4 @@ pub use typography_vortex::*;
 pub use variable_proximity::*;
 pub use word_stream::{WordStream, WordStreamProps};
 pub use writing_caret::*;
+pub use zoom_words::*;
