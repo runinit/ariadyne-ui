@@ -5165,8 +5165,8 @@
   ],
   "wave": 0,
   "phase": 5,
-  "status": "todo",
-  "note": ""
+  "status": "wip",
+  "note": "Browser parity, interaction and reduced-motion checks await batched QA."
  },
  "textarea": {
   "category": "Forms",

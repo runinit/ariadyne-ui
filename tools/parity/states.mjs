@@ -1749,6 +1749,38 @@ export default {
       },
     },
   ],
+  "text-ribbon": [
+    { name: "focus", run: (page) => page.focus("#ribbon-wave") },
+    {
+      name: "reverse",
+      run: async (page) => {
+        await page.focus("#ribbon-wave");
+        await page.keyboard.press("Shift+ArrowRight");
+        await page.waitForSelector('#ribbon-wave[data-direction="backward"]');
+      },
+    },
+    {
+      name: "home",
+      run: async (page) => {
+        await page.focus("#ribbon-line");
+        await page.keyboard.press("ArrowLeft");
+        await page.keyboard.press("Home");
+      },
+    },
+    {
+      name: "drag",
+      run: async (page) => {
+        const box = await page.locator("#ribbon-line").boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 36, y);
+        await page.mouse.up();
+        await page.waitForSelector('#ribbon-line[data-direction="backward"]');
+      },
+    },
+  ],
   textarea: [
     { name: "focus", run: (page) => page.focus("#default-note") },
     {
