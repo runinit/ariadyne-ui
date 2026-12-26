@@ -144,9 +144,30 @@ pub(crate) struct ThemeObserver {
 impl ThemeObserver {
     pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
         let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
+        let doc_root = root();
         let mutations = Mutations::new({
             let cb = cb.clone();
-            move |_| cb()
+            let doc_root = doc_root.clone();
+            move |records| {
+                // Skip 60fps `--v-theme-clip` / `--flow-*` inline style writes on `<html>` while
+                // a theme reveal transition is actively animating.
+                let relevant = records.iter().any(|record| {
+                    if record.attribute_name().as_deref() != Some("style") {
+                        return true;
+                    }
+                    let is_doc_root = doc_root
+                        .as_ref()
+                        .zip(record.target())
+                        .is_some_and(|(r, t)| r.is_same_node(Some(t.unchecked_ref())));
+                    !(is_doc_root
+                        && doc_root
+                            .as_ref()
+                            .is_some_and(|r| r.has_attribute("data-theme-reveal")))
+                });
+                if relevant {
+                    cb();
+                }
+            }
         });
         if let Some(observer) = &mutations {
             let full = &[
@@ -159,7 +180,6 @@ impl ThemeObserver {
             ];
             let ancestor_attrs = &full[1..];
             observer.attributes(host, full);
-            let doc_root = root();
             for ancestor in host.ancestors() {
                 let is_root = doc_root.as_ref().is_some_and(|r| **r == ancestor);
                 observer.attributes(&ancestor, if is_root { full } else { ancestor_attrs });

@@ -88,9 +88,21 @@ impl Depth {
     }
 }
 
+const DEPTH_VARS: [&str; 9] = [
+    "--depth-x",
+    "--depth-y",
+    "--depth-lift",
+    "--depth-rx",
+    "--depth-ry",
+    "--depth-gx",
+    "--depth-gy",
+    "--depth-sx",
+    "--depth-sy",
+];
+
 impl Drop for Depth {
     fn drop(&mut self) {
-        for (name, _) in paint_values(0.0, 0.0, 0.0) {
+        for name in DEPTH_VARS {
             self.state.el.style_to(name, "");
         }
     }

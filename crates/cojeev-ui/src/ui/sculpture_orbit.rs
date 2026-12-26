@@ -97,7 +97,7 @@ fn use_drag(
     let mut interacting = use_signal(|| false);
     let stop = use_callback(move |()| {
         gesture.set(None);
-        if interacting() {
+        if *interacting.peek() {
             interacting.set(false);
         }
     });

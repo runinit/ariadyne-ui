@@ -267,21 +267,16 @@ pub fn SculptureStage(
     };
     let error = result.as_ref().err().cloned();
     let surface = result.ok();
-    let still = use_memo(use_reactive((&surface, &view), move |(surface, view)| {
-        surface.map(|mesh| {
-            let grid = sculpture_grid(384., 288., 4.);
-            let [pitch, turn] = sculpture_renderer::angles(view, 0., [0.; 2]);
-            let frame = rasterize_sculpture(&mesh, grid, turn, pitch, view.zoom);
-            let marks = sculpture_print(&frame, PrintOptions::default());
-            (
-                format!("0 0 {} {}", grid.columns, grid.rows),
-                sculpture_print_path(&marks, grid.columns),
-            )
-        })
-    }));
     #[cfg(target_arch = "wasm32")]
-    let (mount, state, moving) =
-        sculpture_renderer::use_stage(surface, effect, tone, view, speed, paused, pointer_tracking);
+    let (mount, state, moving) = sculpture_renderer::use_stage(
+        surface.clone(),
+        effect,
+        tone,
+        view,
+        speed,
+        paused,
+        pointer_tracking,
+    );
     #[cfg(not(target_arch = "wasm32"))]
     let (mount, state, moving) = {
         let _ = (speed, paused, pointer_tracking);
@@ -296,6 +291,30 @@ pub fn SculptureStage(
     } else {
         state
     };
+    // Avoid running expensive CPU software rasterization during 60fps `SculptureOrbit` drags when
+    // the live WebGL renderer is already covering the still fallback.
+    let live_webgl = state == SculptureRendererState::Webgl;
+    let mut still_cache = use_hook(|| CopyValue::new(None::<(String, String)>));
+    let still = use_memo(use_reactive(
+        (&surface, &view, &live_webgl),
+        move |(surface, view, live_webgl)| {
+            if live_webgl && still_cache.peek().is_some() {
+                return still_cache.peek().clone();
+            }
+            let next = surface.map(|mesh| {
+                let grid = sculpture_grid(384., 288., 4.);
+                let [pitch, turn] = sculpture_renderer::angles(view, 0., [0.; 2]);
+                let frame = rasterize_sculpture(&mesh, grid, turn, pitch, view.zoom);
+                let marks = sculpture_print(&frame, PrintOptions::default());
+                (
+                    format!("0 0 {} {}", grid.columns, grid.rows),
+                    sculpture_print_path(&marks, grid.columns),
+                )
+            });
+            still_cache.set(next.clone());
+            next
+        },
+    ));
     use_effect(use_reactive(
         (&error, &on_geometry_error),
         move |(error, handler)| {

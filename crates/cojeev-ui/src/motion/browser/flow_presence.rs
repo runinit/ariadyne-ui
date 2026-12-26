@@ -344,7 +344,6 @@ pub(crate) fn mount(
     let slide = kind.is_slide();
     let fade = kind.is_fade();
     let grow = kind.is_grow();
-    let rect = el.get_bounding_client_rect();
     let fresh = grow
         .then(flow::last_trigger)
         .flatten()
@@ -355,6 +354,7 @@ pub(crate) fn mount(
         let origin = if anchored {
             "var(--radix-popper-transform-origin, 50% 50%)".to_owned()
         } else if let Some((tx, ty, _)) = fresh {
+            let rect = el.get_bounding_client_rect();
             let ox = (tx - rect.left()).clamp(0.0, rect.width().max(0.0));
             let oy = (ty - rect.top()).clamp(0.0, rect.height().max(0.0));
             format!("{ox}px {oy}px")

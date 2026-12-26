@@ -127,9 +127,17 @@ pub(crate) fn resolve(
     {
         return None;
     }
-    let overflow = el.computed("overflow-x") + &el.computed("overflow-y");
-    if overflow.contains("auto") || overflow.contains("scroll") {
-        return None;
+    if let Some(style) = super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten())
+    {
+        let ox = style.get_property_value("overflow-x").unwrap_or_default();
+        let oy = style.get_property_value("overflow-y").unwrap_or_default();
+        if ox.contains("auto")
+            || ox.contains("scroll")
+            || oy.contains("auto")
+            || oy.contains("scroll")
+        {
+            return None;
+        }
     }
     let data = |name: &str| el.dataset().get(name).filter(|v| !v.is_empty());
     let plain = ["DIV", "SPAN"].contains(&el.tag_name().as_str())

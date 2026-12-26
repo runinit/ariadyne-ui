@@ -263,10 +263,6 @@ pub fn SculptureSurface(
             callback.call(error);
         }
     }));
-    let fallback = use_memo(use_reactive(
-        (&surface_options, &view),
-        move |(options, view)| mesh().map(|mesh| still(&mesh, options, view)),
-    ));
     let has_mesh = mesh.read().is_ok();
     let renderer = use_signal(|| "pending");
     #[cfg(target_arch = "wasm32")]
@@ -291,6 +287,19 @@ pub fn SculptureSurface(
         let _ = pointer_tracking;
         use_callback(|_: MountedEvent| {})
     };
+    let live_canvas = renderer() == "canvas2d" && has_mesh;
+    let mut fallback_cache = use_hook(|| CopyValue::new(None::<Result<Still, String>>));
+    let fallback = use_memo(use_reactive(
+        (&surface_options, &view, &live_canvas),
+        move |(options, view, live_canvas)| {
+            if live_canvas && let Some(cached) = fallback_cache.peek().clone() {
+                return cached;
+            }
+            let next = mesh().map(|mesh| still(&mesh, options, view));
+            fallback_cache.set(Some(next.clone()));
+            next
+        },
+    ));
     let kind = surface_options.kind.as_str();
     // An import error must remain available to assistive technology.
     let mut attributes = attributes;

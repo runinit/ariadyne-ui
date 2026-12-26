@@ -2,39 +2,58 @@
 
 use dioxus::{core::AttributeValue, html::PlatformEventData, prelude::*};
 use dioxus_primitives::merge_attributes;
+use std::fmt::Write as _;
 
 /// Later lists win, `class` values are joined, and event handlers all run, the caller's first.
-pub(crate) fn merge(lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
-    let mut handlers: Vec<Attribute> = Vec::new();
-    for attribute in lists.iter().flatten() {
-        let AttributeValue::Listener(later) = &attribute.value else {
+pub(crate) fn merge(mut lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
+    // Fast-path: most renders have zero overlapping event listener names across lists, so avoid
+    // cloning every listener or reallocating `lists` unless a collision actually exists.
+    let mut seen: Vec<&'static str> = Vec::new();
+    let mut has_collision = false;
+    'scan: for attribute in lists.iter().flatten() {
+        if !matches!(attribute.value, AttributeValue::Listener(_)) {
             continue;
-        };
-        match handlers
-            .iter_mut()
-            .find(|handler| handler.name == attribute.name)
-        {
-            Some(handler) => {
-                if let AttributeValue::Listener(earlier) = handler.value.clone() {
-                    let later = later.clone();
-                    handler.value =
-                        AttributeValue::listener(move |event: Event<PlatformEventData>| {
-                            later.call(event.clone().into_any());
-                            earlier.call(event.into_any());
-                        });
-                }
-            }
-            None => handlers.push(attribute.clone()),
         }
+        if seen.contains(&attribute.name) {
+            has_collision = true;
+            break 'scan;
+        }
+        seen.push(attribute.name);
     }
-    let mut lists = lists;
-    lists.push(handlers);
+    if has_collision {
+        let mut handlers: Vec<Attribute> = Vec::new();
+        for attribute in lists.iter().flatten() {
+            let AttributeValue::Listener(later) = &attribute.value else {
+                continue;
+            };
+            match handlers
+                .iter_mut()
+                .find(|handler| handler.name == attribute.name)
+            {
+                Some(handler) => {
+                    if let AttributeValue::Listener(earlier) = handler.value.clone() {
+                        let later = later.clone();
+                        handler.value =
+                            AttributeValue::listener(move |event: Event<PlatformEventData>| {
+                                later.call(event.clone().into_any());
+                                earlier.call(event.into_any());
+                            });
+                    }
+                }
+                None => handlers.push(attribute.clone()),
+            }
+        }
+        lists.push(handlers);
+    }
     join_styles(merge_attributes(lists))
 }
 
 /// Writing a `style` string clears properties that were set on their own, so when the caller passes
 /// one, everything goes into it.
 fn join_styles(mut attributes: Vec<Attribute>) -> Vec<Attribute> {
+    if !attributes.iter().any(|a| a.namespace == Some("style")) {
+        return attributes;
+    }
     let text = attributes
         .iter()
         .find_map(|attribute| match &attribute.value {
@@ -42,19 +61,27 @@ fn join_styles(mut attributes: Vec<Attribute>) -> Vec<Attribute> {
             _ => None,
         });
     let Some(text) = text else { return attributes };
-    let mut joined = String::new();
+    let mut joined = String::with_capacity(text.len() + 32);
     attributes.retain(|attribute| {
-        let value = match &attribute.value {
-            _ if attribute.namespace != Some("style") => return attribute.name != "style",
-            AttributeValue::Text(value) => value.clone(),
-            AttributeValue::Float(value) => value.to_string(),
-            AttributeValue::Int(value) => value.to_string(),
-            _ => return false,
-        };
-        joined.push_str(&format!("{}:{value};", attribute.name));
+        if attribute.namespace != Some("style") {
+            return attribute.name != "style";
+        }
+        match &attribute.value {
+            AttributeValue::Text(value) => {
+                let _ = write!(joined, "{}:{value};", attribute.name);
+            }
+            AttributeValue::Float(value) => {
+                let _ = write!(joined, "{}:{value};", attribute.name);
+            }
+            AttributeValue::Int(value) => {
+                let _ = write!(joined, "{}:{value};", attribute.name);
+            }
+            _ => {}
+        }
         false
     });
-    attributes.push(Attribute::new("style", joined + &text, None, false));
+    joined.push_str(&text);
+    attributes.push(Attribute::new("style", joined, None, false));
     attributes
 }
 
