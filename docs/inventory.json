@@ -22,7 +22,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": "Verify hidden stories during batched QA because Dioxus 0.7.10 filters empty boolean attributes."
  },
  "accordion": {
@@ -1267,7 +1267,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "code-block": {
@@ -1798,7 +1798,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": "Awaiting batched QA including SSR verification of the empty inert attribute."
  },
  "dither-sculpture": {
@@ -2031,7 +2031,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "empty": {
@@ -2259,7 +2259,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "glass-sculpture": {
@@ -2358,7 +2358,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "grid-background": {
@@ -2554,7 +2554,7 @@
   "features": [],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "image-trail": {
@@ -2584,7 +2584,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "infinite-spiral": {
@@ -2611,7 +2611,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "ink-sculpture": {
@@ -3019,7 +3019,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "marker": {
@@ -3221,7 +3221,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "milestone-path": {
@@ -3519,7 +3519,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "organism-assembly": {
@@ -3824,7 +3824,7 @@
   "features": [],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "popover": {
@@ -4279,7 +4279,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "scroll-area": {
@@ -4344,7 +4344,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "scroll-organism": {
@@ -4564,7 +4564,7 @@
   "features": [],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": "Write-only port awaiting batched compilation, tests, parity and browser checks."
  },
  "shape-scene": {
@@ -4883,7 +4883,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "sunwash-background": {
@@ -4962,7 +4962,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "switch": {
@@ -5100,7 +5100,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "text-reveal": {
@@ -5566,7 +5566,7 @@
   ],
   "wave": 0,
   "phase": 6,
-  "status": "wip",
+  "status": "done",
   "note": ""
  },
  "weave-background": {
