@@ -807,13 +807,18 @@ pub fn apply_theme(
         }
     });
     let view = svt_fn.call1(&doc, update_cb.as_ref().unchecked_ref());
-    handles.push(Box::new(update_cb));
 
     let Ok(view) = view else {
+        handles.push(Box::new(update_cb));
         state.borrow_mut().handles = handles;
         finish_reveal(&state);
         return;
     };
+
+    // Keep ViewTransition callbacks alive until `finished` settles, even if `finish_reveal` runs
+    // early (scroll/resize/quiet), so Chromium never invokes a dropped wasm-bindgen Closure.
+    let vt_callbacks: Rc<RefCell<Vec<Box<dyn Any>>>> = Rc::new(RefCell::new(Vec::new()));
+    vt_callbacks.borrow_mut().push(Box::new(update_cb));
 
     if let Ok(ready) = js_sys::Reflect::get(&view, &JsValue::from_str("ready"))
         && let Ok(promise) = ready.dyn_into::<js_sys::Promise>()
@@ -844,24 +849,35 @@ pub fn apply_theme(
             move |_: JsValue| finish_reveal(&state)
         });
         let _ = promise.then2(&on_ready, &on_err);
-        handles.push(Box::new(on_ready));
-        handles.push(Box::new(on_err));
+        let mut cbs = vt_callbacks.borrow_mut();
+        cbs.push(Box::new(on_ready));
+        cbs.push(Box::new(on_err));
     }
 
     if let Ok(finished) = js_sys::Reflect::get(&view, &JsValue::from_str("finished"))
         && let Ok(promise) = finished.dyn_into::<js_sys::Promise>()
     {
+        let settle = {
+            let state = state.clone();
+            let vt_callbacks = vt_callbacks.clone();
+            move || {
+                finish_reveal(&state);
+                let callbacks = std::mem::take(&mut *vt_callbacks.borrow_mut());
+                retire_handles(callbacks);
+            }
+        };
         let on_done = Closure::<dyn FnMut(JsValue)>::new({
-            let state = state.clone();
-            move |_: JsValue| finish_reveal(&state)
+            let settle = settle.clone();
+            move |_: JsValue| settle()
         });
-        let on_err = Closure::<dyn FnMut(JsValue)>::new({
-            let state = state.clone();
-            move |_: JsValue| finish_reveal(&state)
-        });
+        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |_: JsValue| settle());
         let _ = promise.then2(&on_done, &on_err);
-        handles.push(Box::new(on_done));
-        handles.push(Box::new(on_err));
+        let mut cbs = vt_callbacks.borrow_mut();
+        cbs.push(Box::new(on_done));
+        cbs.push(Box::new(on_err));
+    } else {
+        let callbacks = std::mem::take(&mut *vt_callbacks.borrow_mut());
+        handles.extend(callbacks);
     }
 
     let mut s = state.borrow_mut();

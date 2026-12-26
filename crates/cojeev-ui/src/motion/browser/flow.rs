@@ -160,7 +160,7 @@ pub(super) struct Pulse {
 }
 
 /// Items of a group defer to the group's travelling surface and get no pulse.
-pub(super) fn pulse(el: &HtmlElement) -> Option<Pulse> {
+pub(super) fn pulse_with_done(el: &HtmlElement, on_done: impl FnOnce() + 'static) -> Option<Pulse> {
     if is_quiet(Some(el))
         || dom::hidden()
         || el.within(".v-glide").is_some()
@@ -184,12 +184,23 @@ pub(super) fn pulse(el: &HtmlElement) -> Option<Pulse> {
     let lane = LiveLane::new(0.975, move |value| {
         painted.style_to("scale", &(1.0 + (value - 1.0) * intensity).to_string())
     });
-    let restore: Rc<dyn Fn()> = Rc::new(move || surface.style_to("scale", &original));
+    let settled = Rc::new(std::cell::Cell::new(false));
+    let restore: Rc<dyn Fn()> = Rc::new({
+        let settled = settled.clone();
+        move || {
+            if !settled.replace(true) {
+                surface.style_to("scale", &original);
+            }
+        }
+    });
     let done = restore.clone();
     lane.to(
         1.0,
         Choreography::new(&settings, false).transition,
-        move || done(),
+        move || {
+            done();
+            on_done();
+        },
     );
     Some(Pulse { lane, restore })
 }

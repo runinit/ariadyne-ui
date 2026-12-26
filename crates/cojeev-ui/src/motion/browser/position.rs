@@ -54,6 +54,8 @@ impl Drop for PositionGuard {
             let _ = anchor.remove_attribute("data-radix-popper-side");
             let _ = anchor.remove_attribute("data-radix-popper-align");
         }
+        self.wrapper.style_to("visibility", "");
+        self.wrapper.style_to("pointer-events", "");
         if self.portal {
             call_popover_method(&self.wrapper, "hidePopover");
         }
@@ -108,9 +110,9 @@ fn measure_and_apply(
     // settles just like Floating UI's `size` reset loop.
     let mut prev_size = (0.0_f64, 0.0_f64);
     let mut pos = None;
+    let mut measured = wrapper.get_bounding_client_rect();
     for pass in 0..3 {
-        let w = wrapper.get_bounding_client_rect();
-        let floating_rect = Rect::new(0.0, 0.0, w.width(), w.height());
+        let floating_rect = Rect::new(0.0, 0.0, measured.width(), measured.height());
         let computed = compute_position(anchor_rect, floating_rect, viewport, ratio, &options);
         wrapper.style_to(
             "--radix-popper-available-width",
@@ -134,8 +136,8 @@ fn measure_and_apply(
             break;
         }
         prev_size = size;
-        let after = wrapper.get_bounding_client_rect();
-        if (after.width() - size.0).abs() < 0.01 && (after.height() - size.1).abs() < 0.01 {
+        measured = wrapper.get_bounding_client_rect();
+        if (measured.width() - size.0).abs() < 0.01 && (measured.height() - size.1).abs() < 0.01 {
             break;
         }
     }
@@ -161,7 +163,7 @@ fn measure_and_apply(
     if config.hide_when_detached && pos.reference_hidden {
         wrapper.style_to("visibility", "hidden");
         wrapper.style_to("pointer-events", "none");
-    } else if config.hide_when_detached {
+    } else {
         wrapper.style_to("visibility", "");
         wrapper.style_to("pointer-events", "");
     }

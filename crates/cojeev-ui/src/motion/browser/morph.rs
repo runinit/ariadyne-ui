@@ -189,6 +189,7 @@ fn watch_page() -> Option<Environment> {
         dom::listen(&document, "visibilitychange", |_: Event| {
             if !dom::hidden() {
                 ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
+                wake_outlines();
             }
         }),
     ];
@@ -496,9 +497,20 @@ impl Host {
             self.radius.set(None);
             return;
         };
+        let active = dom::document()
+            .and_then(|d| d.active_element())
+            .and_then(|a| a.dyn_into::<HtmlElement>().ok())
+            .filter(|active| el.contains(Some(active)));
         let live = Live::new(self, resolved, &settings);
         if let Some(live) = live {
             self.live.replace(Some(live.clone()));
+            if let Some(active) = active
+                && dom::document().and_then(|d| d.active_element()).as_ref() != Some(&*active)
+            {
+                let options = web_sys::FocusOptions::new();
+                options.set_prevent_scroll(true);
+                let _ = active.focus_with_options(&options);
+            }
             live.repaint(self);
             live.redraw(self);
         }
@@ -514,12 +526,12 @@ impl Host {
         let switched = |a: &MotionSettings, b: &MotionSettings| {
             a.mode != b.mode || a.category(self.category) != b.category(self.category)
         };
-        let live = self.live.borrow().clone();
-        match live {
-            Some(live) if !switched(&previous.motion, &next.motion) => {
-                live.retune(self, &next.profile)
-            }
-            _ => self.attach(),
+        if switched(&previous.motion, &next.motion) {
+            self.attach();
+        } else if let Some(live) = self.live.borrow().clone() {
+            live.retune(self, &next.profile);
+        } else {
+            self.attach();
         }
         self.signature.replace(self.sign());
     }
@@ -675,15 +687,6 @@ impl Live {
         }
         live.mark();
         let _ = el.prepend_with_node_1(&live.svg);
-        if let Some(active) = active
-            .and_then(|a| a.dyn_into::<HtmlElement>().ok())
-            .filter(|active| el.contains(Some(active)))
-            && dom::document().and_then(|d| d.active_element()).as_ref() != Some(&*active)
-        {
-            let options = web_sys::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = active.focus_with_options(&options);
-        }
         live.listen(host);
         Some(live)
     }
@@ -865,8 +868,9 @@ impl Live {
     /// Measures and draws now, before the browser paints.
     fn redraw(&self, host: &Host) {
         self.measure(host, dom::now());
-        self.draw(host, dom::now(), 0.0);
-        wake_outlines();
+        if self.draw(host, dom::now(), 0.0) {
+            wake_outlines();
+        }
     }
 
     fn retune(&self, host: &Host, profile: &MorphProfile) {
@@ -1062,8 +1066,25 @@ impl Live {
             && body.tier.lobes != 0.0
             && cfg.drift != 0.0
             && (body.near || body.inside);
-        let dirty = self.dirty.replace(false);
-        out.active || dirty || (!self.still && (!self.colors.is_empty() || spins || wanders))
+        let in_view = !dom::hidden()
+            && dom::window().is_none_or(|w| {
+                let vw = w
+                    .inner_width()
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(f64::INFINITY);
+                let vh = w
+                    .inner_height()
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(f64::INFINITY);
+                body.bounds.right() > 0.0
+                    && body.bounds.left < vw
+                    && body.bounds.bottom() > 0.0
+                    && body.bounds.top < vh
+            });
+        self.dirty.set(false);
+        out.active || (!self.still && (wanders || (in_view && (!self.colors.is_empty() || spins))))
     }
 
     fn draw_echo(&self, body: &Body, cfg: &MorphConfig, points: &[(f64, f64)]) {

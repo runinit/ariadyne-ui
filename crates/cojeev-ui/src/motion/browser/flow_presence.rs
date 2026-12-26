@@ -140,7 +140,7 @@ struct PresenceInner {
     default_on_exit: Option<Rc<dyn Fn()>>,
     slide_metrics: RefCell<SlideMetrics>,
     exit_timer: RefCell<Option<Timer>>,
-    lane: RefCell<Option<LiveLane>>,
+    lane: RefCell<Option<Rc<LiveLane>>>,
 }
 
 impl PresenceInner {
@@ -217,8 +217,7 @@ impl PresenceInner {
 
         let exit_callback =
             on_exit.or_else(|| (!open).then(|| self.default_on_exit.clone()).flatten());
-        let lane_guard = self.lane.borrow();
-        let Some(lane) = lane_guard.as_ref() else {
+        let Some(lane) = self.lane.borrow().clone() else {
             return;
         };
         if quiet || !animate {
@@ -271,7 +270,7 @@ impl PresenceInner {
     }
 
     fn enter(self: &Rc<Self>) {
-        if let Some(lane) = self.lane.borrow().as_ref() {
+        if let Some(lane) = self.lane.borrow().clone() {
             lane.jump(0.0);
         }
         self.set(true, true, None);
@@ -415,7 +414,7 @@ pub(crate) fn mount(
             }
         }
     });
-    *inner.lane.borrow_mut() = Some(lane);
+    *inner.lane.borrow_mut() = Some(Rc::new(lane));
 
     let should_enter =
         open && (slide || was_open == Some(false) || (was_open.is_none() && dom::now() > 1500.0));

@@ -40,7 +40,18 @@ fn start(pulses: &Pulses, el: &HtmlElement) {
             .map(|at| pulses.swap_remove(at))
     };
     drop(running);
-    if let Some(pulse) = flow::pulse(el) {
+    let weak = Rc::downgrade(pulses);
+    let target = el.clone();
+    if let Some(pulse) = flow::pulse_with_done(el, move || {
+        if let Some(pulses) = weak.upgrade()
+            && let Ok(mut list) = pulses.try_borrow_mut()
+            && let Some(at) = list.iter().position(|(item, _)| item == &target)
+        {
+            let done = list.swap_remove(at);
+            drop(list);
+            drop(done);
+        }
+    }) {
         pulses.borrow_mut().push((el.clone(), pulse));
     }
 }

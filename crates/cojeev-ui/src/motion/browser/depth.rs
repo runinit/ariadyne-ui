@@ -88,12 +88,22 @@ impl Depth {
     }
 }
 
+impl Drop for Depth {
+    fn drop(&mut self) {
+        for (name, _) in paint_values(0.0, 0.0, 0.0) {
+            self.state.el.style_to(name, "");
+        }
+    }
+}
+
 fn reset(state: &State, lanes: &Lanes) {
-    let target_lift = if state.focused.get() && !state.quiet.get() {
-        0.6
-    } else {
-        0.0
-    };
+    if !state.enabled.get() || state.quiet.get() {
+        lanes.x.jump(0.0);
+        lanes.y.jump(0.0);
+        lanes.lift.jump(0.0);
+        return;
+    }
+    let target_lift = if state.focused.get() { 0.6 } else { 0.0 };
     lanes.x.follow(0.0, gentle());
     lanes.y.follow(0.0, gentle());
     lanes.lift.follow(target_lift, responsive());
