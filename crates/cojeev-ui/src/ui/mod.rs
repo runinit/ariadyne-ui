@@ -132,6 +132,7 @@ mod scroll_expand;
 mod scroll_organism;
 mod scroll_reveal;
 mod scroll_thumb;
+mod sculpture_orbit;
 mod select;
 mod selector;
 mod semantic_bloom;
@@ -326,6 +327,7 @@ pub use scroll_area::*;
 pub use scroll_expand::{ScrollExpand, ScrollExpandProps};
 pub use scroll_organism::{ScrollOrganism, ScrollOrganismProps};
 pub use scroll_reveal::*;
+pub use sculpture_orbit::*;
 pub use select::*;
 pub use semantic_bloom::{
     BloomOptions, BloomParticle, BloomPoint, BloomSimulation, SemanticBloom, SemanticBloomControls,

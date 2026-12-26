@@ -1882,6 +1882,17 @@ export default {
       },
     },
   ],
+  "sculpture-orbit": [
+    { name: "turn-right", run: click('[aria-label="Turn right"]') },
+    {
+      name: "zoom-in",
+      run: async (page) => {
+        await page.focus('[data-slot="sculpture-orbit-viewport"]');
+        await page.keyboard.press("=");
+      },
+    },
+    { name: "disabled", run: click("#toggle-orbit") },
+  ],
   select: [
     { name: "open", run: click("#sel-main") },
     { name: "open-rich", run: click("#sel-rich") },
