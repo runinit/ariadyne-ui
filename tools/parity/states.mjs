@@ -438,6 +438,72 @@ export default {
     { name: "focus", run: (page) => page.focus("#hero-main") },
     { name: "press", at: [64, 160], run: async (page) => { await page.hover("#hero-main"); await page.mouse.down(); } },
   ],
+  "hover-card": [
+    {
+      name: "plain-open",
+      run: async (page) => {
+        await page.focus("#hc-plain");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "identity-open",
+      run: async (page) => {
+        await page.focus("#hc-identity");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "preview-open",
+      run: async (page) => {
+        await page.focus("#hc-preview");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "media-open",
+      run: async (page) => {
+        await page.focus("#hc-media");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "inline-open",
+      run: async (page) => {
+        await page.focus("#hc-inline");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "edge-collision",
+      run: async (page) => {
+        await page.focus("#hc-edge");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+      },
+    },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.focus("#hc-identity");
+        await page.waitForSelector('[data-slot="hover-card-content"]');
+        await page.keyboard.press("Escape");
+        await page.waitForSelector('[data-slot="hover-card-content"]', { state: "hidden" });
+      },
+    },
+    {
+      name: "opening",
+      at: [64, 160, 480],
+      run: (page) => page.focus("#hc-instant"),
+    },
+    {
+      name: "hover-delayed",
+      at: [64, 960],
+      run: async (page) => {
+        const box = await page.locator("#hc-plain").boundingBox();
+        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      },
+    },
+  ],
   icon: [
     { name: "focus", run: (page) => page.focus("#pink") },
     { name: "hover", at: [0, 96, 240, 400, 720], run: (page) => page.evaluate(() => document.querySelectorAll("[data-moves]").forEach((el) => el.dispatchEvent(new PointerEvent("pointerenter")))) },
