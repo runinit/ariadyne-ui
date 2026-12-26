@@ -168,7 +168,7 @@ pub fn LivingLink(
         impl Drop for Guard {
             fn drop(&mut self) {
                 self.0.stop();
-                self.1.set(None);
+                let _ = self.1.try_write().map(|mut slot| *slot = None);
             }
         }
         Some(Guard(live, lane))

@@ -508,7 +508,8 @@ impl Host {
         let switched = |a: &MotionSettings, b: &MotionSettings| {
             a.mode != b.mode || a.category(self.category) != b.category(self.category)
         };
-        match self.live.borrow().clone() {
+        let live = self.live.borrow().clone();
+        match live {
             Some(live) if !switched(&previous.motion, &next.motion) => {
                 live.retune(self, &next.profile)
             }

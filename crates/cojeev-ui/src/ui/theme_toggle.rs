@@ -318,7 +318,8 @@ pub fn ThemeToggle(
             .is_some_and(web_sys::Event::default_prevented);
         if !prevented {
             let details = host.peek().as_ref().map(remember_theme_origin);
-            on_mode_change.call((mode.peek().toggled(), details));
+            let next = mode.peek().toggled();
+            on_mode_change.call((next, details));
         }
     });
 

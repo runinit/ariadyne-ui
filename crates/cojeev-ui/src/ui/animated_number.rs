@@ -442,7 +442,7 @@ struct PainterGuard(
 impl Drop for PainterGuard {
     fn drop(&mut self) {
         self.0.borrow_mut().dispose();
-        self.1.set(None);
+        let _ = self.1.try_write().map(|mut slot| *slot = None);
     }
 }
 
