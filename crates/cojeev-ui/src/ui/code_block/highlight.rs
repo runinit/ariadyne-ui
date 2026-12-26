@@ -335,8 +335,6 @@ fn script<'a>(s: &'a str, before: &str, grammar: Grammar, depth: usize) -> Token
                     | "for"
                     | "from"
                     | "function"
-                    | "get"
-                    | "set"
                     | "if"
                     | "implements"
                     | "import"
@@ -391,6 +389,13 @@ fn script<'a>(s: &'a str, before: &str, grammar: Grammar, depth: usize) -> Token
             && arrow(rhs.trim_start())
         {
             "function-variable"
+        } else if !before.ends_with('.')
+            && matches!(word, "get" | "set")
+            && s[word.len()..].starts_with(char::is_whitespace)
+            && after
+                .starts_with(|c: char| ident(c) || matches!(c, '#' | '[' | '\'' | '"' | '0'..='9'))
+        {
+            "keyword"
         } else if !typed && after.starts_with("=>") {
             "parameter"
         } else if after.starts_with('(') {
@@ -959,6 +964,66 @@ mod tests {
                 &["builtin", "environment", "operator", "function"],
             ),
             (Grammar::Jsx, "<Button onClick={save}/>", &["tag"]),
+            (
+                Grammar::Ts,
+                "const get = (value: string) => value;",
+                &[
+                    "keyword",
+                    "function-variable",
+                    "operator",
+                    "punctuation",
+                    "punctuation",
+                    "builtin",
+                    "punctuation",
+                    "operator",
+                    "punctuation",
+                ],
+            ),
+            (
+                Grammar::Ts,
+                "const set = new Set([1, 2]);",
+                &[
+                    "keyword",
+                    "operator",
+                    "keyword",
+                    "class-name",
+                    "punctuation",
+                    "punctuation",
+                    "number",
+                    "punctuation",
+                    "number",
+                    "punctuation",
+                    "punctuation",
+                    "punctuation",
+                ],
+            ),
+            (
+                Grammar::Ts,
+                "class A { get x() { return 1; } set x(v: number) {} }",
+                &[
+                    "keyword",
+                    "class-name",
+                    "punctuation",
+                    "keyword",
+                    "function",
+                    "punctuation",
+                    "punctuation",
+                    "punctuation",
+                    "keyword",
+                    "number",
+                    "punctuation",
+                    "punctuation",
+                    "keyword",
+                    "function",
+                    "punctuation",
+                    "punctuation",
+                    "builtin",
+                    "punctuation",
+                    "punctuation",
+                    "punctuation",
+                    "punctuation",
+                ],
+            ),
         ] {
             let tokens = scan(source, grammar, 0);
             assert_eq!(
