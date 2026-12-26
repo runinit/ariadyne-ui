@@ -19,6 +19,48 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click('#acc-default-two [data-slot="accordion-trigger"]') },
     { name: "closing", at: [64, 160, 400], run: click('#acc-default-one [data-slot="accordion-trigger"]') },
   ],
+  "activity-feed": [
+    { name: "ledger", run: click("#look-ledger") },
+    { name: "bursts", run: click("#look-bursts") },
+    {
+      name: "burst-closed",
+      run: async (page) => {
+        await page.click("#look-bursts");
+        await page.click("summary.v-activity-feed__card-head");
+      },
+    },
+    { name: "show-more", run: click('[data-slot="activity-feed"] footer button') },
+    { name: "prepend", run: click("#btn-prepend") },
+    {
+      name: "prepend-ledger",
+      run: async (page) => {
+        await page.click("#look-ledger");
+        await page.click("#btn-prepend");
+      },
+    },
+    {
+      name: "prepend-bursts",
+      run: async (page) => {
+        await page.click("#look-bursts");
+        await page.click("#btn-prepend");
+      },
+    },
+    {
+      name: "remove",
+      run: async (page) => {
+        await page.click('[data-slot="activity-feed"] footer button');
+        await page.click("#undo-brief");
+      },
+    },
+    { name: "empty", run: click("#btn-clear") },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('[data-slot="activity-feed"] footer button');
+        await page.keyboard.press("Enter");
+      },
+    },
+  ],
   "agent-chat": [
     { name: "permission-allowed", run: (page) => page.getByRole("button", { name: "Allow once" }).click() },
     { name: "permission-denied", run: (page) => page.getByRole("button", { name: "Deny" }).click() },
