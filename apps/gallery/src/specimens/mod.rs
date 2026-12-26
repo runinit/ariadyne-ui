@@ -48,6 +48,7 @@ specimens! {
     "combobox" => combobox,
     "command" => command,
     "context-menu" => context_menu,
+    "data-table" => data_table,
     "date-picker" => date_picker,
     "dialog" => dialog,
     "direction" => direction,

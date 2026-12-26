@@ -1493,6 +1493,35 @@ label:has(input:disabled) { cursor:not-allowed; }
   font-size: var(--fs-caps);
   color: var(--muted-foreground);
 }
+[data-slot="data-table"] {
+  display: grid;
+  gap: var(--s-4);
+}
+[data-slot="data-table-filters"] {
+  display: flex;
+  gap: var(--s-2);
+}
+[data-slot="data-table-filter-button"] {
+  flex-shrink: 0;
+}
+[data-slot="data-table"] > div:not([data-slot]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+[data-slot="data-table-empty"] {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--s-3);
+  padding: var(--s-6);
+  border-radius: var(--r-card);
+  background-color: transparent;
+  border: 1px dashed var(--v-border);
+  min-height: 160px;
+}
 .v-menuhost[data-slot="date-picker"] {
   display: inline-block;
 }
@@ -9426,6 +9455,68 @@ div[data-slot="field-group"] {
 
 /* The shared ScrollArea owns menu overflow and its custom thumb. */
 :is([data-slot="context-menu-content"],[data-slot="context-menu-sub-content"]) .v-list-scroll { --list-scroll-max-height:min(320px, calc(var(--radix-popper-available-height, 60dvh) - 20px)); }
+[data-slot="data-table-filter-button"] {
+  box-shadow: inset 0 0 0 1px var(--v-edge);
+  min-height: 44px;
+  gap: var(--s-2);
+}
+[data-slot="data-table-filter-button"] > span:not(.v-btn__content) {
+  font-size: var(--fs-caps);
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="data-table-filters"] {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding: var(--s-1);
+}
+[data-slot="data-table"] .v-data-table__sort {
+  min-height: 44px;
+  padding: var(--s-2) var(--s-2);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--v-text-2);
+  gap: var(--s-2);
+}
+[data-slot="data-table"]
+  th[aria-sort]:not([aria-sort="none"])
+  .v-data-table__sort {
+  color: var(--v-accent-ink);
+}
+[data-slot="data-table-empty"] {
+  white-space: normal;
+  border: 0;
+}
+[data-slot="data-table"] [data-slot="pagination"] {
+  font-size: var(--fs-small);
+  padding-block: var(--s-1);
+}
+[data-slot="data-table"] [data-slot="pagination"][data-composed] {
+  max-width: 360px;
+}
+[data-slot="data-table-filters"]:not(.v-glide)
+  [data-slot="data-table-filter-button"][aria-pressed="true"] {
+  background: var(--v-ink);
+  color: var(--v-on-ink);
+}
+:root[data-mode="dark"] [data-slot="data-table-filters"] [data-glide-active] {
+  color: var(--v-on-accent);
+}
+
+[data-slot="data-table-empty"] .v-state__word {
+  font-weight: var(--fw-semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+[data-slot="data-table-empty"] .v-state__why {
+  color: var(--muted-foreground);
+  font-size: var(--fs-control);
+  max-width: 44ch;
+}
+:root[data-mode="dark"] [data-slot="data-table-empty"] .v-state__why {
+  color: var(--v-text-2);
+}
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-select:where(
     [data-slot="date-picker"],

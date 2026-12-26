@@ -396,6 +396,37 @@ export default {
     { name: "outside-click-close", run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); await page.mouse.click(4, 4); } },
     { name: "opening", at: [64, 160, 480], run: async (page) => { await page.click("#ctx-trigger", { button: "right", position: { x: 80, y: 40 } }); } },
   ],
+  "data-table": [
+    { name: "filter-ready", run: (page) => page.getByRole("button", { name: "Ready 3", exact: true }).click() },
+    { name: "filter-empty", run: (page) => page.getByRole("button", { name: "Empty 0", exact: true }).click() },
+    {
+      name: "clear-filters",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Empty 0", exact: true }).click();
+        await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+      },
+    },
+    { name: "sort-words-asc", run: (page) => page.getByRole("button", { name: "Sort Words ascending", exact: true }).click() },
+    {
+      name: "sort-words-desc",
+      run: async (page) => {
+        await page.getByRole("button", { name: "Sort Words ascending", exact: true }).click();
+        await page.getByRole("button", { name: "Sort Words descending", exact: true }).click();
+      },
+    },
+    { name: "page-2", run: (page) => page.getByRole("button", { name: "Next", exact: true }).click() },
+    { name: "row-click", run: click('#data-table-demo tr[data-row-id="01"] td:first-child') },
+    {
+      name: "row-nested-action",
+      run: (page) => page.getByRole("button", { name: "Pin Morning notes", exact: true }).click(),
+    },
+    { name: "row-focus", run: (page) => page.focus('#data-table-demo tr[data-row-id="01"]') },
+    {
+      name: "filter-moving",
+      at: [64, 160, 480],
+      run: (page) => page.getByRole("button", { name: "Ready 3", exact: true }).click(),
+    },
+  ],
   "date-picker": [
     { name: "open-single", run: click("#trigger-single") },
     { name: "open-range", run: click("#trigger-range") },
