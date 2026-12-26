@@ -1,0 +1,30 @@
+.v-cmd[data-slot="command"] {
+  background: var(--popover);
+  width: min(520px, 100%);
+  overflow: hidden;
+  border: 0;
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--v-border);
+  border-radius: var(--r-panel);
+}
+
+.v-cmd__input > [data-slot="command-input"] {
+  min-width: 0px;
+  flex: 1;
+  background-color: transparent;
+  border: 0;
+  outline: 0;
+  padding: 1px 2px;
+  font-size: var(--fs-body);
+}
+
+.v-dialog[data-slot="dialog-content"].p-0 {
+  padding: 0px;
+}
+
+.v-kbd[data-slot="command-shortcut"] {
+  margin-left: auto;
+}
+
+:root[data-mode="dark"] .v-kbd[data-slot="command-shortcut"] {
+  color: var(--v-text);
+}

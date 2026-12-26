@@ -118,6 +118,57 @@ export default {
     { name: "opening", at: [64, 160, 400], run: click("#default-trigger") },
     { name: "closing", at: [64, 160, 400], run: click("#open-trigger") },
   ],
+  command: [
+    { name: "focus", run: (page) => page.focus('#cmd-main [data-slot="command-input"]') },
+    {
+      name: "filter-single-group",
+      run: async (page) => {
+        await page.fill('#cmd-main [data-slot="command-input"]', "Reading");
+      },
+    },
+    {
+      name: "empty",
+      run: async (page) => {
+        await page.fill('#cmd-main [data-slot="command-input"]', "zzzz");
+      },
+    },
+    {
+      name: "keyboard",
+      run: async (page) => {
+        await page.focus('#cmd-main [data-slot="command-input"]');
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Home");
+      },
+    },
+    {
+      name: "select-enter",
+      run: async (page) => {
+        await page.focus('#cmd-main [data-slot="command-input"]');
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+      },
+    },
+    {
+      name: "dialog-open",
+      run: click("#open-palette"),
+    },
+    {
+      name: "dialog-escape",
+      run: async (page) => {
+        await page.click("#open-palette");
+        await page.keyboard.press("Escape");
+      },
+    },
+    {
+      name: "filtering",
+      at: [64, 240],
+      run: async (page) => {
+        await page.fill('#cmd-main [data-slot="command-input"]', "Read");
+      },
+    },
+  ],
   "date-picker": [
     { name: "open-single", run: click("#trigger-single") },
     { name: "open-range", run: click("#trigger-range") },
