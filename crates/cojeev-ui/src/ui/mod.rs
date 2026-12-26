@@ -27,6 +27,7 @@ mod calendar;
 mod card;
 mod caret_swap;
 mod carousel;
+mod chart_geometry;
 mod checkbox;
 mod collapsible;
 mod combobox;
@@ -157,6 +158,12 @@ pub use calendar::*;
 pub use card::*;
 pub use caret_swap::*;
 pub use carousel::*;
+pub use chart_geometry::{
+    CHART_COLORS, ChartColor, ChartCurve, ChartPoint, ChartSeries, ChartSlice, CleanedPoint,
+    PieAngle, PlotPoint, StackedSegment, arc_path, area_path, chart_color, chart_domain, clamp,
+    clean_chart_data, finite_value, line_path, pie_angles, polar_point, radar_path, scale_value,
+    stack_chart_data, tooltip_position,
+};
 pub use checkbox::*;
 pub use collapsible::*;
 pub use combobox::*;
