@@ -311,15 +311,6 @@ fn SyncedToggle(
     checked: bool,
     onchange: EventHandler<FormEvent>,
 ) -> Element {
-    let mut node = use_hook(|| CopyValue::new(None::<web_sys::Element>));
-    use_effect(use_reactive((&checked,), move |(is_checked,)| {
-        #[cfg(target_arch = "wasm32")]
-        if let Some(el) = node.peek().as_ref() {
-            sync_checked_attr(el, is_checked);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = (&is_checked, &node);
-    }));
     rsx! {
         input {
             r#type,
@@ -330,10 +321,9 @@ fn SyncedToggle(
                 #[cfg(target_arch = "wasm32")]
                 if let Some(el) = event.data().downcast::<web_sys::Element>() {
                     sync_checked_attr(el, checked);
-                    node.set(Some(el.clone()));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                let _ = (&event, &mut node);
+                let _ = &event;
             },
         }
     }
