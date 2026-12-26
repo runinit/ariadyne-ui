@@ -45,6 +45,7 @@ specimens! {
     "buy-me-coffee" => buy_me_coffee,
     "calendar" => calendar,
     "card" => card,
+    "caret-swap" => caret_swap,
     "carousel" => carousel,
     "checkbox" => checkbox,
     "collapsible" => collapsible,
