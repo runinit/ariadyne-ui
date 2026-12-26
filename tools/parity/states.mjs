@@ -1019,4 +1019,8 @@ export default {
     { name: "disabled", run: (page) => page.click("#tone-cool", { force: true }) },
     { name: "hover", run: (page) => page.hover("#shape-clover") },
   ],
+  typography: [
+    { name: "focus-link", run: (page) => page.focus("#prose-link") },
+    { name: "hover-link", run: (page) => page.hover("#prose-link") },
+  ],
 };

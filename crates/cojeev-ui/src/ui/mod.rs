@@ -70,6 +70,7 @@ mod theme_toggle;
 mod toast;
 mod toggle;
 mod toggle_group;
+mod typography;
 
 pub use alert::*;
 pub use alert_dialog::*;
@@ -137,3 +138,4 @@ pub use theme_toggle::*;
 pub use toast::*;
 pub use toggle::*;
 pub use toggle_group::*;
+pub use typography::*;
