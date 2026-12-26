@@ -20,6 +20,7 @@ mod assembly_part;
 mod attachment;
 mod avatar;
 mod badge;
+mod bar_chart;
 mod bento_builder;
 mod bento_grid;
 mod breadcrumb;
@@ -165,6 +166,7 @@ pub(crate) use assembly_part::{
 pub use attachment::*;
 pub use avatar::*;
 pub use badge::*;
+pub use bar_chart::{BarChart, BarChartProps, BarChartVariant};
 pub use bento_builder::*;
 pub use bento_grid::*;
 pub use breadcrumb::*;
