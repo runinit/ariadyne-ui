@@ -583,7 +583,18 @@ label:has(input:disabled) { cursor:not-allowed; }
 .v-adjuster input[type="range"] { margin: 0; min-width: 0; width: 100%; }
 .v-adjuster [data-part="preview"] { display: grid; justify-items: center; gap: 1rem; padding: 1.75rem .75rem; }
 .v-adjuster [data-part="preview"] span { text-align: center; color: var(--v-text-2); }
-.v-adjuster [data-slot="adjuster-preview"] { position: relative; min-height: 2.75rem; }
+.v-adjuster [data-slot="adjuster-preview"] {
+  position: relative;
+  display: block;
+  height: auto;
+  min-height: 2.75rem;
+  font: inherit;
+  line-height: inherit;
+  white-space: normal;
+  gap: normal;
+  align-items: normal;
+  justify-content: normal;
+}
 .v-scrim:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
   position: fixed;
   inset: 0;

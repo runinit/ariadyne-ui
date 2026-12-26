@@ -295,6 +295,50 @@ pub fn MotionControls(
 
 type Control = (&'static str, f64, f64, f64, &'static str);
 
+#[cfg(target_arch = "wasm32")]
+fn sync_checked_attr(el: &web_sys::Element, is_checked: bool) {
+    if is_checked {
+        let _ = el.set_attribute("checked", "");
+    } else {
+        let _ = el.remove_attribute("checked");
+    }
+}
+
+#[component]
+fn SyncedToggle(
+    r#type: &'static str,
+    #[props(default)] name: Option<String>,
+    checked: bool,
+    onchange: EventHandler<FormEvent>,
+) -> Element {
+    let mut node = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    use_effect(use_reactive((&checked,), move |(is_checked,)| {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(el) = node.peek().as_ref() {
+            sync_checked_attr(el, is_checked);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (&is_checked, &node);
+    }));
+    rsx! {
+        input {
+            r#type,
+            name,
+            checked,
+            onchange,
+            onmounted: move |event: MountedEvent| {
+                #[cfg(target_arch = "wasm32")]
+                if let Some(el) = event.data().downcast::<web_sys::Element>() {
+                    sync_checked_attr(&el, checked);
+                    node.set(Some(el));
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = (&event, &mut node);
+            },
+        }
+    }
+}
+
 #[component]
 fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
     let id = use_panel_id();
@@ -308,6 +352,26 @@ fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
     let low = min.min(value);
     let high = max.max(value);
     let number = format!("{value:.6}").parse::<f64>().unwrap_or(value);
+    let mut range_el = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let mut number_el = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let value_attr = format!("{value}");
+    let number_attr = format!("{number}");
+    use_effect(use_reactive(
+        (&value_attr, &number_attr),
+        move |(r_val, n_val)| {
+            #[cfg(target_arch = "wasm32")]
+            {
+                if let Some(el) = range_el.peek().as_ref() {
+                    let _ = el.set_attribute("value", &r_val);
+                }
+                if let Some(el) = number_el.peek().as_ref() {
+                    let _ = el.set_attribute("value", &n_val);
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = (&r_val, &n_val, &range_el, &number_el);
+        },
+    ));
     let input = use_callback(move |event: FormEvent| {
         if let Ok(next) = event.value().parse::<f64>()
             && next.is_finite()
@@ -322,10 +386,28 @@ fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
                 input {
                     id: "{id}", r#type: "range", min: "{low}", max: "{high}", step: "{step}",
                     value: "{value}", disabled: low == high, oninput: input,
+                    onmounted: move |event: MountedEvent| {
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(el) = event.data().downcast::<web_sys::Element>() {
+                            let _ = el.set_attribute("value", &value_attr);
+                            range_el.set(Some(el));
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = (&event, &mut range_el, &value_attr);
+                    },
                 }
                 input {
                     r#type: "number", "aria-label": name, min: "{min}", step: "{step}",
                     value: "{number}", oninput: input,
+                    onmounted: move |event: MountedEvent| {
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(el) = event.data().downcast::<web_sys::Element>() {
+                            let _ = el.set_attribute("value", &number_attr);
+                            number_el.set(Some(el));
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = (&event, &mut number_el, &number_attr);
+                    },
                 }
             }
         }
@@ -337,8 +419,10 @@ fn behavior_controls(cfg: motion::MorphConfig) -> Element {
         ($field:ident, $label:literal) => {
             rsx! {
                 label {
-                    input { r#type: "checkbox", checked: cfg.$field,
-                        onchange: move |event| motion::update_profile(|p| p.cfg.$field = event.checked()),
+                    SyncedToggle {
+                        r#type: "checkbox",
+                        checked: cfg.$field,
+                        onchange: move |event: FormEvent| motion::update_profile(|p| p.cfg.$field = event.checked()),
                     }
                     {$label}
                 }
@@ -506,6 +590,24 @@ fn ProfileEditor(id: String) -> Element {
                 }),
         );
     });
+    let mut textarea_el = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let text_val = text();
+    use_effect(move || {
+        let current = text();
+        #[cfg(target_arch = "wasm32")]
+        if let Some(el) = textarea_el.peek().as_ref() {
+            if let Some(ta) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlTextAreaElement>(el) {
+                ta.set_default_value(&current);
+                if ta.value() != current {
+                    ta.set_value(&current);
+                }
+            } else {
+                el.set_text_content(Some(&current));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (&current, &textarea_el);
+    });
     let feedback = result();
     let notice = feedback.as_ref().copied().unwrap_or_default();
     rsx! {
@@ -514,8 +616,22 @@ fn ProfileEditor(id: String) -> Element {
             p { "Export the shape and response of every body tier. Selection motion has its own controls above." }
             label { r#for: "{id}-json", "Exported or imported profile" }
             textarea {
-                id: "{id}-json", value: "{text}", oninput: move |event| text.set(event.value()),
+                id: "{id}-json", value: "{text_val}", oninput: move |event| text.set(event.value()),
                 spellcheck: "false", rows: 7,
+                onmounted: move |event: MountedEvent| {
+                    #[cfg(target_arch = "wasm32")]
+                    if let Some(el) = event.data().downcast::<web_sys::Element>() {
+                        let current = text.peek().clone();
+                        if let Some(ta) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlTextAreaElement>(&el) {
+                            ta.set_default_value(&current);
+                        } else {
+                            el.set_text_content(Some(&current));
+                        }
+                        textarea_el.set(Some(el));
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (&event, &mut textarea_el);
+                },
             }
             div { "data-part": "actions",
                 button { r#type: "button", onclick: move |_| export.call(()), "Export JSON" }
@@ -576,8 +692,10 @@ pub fn Adjuster(
                     div { "data-part": "choices",
                         for mode in MotionMode::ALL.iter().copied() {
                             label { key: "{mode.as_str()}",
-                                input {
-                                    r#type: "radio", name: "{id}-mode", checked: motion.mode == mode,
+                                SyncedToggle {
+                                    r#type: "radio",
+                                    name: Some(format!("{id}-mode")),
+                                    checked: motion.mode == mode,
                                     onchange: move |_| motion::update_motion(|m| m.mode = mode),
                                 }
                                 if mode == MotionMode::Off { "Off" } else { "Subtle" }
@@ -587,9 +705,10 @@ pub fn Adjuster(
                     div { "data-part": "choices",
                         for category in PRODUCT_CATEGORIES.iter().copied() {
                             label { key: "{category.as_str()}",
-                                input {
-                                    r#type: "checkbox", checked: motion.category(category),
-                                    onchange: move |event| motion::set_category(category, event.checked()),
+                                SyncedToggle {
+                                    r#type: "checkbox",
+                                    checked: motion.category(category),
+                                    onchange: move |event: FormEvent| motion::set_category(category, event.checked()),
                                 }
                                 "{category:?}"
                             }
@@ -613,9 +732,10 @@ pub fn Adjuster(
                         }
                     }
                     label { "data-part": "check",
-                        input {
-                            r#type: "checkbox", checked: flow.hover,
-                            onchange: move |event| motion::update_flow(|f| f.hover = event.checked()),
+                        SyncedToggle {
+                            r#type: "checkbox",
+                            checked: flow.hover,
+                            onchange: move |event: FormEvent| motion::update_flow(|f| f.hover = event.checked()),
                         }
                         "Pointer ghost"
                     }
