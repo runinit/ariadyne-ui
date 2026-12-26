@@ -821,20 +821,22 @@ pub fn BentoGrid(props: BentoGridProps) -> Element {
                     view_box: "0 0 {props.layout.columns} {props.layout.rows}",
                     preserve_aspect_ratio: "none",
                     "aria-hidden": "true",
-                    g {
-                        key: "{geometry}",
-                        onmounted: move |event: MountedEvent| {
-                            #[cfg(target_arch = "wasm32")]
-                            group_el.set(event.data().downcast::<web_sys::Element>().cloned());
-                            #[cfg(not(target_arch = "wasm32"))]
-                            let _ = event;
-                        },
-                        for (i, (tile, d)) in props.layout.tiles.iter().zip(rendered_paths.iter()).enumerate() {
-                            path {
-                                key: "{tile.x},{tile.y}",
-                                class: format!("v-bento__color-{}", i % 6),
-                                d: "{d}",
-                                "vector-effect": "non-scaling-stroke",
+                    for key in [geometry] {
+                        g {
+                            key: "{key}",
+                            onmounted: move |event: MountedEvent| {
+                                #[cfg(target_arch = "wasm32")]
+                                group_el.set(event.data().downcast::<web_sys::Element>().cloned());
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let _ = event;
+                            },
+                            for (i, (tile, d)) in props.layout.tiles.iter().zip(rendered_paths.iter()).enumerate() {
+                                path {
+                                    key: "{tile.x},{tile.y}",
+                                    class: format!("v-bento__color-{}", i % 6),
+                                    d: "{d}",
+                                    "vector-effect": "non-scaling-stroke",
+                                }
                             }
                         }
                     }

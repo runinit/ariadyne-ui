@@ -347,9 +347,10 @@ pub fn DatePicker(
         }
     });
     let merged_calendar_attrs = merge(vec![calendar_auto_focus, calendar_props.attributes.clone()]);
+    let default_month_sig = use_signal(|| None);
     let controlled_month = calendar_props
         .month
-        .unwrap_or_else(|| ReadSignal::new(Signal::new(None)));
+        .unwrap_or_else(|| default_month_sig.into());
 
     let mut root_base = attributes!(div {
         class: "v-menuhost",

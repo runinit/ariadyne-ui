@@ -165,8 +165,9 @@ fn scan(source: &str, grammar: Grammar, depth: usize) -> Vec<Token<'_>> {
         {
             tag
         } else if grammar == Markup {
+            let limit = rest.floor_char_boundary(rest.len().min(32));
             if c == '&'
-                && let Some(end) = rest.get(..rest.len().min(32)).and_then(|s| s.find(';'))
+                && let Some(end) = rest[..limit].find(';')
             {
                 token("entity", &rest[..=end])
             } else {
@@ -1050,5 +1051,17 @@ mod tests {
         let jsx = scan(source, Grammar::Jsx, 0);
         assert!(has_literal_property(&jsx, "width"));
         assert!(has_literal_property(&jsx, "maxWidth"));
+    }
+
+    #[test]
+    fn markup_entity_scan_handles_multibyte_utf8_across_32_byte_boundary() {
+        // Place a multi-byte UTF-8 character straddling byte 32 after `&` without a `;`.
+        let source = format!("&{}—end &amp; ok", "a".repeat(30));
+        let tokens = scan(&source, Grammar::Markup, 0);
+        assert!(
+            tokens
+                .iter()
+                .any(|t| t.kind == "entity" && t.text == "&amp;")
+        );
     }
 }

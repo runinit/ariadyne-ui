@@ -126,6 +126,9 @@ struct Layout {
 
 impl Layout {
     fn index(self, p: PlotPoint) -> Option<usize> {
+        if self.count == 0 {
+            return None;
+        }
         let count = self.count as f64;
         let fraction = (p.x - self.left) / (self.right - self.left);
         let index = match self.interaction {

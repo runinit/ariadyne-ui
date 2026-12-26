@@ -970,18 +970,20 @@ pub fn AgentChatPermission(
                     }
                 }
             } else {
-                MotionSurface {
-                    key: "{decision.as_str()}",
-                    preset: PresencePreset::Fade,
-                    class: "v-agent-chat__receipt",
-                    role: "status",
-                    r#as: move |slot: Slot| rsx! { p { ..slot.attributes, {slot.children} } },
-                    if decision == AgentChatPermissionDecision::Allowed {
-                        Icon { icon: icons::CHECK, style: "width:16px;height:16px" }
-                        "Permission allowed once"
-                    } else {
-                        Icon { icon: icons::X, style: "width:16px;height:16px" }
-                        "Permission denied"
+                for key in [decision.as_str()] {
+                    MotionSurface {
+                        key: "{key}",
+                        preset: PresencePreset::Fade,
+                        class: "v-agent-chat__receipt",
+                        role: "status",
+                        r#as: move |slot: Slot| rsx! { p { ..slot.attributes, {slot.children} } },
+                        if decision == AgentChatPermissionDecision::Allowed {
+                            Icon { icon: icons::CHECK, style: "width:16px;height:16px" }
+                            "Permission allowed once"
+                        } else {
+                            Icon { icon: icons::X, style: "width:16px;height:16px" }
+                            "Permission denied"
+                        }
                     }
                 }
             }
