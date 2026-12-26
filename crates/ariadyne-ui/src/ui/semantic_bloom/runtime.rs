@@ -87,8 +87,9 @@ impl Field {
         ctx.set_line_width(self.width);
         let dist = sim.options().connection_distance;
         let dist2 = dist * dist;
-        // Each disc covers the earlier connections beneath it; batch all segments per particle
-        // into a single `stroke()` call to cut up to 4,950 strokes/frame to <= 100.
+        // Each disc covers the earlier connections beneath it. Keep per-pair strokes so
+        // overlapping 0.15-alpha segments composite identically to upstream, while hoisting
+        // invariant stroke style setup outside the particle loop.
         if self.width > 0. {
             ctx.set_stroke_style_str(&self.connection);
         }
@@ -100,22 +101,16 @@ impl Field {
             let _ = ctx.arc(p.x, p.y, p.radius, 0., TAU);
             ctx.fill();
             if self.width > 0. {
-                let mut any = false;
+                ctx.set_global_alpha(0.15);
                 for q in &particles[i + 1..] {
                     let dx = p.x - q.x;
                     let dy = p.y - q.y;
                     if dx * dx + dy * dy < dist2 {
-                        if !any {
-                            ctx.set_global_alpha(0.15);
-                            ctx.begin_path();
-                            any = true;
-                        }
+                        ctx.begin_path();
                         ctx.move_to(p.x, p.y);
                         ctx.line_to(q.x, q.y);
+                        ctx.stroke();
                     }
-                }
-                if any {
-                    ctx.stroke();
                 }
             }
         }
