@@ -144,13 +144,25 @@ pub(crate) fn ReferenceField(
     #[cfg(target_arch = "wasm32")]
     let mut runtime = use_hook(|| CopyValue::new(None::<FieldRuntime>));
     #[cfg(target_arch = "wasm32")]
-    let mut ticker = use_hook(|| CopyValue::new(None::<frame::Ticker>));
+    let wake_cell: WakeCell = use_hook(|| Rc::new(RefCell::new(None)));
+    #[cfg(target_arch = "wasm32")]
+    let ticker_rc: Rc<RefCell<Option<frame::Ticker>>> = use_hook(|| Rc::new(RefCell::new(None)));
+    #[cfg(target_arch = "wasm32")]
+    let ticker_drop = Rc::clone(&ticker_rc);
+    #[cfg(target_arch = "wasm32")]
+    use_drop(move || {
+        let _ = ticker_drop.borrow_mut().take();
+    });
 
+    #[cfg(target_arch = "wasm32")]
+    let ticker_mount = Rc::clone(&ticker_rc);
+    #[cfg(target_arch = "wasm32")]
+    let wake_mount = Rc::clone(&wake_cell);
     #[cfg(target_arch = "wasm32")]
     use_effect(use_reactive(
         (&kind, &safe_count, &src, &images_key, &tone),
         move |(k, cnt, src_opt, imgs_key, t)| {
-            ticker.set(None);
+            let _ = ticker_mount.borrow_mut().take();
             runtime.set(None);
             let (Some(element), Some(canvas)) = (host_el(), canvas_el()) else {
                 return;
@@ -164,6 +176,7 @@ pub(crate) fn ReferenceField(
                 imgs_key,
                 t,
                 Rc::clone(&*live_state.peek()),
+                Rc::clone(&wake_mount),
             ) else {
                 return;
             };
@@ -177,7 +190,8 @@ pub(crate) fn ReferenceField(
     #[cfg(target_arch = "wasm32")]
     use_effect(use_reactive((&running,), move |(is_running,)| {
         let _ = mount_rev();
-        ticker.set(None);
+        let _ = ticker_rc.borrow_mut().take();
+        *wake_cell.borrow_mut() = None;
         let guard = runtime.peek();
         let Some(rt) = guard.as_ref() else {
             return;
@@ -188,14 +202,38 @@ pub(crate) fn ReferenceField(
         }
         let painter = Rc::clone(&rt.painter);
         let live = Rc::clone(&*live_state.peek());
-        let prev = RefCell::new(0.0_f64);
-        ticker.set(Some(frame::repeat(move |elapsed| {
-            let mut last = prev.borrow_mut();
-            let raw_delta = (elapsed - *last).max(0.0);
-            *last = elapsed;
-            let delta = raw_delta.min(33.0) * live.borrow().speed;
-            painter.borrow_mut().draw(delta, true);
-        })));
+        let ticker_slot = Rc::clone(&ticker_rc);
+        let start_loop: Rc<dyn Fn()> = Rc::new(move || {
+            if ticker_slot.borrow().is_some() {
+                return;
+            }
+            let painter_cb = Rc::clone(&painter);
+            let live_cb = Rc::clone(&live);
+            let slot_cb = Rc::clone(&ticker_slot);
+            let prev = RefCell::new(0.0_f64);
+            let handle = frame::repeat(move |elapsed| {
+                let mut last = prev.borrow_mut();
+                let raw_delta = if *last == 0.0 {
+                    0.0
+                } else {
+                    (elapsed - *last).max(0.0)
+                };
+                *last = elapsed;
+                let delta = raw_delta.min(33.0) * live_cb.borrow().speed;
+                let mut p = painter_cb.borrow_mut();
+                p.draw(delta, true);
+                if p.is_idle() {
+                    let _ = slot_cb.borrow_mut().take();
+                }
+            });
+            *ticker_slot.borrow_mut() = Some(handle);
+        });
+        *wake_cell.borrow_mut() = Some(Rc::clone(&start_loop));
+        if rt.painter.borrow().is_idle() {
+            rt.painter.borrow_mut().draw(0.0, false);
+        } else {
+            start_loop();
+        }
     }));
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -330,10 +368,10 @@ impl FieldPainter {
             waves: Vec::new(),
             trails: Vec::new(),
             bursts: Vec::new(),
-            swarm: if kind == FieldKind::SwarmCursor {
-                make_swarm(count)
-            } else {
-                Vec::new()
+            swarm: match kind {
+                FieldKind::SwarmCursor => make_swarm(count),
+                FieldKind::GhostCursor => make_swarm(1),
+                _ => Vec::new(),
             },
             mesh: if kind == FieldKind::ElasticMesh {
                 vec![SwarmPoint::default(); 17 * 11]
@@ -354,6 +392,23 @@ impl FieldPainter {
             ink: "#111111".to_string(),
             tone: 0,
             images: Vec::new(),
+        }
+    }
+
+    fn is_mesh_settled(&self) -> bool {
+        !self.active
+            && self.mesh.iter().all(|p| {
+                p.x.abs() < 1e-3 && p.y.abs() < 1e-3 && p.vx.abs() < 1e-3 && p.vy.abs() < 1e-3
+            })
+    }
+
+    fn is_idle(&self) -> bool {
+        match self.kind {
+            FieldKind::ClickSpark => self.bursts.is_empty(),
+            FieldKind::ImageTrail => self.trails.is_empty(),
+            FieldKind::RippleDistortion => self.waves.is_empty(),
+            FieldKind::ElasticMesh => self.is_mesh_settled(),
+            _ => false,
         }
     }
 
@@ -550,10 +605,15 @@ impl FieldPainter {
                         );
                     }
                     let len = self.trails.len().max(1) as f64;
+                    self.ctx.set_fill_style_str(&color);
                     for (i, item) in self.trails.iter().enumerate() {
                         let frac = i as f64 / len;
                         self.ctx.set_global_alpha(frac * 0.18);
-                        self.dot(item.x, item.y, 8.0 + frac * 18.0, &color);
+                        self.ctx.begin_path();
+                        let _ = self
+                            .ctx
+                            .arc(item.x, item.y, 8.0 + frac * 18.0, 0.0, PI * 2.0);
+                        self.ctx.fill();
                     }
                     self.ctx.set_global_alpha(0.75);
                     self.ctx.set_stroke_style_str(&color);
@@ -577,20 +637,22 @@ impl FieldPainter {
                 for burst in &self.bursts {
                     let p = (time - burst.time) / 0.7;
                     let eased = 1.0 - (1.0 - p).powi(3);
-                    for i in 0..spokes {
-                        let angle = i as f64 / spokes as f64 * PI * 2.0;
-                        let r = 8.0 + eased * 44.0;
-                        let len = 12.0 * (1.0 - p);
-                        self.ctx.set_stroke_style_str(&self.palette[i % 4]);
-                        self.ctx.set_line_width(3.0 * (1.0 - p));
-                        self.ctx.set_global_alpha(1.0 - p);
+                    let r = 8.0 + eased * 44.0;
+                    let len = 12.0 * (1.0 - p);
+                    self.ctx.set_line_width(3.0 * (1.0 - p));
+                    self.ctx.set_global_alpha(1.0 - p);
+                    for bucket in 0..4.min(spokes) {
+                        self.ctx.set_stroke_style_str(&self.palette[bucket]);
                         self.ctx.begin_path();
-                        self.ctx
-                            .move_to(burst.x + angle.cos() * r, burst.y + angle.sin() * r);
-                        self.ctx.line_to(
-                            burst.x + angle.cos() * (r + len),
-                            burst.y + angle.sin() * (r + len),
-                        );
+                        let mut i = bucket;
+                        while i < spokes {
+                            let angle = i as f64 / spokes as f64 * PI * 2.0;
+                            let (sin_a, cos_a) = angle.sin_cos();
+                            self.ctx.move_to(burst.x + cos_a * r, burst.y + sin_a * r);
+                            self.ctx
+                                .line_to(burst.x + cos_a * (r + len), burst.y + sin_a * (r + len));
+                            i += 4;
+                        }
                         self.ctx.stroke();
                     }
                 }
@@ -864,6 +926,28 @@ impl FieldPainter {
                     self.ctx.set_global_alpha(1.0);
                     return;
                 }
+                if self.kind == FieldKind::ElasticMesh && self.is_mesh_settled() {
+                    let _ = self
+                        .ctx
+                        .draw_image_with_html_canvas_element(&texture, 0.0, 0.0);
+                    self.ctx.set_stroke_style_str(&self.ink);
+                    self.ctx.set_global_alpha(0.13);
+                    self.ctx.set_line_width(0.5);
+                    self.ctx.begin_path();
+                    for y in 0..10 {
+                        let py = y as f64 / 10.0 * height;
+                        self.ctx.move_to(0.0, py);
+                        self.ctx.line_to(width, py);
+                    }
+                    for x in 1..=16 {
+                        let px = x as f64 / 16.0 * width;
+                        self.ctx.move_to(px, 0.0);
+                        self.ctx.line_to(px, height);
+                    }
+                    self.ctx.stroke();
+                    self.ctx.set_global_alpha(1.0);
+                    return;
+                }
                 let (columns, rows) = if self.kind == FieldKind::ElasticMesh {
                     (16usize, 10usize)
                 } else {
@@ -1051,6 +1135,9 @@ fn draw_triangle(
 }
 
 #[cfg(target_arch = "wasm32")]
+type WakeCell = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
+#[cfg(target_arch = "wasm32")]
 struct AssetHandle {
     image: HtmlImageElement,
     _onload: Closure<dyn FnMut()>,
@@ -1098,6 +1185,7 @@ impl FieldRuntime {
         images_key: String,
         tone: ReferenceFieldTone,
         live: Rc<RefCell<LiveParams>>,
+        wake_cell: WakeCell,
     ) -> Option<Self> {
         let context = canvas
             .get_context("2d")
@@ -1241,11 +1329,15 @@ impl FieldRuntime {
             let el = element.clone();
             let p = Rc::clone(&painter);
             let live = Rc::clone(&live);
+            let wake = Rc::clone(&wake_cell);
             dom::listen(&element, "pointermove", move |ev: PointerEvent| {
                 if live.borrow().running {
                     let mouse: &MouseEvent = ev.unchecked_ref();
                     let pt = point_from(&el, mouse);
                     p.borrow_mut().move_to(pt);
+                    if let Some(f) = wake.borrow().as_ref() {
+                        f();
+                    }
                 }
             })
         };
@@ -1259,6 +1351,7 @@ impl FieldRuntime {
             let el = element.clone();
             let p = Rc::clone(&painter);
             let live = Rc::clone(&live);
+            let wake = Rc::clone(&wake_cell);
             dom::listen(&element, "click", move |ev: MouseEvent| {
                 if !live.borrow().running {
                     return;
@@ -1272,6 +1365,9 @@ impl FieldRuntime {
                     point_from(&el, &ev)
                 };
                 p.borrow_mut().click(pt);
+                if let Some(f) = wake.borrow().as_ref() {
+                    f();
+                }
             })
         };
 

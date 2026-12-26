@@ -383,9 +383,14 @@ pub fn WordRelay(
     let mut focused = use_signal(|| false);
     let mut host_el = use_signal(|| None::<HtmlElement>);
 
-    let content_key = use_memo(move || serde_json::to_string(&words()).unwrap_or_default());
+    let content_key = use_memo(move || {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        words.read().hash(&mut h);
+        h.finish()
+    });
 
-    let words_val = words();
+    let words_val = words.read();
     let word_count = words_val.len();
     let split_val = split();
     let paused_val = paused();
@@ -515,8 +520,9 @@ pub fn WordRelay(
         let lanes_anim = Rc::clone(&lanes);
         use_effect(move || {
             let _key = content_key();
-            let words_now = words();
-            let count = words_now.len();
+            let count = words.read().len();
+            let dur = duration_sig();
+            let stag = stagger_sig();
             let cur = relay_index(
                 match index() {
                     Some(i) => i,
@@ -536,7 +542,7 @@ pub fn WordRelay(
             for lane in lanes_anim.borrow().iter() {
                 let selected = lane.phrase == cur;
                 let target = if selected { 1.0 } else { 0.0 };
-                let unit_timing = relay_timing(duration, stagger, lane.count);
+                let unit_timing = relay_timing(dur, stag, lane.count);
                 if !st.enabled
                     || !st.in_view
                     || is_paused

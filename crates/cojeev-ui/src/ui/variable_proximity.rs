@@ -91,7 +91,11 @@ fn paint_letters(host: &HtmlElement, params: PaintParams, point: Option<(f64, f6
     let Ok(letters) = host.query_selector_all("[data-proximity-letter]") else {
         return;
     };
+    let len = letters.length() as usize;
     let width_from = params.variant.rest_width();
+    // Batch all geometry reads before any `font-variation-settings` writes to prevent N forced
+    // synchronous reflows per animation frame.
+    let mut batch: Vec<(HtmlElement, f64)> = Vec::with_capacity(len);
     for index in 0..letters.length() {
         let Some(node) = letters.item(index) else {
             continue;
@@ -99,13 +103,16 @@ fn paint_letters(host: &HtmlElement, params: PaintParams, point: Option<(f64, f6
         let Ok(letter) = node.dyn_into::<HtmlElement>() else {
             continue;
         };
-        let rect = letter.get_bounding_client_rect();
         let distance = match (point, params.running) {
             (Some((px, py)), true) => {
+                let rect = letter.get_bounding_client_rect();
                 (px - rect.x() - rect.width() / 2.0).hypot(py - rect.y() - rect.height() / 2.0)
             }
             _ => f64::INFINITY,
         };
+        batch.push((letter, distance));
+    }
+    for (letter, distance) in batch {
         let weight = proximity_weight(distance, params.radius, params.from, params.to);
         let width = match params.variant {
             VariableProximityVariant::Pressure => {

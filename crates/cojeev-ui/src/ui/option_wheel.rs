@@ -170,7 +170,7 @@ pub fn OptionWheel(
     let mut local = use_signal(move || default_index);
     let mut stage_el = use_signal(|| None::<HtmlElement>);
 
-    let list = items();
+    let list = items.read();
     let count = list.len();
     let controlled = selected_index();
     let selected = gallery_index(controlled.unwrap_or_else(&*local) as f64, count);

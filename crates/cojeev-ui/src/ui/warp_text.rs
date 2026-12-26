@@ -61,8 +61,13 @@ pub fn WarpText(
     if *pace_sig.peek() != pace {
         pace_sig.set(pace);
     }
+    let mut scale_sig = use_signal(|| scale);
+    if *scale_sig.peek() != scale {
+        scale_sig.set(scale);
+    }
 
-    let active_clock = use_memo(move || (handle.running)() && pace_sig() > 0.0);
+    let active_clock =
+        use_memo(move || (handle.running)() && pace_sig() > 0.0 && scale_sig() > 0.0);
 
     #[cfg(target_arch = "wasm32")]
     let noise_tick = noise_el.clone();

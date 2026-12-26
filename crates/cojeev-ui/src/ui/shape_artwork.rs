@@ -3,7 +3,7 @@
 
 use crate::{
     attributes::merge,
-    motion::{geometry::fixed, use_choreography, use_motion_visibility},
+    motion::{use_choreography, use_motion_visibility},
     ui::SignatureShape,
 };
 use dioxus::prelude::*;
@@ -102,7 +102,10 @@ fn finite(value: f64, fallback: f64) -> f64 {
 }
 
 fn rounded(value: f64) -> f64 {
-    fixed(value, 3).parse::<f64>().unwrap_or_default() + 0.0
+    if !value.is_finite() {
+        return 0.0;
+    }
+    (value * 1000.0).round() / 1000.0 + 0.0
 }
 
 fn degrees(value: f64, fallback: f64) -> f64 {

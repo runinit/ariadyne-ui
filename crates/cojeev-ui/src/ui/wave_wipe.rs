@@ -42,20 +42,28 @@ pub fn WaveWipe(
         static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
         format!("wave-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed))
     });
-    let points = (0..=32)
-        .map(|i| {
-            let x = f64::from(i) / 32.0;
-            format!("{x},{}", wave_boundary(progress, x))
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let edge = (0..=32)
-        .map(|i| {
-            let x = f64::from(i) / 32.0;
-            format!("{},{}", x * 600.0, wave_boundary(progress, x) * 400.0)
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    use std::fmt::Write as _;
+    let mut points = String::with_capacity(33 * 16);
+    let settled = progress == 0.0 || progress == 1.0;
+    let mut edge = if settled {
+        String::new()
+    } else {
+        String::with_capacity(33 * 16)
+    };
+    for i in 0..=32 {
+        let x = f64::from(i) / 32.0;
+        let y = wave_boundary(progress, x);
+        if i > 0 {
+            points.push(' ');
+            if !settled {
+                edge.push(' ');
+            }
+        }
+        let _ = write!(points, "{x},{y}");
+        if !settled {
+            let _ = write!(edge, "{},{}", x * 600.0, y * 400.0);
+        }
+    }
     let offset_y = if progress == 0.0 {
         0.0
     } else {

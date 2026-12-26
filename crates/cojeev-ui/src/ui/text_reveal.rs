@@ -411,6 +411,8 @@ mod wasm {
             Rc::new(move |reset_sig: bool| {
                 if reset_sig {
                     measured_sig.borrow_mut().clear();
+                } else if pending.borrow().is_some() {
+                    return;
                 }
                 let _ = pending.borrow_mut().take();
                 let alive_tick = Rc::clone(&alive);
@@ -456,9 +458,22 @@ mod wasm {
             move |_| schedule(false)
         });
         if let Some(observer) = &mutations {
+            let doc_root = dom::root();
+            let full = &["style", "class", "dir", "lang", "data-theme"];
+            let ancestor_attrs = &full[1..];
             let mut cursor: Option<web_sys::Element> = Some(element.clone().into());
+            let mut is_self = true;
             while let Some(el) = cursor {
-                observer.attributes(&el, &["style", "class", "dir", "lang", "data-theme"]);
+                let is_root = doc_root.as_ref().is_some_and(|r| **r == el);
+                observer.attributes(
+                    &el,
+                    if is_self || is_root {
+                        full
+                    } else {
+                        ancestor_attrs
+                    },
+                );
+                is_self = false;
                 cursor = el.parent_element();
             }
         }
@@ -626,14 +641,22 @@ mod wasm {
         let ticker: Rc<RefCell<Option<frame::Ticker>>> = Rc::new(RefCell::new(None));
         let units_tick = Rc::clone(&units_rc);
         let ticker_tick = Rc::clone(&ticker);
+        let settled = RefCell::new(vec![false; units_tick.len()]);
         let new_ticker = frame::repeat(move |local_ms| {
+            let mut done = settled.borrow_mut();
             for (idx, unit) in units_tick.iter().enumerate() {
-                if !unit.is_connected() {
+                if done[idx] || !unit.is_connected() {
                     continue;
                 }
                 let delay = idx as f64 * step_ms;
+                if local_ms < delay {
+                    continue;
+                }
                 let p = (local_ms - delay) / duration_ms;
                 paint_unit(unit, variant, sign, scaled, distance, p);
+                if p >= 1.0 {
+                    done[idx] = true;
+                }
             }
             if local_ms >= total_ms {
                 settle_units(&units_tick);
