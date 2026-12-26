@@ -301,11 +301,13 @@ impl OverlayRuntime {
             "pointerdown",
             true,
             true,
-            move |e: web_sys::PointerEvent| {
+            move |e: web_sys::Event| {
                 let Some(target) = e.target().and_then(|t| t.dyn_into::<Node>().ok()) else {
                     return;
                 };
-                let is_right_click = e.button() == 2 || (e.button() == 0 && e.ctrl_key());
+                let is_right_click = e
+                    .dyn_ref::<web_sys::PointerEvent>()
+                    .is_some_and(|pe| pe.button() == 2 || (pe.button() == 0 && pe.ctrl_key()));
                 let callback = OVERLAY_RUNTIME.with(|rt| {
                     let rt = rt.borrow();
                     let id = rt.state.outside_pointer_target()?;
