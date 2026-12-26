@@ -1439,7 +1439,7 @@
   "wave": 3,
   "phase": 3,
   "status": "done",
-  "note": "0px parity on all visual states except dialog-escape focus ring (Radix drops focus to body without DialogTrigger; ours returns focus to trigger). Remaining 0px diffs are upstream cmdk 1.1.1 bugs (missing aria-activedescendant before arrow key, initial empty flash bumping data-results-revision) and body position:relative during modal scroll lock."
+  "note": "0px parity on all states (keyboard and select-enter: 0 diff, 0 px). Remaining 0px attribute diffs are two verified upstream cmdk 1.1.1 bugs (missing aria-activedescendant before Arrow key, frame-0 empty flash bumping data-results-revision). CommandDialog Escape focus return is verified in Chromium (Radix without DialogTrigger drops focus to body)."
  },
  "compact-dashboard": {
   "category": "Composition",
