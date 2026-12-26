@@ -9,7 +9,7 @@ use crate::{
 };
 use cojeev_ui::ui::{
     Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Icon, IconSize, InputGroup,
-    InputGroupAddon, InputGroupButton, InputGroupInput, Progress, ProgressIndicator, icons,
+    InputGroupAddon, InputGroupButton, InputGroupInput, Progress, ProgressAppearance, icons,
 };
 use dioxus::prelude::*;
 
@@ -49,8 +49,8 @@ pub(crate) fn Catalog() -> Element {
                 Progress {
                     value: Some(pct),
                     max: 100.0,
+                    appearance: ProgressAppearance::Organic,
                     aria_label: "Overall port completion",
-                    ProgressIndicator { style: "width:{pct:.1}%" }
                 }
             }
 

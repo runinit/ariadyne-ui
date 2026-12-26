@@ -10,12 +10,11 @@ use crate::{
 use cojeev_ui::{
     Slot,
     ui::{
-        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Button, ButtonGroup, ButtonGroupItem,
-        ButtonSize, ButtonVariant, Carousel, CarouselContent, CarouselDots, CarouselItem,
-        CarouselNext, CarouselPrevious, HeroButton, Icon, IconMotion, IconSize, MultiSelect,
-        MultiSelectOption, MultiSelectPresentation, OptionWheel, OptionWheelItem, Popover,
-        PopoverClose, PopoverContent, PopoverTrigger, Progress, ProgressIndicator, Shape,
-        ShapeName, Side, icons,
+        AnimatedIcon, AnimatedNumber, Badge, BadgeSize, BadgeVariant, Button, ButtonSize,
+        ButtonVariant, Carousel, CarouselContent, CarouselDots, CarouselItem, CarouselNext,
+        CarouselPrevious, Dock, DockItem, DockVariant, HeroButton, Icon, IconMotion, IconSize,
+        MultiSelect, MultiSelectOption, MultiSelectPresentation, NumberInput, OptionWheel,
+        OptionWheelItem, Progress, ProgressAppearance, Shape, ShapeName, icons,
     },
 };
 use dioxus::prelude::*;
@@ -45,9 +44,45 @@ pub(crate) fn Landing() -> Element {
     let pct = (live as f64 / total.max(1) as f64) * 100.0;
 
     let mut icon_replay = use_signal(|| 0u32);
-    let mut group_sel = use_signal(|| "flow".to_string());
+    let mut dock_sel = use_signal(|| "notes".to_string());
     let mut wheel_idx = use_signal(|| 1isize);
+    let mut num_val = use_signal(|| Some(42.0_f64));
     let mut tags = use_signal(|| vec!["morph".to_string(), "springs".to_string()]);
+
+    let dock_items = vec![
+        DockItem {
+            value: "notes".to_string(),
+            label: "Notes".to_string(),
+            icon: rsx! { Icon { icon: icons::FILE_TEXT, size: IconSize::Default } },
+            disabled: false,
+            badge: None,
+            on_select: None,
+        },
+        DockItem {
+            value: "files".to_string(),
+            label: "Files".to_string(),
+            icon: rsx! { Icon { icon: icons::FOLDER, size: IconSize::Default } },
+            disabled: false,
+            badge: None,
+            on_select: None,
+        },
+        DockItem {
+            value: "ideas".to_string(),
+            label: "Ideas".to_string(),
+            icon: rsx! { Icon { icon: icons::SPARKLES, size: IconSize::Default } },
+            disabled: false,
+            badge: None,
+            on_select: None,
+        },
+        DockItem {
+            value: "tune".to_string(),
+            label: "Tune".to_string(),
+            icon: rsx! { Icon { icon: icons::SETTINGS, size: IconSize::Default } },
+            disabled: false,
+            badge: None,
+            on_select: None,
+        },
+    ];
 
     let wheel_items = vec![
         OptionWheelItem {
@@ -124,7 +159,9 @@ pub(crate) fn Landing() -> Element {
                     aside { class: "launch-hero-panel", aria_label: "Port progress",
                         div { class: "launch-stat-row",
                             div {
-                                span { class: "launch-stat-big", "{live}" }
+                                span { class: "launch-stat-big",
+                                    AnimatedNumber { value: live as f64 }
+                                }
                                 span { class: "launch-stat-total", " / {total} live" }
                             }
                             Badge { variant: BadgeVariant::OliveSoft, "Phases 0–2 complete" }
@@ -132,8 +169,8 @@ pub(crate) fn Landing() -> Element {
                         Progress {
                             value: Some(pct),
                             max: 100.0,
+                            appearance: ProgressAppearance::Organic,
                             aria_label: "Component port progress",
-                            ProgressIndicator { style: "width:{pct:.1}%" }
                         }
                         div { class: "launch-phase-strip",
                             for phase in 1u8..=7u8 {
@@ -219,67 +256,54 @@ pub(crate) fn Landing() -> Element {
                         }
                     }
 
-                    // 2. Popover & ButtonGroup
+                    // 2. Dock
                     article { class: "launch-specimen", "data-tone": "yellow",
                         header {
                             span { class: "launch-step", "02 / Play with it" }
-                            h3 { Link { to: Route::Component { name: "popover".into() }, "Popover & Groups" } }
-                            p { "Collision-aware top-layer panels paired with travelling button groups." }
+                            h3 { Link { to: Route::Component { name: "dock".into() }, "Dock" } }
+                            p { "Your favourite tools with pointer magnification and roving focus." }
                         }
                         div { class: "launch-specimen-demo",
-                            ButtonGroup {
-                                value: Some(group_sel()),
-                                on_value_change: move |next: String| group_sel.set(next),
-                                aria_label: "Highlight axis",
-                                ButtonGroupItem { value: "flow", "Flow" }
-                                ButtonGroupItem { value: "morph", "Morph" }
-                                ButtonGroupItem { value: "spring", "Spring" }
+                            span { style: "font-size:var(--fs-meta);color:var(--v-text-2)",
+                                "Selected: {dock_sel}"
                             }
-                            Popover {
-                                PopoverTrigger {
-                                    class: "v-btn -secondary -sm",
-                                    "Open popover"
-                                }
-                                PopoverContent {
-                                    side: Side::Top,
-                                    side_offset: 8.0,
-                                    style: "padding:var(--s-4);display:grid;gap:var(--s-2);max-width:240px",
-                                    strong { "Top-layer panel" }
-                                    p { style: "font-size:var(--fs-small);color:var(--v-text-2)",
-                                        "Active mode: {group_sel}. Flips automatically near viewport edges."
-                                    }
-                                    PopoverClose {
-                                        class: "v-btn -ghost -sm",
-                                        "Close"
-                                    }
-                                }
+                            Dock {
+                                items: dock_items,
+                                variant: DockVariant::Shelf,
+                                value: Some(dock_sel()),
+                                on_value_change: Callback::new(move |next: String| dock_sel.set(next)),
+                                item_size: 40.0,
+                                magnification: 1.32,
+                                aria_label: "Try the dock",
                             }
                         }
                         footer {
-                            Badge { variant: BadgeVariant::YellowSoft, size: BadgeSize::Sm, "Layout" }
+                            Badge { variant: BadgeVariant::YellowSoft, size: BadgeSize::Sm, "Navigation" }
                             Button {
                                 variant: ButtonVariant::Ghost,
                                 size: ButtonSize::Sm,
-                                r#as: move |slot: Slot| route_slot(Route::Component { name: "popover".into() }, slot, None),
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "dock".into() }, slot, None),
                                 "View docs"
                                 Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                             }
                         }
                     }
 
-                    // 3. Option Wheel
+                    // 3. Number Input & Option Wheel
                     article { class: "launch-specimen", "data-tone": "blue",
                         header {
                             span { class: "launch-step", "03 / Play with it" }
-                            h3 { Link { to: Route::Component { name: "option-wheel".into() }, "Option Wheel" } }
-                            p { "A curved dial for choosing motion characters with keyboard or wheel." }
+                            h3 { Link { to: Route::Component { name: "number-input".into() }, "Number & Wheel" } }
+                            p { "Tactile numeric stepping paired with a curved option dial." }
                         }
                         div { class: "launch-specimen-demo",
-                            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm,
-                                {
-                                    let idx = wheel_idx().clamp(0, wheel_items.len().saturating_sub(1) as isize) as usize;
-                                    wheel_items.get(idx).map(|i| format!("Selected: {}", i.label)).unwrap_or_default()
-                                }
+                            NumberInput {
+                                value: Some(num_val()),
+                                on_value_change: move |next: Option<f64>| num_val.set(next),
+                                min: Some(0.0),
+                                max: Some(172.0),
+                                step: 1.0,
+                                aria_label: "Component count",
                             }
                             OptionWheel {
                                 items: wheel_items,
