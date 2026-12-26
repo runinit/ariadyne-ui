@@ -127,6 +127,11 @@ export default {
     { name: "updating", at: [64, 160, 480], run: click("#update") },
     { name: "keyboard", run: async (page) => { await page.focus("#update"); await page.keyboard.press("Enter"); } },
   ],
+  "article-headings": [
+    { name: "focus", run: (page) => page.keyboard.press("Tab") },
+    { name: "paused", run: click("#headings-pause") },
+    { name: "decode", at: [16, 192, 480, 880], run: (page) => page.evaluate(() => document.querySelector("#headings-replay").click()) },
+  ],
   "aspect-ratio": [
     { name: "square", run: click("#ratio-toggle") },
     { name: "keyboard", run: async (page) => { await page.focus("#ratio-toggle"); await page.keyboard.press("Enter"); } },

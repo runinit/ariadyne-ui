@@ -31,6 +31,7 @@ specimens! {
     "alert-dialog" => alert_dialog,
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
+    "article-headings" => article_headings,
     "aspect-ratio" => aspect_ratio,
     "assembly-part" => assembly_part,
     "attachment" => attachment,
