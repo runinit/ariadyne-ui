@@ -26,6 +26,7 @@ specimens! {
     "alert-dialog" => alert_dialog,
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
+    "aspect-ratio" => aspect_ratio,
     "badge" => badge,
     "breadcrumb" => breadcrumb,
     "button" => button,
