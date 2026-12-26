@@ -7,6 +7,7 @@ pub(crate) mod clipboard;
 pub(crate) mod depth;
 pub(crate) mod disclosure;
 pub(crate) mod dom;
+#[cfg(feature = "effects")]
 pub(crate) mod float_layer;
 pub(crate) mod flow;
 pub(crate) mod flow_group;

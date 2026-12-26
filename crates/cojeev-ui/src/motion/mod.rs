@@ -15,11 +15,11 @@ pub(crate) mod settings;
 pub(crate) mod shapes;
 pub mod theme_transition;
 
-pub(crate) use hooks::use_guidance_motion;
+#[cfg(feature = "overlays")]
+pub(crate) use hooks::use_overlay_position_with_anchor_attrs;
 pub(crate) use hooks::{
-    BROWSER, Channels, Stage, Surface, use_ambient_motion, use_behaviour, use_choreography,
-    use_disclosure_height, use_live_behaviour, use_loop, use_motion_visibility,
-    use_overlay_position_with_anchor_attrs,
+    BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
+    use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
     Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,
@@ -28,6 +28,8 @@ pub use hooks::{
     use_flow_group, use_flow_press, use_morph, use_overlay_layer, use_overlay_position,
     use_overlay_position_anchor, use_scroll_lock, use_top_layer,
 };
+#[cfg(feature = "effects")]
+pub(crate) use hooks::{Stage, use_ambient_motion, use_guidance_motion};
 pub use preferences::*;
 pub use settings::{
     FlowSettings, FlowVariant, MorphCategory, MorphConfig, MorphProfile, MotionMode,

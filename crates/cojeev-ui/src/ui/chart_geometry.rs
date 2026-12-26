@@ -8,7 +8,6 @@ use dioxus::prelude::*;
 use crate::motion::{
     animation::Transition,
     choreography::{duration, ease},
-    geometry::fixed,
     use_choreography,
 };
 
@@ -220,21 +219,7 @@ pub fn clamp(value: f64, low: f64, high: f64) -> f64 {
     }
 }
 
-/// Formats a finite coordinate like JS `Number(value.toFixed(3))` (falling back to `"0"`).
-pub(crate) fn format_coord(value: f64) -> String {
-    let v = if value.is_finite() { value } else { 0.0 };
-    let raw = fixed(v, 3);
-    let trimmed = if raw.contains('.') {
-        raw.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        raw.as_str()
-    };
-    if trimmed == "-0" || trimmed.is_empty() {
-        "0".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
+pub(crate) use crate::motion::geometry::format_coord;
 
 /// Maps observations onto series order without converting missing values to zero.
 pub fn clean_chart_data(data: &[ChartPoint], series: &[ChartSeries]) -> Vec<CleanedPoint> {

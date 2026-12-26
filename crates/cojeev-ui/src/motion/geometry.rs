@@ -193,6 +193,23 @@ pub(crate) fn fixed(v: f64, digits: usize) -> String {
     out
 }
 
+/// Formats a finite coordinate like JS `Number(value.toFixed(3))` (falling back to `"0"`).
+#[cfg_attr(not(any(feature = "charts", feature = "effects")), allow(dead_code))]
+pub(crate) fn format_coord(value: f64) -> String {
+    let v = if value.is_finite() { value } else { 0.0 };
+    let raw = fixed(v, 3);
+    let trimmed = if raw.contains('.') {
+        raw.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        raw.as_str()
+    };
+    if trimmed == "-0" || trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
