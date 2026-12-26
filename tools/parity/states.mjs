@@ -338,6 +338,12 @@ export default {
     { name: "hover-depth", at: [64, 160], run: (page) => page.hover("#depth-card", { position: { x: 40, y: 24 } }) },
     { name: "focus-depth", at: [64, 160], run: (page) => page.focus("#depth-action") },
   ],
+  "caret-swap": [
+    { name: "size-lg", run: click("#caret-size-lg") },
+    { name: "memory-variant", run: click("#caret-variant") },
+    { name: "paused", run: click("#caret-pause") },
+    { name: "playing", at: [64, 1408, 2048, 3200, 4400], run: click("#caret-replay") },
+  ],
   carousel: [
     { name: "next", run: click('#carousel-scroll [data-slot="carousel-next"]') },
     { name: "dot", run: click('#carousel-scroll [aria-label="Tile 3"]') },
