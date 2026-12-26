@@ -107,6 +107,7 @@ specimens! {
     "scroll-area" => scroll_area,
     "scroll-reveal" => scroll_reveal,
     "select" => select,
+    "semantic-bloom" => semantic_bloom,
     "separator" => separator,
     "shape" => shape,
     "sheet" => sheet,

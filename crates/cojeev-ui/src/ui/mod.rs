@@ -90,6 +90,7 @@ mod scroll_reveal;
 mod scroll_thumb;
 mod select;
 mod selector;
+mod semantic_bloom;
 mod separator;
 mod shape;
 mod sheet;
@@ -205,6 +206,10 @@ pub use resizable::*;
 pub use scroll_area::*;
 pub use scroll_reveal::*;
 pub use select::*;
+pub use semantic_bloom::{
+    BloomOptions, BloomParticle, BloomPoint, BloomSimulation, SemanticBloom, SemanticBloomControls,
+    SemanticBloomProps, SemanticBloomTone, bloom_number, normalize_bloom_options,
+};
 pub use separator::*;
 pub use shape::*;
 pub use sheet::*;

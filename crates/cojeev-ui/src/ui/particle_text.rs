@@ -202,7 +202,7 @@ fn drain_font_waiters(_: JsValue) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
+pub(super) fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
     let Some(promise) = dom::document()
         .and_then(|doc| doc.fonts().ready().ok())
         .map(JsCast::unchecked_into::<js_sys::Promise>)

@@ -1540,6 +1540,16 @@ export default {
       run: click("#sel-main"),
     },
   ],
+  "semantic-bloom": [
+    { name: "memory", run: click("#bloom-memory") },
+    { name: "together", run: click("#bloom-together") },
+    { name: "ink", run: click("#bloom-ink") },
+    { name: "large", run: click("#bloom-large") },
+    { name: "scatter", run: click("#bloom-scatter") },
+    { name: "gather", run: async (page) => { await page.click("#bloom-scatter"); await page.click("#bloom-gather"); } },
+    { name: "reset", run: async (page) => { await page.click("#bloom-scatter"); await page.click("#bloom-reset"); } },
+    { name: "playing", at: [64, 240], run: click("#bloom-play") },
+  ],
   shape: [
     { name: "changed", run: click("#next") },
     { name: "changing", at: [0, 64, 160, 400, 1200], run: click("#next") },
