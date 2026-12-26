@@ -1922,6 +1922,13 @@ export default {
       },
     },
   ],
+  "word-stream": [
+    { name: "paused", run: click("#stream-pause") },
+    { name: "alt", run: click("#stream-variant") },
+    { name: "size-sm", run: click("#stream-size-sm") },
+    { name: "size-lg", run: click("#stream-size-lg") },
+    { name: "streaming", at: [240, 800, 2200], run: click("#stream-replay") },
+  ],
   "work-side-panel": [
     { name: "toggle-task", run: click('[data-assembly-part="task-1"]') },
     { name: "reset", run: click('[data-assembly-part="secondary"]') },
