@@ -23,7 +23,7 @@ export default function Specimen() {
           <option value="fast">Fast</option>
         </select>
       </div>
-      <Marquee id="mq-cards" label="Ideas to carry with you" speed={speed} direction={right ? "right" : "left"}>
+      <Marquee id="mq-cards" label="Ideas to carry with you" defaultPaused speed={speed} direction={right ? "right" : "left"}>
         {cards.map(([title, note]) => (
           <div key={title} style={{ display: "grid", gap: 4, padding: "10px 16px", background: "var(--card)", borderRadius: "var(--r-card)", fontSize: 14, lineHeight: "20px" }}>
             <strong>{title}</strong>
@@ -34,7 +34,7 @@ export default function Specimen() {
       <div>
         <button id="mq-depth" type="button" onClick={() => setDeep(!deep)}>Change depth</button>
       </div>
-      <Marquee id="mq-words" label="Words with a little perspective" pixelsPerSecond={32} presentation="depth" respondToScroll depth={deep ? 1 : .65}>
+      <Marquee id="mq-words" label="Words with a little perspective" defaultPaused pixelsPerSecond={32} presentation="depth" respondToScroll depth={deep ? 1 : .65}>
         {words.map(word => (
           <strong key={word} style={{ display: "block", fontSize: "clamp(24px,4vw,48px)", lineHeight: 1.2 }}>{word}</strong>
         ))}

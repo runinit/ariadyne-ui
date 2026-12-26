@@ -1160,12 +1160,21 @@ export default {
     { name: "paused", run: click('button:has-text("Pause effect")') },
   ],
   marquee: [
-    { name: "paused", at: [160], run: (page) => page.evaluate(() => document.querySelector("#mq-cards button").click()) },
+    { name: "running", at: [160, 480], run: (page) => page.evaluate(() => {
+      document.querySelector("#mq-cards button").click();
+      document.querySelector("#mq-words button").click();
+    }) },
     { name: "right", at: [160, 480], run: async (page) => {
       await page.selectOption("#mq-pace", "fast");
-      await page.evaluate(() => document.querySelector("#mq-direction").click());
+      await page.evaluate(() => {
+        document.querySelector("#mq-direction").click();
+        document.querySelector("#mq-cards button").click();
+      });
     } },
-    { name: "depth", at: [160, 480], run: (page) => page.evaluate(() => document.querySelector("#mq-depth").click()) },
+    { name: "depth", at: [160, 480], run: (page) => page.evaluate(() => {
+      document.querySelector("#mq-depth").click();
+      document.querySelector("#mq-words button").click();
+    }) },
   ],
   message: [
     { name: "me", run: click("#msg-toggle") },
