@@ -226,6 +226,32 @@ pub fn use_overlay_position(
     );
 }
 
+/// Same as [`use_overlay_position`], allowing callers to suppress `data-radix-popper-side`/`align`
+/// on the anchor when composed with a closed `Tooltip` trigger.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn use_overlay_position_with_anchor_attrs(
+    anchor: ReadSignal<Option<HtmlElement>>,
+    wrapper: ReadSignal<Option<HtmlElement>>,
+    content: ReadSignal<Option<HtmlElement>>,
+    options: ReadSignal<PositionOptions>,
+    prefix: &'static str,
+    portal: bool,
+    hide_when_detached: bool,
+    write_anchor_attrs: ReadSignal<bool>,
+) {
+    let resolved = use_memo(move || anchor().map(OverlayAnchor::Element));
+    use_overlay_position_anchor_inner(
+        resolved.into(),
+        wrapper,
+        content,
+        options,
+        prefix,
+        portal,
+        hide_when_detached,
+        Some(write_anchor_attrs),
+    );
+}
+
 /// Positions a `[data-radix-popper-content-wrapper]` next to an [`OverlayAnchor`] (DOM element or
 /// viewport point) and optionally presents it in the browser top layer (`popover="manual"`).
 pub fn use_overlay_position_anchor(
@@ -236,6 +262,29 @@ pub fn use_overlay_position_anchor(
     prefix: &'static str,
     portal: bool,
     hide_when_detached: bool,
+) {
+    use_overlay_position_anchor_inner(
+        anchor,
+        wrapper,
+        content,
+        options,
+        prefix,
+        portal,
+        hide_when_detached,
+        None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn use_overlay_position_anchor_inner(
+    anchor: ReadSignal<Option<OverlayAnchor>>,
+    wrapper: ReadSignal<Option<HtmlElement>>,
+    content: ReadSignal<Option<HtmlElement>>,
+    options: ReadSignal<PositionOptions>,
+    prefix: &'static str,
+    portal: bool,
+    hide_when_detached: bool,
+    write_anchor_attrs: Option<ReadSignal<bool>>,
 ) {
     let mut guard = use_hook(|| CopyValue::new(None::<browser_position::PositionGuard>));
     use_effect(move || {
@@ -251,6 +300,7 @@ pub fn use_overlay_position_anchor(
             prefix,
             portal,
             hide_when_detached,
+            write_anchor_attrs: write_anchor_attrs.is_none_or(|sig| sig()),
         };
         guard.set(Some(browser_position::mount(
             anchor, wrapper, content, config,

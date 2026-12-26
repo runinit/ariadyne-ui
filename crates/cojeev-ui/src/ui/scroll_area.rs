@@ -1252,14 +1252,33 @@ pub fn ScrollBar(
         }
     });
 
+    fn schedule_debounced_resize(
+        raf_slot: &Rc<RefCell<Option<Ticker>>>,
+        timer_slot: &Rc<RefCell<Option<Timer>>>,
+        run: impl FnMut() + Clone + 'static,
+    ) {
+        raf_slot.borrow_mut().take();
+        timer_slot.borrow_mut().take();
+        let raf = Rc::clone(raf_slot);
+        let timer = Rc::clone(timer_slot);
+        *raf_slot.borrow_mut() = Some(frame::repeat(move |_| {
+            raf.borrow_mut().take();
+            *timer.borrow_mut() = Some(timer::after(10.0, run.clone()));
+        }));
+    }
+
     struct VisGuard {
         _resize: Option<Resizes>,
         _listeners: Vec<Listener>,
         timers: Vec<Rc<RefCell<Option<Timer>>>>,
+        tickers: Vec<Rc<RefCell<Option<Ticker>>>>,
     }
     impl Drop for VisGuard {
         fn drop(&mut self) {
             for t in &self.timers {
+                t.borrow_mut().take();
+            }
+            for t in &self.tickers {
                 t.borrow_mut().take();
             }
         }
@@ -1295,13 +1314,11 @@ pub fn ScrollBar(
                     }
                 };
                 let debounce: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
-                let init_timer = Rc::clone(&debounce);
-                let init_m = measure.clone();
-                *init_timer.borrow_mut() = Some(timer::after(10.0, init_m));
+                let resize_raf: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
                 let resize_timer = Rc::clone(&debounce);
+                let raf_slot = Rc::clone(&resize_raf);
                 let observer = Resizes::new(move |_| {
-                    let m = measure.clone();
-                    *resize_timer.borrow_mut() = Some(timer::after(10.0, m));
+                    schedule_debounced_resize(&raf_slot, &resize_timer, measure.clone());
                 });
                 if let Some(obs) = &observer {
                     obs.observe(&vp);
@@ -1313,6 +1330,7 @@ pub fn ScrollBar(
                     _resize: observer,
                     _listeners: Vec::new(),
                     timers: vec![debounce],
+                    tickers: vec![resize_raf],
                 }));
             }
             ScrollAreaType::Hover => {
@@ -1335,6 +1353,7 @@ pub fn ScrollBar(
                     _resize: None,
                     _listeners: vec![enter, leave],
                     timers: vec![hide_timer],
+                    tickers: Vec::new(),
                 }));
             }
             ScrollAreaType::Scroll => {
@@ -1366,6 +1385,7 @@ pub fn ScrollBar(
                     _resize: None,
                     _listeners: vec![on_scroll],
                     timers: vec![end_timer],
+                    tickers: Vec::new(),
                 }));
             }
         }
@@ -1421,11 +1441,13 @@ pub fn ScrollBar(
         _scroll: Option<Listener>,
         _wheel: Option<Listener>,
         ticker: Rc<RefCell<Option<Ticker>>>,
+        resize_raf: Rc<RefCell<Option<Ticker>>>,
         resize_timer: Rc<RefCell<Option<Timer>>>,
     }
     impl Drop for TrackingGuard {
         fn drop(&mut self) {
             self.ticker.borrow_mut().take();
+            self.resize_raf.borrow_mut().take();
             self.resize_timer.borrow_mut().take();
         }
     }
@@ -1438,7 +1460,7 @@ pub fn ScrollBar(
         let (Some(rail), Some(vp)) = (rail_el(), (ctx.viewport)()) else {
             return;
         };
-        let mut sync_sizes = {
+        let sync_sizes = {
             let rail = rail.clone();
             let vp = vp.clone();
             move || {
@@ -1449,7 +1471,6 @@ pub fn ScrollBar(
                 sync_thumb_transform(&rail, &vp, vertical);
             }
         };
-        sync_sizes();
 
         let ticker: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
         let prev_pos = Rc::new(Cell::new(f64::NAN));
@@ -1495,11 +1516,12 @@ pub fn ScrollBar(
             }
         });
 
+        let resize_raf: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
         let resize_timer: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
+        let resize_raf_slot = Rc::clone(&resize_raf);
         let resize_slot = Rc::clone(&resize_timer);
         let observer = Resizes::new(move |_| {
-            let resize_sync = sync_sizes.clone();
-            *resize_slot.borrow_mut() = Some(timer::after(10.0, resize_sync));
+            schedule_debounced_resize(&resize_raf_slot, &resize_slot, sync_sizes.clone());
         });
         if let Some(obs) = &observer {
             obs.observe(&vp);
@@ -1513,6 +1535,7 @@ pub fn ScrollBar(
             _scroll: Some(on_scroll),
             _wheel: Some(on_wheel),
             ticker,
+            resize_raf,
             resize_timer,
         }));
     });

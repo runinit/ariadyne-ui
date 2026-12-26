@@ -14,7 +14,7 @@ use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
         FlowAppearanceKind, MorphCategory, OverlayLayerConfig, focus_first_or_self,
-        use_flow_appearance, use_morph, use_overlay_layer, use_overlay_position,
+        use_flow_appearance, use_morph, use_overlay_layer, use_overlay_position_with_anchor_attrs,
     },
     position::PositionOptions,
 };
@@ -352,7 +352,13 @@ fn PopoverContentInner(
         rtl: false,
     });
 
-    use_overlay_position(
+    let write_anchor_attrs = use_memo(move || {
+        anchor_el().as_ref().is_none_or(|el| {
+            !(el.get_attribute("data-slot").as_deref() == Some("tooltip-trigger")
+                && el.get_attribute("data-state").as_deref() == Some("closed"))
+        })
+    });
+    use_overlay_position_with_anchor_attrs(
         anchor_el.into(),
         wrapper_el.into(),
         content_el.into(),
@@ -360,6 +366,7 @@ fn PopoverContentInner(
         "popover",
         portal,
         hide_when_detached,
+        write_anchor_attrs.into(),
     );
 
     let morph_mount = use_morph(MorphCategory::Surfaces);
