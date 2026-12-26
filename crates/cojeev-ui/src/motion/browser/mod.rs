@@ -6,6 +6,7 @@ pub(crate) mod category;
 pub(crate) mod depth;
 pub(crate) mod disclosure;
 pub(crate) mod dom;
+pub(crate) mod float_layer;
 pub(crate) mod flow;
 pub(crate) mod flow_group;
 pub(crate) mod flow_presence;
