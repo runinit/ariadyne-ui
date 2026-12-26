@@ -13,6 +13,15 @@ export default {
     { name: "focus-action", run: (page) => page.focus("#banner-action") },
     { name: "keyboard", run: async (page) => { await page.focus("#dismiss-btn"); await page.keyboard.press("Enter"); } },
   ],
+  "alert-dialog": [
+    { name: "open", run: click("#open") },
+    { name: "open-close-btn", run: click("#open-close-btn") },
+    { name: "outside-click-stays-open", run: async (page) => { await page.click("#open"); await page.mouse.click(4, 4); } },
+    { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },
+    { name: "cancel-close", run: async (page) => { await page.click("#open"); await page.click('[data-slot="alert-dialog-cancel"]'); } },
+    { name: "action-close", run: async (page) => { await page.click("#open"); await page.click('[data-slot="alert-dialog-action"]'); } },
+    { name: "opening", at: [64, 160, 480], run: click("#open-close-btn") },
+  ],
   "animated-icon": [
     { name: "hover", at: [64, 160, 480], run: (page) => page.hover("#preset-pulse") },
     { name: "replay", at: [64, 160, 480], run: click("#preset-auto") },

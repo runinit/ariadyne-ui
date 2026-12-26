@@ -1,6 +1,7 @@
 //! Components, one module per upstream `registry/cojeev/ui` file.
 
 mod alert;
+mod alert_dialog;
 mod animated_icon;
 mod animated_number;
 mod badge;
@@ -56,6 +57,7 @@ mod toggle;
 mod toggle_group;
 
 pub use alert::*;
+pub use alert_dialog::*;
 pub use animated_icon::*;
 pub use animated_number::*;
 pub use badge::*;

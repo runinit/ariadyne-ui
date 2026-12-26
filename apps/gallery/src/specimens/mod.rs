@@ -23,6 +23,7 @@ macro_rules! specimens {
 
 specimens! {
     "alert" => alert,
+    "alert-dialog" => alert_dialog,
     "animated-icon" => animated_icon,
     "animated-number" => animated_number,
     "badge" => badge,

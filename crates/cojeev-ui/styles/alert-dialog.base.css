@@ -1,0 +1,83 @@
+.v-scrim:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  position: fixed;
+  inset: 0;
+  background-color: var(--v-scrim);
+  z-index: calc(var(--z-dialog) - 1);
+}
+
+.v-dialog:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, calc(100% - 48px));
+  height: fit-content;
+  background: var(--v-canvas);
+  border-radius: var(--r-sheet);
+  padding: var(--s-8);
+  z-index: var(--z-dialog);
+  display: grid;
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--v-border);
+  gap: var(--s-4);
+}
+
+.v-dialog__head:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.v-dialog__actions:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  display: flex;
+  gap: var(--s-3);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+
+.v-section:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  padding-top: 6px;
+  font-weight: var(--fw-medium);
+}
+
+.v-body-2:where([data-slot="alert-dialog"], [data-slot^="alert-dialog-"]) {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--v-text-2);
+}
+
+[data-slot="alert-dialog-cancel"].absolute.right-4.top-4 {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* Matches upstream typography.css for .v-section[data-slot] and .v-body-2[data-slot] until typography is ported. */
+[data-slot="alert-dialog-title"],
+[data-slot="alert-dialog-description"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Reset UA [popover] chrome so top-layer overlay and dialog match fixed viewport geometry,
+   and restore [data-slot] tap highlight overridden by base.css's [popover="manual"] rule. */
+[popover][data-slot="alert-dialog-overlay"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
+
+[popover][data-slot="alert-dialog-content"] {
+  border: 0;
+  overflow: visible;
+  color: inherit;
+  -webkit-tap-highlight-color: initial;
+}
