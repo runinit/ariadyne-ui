@@ -378,6 +378,24 @@ export default {
     { name: "keyboard", run: async (page) => { await page.focus("#toggle"); await page.keyboard.press("Space"); } },
     { name: "checking", at: [64, 320], run: click("#toggle") },
   ],
+  "code-block": [
+    { name: "viewport-focus", run: (page) => page.focus('#source [data-slot="scroll-area-viewport"]') },
+    { name: "copy-focus", run: (page) => page.focus("#copy") },
+    ...["copying", "copied", "error"].map((name) => ({
+      name,
+      run: async (page) => {
+        await page.evaluate((state) => {
+          Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText: () => state === "copying" ? new Promise(() => {}) : Promise.reject(new Error("Denied")) },
+          });
+          document.execCommand = (command) => command === "copy" && state === "copied";
+          document.querySelector("#copy").click();
+        }, name);
+        await page.waitForSelector(`#copy + [data-copy-state="${name}"]`, { state: "attached" });
+      },
+    })),
+  ],
   collapsible: [
     { name: "opened", run: click("#default-trigger") },
     { name: "closed", run: async (page) => { await page.click("#default-trigger"); await page.click("#default-trigger"); } },

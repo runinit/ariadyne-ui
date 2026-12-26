@@ -3,6 +3,7 @@
 //! Everything started here is owned by a guard that undoes it when dropped.
 
 pub(crate) mod category;
+pub(crate) mod clipboard;
 pub(crate) mod depth;
 pub(crate) mod disclosure;
 pub(crate) mod dom;

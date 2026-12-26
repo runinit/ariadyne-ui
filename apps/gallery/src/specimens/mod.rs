@@ -50,6 +50,7 @@ specimens! {
     "caret-swap" => caret_swap,
     "carousel" => carousel,
     "checkbox" => checkbox,
+    "code-block" => code_block,
     "collapsible" => collapsible,
     "combobox" => combobox,
     "command" => command,
