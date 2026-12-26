@@ -103,6 +103,7 @@ mod toggle_group;
 mod tooltip;
 mod tree;
 mod typography;
+pub mod work_side_panel;
 
 pub use accordion::*;
 pub use activity_feed::{
