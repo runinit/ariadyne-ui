@@ -403,6 +403,32 @@ export default {
     { name: "focus", run: (page) => page.focus("#basic") },
     { name: "change", run: (page) => page.selectOption("#basic", "a") },
   ],
+  "navigation-menu": [
+    { name: "open-collections", run: click("#trig-collections") },
+    {
+      name: "switch-resources",
+      run: async (page) => {
+        await page.click("#trig-collections");
+        await page.hover("#trig-resources");
+        await page.waitForSelector("#link-guides");
+      },
+    },
+    {
+      name: "select-link",
+      run: async (page) => {
+        await page.click("#dir-ideas");
+      },
+    },
+    {
+      name: "escape-close",
+      run: async (page) => {
+        await page.click("#trig-collections");
+        await page.keyboard.press("Escape");
+      },
+    },
+    { name: "open-compact", run: click("#trig-compact") },
+    { name: "opening", at: [64, 160, 480], run: click("#trig-collections") },
+  ],
   "number-input": [
     { name: "increment", run: click("#add-five") },
     {

@@ -57,6 +57,7 @@ specimens! {
     "menubar" => menubar,
     "multi-select" => multi_select,
     "native-select" => native_select,
+    "navigation-menu" => navigation_menu,
     "number-input" => number_input,
     "option-wheel" => option_wheel,
     "pagination" => pagination,
