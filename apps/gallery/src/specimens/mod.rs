@@ -3,6 +3,8 @@
 
 use dioxus::prelude::*;
 
+pub(crate) mod reference_studies;
+
 macro_rules! specimens {
     ($($name:literal => $module:ident,)*) => {
         $(mod $module;)*

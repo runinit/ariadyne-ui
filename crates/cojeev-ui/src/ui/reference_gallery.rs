@@ -1,7 +1,12 @@
 //! Pure layout and finite transition math shared by the reference gallery family.
 
+use dioxus::prelude::*;
+
 use crate::motion::geometry::js_round;
 use std::f64::consts::PI;
+
+#[cfg(target_arch = "wasm32")]
+use crate::motion::browser::{dom, frame};
 
 /// Which scene-transition opacity curve [`transition_layers`] computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +152,108 @@ pub fn dither_cells(coverage: f64) -> Vec<DitherCell> {
         }
     }
     cells
+}
+
+/// Shared controlled/uncontrolled selection state matching upstream `useGallerySelection`.
+#[allow(dead_code)]
+pub(crate) fn use_gallery_selection(
+    count: usize,
+    initial: usize,
+    value: Option<usize>,
+    on_change: Option<Callback<usize>>,
+) -> (isize, Callback<usize>) {
+    let mut local = use_signal(|| initial);
+    let mut latest = use_hook(|| CopyValue::new((count, value, on_change)));
+    latest.set((count, value, on_change));
+    let selected = gallery_index(value.unwrap_or_else(&*local) as f64, count);
+    let select = use_callback(move |index: usize| {
+        let (cnt, controlled, cb) = *latest.peek();
+        let current = gallery_index(controlled.unwrap_or_else(|| *local.peek()) as f64, cnt);
+        let next = gallery_index(index as f64, cnt);
+        if next < 0 || next == current {
+            return;
+        }
+        if controlled.is_none() {
+            local.set(next as usize);
+        }
+        if let Some(cb) = cb {
+            cb.call(next as usize);
+        }
+    });
+    (selected, select)
+}
+
+/// Finite gallery transition hook matching upstream `useGalleryTransition`.
+///
+/// Synchronously settles to `target` (`1.0` when `active`, else `0.0`) whenever motion is quiet,
+/// offscreen, paused, or `duration <= 0.0`, and during SSR.
+#[allow(dead_code)]
+pub(crate) fn use_gallery_transition(
+    active: bool,
+    duration: f64,
+    paused: bool,
+) -> (crate::motion::Mount, f64, bool) {
+    let (mount, stage) = crate::motion::use_motion_visibility();
+    let target: f64 = if active { 1.0 } else { 0.0 };
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+    let mut progress = use_signal(|| target);
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+    let mut position = use_hook(|| CopyValue::new(target));
+    let bounded_duration = if duration.is_finite() {
+        gallery_clamp(duration, 0.0, 3000.0)
+    } else {
+        0.0
+    };
+    let can_move = stage().enabled && stage().in_view && !paused;
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut ticker = use_hook(|| CopyValue::new(None::<frame::Ticker>));
+        use_effect(use_reactive(
+            (&target, &can_move, &bounded_duration),
+            move |(tgt, movable, dur)| {
+                ticker.set(None);
+                if !movable || dur <= 0.0 {
+                    position.set(tgt);
+                    progress.set(tgt);
+                    return;
+                }
+                if (*position.peek() - tgt).abs() <= f64::EPSILON {
+                    progress.set(tgt);
+                    return;
+                }
+                let last_now = std::cell::Cell::new(dom::now());
+                let handle = frame::repeat(move |_| {
+                    let now = dom::now();
+                    let delta = (now - last_now.get()).clamp(0.0, 64.0);
+                    last_now.set(now);
+                    let mut pos_h = position;
+                    let mut prog_h = progress;
+                    let mut tk_h = ticker;
+                    let cur = pos_h.try_read().map_or(tgt, |p| *p);
+                    let next = step_gallery_transition(cur, tgt, delta, dur);
+                    if let Ok(mut pos) = pos_h.try_write() {
+                        *pos = next;
+                    }
+                    if let Ok(mut prog) = prog_h.try_write() {
+                        *prog = next;
+                    }
+                    if (next - tgt).abs() <= f64::EPSILON
+                        && let Ok(mut tk) = tk_h.try_write()
+                    {
+                        *tk = None;
+                    }
+                });
+                ticker.set(Some(handle));
+            },
+        ));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (position, bounded_duration);
+    }
+
+    (mount, if can_move { progress() } else { target }, can_move)
 }
 
 #[cfg(test)]
