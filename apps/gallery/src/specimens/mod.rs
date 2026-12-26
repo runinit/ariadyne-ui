@@ -90,6 +90,7 @@ specimens! {
     "hover-card" => hover_card,
     "icon" => icon,
     "image-trail" => image_trail,
+    "infinite-spiral" => infinite_spiral,
     "input" => input,
     "input-group" => input_group,
     "input-otp" => input_otp,

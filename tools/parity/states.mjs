@@ -988,6 +988,10 @@ export default {
   "image-trail": [
     { name: "paused", run: (page) => page.getByRole("button", { name: "Pause effect" }).click() },
   ],
+  "infinite-spiral": [
+    { name: "next", run: (page) => page.getByRole("button", { name: "Next image" }).click() },
+    { name: "replace", run: (page) => page.getByRole("button", { name: "Replace images" }).click() },
+  ],
   input: [
     { name: "focus", run: (page) => page.focus("#default-input") },
     { name: "type", run: (page) => page.fill("#clear-control", "Updated search") },
