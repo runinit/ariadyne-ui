@@ -4882,6 +4882,8 @@ div[data-slot="field-group"] {
 .v-meta-balls canvas { display:block; }
 .v-image-trail { --effect-accent:var(--v-pink); }
 .v-image-trail canvas { display:block; }
+.v-strands { --effect-accent:var(--v-pink); }
+.v-strands canvas { display:block; }
 .v-click-spark { --effect-accent:var(--v-pink); }
 .v-click-spark canvas { display:block; }
 .v-ghost-cursor { --effect-accent:var(--v-pink); }

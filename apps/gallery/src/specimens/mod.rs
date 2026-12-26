@@ -139,6 +139,7 @@ specimens! {
     "skeleton" => skeleton,
     "slider" => slider,
     "spinner" => spinner,
+    "strands" => strands,
     "swapy" => swapy,
     "switch" => switch,
     "table" => table,
