@@ -134,6 +134,7 @@ specimens! {
     "pattern-background" => pattern_background,
     "pebbles-background" => pebbles_background,
     "pie-chart" => pie_chart,
+    "pigment-field" => pigment_field,
     "pixel-swap" => pixel_swap,
     "popover" => popover,
     "presence" => presence,

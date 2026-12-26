@@ -1630,6 +1630,12 @@ export default {
       },
     })),
   ],
+  "pigment-field": [
+    { name: "warm", run: (page) => page.getByRole("radio", { name: "Warm" }).click() },
+    { name: "cool", run: (page) => page.getByRole("radio", { name: "Cool" }).click() },
+    { name: "paused", run: click("#pigment-pause") },
+    { name: "playing", at: [240], run: async () => {} },
+  ],
   "pixel-swap": [
     { name: "active", run: click("#pixel-toggle") },
   ],
