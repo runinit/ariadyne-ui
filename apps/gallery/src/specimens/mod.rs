@@ -85,6 +85,7 @@ specimens! {
     "flow" => flow,
     "focus-session" => focus_session,
     "ghost-cursor" => ghost_cursor,
+    "grain-dissolve" => grain_dissolve,
     "hero-button" => hero_button,
     "hover-card" => hover_card,
     "icon" => icon,
