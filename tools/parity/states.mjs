@@ -1555,6 +1555,9 @@ export default {
       },
     })),
   ],
+  "pixel-swap": [
+    { name: "active", run: click("#pixel-toggle") },
+  ],
   popover: [
     { name: "open", run: click("#open") },
     { name: "escape-close", run: async (page) => { await page.click("#open"); await page.keyboard.press("Escape"); } },

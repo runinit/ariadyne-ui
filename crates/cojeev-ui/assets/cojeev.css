@@ -4907,6 +4907,9 @@ div[data-slot="field-group"] {
 .v-orbit-images__center { position:absolute; inset:25% 22%; display:grid; place-items:center; text-align:center; }
 .v-orbit-images__image { position:absolute; top:0; left:0; width:72px; height:88px; object-fit:cover; border-radius:var(--r-md); }
 @media(max-width:480px) { .v-orbit-images { height:280px; } .v-orbit-images__image { width:58px; height:72px; } }
+.v-pixel-swap { position:relative; display:grid; width:100%; min-width:0; overflow:hidden; border-radius:var(--r-panel); }
+.v-pixel-swap__layer { grid-area:1/1; min-width:0; }
+.v-pixel-swap__incoming { z-index:1; }
 .v-swarm-cursor { --effect-accent:var(--v-pink); }
 .v-swarm-cursor canvas { display:block; }
 .v-elastic-mesh { --effect-accent:var(--v-pink); }
