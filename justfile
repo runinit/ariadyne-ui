@@ -44,7 +44,7 @@ mirror *CMD:
 
 # Check all Cargo feature tiers on both native and wasm32 targets
 check-features:
-    @for tier in core overlays charts effects webgl; do \
+    @for tier in primitives organisms core overlays charts effects webgl; do \
         echo "=== native clippy ($tier) ==="; \
         cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings || exit 1; \
         echo "=== wasm32 clippy ($tier) ==="; \

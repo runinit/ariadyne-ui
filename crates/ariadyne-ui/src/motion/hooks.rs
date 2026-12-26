@@ -10,6 +10,7 @@ use super::{
 };
 use crate::position::PositionOptions;
 use dioxus::prelude::*;
+use std::any::Any;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement};
 
@@ -23,7 +24,11 @@ pub type Mount = Callback<MountedEvent>;
 pub(crate) fn use_behaviour<G: 'static>(
     mut behaviour: impl FnMut(HtmlElement) -> G + 'static,
 ) -> Mount {
-    let mut guard = use_hook(|| CopyValue::new(None::<G>));
+    use_behaviour_erased(Box::new(move |el| Box::new(behaviour(el))))
+}
+
+fn use_behaviour_erased(mut behaviour: Box<dyn FnMut(HtmlElement) -> Box<dyn Any>>) -> Mount {
+    let mut guard = use_hook(|| CopyValue::new(None::<Box<dyn Any>>));
     use_callback(move |event: MountedEvent| {
         // End the old one first: both would write to the same element.
         guard.set(None);
@@ -37,8 +42,16 @@ pub(crate) fn use_behaviour<G: 'static>(
 pub(crate) fn use_live_behaviour<G: 'static>(
     behaviour: impl Fn(&HtmlElement) -> Option<G> + 'static,
 ) -> Mount {
+    use_live_behaviour_erased(Box::new(move |el| {
+        behaviour(el).map(|guard| Box::new(guard) as Box<dyn Any>)
+    }))
+}
+
+type LiveBehaviour = dyn Fn(&HtmlElement) -> Option<Box<dyn Any>>;
+
+fn use_live_behaviour_erased(behaviour: Box<LiveBehaviour>) -> Mount {
     let mut host = use_signal(|| None::<HtmlElement>);
-    let mut guard = use_hook(|| CopyValue::new(None::<G>));
+    let mut guard = use_hook(|| CopyValue::new(None::<Box<dyn Any>>));
     use_effect(move || {
         guard.set(None);
         guard.set(host().and_then(|el| behaviour(&el)));

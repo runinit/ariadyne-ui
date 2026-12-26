@@ -52,7 +52,7 @@ jobs:
 
       - name: Check Cargo feature tiers (native + wasm32)
         run: |
-          for tier in core overlays charts effects webgl; do
+          for tier in primitives organisms core overlays charts effects webgl; do
             cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
             cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
           done
