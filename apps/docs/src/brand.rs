@@ -194,7 +194,7 @@ pub(crate) fn SiteFooter(
                     Link { to: Route::Catalog {}, class: "story-link", "Components" }
                     Link { to: Route::GettingStarted {}, class: "story-link", "Get started" }
                     LivingLink {
-                        href: "https://github.com/runinit/cojeev-dioxus",
+                        href: "https://github.com/runinit/ariadyne-ui",
                         direction: LivingLinkDirection::UpRight,
                         treatment: LivingLinkTreatment::UnderlineStart,
                         target: "_blank",

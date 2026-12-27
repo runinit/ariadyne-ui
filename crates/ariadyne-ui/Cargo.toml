@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+repository = "https://github.com/runinit/ariadyne-ui"
+homepage = "https://runinit.github.io/ariadyne-ui/"
+documentation = "https://runinit.github.io/ariadyne-ui/"
+readme = "../../README.md"
+keywords = ["dioxus", "ui", "components", "wasm", "accessibility"]
+categories = ["gui", "wasm", "web-programming"]
 
 [features]
 default = ["full"]
