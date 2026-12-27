@@ -6898,7 +6898,7 @@ div[data-slot="field-group"] {
     border-radius: var(--r-sheet) var(--r-card) var(--r-sheet) var(--r-card);
   }
 }
-/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1) */
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); keep 1-row interlock tiles inside 144px tracks on <=600px viewports */
 .v-bento-builder {
   width: 100%;
   min-width: 0;
@@ -6972,6 +6972,8 @@ div[data-slot="field-group"] {
 }
 .v-bento-builder__board .v-bento[data-variant="interlock"] > .v-bento__tile {
   padding: 0;
+  min-height: 0;
+  overflow: hidden;
   background: transparent;
   border-radius: 0;
 }
@@ -7015,7 +7017,8 @@ div[data-slot="field-group"] {
 .v-bento-builder__board
   .v-bento[data-variant="interlock"]
   .v-bento-builder__tile {
-  padding: var(--s-6);
+  gap: var(--s-2);
+  padding: var(--s-5) var(--s-6) var(--s-7);
 }
 .v-bento-builder__board .v-bento__label {
   font-size: clamp(12px, min(12cqi, 18cqb), 27px);
