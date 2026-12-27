@@ -141,8 +141,16 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             entry.name
         );
 
-        let direct =
-            entry.phase < 3 || matches!(entry.name, "separator" | "motion-drawer" | "sheet");
+        let direct = entry.phase < 3
+            || matches!(
+                entry.name,
+                "separator"
+                    | "date-picker"
+                    | "motion-drawer"
+                    | "sheet"
+                    | "scroll-expand"
+                    | "scroll-organism"
+            );
         inline += usize::from(direct);
         for compact in [false, true] {
             let mut dom = VirtualDom::new_with_props(
@@ -175,7 +183,7 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 44);
+    assert_eq!(inline, 47);
     assert_eq!(registered_count, 172);
 }
 

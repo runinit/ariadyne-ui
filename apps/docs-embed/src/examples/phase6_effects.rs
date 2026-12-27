@@ -6,9 +6,9 @@ use ariadyne_ui::ui::{
     GuidedPointerPoint, ImageMasking, ImageMaskingMethod, ImageTrail, InfiniteSpiral,
     InfiniteSpiralDirection, InfiniteSpiralItem, MagicRings, Marquee, MarqueeDirection,
     MarqueeSpeed, MetaBalls, OrbitImage, OrbitImages, PebblesBackground, PixelSwap,
-    ReferenceFieldTone, RippleDistortion, ScrollExpand, ScrollOrganism, SculptureOrbit,
-    SculptureOrbitState, ShapeArtwork, SignatureShape, SproutsBackground, Strands,
-    SunwashBackground, SwarmCursor, TargetCursor, WaveWipe, WeaveBackground,
+    ReferenceFieldTone, RippleDistortion, SculptureOrbit, SculptureOrbitState, ShapeArtwork,
+    SignatureShape, SproutsBackground, Strands, SunwashBackground, SwarmCursor, TargetCursor,
+    WaveWipe, WeaveBackground,
 };
 use dioxus::prelude::*;
 
@@ -122,21 +122,6 @@ fn marquee_speed(value: &str) -> MarqueeSpeed {
     }
 }
 
-fn initial_scale(value: &str) -> f64 {
-    match value {
-        "0.4" => 0.4,
-        "0.85" => 0.85,
-        _ => 0.65,
-    }
-}
-
-fn size(value: &str) -> f64 {
-    match value {
-        "120.0" => 120.0,
-        _ => 88.0,
-    }
-}
-
 fn fill(value: &str) -> bool {
     value != "no"
 }
@@ -191,10 +176,6 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             marquee_direction(&config.appearance),
             marquee_speed(&config.secondary),
         ),
-        "scroll-expand" => scroll_expand_demo(initial_scale(&config.appearance)),
-        "scroll-organism" => {
-            scroll_organism_demo(signature_shape(&config.appearance), size(&config.size))
-        }
         "shape-artwork" => {
             shape_artwork_demo(signature_shape(&config.appearance), fill(&config.secondary))
         }
@@ -563,42 +544,6 @@ fn marquee_demo(appearance: MarqueeDirection, secondary: MarqueeSpeed) -> Elemen
             label: "Printmaking steps",
             direction: appearance,
             speed: secondary,
-        }
-    }
-}
-
-fn scroll_expand_demo(appearance: f64) -> Element {
-    let mut expanded = use_signal(|| false);
-    rsx! {
-        ScrollExpand {
-            start_scale: appearance,
-            progress: Some(if expanded() { 1.0 } else { 0.0 }),
-            strong { style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text)",
-                "Open edition"
-            }
-        }
-        div { class: "embed-actions",
-            Button {
-                variant: ButtonVariant::Outline,
-                size: ButtonSize::Sm,
-                aria_pressed: expanded().to_string(),
-                onclick: move |_| expanded.toggle(),
-                "Full size"
-            }
-        }
-    }
-}
-
-fn scroll_organism_demo(appearance: SignatureShape, size: f64) -> Element {
-    rsx! {
-        div { style: "position:relative;height:210px",
-            span { "Scroll the page to move the shape." }
-            ScrollOrganism {
-                shape: appearance,
-                size,
-                travel: 18.0,
-                style: "position:absolute;top:50%;right:25%",
-            }
         }
     }
 }

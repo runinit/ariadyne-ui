@@ -1,6 +1,7 @@
 use super::EmbedConfig;
 use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
+use wasm_bindgen::JsCast;
 
 fn ambient_background_variant(value: &str) -> AmbientBackgroundVariant {
     match value {
@@ -510,20 +511,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "scroll-reveal" => {
             let size = reference_text_size(&config.size);
-            let mut progress = use_signal(|| 1.0);
-
-            rsx! {
-                ScrollReveal { text: "The river comes into focus", size, progress: Some(progress()) }
-                label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "Reveal progress"
-                    input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{progress}",
-                        style: "min-height:28px",
-                        oninput: move |event| {
-                            if let Ok(value) = event.value().parse::<f64>() { progress.set(value); }
-                        },
-                    }
-                }
-            }
+            rsx! { ScrollRevealDemo { size } }
         }
         "semantic-bloom" => {
             let tone = semantic_bloom_tone(&config.tone);
@@ -668,5 +656,72 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         _ => rsx! {},
+    }
+}
+
+#[component]
+fn ScrollRevealDemo(size: ReferenceTextSize) -> Element {
+    let mut manual = use_signal(|| false);
+    let mut progress = use_signal(|| 0.5_f64);
+    let mut target = use_signal(|| None::<web_sys::HtmlElement>);
+    let pct = format!("{:.0}", progress() * 100.0);
+
+    rsx! {
+        div { style: "display:flex;flex-direction:column;align-items:center;gap:var(--s-4);width:100%;min-width:0;box-sizing:border-box;",
+            div {
+                role: "region",
+                tabindex: "0",
+                aria_label: "Scrollable reveal demo",
+                style: "overflow-y:auto;height:220px;width:100%;padding:var(--s-4);border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper);box-sizing:border-box;",
+                onmounted: move |event: MountedEvent| {
+                    let el = event
+                        .data()
+                        .downcast::<web_sys::Element>()
+                        .cloned()
+                        .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
+                    target.set(el);
+                },
+                div { style: "min-height:150px;display:grid;align-content:start;color:var(--v-text-2);font-size:var(--fs-small);",
+                    "Scroll inside this box to bring the phrase into focus."
+                }
+                ScrollReveal {
+                    text: "The river comes into focus",
+                    size,
+                    progress: manual().then_some(progress()),
+                    scroll_target: target,
+                }
+                div { style: "min-height:180px;" }
+            }
+            div { class: "embed-actions",
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    aria_pressed: if manual() { "true" } else { "false" },
+                    onclick: move |_| manual.toggle(),
+                    if manual() { "Follow scroll" } else { "Manual progress" }
+                }
+                if manual() {
+                    label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2);flex-wrap:wrap;justify-content:center;",
+                        "Reveal progress ({pct}%)"
+                        input {
+                            r#type: "range",
+                            min: "0",
+                            max: "1",
+                            step: "0.05",
+                            value: "{progress}",
+                            style: "min-height:28px",
+                            oninput: move |event| {
+                                if let Ok(value) = event.value().parse::<f64>() {
+                                    progress.set(value);
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+            p { class: "embed-status", role: "status",
+                if manual() { "Manual progress: {pct}%" } else { "Scroll inside the box above to reveal the phrase." }
+            }
+        }
     }
 }

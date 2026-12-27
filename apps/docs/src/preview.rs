@@ -305,7 +305,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         size: ButtonSize::Sm,
                                         variant: ButtonVariant::Ghost,
                                         class: "docs-tool-btn",
-                                        aria_label: "Cycle preview viewport ({vp_label})",
+                                        aria_label: "Preview viewport: {vp_label}",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
@@ -333,7 +333,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         size: ButtonSize::Sm,
                                         variant: ButtonVariant::Ghost,
                                         class: "docs-tool-btn",
-                                        aria_label: "Cycle preview theme ({next_theme_label})",
+                                        aria_label: "Preview theme: {next_theme_label}",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }

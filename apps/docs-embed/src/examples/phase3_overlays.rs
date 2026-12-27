@@ -132,7 +132,7 @@ fn toggle_group_mode(value: &str) -> ToggleGroupMode {
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
     let wide = matches!(
         name,
-        "calendar" | "combobox" | "date-picker" | "radio-group" | "select" | "slider" | "tabs"
+        "calendar" | "combobox" | "radio-group" | "select" | "slider" | "tabs"
     );
     let max_width = if compact {
         "22rem"
@@ -154,9 +154,6 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "combobox" => rsx! { ComboboxDemo {} },
         "command" => rsx! { CommandDemo {} },
         "context-menu" => rsx! { ContextMenuDemo {} },
-        "date-picker" => {
-            rsx! { DatePickerDemo { mode: calendar_mode(&config.secondary), appearance: field_appearance(&config.appearance), radius: config.radius } }
-        }
         "dialog" => rsx! { DialogDemo { appearance: dialog_appearance(&config.appearance) } },
         "dropdown-menu" => rsx! { DropdownMenuDemo {} },
         "menubar" => rsx! { MenubarDemo {} },
@@ -299,21 +296,6 @@ fn ContextMenuDemo() -> Element {
                 onclick: move |_| pinned.toggle(),
                 if pinned() { "Unpin note" } else { "Pin note" }
             }
-        }
-    }
-}
-
-#[component]
-fn DatePickerDemo(
-    mode: CalendarMode,
-    appearance: FieldAppearance,
-    radius: Option<ControlRadius>,
-) -> Element {
-    rsx! {
-        DatePicker {
-            mode: mode,
-            appearance: appearance,
-            radius: radius,
         }
     }
 }
