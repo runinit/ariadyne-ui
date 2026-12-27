@@ -1,3 +1,4 @@
+/* deviates: keep travelling pill visible across pill tabs and smoothly transition active tab label color as the surface arrives. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -109,9 +110,23 @@
 .v-tabs[data-flow-owned].v-glide > .v-tab {
   transition: none;
 }
-/* Opt-in (the motion settings preview): the arriving label takes its
-   selected ink as the surface lands, so it never reads dark on the bare track. */
+/* Unselected pill tabs use a translucent tint matching --v-beige so the z-index:0 travelling
+   pill remains visible as it glides across middle tabs instead of vanishing behind opaque faces. */
+.v-tabs[data-flow-owned].v-glide.-pills > .v-tab:not([data-glide-active]) {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
+}
+:root[data-mode="dark"]
+  .v-tabs[data-flow-owned].v-glide.-pills
+  > .v-tab:not([data-glide-active]) {
+  background: color-mix(in oklab, var(--v-text) 10%, transparent);
+}
+/* Delay the active label's contrast flip slightly so destination text does not disappear against
+   the canvas before the travelling pill reaches it. */
 @media (prefers-reduced-motion: no-preference) {
+  .v-tabs[data-flow-owned].v-glide:is(.-pills, .-lenses)
+    > .v-tab[aria-selected="true"] {
+    transition: color 120ms ease 110ms;
+  }
   .v-tabs[data-flow-owned][data-flow-label="land"].v-glide
     > .v-tab[aria-selected="true"] {
     transition: color var(--t-micro) ease var(--flow-dur);

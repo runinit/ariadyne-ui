@@ -4015,6 +4015,7 @@ div[data-slot="field-group"] {
     transform: none;
   }
 }
+/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots. */
 .v-dock {
   --dock-gap: 8px;
   position: relative;
@@ -4430,6 +4431,7 @@ div[data-slot="field-group"] {
   .v-dock:not([data-variant="rail"]) [data-part="item"] {
     display: flex;
     flex-direction: column;
+    align-items: center;
     justify-content: flex-start;
     gap: var(--s-1);
     block-size: calc(var(--dock-item-size) + 27px);
@@ -4438,8 +4440,13 @@ div[data-slot="field-group"] {
     flex: 0 0 var(--dock-item-size);
     transform: none;
   }
-  .v-dock:not([data-variant="rail"]) [data-part="label"] {
+  .v-dock:not([data-variant="rail"]) [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"][data-engaged="true"] [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="item"]:focus-visible [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"]:first-child [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"]:last-child [data-part="label"] {
     position: static;
+    inset-inline: auto;
     display: -webkit-box;
     max-inline-size: var(--dock-item-size);
     padding: 0;
@@ -18170,6 +18177,7 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
     font-size: var(--fs-title);
   }
 }
+/* deviates: prevent dark-mode textarea surface/focus rules from overriding composer-owned inner textareas, and inherit composer corner radius so corners never double. */
 [data-slot="textarea"],
 [data-slot="textarea-composer"] {
   transition:
@@ -18199,10 +18207,13 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
   box-shadow: inset 0 0 0 2px var(--v-pink);
 }
 [data-slot="textarea-composer"] .v-textarea,
-[data-slot="textarea-composer"] .v-textarea:is(:focus, :hover) {
+[data-slot="textarea-composer"] .v-textarea:is(:focus, :hover),
+:root[data-mode="dark"] [data-slot="textarea-composer"] .v-textarea,
+:root[data-mode="dark"] [data-slot="textarea-composer"] .v-textarea:is(:focus, :hover) {
   background: transparent;
   box-shadow: none;
-  border-radius: var(--r-panel) var(--r-panel) 0 0;
+  border-radius: min(var(--v-control-radius, var(--r-panel)), 20px)
+    min(var(--v-control-radius, var(--r-panel)), 20px) 0 0;
   min-height: 96px;
   resize: none;
   padding: var(--s-4) var(--s-5) var(--s-2);
@@ -23604,6 +23615,7 @@ summary.v-activity-feed__card-head:focus-visible {
 @media(prefers-reduced-motion:reduce) { :root [data-slot="field"] :is(.v-input,.v-igroup,.v-textarea,.v-composer) { transition:none; } }
 }
 @layer cojeev-flow {
+/* deviates: keep travelling pill visible across pill tabs and smoothly transition active tab label color as the surface arrives. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -23715,9 +23727,23 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-tabs[data-flow-owned].v-glide > .v-tab {
   transition: none;
 }
-/* Opt-in (the motion settings preview): the arriving label takes its
-   selected ink as the surface lands, so it never reads dark on the bare track. */
+/* Unselected pill tabs use a translucent tint matching --v-beige so the z-index:0 travelling
+   pill remains visible as it glides across middle tabs instead of vanishing behind opaque faces. */
+.v-tabs[data-flow-owned].v-glide.-pills > .v-tab:not([data-glide-active]) {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
+}
+:root[data-mode="dark"]
+  .v-tabs[data-flow-owned].v-glide.-pills
+  > .v-tab:not([data-glide-active]) {
+  background: color-mix(in oklab, var(--v-text) 10%, transparent);
+}
+/* Delay the active label's contrast flip slightly so destination text does not disappear against
+   the canvas before the travelling pill reaches it. */
 @media (prefers-reduced-motion: no-preference) {
+  .v-tabs[data-flow-owned].v-glide:is(.-pills, .-lenses)
+    > .v-tab[aria-selected="true"] {
+    transition: color 120ms ease 110ms;
+  }
   .v-tabs[data-flow-owned][data-flow-label="land"].v-glide
     > .v-tab[aria-selected="true"] {
     transition: color var(--t-micro) ease var(--flow-dur);
