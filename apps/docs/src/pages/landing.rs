@@ -1,22 +1,21 @@
-//! Landing page showcasing the live ported count, featured components, and quickstart.
+//! Landing page showcasing the live interactive OrganismAssembly hero, six featured components,
+//! the living morphing Shape Studio, and quickstart.
 
 use crate::{
     brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
-    inventory::{done_count, phase_counts, total_count},
+    inventory::{done_count, total_count},
     route::{Route, route_slot},
-    theme::ThemeControl,
 };
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedIcon, AnimatedNumber, Badge, BadgeSize, BadgeVariant, Button, ButtonSize,
-        ButtonVariant, Card, CardContent, CardDescription, CardFooter, CardHeader, CardSize,
-        CardTitle, CardVariant, Carousel, CarouselContent, CarouselDots, CarouselItem,
-        CarouselNext, CarouselPrevious, Dock, DockItem, DockVariant, HeroButton, Icon, IconMotion,
-        IconSize, MultiSelect, MultiSelectOption, MultiSelectPresentation, NumberInput,
-        OptionWheel, OptionWheelItem, Progress, ProgressAppearance, Separator, Shape, ShapeName,
-        icons,
+        AgentState, AgentStateSize, AgentStatus, AnimatedIcon, Badge, BadgeSize, BadgeVariant,
+        Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardFooter,
+        CardHeader, CardTitle, CardVariant, Dock, DockItem, DockVariant, HeroButton, Icon,
+        IconMotion, IconSize, MotionDrawer, MotionDrawerPanel, MotionDrawerVariant,
+        PatternBackground, PatternBackgroundVariant, SemanticBloom, SemanticBloomControls,
+        Separator, Shape, ShapeName, icons,
     },
 };
 use dioxus::prelude::*;
@@ -43,13 +42,12 @@ fn App() -> Element {
 pub(crate) fn Landing() -> Element {
     let live = done_count();
     let total = total_count();
-    let pct = (live as f64 / total.max(1) as f64) * 100.0;
 
     let mut icon_replay = use_signal(|| 0u32);
     let mut dock_sel = use_signal(|| "notes".to_string());
-    let mut wheel_idx = use_signal(|| 1isize);
-    let mut num_val = use_signal(|| Some(42.0_f64));
-    let mut tags = use_signal(|| vec!["morph".to_string(), "springs".to_string()]);
+    let mut agent_status = use_signal(|| AgentStatus::Thinking);
+    let mut bg_variant = use_signal(|| PatternBackgroundVariant::Weave);
+    let bloom_controls = use_signal(|| None::<SemanticBloomControls>);
 
     let dock_items = vec![
         DockItem {
@@ -86,40 +84,51 @@ pub(crate) fn Landing() -> Element {
         },
     ];
 
-    let wheel_items = vec![
-        OptionWheelItem {
-            id: "glide".to_string(),
-            label: "Glide".to_string(),
-            description: None,
-        },
-        OptionWheelItem {
-            id: "jelly".to_string(),
-            label: "Jelly".to_string(),
-            description: None,
-        },
-        OptionWheelItem {
-            id: "comet".to_string(),
-            label: "Comet".to_string(),
-            description: None,
-        },
-        OptionWheelItem {
-            id: "pebble".to_string(),
-            label: "Pebble".to_string(),
-            description: None,
-        },
-        OptionWheelItem {
-            id: "ripple".to_string(),
-            label: "Ripple".to_string(),
-            description: None,
-        },
-    ];
+    let dock_label = match dock_sel().as_str() {
+        "files" => "Files",
+        "ideas" => "Ideas",
+        "tune" => "Tune",
+        _ => "Notes",
+    };
 
-    let tag_options = vec![
-        MultiSelectOption::new("morph", "Morph"),
-        MultiSelectOption::new("springs", "Springs"),
-        MultiSelectOption::new("a11y", "WCAG 2.2"),
-        MultiSelectOption::new("wasm", "WASM"),
-        MultiSelectOption::new("tokens", "Tokens"),
+    let drawer_panels = vec![
+        MotionDrawerPanel::new(
+            "idea",
+            "The idea",
+            rsx! {
+                div { class: "launch-drawer-content",
+                    Shape { name: ShapeName::CloverSoft, style: "width:84px;height:84px;color:var(--v-olive);--c:var(--v-olive)" }
+                    p { "A place for a thought, a task, or your next good idea. Switch between the sheets to try the stack." }
+                }
+            },
+        ),
+        MotionDrawerPanel::new(
+            "details",
+            "The details",
+            rsx! {
+                div { class: "launch-drawer-content",
+                    p { "Keyboard navigation, focus return, top-layer stacking, and reduced-motion preferences are built in. Press Escape to return." }
+                    Button {
+                        r#as: move |slot: Slot| route_slot(Route::Component { name: "motion-drawer".into() }, slot, None),
+                        "Explore Motion Drawer"
+                    }
+                }
+            },
+        ),
+        MotionDrawerPanel::new(
+            "yours",
+            "Make it yours",
+            rsx! {
+                div { class: "launch-drawer-content",
+                    p { "A layered stack for settings, notes, or something entirely your own — compiled straight to WebAssembly." }
+                    Button {
+                        variant: ButtonVariant::Secondary,
+                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
+                        "Read the setup guide"
+                    }
+                }
+            },
+        ),
     ];
 
     rsx! {
@@ -127,11 +136,16 @@ pub(crate) fn Landing() -> Element {
             crate::examples::DocsAtmosphere {}
             SiteHeader {}
             main { id: "story-main",
-                section { class: "launch-hero", aria_labelledby: "hero-title",
+                section { class: "launch-hero launch-hero-story", aria_labelledby: "hero-title",
                     div { class: "launch-hero-bg", aria_hidden: "true" }
                     div { class: "launch-introduction",
-                        span { class: "launch-eyebrow",
-                            "Open-source Rust & Dioxus components, with a little character."
+                        div { class: "launch-eyebrow-row",
+                            span { class: "launch-eyebrow",
+                                "Open-source Rust & Dioxus components, with a little character."
+                            }
+                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm,
+                                "{live} / {total} live"
+                            }
                         }
                         ariadyne_ui::ui::Display { id: "hero-title", class: "launch-hero-title",
                             "Good things"
@@ -156,43 +170,6 @@ pub(crate) fn Landing() -> Element {
                         span { class: "launch-hero-meta",
                             "Rust 2024 · Dioxus 0.7 · dioxus-primitives · MIT"
                         }
-                    }
-
-                    // Live progress card
-                    Card { variant: CardVariant::Panel, class: "launch-hero-panel", aria_label: "Port progress",
-                        div { class: "launch-stat-row",
-                            div {
-                                span { class: "launch-stat-big",
-                                    AnimatedNumber { value: live as f64 }
-                                }
-                                span { class: "launch-stat-total", " / {total} live" }
-                            }
-                            Badge { variant: BadgeVariant::OliveSoft, "Phases 0–7 complete" }
-                        }
-                        Progress {
-                            value: Some(pct),
-                            max: 100.0,
-                            appearance: ProgressAppearance::Organic,
-                            aria_label: "Component port progress",
-                        }
-                        div { class: "launch-phase-strip",
-                            for phase in 1u8..=7u8 {
-                                {
-                                    let (p_done, p_total) = phase_counts(phase);
-                                    let variant = if p_done == p_total && p_total > 0 {
-                                        BadgeVariant::PinkSoft
-                                    } else {
-                                        BadgeVariant::Cream
-                                    };
-                                    rsx! {
-                                        Badge { key: "{phase}", variant, size: BadgeSize::Sm,
-                                            "P{phase}: {p_done}/{p_total}"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Separator { decorative: true }
                         div { class: "launch-whisper",
                             div { class: "launch-companion", aria_hidden: "true",
                                 Shape { name: ShapeName::CloverSoft }
@@ -208,33 +185,139 @@ pub(crate) fn Landing() -> Element {
                                 }
                             }
                             p {
-                                "Every specimen on this site is real Dioxus RSX. Press, focus, flip dark mode, or hit "
-                                ariadyne_ui::ui::Kbd { "⌘K" }
-                                " to jump straight to any component."
+                                "Go on. Pull it apart."
+                                br {}
+                                span { "See what comes together." }
+                            }
+                        }
+                    }
+
+                    // Interactive OrganismAssembly hero scene (matching cojeev.com/ui/)
+                    div { class: "launch-assembly-scene", role: "group", aria_labelledby: "hero-demo-title",
+                        h2 { id: "hero-demo-title", class: "sr-only",
+                            "A working interface, assembled from real parts"
+                        }
+                        crate::examples::HeroAssembly {}
+                        div { class: "launch-assembly-link-row",
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                size: ButtonSize::Sm,
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "organism-assembly".into() }, slot, None),
+                                "These are real components. Make them yours."
+                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                             }
                         }
                     }
                 }
 
                 // Collection intro
-                crate::examples::ShapePlayground {}
                 div { class: "launch-collection-intro",
                     div {
                         span { class: "launch-eyebrow", "A few of the little things" }
                         h2 { "Find your kind of character." }
                     }
-                    p { "Open one, tweak its variant and motion preset, and copy idiomatic Rust/RSX." }
+                    p { "Open it. Change it. Give it a little nudge." }
                 }
 
-                // 6 interactive featured cards using already-ported components
+                // 6 interactive featured cards matching upstream cojeev.com/ui/
                 section { class: "launch-featured", aria_label: "Featured components", id: "featured-components",
-                    // 1. Animated Icon
-                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "pink",
+                    // 01. Motion Drawer
+                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "blue",
                         CardHeader { class: "launch-specimen-head",
                             div {
                                 span { class: "launch-step", "01 / Play with it" }
+                                CardTitle { Link { to: Route::Component { name: "motion-drawer".into() }, "Motion Drawer" } }
+                                CardDescription { "A little stack with room for your ideas." }
+                            }
+                        }
+                        CardContent { class: "launch-specimen-demo",
+                            div { class: "launch-drawer",
+                                div { class: "launch-paper-stack", aria_hidden: "true",
+                                    span {}
+                                    span {}
+                                    span { Shape { name: ShapeName::CloverSoft } }
+                                }
+                                MotionDrawer {
+                                    title: "A little room for ideas".to_string(),
+                                    description: Some("Real Dioxus components, ready for your own content.".to_string()),
+                                    variant: MotionDrawerVariant::Stack,
+                                    trigger_label: "Open drawer".to_string(),
+                                    panels: Some(drawer_panels),
+                                }
+                            }
+                        }
+                        CardFooter { class: "launch-specimen-foot",
+                            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "Overlays" }
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                size: ButtonSize::Sm,
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "motion-drawer".into() }, slot, None),
+                                "View docs"
+                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                            }
+                        }
+                    }
+
+                    // 02. Semantic Bloom
+                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "olive",
+                        CardHeader { class: "launch-specimen-head",
+                            div {
+                                span { class: "launch-step", "02 / Play with it" }
+                                CardTitle { Link { to: Route::Component { name: "semantic-bloom".into() }, "Semantic Bloom" } }
+                                CardDescription { "A wordmark with a life of its own." }
+                            }
+                        }
+                        CardContent { class: "launch-specimen-demo launch-specimen-demo--bloom",
+                            div { class: "launch-bloom",
+                                SemanticBloom {
+                                    text: "000h".to_string(),
+                                    size: 1.25,
+                                    seed: 17.0,
+                                    controls_ref: Some(bloom_controls),
+                                }
+                                div { class: "launch-demo-tools",
+                                    Button {
+                                        variant: ButtonVariant::Ghost,
+                                        size: ButtonSize::Sm,
+                                        onclick: move |_| {
+                                            if let Some(ctrl) = bloom_controls() {
+                                                ctrl.gather();
+                                            }
+                                        },
+                                        "Gather"
+                                    }
+                                    Button {
+                                        variant: ButtonVariant::Ghost,
+                                        size: ButtonSize::Sm,
+                                        onclick: move |_| {
+                                            if let Some(ctrl) = bloom_controls() {
+                                                ctrl.scatter();
+                                            }
+                                        },
+                                        "Scatter"
+                                    }
+                                }
+                            }
+                        }
+                        CardFooter { class: "launch-specimen-foot",
+                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "Effects" }
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                size: ButtonSize::Sm,
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "semantic-bloom".into() }, slot, None),
+                                "View docs"
+                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                            }
+                        }
+                    }
+
+                    // 03. Animated Icon
+                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "pink",
+                        CardHeader { class: "launch-specimen-head",
+                            div {
+                                span { class: "launch-step", "03 / Play with it" }
                                 CardTitle { Link { to: Route::Component { name: "animated-icon".into() }, "Animated Icon" } }
-                                CardDescription { "Small gestures with draw-on motion and replayable character." }
+                                CardDescription { "Small gestures. A little personality." }
                             }
                         }
                         CardContent { class: "launch-specimen-demo",
@@ -248,7 +331,7 @@ pub(crate) fn Landing() -> Element {
                                 size: ButtonSize::Sm,
                                 onclick: move |_| icon_replay += 1,
                                 AnimatedIcon { icon: icons::REFRESH_CW, size: IconSize::Sm }
-                                "Replay"
+                                "Replay the details"
                             }
                         }
                         CardFooter { class: "launch-specimen-foot",
@@ -263,26 +346,24 @@ pub(crate) fn Landing() -> Element {
                         }
                     }
 
-                    // 2. Dock
+                    // 04. Dock
                     Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "yellow",
                         CardHeader { class: "launch-specimen-head",
                             div {
-                                span { class: "launch-step", "02 / Play with it" }
+                                span { class: "launch-step", "04 / Play with it" }
                                 CardTitle { Link { to: Route::Component { name: "dock".into() }, "Dock" } }
-                                CardDescription { "Your favourite tools with pointer magnification and roving focus." }
+                                CardDescription { "Your favourite tools, close at hand." }
                             }
                         }
-                        CardContent { class: "launch-specimen-demo",
-                            span { style: "font-size:var(--fs-meta);color:var(--v-text-2)",
-                                "Selected: {dock_sel}"
-                            }
+                        CardContent { class: "launch-specimen-demo launch-dock-demo",
+                            p { class: "launch-dock-selection", role: "status", "{dock_label}" }
                             Dock {
                                 items: dock_items,
                                 variant: DockVariant::Shelf,
                                 value: Some(dock_sel()),
                                 on_value_change: Callback::new(move |next: String| dock_sel.set(next)),
-                                item_size: 40.0,
-                                magnification: 1.32,
+                                item_size: 38.0,
+                                magnification: 1.35,
                                 aria_label: "Try the dock",
                             }
                         }
@@ -298,154 +379,101 @@ pub(crate) fn Landing() -> Element {
                         }
                     }
 
-                    // 3. Number Input & Option Wheel
-                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "blue",
-                        CardHeader { class: "launch-specimen-head",
-                            div {
-                                span { class: "launch-step", "03 / Play with it" }
-                                CardTitle { Link { to: Route::Component { name: "number-input".into() }, "Number & Wheel" } }
-                                CardDescription { "Tactile numeric stepping paired with a curved option dial." }
-                            }
-                        }
-                        CardContent { class: "launch-specimen-demo",
-                            NumberInput {
-                                value: Some(num_val()),
-                                on_value_change: move |next: Option<f64>| num_val.set(next),
-                                min: Some(0.0),
-                                max: Some(172.0),
-                                step: 1.0,
-                                aria_label: "Component count",
-                            }
-                            OptionWheel {
-                                items: wheel_items,
-                                selected_index: Some(wheel_idx()),
-                                on_selection_change: Callback::new(move |idx: usize| wheel_idx.set(idx as isize)),
-                                aria_label: "Flow character",
-                            }
-                        }
-                        CardFooter { class: "launch-specimen-foot",
-                            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "Forms" }
-                            Button {
-                                variant: ButtonVariant::Ghost,
-                                size: ButtonSize::Sm,
-                                r#as: move |slot: Slot| route_slot(Route::Component { name: "option-wheel".into() }, slot, None),
-                                "View docs"
-                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
-                            }
-                        }
-                    }
-
-                    // 4. Multi-Select
-                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "olive",
-                        CardHeader { class: "launch-specimen-head",
-                            div {
-                                span { class: "launch-step", "04 / Play with it" }
-                                CardTitle { Link { to: Route::Component { name: "multi-select".into() }, "Multi-Select" } }
-                                CardDescription { "Tokens, summary, and checklist modes on the D6 top-layer popover." }
-                            }
-                        }
-                        CardContent { class: "launch-specimen-demo",
-                            div { style: "width:100%;max-width:290px",
-                                MultiSelect {
-                                    label: "Highlights",
-                                    presentation: MultiSelectPresentation::Tokens,
-                                    options: tag_options,
-                                    value: Some(tags()),
-                                    on_value_change: Callback::new(move |next: Vec<String>| tags.set(next)),
-                                }
-                            }
-                        }
-                        CardFooter { class: "launch-specimen-foot",
-                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "Forms" }
-                            Button {
-                                variant: ButtonVariant::Ghost,
-                                size: ButtonSize::Sm,
-                                r#as: move |slot: Slot| route_slot(Route::Component { name: "multi-select".into() }, slot, None),
-                                "View docs"
-                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
-                            }
-                        }
-                    }
-
-                    // 5. Carousel
+                    // 05. Agent State
                     Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "pink",
                         CardHeader { class: "launch-specimen-head",
                             div {
                                 span { class: "launch-step", "05 / Play with it" }
-                                CardTitle { Link { to: Route::Component { name: "carousel".into() }, "Carousel" } }
-                                CardDescription { "Smooth scrolling slides with dot indicators and keyboard arrows." }
+                                CardTitle { Link { to: Route::Component { name: "agent-state".into() }, "Agent State" } }
+                                CardDescription { "Give the waiting a little character." }
                             }
                         }
-                        CardContent { class: "launch-specimen-demo",
-                            div { style: "width:100%;max-width:290px",
-                                Carousel {
-                                    CarouselContent {
-                                        CarouselItem {
-                                            Card { variant: CardVariant::Default, size: CardSize::Sm, style: "text-align:center",
-                                                strong { "Slide 1" }
-                                                p { style: "font-size:var(--fs-meta);color:var(--v-text-2)", "Organic outlines" }
-                                            }
-                                        }
-                                        CarouselItem {
-                                            Card { variant: CardVariant::Default, size: CardSize::Sm, style: "text-align:center",
-                                                strong { "Slide 2" }
-                                                p { style: "font-size:var(--fs-meta);color:var(--v-text-2)", "Shared rAF loop" }
-                                            }
-                                        }
-                                        CarouselItem {
-                                            Card { variant: CardVariant::Default, size: CardSize::Sm, style: "text-align:center",
-                                                strong { "Slide 3" }
-                                                p { style: "font-size:var(--fs-meta);color:var(--v-text-2)", "Reduced motion" }
-                                            }
-                                        }
-                                    }
-                                    div { style: "display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-2)",
-                                        CarouselPrevious {}
-                                        CarouselDots {}
-                                        CarouselNext {}
+                        CardContent { class: "launch-specimen-demo launch-agent-demo",
+                            AgentState {
+                                status: agent_status(),
+                                size: AgentStateSize::Sm,
+                            }
+                            div { class: "launch-choices", role: "group", aria_label: "Try an agent state",
+                                for (st, label) in [
+                                    (AgentStatus::Thinking, "Think"),
+                                    (AgentStatus::Working, "Work"),
+                                    (AgentStatus::Complete, "Done"),
+                                ] {
+                                    Button {
+                                        key: "{label}",
+                                        variant: if agent_status() == st { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                                        size: ButtonSize::Sm,
+                                        aria_pressed: if agent_status() == st { "true" } else { "false" },
+                                        onclick: move |_| agent_status.set(st),
+                                        "{label}"
                                     }
                                 }
                             }
                         }
                         CardFooter { class: "launch-specimen-foot",
-                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Navigation" }
+                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Feedback" }
                             Button {
                                 variant: ButtonVariant::Ghost,
                                 size: ButtonSize::Sm,
-                                r#as: move |slot: Slot| route_slot(Route::Component { name: "carousel".into() }, slot, None),
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "agent-state".into() }, slot, None),
                                 "View docs"
                                 AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                             }
                         }
                     }
 
-                    // 6. Theme Toggle & Button
-                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "blue",
+                    // 06. Subtle Backgrounds
+                    Card { variant: CardVariant::Default, class: "launch-specimen", "data-tone": "olive",
                         CardHeader { class: "launch-specimen-head",
                             div {
                                 span { class: "launch-step", "06 / Play with it" }
-                                CardTitle { Link { to: Route::Component { name: "theme-toggle".into() }, "Theme & Buttons" } }
-                                CardDescription { "Morphing sun/moon reveals and spring-pressed actions in one click." }
+                                CardTitle { Link { to: Route::Component { name: "pattern-background".into() }, "Subtle Backgrounds" } }
+                                CardDescription { "A little texture. A different feeling." }
                             }
                         }
-                        CardContent { class: "launch-specimen-demo",
-                            ThemeControl { show_label: true }
-                            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);justify-content:center",
-                                Button { variant: ButtonVariant::Accent, size: ButtonSize::Sm, "Accent" }
-                                Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, "Outline" }
+                        CardContent { class: "launch-specimen-demo launch-background-demo",
+                            PatternBackground {
+                                variant: bg_variant(),
+                                opacity: 0.3,
+                                spacing: 27.0,
+                            }
+                            div { class: "launch-background-caption",
+                                Shape { name: ShapeName::CloverSoft }
+                                span { "Space to think." }
+                            }
+                            div { class: "launch-choices", role: "group", aria_label: "Try a background",
+                                for (pat, label) in [
+                                    (PatternBackgroundVariant::Weave, "Weave"),
+                                    (PatternBackgroundVariant::Pebbles, "Pebbles"),
+                                    (PatternBackgroundVariant::Folds, "Folds"),
+                                ] {
+                                    Button {
+                                        key: "{label}",
+                                        variant: if bg_variant() == pat { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                                        size: ButtonSize::Sm,
+                                        aria_pressed: if bg_variant() == pat { "true" } else { "false" },
+                                        onclick: move |_| bg_variant.set(pat),
+                                        "{label}"
+                                    }
+                                }
                             }
                         }
                         CardFooter { class: "launch-specimen-foot",
-                            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "Actions" }
+                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "Backgrounds" }
                             Button {
                                 variant: ButtonVariant::Ghost,
                                 size: ButtonSize::Sm,
-                                r#as: move |slot: Slot| route_slot(Route::Component { name: "button".into() }, slot, None),
+                                r#as: move |slot: Slot| route_slot(Route::Component { name: "pattern-background".into() }, slot, None),
                                 "View docs"
                                 AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                             }
                         }
                     }
+                }
+
+                // Living morphing Shape Studio ("Anything but square.")
+                div { class: "launch-shape-studio-wrap",
+                    crate::examples::ShapePlayground {}
                 }
 
                 // Quickstart section

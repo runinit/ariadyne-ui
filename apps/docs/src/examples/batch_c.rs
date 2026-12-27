@@ -8,19 +8,20 @@ use ariadyne_ui::{
     Slot,
     ui::{
         Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
-        BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Card,
-        Carousel, CarouselContent, CarouselDots, CarouselItem, CarouselNavigation, CarouselNext,
-        CarouselPresentation, CarouselPrevious, ControlRadius, Dock, DockItem, DockVariant,
-        Dropzone, DropzoneFile, DropzoneRejection, DropzoneVariant, Icon, IconSize, LivingLink,
-        LivingLinkDirection, LivingLinkTone, LivingLinkTreatment, Pagination, PaginationAppearance,
-        Questionnaire, QuestionnaireLabel, QuestionnaireOption, QuestionnaireOptionBody,
-        QuestionnaireOptions, QuestionnairePresentation, QuestionnaireProgress,
-        QuestionnaireQuestion, QuestionnaireWeekday, QuestionnaireWeekdays, ReadingTrail,
-        ReadingTrailItem, ReadingTrailPresentation, ScrollArea, ScrollAreaVariant, ScrollBar,
-        ScrollOrientation, ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize,
-        SelectorTone, Sidebar, SidebarAppearance, SidebarContent, SidebarFooter, SidebarGroupLabel,
-        SidebarHeader, SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel, SidebarTrigger,
-        icons,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Button,
+        ButtonSize, ButtonVariant, Card, Carousel, CarouselContent, CarouselDots, CarouselItem,
+        CarouselNavigation, CarouselNext, CarouselPresentation, CarouselPrevious, ControlRadius,
+        Dock, DockItem, DockVariant, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+        DropdownMenuLabel, DropdownMenuTrigger, Dropzone, DropzoneFile, DropzoneRejection,
+        DropzoneVariant, Icon, IconSize, LivingLink, LivingLinkDirection, LivingLinkTone,
+        LivingLinkTreatment, Pagination, PaginationAppearance, Questionnaire, QuestionnaireLabel,
+        QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions,
+        QuestionnairePresentation, QuestionnaireProgress, QuestionnaireQuestion,
+        QuestionnaireWeekday, QuestionnaireWeekdays, ReadingTrail, ReadingTrailItem,
+        ReadingTrailPresentation, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
+        ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize, SelectorTone, Sidebar,
+        SidebarAppearance, SidebarContent, SidebarFooter, SidebarGroupLabel, SidebarHeader,
+        SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel, SidebarTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -829,138 +830,176 @@ fn breadcrumb_presentation(value: &str) -> BreadcrumbPresentation {
 
 #[component]
 fn BreadcrumbDemo(config: PreviewConfig, compact: bool) -> Element {
-    const FOLDERS: &[&str] = &["Library", "Projects", "Garden journal"];
-    let mut depth = use_signal(|| 2usize);
+    const FOLDERS: &[&str] = &["Library", "Projects", "Field notes", "Garden journal"];
+    let mut depth = use_signal(|| 3usize);
+    let mut notice = use_signal(String::new);
     let presentation = breadcrumb_presentation(&config.variant);
     let use_slash = config.extra("appearance") == "slash";
     let current_depth = depth();
     let leaf = FOLDERS.get(current_depth).copied().unwrap_or("Library");
-    let parent_label = FOLDERS
-        .get(current_depth.saturating_sub(1))
-        .copied()
-        .unwrap_or("Library");
+    let parent_idx = current_depth.saturating_sub(1);
+    let parent_label = FOLDERS.get(parent_idx).copied().unwrap_or("Library");
 
-    let render_sep = || {
-        if use_slash {
-            rsx! { BreadcrumbSeparator { "/" } }
-        } else {
-            rsx! { BreadcrumbSeparator {} }
+    let mut move_to = move |idx: usize| {
+        if idx != *depth.peek() {
+            depth.set(idx);
+            let target = FOLDERS.get(idx).copied().unwrap_or("Library");
+            notice.set(format!("Opened {target} in this local folder preview."));
         }
     };
 
-    rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:520px;min-width:0",
-            Breadcrumb { presentation: Some(presentation),
-                if presentation == BreadcrumbPresentation::Pocket && current_depth > 0 {
-                    BreadcrumbBack {
-                        aria_label: format!("Go to {parent_label}"),
-                        onclick: move |_| depth.set(current_depth.saturating_sub(1)),
-                    }
+    let render_sep = || {
+        if use_slash {
+            rsx! {
+                BreadcrumbSeparator {
+                    r#as: move |slot: Slot| rsx! { span { ..slot.attributes, "/" } },
                 }
-                BreadcrumbList {
-                    if presentation == BreadcrumbPresentation::Directory {
-                        for (idx, name) in FOLDERS.iter().take(current_depth + 1).enumerate() {
-                            BreadcrumbItem {
-                                key: "{name}",
-                                style: "--crumb-depth:{idx}",
-                                if idx > 0 {
-                                    {render_sep()}
-                                }
-                                if idx == current_depth {
-                                    BreadcrumbPage {
-                                        Icon { icon: icons::FILE_TEXT, size: IconSize::Sm }
-                                        "{name}"
-                                    }
-                                } else {
-                                    BreadcrumbLink {
-                                        r#as: move |slot: Slot| rsx! {
-                                            a {
-                                                href: "#demo-folder-{idx}",
-                                                onclick: move |e: MouseEvent| {
-                                                    e.prevent_default();
-                                                    depth.set(idx);
-                                                },
-                                                ..slot.attributes,
-                                                {slot.children}
-                                            }
-                                        },
-                                        "{name}"
-                                    }
-                                }
-                            }
+            }
+        } else {
+            rsx! {
+                BreadcrumbSeparator {
+                    r#as: move |slot: Slot| rsx! {
+                        span { ..slot.attributes,
+                            Icon { icon: icons::CHEVRON_RIGHT, size: IconSize::Sm }
                         }
-                    } else if presentation == BreadcrumbPresentation::Pocket && current_depth >= 2 {
-                        BreadcrumbItem {
-                            BreadcrumbEllipsis {}
-                        }
-                        {render_sep()}
-                        BreadcrumbItem {
-                            BreadcrumbLink {
+                    },
+                }
+            }
+        }
+    };
+
+    let crumb_nav = rsx! {
+        Breadcrumb { presentation: Some(presentation),
+            if presentation == BreadcrumbPresentation::Pocket {
+                BreadcrumbBack {
+                    aria_label: format!("Go to {parent_label}"),
+                    disabled: current_depth == 0,
+                    onclick: move |_| move_to(parent_idx),
+                }
+            }
+            BreadcrumbList {
+                if presentation == BreadcrumbPresentation::Pocket && current_depth > 1 {
+                    BreadcrumbItem {
+                        DropdownMenu {
+                            DropdownMenuTrigger {
                                 r#as: move |slot: Slot| rsx! {
-                                    a {
-                                        href: "#demo-folder-1",
-                                        onclick: move |e: MouseEvent| {
-                                            e.prevent_default();
-                                            depth.set(1);
-                                        },
+                                    button {
+                                        r#type: "button",
+                                        class: "v-btn -ghost v-breadcrumb-overflow",
+                                        "data-slot": "button",
+                                        aria_label: "Show ancestors",
                                         ..slot.attributes,
-                                        {slot.children}
+                                        BreadcrumbEllipsis {}
                                     }
                                 },
-                                "{FOLDERS[1]}"
                             }
-                        }
-                        {render_sep()}
-                        BreadcrumbItem {
-                            BreadcrumbPage {
-                                Icon { icon: icons::FILE_TEXT, size: IconSize::Sm }
-                                "{leaf}"
-                            }
-                        }
-                    } else {
-                        for (idx, name) in FOLDERS.iter().take(current_depth + 1).enumerate() {
-                            Fragment { key: "{name}",
-                                if idx > 0 {
-                                    {render_sep()}
-                                }
-                                BreadcrumbItem {
-                                    if idx == current_depth {
-                                        BreadcrumbPage {
-                                            Icon { icon: icons::FILE_TEXT, size: IconSize::Sm }
-                                            "{name}"
-                                        }
-                                    } else {
-                                        BreadcrumbLink {
-                                            r#as: move |slot: Slot| rsx! {
-                                                a {
-                                                    href: "#demo-folder-{idx}",
-                                                    onclick: move |e: MouseEvent| {
-                                                        e.prevent_default();
-                                                        depth.set(idx);
-                                                    },
-                                                    ..slot.attributes,
-                                                    {slot.children}
-                                                }
-                                            },
-                                            "{name}"
-                                        }
+                            DropdownMenuContent {
+                                DropdownMenuLabel { "Earlier in this path" }
+                                for (idx, name) in FOLDERS.iter().take(current_depth - 1).enumerate() {
+                                    DropdownMenuItem {
+                                        key: "{name}",
+                                        text_value: *name,
+                                        on_select: move |_| move_to(idx),
+                                        "{name}"
                                     }
+                                }
+                            }
+                        }
+                    }
+                    {render_sep()}
+                }
+                for (idx, name) in FOLDERS.iter().take(current_depth + 1).enumerate() {
+                    if presentation != BreadcrumbPresentation::Pocket || idx + 1 >= current_depth {
+                        BreadcrumbItem {
+                            key: "{name}",
+                            style: "--crumb-depth:{idx}",
+                            if idx > 0 && (presentation != BreadcrumbPresentation::Pocket || idx == current_depth) {
+                                {render_sep()}
+                            }
+                            if idx == current_depth {
+                                BreadcrumbPage {
+                                    Icon { icon: icons::FILE_TEXT, size: IconSize::Sm }
+                                    "{name}"
+                                }
+                            } else {
+                                BreadcrumbLink {
+                                    r#as: move |slot: Slot| rsx! {
+                                        a {
+                                            href: "#demo-folder-{idx}",
+                                            onclick: move |e: MouseEvent| {
+                                                e.prevent_default();
+                                                move_to(idx);
+                                            },
+                                            ..slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    "{name}"
                                 }
                             }
                         }
                     }
                 }
             }
-            if !compact {
-                div { style: "display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2)",
-                    span { "Viewing: {leaf}" }
-                    if current_depth < FOLDERS.len() - 1 {
-                        button {
-                            r#type: "button",
-                            style: "background:none;border:0;padding:0;color:var(--v-text);text-decoration:underline;cursor:pointer;font:inherit",
-                            onclick: move |_| depth.set(FOLDERS.len() - 1),
-                            "Reset path"
+        }
+    };
+
+    if compact {
+        return rsx! {
+            div { style: "display:grid;gap:var(--s-2);width:100%;min-width:0",
+                {crumb_nav}
+            }
+        };
+    }
+
+    rsx! {
+        div { class: "v-breadcrumb-example",
+            header { class: "v-breadcrumb-example__eyebrow",
+                Icon { icon: icons::FOLDER, size: IconSize::Sm }
+                span { "A place for every idea" }
+            }
+            {crumb_nav}
+            section { class: "v-breadcrumb-example__document",
+                div {
+                    p { "Currently open" }
+                    h3 { "{leaf}" }
+                    p {
+                        if current_depth == FOLDERS.len() - 1 {
+                            "A few observations, gathered in one small place."
+                        } else {
+                            "Follow the path above to move through this collection."
                         }
+                    }
+                }
+                span { class: "v-breadcrumb-example__folio", aria_hidden: "true",
+                    "{current_depth + 1:02}"
+                    span { "/ 04" }
+                }
+            }
+            footer { class: "v-breadcrumb-example__footer",
+                if presentation == BreadcrumbPresentation::Directory {
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        size: ButtonSize::Sm,
+                        disabled: current_depth == 0,
+                        aria_label: format!("Go to {parent_label}"),
+                        onclick: move |_| move_to(parent_idx),
+                        Icon { icon: icons::ARROW_LEFT, size: IconSize::Sm }
+                        "Parent folder"
+                    }
+                }
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    disabled: current_depth == FOLDERS.len() - 1,
+                    onclick: move |_| move_to(FOLDERS.len() - 1),
+                    "Reset path"
+                }
+                p { role: "status",
+                    if notice().is_empty() {
+                        "Ancestor links navigate this local preview."
+                    } else {
+                        "{notice}"
                     }
                 }
             }

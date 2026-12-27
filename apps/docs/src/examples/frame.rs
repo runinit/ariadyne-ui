@@ -29,8 +29,11 @@ pub(super) fn EmbedFrame(request: EmbedConfig, #[props(default)] lazy: bool) -> 
         format!("{prefix}/embed/?{query}&mode={mode}")
     });
     let mut frame = use_signal(|| None::<HtmlIFrameElement>);
+    let is_shape_studio = request.widget.as_deref() == Some("shape-playground");
+    let is_hero_assembly = request.widget.as_deref() == Some("hero-assembly");
     let mut height = use_signal(|| match request.widget.as_deref() {
-        Some("shape-playground") => 480,
+        Some("shape-playground") => 760,
+        Some("hero-assembly") => 520,
         _ if request.compact => 180,
         _ if request.name.ends_with("chart") => 360,
         _ => 240,
@@ -56,6 +59,13 @@ pub(super) fn EmbedFrame(request: EmbedConfig, #[props(default)] lazy: bool) -> 
     });
     use_effect(use_reactive((&query, &mode), move |_| send.call(())));
     let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3);
+    let max_h = if is_shape_studio {
+        2400
+    } else if is_hero_assembly {
+        760
+    } else {
+        960
+    };
     let receive = use_callback(move |msg: String| {
         if msg == "ariadyne-embed-ready" {
             send.call(());
@@ -63,7 +73,7 @@ pub(super) fn EmbedFrame(request: EmbedConfig, #[props(default)] lazy: bool) -> 
             .strip_prefix("ariadyne-embed-height:")
             .and_then(|s| s.parse::<u32>().ok())
         {
-            let next = px.clamp(if overlay { 360 } else { 160 }, 960);
+            let next = px.clamp(if overlay { 360 } else { 160 }, max_h);
             if next != *height.peek() {
                 height.set(next);
             }

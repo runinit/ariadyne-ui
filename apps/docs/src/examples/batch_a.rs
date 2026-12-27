@@ -842,8 +842,8 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
     }
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-5);width:100%;justify-items:start",
-            div { style: "display:grid;gap:var(--s-2);justify-items:start",
+        div { style: "display:grid;gap:var(--s-5);width:100%;justify-items:center",
+            div { style: "display:grid;gap:var(--s-2);justify-items:center",
                 ButtonGroup {
                     class: group_class,
                     value: range,
@@ -861,9 +861,6 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
                         Icon { icon: icons::CLOCK, size: IconSize::Sm, feedback: false }
                         "Month"
                     }
-                    ButtonGroupItem { value: "year", size, radius: config.radius, disabled: true,
-                        "Year"
-                    }
                 }
                 p {
                     role: "status",
@@ -872,7 +869,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
                     "{summary}"
                 }
             }
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:center",
+            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-3);align-items:center",
                 ButtonGroupUtility {
                     shapes: shaped(),
                     aria_label: "Quick actions",
@@ -900,7 +897,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
                 }
                 Button {
                     size: ButtonSize::Sm,
-                    variant: ButtonVariant::Ghost,
+                    variant: ButtonVariant::Outline,
                     aria_pressed: if shaped() { "true" } else { "false" },
                     onclick: move |_| shaped.toggle(),
                     if shaped() { "Organic shapes: On" } else { "Organic shapes: Off" }
@@ -1018,17 +1015,17 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
                     "As link"
                 }
             }
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
+            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-2);align-items:center",
                 Button {
                     size: ButtonSize::Sm,
-                    variant: ButtonVariant::Ghost,
+                    variant: ButtonVariant::Outline,
                     aria_pressed: if show_arrow() { "true" } else { "false" },
                     onclick: move |_| show_arrow.toggle(),
                     if show_arrow() { "Hide arrow" } else { "Show arrow" }
                 }
                 Button {
                     size: ButtonSize::Sm,
-                    variant: ButtonVariant::Ghost,
+                    variant: ButtonVariant::Outline,
                     aria_pressed: if busy() { "true" } else { "false" },
                     onclick: move |_| busy.toggle(),
                     if busy() { "Stop loading" } else { "Simulate loading" }

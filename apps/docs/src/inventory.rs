@@ -158,18 +158,3 @@ pub(crate) fn display_title(slug: &str) -> String {
 pub(crate) fn phase_label(phase: u8) -> String {
     format!("Phase {phase}")
 }
-
-/// Count of live components in a phase.
-pub(crate) fn phase_counts(phase: u8) -> (usize, usize) {
-    let mut done = 0;
-    let mut total = 0;
-    for entry in INVENTORY {
-        if entry.phase == phase {
-            total += 1;
-            if entry.status == ComponentStatus::Done {
-                done += 1;
-            }
-        }
-    }
-    (done, total)
-}

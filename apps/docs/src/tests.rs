@@ -245,8 +245,11 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
         r#"data-slot="living-link""#,
         r#"data-slot="separator""#,
         r#"data-slot="animated-icon""#,
-        r#"data-slot="progress""#,
+        r#"data-slot="motion-drawer""#,
+        r#"data-slot="semantic-bloom""#,
         r#"data-slot="dock""#,
+        r#"data-slot="agent-state""#,
+        r#"data-slot="pattern-background""#,
     ] {
         assert!(landing.contains(slot), "landing missing {slot}");
     }
