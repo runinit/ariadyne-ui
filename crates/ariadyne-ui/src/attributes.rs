@@ -6,6 +6,16 @@ use std::fmt::Write as _;
 
 /// Later lists win, `class` values are joined, and event handlers all run, the caller's first.
 pub(crate) fn merge(mut lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
+    // Strip `None` optional `class` / `style` attributes (e.g. `class: Option<&str>` = `None`)
+    // before handing off to `merge_attributes`, which would otherwise overwrite a component's
+    // own `class` or `style` attribute with `AttributeValue::None`.
+    for list in &mut lists {
+        list.retain(|attr| {
+            !(matches!(attr.value, AttributeValue::None)
+                && matches!(attr.name, "class" | "style")
+                && attr.namespace.is_none())
+        });
+    }
     // Fast-path: most renders have zero overlapping event listener names across lists, so avoid
     // cloning every listener or reallocating `lists` unless a collision actually exists.
     let mut seen: Vec<&'static str> = Vec::new();
@@ -102,3 +112,29 @@ pub struct Slot {
 /// Renders a component as another element, such as a link:
 /// `r#as: |slot: Slot| rsx! { a { href: "/", ..slot.attributes, {slot.children} } }`.
 pub type AsChild = Callback<Slot, Element>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn none_caller_class_preserves_base_class() {
+        let base = vec![Attribute::new("class", "v-seg", None, false)];
+        let caller = vec![Attribute::new("class", AttributeValue::None, None, false)];
+        let merged = merge(vec![base, caller]);
+        let class_val = merged.iter().find(|a| a.name == "class").map(|a| &a.value);
+        assert_eq!(class_val, Some(&AttributeValue::Text("v-seg".to_string())));
+    }
+
+    #[test]
+    fn some_caller_class_joins_with_base_class() {
+        let base = vec![Attribute::new("class", "v-seg", None, false)];
+        let caller = vec![Attribute::new("class", "-pink", None, false)];
+        let merged = merge(vec![base, caller]);
+        let class_val = merged.iter().find(|a| a.name == "class").map(|a| &a.value);
+        assert_eq!(
+            class_val,
+            Some(&AttributeValue::Text("v-seg -pink".to_string()))
+        );
+    }
+}

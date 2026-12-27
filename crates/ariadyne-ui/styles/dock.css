@@ -1,3 +1,4 @@
+/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots. */
 .v-dock {
   --dock-gap: 8px;
   position: relative;
@@ -412,6 +413,7 @@
   .v-dock:not([data-variant="rail"]) [data-part="item"] {
     display: flex;
     flex-direction: column;
+    align-items: center;
     justify-content: flex-start;
     gap: var(--s-1);
     block-size: calc(var(--dock-item-size) + 27px);
@@ -420,8 +422,13 @@
     flex: 0 0 var(--dock-item-size);
     transform: none;
   }
-  .v-dock:not([data-variant="rail"]) [data-part="label"] {
+  .v-dock:not([data-variant="rail"]) [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"][data-engaged="true"] [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="item"]:focus-visible [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"]:first-child [data-part="label"],
+  .v-dock:not([data-variant="rail"]) [data-part="lane"]:last-child [data-part="label"] {
     position: static;
+    inset-inline: auto;
     display: -webkit-box;
     max-inline-size: var(--dock-item-size);
     padding: 0;
