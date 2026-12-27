@@ -130,3 +130,41 @@ fn as_override_renders_requested_elements_with_merged_attributes() {
         ],
     );
 }
+
+#[test]
+fn plain_bubble_class_inside_message_does_not_match_bubble_content_base_rule() {
+    let html = render(|| {
+        rsx! {
+            Message {
+                MessageContent {
+                    div { class: "v-bubble", "Plain caller bubble" }
+                    BubbleContent { "Component bubble" }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"<div class="v-bubble">Plain caller bubble</div>"#,
+            r#"<div class="v-bubble" data-part="content" data-slot="bubble-content""#,
+        ],
+    );
+    let css = include_str!("../assets/ariadyne.css");
+    assert!(
+        css.contains(r#".v-bubble:where([data-slot="bubble-content"]) {"#),
+        "expected scoped BubbleContent base selector"
+    );
+    assert!(
+        !css.contains("\n.v-bubble {"),
+        "unexpected unscoped .v-bubble base rule in bundle"
+    );
+    assert!(
+        css.contains(r#".v-menuhost:where([data-slot="select"]) {"#),
+        "expected scoped Select menuhost base selector"
+    );
+    assert!(
+        !css.contains("\n.v-menuhost {"),
+        "unexpected unscoped .v-menuhost base rule in bundle"
+    );
+}

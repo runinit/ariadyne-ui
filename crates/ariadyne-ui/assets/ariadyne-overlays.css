@@ -461,7 +461,7 @@
   background: transparent;
   color: inherit;
 }
-.v-menuhost {
+.v-menuhost:where([data-slot="select"]) {
   position: relative;
   display: inline-block;
 }

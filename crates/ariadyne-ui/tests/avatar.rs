@@ -156,3 +156,36 @@ fn avatar_edit_defaults_label_and_forwards_overrides() {
     assert!(html.contains("margin:4px"), "{html}");
     assert!(html.contains(r#"type="button""#), "{html}");
 }
+
+#[test]
+fn avatar_base_styles_are_scoped_to_data_slot() {
+    let css = include_str!("../assets/ariadyne.css");
+    assert!(
+        css.contains(r#".v-avatar:where([data-slot="avatar"]) {"#),
+        "expected scoped Avatar base selector"
+    );
+    assert!(
+        !css.contains("\n.v-avatar {"),
+        "unexpected unscoped .v-avatar base rule in bundle"
+    );
+    assert!(
+        css.contains(r#".v-avatar:where([data-slot="avatar"]).-lg {"#),
+        "expected scoped Avatar .-lg modifier"
+    );
+    assert!(
+        css.contains(r#".v-avatar-stack:where([data-slot="avatar-group"]) {"#),
+        "expected scoped AvatarGroup base selector"
+    );
+    assert!(
+        css.contains(r#".v-avatar-wrap:where([data-slot="avatar-wrapper"]) {"#),
+        "expected scoped AvatarWrapper base selector"
+    );
+    assert!(
+        css.contains(r#".v-hex:where([data-slot="avatar-hex"]) {"#),
+        "expected scoped AvatarHex base selector"
+    );
+    assert!(
+        css.contains(r#".v-hexgroup:where([data-slot="avatar-hex-group"]) {"#),
+        "expected scoped AvatarHexGroup base selector"
+    );
+}

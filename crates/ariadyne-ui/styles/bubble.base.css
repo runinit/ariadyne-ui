@@ -1,4 +1,4 @@
-.v-chat {
+.v-chat:where([data-slot="bubble"]) {
   display: grid;
   gap: var(--s-1);
   padding: var(--s-5) var(--s-5) var(--s-4);
@@ -7,7 +7,7 @@
   --bubble-surface: var(--v-beige);
 }
 
-.v-chat__row {
+.v-chat__row:where([data-slot="bubble-item"]) {
   display: flex;
   align-items: flex-end;
   gap: var(--s-3);
@@ -15,12 +15,12 @@
   justify-self: start;
 }
 
-.v-chat__row.-me {
+.v-chat__row:where([data-slot="bubble-item"]).-me {
   justify-self: end;
   flex-direction: row-reverse;
 }
 
-.v-bubble {
+.v-bubble:where([data-slot="bubble-content"]) {
   display: inline-block;
   max-width: min(80%, 52ch);
   padding: var(--s-3) var(--s-4) var(--s-3);
@@ -33,21 +33,21 @@
   position: relative;
 }
 
-.v-bubble.-me {
+.v-bubble:where([data-slot="bubble-content"]).-me {
   background: var(--v-pink);
   border-radius: var(--r-card) var(--r-card) var(--r-xs) var(--r-card);
   color: var(--v-on-accent);
 }
 
-.v-bubble.-tail {
+.v-bubble:where([data-slot="bubble-content"]).-tail {
   border-bottom-left-radius: var(--r-card);
 }
 
-.v-chat__gap {
+.v-chat__gap:where([data-slot="bubble-gap"]) {
   height: 10px;
 }
 
-.v-chat__time {
+.v-chat__time:where([data-slot="bubble-time"]) {
   font-size: var(--fs-caps);
   color: var(--v-text-2);
   padding: var(--s-2) 0 2px 38px;
