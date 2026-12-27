@@ -4,9 +4,9 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 
 ## Current status
 
-- **Phases 0–8 complete.** All 172/172 components are ported to `ariadyne-ui`, and v0.1.0 release preparation (zero-warning rustdoc, SSR hydration smoke test, and Pages base-path verification) is complete.
-- **Docs M5 complete and live on GitHub Pages.** All 172/172 component routes, top-level pages, Stage 4 (WCAG 2.2 + runtime audit), and Stage 5 verification passed (`docs` host `3,703,908` raw / `1,415,218` bytes gzip after `wasm-opt -Oz`; `docs-embed` `5,777,373` raw / `2,153,864` bytes gzip). Note: `/` (`Landing`) eagerly preloads the `loading="lazy"` `ShapePlayground` iframe in Chromium. All 172/172 guides include interactive examples, Rust source, usage and accessibility notes, and API tables. The preview studio and site chrome use ARIADYNE components.
-- The static site has two binaries. `apps/docs` owns navigation, all guide text and code, and 42 inline examples. `apps/docs-embed` serves the other 130 examples and three widgets under `/embed/`. Same-origin messages synchronize controls, theme and height.
+- **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
+- **Phase 9 planned.** Start with the reported slow composition pages and dropdowns on the published site. Follow the [execution plan](PHASE_9.md) for performance, custom themes, geometry and preset blocks.
+- The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
 ---

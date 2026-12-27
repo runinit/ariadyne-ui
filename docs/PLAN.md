@@ -1,10 +1,12 @@
-# Port plan
+# ARIADYNE UI architecture and port plan
 
 Rewrite [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) (React 19, Tailwind 4, Radix, Motion) as a Rust library for Dioxus. The pinned source is commit `81f1bc0`, cloned to `upstream/` by `just upstream`.
 
 **Done means** all 172 upstream components work in a Dioxus web app with the same look, motion, keyboard behaviour and accessibility, without React, Tailwind or a JavaScript build in the consuming app.
 
 Live progress is in [INVENTORY.md](INVENTORY.md). The wave-by-wave schedule and live docs site track are in [ROADMAP.md](ROADMAP.md). How to write the code is in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
+The original port is complete. [Phase 9](PHASE_9.md) starts independent development with performance on the published documentation site. The port requirements below remain the visual and behavioural reference for existing components.
 
 ## What we are porting
 
@@ -52,9 +54,15 @@ The parity states `button restyled` and `button restyled-moving` change class, c
 
 **D14. The stylesheet is linked from the page's head.** `dx` does this for assets with `with_static_head`. Loaded by the component, it would arrive after the first render: a flash for the user, and outlines that copy unstyled colours. The fonts keep their file names, so the stylesheet can name them.
 
-**D15. Live Rust/Dioxus documentation site (`apps/docs`), separate from `apps/gallery`.** `apps/gallery` stays the stripped-down parity harness target (`/?only=<name>&mode=dark`) so `just parity` remains fast and isolated from site chrome. `apps/docs` is a workspace binary cloning the `cojeev-ui` docs site in pure Rust and Dioxus: landing page (`/`), getting-started guide (`/getting-started`), grouped catalog (`/docs`), per-component interactive preview & Rust/RSX source pages (`/docs/<component>`), `Sidebar` + `ScrollArea` shell, `ThemeToggle` with `apply_theme` view-transition reveal, `⌘K` search, and live motion/appearance controls. Its companion `apps/docs-embed` serves 130 demos and three widgets at the same origin under `/embed/`. The host renders the first 42 examples inline. The site shipped early (Docs M1 after Phase 2 using the 42 completed components) and grew incrementally (Docs M2–M5) as Phases 3–7 landed (`Select`, `Command`, `Dialog`, `Tabs`, `Tooltip`, `Switch`, `MotionDrawer`, `Typography`, `Table`, `CodeBlock`, `Appearance`, `Adjuster`, `Preview`, subtle backgrounds, 3D scenes).
+**D15. Live Rust/Dioxus documentation site (`apps/docs`), separate from `apps/gallery`.** `apps/gallery` stays the stripped-down parity harness target (`/?only=<name>&mode=dark`) so `just parity` remains fast and isolated from site chrome. `apps/docs` is a workspace binary cloning the `cojeev-ui` docs site in pure Rust and Dioxus: landing page (`/`), getting-started guide (`/getting-started`), grouped catalog (`/docs`), per-component interactive preview & Rust/RSX source pages (`/docs/<component>`), `Sidebar` + `ScrollArea` shell, `ThemeToggle` with `apply_theme` view-transition reveal, `⌘K` search, and live motion/appearance controls. Its companion `apps/docs-embed` serves isolated examples and widgets under `/embed/`. See the current split in [ROADMAP.md](ROADMAP.md). The site shipped early (Docs M1 after Phase 2 using the 42 completed components) and grew incrementally (Docs M2–M5) as Phases 3–7 landed (`Select`, `Command`, `Dialog`, `Tabs`, `Tooltip`, `Switch`, `MotionDrawer`, `Typography`, `Table`, `CodeBlock`, `Appearance`, `Adjuster`, `Preview`, subtle backgrounds, 3D scenes).
 
 **D16. GitHub Actions CI and GitHub Pages deployment.** `.github/workflows/ci.yml` runs formatting, stylesheet/generated checks, native + `wasm32-unknown-unknown` Clippy (`-D warnings`), workspace tests, and release web builds of both documentation binaries (reporting raw and gzip sizes before and after Oz) on every push and PR without requiring `upstream/`. `.github/workflows/pages.yml` builds `apps/docs` at the Pages base path and `apps/docs-embed` under its `/embed` directory, runs `wasm-opt -Oz --all-features` on both, emits `.nojekyll` and a `404.html` SPA fallback for deep links like `/docs/button`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs). An optional manual/scheduled workflow can clone `upstream/` to run `inventory.py --check`, `icons.mjs --check`, and Playwright parity checks.
+
+**D17. Independent Rust and Dioxus design system.** Preserve Cojeev attribution and use the current look, behaviour and motion as the starting point. Check existing components against pinned upstream with the documented corrections below. Give original ARIADYNE extensions their own fixtures. Prefer idiomatic Rust types, Dioxus composition and predictable ownership even when that requires a breaking API change. Migrate in-tree uses, examples and docs together and record how downstream users can update. Upstream export names remain a useful mapping for the port.
+
+**D18. Applications can supply complete themes.** Resolve validated application colours in Rust and support independent scopes within one document. Keep the existing six palettes and Paper defaults as visual references. Colour, density, control geometry and motion are independently configurable. A preset combines choices, and a block composes real controls. The application owns business state.
+
+**D19. Responsiveness is a release criterion.** Measure active motion, input latency and resource lifetime on the composed experience, including lower-end hardware. Retain keyboard, touch, reduced motion and complete still rendering. [Phase 9](PHASE_9.md) defines the workloads and provisional budgets. The initial application cases are a standard dashboard, login, order and form completion.
 
 ## React to Dioxus
 
@@ -89,6 +97,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion. **Done.** |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
+| 9 Independent development | [Responsive foundations and application blocks](PHASE_9.md) | | Published-site responsiveness, runtime themes, consistent surfaces and four working application blocks. **Planned.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 
