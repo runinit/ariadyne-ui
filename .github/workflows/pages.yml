@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       base_path:
-        description: "Optional base path override, e.g. /cojeev-dioxus; leave blank for auto-detection"
+        description: "Optional base path override, e.g. /ariadyne-ui; leave blank for auto-detection"
         required: false
         type: string
         default: ""

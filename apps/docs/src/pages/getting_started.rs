@@ -19,7 +19,7 @@ use ariadyne_ui::{
 use dioxus::prelude::*;
 
 const CARGO_TOML: &str = r#"[dependencies]
-ariadyne-ui = { path = "crates/ariadyne-ui" }
+ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", tag = "v0.1.0" }
 dioxus = { version = "=0.7.10", default-features = false, features = [
     "minimal", "lib", "devtools", "logger", "web",
 ] }"#;
@@ -74,7 +74,7 @@ dx serve --package docs
 dx build --package docs --web --release
 
 # Production release bundle for a GitHub Pages project site
-dx build --package docs --web --release --base-path /cojeev-dioxus"#;
+dx build --package docs --web --release --base-path /ariadyne-ui"#;
 
 #[component]
 pub(crate) fn GettingStarted() -> Element {

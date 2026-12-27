@@ -1,8 +1,14 @@
-# ariadyne-ui (cojeev-dioxus)
+# ariadyne-ui
 
 A Rust port of [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) for [Dioxus](https://dioxuslabs.com): organic shapes, purposeful motion and accessible controls, with no React or Tailwind.
 
-All 172 of 172 components ported (Phases 0–8 done). See the [inventory](docs/INVENTORY.md) for component status, the [plan](docs/PLAN.md) for architectural decisions, and the [roadmap](docs/ROADMAP.md) for the live pure-Rust/Dioxus documentation site built and deployed via GitHub Actions and Pages.
+All 172 of 172 components ported (Phases 0–8 done). Explore the **[live documentation site](https://runinit.github.io/ariadyne-ui/)**, or see the [inventory](docs/INVENTORY.md) for component status, the [plan](docs/PLAN.md) for architectural decisions, and the [roadmap](docs/ROADMAP.md) for site & CI architecture.
+
+```toml
+[dependencies]
+ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", tag = "v0.1.0" }
+dioxus = { version = "=0.7.10", default-features = false, features = ["web"] }
+```
 
 ```rust
 use ariadyne_ui::{AriadyneStyles, ui::Separator};

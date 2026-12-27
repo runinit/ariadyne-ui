@@ -7,7 +7,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 - **Phases 0–8 complete.** All 172/172 components are ported to `ariadyne-ui`, and v0.1.0 release preparation (zero-warning rustdoc, SSR hydration smoke test, and Pages base-path verification) is complete.
 - **Docs M5 complete and live on GitHub Pages.** All 172/172 component routes, top-level pages, Stage 4 (WCAG 2.2 + runtime audit), and Stage 5 verification passed (`docs` host `3,703,908` raw / `1,415,218` bytes gzip after `wasm-opt -Oz`; `docs-embed` `5,777,373` raw / `2,153,864` bytes gzip). Note: `/` (`Landing`) eagerly preloads the `loading="lazy"` `ShapePlayground` iframe in Chromium. All 172/172 guides include interactive examples, Rust source, usage and accessibility notes, and API tables. The preview studio and site chrome use ARIADYNE components.
 - The static site has two binaries. `apps/docs` owns navigation, all guide text and code, and 42 inline examples. `apps/docs-embed` serves the other 130 examples and three widgets under `/embed/`. Same-origin messages synchronize controls, theme and height.
-- `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /cojeev-dioxus`).
+- `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
 ---
 
@@ -45,12 +45,12 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - Hook-order guard (`cargo test -p ariadyne-ui --test hook_order --locked`), event-downcast guard (`cargo test -p ariadyne-ui --test event_downcast --locked`), zero-warning rustdoc (`RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`), and native + wasm32 Clippy for all seven feature tiers.
   - Run `dx build --package docs --web --release` and `dx build --package docs-embed --web --release --base-path /embed`. Report each binary’s raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features` on temporary copies.
 - **`.github/workflows/pages.yml`** (push to `main` + `workflow_dispatch`):
-  - Build the host at the Pages base path (e.g. `/cojeev-dioxus`) and the embed at `${BASE_PATH}/embed`. Copy `target/dx/docs-embed/release/web/public/` into `target/dx/docs/release/web/public/embed/`.
+  - Build the host at the Pages base path (e.g. `/ariadyne-ui`) and the embed at `${BASE_PATH}/embed`. Copy `target/dx/docs-embed/release/web/public/` into `target/dx/docs/release/web/public/embed/`.
   - Optimize both asset directories with `wasm-opt -Oz --all-features` and report both sizes.
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).
 - **Optional parity workflow** (manual / scheduled): clone pinned `upstream/`, run `tools/inventory.py --check`, `tools/icons.mjs --check`, and the Playwright Chromium parity suite.
-- **GitHub Pages activation:** `origin` is configured on GitHub (`runinit/cojeev-dioxus`); **Settings → Pages → Source: GitHub Actions** deploys `main`.
+- **GitHub Pages activation:** `origin` is configured on GitHub (`runinit/ariadyne-ui`); **Settings → Pages → Source: GitHub Actions** deploys `main`.
 
 ---
 

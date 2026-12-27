@@ -1,4 +1,4 @@
-# cojeev-dioxus
+# ariadyne-ui
 
 A Rust and Dioxus port of the React library [cojeev-ui](https://github.com/luv-jeri/cojeev-ui). Same look, motion and behaviour; no React, no Tailwind.
 
@@ -64,7 +64,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 
 - Work on a branch per phase, such as `phase-1-engine`. Fast-forward `main` when the phase meets its exit criteria.
 - One component per commit, including its styles, test, gallery section and status: `button: port with morph and press motion`. Engine changes get their own commit.
-- `origin` is `https://github.com/runinit/cojeev-dioxus.git`; do not push or modify `main` unless asked.
+- `origin` is `https://github.com/runinit/ariadyne-ui.git`; do not push or modify `main` unless asked.
 
 ## Gotchas
 
