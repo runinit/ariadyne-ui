@@ -42,7 +42,7 @@ Set `data-mode="dark"` on the `<html>` element for dark mode.
 
 ## Develop
 
-You need Rust, [just](https://just.systems), Python 3, and the Dioxus CLI (`dx`) 0.7. Porting also uses Node.js.
+You need Rust, [just](https://just.systems), Python 3, and the Dioxus CLI (`dx`) matching the `dioxus` version in `Cargo.lock` (currently 0.7.10). Porting also uses Node.js.
 
 ```sh
 just upstream        # fetch the pinned React source
