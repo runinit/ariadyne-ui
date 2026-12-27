@@ -90,6 +90,39 @@ async function render(side, name, mode, width, state) {
     if (state.at) await advance(960);
     await state.run?.(page, advance);
     await settle();
+    const rendererCount = await page.evaluate(
+      (id) => document.getElementById(id)?.querySelectorAll("[data-renderer]").length ?? 0,
+      name,
+    );
+    if (rendererCount > 0) {
+      const invalid = state.name === "invalid";
+      const deadline = Date.now() + 8000;
+      while (true) {
+        const statuses = await page.evaluate(
+          (id) => [...(document.getElementById(id)?.querySelectorAll("[data-renderer]") ?? [])].map((el) => el.dataset.renderer ?? ""),
+          name,
+        );
+        const ready =
+          statuses.length > 0 &&
+          statuses.every((v) => (invalid ? v === "error" : Boolean(v && v !== "pending")));
+        if (ready) break;
+        if (Date.now() > deadline) {
+          throw new Error(
+            `${side} renderer did not reach ${invalid ? "error" : "ready"} state (saw ${JSON.stringify(statuses)}): ${errors.join("\n") || "no error reported"}`,
+          );
+        }
+        if (state.at) await advance(16);
+        else await page.waitForTimeout(30);
+      }
+      if (state.at) {
+        await advance(16);
+        await advance(16);
+      } else {
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      }
+    }
     const frames = [];
     let now = 0;
     for (const at of state.at ?? [null]) {
@@ -99,7 +132,7 @@ async function render(side, name, mode, width, state) {
         now = at;
       }
       if (at === null) await settle();
-      const dom = await page.evaluate(snapshot, name);
+      const dom = await transfer(page, name);
       // Chromium antialiases an element in its own layer differently, and a Web Animation gives it one.
       const style = at === null ? "" : '[style*="opacity"] { will-change: opacity !important }';
       frames.push({ at, dom, png: await page.screenshot({ fullPage: true, animations: "allow", style }) });
@@ -117,6 +150,47 @@ function pixels(a, b) {
   const diff = new PNG({ width: x.width, height: x.height });
   const count = pixelmatch(x.data, y.data, diff.data, x.width, x.height, { threshold: 0.1, includeAA: true });
   return { count, png: PNG.sync.write(diff) };
+}
+
+// Keep snapshot and compare intact. Pack repeated CSS strings only while crossing the Playwright pipe.
+const pack = new Function(
+  "name",
+  `
+  const dom = (${snapshot.toString()})(name);
+  const keys = [], values = [], indexes = new Map();
+  for (const element of dom) for (const [pseudo, styles] of Object.entries(element.styles)) {
+    if (!styles) continue;
+    const names = Object.keys(styles).join("\\u0000");
+    if (!keys.includes(names)) keys.push(names);
+    const row = [keys.indexOf(names)];
+    for (const s of Object.values(styles)) {
+      if (typeof s !== "string") throw new Error("Expected CSS string");
+      if (!indexes.has(s)) { indexes.set(s, values.length); values.push(s); }
+      row.push(indexes.get(s));
+    }
+    element.styles[pseudo] = JSON.stringify(row);
+  }
+  return { dom, table: JSON.stringify([keys, values]) };
+`,
+);
+async function transfer(page, name) {
+  const { dom, table } = await page.evaluate(pack, name);
+  const [keys, values] = JSON.parse(table);
+  const keysets = keys.map((s) => (s ? s.split("\u0000") : []));
+  for (const element of dom) for (const [pseudo, packed] of Object.entries(element.styles)) {
+    if (!packed) continue;
+    const row = JSON.parse(packed);
+    const restored = {};
+    const names = keysets[row[0]];
+    if (row.length !== names.length + 1) throw new Error("Style transport");
+    for (let i = 0; i < names.length; i++) restored[names[i]] = values[row[i + 1]];
+    element.styles[pseudo] = restored;
+  }
+  if (process.env.VALIDATE) {
+    const assert = await import("node:assert/strict");
+    assert.deepStrictEqual(dom, await page.evaluate(snapshot, name));
+  }
+  return dom;
 }
 
 const jobs = [];
@@ -156,7 +230,7 @@ async function worker() {
     }
   }
 }
-await Promise.all(Array.from({ length: 6 }, worker));
+await Promise.all(Array.from({ length: +(process.env.WORKERS || 6) }, worker));
 await browser.close();
 server.close();
 if (failed) console.log(`${failed} comparisons failed; screenshots in target/parity/`);

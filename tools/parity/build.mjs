@@ -13,6 +13,9 @@ export const out = path.resolve(tools, "../target/parity");
 export async function buildUpstream() {
   fs.mkdirSync(out, { recursive: true });
   stylesheet();
+  const baseModules = path.join(tools, "node_modules");
+  const threeModules = ensureThree();
+  const nodePaths = threeModules === baseModules ? [baseModules] : [baseModules, threeModules];
   await build({
     entryPoints: [path.join(here, "upstream.tsx")],
     outdir: path.join(out, "js"),
@@ -21,26 +24,47 @@ export async function buildUpstream() {
     format: "esm",
     jsx: "automatic",
     alias: { "@": upstream },
-    nodePaths: [path.join(tools, "node_modules")],
+    nodePaths,
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "error",
     logOverride: { "unsupported-directive": "silent" },
-    plugins: [
-      {
-        name: "optional-three-stub",
-        setup(b) {
-          b.onResolve({ filter: /^three(\/.*)?$/ }, (args) => ({
-            path: args.path,
-            namespace: "three-stub",
-          }));
-          b.onLoad({ filter: /.*/, namespace: "three-stub" }, () => ({
-            contents: 'throw new Error("three is not installed in the parity harness");',
-            loader: "js",
-          }));
-        },
-      },
-    ],
   });
+}
+
+const THREE_VERSION = "0.185.1";
+
+function hasPinnedThree(modulesDir) {
+  const pkgPath = path.join(modulesDir, "three/package.json");
+  if (!fs.existsSync(pkgPath)) return false;
+  try {
+    return JSON.parse(fs.readFileSync(pkgPath, "utf8")).version === THREE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/** Reuse tools/node_modules/three when pinned, otherwise install into target/parity/three. */
+function ensureThree() {
+  const toolsModules = path.join(tools, "node_modules");
+  if (hasPinnedThree(toolsModules)) return toolsModules;
+  const threeDir = path.join(out, "three");
+  const threeModules = path.join(threeDir, "node_modules");
+  if (hasPinnedThree(threeModules)) return threeModules;
+  fs.mkdirSync(threeDir, { recursive: true });
+  execFileSync(
+    "npm",
+    [
+      "install",
+      "--no-save",
+      "--no-package-lock",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      `three@${THREE_VERSION}`,
+    ],
+    { cwd: threeDir, stdio: "inherit" },
+  );
+  return threeModules;
 }
 
 /** Upstream's docs stylesheet, which carries every component, without the docs site itself. */
