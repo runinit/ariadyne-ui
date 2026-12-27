@@ -196,3 +196,32 @@ fn non_modal_dialog_omits_overlay_aria_hidden() {
     assert_has(&html, &[r#"role="dialog""#]);
     assert_lacks(&html, &["aria-modal=", "data-aria-hidden="]);
 }
+
+#[test]
+fn force_mount_keeps_overlay_and_content_mounted_when_closed() {
+    let html = render(|| {
+        rsx! {
+            Dialog {
+                DialogTrigger { "Open" }
+                DialogPortal { force_mount: true,
+                    DialogOverlay {}
+                    DialogContent {
+                        DialogTitle { "Retained" }
+                        DialogDescription { "Stays mounted while closed." }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="dialog-overlay""#,
+            r#"data-slot="dialog-content""#,
+            r#"data-state="closed""#,
+            r#"role="dialog""#,
+            r#"aria-modal="true""#,
+            "aria-labelledby=",
+        ],
+    );
+}

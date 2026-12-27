@@ -14,7 +14,10 @@
 //! `default_value`, and `on_value_change`; multiple mode uses `values`, `default_values`, and
 //! `on_values_change`.
 
-use super::{Icon, TextDirection, icons, resolve_direction, use_direction};
+use super::{
+    Icon, TextDirection, event_helpers::is_mouse_default_prevented, icons, resolve_direction,
+    use_direction,
+};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{BROWSER, MorphCategory, use_choreography, use_disclosure_height, use_morph},
@@ -258,23 +261,6 @@ fn handle_roving_key(
     _orientation: AccordionOrientation,
     _rtl: bool,
 ) {
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|ev| ev.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
 }
 
 /// Root container coordinating one or more [`AccordionItem`] panels.

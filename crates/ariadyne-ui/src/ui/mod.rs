@@ -128,6 +128,8 @@ mod dropzone;
 mod elastic_mesh;
 #[cfg(feature = "primitives")]
 mod empty;
+#[cfg(feature = "primitives")]
+mod event_helpers;
 #[cfg(feature = "effects")]
 mod falling_text;
 #[cfg(feature = "primitives")]
@@ -210,6 +212,8 @@ mod meta_balls;
 mod milestone_path;
 #[cfg(feature = "organisms")]
 pub(crate) mod milestone_travel;
+#[cfg(feature = "overlays")]
+mod modal_shared;
 #[cfg(feature = "overlays")]
 mod motion_drawer;
 #[cfg(feature = "overlays")]

@@ -12,6 +12,7 @@
 //! `dioxus_primitives::radio_group` and avoid the Rust keyword.
 
 pub use super::button::ControlRadius;
+use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
 use super::selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles};
 pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
 use crate::{
@@ -203,40 +204,6 @@ fn key_name(key: &Key) -> Option<&'static str> {
         Key::ArrowLeft => Some("ArrowLeft"),
         Key::ArrowRight => Some("ArrowRight"),
         _ => None,
-    }
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 

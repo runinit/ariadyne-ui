@@ -15,6 +15,7 @@
 //! Single-mode selection uses `value` / `default_value` / `on_value_change`; multiple-mode
 //! selection uses `values` / `default_values` / `on_values_change`.
 
+use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
 pub use super::toggle::ToggleVariant;
 use crate::{
     attributes::{AsChild, Slot, merge, style},
@@ -202,40 +203,6 @@ fn key_name(key: &Key) -> Option<&'static str> {
         Key::ArrowLeft => Some("ArrowLeft"),
         Key::ArrowRight => Some("ArrowRight"),
         _ => None,
-    }
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 

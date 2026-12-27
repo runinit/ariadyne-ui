@@ -11,20 +11,22 @@
 //! `Fade`/`SlideInline` flow appearances, and RTL-aware `start`/`end` logical edges via
 //! [`use_direction`] and [`resolve_direction`].
 
-use super::{TextDirection, resolve_direction, use_direction};
+use super::{
+    TextDirection,
+    modal_shared::{ModalLifecycleConfig, use_modal_lifecycle},
+    resolve_direction, use_direction,
+};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
-        BROWSER, FlowAppearanceKind, MorphCategory, OverlayLayerConfig, browser::dom,
-        capture_active_element, focus_first_or_self, restore_focus, use_body_pointer_events_none,
-        use_flow_appearance, use_morph, use_overlay_layer, use_scroll_lock, use_top_layer,
+        BROWSER, FlowAppearanceKind, capture_active_element, use_flow_appearance, use_top_layer,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
-use web_sys::{HtmlElement, HtmlInputElement};
+use web_sys::HtmlElement;
 
 static NEXT_SHEET_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -356,135 +358,32 @@ fn SheetContentInner(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut ctx = use_context::<SheetContext>();
+    let ctx = use_context::<SheetContext>();
     let inherited_dir = use_direction();
     let direction = resolve_direction(dir(), inherited_dir);
     let is_open = (ctx.open)();
-    let open_signal: ReadSignal<bool> = ctx.open.into();
-
-    let mut overlay_el = use_signal(|| None::<HtmlElement>);
-    let mut content_el = use_signal(|| None::<HtmlElement>);
-
-    // Show overlay in the top layer strictly before content so content always stacks above the scrim.
-    let overlay_top_active =
-        use_memo(move || portal && overlay_el().is_some() && (!force_mount || (ctx.open)()));
-    let content_top_active = use_memo(move || {
-        portal && overlay_el().is_some() && content_el().is_some() && (!force_mount || (ctx.open)())
+    let lifecycle = use_modal_lifecycle(ModalLifecycleConfig {
+        open: ctx.open,
+        set_open: ctx.set_open,
+        modal: ctx.modal,
+        portal,
+        force_mount,
+        flow_kind: FlowAppearanceKind::SlideInline,
+        on_exit_complete,
+        trigger: ctx.trigger,
+        opener_focus: ctx.opener_focus,
+        title_ids: ctx.title_ids,
+        default_title_id: ctx.default_title_id,
+        description_ids: ctx.description_ids,
     });
-    use_top_layer(overlay_el.into(), overlay_top_active.into());
-    use_top_layer(content_el.into(), content_top_active.into());
-
-    // Lock body scroll and disable pointer events behind the modal sheet while open.
-    let modal_open = use_memo(move || ctx.modal && (ctx.open)());
-    use_scroll_lock(modal_open.into());
-    use_body_pointer_events_none(modal_open.into());
-
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::SlideInline,
-        (!force_mount).then_some(on_exit_complete),
-    );
-    let on_overlay_element = use_callback(move |el: Option<HtmlElement>| {
-        overlay_el.set(el);
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        morph_mount.call(event.clone());
-        flow_mount.call(event.clone());
-        let el = event
-            .data()
-            .downcast::<web_sys::Element>()
-            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        content_el.set(el);
-    });
-
-    // Capture focus on open, focus the first tabbable descendant (or content), and restore focus on close.
-    let mut auto_focused = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (ctx.open)();
-        let Some(content) = content_el() else {
-            return;
-        };
-        if !BROWSER {
-            return;
-        }
-        if open && !*auto_focused.peek() {
-            auto_focused.set(true);
-            if ctx.opener_focus.peek().is_none()
-                && let Some(active) = capture_active_element()
-                && !content.contains(Some(&active))
-            {
-                ctx.opener_focus.set(Some(active));
-            }
-            focus_first_or_self(&content);
-            // Match Radix FocusScope: select text when auto-focusing an editable text input.
-            if let Some(active) = dom::document().and_then(|d| d.active_element())
-                && content.contains(Some(&active))
-                && let Ok(input) = active.dyn_into::<HtmlInputElement>()
-                && !input.read_only()
-                && !input.disabled()
-                && matches!(
-                    input.type_().as_str(),
-                    "" | "text" | "search" | "url" | "tel" | "password" | "email"
-                )
-            {
-                input.select();
-            }
-        } else if !open {
-            auto_focused.set(false);
-        }
-    });
-
-    let mut was_open = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let open = (ctx.open)();
-        let prev = was_open.replace(open);
-        if prev && !open && BROWSER {
-            return_focus(ctx);
-        }
-    });
-    use_drop(move || {
-        if *was_open.peek() && BROWSER {
-            return_focus_on_drop(ctx);
-        }
-    });
-
-    // Register on the shared LIFO overlay stack for single-layer Escape, modal Tab trap, and backdrop dismiss.
-    let modal = ctx.modal;
-    let on_escape = use_callback(move |()| {
-        ctx.set_open.call(false);
-    });
-    let on_outside_pointer = use_callback(move |_is_right_click: bool| {
-        ctx.set_open.call(false);
-    });
-    use_overlay_layer(
-        open_signal,
-        content_el.into(),
-        Some(ctx.trigger.into()),
-        OverlayLayerConfig {
-            modal,
-            close_on_escape: true,
-            close_on_outside_pointer: true,
-            ignore_toast_viewport: true,
-        },
-        on_escape,
-        on_outside_pointer,
-    );
-
-    let title_id = (ctx.title_ids)()
-        .last()
-        .cloned()
-        .or_else(|| (!BROWSER).then(|| (ctx.default_title_id)()));
-    let description_id = (ctx.description_ids)().last().cloned();
-    let noop_exit = use_callback(|()| {});
 
     let mut base = attributes!(div {
         class: "v-sheet",
         id: (ctx.content_id)(),
         role: "dialog",
         aria_modal: ctx.modal.then_some("true"),
-        aria_labelledby: title_id,
-        aria_describedby: description_id,
+        aria_labelledby: lifecycle.title_id,
+        aria_describedby: lifecycle.description_id,
         tabindex: "-1",
         "data-slot": "sheet-content",
         "data-part": "content",
@@ -492,7 +391,7 @@ fn SheetContentInner(
         "data-side": side.as_str(),
         dir: direction.as_str(),
         popover: portal.then_some("manual"),
-        onmounted: on_content_mount,
+        onmounted: lifecycle.on_content_mount,
     });
     base.push(style("pointer-events", "auto"));
     let merged = merge(vec![base, attributes]);
@@ -501,8 +400,8 @@ fn SheetContentInner(
         SheetOverlayInner {
             portal,
             force_mount,
-            on_exit_complete: noop_exit,
-            on_element: Some(on_overlay_element),
+            on_exit_complete: lifecycle.noop_exit,
+            on_element: Some(lifecycle.on_overlay_element),
             attributes: Vec::new(),
         }
         div {
@@ -516,29 +415,6 @@ fn SheetContentInner(
                 }
             }
         }
-    }
-}
-
-fn return_focus(mut ctx: SheetContext) {
-    let opener = ctx
-        .opener_focus
-        .write()
-        .take()
-        .or_else(|| ctx.trigger.peek().clone());
-    if let Some(el) = opener {
-        restore_focus(&el);
-    }
-}
-
-fn return_focus_on_drop(mut ctx: SheetContext) {
-    let opener = ctx
-        .opener_focus
-        .try_write()
-        .ok()
-        .and_then(|mut slot| slot.take())
-        .or_else(|| ctx.trigger.try_read().ok().and_then(|t| t.clone()));
-    if let Some(el) = opener {
-        restore_focus(&el);
     }
 }
 

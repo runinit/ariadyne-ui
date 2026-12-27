@@ -184,3 +184,32 @@ fn caller_overrides_as_child_and_non_modal_mode() {
         ],
     );
 }
+
+#[test]
+fn force_mount_keeps_overlay_and_content_mounted_when_closed() {
+    let html = render(|| {
+        rsx! {
+            Sheet {
+                SheetTrigger { "Open" }
+                SheetPortal { force_mount: true,
+                    SheetOverlay {}
+                    SheetContent {
+                        SheetTitle { "Retained" }
+                        SheetDescription { "Stays mounted while closed." }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="sheet-overlay""#,
+            r#"data-slot="sheet-content""#,
+            r#"data-state="closed""#,
+            r#"role="dialog""#,
+            r#"aria-modal="true""#,
+            "aria-labelledby=",
+        ],
+    );
+}
