@@ -1,3 +1,4 @@
+/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets. */
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
 [data-slot="calendar"] .v-cal__months { display:flex; flex-wrap:wrap; gap:var(--s-7); min-width:0; max-width:100%; }
@@ -13,7 +14,7 @@
 [data-slot="calendar-grid"] { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; justify-items:center; gap:var(--s-1) 2px; width:100%; border-collapse:collapse; }
 [data-slot="calendar-grid"]:has(.v-cal__wk) { grid-template-columns:24px repeat(7,minmax(0,1fr)); }
 [data-slot="calendar-grid"] :is(thead,tbody,tr) { display:contents; }
-[data-slot="calendar-grid"] td { display:grid; place-items:center; position:relative; width:100%; min-width:0; height:42px; padding:0; }
+[data-slot="calendar-grid"] td { display:grid; grid-template-columns:minmax(0,1fr); place-items:center; position:relative; width:100%; min-width:0; height:42px; padding:0; }
 [data-slot="calendar-weekday"], [data-slot="calendar-week-number-header"] { display:grid; place-items:center; width:100%; height:28px; padding:0; font-size:var(--fs-caps); font-weight:var(--fw-semibold); color:var(--v-text-2); background:transparent; text-align:center; }
 [data-slot="calendar-week-number-header"] { font-size:var(--fs-caps); letter-spacing:.02em; }
 [data-slot="calendar-week-number"] { display:grid; place-items:center; width:20px; height:26px; font-size:var(--fs-caps); font-weight:var(--fw-regular); color:var(--v-text-2); padding:0; background:transparent; }
@@ -40,6 +41,12 @@
 [data-slot="calendar-mark"].-ink { background:var(--v-text); }
 [data-slot="calendar-day"][aria-pressed="true"] [data-slot="calendar-mark"] { background:var(--v-on-accent); }
 @media(max-width:420px) { [data-slot="calendar-day"] { width:36px; height:38px; font-size:var(--fs-small); } [data-slot="calendar-grid"] td { height:40px; } [data-slot="calendar"] .v-cal__month-wrap { gap:var(--s-4); } }
+@media (max-width: 360px) {
+  [data-slot="calendar-grid"] { column-gap: 0; }
+  [data-slot="calendar-grid"]:has(.v-cal__wk) { grid-template-columns: 20px repeat(7, minmax(0, 1fr)); }
+  [data-slot="calendar-week-number"] { width: 18px; }
+  [data-slot="calendar-day"] { width: 100%; max-width: 36px; min-width: 0; height: 38px; font-size: var(--fs-small); }
+}
 @media(prefers-reduced-motion:reduce) { [data-slot="calendar"] *, [data-slot="calendar"] *::before, [data-slot="calendar"] *::after { animation-duration:0s; transition-duration:0s; } }
 
 /* DayPicker owns retained month snapshots; shared timing keeps both sides finite. */

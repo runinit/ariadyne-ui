@@ -196,3 +196,59 @@ fn supports_all_variants_vertical_rtl_and_force_mount() {
     );
     assert_lacks(&html, &["data-tabs-managed", "data-motion-surface"]);
 }
+
+#[test]
+fn rail_ssr_preserves_orientation_and_stylesheet_stacks_at_480px() {
+    let default_rail = render(|| {
+        rsx! {
+            Tabs {
+                default_value: "one".to_string(),
+                variant: TabsVariant::Rail,
+                TabsList { TabsTrigger { value: "one".to_string(), "One" } }
+                TabsContent { value: "one".to_string(), "Panel one" }
+            }
+        }
+    });
+    assert_has(
+        &default_rail,
+        &[
+            r#"data-tabs-appearance="rail""#,
+            r#"data-orientation="horizontal""#,
+            r#"aria-orientation="horizontal""#,
+        ],
+    );
+
+    let vertical_rail = render(|| {
+        rsx! {
+            Tabs {
+                default_value: "one".to_string(),
+                variant: TabsVariant::Rail,
+                orientation: TabsOrientation::Vertical,
+                TabsList { TabsTrigger { value: "one".to_string(), "One" } }
+                TabsContent { value: "one".to_string(), "Panel one" }
+            }
+        }
+    });
+    assert_has(
+        &vertical_rail,
+        &[
+            r#"data-tabs-appearance="rail""#,
+            r#"data-orientation="vertical""#,
+            r#"aria-orientation="vertical""#,
+        ],
+    );
+
+    let css = include_str!("../assets/ariadyne.css");
+    assert!(
+        css.contains("@media (max-width: 480px) {\n  .v-tabs-root[data-tabs-appearance=\"rail\"] {\n    grid-template-columns: minmax(0, 1fr);\n    gap: var(--s-4);\n  }"),
+        "tabs stylesheet must stack rail layout to one column at <=480px"
+    );
+    assert!(
+        css.contains("[data-slot=\"tabs-list\"].-rail {\n    flex-direction: row;\n    align-items: center;\n    overflow-x: auto;"),
+        "tabs stylesheet must switch rail list to horizontal scrolling row at <=480px"
+    );
+    assert!(
+        css.contains(".v-tabs-root[data-tabs-appearance=\"rail\"] .v-tabs__story [data-slot=\"button\"] {\n    max-width: 100%;\n    white-space: normal;\n    text-align: center;\n  }"),
+        "tabs stylesheet must allow wrapped rail story buttons at <=480px"
+    );
+}

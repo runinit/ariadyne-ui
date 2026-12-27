@@ -20,7 +20,7 @@ use super::{
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
-        FlowKind, FlowOptions, MorphCategory,
+        BROWSER, FlowKind, FlowOptions, MorphCategory,
         browser::dom::{self, Listener},
         use_behaviour, use_flow_group, use_morph,
     },
@@ -131,7 +131,7 @@ struct TabsContext {
     variant: TabsVariant,
     value: Memo<String>,
     set_value: Callback<String>,
-    orientation: TabsOrientation,
+    orientation: Memo<TabsOrientation>,
     dir: TabsDir,
     activation_mode: TabsActivationMode,
 }
@@ -156,6 +156,19 @@ fn make_trigger_id(base_id: &str, value: &str) -> String {
 
 fn make_content_id(base_id: &str, value: &str) -> String {
     format!("{base_id}-content-{value}")
+}
+
+/// Resolves the effective tab orientation, switching stacked rail tabs to horizontal on narrow viewports.
+fn resolve_tabs_orientation(
+    variant: TabsVariant,
+    explicit: TabsOrientation,
+    narrow_rail: bool,
+) -> TabsOrientation {
+    if variant == TabsVariant::Rail && narrow_rail {
+        TabsOrientation::Horizontal
+    } else {
+        explicit
+    }
 }
 
 /// Computes the next enabled tab index for a keyboard navigation event.
@@ -289,13 +302,43 @@ pub fn Tabs(
             set_selected.call(next);
         }
     });
+    let mut narrow_rail = use_signal(|| false);
+    let sync_narrow_rail = use_callback(move |next: bool| {
+        if narrow_rail.try_read().is_ok_and(|cur| *cur != next) {
+            let _ = narrow_rail.try_write().map(|mut cur| *cur = next);
+        }
+    });
+    let mut narrow_listener = use_hook(|| CopyValue::new(None::<Listener>));
+    // Sync effective orientation with the <=480px stacked horizontal Rail stylesheet rule after mount.
+    use_effect(move || {
+        narrow_listener.set(None);
+        if !BROWSER {
+            return;
+        }
+        let Some(query) = dom::media("(max-width: 480px)") else {
+            return;
+        };
+        sync_narrow_rail.call(query.matches());
+        let listener = dom::listen(&query, "change", move |_: Event| {
+            let matches = dom::media("(max-width: 480px)").is_some_and(|m| m.matches());
+            sync_narrow_rail.call(matches);
+        });
+        narrow_listener.set(Some(listener));
+    });
+    use_drop(move || {
+        let _ = narrow_listener.try_write().map(|mut slot| *slot = None);
+    });
+    let effective_orientation = use_memo(use_reactive(
+        (&variant, &orientation),
+        move |(variant, orientation)| resolve_tabs_orientation(variant, orientation, narrow_rail()),
+    ));
 
     use_context_provider(|| TabsContext {
         base_id,
         variant,
         value: selected,
         set_value,
-        orientation,
+        orientation: effective_orientation,
         dir,
         activation_mode,
     });
@@ -305,7 +348,7 @@ pub fn Tabs(
         dir: dir.as_str(),
         "data-slot": "tabs",
         "data-tabs-appearance": variant.as_str(),
-        "data-orientation": orientation.as_str(),
+        "data-orientation": effective_orientation().as_str(),
     });
 
     rsx! {
@@ -432,11 +475,11 @@ pub fn TabsList(
         role: "tablist",
         class: resolved.list_class(),
         tabindex: list_tabindex,
-        aria_orientation: ctx.orientation.as_str(),
+        aria_orientation: (ctx.orientation)().as_str(),
         "data-slot": "tabs-list",
         "data-part": "root",
         "data-flow-group": "",
-        "data-orientation": ctx.orientation.as_str(),
+        "data-orientation": (ctx.orientation)().as_str(),
         onmounted: move |event: MountedEvent| {
             flow.call(event.clone());
             mount_list.call(event.clone());
@@ -567,7 +610,7 @@ pub fn TabsTrigger(
         "data-part": "trigger",
         "data-state": state_str(is_selected),
         "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": ctx.orientation.as_str(),
+        "data-orientation": (ctx.orientation)().as_str(),
         "data-radix-collection-item": "",
         onmounted: move |event: MountedEvent| {
             morph.call(event.clone());
@@ -659,7 +702,7 @@ pub fn TabsTrigger(
                 current,
                 &enabled,
                 name,
-                ctx.orientation,
+                *ctx.orientation.peek(),
                 ctx.dir,
                 list_ctx.roving_loop,
             ) {
@@ -706,7 +749,7 @@ pub fn TabsContent(
         "data-slot": "tabs-content",
         "data-part": "content",
         "data-state": state_str(is_selected),
-        "data-orientation": ctx.orientation.as_str(),
+        "data-orientation": (ctx.orientation)().as_str(),
         "data-tabs-managed": (!force_mount).then_some("true"),
     });
     let merged = merge(vec![base, attributes]);
@@ -877,6 +920,30 @@ mod tests {
                 false
             ),
             Some(3)
+        );
+    }
+
+    #[test]
+    fn resolves_orientation_for_narrow_stacked_rail() {
+        assert_eq!(
+            resolve_tabs_orientation(TabsVariant::Rail, TabsOrientation::Vertical, true),
+            TabsOrientation::Horizontal
+        );
+        assert_eq!(
+            resolve_tabs_orientation(TabsVariant::Rail, TabsOrientation::Vertical, false),
+            TabsOrientation::Vertical
+        );
+        assert_eq!(
+            resolve_tabs_orientation(TabsVariant::Rail, TabsOrientation::Horizontal, false),
+            TabsOrientation::Horizontal
+        );
+        assert_eq!(
+            resolve_tabs_orientation(TabsVariant::Pills, TabsOrientation::Vertical, true),
+            TabsOrientation::Vertical
+        );
+        assert_eq!(
+            resolve_tabs_orientation(TabsVariant::Underline, TabsOrientation::Vertical, true),
+            TabsOrientation::Vertical
         );
     }
 }

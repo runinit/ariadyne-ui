@@ -1,4 +1,4 @@
-/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); keep 1-row interlock tiles inside 144px tracks on <=600px viewports */
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); keep 1-row interlock tiles inside 144px tracks on <=600px viewports; curved-seam safe padding (15.75cqi / var(--bento-columns) + 8px) clears the cubic Bezier excursion (0.75 * 0.21) + half stroke */
 .v-bento-builder {
   width: 100%;
   min-width: 0;
@@ -118,7 +118,15 @@
   .v-bento[data-variant="interlock"]
   .v-bento-builder__tile {
   gap: var(--s-2);
-  padding: var(--s-5) var(--s-6) var(--s-7);
+  padding-block: var(--s-7);
+  padding-inline: max(var(--s-6), calc(15.75cqi / var(--bento-columns) + 8px));
+}
+@container (max-height: 120px) {
+  .v-bento-builder__board
+    .v-bento[data-variant="interlock"]
+    .v-bento__label {
+    -webkit-line-clamp: 2;
+  }
 }
 .v-bento-builder__board .v-bento__label {
   font-size: clamp(12px, min(12cqi, 18cqb), 27px);
