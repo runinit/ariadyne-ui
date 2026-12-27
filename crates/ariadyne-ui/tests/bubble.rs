@@ -199,3 +199,26 @@ fn merges_caller_attributes_and_as_overrides() {
         ],
     );
 }
+
+#[test]
+fn plain_avatar_class_inside_bubble_row_does_not_match_avatar_base_rule() {
+    let html = render(|| {
+        rsx! {
+            Bubble {
+                BubbleRow {
+                    div { class: "v-avatar", "SJ" }
+                    Avatar { AvatarFallback { "MS" } }
+                    BubbleContent { "Hello" }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"<div class="v-avatar">SJ</div>"#,
+            r#"<span class="v-avatar" data-part="root" data-slot="avatar""#,
+            r#"<div class="v-bubble" data-part="content" data-slot="bubble-content""#,
+        ],
+    );
+}

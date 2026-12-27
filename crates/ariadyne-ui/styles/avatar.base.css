@@ -1,4 +1,4 @@
-.v-avatar {
+.v-avatar:where([data-slot="avatar"]) {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -15,59 +15,59 @@
   letter-spacing: 0.01em;
 }
 
-.v-avatar.-square {
+.v-avatar:where([data-slot="avatar"]).-square {
   border-radius: var(--r-card-sm);
 }
 
-.v-avatar.-pink {
+.v-avatar:where([data-slot="avatar"]).-pink {
   --c: var(--v-pink);
   color: var(--v-on-accent);
 }
 
-.v-avatar.-yellow {
+.v-avatar:where([data-slot="avatar"]).-yellow {
   --c: var(--v-yellow);
   color: var(--v-on-accent);
 }
 
-.v-avatar.-olive {
+.v-avatar:where([data-slot="avatar"]).-olive {
   --c: var(--v-olive);
   color: var(--v-on-accent);
 }
 
-.v-avatar.-blue {
+.v-avatar:where([data-slot="avatar"]).-blue {
   --c: var(--v-blue);
   color: var(--v-on-accent);
 }
 
-.v-avatar.-ink {
+.v-avatar:where([data-slot="avatar"]).-ink {
   --c: var(--v-ink);
   color: var(--v-on-ink);
 }
 
-.v-avatar.-sm {
+.v-avatar:where([data-slot="avatar"]).-sm {
   width: 28px;
   height: 28px;
   font-size: var(--fs-caps);
 }
 
-.v-avatar.-lg {
+.v-avatar:where([data-slot="avatar"]).-lg {
   width: 110px;
   height: 110px;
   font-size: 34px;
   letter-spacing: -0.01em;
 }
 
-.v-avatar-stack {
+.v-avatar-stack:where([data-slot="avatar-group"]) {
   display: inline-flex;
   align-items: center;
 }
 
-.v-avatar-wrap {
+.v-avatar-wrap:where([data-slot="avatar-wrapper"]) {
   position: relative;
   display: inline-block;
 }
 
-.v-hex {
+.v-hex:where([data-slot="avatar-hex"]) {
   width: 32px;
   height: 32px;
   display: inline-grid;
@@ -81,7 +81,7 @@
   filter: drop-shadow(0 0 0 var(--v-canvas));
 }
 
-.v-hexgroup {
+.v-hexgroup:where([data-slot="avatar-hex-group"]) {
   display: flex;
   gap: 0;
   align-items: center;
