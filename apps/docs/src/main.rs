@@ -24,10 +24,7 @@ use route::Route;
 use search::DocsSearchContext;
 use theme::DocsThemeContext;
 
-const DOCS_CSS: Asset = asset!(
-    "/assets/docs.css",
-    AssetOptions::css().with_static_head(true)
-);
+const DOCS_CSS: Asset = asset!("/assets/docs.css", AssetOptions::css());
 
 fn main() {
     // Apply saved or system color scheme before first render to prevent a flash.

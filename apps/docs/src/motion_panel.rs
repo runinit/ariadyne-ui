@@ -14,6 +14,7 @@ use dioxus::prelude::*;
 pub(crate) fn DocsMotionPanel(
     #[props(default = "Motion".to_string())] label: String,
     #[props(default)] icon_only: bool,
+    #[props(default = ButtonVariant::Ghost)] variant: ButtonVariant,
 ) -> Element {
     let mut open = use_signal(|| false);
     rsx! {
@@ -22,7 +23,8 @@ pub(crate) fn DocsMotionPanel(
                 r#as: move |slot: Slot| rsx! {
                     Button {
                         size: ButtonSize::Sm,
-                        variant: ButtonVariant::Secondary,
+                        variant,
+                        class: "docs-motion-launch",
                         aria_label: icon_only.then_some("Motion settings"),
                         attributes: slot.attributes,
                         {slot.children}

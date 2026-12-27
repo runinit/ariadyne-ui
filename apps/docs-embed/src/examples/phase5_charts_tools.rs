@@ -179,10 +179,12 @@ fn word_relay_tone(value: &str) -> WordRelayTone {
 
 fn activity_series() -> (Vec<ChartPoint>, Vec<ChartSeries>) {
     let data = [
-        ("Mon", 12.0, 8.0),
-        ("Tue", 20.0, 6.0),
-        ("Wed", 14.0, 16.0),
-        ("Thu", 24.0, 10.0),
+        ("Mon", 18.0, 10.0),
+        ("Tue", 28.0, 14.0),
+        ("Wed", 22.0, 24.0),
+        ("Thu", 34.0, 18.0),
+        ("Fri", 26.0, 22.0),
+        ("Sat", 38.0, 28.0),
     ]
     .into_iter()
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
@@ -210,10 +212,35 @@ fn activity_slices() -> Vec<ChartSlice> {
 }
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
-    let width = if compact { "320px" } else { "640px" };
+    let wide = matches!(
+        name,
+        "adjuster"
+            | "ambient-background"
+            | "appearance"
+            | "area-chart"
+            | "bar-chart"
+            | "chart"
+            | "code-block"
+            | "depth-background"
+            | "line-chart"
+            | "particle-text"
+            | "pattern-background"
+            | "pie-chart"
+            | "radar-chart"
+            | "radial-chart"
+            | "semantic-bloom"
+            | "text-ribbon"
+    );
+    let max_width = if compact { "320px" } else { "680px" };
+    let class = if wide {
+        "embed-demo embed-demo--wide"
+    } else {
+        "embed-demo"
+    };
     rsx! {
         div {
-            style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;min-width:0;max-width:{width};margin-inline:auto;overflow-wrap:anywhere",
+            class: "{class}",
+            style: "max-width:{max_width}",
             Demo { key: "{name}-{config.revision}", name: name.to_owned(), config: config.clone() }
         }
     }
@@ -224,9 +251,9 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
 fn Demo(name: String, config: EmbedConfig) -> Element {
     match name.as_str() {
         "adjuster" => {
-            let appearance = config.appearance == "open";
+            let open = config.appearance != "closed";
             rsx! {
-                Adjuster { key: "{config.appearance}", default_open: appearance }
+                Adjuster { key: "{config.appearance}", default_open: open }
             }
         }
         "ambient-background" => {
@@ -234,8 +261,12 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let mut paused = use_signal(|| false);
 
             rsx! {
-                AmbientBackground { variant, paused: paused(), style: "min-height:180px", "Reading room" }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-field-frame",
+                    AmbientBackground { variant, paused: paused(), style: "min-height:220px;display:grid;place-items:center", strong { "Reading room" } }
+                }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "appearance" => {
@@ -268,14 +299,22 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             rsx! {
                 ArticleHeadings {
                     heading_level: 3,
-                    items: vec![ArticleHeadingItem {
-                        id: "coast".into(), title: "Along the coast".into(),
-                        meta: Some("4 min read".into()), href: None,
-                    }],
+                    items: vec![
+                        ArticleHeadingItem {
+                            id: "coast".into(), title: "Along the coast".into(),
+                            meta: Some("4 min read".into()), href: None,
+                        },
+                        ArticleHeadingItem {
+                            id: "paper".into(), title: "Notes on warm paper".into(),
+                            meta: Some("6 min read".into()), href: None,
+                        },
+                    ],
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "bar-chart" => {
@@ -300,21 +339,27 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     from_text: "First draft", to_text: "Final copy",
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "chart" => {
-            let mut pages = use_signal(|| 12u32);
+            let mut pages = use_signal(|| 18u32);
             let data = vec![
-                ChartDatum::new("Mon", Some(8.0)),
-                ChartDatum::new("Tue", Some(16.0)),
+                ChartDatum::new("Mon", Some(12.0)),
+                ChartDatum::new("Tue", Some(20.0)),
                 ChartDatum::new("Wed", Some(f64::from(pages()))),
+                ChartDatum::new("Thu", Some(26.0)),
+                ChartDatum::new("Fri", Some(22.0)),
             ];
 
             rsx! {
                 Chart { data, caption: "Pages read this week", show_table: true }
-                Button { onclick: move |_| pages += 1, "Log a page" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| pages += 2, "Log 2 pages" }
+                }
             }
         }
         "chart-tooltip" => {
@@ -330,14 +375,16 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             );
 
             rsx! {
-                div { style: "position:relative;height:190px;max-width:260px",
+                div { style: "position:relative;height:190px;width:260px",
                     ChartTooltip {
                         active: Some(point), presentation: variant,
                         position: PlotPoint { x: 8.0, y: 8.0 },
                         bounds: ChartTooltipBounds { width: 260.0, height: 190.0 },
                     }
                 }
-                Button { onclick: move |_| later.toggle(), if later() { "Show Monday" } else { "Show Tuesday" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| later.toggle(), if later() { "Show Monday" } else { "Show Tuesday" } }
+                }
             }
         }
         "code-block" => {
@@ -350,9 +397,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "depth-background" => {
             let variant = depth_background_variant(&config.variant);
             rsx! {
-                div { style: "position:relative;isolation:isolate;display:grid;place-items:center;min-height:200px;overflow:hidden",
+                div { class: "embed-field-frame", style: "display:grid;place-items:center;min-height:220px",
                     DepthBackground { variant: variant }
-                    span { style: "position:relative;background:var(--v-surface);padding:8px", "Field journal" }
+                    span { style: "position:relative;background:var(--v-paper);padding:var(--s-2) var(--s-4);border-radius:var(--r-pill);border:1px solid var(--v-border)", "Field journal" }
                 }
             }
         }
@@ -366,8 +413,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "Ideas fall into place",
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "float-layer" => {
@@ -375,7 +424,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 FloatLayer { depth: if still { 0.0 } else { 12.0 }, drift: if still { 0.0 } else { 4.0 },
-                    p { "A note in the margin" }
+                    div { class: "embed-tab-panel", style: "max-width:300px",
+                        strong { "Margin note" }
+                        p { "Drifts gently in response to viewport scroll and idle motion." }
+                    }
                 }
             }
         }
@@ -392,25 +444,31 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "particle-text" => {
-            let size = reference_text_size(&config.size);
+            let size = if config.size == "default" {
+                ReferenceTextSize::Lg
+            } else {
+                reference_text_size(&config.size)
+            };
             let mut paused = use_signal(|| false);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
                 ParticleText {
-                    text: "Ink",
+                    text: "Ariadyne",
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "pattern-background" => {
             let variant = pattern_background_variant(&config.variant);
             rsx! {
-                div { style: "position:relative;isolation:isolate;display:grid;place-items:center;min-height:200px;overflow:hidden",
+                div { class: "embed-field-frame", style: "display:grid;place-items:center;min-height:220px",
                     PatternBackground { variant: variant }
-                    span { style: "position:relative;background:var(--v-surface);padding:8px", "Field journal" }
+                    span { style: "position:relative;background:var(--v-paper);padding:var(--s-2) var(--s-4);border-radius:var(--r-pill);border:1px solid var(--v-border)", "Field journal" }
                 }
             }
         }
@@ -456,7 +514,8 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 ScrollReveal { text: "The river comes into focus", size, progress: Some(progress()) }
-                label { "Reveal progress"
+                label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2)",
+                    "Reveal progress"
                     input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{progress}",
                         style: "min-height:28px",
                         oninput: move |event| {
@@ -472,7 +531,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 SemanticBloom { text: "Bloom", tone, paused: paused() }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "text-reveal" => {
@@ -481,8 +542,12 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
-                TextReveal { text: "Morning on the water", variant, split: appearance, replay_key: replay() }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-display",
+                    TextReveal { text: "Morning on the water", variant, split: appearance, replay_key: replay() }
+                }
+                div { class: "embed-actions",
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "text-ribbon" => {
@@ -492,7 +557,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 TextRibbon { text: "Around the garden", shape: variant, tone, paused: paused() }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "typography-vortex" => {
@@ -505,8 +572,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "Orbit",
                     size, paused: paused(), pulse: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Pulse" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Pulse" }
+                }
             }
         }
         "variable-proximity" => {
@@ -519,7 +588,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "Come closer", variant,
                     size, paused: paused(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "warp-text" => {
@@ -531,7 +602,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "Slow waves",
                     size, paused: paused(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "word-relay" => {
@@ -540,16 +613,20 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let mut paused = use_signal(|| false);
 
             rsx! {
-                WordRelay {
-                    words: vec!["Collect".to_string(), "Connect".to_string(), "Create".to_string()],
-                    split: appearance, tone, auto: true, paused: paused(),
+                div { class: "embed-display",
+                    WordRelay {
+                        words: vec!["Collect".to_string(), "Connect".to_string(), "Create".to_string()],
+                        split: appearance, tone, auto: true, paused: paused(),
+                    }
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                }
             }
         }
         "word-stream" => {
             let size = reference_text_size(&config.size);
-            let mut paused = use_signal(|| true);
+            let mut paused = use_signal(|| false);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
@@ -557,8 +634,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "A note becomes a story",
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "writing-caret" => {
@@ -566,8 +645,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let brief = config.appearance != "extended";
 
             rsx! {
-                p { "A thought in progress" WritingCaret { replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 } } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                p { class: "embed-display", "A thought in progress" WritingCaret { replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 } } }
+                div { class: "embed-actions",
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         "zoom-words" => {
@@ -580,8 +661,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     text: "Take a closer look",
                     size, paused: paused(), replay_key: replay(),
                 }
-                Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                Button { onclick: move |_| replay += 1, "Replay" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                }
             }
         }
         _ => rsx! {},

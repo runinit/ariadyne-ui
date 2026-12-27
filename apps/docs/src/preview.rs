@@ -11,9 +11,9 @@ use ariadyne_ui::{
         AmbientBackground, AmbientBackgroundVariant, AnimatedIcon, Button, ButtonSize,
         ButtonVariant, Card, CardSize, CardVariant, ControlRadius, CopyButton, DepthBackground,
         DepthBackgroundVariant, IconSize, Label, LabelSize, PatternBackground,
-        PatternBackgroundVariant, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-        Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, TooltipContent, TooltipTrigger,
-        icons,
+        PatternBackgroundVariant, Popover, PopoverContent, PopoverTrigger, Select, SelectContent,
+        SelectItem, SelectTrigger, SelectValue, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip,
+        TooltipContent, TooltipTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -156,7 +156,7 @@ fn Picker(
         div { class: "docs-workbench-choice",
             Label { size: LabelSize::Sm, r#for: id.clone(), "{label}" }
             Select { value: Some(value.clone()), on_value_change: onchange,
-                SelectTrigger { id, aria_label: label,
+                SelectTrigger { id, class: "-sm", aria_label: label,
                     SelectValue { "{option_label(&value)}" }
                 }
                 SelectContent {
@@ -247,8 +247,14 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let mut viewport = use_signal(|| "full".to_string());
     let mut theme = use_signal(|| "auto".to_string());
     use_context_provider(|| StageMode(theme));
-    let mut background = use_signal(|| "dots".to_string());
-    let mut compact = use_signal(|| false);
+    let mut background = use_signal(|| {
+        if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
+            "plain".to_string()
+        } else {
+            "dots".to_string()
+        }
+    });
+    let mut bg_open = use_signal(|| false);
     let snapshot = config();
     // The embed resets its own subtree without navigating the frame.
     let revision = if examples::is_inline(&name) {
@@ -258,8 +264,31 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     };
     let code = examples::example_code(&name, &snapshot);
     let mode = theme();
-    let stage_mode = (mode != "auto").then_some(mode);
+    let stage_mode = (mode != "auto").then_some(mode.clone());
     let copy = code.clone();
+    let has_controls = guide.variants.len() > 1
+        || guide.sizes.len() > 1
+        || !guide.extra_controls.is_empty()
+        || guide.configurable_radius;
+    let default_bg =
+        if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
+            "plain"
+        } else {
+            "dots"
+        };
+    let next_theme_label = match mode.as_str() {
+        "light" => "Light",
+        "dark" => "Dark",
+        _ => "Auto",
+    };
+    let vp = viewport();
+    let vp_label = match vp.as_str() {
+        "tablet" => "768px",
+        "mobile" => "390px",
+        _ => "Full",
+    };
+    let bg_label = option_label(&background());
+    let bg_aria = format!("Stage background: {bg_label}");
     rsx! {
         Card { variant: CardVariant::Panel, class: "docs-preview",
             Tabs { value: Some(tab()), on_value_change: move |v| tab.set(v),
@@ -269,6 +298,94 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                         TabsTrigger { value: "code", "Rust RSX" }
                     }
                     div { class: "docs-preview-tools",
+                        Tooltip {
+                            TooltipTrigger {
+                                r#as: move |slot: Slot| rsx! {
+                                    Button {
+                                        size: ButtonSize::Sm,
+                                        variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
+                                        aria_label: "Cycle preview viewport ({vp_label})",
+                                        attributes: slot.attributes,
+                                        {slot.children}
+                                    }
+                                },
+                                onclick: move |_| {
+                                    let next = match viewport.peek().as_str() {
+                                        "full" => "tablet",
+                                        "tablet" => "mobile",
+                                        _ => "full",
+                                    };
+                                    viewport.set(next.to_string());
+                                },
+                                AnimatedIcon {
+                                    icon: if vp == "mobile" { icons::SMARTPHONE } else { icons::MONITOR },
+                                    size: IconSize::Sm,
+                                }
+                                "{vp_label}"
+                            }
+                            TooltipContent { "Cycle viewport width (Full / 768px / 390px)" }
+                        }
+                        Tooltip {
+                            TooltipTrigger {
+                                r#as: move |slot: Slot| rsx! {
+                                    Button {
+                                        size: ButtonSize::Sm,
+                                        variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
+                                        aria_label: "Cycle preview theme ({next_theme_label})",
+                                        attributes: slot.attributes,
+                                        {slot.children}
+                                    }
+                                },
+                                onclick: move |_| {
+                                    let next = match theme.peek().as_str() {
+                                        "auto" => "dark",
+                                        "dark" => "light",
+                                        _ => "auto",
+                                    };
+                                    theme.set(next.to_string());
+                                },
+                                AnimatedIcon {
+                                    icon: if mode == "dark" { icons::MOON } else { icons::SUN },
+                                    size: IconSize::Sm,
+                                }
+                                "{next_theme_label}"
+                            }
+                            TooltipContent { "Cycle preview theme (Auto / Dark / Light)" }
+                        }
+                        Popover { open: Some(bg_open()), on_open_change: move |v| bg_open.set(v),
+                            PopoverTrigger {
+                                r#as: move |slot: Slot| rsx! {
+                                    Button {
+                                        size: ButtonSize::Sm,
+                                        variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
+                                        aria_label: bg_aria.clone(),
+                                        attributes: slot.attributes,
+                                        {slot.children}
+                                    }
+                                },
+                                AnimatedIcon { icon: icons::SPARKLES, size: IconSize::Sm }
+                                "{bg_label}"
+                            }
+                            PopoverContent { class: "docs-bg-popover",
+                                div { class: "docs-bg-picker-grid",
+                                    for &opt in BACKGROUNDS {
+                                        Button {
+                                            key: "{opt}",
+                                            size: ButtonSize::Sm,
+                                            variant: if background() == opt { ButtonVariant::Accent } else { ButtonVariant::Ghost },
+                                            onclick: move |_| {
+                                                background.set(opt.to_string());
+                                                bg_open.set(false);
+                                            },
+                                            "{option_label(opt)}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         DocsMotionPanel { icon_only: true }
                         Tooltip {
                             TooltipTrigger {
@@ -276,6 +393,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                     Button {
                                         size: ButtonSize::Sm,
                                         variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
                                         aria_label: "Reset example",
                                         attributes: slot.attributes,
                                         {slot.children}
@@ -288,10 +406,9 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                             revision,
                                             ..PreviewConfig::from_guide(guide)
                                         });
-                                    compact.set(false);
                                     theme.set("auto".into());
                                     viewport.set("full".into());
-                                    background.set("dots".into());
+                                    background.set(default_bg.into());
                                 },
                                 AnimatedIcon {
                                     icon: icons::REFRESH_CW,
@@ -318,64 +435,41 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     }
                 }
                 TabsContent { value: "preview",
-                    div { class: "docs-workbench-controls",
-                        if guide.variants.len() > 1 {
-                            Picker {
-                                label: "Variant",
-                                options: guide.variants,
-                                value: snapshot.variant.clone(),
-                                onchange: move |v| config.write().variant = v,
+                    if has_controls {
+                        div { class: "docs-workbench-controls",
+                            if guide.variants.len() > 1 {
+                                Picker {
+                                    label: "Variant",
+                                    options: guide.variants,
+                                    value: snapshot.variant.clone(),
+                                    onchange: move |v| config.write().variant = v,
+                                }
                             }
-                        }
-                        if guide.sizes.len() > 1 {
-                            Picker {
-                                label: "Size",
-                                options: guide.sizes,
-                                value: snapshot.size.clone(),
-                                onchange: move |v| config.write().size = v,
+                            if guide.sizes.len() > 1 {
+                                Picker {
+                                    label: "Size",
+                                    options: guide.sizes,
+                                    value: snapshot.size.clone(),
+                                    onchange: move |v| config.write().size = v,
+                                }
                             }
-                        }
-                        for axis in guide.extra_controls {
-                            Picker {
-                                key: "{axis.key}",
-                                label: axis.label,
-                                options: axis.options,
-                                value: snapshot.extra(axis.key).to_owned(),
-                                onchange: move |v| config.write().set_extra(axis.key, v),
+                            for axis in guide.extra_controls {
+                                Picker {
+                                    key: "{axis.key}",
+                                    label: axis.label,
+                                    options: axis.options,
+                                    value: snapshot.extra(axis.key).to_owned(),
+                                    onchange: move |v| config.write().set_extra(axis.key, v),
+                                }
                             }
-                        }
-                        if guide.configurable_radius {
-                            Picker {
-                                label: "Corners",
-                                options: &["default", "square", "soft", "round", "pill"][..],
-                                value: radius_to_str(snapshot.radius).to_owned(),
-                                onchange: move |v: String| config.write().radius = radius_from_str(&v),
+                            if guide.configurable_radius {
+                                Picker {
+                                    label: "Corners",
+                                    options: &["default", "square", "soft", "round", "pill"][..],
+                                    value: radius_to_str(snapshot.radius).to_owned(),
+                                    onchange: move |v: String| config.write().radius = radius_from_str(&v),
+                                }
                             }
-                        }
-                        Picker {
-                            label: "Theme",
-                            options: &["auto", "light", "dark"][..],
-                            value: theme(),
-                            onchange: move |v| theme.set(v),
-                        }
-                        Picker {
-                            label: "Viewport",
-                            options: &["full", "tablet", "mobile"][..],
-                            value: viewport(),
-                            onchange: move |v| viewport.set(v),
-                        }
-                        Picker {
-                            label: "Background",
-                            options: BACKGROUNDS,
-                            value: background(),
-                            onchange: move |v| background.set(v),
-                        }
-                        label {
-                            Switch {
-                                checked: Some(compact()),
-                                on_checked_change: move |v| compact.set(v),
-                            }
-                            "Compact"
                         }
                     }
                     div { class: "docs-preview-stage", "data-mode": stage_mode,
@@ -396,7 +490,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                     "data-example": "{name}",
                                     "data-variant": "{snapshot.variant}",
                                     "data-size": "{snapshot.size}",
-                                    {examples::render_example(&name, &snapshot, compact())}
+                                    {examples::render_example(&name, &snapshot, false)}
                                 }
                             }
                         }

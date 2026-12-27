@@ -285,7 +285,6 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
         r#"data-slot="tabs""#,
         r#"data-slot="code-block""#,
         r#"data-slot="copy-button""#,
-        r#"data-slot="switch""#,
         r#"data-slot="table""#,
         r#"data-slot="kbd""#,
         r#"data-slot="shape-artwork""#,

@@ -195,23 +195,25 @@ pub(crate) fn DocsLayout() -> Element {
                     }
                 }
                 if expanded() {
-                    div {
-                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                            "{live_count} / {total} live"
-                        }
-                    }
-                }
-                Button {
-                    variant: ButtonVariant::Secondary,
-                    size: ButtonSize::Sm,
-                    shape: ButtonShape::Card,
-                    class: "docs-search-launch",
-                    aria_label: (!expanded()).then_some("Search library"),
-                    onclick: move |_| search.open_search(),
-                    AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
-                    if expanded() {
-                        span { "Search library" }
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        size: ButtonSize::Sm,
+                        shape: ButtonShape::Card,
+                        class: "docs-search-launch",
+                        onclick: move |_| search.open_search(),
+                        AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
+                        span { class: "docs-search-label", "Search library" }
                         Kbd { "⌘K" }
+                    }
+                } else {
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        size: ButtonSize::Sm,
+                        shape: ButtonShape::Card,
+                        class: "docs-search-launch",
+                        aria_label: Some("Search library"),
+                        onclick: move |_| search.open_search(),
+                        AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     }
                 }
                 div { class: "docs-index-content",
@@ -224,8 +226,8 @@ pub(crate) fn DocsLayout() -> Element {
                 }
                 SidebarFooter {
                     div { class: "docs-rail-settings",
-                        ThemeControl { show_label: expanded() }
-                        AppearanceMenu { compact:true }
+                        ThemeControl { show_label: false }
+                        AppearanceMenu { compact: true }
                         DocsMotionPanel { label: "Motion", icon_only: !expanded() }
                     }
                 }

@@ -1,5 +1,5 @@
 use super::EmbedConfig;
-use ariadyne_ui::ui::*;
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 fn accordion_appearance(value: &str) -> AccordionAppearance {
@@ -123,7 +123,36 @@ fn hover_card_appearance(value: &str) -> HoverCardAppearance {
 }
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
-    let width = if compact { "20rem" } else { "36rem" };
+    let wide = matches!(
+        name,
+        "accordion"
+            | "activity-feed"
+            | "agent-chat"
+            | "aspect-ratio"
+            | "attachment"
+            | "bento-builder"
+            | "bento-grid"
+            | "compact-dashboard"
+            | "conversation-panel"
+            | "data-table"
+            | "focus-session"
+            | "invite-card"
+    );
+    let max_width = if compact {
+        "22rem"
+    } else if matches!(
+        name,
+        "data-table" | "bento-builder" | "bento-grid" | "agent-chat"
+    ) {
+        "44rem"
+    } else {
+        "36rem"
+    };
+    let class = if wide {
+        "embed-demo embed-demo--wide"
+    } else {
+        "embed-demo"
+    };
     let demo = match name {
         "accordion" => {
             rsx! { AccordionDemo { appearance: accordion_appearance(&config.appearance) } }
@@ -167,7 +196,8 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
     rsx! {
         div {
             key: "{config:?}",
-            style: "display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3);width:100%;max-width:{width};min-width:0;max-height:36rem;overflow:auto;overscroll-behavior:contain;padding:var(--s-2);box-sizing:border-box",
+            class: "{class}",
+            style: "max-width:{max_width}",
             {demo}
         }
     }
@@ -179,11 +209,15 @@ fn AccordionDemo(appearance: AccordionAppearance) -> Element {
         Accordion { appearance: appearance, collapsible: true, default_value: "hours",
             AccordionItem { value: "hours",
                 AccordionTrigger { "When is the studio open?" }
-                AccordionContent { "Weekdays from nine to five." }
+                AccordionContent { "Weekdays from nine to five, with quiet printmaking sessions on Wednesday mornings." }
             }
             AccordionItem { value: "visit",
-                AccordionTrigger { "Can I visit?" }
-                AccordionContent { "Drop in on Friday afternoons." }
+                AccordionTrigger { "Can I drop in for a critique?" }
+                AccordionContent { "Open table critiques run every Friday afternoon at three — bring work in progress." }
+            }
+            AccordionItem { value: "motion",
+                AccordionTrigger { "How does reduced motion behave?" }
+                AccordionContent { "Every disclosure settles immediately with zero spring travel when prefers-reduced-motion is active." }
             }
         }
     }
@@ -193,7 +227,9 @@ fn AccordionDemo(appearance: AccordionAppearance) -> Element {
 fn ActionDockDemo() -> Element {
     let mut assembled = use_signal(|| true);
     rsx! {
-        Button { onclick: move |_| assembled.toggle(), if assembled() { "Scatter" } else { "Assemble" } }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| assembled.toggle(), if assembled() { "Scatter" } else { "Assemble" } }
+        }
         ActionDock { assembled: assembled() }
     }
 }
@@ -262,9 +298,11 @@ fn AgentStateDemo(status: AgentStatus, size: AgentStateSize) -> Element {
 fn AspectRatioDemo(variant: AspectRatioVariant) -> Element {
     let mut square = use_signal(|| false);
     rsx! {
-        Button { onclick: move |_| square.toggle(), if square() { "Use 16:9" } else { "Use 1:1" } }
         AspectRatio { variant: variant, ratio: if square() { 1.0 } else { 16.0 / 9.0 },
-            div { style: "display:grid;place-items:center;height:100%", if square() { "1:1" } else { "16:9" } }
+            div { style: "display:grid;place-items:center;height:100%;font-family:var(--font-display);font-size:var(--fs-title)", if square() { "1 : 1" } else { "16 : 9" } }
+        }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| square.toggle(), if square() { "Use 16:9" } else { "Use 1:1" } }
         }
     }
 }
@@ -273,20 +311,22 @@ fn AspectRatioDemo(variant: AspectRatioVariant) -> Element {
 fn AssemblyPartDemo(tone: AssemblyPartTone) -> Element {
     let mut wide = use_signal(|| false);
     rsx! {
-        Button { onclick: move |_| wide.toggle(), "Reshape" }
-        div { style: "position:relative;height:100px",
+        div { style: "position:relative;width:220px;height:96px",
             AssemblyPart {
                 identity: "sample",
                 tone: tone,
                 interactive: false,
                 rect: if wide() {
-                    AssemblyRect::new(12.0, 20.0, 180.0, 48.0)
+                    AssemblyRect::new(20.0, 24.0, 180.0, 48.0)
                 } else {
-                    AssemblyRect::new(12.0, 8.0, 76.0, 76.0)
+                    AssemblyRect::new(72.0, 10.0, 76.0, 76.0)
                 },
                 contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Circle },
                 "A"
             }
+        }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| wide.toggle(), "Reshape" }
         }
     }
 }
@@ -345,7 +385,6 @@ fn BentoGridDemo(variant: BentoVariant) -> Element {
         ("Notes", "Ideas")
     };
     rsx! {
-        Button { onclick: move |_| swapped.toggle(), "Swap labels" }
         BentoGrid { variant: variant, layout: BentoLayout {
             columns: 2,
             rows: 2,
@@ -355,6 +394,9 @@ fn BentoGridDemo(variant: BentoVariant) -> Element {
                 BentoTile { id: "b".into(), x: 1, y: 0, width: 1, height: 2, label: right.into() },
             ],
         } }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| swapped.toggle(), "Swap labels" }
+        }
     }
 }
 
@@ -394,17 +436,64 @@ fn ConversationPanelDemo() -> Element {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct NoteRow {
+    title: &'static str,
+    collection: &'static str,
+    updated: &'static str,
+}
+
 #[component]
 fn DataTableDemo(appearance: TableAppearance) -> Element {
-    let cell = use_callback(|name: &'static str| rsx! { "{name}" });
-    let sort = use_callback(|name: &'static str| DataTableSortValue::Text(name.to_owned()));
+    let title_cell = use_callback(|row: NoteRow| rsx! { strong { "{row.title}" } });
+    let coll_cell = use_callback(|row: NoteRow| rsx! { "{row.collection}" });
+    let upd_cell = use_callback(|row: NoteRow| rsx! { "{row.updated}" });
+    let title_sort = use_callback(|row: NoteRow| DataTableSortValue::Text(row.title.to_owned()));
+    let coll_sort =
+        use_callback(|row: NoteRow| DataTableSortValue::Text(row.collection.to_owned()));
+    let rows = vec![
+        NoteRow {
+            title: "Coastal field notes",
+            collection: "Journal",
+            updated: "Today",
+        },
+        NoteRow {
+            title: "Spring damping curve",
+            collection: "Motion",
+            updated: "Yesterday",
+        },
+        NoteRow {
+            title: "Warm paper tokens",
+            collection: "Palette",
+            updated: "2 days ago",
+        },
+        NoteRow {
+            title: "Contour extrusion",
+            collection: "WebGL",
+            updated: "4 days ago",
+        },
+        NoteRow {
+            title: "Keyboard focus ring",
+            collection: "A11y",
+            updated: "1 week ago",
+        },
+        NoteRow {
+            title: "Typography scale",
+            collection: "Editorial",
+            updated: "2 weeks ago",
+        },
+    ];
     rsx! {
         DataTable {
             appearance: appearance,
-            caption: "Notebook titles",
-            data: vec!["Sketches", "Ideas", "Field notes"],
-            columns: vec![DataTableColumn::new("name", "Title", cell).sort_value(sort)],
-            page_size: 2,
+            caption: "Studio notebooks",
+            data: rows,
+            columns: vec![
+                DataTableColumn::new("title", "Title", title_cell).sort_value(title_sort),
+                DataTableColumn::new("collection", "Collection", coll_cell).sort_value(coll_sort),
+                DataTableColumn::new("updated", "Updated", upd_cell),
+            ],
+            page_size: 4,
         }
     }
 }
@@ -413,10 +502,12 @@ fn DataTableDemo(appearance: TableAppearance) -> Element {
 fn DirectionDemo() -> Element {
     let mut rtl = use_signal(|| true);
     rsx! {
-        Button { onclick: move |_| rtl.toggle(), "Switch language" }
         Direction { dir: if rtl() { TextDirection::Rtl } else { TextDirection::Ltr },
             if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
             else { p { lang: "en", "Welcome to the studio" } }
+        }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| rtl.toggle(), "Switch language" }
         }
     }
 }
@@ -425,10 +516,15 @@ fn DirectionDemo() -> Element {
 fn DrawerDemo() -> Element {
     rsx! {
         Drawer {
-            DrawerTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", "View session" }
+            DrawerTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { attributes: slot.attributes, {slot.children} }
+                },
+                "View session"
+            }
             DrawerContent {
                 DrawerHeader { DrawerTitle { "Open studio" } }
-                DrawerDescription { "Friday at three, in the print room." }
+                DrawerDescription { "Friday at three, in the print room. Bring drafts and sketches." }
                 DrawerFooter { DrawerClose { "Done" } }
             }
         }
