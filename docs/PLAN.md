@@ -148,6 +148,29 @@ Do not copy or reintroduce upstream library bugs to chase raw attribute equality
     - `textarea.css` (`/* deviates: ... */`): keeps dark-mode `:root[data-mode="dark"]` textarea surface/focus rules off inner `<textarea>` elements inside `[data-slot="textarea-composer"]` and aligns inner textarea radius with `min(var(--v-control-radius, var(--r-panel)), 20px)` so composer corners never double in dark mode or square corners.
     - `dock.css` (`/* deviates: ... */`): resets `:first-child` and `:last-child` dock label `transform` and `inset-inline` in `@media (hover: none), (pointer: coarse)` so all mobile touch dock labels align evenly above active dots.
     - `flow-press.css` (`/* deviates: ... */`): uses a translucent tint matching `--v-beige` on unselected `.v-tabs[data-flow-owned].v-glide.-pills` tabs so the `z-index: 0` travelling pill stays visible across middle tabs, and smoothly delays the active label contrast flip on `.v-tabs[data-flow-owned].v-glide:is(.-pills, .-lenses) > .v-tab[data-glide-active]` under `prefers-reduced-motion: no-preference` so destination text stays legible as the pill arrives.
+  - `calendar.css` & `date-picker.css` (Stage 6 audit pass): constrain calendar day cells with `grid-template-columns: minmax(0, 1fr)` so day button hit targets never overlap adjacent dates inside narrow popups, and add `<= 360px` / `<= 290px` compact padding and track sizing (keeping week numbers and range selection tappable on `320px` phones).
+  - `bento-builder.css`, `bento-grid.css` & `bento_builder.rs` (Stage 6 audit pass): use curved-seam safe horizontal padding (`calc(15.75cqi / var(--bento-columns) + 8px)`) and a 1-row label clamp so Interlock labels stay clear of reshaped seams, show `"Tap to select · Swap below"` on coarse pointers, and allow touch tap-to-select without scroll-cancelling drag.
+  - `tabs.css` & `tabs.rs` (Stage 6 audit pass): stack the Rail variant horizontally at `<= 480px` with synced `aria-orientation`, `data-orientation`, and arrow-key navigation so story content and actions stay inside narrow frames.
+  - `input-otp.css` (Stage 6 audit pass): add `<= 360px` flexible slot sizing and focus-ring padding so all six OTP slots and focus outlines stay unclipped inside `320px` cards.
+  - `presence.rs` (Stage 6 audit pass): add typed `MotionTarget`, `MotionInitial`, `MotionCurve`, `MotionTransition`, and `MotionExit` overrides on `MotionSurface`, restoring upstream custom entrance/exit/timing sequences while preserving presets and reduced-motion snapping.
+
+### Port audit discrepancy triage (`94876e3` -> `phase-8-review`)
+
+Baseline audit (`target/port-audit-94876e3/report.md`, React `81f1bc03` vs Dioxus `94876e3`, Chromium 159) ran `4,644` scheduled frames across `172` components (`67/172` exact in every frame; `2,353` exact, `466` DOM/styles only, `1,825` pixel changes, `0` size diffs, `0` execution errors).
+
+| Category | Scope / examples | Status / impact |
+| --- | --- | --- |
+| Shared Button SVG background handoff | `button.css` `:has(> svg.v-morph)` (first recorded diff on `69` components) | Intentional (`/* deviates */`): lets `svg.v-morph` paint filled button press and contour morphs. |
+| Select / DatePicker `"both"` morph | Default/contour `.v-select` triggers (`--mstroke` border preservation) | Intentional (WCAG 1.4.11): preserves 1px contour border after paint handoff to `svg.v-morph`. |
+| Translucent travelling pill | `Tabs`, `Preview`, `DataTable`, `Adjuster` (`flow-press.css`) | Intentional (`/* deviates */`): keeps travelling pill visible across middle tabs (e.g. `Tabs` `32/32` frames at `0 px`). |
+| WCAG 2.2 AA contrast & accessible labels | `dropzone`, `calendar`, `multi-select`, `dock`, `bento-builder`, `linear-modal`, `empty.css`, `button-group.css`, `infinite-spiral`, `appearance`, `chart` | Intentional: clears axe contrast, `aria-dialog-name`, `aria-hidden-focus`, `aria-prohibited-attr`, and WCAG 2.5.3 mismatches. |
+| `cmdk 1.1.1` behavior | `command`, `combobox` | Intentional (`0 px`): immediate `aria-activedescendant`, no frame-0 `[cmdk-empty]` flash, live `aria-controls`, omits empty `aria-labelledby`. |
+| 1-frame `lane`/`morph` tick order | `frame.rs` (`toggle`, `alert-dialog`, `select`, `drawer`, `sheet`, `motion-drawer`, `tooltip`, `organism-composition`) | Known timing offset: `lane::tick` runs before `morph::tick` when press-scale and morph run simultaneously on one element. |
+| 0.01px thumb rounding | `scroll_area.rs`, `slider.rs` | Known subpixel difference: floating-point thumb geometry rounding. |
+| Generated IDs | `agent-chat`, `adjuster`, `text-ribbon` | Known non-visual diff (`0 px`): generated radio `name` and `#ribbon-{id}` href-only identifiers. |
+| Three.js WebGL parity comparison | `glass-sculpture`, `flow-sculpture`, `particle-sculpture`, `shape-scene` | Verified in harness (`tools/parity/build.mjs` bundles pinned `three@0.185.1` for comparison only; Rust stays pure WebGL2 per D8; `run.mjs` waits for `[data-renderer]` readiness). All `56/56` frames match renderer state (`44` `"webgl"`, `12` `"error"`, `0` fallbacks, `0` errors). Remaining diffs are `data-engine="three.js r185"` (Three.js-only attribute), documented `Button` SVG background handoff, minor WebGL2 shader/AA deltas, and upstream's `1280px` `glass-sculpture` plane sidebars (Rust fills edge-to-edge). Note: the audit's `settled.log` `56/56 exact` claim was caused by `target/port-audit-94876e3/mobile-index.html` (React) shadowing `gallery/index.html` in `settled.mjs:41`. |
+| Base-selector scoping (`bubble`/`avatar`/`select`) | `message`, `message-scroller` | Resolved: scoping `bubble.base.css`, `avatar.base.css`, and `select.base.css` base selectors took `message` from `0/12` to `12/12` exact (`message-scroller` `0/20` -> `14/20`, remaining `6` are light-mode Button background). |
+| Newly timed `option-wheel` `stepping` state | `option-wheel` (`v-option-wheel__label` `@64ms`/`@160ms`) | Follow-up candidate (surfaced by new timed state in `states.mjs`): upstream animates label `opacity`/`translate` over `~200ms` on step while the port settles directly to `opacity: 1, translate: 0px`. All other 9 new timed states run cleanly (`accordion-gallery` `28/28` exact, `sidebar` `26/28`). |
 
 ## Decisions & open questions (updated 2026-12-25)
 
@@ -188,10 +211,12 @@ Bytes from `dx 0.7.12` release builds. Gzip uses `gzip -9` on stdin per file. Oz
 | Docs M5 host (Stage 4B) | 4B | 3,850,838 | 1,408,553 | 3,696,470 | 1,411,154 | 680,553 | 104,202 |
 | Docs M5 host (Stage 4B-2) | 4B-2 | 3,851,341 | 1,408,395 | 3,696,966 | 1,411,177 | 680,643 | 104,207 |
 | Docs M5 host (Stage 5 Pages, `--base-path /cojeev-dioxus`, `docs_bg-dxh9cf3b1c09fe7c8bc.wasm`) | 5 | 3,852,338 | 1,408,921 | 3,697,964 | 1,412,179 | 680,643 | 104,207 |
+| Docs host (`phase-8-review`, 47 inline: 42 core + `date-picker`, `motion-drawer`, `sheet`, `scroll-expand`, `scroll-organism`) | Audit fixes | 4,320,513 | 1,569,499 | — | — | 690,054 | 105,885 |
 | Docs M5 embed (130 + 3 widgets) | 3 | 6,056,285 | 2,156,910 | 5,777,373 | 2,153,864 | 680,155 | 101,404 |
 | Docs M5 embed (Stage 4B, `--base-path embed`) | 4B | 6,056,394 | 2,156,544 | 5,777,483 | 2,153,916 | 680,305 | 101,425 |
 | Docs M5 embed (Stage 4B-2, `--base-path embed`, active `dxhdf9318648850e5f`) | 4B-2 | 6,056,394 | 2,156,544 | — | — | 680,395 | 101,428 |
 | Docs M5 embed (Stage 5 Pages, `--base-path /cojeev-dioxus/embed`, `docs-embed_bg-dxh23b1ef1282f9ada.wasm`) | 5 | 6,056,427 | 2,156,623 | 5,777,516 | 2,153,866 | 680,395 | 101,428 |
+| Docs embed (`phase-8-review`, 125 late + 3 widgets, incl. native-scroll `scroll-reveal` and 6 full sculpture studios) | Audit fixes | 6,033,816 | 2,156,786 | — | — | 687,583 | 102,735 |
 | Gallery (172) | 2A | 10,707,017 | 3,481,580 | 10,144,704 | 3,462,067 | 679,339 | 101,023 |
 | Gallery (172) | 2B | 8,266,522 | 2,850,593 | 7,867,192 | 2,853,363 | 679,339 | 101,023 |
 | Core | 2A | 743,642 | 314,455 | 738,482 | 314,754 | 481,988 | 72,625 |

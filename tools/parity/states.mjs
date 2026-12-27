@@ -29,6 +29,11 @@ export default {
         await page.keyboard.press("ArrowLeft");
       },
     },
+    {
+      name: "selecting",
+      at: [64, 160, 480],
+      run: (page) => page.evaluate(() => document.querySelector(".v-accordion-gallery__panel:nth-child(2) button")?.click()),
+    },
   ],
   "action-dock": [
     { name: "select-files", run: click('button[aria-label="Files"]') },
@@ -744,6 +749,11 @@ export default {
         await page.keyboard.press("Escape");
       },
     },
+    {
+      name: "opening",
+      at: [64, 160, 480],
+      run: (page) => page.evaluate(() => document.querySelector("#trigger-single")?.click()),
+    },
   ],
   "depth-background": [
     { name: "still", run: click("#depth-toggle") },
@@ -766,6 +776,11 @@ export default {
   ],
   "dither-dissolve": [
     { name: "active", run: click("#dither-toggle") },
+    {
+      name: "dissolving",
+      at: [160, 608, 1200],
+      run: (page) => page.evaluate(() => document.querySelector("#dither-toggle")?.click()),
+    },
   ],
   "dither-sculpture": [
     { name: "halftone", run: (page) => page.selectOption("#dither-pattern", "halftone") },
@@ -942,7 +957,14 @@ export default {
     { name: "invalid", run: click("#glyph-invalid") },
     { name: "playing", at: [240], run: (page) => page.evaluate(() => document.querySelector("#glyph-pause").click()) },
   ],
-  "grain-dissolve": [{ name: "active", run: click("#grain-toggle") }],
+  "grain-dissolve": [
+    { name: "active", run: click("#grain-toggle") },
+    {
+      name: "dissolving",
+      at: [160, 656, 1312],
+      run: (page) => page.evaluate(() => document.querySelector("#grain-toggle")?.click()),
+    },
+  ],
   "grid-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
   ],
@@ -1102,6 +1124,11 @@ export default {
       },
     },
     { name: "scatter", run: click("#toggle-assembled") },
+    {
+      name: "scatter-moving",
+      at: [64, 208, 608],
+      run: (page) => page.evaluate(() => document.querySelector("#toggle-assembled")?.click()),
+    },
   ],
   item: [
     { name: "select-second", run: click("#item-row-1") },
@@ -1403,6 +1430,11 @@ export default {
     },
     { name: "remove-token", run: click('[aria-label="Remove Writing"]') },
     { name: "checklist", run: click("#mode-checklist") },
+    {
+      name: "opening",
+      at: [64, 160, 480],
+      run: (page) => page.evaluate(() => document.querySelector("#ms-main")?.click()),
+    },
   ],
   "native-select": [
     { name: "focus", run: (page) => page.focus("#basic") },
@@ -1489,6 +1521,11 @@ export default {
     { name: "compact", run: click("#pres-compact") },
     { name: "right", run: click("#side-right") },
     { name: "empty", run: click("#toggle-empty") },
+    {
+      name: "stepping",
+      at: [64, 160, 400],
+      run: (page) => page.evaluate(() => document.querySelector('#wheel [aria-label="Next option"]')?.click()),
+    },
   ],
   "orbit-images": [
     { name: "paused", run: click('button:has-text("Pause orbit")') },
@@ -1657,6 +1694,11 @@ export default {
   ],
   "pixel-swap": [
     { name: "active", run: click("#pixel-toggle") },
+    {
+      name: "swapping",
+      at: [160, 432, 864],
+      run: (page) => page.evaluate(() => document.querySelector("#pixel-toggle")?.click()),
+    },
   ],
   popover: [
     { name: "open", run: click("#open") },
@@ -2082,6 +2124,11 @@ export default {
     { name: "collapse", run: click("#sidebar-trigger") },
     { name: "expand", run: async (page) => { await page.click("#sidebar-trigger"); await page.click("#sidebar-trigger"); } },
     { name: "keyboard", run: async (page) => { await page.focus("#sidebar-trigger"); await page.keyboard.press("Enter"); await page.keyboard.press("Space"); } },
+    {
+      name: "collapsing",
+      at: [64, 160, 400],
+      run: (page) => page.evaluate(() => document.querySelector("#sidebar-trigger")?.click()),
+    },
   ],
   skeleton: [
     { name: "loaded", run: click("#toggle") },
@@ -2527,6 +2574,11 @@ export default {
   ],
   "wave-wipe": [
     { name: "active", run: click("#wave-wipe-toggle") },
+    {
+      name: "wiping",
+      at: [160, 560, 1104],
+      run: (page) => page.evaluate(() => document.querySelector("#wave-wipe-toggle")?.click()),
+    },
   ],
   "weave-background": [
     { name: "add-note", run: (page) => page.getByRole("button", { name: "Add a note" }).click() },
