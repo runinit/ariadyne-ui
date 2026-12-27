@@ -9,9 +9,9 @@ use crate::{
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedIcon, Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, Card,
-        CardSize, CardVariant, IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment,
-        MotionPresence, MotionSurface, PresencePreset, Separator, Shape, ShapeName, icons,
+        AnimatedIcon, Button, ButtonSize, ButtonVariant, Card, CardSize, CardVariant, IconSize,
+        LivingLink, LivingLinkDirection, LivingLinkTreatment, MotionPresence, MotionSurface,
+        PresencePreset, Separator, Shape, ShapeName, icons,
     },
 };
 use dioxus::prelude::*;
@@ -47,11 +47,6 @@ pub(crate) fn SiteHeader() -> Element {
     let search = use_docs_search();
     let current = use_route::<Route>();
     let home_href = route_href(&Route::Landing {});
-    let active_nav = match &current {
-        Route::Catalog {} | Route::Component { .. } => Some("components".to_string()),
-        Route::GettingStarted {} => Some("getting-started".to_string()),
-        _ => None,
-    };
 
     rsx! {
         a { class: "story-skip", href: "#story-main", "Skip to content" }
@@ -82,21 +77,27 @@ pub(crate) fn SiteHeader() -> Element {
                 span { class: "story-brand-ui", aria_hidden: "true", "for Dioxus" }
             }
             nav { class: "story-nav", aria_label: "Main navigation",
-                ButtonGroup {
-                    value: active_nav,
-                    aria_label: "Primary routes",
-                    ButtonGroupItem {
-                        value: "components",
-                        aria_current: matches!(current, Route::Catalog {} | Route::Component { .. }).then_some("page"),
-                        r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, None),
-                        "Components"
-                    }
-                    ButtonGroupItem {
-                        value: "getting-started",
-                        aria_current: matches!(current, Route::GettingStarted {}).then_some("page"),
-                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
-                        "Get started"
-                    }
+                Button {
+                    variant: if matches!(current, Route::Catalog {} | Route::Component { .. }) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::Catalog {} | Route::Component { .. }).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, None),
+                    "Components"
+                }
+                Button {
+                    variant: if matches!(current, Route::GettingStarted {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::GettingStarted {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
+                    "Get started"
                 }
             }
             div { class: "story-header-tools",

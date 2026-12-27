@@ -242,7 +242,6 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
     let landing = render_route("/");
     for slot in [
         r#"data-slot="card""#,
-        r#"data-slot="button-group""#,
         r#"data-slot="living-link""#,
         r#"data-slot="separator""#,
         r#"data-slot="animated-icon""#,

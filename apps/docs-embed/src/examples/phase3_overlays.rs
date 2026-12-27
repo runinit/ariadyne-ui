@@ -283,7 +283,6 @@ fn DatePickerDemo(
             mode: mode,
             appearance: appearance,
             radius: radius,
-            trigger_attributes: vec![Attribute::new("aria-label", "Visit dates", None, false)],
         }
     }
 }

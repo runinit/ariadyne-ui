@@ -265,6 +265,8 @@ pub fn Dropzone(
     #[props(default = true)]
     show_receipt: bool,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
+    /// Optional custom dropzone contents. When supplying custom content without visible accessible
+    /// text (such as icon-only markup), also pass `aria-label` or `aria-labelledby`.
     children: Option<Element>,
 ) -> Element {
     let id = use_hook(|| {
@@ -285,6 +287,9 @@ pub fn Dropzone(
     let mut last_error = use_signal(Vec::<DropzoneRejection>::new);
     #[cfg(target_arch = "wasm32")]
     let mut picker = use_hook(|| CopyValue::new(None::<web_sys::HtmlInputElement>));
+    #[cfg(target_arch = "wasm32")]
+    let mut picker_click =
+        use_hook(|| CopyValue::new(None::<crate::motion::browser::dom::Listener>));
 
     #[cfg(target_arch = "wasm32")]
     let mut config = use_hook(|| {
@@ -378,24 +383,27 @@ pub fn Dropzone(
         role: "button",
         tabindex: if is_disabled { "-1" } else { "0" },
         "aria-disabled": is_disabled.then_some("true"),
-        "aria-label": "Add files",
         "aria-describedby": described_by,
         onclick: move |_event: MouseEvent| {
             #[cfg(target_arch = "wasm32")]
             {
                 use wasm_bindgen::JsCast;
-                let data = _event.data();
-                let Some(web_ev) = data.downcast::<web_sys::Event>() else {
-                    return;
-                };
-                if web_ev.default_prevented() || *disabled.peek() {
+                if !_event.default_action_enabled() || *disabled.peek() {
                     return;
                 }
+                let data = _event.data();
                 if let Some(input) = picker.peek().as_ref() {
-                    let clicked_picker = web_ev
-                        .target()
-                        .and_then(|t| t.dyn_into::<web_sys::Node>().ok())
-                        .is_some_and(|node| node.is_same_node(Some(input.as_ref())));
+                    let clicked_picker = if let Some(web_ev) = data.downcast::<web_sys::MouseEvent>() {
+                        if web_ev.default_prevented() {
+                            return;
+                        }
+                        web_ev
+                            .target()
+                            .and_then(|t| t.dyn_into::<web_sys::Node>().ok())
+                            .is_some_and(|node| node.is_same_node(Some(input.as_ref())))
+                    } else {
+                        false
+                    };
                     if !clicked_picker {
                         input.click();
                     }
@@ -404,10 +412,11 @@ pub fn Dropzone(
         },
         onkeydown: move |event: KeyboardEvent| {
             #[cfg(target_arch = "wasm32")]
-            let cancelled = event
-                .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_sys::Event::default_prevented);
+            let cancelled = !event.default_action_enabled()
+                || event
+                    .data()
+                    .downcast::<web_sys::KeyboardEvent>()
+                    .is_some_and(|e| e.default_prevented());
             #[cfg(not(target_arch = "wasm32"))]
             let cancelled = false;
             if cancelled || *disabled.peek() {
@@ -424,10 +433,11 @@ pub fn Dropzone(
         },
         ondragenter: move |event: DragEvent| {
             #[cfg(target_arch = "wasm32")]
-            let cancelled = event
-                .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_sys::Event::default_prevented);
+            let cancelled = !event.default_action_enabled()
+                || event
+                    .data()
+                    .downcast::<web_sys::DragEvent>()
+                    .is_some_and(|e| e.default_prevented());
             #[cfg(not(target_arch = "wasm32"))]
             let cancelled = false;
             event.prevent_default();
@@ -460,10 +470,11 @@ pub fn Dropzone(
         },
         ondrop: move |event: DragEvent| {
             #[cfg(target_arch = "wasm32")]
-            let cancelled = event
-                .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_sys::Event::default_prevented);
+            let cancelled = !event.default_action_enabled()
+                || event
+                    .data()
+                    .downcast::<web_sys::DragEvent>()
+                    .is_some_and(|e| e.default_prevented());
             #[cfg(not(target_arch = "wasm32"))]
             let cancelled = false;
             event.prevent_default();
@@ -488,19 +499,27 @@ pub fn Dropzone(
                 accept: accept.clone(),
                 multiple,
                 disabled: is_disabled,
-                tabindex: "-1",
-                class: "sr-only",
-                "aria-hidden": "true",
+                hidden: true,
+                style: "display:none",
                 onmounted: move |_event: MountedEvent| {
                     #[cfg(target_arch = "wasm32")]
                     {
                         use wasm_bindgen::JsCast;
-                        picker.set(
-                            _event
-                                .data()
-                                .downcast::<web_sys::Element>()
-                                .and_then(|el| el.clone().dyn_into::<web_sys::HtmlInputElement>().ok()),
-                        );
+                        let input = _event
+                            .data()
+                            .downcast::<web_sys::Element>()
+                            .and_then(|el| el.clone().dyn_into::<web_sys::HtmlInputElement>().ok());
+                        // Stop the hidden picker's click from bubbling back into the dropzone's
+                        // delegated Dioxus onclick handler while that handler is still borrowed.
+                        let listener = input.as_ref().map(|el| {
+                            crate::motion::browser::dom::listen(
+                                el.as_ref(),
+                                "click",
+                                |ev: web_sys::Event| ev.stop_propagation(),
+                            )
+                        });
+                        picker_click.set(listener);
+                        picker.set(input);
                     }
                 },
                 onchange: move |_event: FormEvent| {

@@ -629,7 +629,6 @@ pub fn Dock(
                                 let engaged = current_pointer == Some(index) || current_focus == Some(index);
                                 let is_tab_stop = !item.disabled && tab_value.as_deref() == Some(item.value.as_str());
                                 let item_value = item.value.clone();
-                                let item_label = item.label.clone();
                                 let item_disabled = item.disabled;
                                 let item_on_select = item.on_select;
                                 rsx! {
@@ -643,7 +642,6 @@ pub fn Dock(
                                             "data-part": "item",
                                             "data-dock-index": "{index}",
                                             disabled: item_disabled,
-                                            "aria-label": "{item_label}",
                                             "aria-pressed": if is_active { "true" } else { "false" },
                                             tabindex: if is_tab_stop { "0" } else { "-1" },
                                             style: "--dock-item-scale:{scale};--dock-item-lift:{lift}px;z-index:{z_index}",
@@ -667,7 +665,7 @@ pub fn Dock(
                                                     span { "data-part": "badge", {badge} }
                                                 }
                                             }
-                                            span { "data-part": "label", "aria-hidden": "true", "{item.label}" }
+                                            span { "data-part": "label", "{item.label}" }
                                         }
                                         span { "data-part": "active-indicator", "aria-hidden": "true" }
                                     }

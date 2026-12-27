@@ -697,7 +697,10 @@ rsx! {
             .replace("VAR", &format!("ResizableOrientation::{}", resizable_orientation(&config.variant))),
         "sheet" => r##"rsx! {
     Sheet {
-        SheetTrigger { "Open reading list" }
+        SheetTrigger {
+            style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+            "Open reading list"
+        }
         SheetContent { side: APP, show_close_button: true,
             SheetHeader { SheetTitle { "Reading list" } }
             SheetDescription { "Two essays saved for later." }
@@ -737,7 +740,10 @@ rsx! {
         "tooltip" => r##"rsx! {
     TooltipProvider {
         Tooltip {
-            TooltipTrigger { "Reading time" }
+            TooltipTrigger {
+                style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+                "Reading time"
+            }
             TooltipContent { appearance: APP, "Estimated at 200 words per minute" }
         }
     }

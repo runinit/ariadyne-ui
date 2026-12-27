@@ -1081,7 +1081,7 @@ rsx! {{
                 r##"let mut expanded = use_signal(|| false);
 rsx! {{
     ScrollExpand {{ start_scale: {appearance:?}, progress: Some(if expanded() {{ 1.0 }} else {{ 0.0 }}),
-        strong {{ style: "display:grid;place-items:center;height:180px;background:var(--v-beige)", "Open edition" }}
+        strong {{ style: "display:grid;place-items:center;height:180px;background:var(--v-beige);color:var(--v-text)", "Open edition" }}
     }}
     Button {{ aria_pressed: expanded().to_string(), onclick: move |_| expanded.toggle(), "Full size" }}
 }}"##,

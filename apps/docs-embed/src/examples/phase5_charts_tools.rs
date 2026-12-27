@@ -452,12 +452,13 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "scroll-reveal" => {
             let size = reference_text_size(&config.size);
-            let mut progress = use_signal(|| 0.6);
+            let mut progress = use_signal(|| 1.0);
 
             rsx! {
                 ScrollReveal { text: "The river comes into focus", size, progress: Some(progress()) }
                 label { "Reveal progress"
                     input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{progress}",
+                        style: "min-height:28px",
                         oninput: move |event| {
                             if let Ok(value) = event.value().parse::<f64>() { progress.set(value); }
                         },
@@ -548,7 +549,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "word-stream" => {
             let size = reference_text_size(&config.size);
-            let mut paused = use_signal(|| false);
+            let mut paused = use_signal(|| true);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {

@@ -557,7 +557,7 @@ fn scroll_expand_demo(appearance: f64) -> Element {
         ScrollExpand {
             start_scale: appearance,
             progress: Some(if expanded() { 1.0 } else { 0.0 }),
-            strong { style: "display:grid;place-items:center;height:180px;background:var(--v-beige)",
+            strong { style: "display:grid;place-items:center;height:180px;background:var(--v-beige);color:var(--v-text)",
                 "Open edition"
             }
         }

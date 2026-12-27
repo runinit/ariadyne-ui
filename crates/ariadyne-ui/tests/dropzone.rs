@@ -18,12 +18,11 @@ fn default_markup_exposes_roles_aria_and_structure() {
             r#"data-state="rest""#,
             r#"role="button""#,
             r#"tabindex="0""#,
-            r#"aria-label="Add files""#,
             r#"aria-describedby=""#,
             r#"class="v-drop""#,
             r#"type="file""#,
-            r#"class="sr-only""#,
-            r#"aria-hidden="true""#,
+            r#"hidden=true"#,
+            r#"style="display:none""#,
             r#"data-slot="dropzone-art""#,
             r#"data-shape="pebble-soft""#,
             r#"data-shape="daisy-12""#,
@@ -94,6 +93,7 @@ fn caller_overrides_and_describedby_merge_cleanly() {
             Dropzone {
                 id: "my-dz",
                 class: "extra-dz",
+                aria_label: "Upload receipts",
                 aria_describedby: "external-note",
                 style: "max-width:420px",
                 div { "data-custom": "true", "Custom copy" }
@@ -105,6 +105,7 @@ fn caller_overrides_and_describedby_merge_cleanly() {
         &[
             r#"id="my-dz""#,
             r#"class="v-drop extra-dz""#,
+            r#"aria-label="Upload receipts""#,
             r#"style="max-width:420px""#,
             r#"data-custom="true""#,
             "Custom copy",

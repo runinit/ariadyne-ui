@@ -90,7 +90,7 @@ fn interlock_variant_renders_reshape_edges_and_svg_paint() {
     assert!(!html.contains(r#"aria-label="Resize left seam""#));
     assert!(!html.contains(r#"aria-label="Resize top seam""#));
     assert!(!html.contains(r#"aria-label="Resize bottom seam""#));
-    assert!(html.contains(r#"aria-label="Select First""#));
+    assert!(!html.contains(r#"aria-label="Select First""#));
     assert!(html.contains(r#"aria-pressed="true""#));
     assert!(html.contains(r#"aria-pressed="false""#));
     assert!(html.contains(r#"data-side="right""#));

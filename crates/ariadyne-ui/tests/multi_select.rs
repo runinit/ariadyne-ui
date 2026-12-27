@@ -41,7 +41,7 @@ fn tokens_presentation_renders_label_trigger_tokens_and_hidden_inputs() {
             r#"data-slot="popover-trigger""#,
             r#"aria-haspopup="dialog""#,
             r#"aria-expanded="false""#,
-            r#"aria-labelledby="ms-label""#,
+            r#"aria-labelledby="ms-label ms-value""#,
             r#"aria-describedby="ms-description ms-error ms-status""#,
             r#"aria-invalid="true""#,
             "3 selected",

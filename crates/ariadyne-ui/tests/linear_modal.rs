@@ -33,7 +33,7 @@ fn closed_linear_modal_renders_accessible_dialog_trigger_and_variant() {
     assert!(html.contains("data-test=\"card\""), "{html}");
     assert!(html.contains("aria-haspopup=\"dialog\""), "{html}");
     assert!(html.contains("aria-expanded=\"false\""), "{html}");
-    assert!(html.contains("aria-label=\"Read A study\""), "{html}");
+    assert!(!html.contains("aria-label=\"Read A study\""), "{html}");
     assert!(html.contains("data-state=\"closed\""), "{html}");
     assert!(html.contains("data-slot=\"dialog-trigger\""), "{html}");
     assert!(html.contains("data-part=\"trigger\""), "{html}");

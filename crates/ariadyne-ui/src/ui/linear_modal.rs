@@ -976,7 +976,6 @@ pub fn LinearModal(
         aria_haspopup: "dialog",
         aria_expanded: if open_now { "true" } else { "false" },
         aria_controls: controls,
-        aria_label: format!("Read {title}"),
         "data-state": state_str(open_now),
         "data-slot": "dialog-trigger",
         "data-part": "trigger",
