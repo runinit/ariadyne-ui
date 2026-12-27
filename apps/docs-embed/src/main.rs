@@ -11,10 +11,7 @@ use ariadyne_ui::{
 use config::EmbedConfig;
 use dioxus::prelude::*;
 
-const EMBED_CSS: Asset = asset!(
-    "/assets/embed.css",
-    AssetOptions::css().with_static_head(true)
-);
+const EMBED_CSS: Asset = asset!("/assets/embed.css", AssetOptions::css());
 
 fn main() {
     if let Some(window) = web_sys::window() {

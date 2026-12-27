@@ -1,10 +1,10 @@
 use super::EmbedConfig;
 use ariadyne_ui::ui::{
-    Button, ButtonGroup, ButtonGroupItem, ContourField, DitherPattern, DitherSculpture, FieldTone,
-    FlowSculpture, GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet, GlyphTone, InkSculpture,
-    InkTreatment, ParticleSculpture, PigmentField, PortalField, PortalSize, Preview,
-    PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio, SectionTitle,
-    ShapeScene, ShapeScenePalette, Switch,
+    Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, ContourField, DitherPattern,
+    DitherSculpture, FieldTone, FlowSculpture, GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet,
+    GlyphTone, InkSculpture, InkTreatment, ParticleSculpture, PigmentField, PortalField,
+    PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio,
+    SectionTitle, ShapeScene, ShapeScenePalette, Switch,
 };
 use dioxus::prelude::*;
 
@@ -173,9 +173,9 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
 
         _ => return rsx! {},
     };
-    let limit = if compact { "320px" } else { "560px" };
+    let _ = compact;
     rsx! {
-        div { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-content:start;width:100%;min-width:0;max-height:{limit};overflow:auto;overflow-x:hidden;overflow-wrap:anywhere",
+        div { class: "embed-demo embed-demo--wide",
             {demo}
         }
     }
@@ -184,7 +184,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
 fn shader_demo(name: &str, tone: FieldTone, appearance: f64) -> Element {
     let mut paused = use_signal(|| false);
     rsx! {
-        div { style: "position:relative;isolation:isolate;overflow:hidden;height:240px;display:grid;place-items:center",
+        div { class: "embed-field-frame", style: "height:260px;display:grid;place-items:center",
             {
                 match name {
                     "contour-field" => rsx! {
@@ -198,11 +198,9 @@ fn shader_demo(name: &str, tone: FieldTone, appearance: f64) -> Element {
             }
             strong { style: "position:relative", "Studio notes" }
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -219,11 +217,9 @@ fn portal_field_demo(tone: FieldTone, appearance: f64, size: PortalSize) -> Elem
             interactive: true,
             strong { "Open studio" }
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -242,13 +238,11 @@ fn dither_sculpture_demo(
             pattern: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:280px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -263,13 +257,11 @@ fn glyph_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: Glyph
             glyph_set: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:280px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -284,13 +276,11 @@ fn ink_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: InkTrea
             treatment: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:280px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -309,13 +299,11 @@ fn glass_sculpture_demo(
             studio: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:300px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -330,13 +318,11 @@ fn flow_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: f64) -
             distortion: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:300px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -351,13 +337,11 @@ fn particle_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: f6
             count: secondary,
             pointer_tracking: true,
             paused: paused(),
-            style: "height:240px",
+            style: "height:300px",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }
@@ -372,13 +356,11 @@ fn shape_scene_demo(appearance: SculptureMaterial, tone: ShapeScenePalette) -> E
             palette: tone,
             animate: !paused(),
             interactive: !paused(),
-            style: "height:260px;aspect-ratio:auto",
+            style: "height:300px;aspect-ratio:auto",
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() { "Resume" } else { "Pause" }
             }
         }
     }

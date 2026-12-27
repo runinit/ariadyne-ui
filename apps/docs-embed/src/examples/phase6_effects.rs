@@ -1,14 +1,14 @@
 use super::EmbedConfig;
 use ariadyne_ui::ui::{
-    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, Button, ClickSpark,
-    ContoursBackground, DitherDissolve, DotsBackground, ElasticMesh, FoldsBackground, GhostCursor,
-    GrainDissolve, GridBackground, GuidedPointer, GuidedPointerGlyph, GuidedPointerPoint,
-    ImageMasking, ImageMaskingMethod, ImageTrail, InfiniteSpiral, InfiniteSpiralDirection,
-    InfiniteSpiralItem, MagicRings, Marquee, MarqueeDirection, MarqueeSpeed, MetaBalls, OrbitImage,
-    OrbitImages, PebblesBackground, PixelSwap, ReferenceFieldTone, RippleDistortion, ScrollExpand,
-    ScrollOrganism, SculptureOrbit, SculptureOrbitState, ShapeArtwork, SignatureShape,
-    SproutsBackground, Strands, SunwashBackground, SwarmCursor, TargetCursor, WaveWipe,
-    WeaveBackground,
+    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, Button, ButtonSize,
+    ButtonVariant, ClickSpark, ContoursBackground, DitherDissolve, DotsBackground, ElasticMesh,
+    FoldsBackground, GhostCursor, GrainDissolve, GridBackground, GuidedPointer, GuidedPointerGlyph,
+    GuidedPointerPoint, ImageMasking, ImageMaskingMethod, ImageTrail, InfiniteSpiral,
+    InfiniteSpiralDirection, InfiniteSpiralItem, MagicRings, Marquee, MarqueeDirection,
+    MarqueeSpeed, MetaBalls, OrbitImage, OrbitImages, PebblesBackground, PixelSwap,
+    ReferenceFieldTone, RippleDistortion, ScrollExpand, ScrollOrganism, SculptureOrbit,
+    SculptureOrbitState, ShapeArtwork, SignatureShape, SproutsBackground, Strands,
+    SunwashBackground, SwarmCursor, TargetCursor, WaveWipe, WeaveBackground,
 };
 use dioxus::prelude::*;
 
@@ -203,9 +203,9 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
 
         _ => return rsx! {},
     };
-    let limit = if compact { "320px" } else { "560px" };
+    let _ = compact;
     rsx! {
-        div { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-content:start;width:100%;min-width:0;max-height:{limit};overflow:auto;overflow-x:hidden;overflow-wrap:anywhere",
+        div { class: "embed-demo embed-demo--wide",
             {demo}
         }
     }
@@ -213,7 +213,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
 
 fn pattern_demo(name: &str, spacing: f64, opacity: f64) -> Element {
     rsx! {
-        div { style: "position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;height:210px;background:var(--v-paper)",
+        div { class: "embed-field-frame", style: "display:grid;place-items:center;height:220px;background:var(--v-paper)",
             {
                 match name {
                     "contours-background" => rsx! {
@@ -251,10 +251,14 @@ fn pattern_demo(name: &str, spacing: f64, opacity: f64) -> Element {
 fn click_spark_demo(tone: ReferenceFieldTone, appearance: f64) -> Element {
     let mut count = use_signal(|| 0_u32);
     rsx! {
-        ClickSpark { height: 200.0, count: appearance, tone,
-            Button { onclick: move |_| count += 1, "Stamp a print" }
+        div { class: "embed-spark-stage",
+            ClickSpark { height: 220.0, count: appearance, tone,
+                div { style: "display:grid;place-items:center;min-height:220px;gap:var(--s-2)",
+                    Button { onclick: move |_| count += 1, "Stamp a print" }
+                }
+            }
         }
-        span { role: "status", "Prints stamped: {count}" }
+        span { class: "embed-status", role: "status", "Click anywhere inside the frame · Prints stamped: {count}" }
     }
 }
 
@@ -314,11 +318,13 @@ fn canvas_demo(name: &str, tone: ReferenceFieldTone, size: f64, appearance: f64)
                 _ => rsx! {},
             }
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() {
+                    "Resume"
+                } else {
+                    "Pause"
+                }
             }
         }
     }
@@ -359,11 +365,13 @@ fn image_field_demo(name: &str, tone: ReferenceFieldTone, size: f64, appearance:
                 _ => rsx! {},
             }
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() {
+                    "Resume"
+                } else {
+                    "Pause"
+                }
             }
         }
     }
@@ -420,10 +428,14 @@ fn transition_demo(name: &str, appearance: f64) -> Element {
                 _ => rsx! {},
             }
         }
-        Button {
-            aria_pressed: active().to_string(),
-            onclick: move |_| active.toggle(),
-            "Night view"
+        div { class: "embed-actions",
+            Button {
+                variant: ButtonVariant::Outline,
+                size: ButtonSize::Sm,
+                aria_pressed: active().to_string(),
+                onclick: move |_| active.toggle(),
+                if active() { "Daybreak view" } else { "Night view" }
+            }
         }
     }
 }
@@ -478,11 +490,13 @@ fn orbit_images_demo(appearance: bool) -> Element {
         OrbitImages { images, paused, reverse: appearance,
             strong { "Four skies" }
         }
-        Button { onclick: move |_| paused.toggle(),
-            if paused() {
-                "Resume"
-            } else {
-                "Pause"
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
+                if paused() {
+                    "Resume"
+                } else {
+                    "Pause"
+                }
             }
         }
     }
@@ -528,16 +542,18 @@ fn guided_pointer_demo(appearance: GuidedPointerGlyph) -> Element {
                 active_id: Some(step.to_owned()),
             }
         }
-        Button { onclick: move |_| end.toggle(), "Next step" }
-        span { role: "status", "Current step: {step}" }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| end.toggle(), "Next step" }
+        }
+        span { class: "embed-status", role: "status", "Current step: {step}" }
     }
 }
 
 fn marquee_demo(appearance: MarqueeDirection, secondary: MarqueeSpeed) -> Element {
-    let items = ["Sketch", "Carve", "Ink", "Press", "Dry"]
+    let items = ["Sketch", "Carve", "Ink", "Press", "Bind", "Publish"]
         .map(|word| {
             rsx! {
-                strong { style: "padding:1rem", "{word}" }
+                span { class: "embed-marquee-item", "{word}" }
             }
         })
         .to_vec();
@@ -557,14 +573,18 @@ fn scroll_expand_demo(appearance: f64) -> Element {
         ScrollExpand {
             start_scale: appearance,
             progress: Some(if expanded() { 1.0 } else { 0.0 }),
-            strong { style: "display:grid;place-items:center;height:180px;background:var(--v-beige);color:var(--v-text)",
+            strong { style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text)",
                 "Open edition"
             }
         }
-        Button {
-            aria_pressed: expanded().to_string(),
-            onclick: move |_| expanded.toggle(),
-            "Full size"
+        div { class: "embed-actions",
+            Button {
+                variant: ButtonVariant::Outline,
+                size: ButtonSize::Sm,
+                aria_pressed: expanded().to_string(),
+                onclick: move |_| expanded.toggle(),
+                "Full size"
+            }
         }
     }
 }
@@ -592,7 +612,9 @@ fn shape_artwork_demo(appearance: SignatureShape, secondary: bool) -> Element {
             rotation: angle(),
             style: "width:min(100%,210px);margin:auto",
         }
-        Button { onclick: move |_| angle += 30.0, "Rotate 30°" }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| angle += 30.0, "Rotate 30°" }
+        }
     }
 }
 

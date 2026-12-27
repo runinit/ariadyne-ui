@@ -1,5 +1,5 @@
 use super::EmbedConfig;
-use ariadyne_ui::ui::*;
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 fn item_variant(value: &str) -> ItemVariant {
@@ -114,10 +114,32 @@ fn tooltip_appearance(value: &str) -> TooltipAppearance {
 }
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
-    let width = if compact { "320px" } else { "640px" };
+    let wide = matches!(
+        name,
+        "item"
+            | "linear-modal"
+            | "message"
+            | "message-scroller"
+            | "milestone-path"
+            | "organism-assembly"
+            | "organism-composition"
+            | "resizable"
+            | "swapy"
+            | "table"
+            | "tree"
+            | "typography"
+            | "work-side-panel"
+    );
+    let max_width = if compact { "320px" } else { "640px" };
+    let class = if wide {
+        "embed-demo embed-demo--wide"
+    } else {
+        "embed-demo"
+    };
     rsx! {
         div {
-            style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;min-width:0;max-width:{width};margin-inline:auto;overflow-wrap:anywhere",
+            class: "{class}",
+            style: "max-width:{max_width}",
             Demo { key: "{name}-{config.revision}", name: name.to_owned(), config: config.clone() }
         }
     }
@@ -211,7 +233,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     }
                     MessageScrollerJump {}
                 }
-                Button { onclick: move |_| count += 1, "Add message" }
+                div { class: "embed-actions",
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| count += 1, "Add message" }
+                }
             }
         }
         "milestone-path" => {
@@ -269,12 +293,14 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             rsx! {
                 Sheet {
                     SheetTrigger {
-                        style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+                        r#as: move |slot: Slot| rsx! {
+                            Button { attributes: slot.attributes, {slot.children} }
+                        },
                         "Open reading list"
                     }
                     SheetContent { side: appearance, show_close_button: true,
                         SheetHeader { SheetTitle { "Reading list" } }
-                        SheetDescription { "Two essays saved for later." }
+                        SheetDescription { "Two essays saved for later reading." }
                         SheetFooter { SheetClose { "Done" } }
                     }
                 }
@@ -303,12 +329,19 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                         TableCaption { "Library loans" }
                         TableHeader { TableRow {
                             TableHead { scope: "col", "Reader" }
+                            TableHead { scope: "col", "Collection" }
                             TableHead { scope: "col", numeric: true, "Books" }
                         } }
                         TableBody {
-                            for (reader, books) in [("Sam", 3), ("Mira", 5)] {
+                            for (reader, focus, books) in [
+                                ("Sam Patel", "Typography", 3),
+                                ("Mira Chen", "Printmaking", 5),
+                                ("Ana Lee", "Motion craft", 4),
+                                ("Devon Ross", "Color theory", 2),
+                            ] {
                                 TableRow { key: "{reader}",
                                     TableCell { "{reader}" }
+                                    TableCell { "{focus}" }
                                     TableCell { numeric: true, "{books}" }
                                 }
                             }
@@ -322,7 +355,9 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             rsx! {
                 Tooltip {
                     TooltipTrigger {
-                        style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+                        r#as: move |slot: Slot| rsx! {
+                            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, attributes: slot.attributes, {slot.children} }
+                        },
                         "Reading time"
                     }
                     TooltipContent { appearance, "Estimated at 200 words per minute" }

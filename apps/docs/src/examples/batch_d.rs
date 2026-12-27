@@ -11,7 +11,7 @@ use ariadyne_ui::{
         AlertPresentation, AlertTitle, AlertVariant, Align, AsyncContent, AsyncRow, Badge,
         BadgeAppearance, BadgeIndicator, BadgeSize, BadgeVariant, Button, ButtonSize,
         ButtonVariant, Card, CardAction, CardAppearance, CardContent, CardCover, CardDescription,
-        CardFooter, CardHeader, CardSize, CardTitle, CardVariant, CardWatermark, Collapsible,
+        CardFooter, CardHeader, CardSize, CardTitle, CardVariant, Collapsible,
         CollapsibleAppearance, CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty,
         EmptyDescription, EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant,
         EmptyTitle, Icon, IconData, IconSize, ItemAdornment, ItemAdornmentConfig,
@@ -728,7 +728,6 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
             match appearance {
                 None => rsx! {
                     Card { variant, size, lift, style: "width:100%",
-                        CardWatermark { class: "-cross" }
                         CardHeader { style: "margin-bottom:var(--s-2)",
                             CardTitle { "Release checklist" }
                             if !compact {

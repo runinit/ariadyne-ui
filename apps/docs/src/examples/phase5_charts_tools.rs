@@ -12,7 +12,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Initial state",
-                options: &["closed", "open"],
+                options: &["open", "closed"],
             }],
             usage: &[
                 "Use Adjuster to edit shared motion profiles. For a smaller settings panel, use MotionControls with show_preview. Changes affect other motion examples.",

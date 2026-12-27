@@ -1,5 +1,5 @@
 use super::EmbedConfig;
-use ariadyne_ui::ui::*;
+use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 fn calendar_mode(value: &str) -> CalendarMode {
@@ -130,7 +130,22 @@ fn toggle_group_mode(value: &str) -> ToggleGroupMode {
 }
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
-    let width = if compact { "20rem" } else { "24rem" };
+    let wide = matches!(
+        name,
+        "calendar" | "combobox" | "date-picker" | "radio-group" | "select" | "slider" | "tabs"
+    );
+    let max_width = if compact {
+        "22rem"
+    } else if matches!(name, "tabs" | "slider" | "radio-group") {
+        "32rem"
+    } else {
+        "26rem"
+    };
+    let class = if wide {
+        "embed-demo embed-demo--wide"
+    } else {
+        "embed-demo"
+    };
     let demo = match name {
         "alert-dialog" => rsx! { AlertDialogDemo {} },
         "calendar" => {
@@ -176,7 +191,8 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
     rsx! {
         div {
             key: "{config:?}",
-            style: "display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3);width:100%;max-width:{width};min-width:0;max-height:36rem;overflow:auto;overscroll-behavior:contain;padding:var(--s-2);box-sizing:border-box",
+            class: "{class}",
+            style: "max-width:{max_width}",
             {demo}
         }
     }
@@ -187,17 +203,24 @@ fn AlertDialogDemo() -> Element {
     let mut discarded = use_signal(|| false);
     rsx! {
         AlertDialog {
-            AlertDialogTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", "Discard draft" }
+            AlertDialogTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { variant: ButtonVariant::Danger, attributes: slot.attributes, {slot.children} }
+                },
+                "Discard draft"
+            }
             AlertDialogContent {
                 AlertDialogHeader { AlertDialogTitle { "Discard this draft?" } }
-                AlertDialogDescription { "Your unsaved edits will be lost." }
+                AlertDialogDescription { "Your unsaved edits to this notebook entry will be permanently removed." }
                 AlertDialogFooter {
                     AlertDialogCancel { "Keep editing" }
                     AlertDialogAction { onclick: move |_| discarded.set(true), "Discard" }
                 }
             }
         }
-        if discarded() { p { role: "status", "Draft discarded in this example." } }
+        if discarded() {
+            p { class: "embed-status", role: "status", "Draft discarded in this example." }
+        }
     }
 }
 
@@ -259,16 +282,24 @@ fn ContextMenuDemo() -> Element {
         ContextMenu {
             ContextMenuTrigger {
                 tabindex: "0",
-                style: "display:block;padding:1rem;border:1px dashed var(--v-border);cursor:context-menu",
-                "Field notes · Right-click or press Shift+F10"
+                class: "embed-card-target",
+                strong { "Field notes" }
+                span { class: "embed-status", "Right-click or press Shift+F10" }
             }
             ContextMenuContent {
                 aria_label: "Note actions",
-                ContextMenuItem { text_value: "Pin", on_select: move |_| pinned.set(true), "Pin" }
+                ContextMenuItem { text_value: "Pin", on_select: move |_| pinned.set(true), "Pin to top" }
                 ContextMenuItem { text_value: "Unpin", on_select: move |_| pinned.set(false), "Unpin" }
             }
         }
-        Button { onclick: move |_| pinned.toggle(), if pinned() { "Unpin note" } else { "Pin note" } }
+        div { class: "embed-actions",
+            Button {
+                variant: ButtonVariant::Outline,
+                size: ButtonSize::Sm,
+                onclick: move |_| pinned.toggle(),
+                if pinned() { "Unpin note" } else { "Pin note" }
+            }
+        }
     }
 }
 
@@ -291,11 +322,16 @@ fn DatePickerDemo(
 fn DialogDemo(appearance: DialogAppearance) -> Element {
     rsx! {
         Dialog {
-            DialogTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", "Review reminder" }
+            DialogTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { attributes: slot.attributes, {slot.children} }
+                },
+                "Review reminder"
+            }
             DialogContent {
                 appearance: appearance,
                 DialogHeader { DialogTitle { "Writing time" } }
-                DialogDescription { "Your next writing session starts at nine." }
+                DialogDescription { "Your next focused writing session starts at nine. Keep notes close and notifications quiet." }
                 DialogFooter { DialogClose { "Got it" } }
             }
         }
@@ -307,10 +343,16 @@ fn DropdownMenuDemo() -> Element {
     let mut sort = use_signal(|| "Title");
     rsx! {
         DropdownMenu {
-            DropdownMenuTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", chevron: true, "Sort notes" }
+            DropdownMenuTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { variant: ButtonVariant::Outline, attributes: slot.attributes, {slot.children} }
+                },
+                chevron: true,
+                "Sort notes"
+            }
             DropdownMenuContent {
                 aria_label: "Sort notes",
-                for order in ["Title", "Last edited"] {
+                for order in ["Title", "Last edited", "Created", "Word count"] {
                     DropdownMenuItem {
                         key: "{order}",
                         text_value: order,
@@ -320,7 +362,7 @@ fn DropdownMenuDemo() -> Element {
                 }
             }
         }
-        output { "Sorted by {sort}" }
+        output { class: "embed-status", "Sorted by {sort}" }
     }
 }
 
@@ -385,21 +427,36 @@ fn RadioGroupDemo(
 #[component]
 fn SelectDemo(appearance: FieldAppearance, radius: Option<ControlRadius>) -> Element {
     let mut schedule = use_signal(|| "Daily".to_owned());
+    let caption = match schedule().as_str() {
+        "Weekly" => "Leave room for work; review the week together.",
+        "Off" => "Review only when you choose to.",
+        _ => "A small reflection at the end of each day.",
+    };
     rsx! {
-        span { "Digest schedule" }
-        Select {
-            value: Some(schedule()),
-            on_value_change: move |next| schedule.set(next),
-            SelectTrigger {
-                aria_label: "Digest schedule",
-                appearance: appearance,
-                radius: radius,
-                SelectValue { "Digest: {schedule}" }
+        div { style: "display:grid;gap:var(--s-2);width:100%",
+            Label { r#for: "embed-rhythm-select", "Review rhythm" }
+            Select {
+                value: Some(schedule()),
+                on_value_change: move |next| schedule.set(next),
+                SelectTrigger {
+                    id: "embed-rhythm-select",
+                    aria_label: "Review rhythm",
+                    appearance: appearance,
+                    radius: radius,
+                    style: "width:100%",
+                    SelectValue { "{schedule}" }
+                }
+                SelectContent {
+                    SelectGroup {
+                        SelectLabel { "Reflection schedule" }
+                        SelectItem { value: "Daily", show_indicator: true, "Daily" }
+                        SelectItem { value: "Weekly", show_indicator: true, "Weekly" }
+                        SelectItem { value: "Monthly", disabled: true, show_indicator: true, "Monthly · unavailable" }
+                        SelectItem { value: "Off", show_indicator: true, "Off" }
+                    }
+                }
             }
-            SelectContent {
-                SelectItem { value: "Daily", "Daily" }
-                SelectItem { value: "Weekly", "Weekly" }
-            }
+            p { class: "embed-status", style: "text-align:left", "{caption}" }
         }
     }
 }
@@ -443,13 +500,30 @@ fn SwitchDemo(appearance: SwitchAppearance, radius: Option<ControlRadius>) -> El
 #[component]
 fn TabsDemo(variant: TabsVariant) -> Element {
     rsx! {
-        Tabs { variant: variant, default_value: "drafts".to_owned(),
+        Tabs { variant: variant, default_value: "overview".to_owned(),
             TabsList { aria_label: "Notebook views",
-                TabsTrigger { value: "drafts".to_owned(), "Drafts" }
-                TabsTrigger { value: "sent".to_owned(), "Sent" }
+                TabsTrigger { value: "overview".to_owned(), "Overview" }
+                TabsTrigger { value: "notes".to_owned(), "Field notes" }
+                TabsTrigger { value: "activity".to_owned(), "Activity" }
             }
-            TabsContent { value: "drafts".to_owned(), "Two notes in progress" }
-            TabsContent { value: "sent".to_owned(), "One note shared" }
+            TabsContent { value: "overview".to_owned(),
+                div { class: "embed-tab-panel",
+                    strong { "Morning studio" }
+                    p { "Three active drafts and two references queued for Friday review." }
+                }
+            }
+            TabsContent { value: "notes".to_owned(),
+                div { class: "embed-tab-panel",
+                    strong { "Field notes" }
+                    p { "Captured observations on spring damping, contour corners, and dark paper." }
+                }
+            }
+            TabsContent { value: "activity".to_owned(),
+                div { class: "embed-tab-panel",
+                    strong { "Recent activity" }
+                    p { "Ana reviewed the color palette ten minutes ago; two edits merged cleanly." }
+                }
+            }
         }
     }
 }
