@@ -63,12 +63,27 @@ pub(crate) struct Surface {
 
 impl Surface {
     /// Shows `el` as `from`. `enter` and `exit` say which channels it will use.
+    #[cfg_attr(not(feature = "charts"), allow(dead_code))]
     pub fn new(el: &HtmlElement, from: Channels, enter: Channels, exit: Channels) -> Self {
+        Self::with_rest(el, from, Channels::SHOWN, enter, exit)
+    }
+
+    /// Shows `el` as `from`. `rest`, `enter` and `exit` say which channels it will use.
+    pub fn with_rest(
+        el: &HtmlElement,
+        from: Channels,
+        rest: Channels,
+        enter: Channels,
+        exit: Channels,
+    ) -> Self {
+        let rest_values = rest.values();
+        let shown_values = Channels::SHOWN.values();
         let distances: [f64; 6] = std::array::from_fn(|i| {
-            let rest = Channels::SHOWN.values()[i];
-            (enter.values()[i] - rest)
+            let r = rest_values[i];
+            (from.values()[i] - r)
                 .abs()
-                .max((exit.values()[i] - rest).abs())
+                .max((enter.values()[i] - r).abs())
+                .max((exit.values()[i] - r).abs())
         });
         let units = std::array::from_fn(|i| {
             if [0, 3].contains(&i) || distances[i] == 0.0 {
@@ -79,8 +94,10 @@ impl Surface {
         });
         let lanes = std::array::from_fn(|i| {
             let value = from.values()[i];
+            let uses_optional =
+                distances[i] != 0.0 || (rest_values[i] - shown_values[i]).abs() > 0.0;
             // Blur and clipping are only written by surfaces that use them.
-            (i < 4 || distances[i] != 0.0).then(|| {
+            (i < 4 || uses_optional).then(|| {
                 write(el, i, value);
                 let (el, unit) = (el.clone(), units[i]);
                 LiveLane::new(value / unit, move |value| write(&el, i, value * unit))
@@ -127,13 +144,25 @@ impl Surface {
         }
     }
 
-    /// Travels to the shown state in the timing of `choreography`.
-    pub fn show(&self, choreography: &Choreography, delay: f64) {
-        let transition = if choreography.quiet {
+    /// Travels to `target` using `transition`, or the choreography's entrance timing after `delay`.
+    pub fn show_with(
+        &self,
+        target: Channels,
+        choreography: &Choreography,
+        delay: f64,
+        transition: Option<Transition>,
+    ) {
+        let chosen = if choreography.quiet {
             Transition::INSTANT
         } else {
-            choreography.transition.after(delay)
+            transition.unwrap_or_else(|| choreography.transition.after(delay))
         };
-        self.to(Channels::SHOWN, transition, || {});
+        self.to(target, chosen, || {});
+    }
+
+    /// Travels to the shown state in the timing of `choreography`.
+    #[allow(dead_code, reason = "kept as convenience wrapper around show_with")]
+    pub fn show(&self, choreography: &Choreography, delay: f64) {
+        self.show_with(Channels::SHOWN, choreography, delay, None);
     }
 }

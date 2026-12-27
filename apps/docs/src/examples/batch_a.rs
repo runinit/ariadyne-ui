@@ -12,10 +12,10 @@ use ariadyne_ui::{
         ButtonVariant, BuyMeCoffee, BuyMeCoffeeTone, ControlRadius, Disk, DiskSize, DiskVariant,
         HeroButton, HeroButtonAppearance, HeroButtonShape, HeroButtonSize, HeroButtonVariant, Icon,
         IconButton, IconButtonSize, IconButtonVariant, IconData, IconMotion, IconSize, IconTone,
-        IconTreatment, Input, InputSize, MotionPresence, MotionSurface, NumberFormatOptions,
-        NumberFormatStyle, PresencePreset, Separator, SeparatorOrientation, Shape, ShapeMorph,
-        ShapeMorphVariant, ShapeName, SignatureShape, StateChevron, StateChevronDirection,
-        ThemeMode, ThemeToggle, icons,
+        IconTreatment, Input, InputSize, MotionExit, MotionInitial, MotionPresence, MotionSurface,
+        MotionTarget, MotionTransition, NumberFormatOptions, NumberFormatStyle, PresencePreset,
+        Separator, SeparatorOrientation, Shape, ShapeMorph, ShapeMorphVariant, ShapeName,
+        SignatureShape, StateChevron, StateChevronDirection, ThemeMode, ThemeToggle, icons,
     },
 };
 use dioxus::prelude::*;
@@ -381,14 +381,24 @@ static PRESENCE_GUIDE: ComponentGuide = ComponentGuide {
         "Keep MotionPresence mounted and toggle its present: ReadSignal<bool> prop instead of conditionally unmounting the boundary itself.",
         "Wrap content in MotionSurface and choose one of eight PresencePreset values: Fade, Rise, Slide, Scale, Settle, Soften, Focus, or Mask. Set initial: true on MotionPresence if initially visible children should animate on first mount.",
         "Tune timing with delay, exit_delay (clamped to 0.0..=0.6s), and exit_duration (clamped to 0.0..=2.0s). Settle, Soften, and Focus default to a gentler 420ms exit.",
+        "Override individual pose or timing channels with typed initial (MotionInitial::Disabled or MotionTarget), animate (MotionTarget), exit (MotionExit or MotionTarget), and transition (MotionTransition::spring/tween/instant) props.",
         "Pass r#as: move |slot: Slot| rsx! { p { ..slot.attributes, {slot.children} } } to preserve semantic elements instead of wrapping in a div.",
     ],
     accessibility: &[
         "Exiting surfaces automatically receive inert, aria_hidden=\"true\", and data-motion-exiting=\"true\" until their departure completes.",
-        "Reduced motion and Motion Off settle immediately with zero exit delay.",
+        "Reduced motion and Motion Off settle immediately at the resolved animate pose with zero exit delay.",
     ],
     related: &["card", "button", "preview"],
-    rust_exports: &["MotionPresence", "MotionSurface", "PresencePreset"],
+    rust_exports: &[
+        "MotionPresence",
+        "MotionSurface",
+        "PresencePreset",
+        "MotionTarget",
+        "MotionInitial",
+        "MotionExit",
+        "MotionTransition",
+        "MotionCurve",
+    ],
     artwork_shape: "cloud-3",
 };
 
@@ -1427,6 +1437,10 @@ fn PresenceExample(config: PreviewConfig, compact: bool) -> Element {
                 MotionPresence { present: shown,
                     MotionSurface {
                         preset,
+                        initial: MotionInitial::Target(MotionTarget::new().y(18.0)),
+                        transition: MotionTransition::spring(260.0, 24.0, 1.0),
+                        exit: MotionExit::new(MotionTarget::new().scale(0.96))
+                            .transition(MotionTransition::tween(0.24, [0.4, 0.0, 1.0, 1.0])),
                         delay: 0.06,
                         exit_delay: 0.08,
                         exit_duration: 0.35,
@@ -1437,7 +1451,7 @@ fn PresenceExample(config: PreviewConfig, compact: bool) -> Element {
                                 {slot.children}
                             }
                         },
-                        "Slotted paragraph with exit_delay: 0.08 and exit_duration: 0.35."
+                        "Slotted paragraph using typed initial/transition/exit overrides."
                     }
                 }
             }
@@ -1761,7 +1775,7 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
         "presence" => {
             let (_, preset_rs) = presence_preset(&config.variant);
             format!(
-                "use ariadyne_ui::ui::{{Button, MotionPresence, MotionSurface, PresencePreset}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut shown = use_signal(|| true);\n\n    rsx! {{\n        Button {{ onclick: move |_| shown.toggle(),\n            if shown() {{ \"Hide\" }} else {{ \"Show\" }}\n        }}\n        MotionPresence {{ present: shown,\n            MotionSurface {{ preset: {preset_rs},\n                \"Mounted through exit\"\n            }}\n        }}\n    }}\n}}\n"
+                "use ariadyne_ui::ui::{{Button, MotionExit, MotionInitial, MotionPresence, MotionSurface, MotionTarget, MotionTransition, PresencePreset}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut shown = use_signal(|| true);\n\n    rsx! {{\n        Button {{ onclick: move |_| shown.toggle(),\n            if shown() {{ \"Hide\" }} else {{ \"Show\" }}\n        }}\n        MotionPresence {{ present: shown,\n            MotionSurface {{\n                preset: {preset_rs},\n                initial: MotionInitial::Target(MotionTarget::new().y(18.0)),\n                transition: MotionTransition::spring(260.0, 24.0, 1.0),\n                exit: MotionExit::new(MotionTarget::new().scale(0.96))\n                    .transition(MotionTransition::tween(0.24, [0.4, 0.0, 1.0, 1.0])),\n                \"Mounted through exit\"\n            }}\n        }}\n    }}\n}}\n"
             )
         }
         "separator" => match config.variant.as_str() {
