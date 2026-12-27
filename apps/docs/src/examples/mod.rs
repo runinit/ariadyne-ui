@@ -153,6 +153,10 @@ pub(crate) fn PigmentBackground() -> Element {
     rsx! {EmbedFrame{request:widget("pigment")}}
 }
 #[component]
+pub(crate) fn HeroAssembly() -> Element {
+    rsx! {EmbedFrame{request:widget("hero-assembly")}}
+}
+#[component]
 pub(crate) fn ShapePlayground() -> Element {
     rsx! {EmbedFrame{request:widget("shape-playground"),lazy:true}}
 }

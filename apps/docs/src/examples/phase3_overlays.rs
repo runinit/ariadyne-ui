@@ -464,11 +464,11 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "tabs",
             description: "Switches between related content panels while keeping the available views visible.",
             variants: &[
+                "notebook",
                 "default",
                 "pills",
                 "underline",
                 "lenses",
-                "notebook",
                 "rail",
             ],
             sizes: &[],

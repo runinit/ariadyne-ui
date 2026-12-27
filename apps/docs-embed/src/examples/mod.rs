@@ -8,6 +8,7 @@ use crate::config::EmbedConfig;
 use dioxus::prelude::*;
 pub(super) fn render(config: &EmbedConfig) -> Element {
     match config.widget.as_deref() {
+        Some("hero-assembly") => phase7_webgl::render_hero_assembly(),
         Some("shape-playground") => phase7_webgl::render_shape_playground(),
         Some("atmosphere") => phase7_webgl::render_atmosphere(),
         Some("pigment") => phase7_webgl::render_pigment_bg(),

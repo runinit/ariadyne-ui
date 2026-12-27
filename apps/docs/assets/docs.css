@@ -534,6 +534,212 @@ html {
   translate: 0 -8px;
 }
 
+.launch-eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.launch-assembly-scene {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.launch-assembly-link-row {
+  display: flex;
+  justify-content: center;
+}
+
+.launch-whisper p {
+  margin: 0;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+}
+
+.launch-whisper p span {
+  color: var(--v-text-2);
+  font-weight: var(--fw-regular);
+}
+
+.launch-drawer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-5);
+  height: 100%;
+}
+
+.launch-paper-stack {
+  position: relative;
+  width: 98px;
+  height: 70px;
+}
+
+.launch-paper-stack > span {
+  position: absolute;
+  inset: 0;
+  background: var(--v-paper);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  rotate: -12deg;
+}
+
+.launch-paper-stack > span:nth-child(2) {
+  rotate: 7deg;
+  translate: 7px 3px;
+  background: var(--v-blue);
+}
+
+.launch-paper-stack > span:last-child {
+  rotate: -2deg;
+  translate: -4px 7px;
+  display: grid;
+  place-items: center;
+}
+
+.launch-paper-stack [data-slot="shape"] {
+  width: 39px;
+  height: 39px;
+  color: var(--v-text);
+  --c: var(--v-text);
+}
+
+.launch-drawer-content {
+  display: grid;
+  gap: var(--s-5);
+  justify-items: start;
+  padding: var(--s-4) 0;
+}
+
+.launch-drawer-content p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--v-text-2);
+}
+
+.launch-specimen-demo--bloom[data-slot="card-content"] {
+  padding: 0;
+}
+
+.launch-bloom {
+  position: relative;
+  width: 100%;
+  height: 204px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.launch-bloom [data-slot="semantic-bloom"] {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.launch-demo-tools {
+  position: absolute;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  gap: var(--s-1);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--v-border);
+  background: var(--v-paper);
+}
+
+.launch-dock-demo[data-slot="card-content"] {
+  position: relative;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-3);
+}
+
+.launch-dock-selection {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+  line-height: 1.3;
+}
+
+.launch-dock-demo [data-slot="dock"] {
+  max-width: 100%;
+}
+
+.launch-agent-demo[data-slot="card-content"] {
+  gap: var(--s-3);
+  padding: var(--s-4);
+}
+
+.launch-agent-demo .v-agent-state__field {
+  height: 98px;
+  max-width: 120px;
+}
+
+.launch-agent-demo [data-slot="agent-state"] {
+  gap: var(--s-1);
+}
+
+.launch-background-demo[data-slot="card-content"] {
+  position: relative;
+  isolation: isolate;
+  gap: var(--s-5);
+  padding: var(--s-4);
+}
+
+.launch-background-caption {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  background: var(--v-paper);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+}
+
+.launch-background-caption [data-slot="shape"] {
+  width: 28px;
+  height: 28px;
+  color: var(--v-olive);
+  --c: var(--v-olive);
+}
+
+.launch-choices {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--v-border);
+  background: var(--v-paper);
+}
+
+.launch-choices [data-slot="button"] {
+  font-size: var(--fs-caps);
+  min-height: 32px;
+  padding-inline: var(--s-3);
+}
+
+.launch-shape-studio-wrap {
+  margin-top: var(--s-12);
+  padding-top: var(--s-8);
+  border-top: 1px solid var(--v-border);
+}
+
 .launch-quickstart.v-card {
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);

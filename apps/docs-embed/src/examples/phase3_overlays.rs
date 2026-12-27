@@ -388,18 +388,133 @@ fn MenubarDemo() -> Element {
     }
 }
 
+struct NavGroup {
+    name: &'static str,
+    icon: IconData,
+    heading: &'static str,
+    description: &'static str,
+    items: &'static [(&'static str, &'static str)],
+}
+
 #[component]
 fn NavigationMenuDemo(appearance: NavigationMenuAppearance) -> Element {
+    let mut collection = use_signal(|| "Notes");
+    const GROUPS: &[NavGroup] = &[
+        NavGroup {
+            name: "Collections",
+            icon: icons::BOOK_OPEN,
+            heading: "Keep a thought close",
+            description: "A place for the things you notice, imagine and want to revisit.",
+            items: &[
+                ("Notes", "Small observations, worth keeping"),
+                ("Ideas", "Possibilities still taking shape"),
+                ("Reading", "Follow a thread that interests you"),
+            ],
+        },
+        NavGroup {
+            name: "Resources",
+            icon: icons::COMPASS,
+            heading: "Find your next direction",
+            description: "A starting point, a repeatable practice, or a useful example.",
+            items: &[
+                ("Getting started", "A short introduction to the notebook"),
+                ("Templates", "Begin with a useful structure"),
+                ("Field guide", "Make room for a daily practice"),
+            ],
+        },
+    ];
+
+    let is_directory = appearance == NavigationMenuAppearance::Directory;
+    let is_shelf = appearance == NavigationMenuAppearance::Shelf;
+    let is_compact = appearance == NavigationMenuAppearance::Compact;
+    let orientation = if is_directory {
+        NavigationMenuOrientation::Vertical
+    } else {
+        NavigationMenuOrientation::Horizontal
+    };
+
     rsx! {
-        NavigationMenu { appearance: appearance, aria_label: "Component guides",
-            NavigationMenuList {
-                NavigationMenuItem { value: "browse",
-                    NavigationMenuTrigger { "Browse" }
-                    NavigationMenuContent {
-                        NavigationMenuLink { href: "tabs", "Tabs" }
-                        NavigationMenuLink { href: "select", "Select" }
+        div { class: "v-navigation-example", style: "width:100%;max-width:640px",
+            NavigationMenu {
+                appearance: Some(appearance),
+                orientation: orientation,
+                aria_label: "Notebook navigation",
+                NavigationMenuList {
+                    for group in GROUPS {
+                        NavigationMenuItem { key: "{group.name}", value: group.name.to_owned(),
+                            if is_directory {
+                                div { class: "v-nav__directory-heading",
+                                    "{group.name}"
+                                    small { "{group.items.len()} places" }
+                                }
+                                for (item_name, detail) in group.items {
+                                    NavigationMenuLink {
+                                        key: "{item_name}",
+                                        href: Some("#navigation-result".to_owned()),
+                                        adornment_id: Some((*item_name).to_owned()),
+                                        active: collection() == *item_name,
+                                        onclick: move |e: MouseEvent| {
+                                            e.prevent_default();
+                                            collection.set(*item_name);
+                                        },
+                                        span { class: "v-nav__destination",
+                                            span { "{item_name}" }
+                                            small { "{detail}" }
+                                        }
+                                    }
+                                }
+                            } else {
+                                NavigationMenuTrigger {
+                                    adornment: Some(ItemAdornmentValue::None),
+                                    "{group.name}"
+                                }
+                                NavigationMenuContent {
+                                    div {
+                                        class: if is_shelf { "v-nav__shelf-content" } else { "v-nav__compact-content" },
+                                        if is_shelf {
+                                            div { class: "v-nav__feature",
+                                                Icon { icon: group.icon, aria_hidden: "true" }
+                                                div {
+                                                    strong { "{group.heading}" }
+                                                    p { "{group.description}" }
+                                                }
+                                            }
+                                        } else {
+                                            p { "{group.heading}" }
+                                        }
+                                        div {
+                                            for (item_name, detail) in group.items {
+                                                NavigationMenuLink {
+                                                    key: "{item_name}",
+                                                    href: Some("#navigation-result".to_owned()),
+                                                    adornment_id: Some((*item_name).to_owned()),
+                                                    active: collection() == *item_name,
+                                                    onclick: move |e: MouseEvent| {
+                                                        e.prevent_default();
+                                                        collection.set(*item_name);
+                                                    },
+                                                    span { class: "v-nav__destination",
+                                                        span { "{item_name}" }
+                                                        if !is_compact {
+                                                            small { "{detail}" }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                if !is_directory {
+                    NavigationMenuViewport {}
+                }
+            }
+            div { class: "v-navigation-example__result", id: "navigation-result", role: "status",
+                strong { "Collection: {collection}" }
+                p { "Local demonstration · each destination updates this notebook view." }
             }
         }
     }
@@ -499,29 +614,82 @@ fn SwitchDemo(appearance: SwitchAppearance, radius: Option<ControlRadius>) -> El
 
 #[component]
 fn TabsDemo(variant: TabsVariant) -> Element {
+    let mut selected = use_signal(|| "notes".to_owned());
+    let mut saved = use_signal(Vec::<&'static str>::new);
+    let sections: &[(&'static str, &str, &str, &str, IconData, usize)] = &[
+        (
+            "notes",
+            "Notes",
+            "12 useful notes",
+            "Little things you wanted to remember. Keep a thought close for the next time you need it.",
+            icons::FILE_TEXT,
+            12,
+        ),
+        (
+            "ideas",
+            "Ideas",
+            "8 ideas taking shape",
+            "A question, a sketch, a possible next step. Give curiosity somewhere to land.",
+            icons::SPARKLES,
+            8,
+        ),
+        (
+            "reading",
+            "Reading",
+            "4 things to read",
+            "Follow a thread that interests you. Save this collection for a quieter moment.",
+            icons::BOOK_OPEN,
+            4,
+        ),
+    ];
+    let show_count = matches!(variant, TabsVariant::Notebook | TabsVariant::Rail);
+    let orientation = if variant == TabsVariant::Rail {
+        TabsOrientation::Vertical
+    } else {
+        TabsOrientation::Horizontal
+    };
     rsx! {
-        Tabs { variant: variant, default_value: "overview".to_owned(),
-            TabsList { aria_label: "Notebook views",
-                TabsTrigger { value: "overview".to_owned(), "Overview" }
-                TabsTrigger { value: "notes".to_owned(), "Field notes" }
-                TabsTrigger { value: "activity".to_owned(), "Activity" }
-            }
-            TabsContent { value: "overview".to_owned(),
-                div { class: "embed-tab-panel",
-                    strong { "Morning studio" }
-                    p { "Three active drafts and two references queued for Friday review." }
+        div { style: "width:100%;max-width:600px",
+            Tabs {
+                variant: variant,
+                orientation: orientation,
+                value: Some(selected()),
+                on_value_change: move |next| selected.set(next),
+                TabsList { aria_label: "Notebook sections",
+                    for (id, label, _, _, icon, count) in sections {
+                        TabsTrigger { key: "{id}", value: (*id).to_owned(),
+                            Icon { icon: *icon, size: IconSize::Sm, aria_hidden: "true" }
+                            span { "{label}" }
+                            if show_count {
+                                span { class: "v-tabs__count", aria_hidden: "true", "{count:02}" }
+                            }
+                        }
+                    }
                 }
-            }
-            TabsContent { value: "notes".to_owned(),
-                div { class: "embed-tab-panel",
-                    strong { "Field notes" }
-                    p { "Captured observations on spring damping, contour corners, and dark paper." }
-                }
-            }
-            TabsContent { value: "activity".to_owned(),
-                div { class: "embed-tab-panel",
-                    strong { "Recent activity" }
-                    p { "Ana reviewed the color palette ten minutes ago; two edits merged cleanly." }
+                for (id, label, title, description, _, _) in sections {
+                    TabsContent { key: "{id}", value: (*id).to_owned(),
+                        div { class: "v-tabs__story",
+                            small { "Field notebook / {label}" }
+                            h3 { "{title}" }
+                            p { "{description}" }
+                            Button {
+                                variant: ButtonVariant::Outline,
+                                onclick: move |_| {
+                                    let mut list = saved.write();
+                                    if let Some(pos) = list.iter().position(|item| *item == *id) {
+                                        list.remove(pos);
+                                    } else {
+                                        list.push(*id);
+                                    }
+                                },
+                                if saved().contains(id) {
+                                    "Collection saved"
+                                } else {
+                                    "Save collection"
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

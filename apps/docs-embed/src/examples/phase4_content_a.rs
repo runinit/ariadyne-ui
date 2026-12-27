@@ -543,7 +543,7 @@ fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
     rsx! {
         HoverCard {
             HoverCardTrigger {
-                href: "avatar",
+                href: "#hover-card-demo",
                 style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.5rem",
                 "Explore Avatar"
             }

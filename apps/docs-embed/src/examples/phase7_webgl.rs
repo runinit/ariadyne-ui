@@ -1,10 +1,13 @@
 use super::EmbedConfig;
 use ariadyne_ui::ui::{
-    Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, ContourField, DitherPattern,
-    DitherSculpture, FieldTone, FlowSculpture, GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet,
-    GlyphTone, InkSculpture, InkTreatment, ParticleSculpture, PigmentField, PortalField,
-    PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio,
-    SectionTitle, ShapeScene, ShapeScenePalette, Switch,
+    Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleContent,
+    CollapsibleTrigger, ContourField, DitherPattern, DitherSculpture, FieldTone, FlowSculpture,
+    GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet, GlyphTone, Icon, IconSize, InkSculpture,
+    InkTreatment, Label, OrganismAssembly, OrganismKind, ParticleSculpture, PigmentField,
+    PortalField, PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial,
+    SculptureStudio, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Shape,
+    ShapeArtwork, ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette, SignatureShape,
+    Slider, SliderThumbLabel, Switch, icons,
 };
 use dioxus::prelude::*;
 
@@ -393,61 +396,427 @@ pub(crate) fn render_pigment_bg() -> Element {
     }
 }
 
+pub(crate) fn render_hero_assembly() -> Element {
+    rsx! {
+        div { class: "launch-hero-assembly", style: "width:100%;max-width:620px;margin:auto;padding:var(--s-2)",
+            OrganismAssembly {
+                default_value: OrganismKind::Focus,
+                auto_assemble: true,
+                compositions: Some(vec![
+                    OrganismKind::Focus,
+                    OrganismKind::SidePanel,
+                    OrganismKind::Chat,
+                ]),
+            }
+        }
+    }
+}
+
 pub(crate) fn render_shape_playground() -> Element {
     rsx! {
-        Playground {}
+        ShapeStudioWidget {}
+    }
+}
+
+const STUDIO_SHAPES: &[(SignatureShape, ShapeName, &str)] = &[
+    (SignatureShape::Daisy12, ShapeName::Daisy12, "Daisy"),
+    (SignatureShape::Petal7, ShapeName::Petal7, "Petal"),
+    (SignatureShape::Aster9, ShapeName::Aster9, "Aster"),
+    (
+        SignatureShape::Sunburst24,
+        ShapeName::Sunburst24,
+        "Sunburst",
+    ),
+    (SignatureShape::CloverSoft, ShapeName::CloverSoft, "Clover"),
+    (SignatureShape::Cloud3, ShapeName::Cloud3, "Cloud"),
+    (SignatureShape::PebbleSoft, ShapeName::PebbleSoft, "Pebble"),
+    (
+        SignatureShape::PebbleTall,
+        ShapeName::PebbleTall,
+        "Tall pebble",
+    ),
+    (SignatureShape::RibbonSoft, ShapeName::RibbonSoft, "Ribbon"),
+    (
+        SignatureShape::ScallopedSquare,
+        ShapeName::ScallopedSquare,
+        "Scallop",
+    ),
+    (SignatureShape::Cushion, ShapeName::Cushion, "Cushion"),
+    (SignatureShape::SeedWing, ShapeName::SeedWing, "Seed"),
+];
+
+const STUDIO_TONES: &[(ShapeArtworkTone, &str, &str)] = &[
+    (ShapeArtworkTone::Pink, "pink", "Pink"),
+    (ShapeArtworkTone::Blue, "blue", "Blue"),
+    (ShapeArtworkTone::Olive, "olive", "Olive"),
+    (ShapeArtworkTone::Yellow, "yellow", "Yellow"),
+];
+
+fn shape_label(shape: SignatureShape) -> &'static str {
+    STUDIO_SHAPES
+        .iter()
+        .find(|(s, _, _)| *s == shape)
+        .map_or("Daisy", |(_, _, label)| *label)
+}
+
+fn shape_variant_code(shape: SignatureShape) -> &'static str {
+    match shape {
+        SignatureShape::Daisy12 => "SignatureShape::Daisy12",
+        SignatureShape::Petal7 => "SignatureShape::Petal7",
+        SignatureShape::Aster9 => "SignatureShape::Aster9",
+        SignatureShape::Sunburst24 => "SignatureShape::Sunburst24",
+        SignatureShape::CloverSoft => "SignatureShape::CloverSoft",
+        SignatureShape::Cloud3 => "SignatureShape::Cloud3",
+        SignatureShape::PebbleSoft => "SignatureShape::PebbleSoft",
+        SignatureShape::PebbleTall => "SignatureShape::PebbleTall",
+        SignatureShape::RibbonSoft => "SignatureShape::RibbonSoft",
+        SignatureShape::ScallopedSquare => "SignatureShape::ScallopedSquare",
+        SignatureShape::Cushion => "SignatureShape::Cushion",
+        SignatureShape::SeedWing => "SignatureShape::SeedWing",
+    }
+}
+
+fn tone_variant_code(tone: ShapeArtworkTone) -> &'static str {
+    match tone {
+        ShapeArtworkTone::Pink => "ShapeArtworkTone::Pink",
+        ShapeArtworkTone::Blue => "ShapeArtworkTone::Blue",
+        ShapeArtworkTone::Olive => "ShapeArtworkTone::Olive",
+        ShapeArtworkTone::Yellow => "ShapeArtworkTone::Yellow",
     }
 }
 
 #[component]
-fn Playground() -> Element {
-    let mut shape = use_signal(|| SceneShape::Daisy12);
-    let mut clay = use_signal(|| false);
-    let mut animate = use_signal(|| true);
-    // ShapeScene owns visibility, reduced motion and the static WebGL fallback.
+fn StudioSlider(
+    label: &'static str,
+    value: f64,
+    min: f64,
+    max: f64,
+    unit: &'static str,
+    #[props(default)] disabled: bool,
+    on_change: EventHandler<f64>,
+) -> Element {
+    let display = value.round() as i32;
+    rsx! {
+        div { class: "v-shape-studio__range",
+            div {
+                Label { "{label}" }
+                output { "{display}{unit}" }
+            }
+            Slider {
+                value: Some(vec![value]),
+                min: min,
+                max: max,
+                step: 1.0,
+                disabled: disabled,
+                thumb_label: SliderThumbLabel::text(label),
+                on_value_change: move |vals: Vec<f64>| {
+                    if let Some(v) = vals.first().copied() {
+                        on_change.call(v);
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn ShapeStudioWidget() -> Element {
+    let mut name = use_signal(|| SignatureShape::Daisy12);
+    let mut tone = use_signal(|| ShapeArtworkTone::Pink);
+    let mut rotation = use_signal(|| 0.0_f64);
+    let mut filled = use_signal(|| true);
+    let mut shadow = use_signal(|| true);
+    let mut shadow_angle = use_signal(|| 45.0_f64);
+    let mut echo = use_signal(|| true);
+    let mut echo_angle = use_signal(|| -18.0_f64);
+    // Start breathing on the landing page so visitors immediately see the living contour morph.
+    let mut ambient = use_signal(|| true);
+    let mut duration = use_signal(|| 8.0_f64);
+    let mut target = use_signal(|| SignatureShape::Cushion);
+    let mut shuffle_idx = use_signal(|| 0usize);
+    let mut receipt = use_signal(String::new);
+
+    let current = name();
+    let current_tone = tone();
+    let tone_css = STUDIO_TONES
+        .iter()
+        .find(|(t, _, _)| *t == current_tone)
+        .map_or("pink", |(_, css, _)| *css);
+    let morph_to = if target() == current {
+        let pos = STUDIO_SHAPES
+            .iter()
+            .position(|(s, _, _)| *s == current)
+            .unwrap_or(0);
+        STUDIO_SHAPES[(pos + 1) % STUDIO_SHAPES.len()].0
+    } else {
+        target()
+    };
+
+    let mut rsx_code = format!(
+        "rsx! {{\n    ShapeArtwork {{\n        name: {},\n        tone: {},\n",
+        shape_variant_code(current),
+        tone_variant_code(current_tone),
+    );
+    if rotation().round() as i32 != 0 {
+        rsx_code.push_str(&format!("        rotation: {:.0}.0,\n", rotation().round()));
+    }
+    if !filled() {
+        rsx_code.push_str("        filled: false,\n");
+    }
+    if !shadow() {
+        rsx_code.push_str("        shadow: false,\n");
+    } else if shadow_angle().round() as i32 != 45 {
+        rsx_code.push_str(&format!(
+            "        shadow_angle: {:.0}.0,\n",
+            shadow_angle().round()
+        ));
+    }
+    if !echo() {
+        rsx_code.push_str("        echo: false,\n");
+    } else if echo_angle().round() as i32 != -18 {
+        rsx_code.push_str(&format!(
+            "        echo_angle: {:.0}.0,\n",
+            echo_angle().round()
+        ));
+    }
+    if ambient() {
+        rsx_code.push_str(&format!(
+            "        ambient: true,\n        morph_to: Some({}),\n        morph_duration: {:.0}.0,\n",
+            shape_variant_code(morph_to),
+            duration().round(),
+        ));
+    }
+    rsx_code.push_str("    }\n}");
+
     rsx! {
         section {
-            class: "docs-playground",
-            aria_labelledby: "shape-playground-title",
-            div { class: "docs-playground-controls",
-                SectionTitle { id: "shape-playground-title", "Anything but square." }
-                ButtonGroup {
-                    aria_label: "Choose a shape",
-                    value: Some(shape().as_str().to_owned()),
-                    on_value_change: move |v: String| {
-                        if let Some(next) = SceneShape::parse(&v) {
-                            shape.set(next);
+            class: "v-shape-studio",
+            "data-shape-studio": "",
+            aria_labelledby: "shape-studio-title",
+            header { class: "v-shape-studio__heading",
+                p { class: "v-shape-studio__eyebrow", "Anything but square" }
+                h3 { id: "shape-studio-title",
+                    "A little form."
+                    br {}
+                    "A lot of character."
+                }
+                p { "Choose a contour. Give it depth. Let it breathe between twelve morphing silhouettes." }
+            }
+            div { class: "v-shape-studio__desk",
+                div { class: "v-shape-studio__proof",
+                    span { class: "v-shape-studio__registration", aria_hidden: "true", "+" }
+                    ShapeArtwork {
+                        name: current,
+                        tone: current_tone,
+                        rotation: rotation(),
+                        filled: filled(),
+                        shadow: shadow(),
+                        shadow_angle: shadow_angle(),
+                        echo: echo(),
+                        echo_angle: echo_angle(),
+                        label: format!("{} artwork", shape_label(current)),
+                        ambient: ambient(),
+                        morph_to: Some(morph_to),
+                        morph_duration: duration(),
+                        class: "v-shape-studio__art",
+                    }
+                    div { class: "v-shape-studio__caption",
+                        span { "{shape_label(current)}" }
+                        small {
+                            if ambient() {
+                                "Morphing to {shape_label(morph_to)}"
+                            } else {
+                                "Still vector"
+                            }
                         }
-                    },
-                    for (choice, label) in [
-                        (SceneShape::Daisy12, "Daisy"),
-                        (SceneShape::Crescent, "Crescent"),
-                        (SceneShape::Cloud3, "Cloud"),
-                    ]
-                    {
-                        ButtonGroupItem { key: "{label}", value: choice.as_str(), "{label}" }
+                    }
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        size: ButtonSize::Sm,
+                        onclick: move |_| {
+                            let step = (shuffle_idx() * 5 + 3) % (STUDIO_SHAPES.len() - 1) + 1;
+                            shuffle_idx += 1;
+                            let pos = STUDIO_SHAPES
+                                .iter()
+                                .position(|(s, _, _)| *s == name())
+                                .unwrap_or(0);
+                            let next = STUDIO_SHAPES[(pos + step) % STUDIO_SHAPES.len()].0;
+                            name.set(next);
+                            receipt.set(format!(
+                                "{} selected. Your other settings are kept.",
+                                shape_label(next)
+                            ));
+                        },
+                        Icon { icon: icons::SHUFFLE, size: IconSize::Sm }
+                        "Another silhouette"
                     }
                 }
-                label {
-                    Switch {
-                        checked: Some(clay()),
-                        on_checked_change: move |v| clay.set(v),
+                div { class: "v-shape-studio__controls",
+                    div { role: "group", aria_label: "Artwork colour",
+                        p { class: "v-shape-studio__label", "01 / Colour" }
+                        div { class: "v-shape-studio__tones",
+                            for (t, css, label) in STUDIO_TONES {
+                                Button {
+                                    key: "{css}",
+                                    variant: ButtonVariant::Ghost,
+                                    aria_label: *label,
+                                    aria_pressed: if current_tone == *t { "true" } else { "false" },
+                                    onclick: move |_| tone.set(*t),
+                                    span { aria_hidden: "true", style: "background:var(--v-{css})" }
+                                    small { "{css}" }
+                                }
+                            }
+                        }
                     }
-                    "Clay finish"
-                }
-                label {
-                    Switch {
-                        checked: Some(animate()),
-                        on_checked_change: move |v| animate.set(v),
+                    fieldset { class: "v-shape-studio__layers",
+                        legend { "02 / Layers" }
+                        div {
+                            Label { r#for: "studio-fill", "Solid fill" }
+                            Switch {
+                                id: "studio-fill",
+                                checked: Some(filled()),
+                                on_checked_change: move |v| filled.set(v),
+                            }
+                        }
+                        div {
+                            Label { r#for: "studio-shadow", "Cast shadow" }
+                            Switch {
+                                id: "studio-shadow",
+                                checked: Some(shadow()),
+                                on_checked_change: move |v| shadow.set(v),
+                            }
+                        }
+                        div {
+                            Label { r#for: "studio-echo", "Rear outline" }
+                            Switch {
+                                id: "studio-echo",
+                                checked: Some(echo()),
+                                on_checked_change: move |v| echo.set(v),
+                            }
+                        }
                     }
-                    "Animate"
+                    div { role: "group", aria_label: "Artwork motion",
+                        p { class: "v-shape-studio__label", "03 / Motion" }
+                        div { class: "v-shape-studio__motion",
+                            Button {
+                                variant: if !ambient() { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                                aria_pressed: if !ambient() { "true" } else { "false" },
+                                onclick: move |_| ambient.set(false),
+                                Icon { icon: icons::PAUSE, size: IconSize::Sm }
+                                "Still"
+                            }
+                            Button {
+                                variant: if ambient() { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                                aria_pressed: if ambient() { "true" } else { "false" },
+                                onclick: move |_| ambient.set(true),
+                                Icon { icon: icons::WIND, size: IconSize::Sm }
+                                "Breathe"
+                            }
+                        }
+                        p { class: "v-shape-studio__hint",
+                            "Quiet settings always take priority."
+                        }
+                    }
                 }
             }
-            ShapeScene {
-                shapes: vec![shape()],
-                interactive: true,
-                animate: animate(),
-                material: if clay() { SculptureMaterial::Clay } else { SculptureMaterial::Mixed },
+            div { class: "v-shape-studio__tray", role: "group", aria_label: "Signature silhouettes",
+                for (sig, shape_name, label) in STUDIO_SHAPES {
+                    Button {
+                        key: "{sig.name()}",
+                        variant: ButtonVariant::Ghost,
+                        aria_label: *label,
+                        aria_pressed: if current == *sig { "true" } else { "false" },
+                        onclick: move |_| {
+                            name.set(*sig);
+                            receipt.set(format!(
+                                "{label} selected. Your other settings are kept."
+                            ));
+                        },
+                        Shape {
+                            name: *shape_name,
+                            style: "width:36px;height:36px;--c:var(--v-{tone_css})",
+                        }
+                        small { "{label}" }
+                    }
+                }
+            }
+            Collapsible {
+                CollapsibleTrigger { "Layer & motion details" }
+                CollapsibleContent {
+                    div { class: "v-shape-studio__details",
+                        StudioSlider {
+                            label: "Rotation",
+                            value: rotation(),
+                            min: -180.0,
+                            max: 180.0,
+                            unit: "°",
+                            on_change: move |v| rotation.set(v),
+                        }
+                        StudioSlider {
+                            label: "Shadow direction",
+                            value: shadow_angle(),
+                            min: -180.0,
+                            max: 180.0,
+                            unit: "°",
+                            disabled: !shadow(),
+                            on_change: move |v| shadow_angle.set(v),
+                        }
+                        StudioSlider {
+                            label: "Outline angle",
+                            value: echo_angle(),
+                            min: -180.0,
+                            max: 180.0,
+                            unit: "°",
+                            disabled: !echo(),
+                            on_change: move |v| echo_angle.set(v),
+                        }
+                        StudioSlider {
+                            label: "Breathe cycle",
+                            value: duration(),
+                            min: 4.0,
+                            max: 20.0,
+                            unit: "s",
+                            disabled: !ambient(),
+                            on_change: move |v| duration.set(v),
+                        }
+                        div {
+                            Label { r#for: "studio-target", "Breathe towards" }
+                            Select {
+                                value: Some(morph_to.name().to_owned()),
+                                disabled: !ambient(),
+                                on_value_change: move |val: String| {
+                                    if let Some((sig, _, _)) = STUDIO_SHAPES.iter().find(|(s, _, _)| s.name() == val) {
+                                        target.set(*sig);
+                                    }
+                                },
+                                SelectTrigger { id: "studio-target", aria_label: "Breathe towards",
+                                    SelectValue { "{shape_label(morph_to)}" }
+                                }
+                                SelectContent {
+                                    for (sig, _, label) in STUDIO_SHAPES {
+                                        if *sig != current {
+                                            SelectItem { key: "{sig.name()}", value: sig.name().to_owned(), "{label}" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            CodeBlock {
+                code: rsx_code,
+                language: "rust",
+                title: "Your ShapeArtwork (RSX)",
+                copy_label: "Copy RSX",
+                wrap: true,
+            }
+            p { class: "v-shape-studio__receipt", role: "status",
+                if receipt().is_empty() {
+                    "Twelve compatible contours. Every setting travels with your RSX snippet."
+                } else {
+                    "{receipt}"
+                }
             }
         }
     }
