@@ -182,7 +182,13 @@ pub(crate) fn resolve(
     if settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector) {
         return None;
     }
-    let mode = if el.is(FILLED) {
+    let mode = if el.is(
+        r#".v-select:not(.-ink):not([data-appearance="inset"]):not([data-appearance="editorial"])"#,
+    ) {
+        // Default and contour Select triggers hand paint to `svg.v-morph` (select.css clears
+        // box-shadow); drawing both fill and `--v-edge` stroke keeps the border visible and alive.
+        "both"
+    } else if el.is(FILLED) {
         "fill"
     } else if el.is(STROKED) {
         "stroke"

@@ -8118,6 +8118,7 @@ div[data-slot="field-group"] {
   border-color: var(--v-pink);
   color: var(--v-on-accent);
 }
+/* deviates: hands filled button surface paint to `svg.v-morph` when active so inward press and contour morphing are visible instead of masked by an opaque CSS background (matching hero-button.css, select.css, and toggle.css). */
 /* The face and the morph layer share the same opaque state paint. Busy keeps its
    variant identity; disabled is a separate, deliberately quiet state. */
 .v-btn[data-slot] {
@@ -8154,6 +8155,13 @@ div[data-slot="field-group"] {
 }
 @media(prefers-reduced-motion:reduce) { .v-btn[data-slot] { transition:none; } }
 [data-stable-hit].v-btn { transform:none; }
+/* Hand paint to the mounted contour on filled buttons so inward press, wobble and reach
+   deformation show through. Without the SVG (SSR, Motion Off, ghost, outline, disabled),
+   ordinary CSS stays. */
+:root .v-btn[data-slot="button"]:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph) {
+  background: transparent;
+  box-shadow: none;
+}
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
 [data-slot="calendar"] .v-cal__months { display:flex; flex-wrap:wrap; gap:var(--s-7); min-width:0; max-width:100%; }
