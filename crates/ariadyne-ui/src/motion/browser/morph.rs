@@ -180,6 +180,15 @@ fn watch_page() -> Option<Environment> {
     let listeners = vec![
         dom::listen(&window, "v-theme", move |_: Event| refresh()),
         dom::listen(&window, "v-palette", move |_: Event| refresh()),
+        dom::listen(&window, "load", move |_: Event| refresh()),
+        dom::capture(&document, "load", move |e: Event| {
+            if e.target()
+                .and_then(|t| t.dyn_into::<Element>().ok())
+                .is_some_and(|el| el.tag_name().eq_ignore_ascii_case("LINK"))
+            {
+                refresh();
+            }
+        }),
         dom::listen(&document, "pointermove", move |e: PointerEvent| {
             point(dom::position(&e))
         }),
@@ -812,6 +821,10 @@ impl Live {
                 "var(--v-ink)"
             } else if el.is(".v-badge.-dashed") {
                 "var(--v-text-2)"
+            } else if el.is(".v-select:disabled") {
+                "var(--v-disabled-edge)"
+            } else if el.is(".v-select") {
+                "var(--v-edge)"
             } else {
                 "var(--v-border)"
             };

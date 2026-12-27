@@ -10,36 +10,25 @@ const BUNDLE: Asset = asset!(
     AssetOptions::css().with_static_head(true)
 );
 
+// `primitives` stays in static `<head>` so base tokens and button/control rules are ready before
+// first paint. Higher tier bundles (`organisms` -> `overlays` -> `charts` -> `effects` -> `webgl`)
+// are mounted exclusively by `AriadyneStyles` in strict dependency order (avoiding alphabetical
+// static-head ordering).
 #[cfg(all(not(feature = "full"), feature = "primitives"))]
 const PRIMITIVES_BUNDLE: Asset = asset!(
     "/assets/ariadyne-primitives.css",
     AssetOptions::css().with_static_head(true)
 );
 #[cfg(all(not(feature = "full"), feature = "organisms"))]
-const ORGANISMS_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-organisms.css",
-    AssetOptions::css().with_static_head(true)
-);
+const ORGANISMS_BUNDLE: Asset = asset!("/assets/ariadyne-organisms.css", AssetOptions::css());
 #[cfg(all(not(feature = "full"), feature = "overlays"))]
-const OVERLAYS_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-overlays.css",
-    AssetOptions::css().with_static_head(true)
-);
+const OVERLAYS_BUNDLE: Asset = asset!("/assets/ariadyne-overlays.css", AssetOptions::css());
 #[cfg(all(not(feature = "full"), feature = "charts"))]
-const CHARTS_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-charts.css",
-    AssetOptions::css().with_static_head(true)
-);
+const CHARTS_BUNDLE: Asset = asset!("/assets/ariadyne-charts.css", AssetOptions::css());
 #[cfg(all(not(feature = "full"), feature = "effects"))]
-const EFFECTS_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-effects.css",
-    AssetOptions::css().with_static_head(true)
-);
+const EFFECTS_BUNDLE: Asset = asset!("/assets/ariadyne-effects.css", AssetOptions::css());
 #[cfg(all(not(feature = "full"), feature = "webgl"))]
-const WEBGL_BUNDLE: Asset = asset!(
-    "/assets/ariadyne-webgl.css",
-    AssetOptions::css().with_static_head(true)
-);
+const WEBGL_BUNDLE: Asset = asset!("/assets/ariadyne-webgl.css", AssetOptions::css());
 
 // The bundle names these files, so they keep their names. Nothing in Rust refers to them.
 #[used]
