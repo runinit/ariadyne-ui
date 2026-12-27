@@ -129,8 +129,8 @@ fn is_pointer_default_prevented(event: &PointerEvent) -> bool {
     }
     event
         .data()
-        .downcast::<web_sys::Event>()
-        .is_some_and(web_sys::Event::default_prevented)
+        .downcast::<web_sys::PointerEvent>()
+        .is_some_and(|e| e.default_prevented())
 }
 
 #[cfg(target_arch = "wasm32")]

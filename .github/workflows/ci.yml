@@ -50,6 +50,12 @@ jobs:
       - name: Check hook-order AST guard
         run: cargo test -p ariadyne-ui --test hook_order --locked
 
+      - name: Check event-downcast AST guard
+        run: cargo test -p ariadyne-ui --test event_downcast --locked
+
+      - name: Check rustdoc (zero warnings)
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+
       - name: Check Cargo feature tiers (native + wasm32)
         run: |
           for tier in primitives organisms core overlays charts effects webgl; do
@@ -86,6 +92,7 @@ jobs:
 
       - name: Build docs and examples (release web)
         run: |
+          rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
           dx build --package docs --web --release
           dx build --package docs-embed --web --release --base-path /embed
 
@@ -103,8 +110,8 @@ jobs:
             for app in docs docs-embed; do
               assets="target/dx/$app/release/web/public/assets"
               files=("$assets"/*.wasm)
-              if (( ! ${#files[@]} )); then
-                echo "No wasm found in $assets" >&2
+              if (( ${#files[@]} != 1 )); then
+                echo "Expected exactly 1 wasm in $assets, found ${#files[@]}: ${files[*]}" >&2
                 exit 1
               fi
               for f in "${files[@]}"; do

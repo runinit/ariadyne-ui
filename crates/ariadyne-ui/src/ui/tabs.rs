@@ -257,8 +257,8 @@ fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
     {
         event
             .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
+            .downcast::<web_sys::MouseEvent>()
+            .is_some_and(|e| e.default_prevented())
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -274,8 +274,8 @@ fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
     {
         event
             .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
+            .downcast::<web_sys::KeyboardEvent>()
+            .is_some_and(|e| e.default_prevented())
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -291,7 +291,7 @@ fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool 
         };
         event
             .data()
-            .downcast::<web_sys::Event>()
+            .downcast::<web_sys::KeyboardEvent>()
             .and_then(|e| e.target())
             .and_then(|t| t.dyn_into::<Node>().ok())
             .is_none_or(|n| n.is_same_node(Some(host.as_ref())))

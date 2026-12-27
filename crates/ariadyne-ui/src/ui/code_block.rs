@@ -102,8 +102,8 @@ pub fn CopyButton(
             || !event.default_action_enabled()
             || event
                 .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_sys::Event::default_prevented)
+                .downcast::<web_sys::MouseEvent>()
+                .is_some_and(|e| e.default_prevented())
             || matches!(&*result.peek(), Some((_, State::Copying)))
         {
             return;

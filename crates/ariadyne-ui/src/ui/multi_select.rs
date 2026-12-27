@@ -638,7 +638,7 @@ pub fn MultiSelect(
                         let choices = enabled_choices(&container);
                         let Some(target) = event
                             .data()
-                            .downcast::<web_sys::Event>()
+                            .downcast::<web_sys::KeyboardEvent>()
                             .and_then(|e| e.target())
                             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                             .or_else(|| dom::document().and_then(|d| d.active_element()))

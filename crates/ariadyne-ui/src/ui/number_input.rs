@@ -569,8 +569,8 @@ pub fn NumberInput(
             #[cfg(target_arch = "wasm32")]
             let web_prevented = event
                 .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_event_prevented);
+                .downcast::<web_sys::CompositionEvent>()
+                .is_some_and(|e| e.default_prevented());
             #[cfg(not(target_arch = "wasm32"))]
             let web_prevented = false;
             if !event.default_action_enabled() || web_prevented {
@@ -628,8 +628,8 @@ pub fn NumberInput(
             #[cfg(target_arch = "wasm32")]
             let web_prevented = event
                 .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_event_prevented);
+                .downcast::<web_sys::KeyboardEvent>()
+                .is_some_and(|e| e.default_prevented());
             #[cfg(not(target_arch = "wasm32"))]
             let web_prevented = false;
             if !event.default_action_enabled()
