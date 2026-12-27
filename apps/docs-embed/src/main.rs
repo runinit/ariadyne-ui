@@ -53,6 +53,7 @@ fn set_mode(mode: &str) {
             .and_then(|w| w.document())
             .and_then(|d| d.document_element())
     {
+        let _ = root.set_attribute("lang", "en");
         let _ = root.set_attribute("data-mode", mode);
     }
 }

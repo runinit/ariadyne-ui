@@ -13,7 +13,7 @@ mod phase6_effects;
 mod phase7_webgl;
 
 use crate::preview::PreviewConfig;
-use ariadyne_ui::ui::{AmbientBackground, AmbientBackgroundVariant};
+use ariadyne_ui::ui::{PatternBackground, PatternBackgroundVariant};
 use dioxus::prelude::*;
 mod frame;
 use frame::{EmbedConfig, EmbedFrame};
@@ -144,7 +144,7 @@ fn widget(name: &str) -> EmbedConfig {
 pub(crate) fn DocsAtmosphere() -> Element {
     rsx! {
         div { class: "docs-atmosphere", aria_hidden: "true", inert: true,
-            AmbientBackground { variant: AmbientBackgroundVariant::Contour }
+            PatternBackground { variant: PatternBackgroundVariant::Contours, opacity: 0.14 }
         }
     }
 }

@@ -330,6 +330,18 @@ impl CalendarDate {
         )
     }
 
+    /// Formats the date without an ordinal suffix for accessible day labels
+    /// (`Saturday, September 12, 2026`).
+    pub fn format_accessible_label(self) -> String {
+        format!(
+            "{}, {} {}, {}",
+            self.weekday_name(),
+            self.month_name(),
+            self.day,
+            self.year
+        )
+    }
+
     /// Today's local calendar date on wasm, or a fixed fallback (`2026-01-01`) during SSR.
     pub fn today_local() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -797,7 +809,7 @@ fn range_contains_disabled(
 }
 
 fn day_button_label(date: CalendarDate, modifiers: CalendarModifiers) -> String {
-    let mut label = date.format_full();
+    let mut label = date.format_accessible_label();
     if modifiers.today {
         label = format!("Today, {label}");
     }
@@ -1983,6 +1995,14 @@ mod tests {
         assert_eq!(d(2026, 9, 11).format_full(), "Friday, September 11th, 2026");
         assert_eq!(d(2026, 9, 21).format_full(), "Monday, September 21st, 2026");
         assert_eq!(date.format_month_year(), "September 2026");
+        assert_eq!(
+            date.format_accessible_label(),
+            "Saturday, September 12, 2026"
+        );
+        assert_eq!(
+            d(2026, 9, 1).format_accessible_label(),
+            "Tuesday, September 1, 2026"
+        );
     }
 
     #[test]

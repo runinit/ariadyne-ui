@@ -268,7 +268,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let appearance = sheet_side(&config.appearance);
             rsx! {
                 Sheet {
-                    SheetTrigger { "Open reading list" }
+                    SheetTrigger {
+                        style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+                        "Open reading list"
+                    }
                     SheetContent { side: appearance, show_close_button: true,
                         SheetHeader { SheetTitle { "Reading list" } }
                         SheetDescription { "Two essays saved for later." }
@@ -318,7 +321,10 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let appearance = tooltip_appearance(&config.appearance);
             rsx! {
                 Tooltip {
-                    TooltipTrigger { "Reading time" }
+                    TooltipTrigger {
+                        style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
+                        "Reading time"
+                    }
                     TooltipContent { appearance, "Estimated at 200 words per minute" }
                 }
             }

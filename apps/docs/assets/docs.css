@@ -200,8 +200,18 @@ html {
 }
 
 .story-living-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   font-size: var(--fs-meta);
   padding-inline: var(--s-2);
+}
+
+.docs-intro [data-slot="breadcrumb-link"],
+.docs-article [data-slot="breadcrumb-link"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
 }
 
 .story-footer {
@@ -1155,11 +1165,15 @@ html {
   scroll-margin-top: var(--s-8);
 }
 
-.docs-section p {
+.docs-section > p {
   font-size: var(--fs-reading);
   line-height: 1.65;
   color: var(--v-text-2);
   max-width: 72ch;
+}
+
+.docs-section code {
+  overflow-wrap: anywhere;
 }
 
 .docs-guidance {
@@ -1172,6 +1186,10 @@ html {
   font-size: var(--fs-reading);
   line-height: 1.65;
   color: var(--v-text-2);
+}
+
+.docs-guidance li {
+  overflow-wrap: anywhere;
 }
 
 .docs-exports {

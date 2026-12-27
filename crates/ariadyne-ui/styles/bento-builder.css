@@ -1,3 +1,4 @@
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1) */
 .v-bento-builder {
   width: 100%;
   min-width: 0;
@@ -108,7 +109,7 @@
 }
 .v-bento-builder__tile-hint {
   font-size: var(--fs-caps);
-  opacity: 0.6;
+  opacity: 0.78;
   letter-spacing: 0.02em;
 }
 .v-bento-builder__board

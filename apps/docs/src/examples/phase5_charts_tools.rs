@@ -1101,12 +1101,13 @@ rsx! {
     }
 }"##
             .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(&config.variant))),
-        "scroll-reveal" => r##"let mut progress = use_signal(|| 0.6);
+        "scroll-reveal" => r##"let mut progress = use_signal(|| 1.0);
 
 rsx! {
     ScrollReveal { text: "The river comes into focus", size: SIZE, progress: Some(progress()) }
     label { "Reveal progress"
         input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{progress}",
+            style: "min-height:28px",
             oninput: move |event| {
                 if let Ok(value) = event.value().parse::<f64>() { progress.set(value); }
             },
@@ -1181,7 +1182,7 @@ rsx! {
 }"##
             .replace("APP", &format!("WordRelaySplit::{}", word_relay_split(&config.appearance)))
             .replace("TONE", &format!("WordRelayTone::{}", word_relay_tone(&config.tone))),
-        "word-stream" => r##"let mut paused = use_signal(|| false);
+        "word-stream" => r##"let mut paused = use_signal(|| true);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {

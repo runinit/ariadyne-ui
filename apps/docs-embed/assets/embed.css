@@ -1,4 +1,4 @@
-html, body { margin: 0; background: transparent; overflow-x: hidden; }
+html, body { margin: 0; background: var(--v-canvas); color: var(--v-text); overflow-x: hidden; }
 #embed-stage { box-sizing: border-box; min-height: 120px; display: grid; align-items: center; padding: 12px; grid-template-columns: minmax(0, 1fr); }
 .embed-content { min-width: 0; display: flex; justify-content: center; }
 #embed-stage[data-widget] { padding: 0; }

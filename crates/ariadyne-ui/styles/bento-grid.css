@@ -1,3 +1,4 @@
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1) */
 .v-bento {
   position: relative;
   isolation: isolate;
@@ -51,7 +52,7 @@
   font-size: var(--fs-caps);
   letter-spacing: 0.09em;
   line-height: 1.4;
-  opacity: 0.65;
+  opacity: 0.78;
 }
 .v-bento__label {
   font-family: var(--font-display, inherit);

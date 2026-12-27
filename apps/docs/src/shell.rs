@@ -76,21 +76,21 @@ pub(crate) fn DocsLayout() -> Element {
                 div { class: "docs-overview-links",
                     SidebarMenuButton {
                         is_active: is_home,
-                        label: "Home",
+                        label: (!expanded()).then_some("Home".to_string()),
                         class: "docs-nav-item",
                         r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
                         SidebarMenuLabel { "Home" }
                     }
                     SidebarMenuButton {
                         is_active: is_gs,
-                        label: "Getting started",
+                        label: (!expanded()).then_some("Getting started".to_string()),
                         class: "docs-nav-item",
                         r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
                         SidebarMenuLabel { "Getting started" }
                     }
                     SidebarMenuButton {
                         is_active: is_catalog,
-                        label: "All components",
+                        label: (!expanded()).then_some("All components".to_string()),
                         class: "docs-nav-item",
                         r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
                         SidebarMenuLabel { "All components" }
@@ -104,9 +104,14 @@ pub(crate) fn DocsLayout() -> Element {
                         class: "docs-library-group",
                         CollapsibleTrigger {
                             class: "docs-library-trigger",
-                            aria_label: "{group_name}, {entries.len()} components",
                             span { "{group_name}" }
-                            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{entries.len()}" }
+                            Badge {
+                                variant: BadgeVariant::Cream,
+                                size: BadgeSize::Sm,
+                                "aria-hidden": "true",
+                                "{entries.len()}"
+                            }
+                            span { class: "sr-only", ", {entries.len()} components" }
                         }
                         CollapsibleContent { class: "docs-library-items",
                             for entry in entries.iter() {
@@ -121,7 +126,7 @@ pub(crate) fn DocsLayout() -> Element {
                                         SidebarMenuButton {
                                             key: "{slug}",
                                             is_active,
-                                            label: title.clone(),
+                                            label: (!expanded()).then(|| title.clone()),
                                             class: "docs-nav-item",
                                             "data-status": if is_done { "done" } else { "upcoming" },
                                             r#as: move |slot: Slot| route_slot(target.clone(), slot, on_select),
@@ -164,7 +169,6 @@ pub(crate) fn DocsLayout() -> Element {
                     a {
                         class: "docs-brand",
                         href: "{desktop_home_href}",
-                        aria_label: "Ariadyne UI home",
                         onclick: move |e: MouseEvent| {
                             if e.modifiers().is_empty()
                                 && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
@@ -173,6 +177,9 @@ pub(crate) fn DocsLayout() -> Element {
                                 navigator().push(Route::Landing {});
                             }
                         },
+                        if !expanded() {
+                            span { class: "sr-only", "Ariadyne UI home" }
+                        }
                         span { class: "docs-brand-seal",
                             BrandMark {}
                         }
@@ -199,7 +206,7 @@ pub(crate) fn DocsLayout() -> Element {
                     size: ButtonSize::Sm,
                     shape: ButtonShape::Card,
                     class: "docs-search-launch",
-                    aria_label: "Search components",
+                    aria_label: (!expanded()).then_some("Search library"),
                     onclick: move |_| search.open_search(),
                     AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     if expanded() {

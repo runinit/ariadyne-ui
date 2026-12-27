@@ -830,10 +830,12 @@ pub fn Example() -> Element {
             BubbleRow {
                 BubbleContent { variant: $variant, "Ana: Shall we meet at nine?" }
                 BubbleReaction {
-                    aria_label: "Like message",
+                    aria_label: if liked() { "Like 1" } else { "Like 0" },
                     aria_pressed: if liked() { "true" } else { "false" },
                     onclick: move |_| liked.toggle(),
-                    if liked() { "♥ 1" } else { "♡ 0" }
+                    span { aria_hidden: "true", if liked() { "♥" } else { "♡" } }
+                    " Like "
+                    if liked() { "1" } else { "0" }
                 }
             }
             BubbleTime { "08:45" }
@@ -922,7 +924,11 @@ use dioxus::prelude::*;
 pub fn Example() -> Element {
     rsx! {
         HoverCard {
-            HoverCardTrigger { href: "avatar", "Explore Avatar" }
+            HoverCardTrigger {
+                href: "avatar",
+                style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.5rem",
+                "Explore Avatar"
+            }
             HoverCardContent { appearance: $appearance,
                 strong { "Avatar" }
                 p { "Show a portrait or fall back to initials." }

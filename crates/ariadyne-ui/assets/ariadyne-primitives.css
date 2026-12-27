@@ -5368,6 +5368,7 @@ div[data-slot="field-group"] {
 .v-bubble__typing[data-slot] { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; padding: var(--s-1) 2px; }
 .v-bubble__typing-dot { display: inline-block; width: 6px; height: 6px; border-radius: 42% 58% 48% 52%; background: currentColor; }
 .v-chat__row[data-slot] { min-width: 0; }
+/* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1) */
 [data-slot="button-group"] .v-btn {
   background: transparent;
   box-shadow: none;
@@ -5443,7 +5444,7 @@ div[data-slot="field-group"] {
   color: var(--v-on-accent);
 }
 
-:root[data-mode="dark"] [data-slot="button-group"] .v-btn[aria-pressed="true"] {
+:root[data-mode="dark"] [data-slot="button-group"] .v-btn[data-slot][aria-pressed="true"], [data-mode="dark"] [data-slot="button-group"] .v-btn[data-slot][aria-pressed="true"] {
   background: var(--v-pink);
   border-color: var(--v-pink);
   color: var(--v-on-accent);
@@ -6345,6 +6346,7 @@ div[data-slot="field-group"] {
 [data-slot="dropzone"].-compact :is([data-slot="dropzone-help"],[data-slot="dropzone-receipt"],[data-slot="dropzone-error"]) { grid-column:1 / -1; }
 @media(max-width:420px) { [data-slot="dropzone"] { padding:var(--s-6) var(--s-5) var(--s-5); } }
 @media(prefers-reduced-motion:reduce) { [data-slot="dropzone"] { transition:none; } }
+/* deviates: WCAG 2.2 AA dark contrast for .v-state.-partial (upstream #14171b on #3f3e33 = 1.66:1) */
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-empty[data-slot].v-card{padding:var(--s-12) var(--s-6)}
 .v-state[data-slot].-partial{--muted-foreground:var(--muted-foreground-tinted);background:var(--v-yellow-soft)}
@@ -6364,6 +6366,7 @@ div[data-slot="field-group"] {
 .v-state[data-slot].-partial { color:var(--v-on-accent); }
 :root[data-mode="dark"] .v-state[data-slot].-partial .v-state__why { color:var(--alert-ink); }
 :is(.v-empty,.v-state)[data-slot] { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+:root[data-mode="dark"] .v-state[data-slot].-partial, [data-mode="dark"] .v-state[data-slot].-partial { color: var(--v-text); }
 [data-slot="field"].-invalid .v-help {
   color: var(--v-danger-ink);
 }

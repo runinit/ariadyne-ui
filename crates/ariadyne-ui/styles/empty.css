@@ -1,3 +1,4 @@
+/* deviates: WCAG 2.2 AA dark contrast for .v-state.-partial (upstream #14171b on #3f3e33 = 1.66:1) */
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-empty[data-slot].v-card{padding:var(--s-12) var(--s-6)}
 .v-state[data-slot].-partial{--muted-foreground:var(--muted-foreground-tinted);background:var(--v-yellow-soft)}
@@ -17,3 +18,4 @@
 .v-state[data-slot].-partial { color:var(--v-on-accent); }
 :root[data-mode="dark"] .v-state[data-slot].-partial .v-state__why { color:var(--alert-ink); }
 :is(.v-empty,.v-state)[data-slot] { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+:root[data-mode="dark"] .v-state[data-slot].-partial, [data-mode="dark"] .v-state[data-slot].-partial { color: var(--v-text); }

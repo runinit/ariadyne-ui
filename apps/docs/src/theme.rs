@@ -60,6 +60,7 @@ pub(crate) fn init_theme_before_render() -> ThemeMode {
         if let Some(doc) = web_sys::window().and_then(|w| w.document())
             && let Some(root) = doc.document_element()
         {
+            let _ = root.set_attribute("lang", "en");
             let _ = root.set_attribute("data-mode", mode.as_str());
         }
     }

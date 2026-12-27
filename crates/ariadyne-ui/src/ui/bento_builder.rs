@@ -552,7 +552,6 @@ pub fn BentoBuilder(
             button {
                 r#type: "button",
                 class: "v-bento-builder__tile",
-                "aria-label": "Select {current.label}",
                 "aria-pressed": if is_selected { "true" } else { "false" },
                 onmounted: move |event: MountedEvent| {
                     #[cfg(target_arch = "wasm32")]

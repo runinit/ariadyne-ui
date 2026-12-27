@@ -780,6 +780,7 @@ pub fn MultiSelect(
                             r#as: {
                                 let trigger_id = control_id.clone();
                                 let trigger_label_id = label_id.clone();
+                                let trigger_value_id = format!("{control_id}-value");
                                 let trigger_desc = descriptions.clone();
                                 move |slot: Slot| {
                                     let trigger_attrs = merge(vec![
@@ -788,7 +789,7 @@ pub fn MultiSelect(
                                             class: "v-multi-select__trigger",
                                             "data-stable-hit": "true",
                                             "data-appearance": appearance.map(FieldAppearance::name),
-                                            aria_labelledby: trigger_label_id.clone(),
+                                            aria_labelledby: format!("{trigger_label_id} {trigger_value_id}"),
                                             aria_describedby: trigger_desc.clone(),
                                             aria_invalid: has_error.then_some("true"),
                                             onmounted: mount_trigger,
@@ -805,7 +806,7 @@ pub fn MultiSelect(
                                     }
                                 }
                             },
-                            span { class: "v-multi-select__value",
+                            span { class: "v-multi-select__value", id: format!("{control_id}-value"),
                                 if selected.is_empty() {
                                     "{placeholder}"
                                 } else if current_presentation == MultiSelectPresentation::Summary {

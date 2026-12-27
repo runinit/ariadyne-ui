@@ -23,7 +23,7 @@ pub(crate) fn DocsMotionPanel(
                     Button {
                         size: ButtonSize::Sm,
                         variant: ButtonVariant::Secondary,
-                        aria_label: "Motion settings",
+                        aria_label: icon_only.then_some("Motion settings"),
                         attributes: slot.attributes,
                         {slot.children}
                     }

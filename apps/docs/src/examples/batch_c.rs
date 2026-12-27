@@ -1747,7 +1747,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
                     }
                     SidebarMenuButton {
                         href: "#demo-notes",
-                        label: "Notes",
+                        label: (!open()).then_some("Notes".to_string()),
                         is_active: active() == "notes",
                         onclick: move |e: MouseEvent| {
                             e.prevent_default();
@@ -1759,7 +1759,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
                     }
                     SidebarMenuButton {
                         href: "#demo-inbox",
-                        label: "Inbox",
+                        label: (!open()).then_some("Inbox".to_string()),
                         is_active: active() == "inbox",
                         onclick: move |e: MouseEvent| {
                             e.prevent_default();
@@ -1771,7 +1771,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
                     if !compact {
                         SidebarMenuButton {
                             href: "#demo-archive",
-                            label: "Archive",
+                            label: (!open()).then_some("Archive".to_string()),
                             is_active: active() == "archive",
                             onclick: move |e: MouseEvent| {
                                 e.prevent_default();
@@ -1782,7 +1782,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
                         }
                         SidebarMenuButton {
                             href: "#demo-settings",
-                            label: "Settings",
+                            label: (!open()).then_some("Settings".to_string()),
                             is_active: active() == "settings",
                             onclick: move |e: MouseEvent| {
                                 e.prevent_default();

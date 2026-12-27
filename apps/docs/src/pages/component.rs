@@ -14,9 +14,9 @@ use ariadyne_ui::{
         Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
         AnimatedIcon, ArticleHeadingItem, ArticleHeadings, Badge, BadgeSize, BadgeVariant,
         BodySecondary, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage,
-        BreadcrumbSeparator, Button, ButtonSize, ButtonVariant, Card, CardVariant, FloatLayer,
-        IconSize, LivingLink, LivingLinkDirection, LivingLinkTreatment, ReadingTrail,
-        ReadingTrailItem, Separator, ShapeArtwork, SignatureShape, Table, TableBody, TableCell,
+        BreadcrumbSeparator, Button, ButtonSize, ButtonVariant, Card, CardVariant, IconSize,
+        LivingLink, LivingLinkDirection, LivingLinkTreatment, ReadingTrail, ReadingTrailItem,
+        Separator, ShapeArtwork, SignatureShape, Table, TableBody, TableCell, TableContainer,
         TableHead, TableHeader, TableRow, icons,
     },
 };
@@ -238,11 +238,13 @@ pub(crate) fn Component(name: String) -> Element {
                         label: format!("crates/ariadyne-ui/src/ui/{}.rs", entry.name.replace('-', "_")),
                         code: imports_line,
                     }
-                    Table { aria_label:"Rust API exports",
-                        TableHeader { TableRow { TableHead { "Export" } TableHead { "Module" } } }
-                        TableBody {
-                            for sym in guide.rust_exports {
-                                TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "ariadyne_ui::ui" } }
+                    TableContainer {
+                        Table { aria_label:"Rust API exports",
+                            TableHeader { TableRow { TableHead { "Export" } TableHead { "Module" } } }
+                            TableBody {
+                                for sym in guide.rust_exports {
+                                    TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "ariadyne_ui::ui" } }
+                                }
                             }
                         }
                     }
@@ -342,9 +344,7 @@ pub(crate) fn Component(name: String) -> Element {
 fn DocsIntroArtwork(shape: SignatureShape) -> Element {
     rsx! {
         div { class:"docs-intro-art", aria_hidden:"true", inert:true,
-            FloatLayer { depth:0.0, drift:4.0, reveal_distance:0.0,
-                ShapeArtwork { name:shape, ambient:true, morph_to:Some(SignatureShape::Daisy12), shadow:false, echo:true }
-            }
+            ShapeArtwork { name:shape, ambient:false, shadow:false, echo:true }
         }
     }
 }
