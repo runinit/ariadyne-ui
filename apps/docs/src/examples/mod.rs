@@ -75,6 +75,7 @@ pub(crate) fn is_inline(name: &str) -> bool {
         || batch_b::guide(name).is_some()
         || batch_c::guide(name).is_some()
         || batch_d::guide(name).is_some()
+        || matches!(name, "motion-drawer" | "sheet")
 }
 
 /// Renders the interactive live example for `name` using `config`.
@@ -87,6 +88,8 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
         batch_c::render(name, config, compact)
     } else if batch_d::guide(name).is_some() {
         batch_d::render(name, config, compact)
+    } else if let Some(inline) = phase4_content_b::render_inline(name, config, compact) {
+        inline
     } else if guide(name).is_some() {
         let request = EmbedConfig {
             name: name.into(),

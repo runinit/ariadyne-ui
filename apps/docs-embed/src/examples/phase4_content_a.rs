@@ -138,12 +138,11 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "focus-session"
             | "invite-card"
     );
-    let max_width = if compact {
+    let max_width = if matches!(name, "bento-builder" | "bento-grid") {
+        "100%"
+    } else if compact {
         "22rem"
-    } else if matches!(
-        name,
-        "data-table" | "bento-builder" | "bento-grid" | "agent-chat"
-    ) {
+    } else if matches!(name, "data-table" | "agent-chat") {
         "44rem"
     } else {
         "36rem"
@@ -176,7 +175,9 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "bento-builder" => {
             rsx! { BentoBuilderDemo { variant: bento_variant(&config.variant) } }
         }
-        "bento-grid" => rsx! { BentoGridDemo { variant: bento_variant(&config.variant) } },
+        "bento-grid" => {
+            rsx! { BentoGridDemo { variant: bento_variant(&config.variant), compact } }
+        }
         "bubble" => rsx! { BubbleDemo { variant: bubble_content_variant(&config.variant) } },
         "compact-dashboard" => rsx! { CompactDashboardDemo {} },
         "conversation-panel" => rsx! { ConversationPanelDemo {} },
@@ -193,9 +194,15 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         _ => return rsx! {},
     };
     // Some compound controls capture their initial appearance and mode in context.
+    // BentoBuilder and BentoGrid react to `variant` in place so edits survive Classic/Interlock toggles.
+    let demo_key = if matches!(name, "bento-builder" | "bento-grid") {
+        format!("{name}-{compact}-{}", config.revision)
+    } else {
+        format!("{config:?}")
+    };
     rsx! {
         div {
-            key: "{config:?}",
+            key: "{demo_key}",
             class: "{class}",
             style: "max-width:{max_width}",
             {demo}
@@ -376,26 +383,73 @@ fn BentoBuilderDemo(variant: BentoVariant) -> Element {
     }
 }
 
+fn editorial_bento_layout() -> BentoLayout {
+    BentoLayout {
+        columns: 6,
+        rows: 4,
+        seed: 17,
+        tiles: vec![
+            BentoTile {
+                id: "tile-1".into(),
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+                label: "Make room for ideas".into(),
+            },
+            BentoTile {
+                id: "tile-2".into(),
+                x: 2,
+                y: 0,
+                width: 1,
+                height: 2,
+                label: "In progress".into(),
+            },
+            BentoTile {
+                id: "tile-3".into(),
+                x: 3,
+                y: 0,
+                width: 3,
+                height: 2,
+                label: "A little perspective".into(),
+            },
+            BentoTile {
+                id: "tile-4".into(),
+                x: 0,
+                y: 2,
+                width: 2,
+                height: 2,
+                label: "Things worth keeping".into(),
+            },
+            BentoTile {
+                id: "tile-5".into(),
+                x: 2,
+                y: 2,
+                width: 2,
+                height: 2,
+                label: "Next chapter".into(),
+            },
+            BentoTile {
+                id: "tile-6".into(),
+                x: 4,
+                y: 2,
+                width: 2,
+                height: 2,
+                label: "Stay curious".into(),
+            },
+        ],
+    }
+}
+
 #[component]
-fn BentoGridDemo(variant: BentoVariant) -> Element {
-    let mut swapped = use_signal(|| false);
-    let (left, right) = if swapped() {
-        ("Ideas", "Notes")
+fn BentoGridDemo(variant: BentoVariant, compact: bool) -> Element {
+    if compact {
+        rsx! {
+            BentoGrid { layout: editorial_bento_layout(), variant }
+        }
     } else {
-        ("Notes", "Ideas")
-    };
-    rsx! {
-        BentoGrid { variant: variant, layout: BentoLayout {
-            columns: 2,
-            rows: 2,
-            seed: 7,
-            tiles: vec![
-                BentoTile { id: "a".into(), x: 0, y: 0, width: 1, height: 2, label: left.into() },
-                BentoTile { id: "b".into(), x: 1, y: 0, width: 1, height: 2, label: right.into() },
-            ],
-        } }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| swapped.toggle(), "Swap labels" }
+        rsx! {
+            BentoBuilder { initial_variant: variant }
         }
     }
 }

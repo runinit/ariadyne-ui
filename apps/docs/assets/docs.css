@@ -1274,7 +1274,7 @@ html {
   gap: var(--s-1);
 }
 
-.docs-shell .docs-sidebar .docs-rail-settings .v-btn {
+.docs-shell .docs-sidebar .docs-rail-settings .v-btn:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
   min-width: 0;
   height: 38px;
   min-height: 38px;
@@ -1284,7 +1284,7 @@ html {
   font-size: var(--fs-meta);
 }
 
-.docs-shell .docs-sidebar .docs-rail-settings .v-btn:is(:hover, :focus-visible) {
+.docs-shell .docs-sidebar .docs-rail-settings .v-btn:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--v-text) 6%, var(--v-paper));
   color: var(--v-text);
 }
@@ -1667,6 +1667,11 @@ html {
   min-width: 0;
 }
 
+.docs-specimen-gallery[data-example="bento-grid"],
+.docs-specimen-gallery[data-example="bento-builder"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .docs-specimen-card.v-card {
   display: grid;
   align-content: start;
@@ -1839,6 +1844,20 @@ html {
 .docs-motion-panel {
   overflow-y: auto;
   max-width: 100vw;
+}
+
+.docs-motion-heading {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.docs-advanced-link {
+  color: var(--v-text);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .docs-search-dialog {

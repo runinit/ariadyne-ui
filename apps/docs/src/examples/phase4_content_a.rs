@@ -804,19 +804,23 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut swapped = use_signal(|| false);
-    let (left, right) = if swapped() { ("Ideas", "Notes") } else { ("Notes", "Ideas") };
     rsx! {
-        Button { onclick: move |_| swapped.toggle(), "Swap labels" }
-        BentoGrid { variant: $variant, layout: BentoLayout {
-            columns: 2,
-            rows: 2,
-            seed: 7,
-            tiles: vec![
-                BentoTile { id: "a".into(), x: 0, y: 0, width: 1, height: 2, label: left.into() },
-                BentoTile { id: "b".into(), x: 1, y: 0, width: 1, height: 2, label: right.into() },
-            ],
-        } }
+        BentoGrid {
+            variant: $variant,
+            layout: BentoLayout {
+                columns: 6,
+                rows: 4,
+                seed: 17,
+                tiles: vec![
+                    BentoTile { id: "tile-1".into(), x: 0, y: 0, width: 2, height: 2, label: "Make room for ideas".into() },
+                    BentoTile { id: "tile-2".into(), x: 2, y: 0, width: 1, height: 2, label: "In progress".into() },
+                    BentoTile { id: "tile-3".into(), x: 3, y: 0, width: 3, height: 2, label: "A little perspective".into() },
+                    BentoTile { id: "tile-4".into(), x: 0, y: 2, width: 2, height: 2, label: "Things worth keeping".into() },
+                    BentoTile { id: "tile-5".into(), x: 2, y: 2, width: 2, height: 2, label: "Next chapter".into() },
+                    BentoTile { id: "tile-6".into(), x: 4, y: 2, width: 2, height: 2, label: "Stay curious".into() },
+                ],
+            },
+        }
     }
 }"#.replace("$variant", &format!("BentoVariant::{}", bento_variant(&config.variant))),
         "bubble" => r#"use ariadyne_ui::ui::*;

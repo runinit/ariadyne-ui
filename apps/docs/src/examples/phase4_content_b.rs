@@ -1,6 +1,16 @@
 //! Live content and layout examples.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
+use ariadyne_ui::{
+    Slot,
+    ui::{
+        AnimatedIcon, BodySecondary, Button, ButtonOpeningVariant, ButtonShape, ButtonSize,
+        ButtonVariant, Icon, IconSize, Meta, MotionDrawer, MotionDrawerPanel, MotionDrawerSide,
+        MotionDrawerVariant, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter,
+        SheetHeader, SheetSide, SheetTitle, SheetTrigger, Title, icons,
+    },
+};
+use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
         "item" => &ComponentGuide {
@@ -150,8 +160,8 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         },
         "motion-drawer" => &ComponentGuide {
             name: "motion-drawer",
-            description: "Open a workspace from the edge of the screen, in a floating panel or as a bottom tray.",
-            variants: &["default", "floating", "bottom"],
+            description: "Open a workspace from the edge of the screen, in a floating panel, as a card stack or as a bottom tray.",
+            variants: &["default", "floating", "stack", "bottom"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[ExtraControl {
@@ -521,6 +531,7 @@ fn milestone_presentation(value: &str) -> &'static str {
 fn motion_drawer_variant(value: &str) -> &'static str {
     match value {
         "floating" => "Floating",
+        "stack" => "Stack",
         "bottom" => "Bottom",
         _ => "Default",
     }
@@ -667,15 +678,47 @@ rsx! {
     MilestonePath { items, presentation: Some(VAR) }
 }"##
             .replace("VAR", &format!("MilestonePresentation::{}", milestone_presentation(&config.variant))),
-        "motion-drawer" => r##"rsx! {
+        "motion-drawer" => {
+            if config.variant == "stack" {
+                r##"let mut open = use_signal(|| false);
+let mut selected = use_signal(|| "0".to_string());
+
+rsx! {
     MotionDrawer {
-        title: "Field notes", trigger_label: "Browse notes", variant: VAR, side: APP,
-        description: "Notes from the coast",
-        p { "The tide turned just before noon." }
+        open: Some(open()),
+        on_open_change: move |v| open.set(v),
+        variant: MotionDrawerVariant::Stack,
+        side: APP,
+        width: Some(540.0),
+        title: "The field guide",
+        description: "Each chapter has its own card. Choose one to bring it forward.",
+        trigger_label: "Choose a chapter",
+        button_opening_variants: ButtonOpeningVariant::Push,
+        value: Some(selected()),
+        on_value_change: move |v| selected.set(v),
+        panels: Some(vec![
+            MotionDrawerPanel::new("0", "Overview", rsx! { p { "A quiet starting point." } }),
+            MotionDrawerPanel::new("1", "Shapes", rsx! { p { "Soft corners and organic contours." } }),
+            MotionDrawerPanel::new("2", "Motion", rsx! { p { "Springs that show what changed." } }),
+        ]),
     }
 }"##
-            .replace("VAR", &format!("MotionDrawerVariant::{}", motion_drawer_variant(&config.variant)))
-            .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance))),
+                .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
+            } else {
+                r##"rsx! {
+    MotionDrawer {
+        title: "Chapters",
+        trigger_label: "Explore chapters",
+        variant: VAR,
+        side: APP,
+        description: "Open a workspace from the edge of the screen.",
+        p { "Select a chapter to update the workspace." }
+    }
+}"##
+                .replace("VAR", &format!("MotionDrawerVariant::{}", motion_drawer_variant(&config.variant)))
+                .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
+            }
+        }
         "organism-assembly" => r##"rsx! {
     OrganismAssembly { default_value: VAR }
 }"##
@@ -792,4 +835,451 @@ _=>return String::new(), };
     format!(
         "use ariadyne_ui::ui::*;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n{body}\n}}\n"
     )
+}
+
+/// Renders viewport-fixed drawer/sheet components inline so their top-layer panels span the real viewport.
+pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -> Option<Element> {
+    match name {
+        "motion-drawer" => {
+            let side = if config.appearance == "start" {
+                MotionDrawerSide::Start
+            } else {
+                MotionDrawerSide::End
+            };
+            Some(match config.variant.as_str() {
+                "floating" => rsx! { FloatingDrawerExample { side, compact } },
+                "stack" => rsx! { StackedDrawerExample { side, compact } },
+                "bottom" => rsx! { BottomDrawerExample { side, compact } },
+                _ => rsx! { ChapterDrawerExample { side, compact } },
+            })
+        }
+        "sheet" => {
+            let side = if config.appearance == "start" {
+                SheetSide::Start
+            } else {
+                SheetSide::End
+            };
+            Some(rsx! { SheetExample { side } })
+        }
+        _ => None,
+    }
+}
+
+struct DrawerChapter {
+    name: &'static str,
+    summary: &'static str,
+    detail: &'static str,
+    time: &'static str,
+}
+
+const DRAWER_CHAPTERS: &[DrawerChapter] = &[
+    DrawerChapter {
+        name: "Overview",
+        summary: "A quiet starting point for the things you collect, connect and make.",
+        detail: "Find your way around the library and choose a place to begin.",
+        time: "2 min",
+    },
+    DrawerChapter {
+        name: "Shapes",
+        summary: "A small family of shapes gives familiar tools a little character.",
+        detail: "Explore soft corners, expressive silhouettes and useful combinations.",
+        time: "4 min",
+    },
+    DrawerChapter {
+        name: "Motion",
+        summary: "Movement shows what changed and helps your attention follow along.",
+        detail: "See how entrances, transitions and direct manipulation work together.",
+        time: "3 min",
+    },
+    DrawerChapter {
+        name: "Principles",
+        summary: "Clear controls, useful feedback and room to make things your own.",
+        detail: "Build around readable content, predictable actions and accessible choices.",
+        time: "5 min",
+    },
+];
+
+const DRAWER_FRAME_STYLE: &str =
+    "display:grid;justify-items:start;gap:20px;width:100%;min-width:0;";
+const DRAWER_SURFACE_STYLE: &str = "display:grid;align-content:start;gap:12px;width:100%;min-width:0;min-height:152px;padding:22px;border:1px solid var(--v-border);border-radius:var(--r-card-sm);background:var(--v-paper);box-sizing:border-box;";
+const DRAWER_RECEIPT_STYLE: &str =
+    "display:block;min-height:24px;margin:0;color:var(--v-text-2);line-height:1.5;";
+
+#[component]
+fn ChapterDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
+    let mut selected = use_signal(|| 0usize);
+    let mut open = use_signal(|| false);
+    let chapter = &DRAWER_CHAPTERS[selected()];
+    rsx! {
+        div { style: DRAWER_FRAME_STYLE,
+            MotionDrawer {
+                open: Some(open()),
+                on_open_change: move |v| open.set(v),
+                variant: MotionDrawerVariant::Default,
+                side,
+                title: "Chapters",
+                trigger_label: "Explore chapters",
+                width: Some(300.0),
+                nav { aria_label: "Example chapters", style: "display:grid;gap:6px;padding-block:8px;",
+                    for (index, item) in DRAWER_CHAPTERS.iter().enumerate() {
+                        Button {
+                            key: "{item.name}",
+                            variant: if selected() == index { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                            shape: ButtonShape::Card,
+                            style: "justify-content:flex-start;width:100%;",
+                            aria_current: (selected() == index).then_some("page"),
+                            onclick: move |_| {
+                                selected.set(index);
+                                open.set(false);
+                            },
+                            "{item.name}"
+                        }
+                    }
+                }
+            }
+            section { aria_label: "Selected chapter", style: DRAWER_SURFACE_STYLE,
+                Meta { "THE FIELD GUIDE" }
+                Title { style: "margin:0;", "{chapter.name}" }
+                if !compact {
+                    BodySecondary { style: "margin:0;", "{chapter.summary}" }
+                }
+                Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE,
+                    "{chapter.name} is open."
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn FloatingDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
+    let mut open = use_signal(|| false);
+    let mut pinned = use_signal(|| false);
+    let mut notifications = use_signal(|| false);
+    let receipt = format!(
+        "Note {} · Notifications {}.",
+        if pinned() { "pinned" } else { "unpinned" },
+        if notifications() { "on" } else { "off" }
+    );
+    let action_style = "justify-content:flex-start;width:100%;height:auto;min-height:60px;padding:12px;white-space:normal;text-align:start;";
+    rsx! {
+        div { style: DRAWER_FRAME_STYLE,
+            MotionDrawer {
+                open: Some(open()),
+                on_open_change: move |v| open.set(v),
+                variant: MotionDrawerVariant::Floating,
+                side,
+                width: Some(360.0),
+                title: "A small thought",
+                description: "Keep this note close. Changes appear in the example.",
+                trigger_label: "Open quick actions",
+                button_opening_variants: ButtonOpeningVariant::Stay,
+                div { style: "display:grid;gap:10px;",
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        shape: ButtonShape::Card,
+                        aria_pressed: if pinned() { "true" } else { "false" },
+                        style: action_style,
+                        onclick: move |_| pinned.toggle(),
+                        Icon { icon: icons::BOOKMARK, size: IconSize::Sm, aria_hidden: "true" }
+                        span { style: "display:grid;flex:1;gap:4px;",
+                            span { if pinned() { "Unpin note" } else { "Pin note" } }
+                            Meta {
+                                if pinned() { "Kept at the top of this example" }
+                                else { "Give this thought a little space" }
+                            }
+                        }
+                        if pinned() {
+                            Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                        }
+                    }
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        shape: ButtonShape::Card,
+                        aria_pressed: if notifications() { "true" } else { "false" },
+                        style: action_style,
+                        onclick: move |_| notifications.toggle(),
+                        Icon { icon: icons::BELL, size: IconSize::Sm, aria_hidden: "true" }
+                        span { style: "display:grid;flex:1;gap:4px;",
+                            span { "Notifications" }
+                            Meta {
+                                if notifications() { "On for this example" }
+                                else { "Off for this example" }
+                            }
+                        }
+                        if notifications() {
+                            Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                        }
+                    }
+                    Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE, "{receipt}" }
+                    Button {
+                        variant: ButtonVariant::Secondary,
+                        style: "justify-self:start;",
+                        onclick: move |_| open.set(false),
+                        "Done"
+                        Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                    }
+                }
+            }
+            section { aria_label: "Note preferences", style: DRAWER_SURFACE_STYLE,
+                div { style: "display:flex;align-items:center;gap:10px;",
+                    Icon { icon: icons::BOOKMARK, aria_hidden: "true" }
+                    Title { style: "margin:0;", "A small thought" }
+                    if pinned() {
+                        Meta { "Pinned" }
+                    }
+                }
+                if !compact {
+                    BodySecondary { style: "margin:0;", "Good ideas need somewhere to land." }
+                }
+                Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE, "{receipt}" }
+            }
+        }
+    }
+}
+
+#[component]
+fn StackedDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
+    let mut open = use_signal(|| false);
+    let mut selected = use_signal(|| 0usize);
+    let mut reading = use_signal(|| 0usize);
+    let current = &DRAWER_CHAPTERS[reading()];
+    let panels: Vec<MotionDrawerPanel> = DRAWER_CHAPTERS
+        .iter()
+        .enumerate()
+        .map(|(index, chapter)| {
+            MotionDrawerPanel::new(
+                index.to_string(),
+                chapter.name,
+                rsx! {
+                    section {
+                        aria_label: "{chapter.name} outline",
+                        style: "display:grid;align-content:start;gap:18px;min-width:0;",
+                        div { style: "display:flex;align-items:center;gap:8px;",
+                            Icon { icon: icons::BOOK_OPEN, size: IconSize::Sm, aria_hidden: "true" }
+                            Meta { "{chapter.time} read" }
+                        }
+                        Title { style: "margin:0;", "{chapter.name}" }
+                        BodySecondary { style: "margin:0;font-size:14px;", "{chapter.detail}" }
+                        BodySecondary { style: "margin:0;font-size:14px;", "{chapter.summary}" }
+                        Button {
+                            variant: ButtonVariant::Secondary,
+                            size: ButtonSize::Sm,
+                            style: "justify-self:start;",
+                            onclick: move |_| {
+                                reading.set(index);
+                                open.set(false);
+                            },
+                            "Open selected"
+                            Icon { icon: icons::ARROW_RIGHT, size: IconSize::Sm, aria_hidden: "true" }
+                        }
+                        Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE,
+                            "{chapter.name} selected."
+                        }
+                    }
+                },
+            )
+        })
+        .collect();
+    rsx! {
+        div { style: DRAWER_FRAME_STYLE,
+            MotionDrawer {
+                open: Some(open()),
+                on_open_change: move |v| open.set(v),
+                variant: MotionDrawerVariant::Stack,
+                side,
+                width: Some(540.0),
+                title: "The field guide",
+                description: "Each chapter has its own card. Choose one to bring it forward.",
+                trigger_label: "Choose a chapter",
+                button_opening_variants: ButtonOpeningVariant::Push,
+                value: Some(selected().to_string()),
+                on_value_change: move |val: String| {
+                    if let Ok(idx) = val.parse::<usize>()
+                        && idx < DRAWER_CHAPTERS.len()
+                    {
+                        selected.set(idx);
+                    }
+                },
+                panels: Some(panels),
+            }
+            section { aria_label: "Current chapter", style: DRAWER_SURFACE_STYLE,
+                Meta { {format!("THE FIELD GUIDE / {:02}", reading() + 1)} }
+                Title { style: "margin:0;", "{current.name}" }
+                if !compact {
+                    BodySecondary { style: "margin:0;", "{current.summary}" }
+                }
+                Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE,
+                    "Reading {current.name}."
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn BottomDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
+    let mut open = use_signal(|| false);
+    let mut layout = use_signal(|| "Notebook");
+    let layouts = [
+        ("Notebook", icons::BOOK_OPEN, "Read in a simple list"),
+        ("Cards", icons::LAYOUT_GRID, "See ideas side by side"),
+        ("Focus", icons::EYE, "Give one idea the room"),
+    ];
+    let all_notes = [
+        "A place to begin",
+        "A shape to explore",
+        "A thread to follow",
+    ];
+    let notes = if layout() == "Focus" {
+        &all_notes[..1]
+    } else {
+        &all_notes[..]
+    };
+    let grid_cols = if layout() == "Cards" {
+        "repeat(auto-fit, minmax(120px, 1fr))"
+    } else {
+        "minmax(0, 1fr)"
+    };
+    rsx! {
+        div { style: DRAWER_FRAME_STYLE,
+            MotionDrawer {
+                open: Some(open()),
+                on_open_change: move |v| open.set(v),
+                variant: MotionDrawerVariant::Bottom,
+                side,
+                width: Some(640.0),
+                title: "Make room for your ideas",
+                description: "Choose how these notes sit together.",
+                trigger_label: "Change layout",
+                button_opening_variants: ButtonOpeningVariant::Stay,
+                div {
+                    role: "group",
+                    aria_label: "Note layout",
+                    style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;",
+                    for (name, icon, caption) in layouts {
+                        Button {
+                            key: "{name}",
+                            shape: ButtonShape::Card,
+                            variant: if layout() == name { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                            aria_pressed: if layout() == name { "true" } else { "false" },
+                            style: "min-height:84px;min-width:0;height:auto;padding:12px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;text-align:start;white-space:normal;",
+                            onclick: move |_| {
+                                layout.set(name);
+                                open.set(false);
+                            },
+                            span { style: "display:flex;align-items:center;flex-wrap:wrap;gap:8px;",
+                                Icon { icon, size: IconSize::Sm, aria_hidden: "true" }
+                                span { "{name}" }
+                            }
+                            Meta { style: "font-size:11px;line-height:1.4;color:inherit;", "{caption}" }
+                        }
+                    }
+                }
+            }
+            section {
+                aria_label: "Notes layout preview",
+                style: format!(
+                    "{DRAWER_SURFACE_STYLE}min-height:{}px;",
+                    if compact { 180 } else { 210 }
+                ),
+                Meta { {layout().to_ascii_uppercase()} }
+                div {
+                    "data-notes-layout": layout().to_ascii_lowercase(),
+                    style: format!(
+                        "display:grid;grid-template-columns:{grid_cols};gap:{}px;min-height:84px;align-content:start;",
+                        if layout() == "Cards" { 10 } else { 8 }
+                    ),
+                    for (index, note) in notes.iter().enumerate() {
+                        div {
+                            key: "{note}",
+                            style: if layout() == "Cards" {
+                                "display:flex;gap:10px;align-items:center;min-width:0;min-height:84px;padding:10px;border:1px solid var(--v-border);border-radius:10px;"
+                            } else {
+                                "display:flex;gap:10px;align-items:center;min-width:0;min-height:24px;"
+                            },
+                            if layout() == "Notebook" {
+                                Meta { {format!("{:02}", index + 1)} }
+                            }
+                            span {
+                                style: format!(
+                                    "font-size:{}px;line-height:1.45;overflow-wrap:anywhere;",
+                                    if layout() == "Focus" { 22 } else { 13 }
+                                ),
+                                "{note}"
+                            }
+                        }
+                    }
+                }
+                Meta { role: "status", aria_live: "polite", style: DRAWER_RECEIPT_STYLE,
+                    "{layout()} layout selected."
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn SheetExample(side: SheetSide) -> Element {
+    let mut open = use_signal(|| false);
+    let mut saved = use_signal(|| false);
+    rsx! {
+        div { style: "display:grid;justify-items:start;gap:12px;",
+            Sheet { open: Some(open()), on_open_change: move |v| open.set(v),
+                SheetTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button { attributes: slot.attributes, {slot.children} }
+                    },
+                    "Open reading list"
+                }
+                SheetContent { side,
+                    SheetHeader {
+                        div { class: "docs-motion-heading",
+                            SheetTitle { "Reading list" }
+                            SheetDescription { "Two essays saved for later reading." }
+                        }
+                        SheetClose {
+                            r#as: move |slot: Slot| rsx! {
+                                Button {
+                                    size: ButtonSize::Sm,
+                                    variant: ButtonVariant::Ghost,
+                                    aria_label: "Close reading list",
+                                    attributes: slot.attributes,
+                                    {slot.children}
+                                }
+                            },
+                            AnimatedIcon { icon: icons::X, size: IconSize::Sm }
+                            "Close"
+                        }
+                    }
+                    div { style: "display:grid;gap:10px;",
+                        BodySecondary { style: "margin:0;", "1. Soft corners and tactile surfaces" }
+                        BodySecondary { style: "margin:0;", "2. Physics that match human attention" }
+                    }
+                    SheetFooter {
+                        Button {
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            onclick: move |_| saved.toggle(),
+                            if saved() { "Marked read" } else { "Mark all read" }
+                        }
+                        SheetClose {
+                            r#as: move |slot: Slot| rsx! {
+                                Button {
+                                    variant: ButtonVariant::Default,
+                                    size: ButtonSize::Sm,
+                                    attributes: slot.attributes,
+                                    {slot.children}
+                                }
+                            },
+                            "Done"
+                        }
+                    }
+                }
+            }
+            Meta { role: "status", aria_live: "polite",
+                if saved() { "All essays marked read." } else { "2 essays unread." }
+            }
+        }
+    }
 }

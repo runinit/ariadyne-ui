@@ -52,6 +52,7 @@ fn milestone_presentation(value: &str) -> MilestonePresentation {
 fn motion_drawer_variant(value: &str) -> MotionDrawerVariant {
     match value {
         "floating" => MotionDrawerVariant::Floating,
+        "stack" => MotionDrawerVariant::Stack,
         "bottom" => MotionDrawerVariant::Bottom,
         _ => MotionDrawerVariant::Default,
     }
@@ -253,10 +254,30 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "motion-drawer" => {
             let variant = motion_drawer_variant(&config.variant);
             let appearance = motion_drawer_side(&config.appearance);
+            let panels = (variant == MotionDrawerVariant::Stack).then(|| {
+                vec![
+                    MotionDrawerPanel::new(
+                        "0",
+                        "Overview",
+                        rsx! { p { "A quiet starting point for the things you collect, connect and make." } },
+                    ),
+                    MotionDrawerPanel::new(
+                        "1",
+                        "Shapes",
+                        rsx! { p { "A small family of shapes gives familiar tools a little character." } },
+                    ),
+                    MotionDrawerPanel::new(
+                        "2",
+                        "Motion",
+                        rsx! { p { "Movement shows what changed and helps your attention follow along." } },
+                    ),
+                ]
+            });
             rsx! {
                 MotionDrawer {
                     title: "Field notes", trigger_label: "Browse notes", variant, side: appearance,
                     description: "Notes from the coast",
+                    panels,
                     p { "The tide turned just before noon." }
                 }
             }
