@@ -16,7 +16,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  DX_VERSION: "0.7.12"
 
 jobs:
   parity:
@@ -41,29 +40,8 @@ jobs:
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
-      - name: Cache dioxus-cli
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/dx
-          key: dx-${{ runner.os }}-${{ runner.arch }}-${{ env.DX_VERSION }}
+      - uses: ./.github/actions/setup-dx
 
-      - name: Install and verify dioxus-cli
-        run: |
-          mkdir -p "$HOME/.cargo/bin"
-          if [ ! -x "$HOME/.cargo/bin/dx" ]; then
-            tmp=$(mktemp -d)
-            trap 'rm -rf "$tmp"' EXIT
-            curl -fsSL "https://github.com/DioxusLabs/dioxus/releases/download/v${DX_VERSION}/dx-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/dx.tar.gz"
-            tar -xzf "$tmp/dx.tar.gz" -C "$tmp"
-            dx_bin=$(find "$tmp" -type f -name dx -print -quit)
-            if [ -z "$dx_bin" ]; then
-              echo "dx binary not found in release archive" >&2
-              exit 1
-            fi
-            install -m 0755 "$dx_bin" "$HOME/.cargo/bin/dx"
-          fi
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/dx" --version
 
       - name: Clone pinned upstream source
         run: |

@@ -1,0 +1,41 @@
+name: Set up dx
+description: Install the Linux x86_64 CLI matching the locked Dioxus framework
+runs:
+  using: composite
+  steps:
+    - name: Read Dioxus version from Cargo.lock
+      id: dioxus
+      shell: python
+      run: |
+        import os
+        import tomllib
+
+        with open("Cargo.lock", "rb") as lock:
+            packages = tomllib.load(lock)["package"]
+        version, = [p["version"] for p in packages if p["name"] == "dioxus"]
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"version={version}", file=output)
+
+    - name: Cache dioxus-cli
+      uses: actions/cache@v4
+      with:
+        path: ~/.cargo/bin/dx
+        key: dx-${{ runner.os }}-${{ runner.arch }}-${{ steps.dioxus.outputs.version }}
+
+    - name: Install and verify dioxus-cli
+      shell: bash
+      env:
+        DX_VERSION: ${{ steps.dioxus.outputs.version }}
+      run: |
+        dx="$HOME/.cargo/bin/dx"
+        if [[ ! -x "$dx" || "$("$dx" --version | awk '{print $2}')" != "$DX_VERSION" ]]; then
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/DioxusLabs/dioxus/releases/download/v${DX_VERSION}/dx-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/dx.tar.gz"
+          tar -xzf "$tmp/dx.tar.gz" -C "$tmp"
+          install -Dm755 "$(find "$tmp" -type f -name dx -print -quit)" "$dx"
+        fi
+        actual=$("$dx" --version)
+        echo "$actual"
+        [[ "$(awk '{print $2}' <<< "$actual")" == "$DX_VERSION" ]]
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
