@@ -1,4 +1,4 @@
-//! Re-exports the compact [`ActionDock`] composition from [`super::organism_composition`].
+//! Re-exports the compact [`ActionDock`] composition from `super::organism_composition`.
 //!
 //! Matches upstream's `registry/cojeev/ui/action-dock.tsx` wrapper with no separate CSS sidecar.
 //! Both [`ActionDock`] and [`ActionDockProps`] are also re-exported at the `ariadyne_ui::ui` root

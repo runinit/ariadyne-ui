@@ -32,7 +32,7 @@ use crate::{
     },
 };
 
-/// Accent palette token used by [`ReferenceField`] effects.
+/// Accent palette token used by `ReferenceField` effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ReferenceFieldTone {
     /// `--v-pink` accent.

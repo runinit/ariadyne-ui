@@ -560,7 +560,7 @@ pub fn DatePickerContent(
     /// Hide the overlay when its anchor scrolls completely outside the viewport.
     #[props(default)]
     hide_when_detached: bool,
-    /// Override [`PopoverPortal`]'s `force_mount` setting.
+    /// Override `PopoverPortal`'s `force_mount` setting.
     force_mount: Option<bool>,
     /// Forwarded attributes merged onto the content dialog element.
     #[props(extends = GlobalAttributes, extends = div)]
