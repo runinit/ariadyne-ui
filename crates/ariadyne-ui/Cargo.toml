@@ -703,6 +703,10 @@ name = "spinner"
 required-features = ["primitives"]
 
 [[test]]
+name = "ssr_hydration"
+required-features = ["primitives"]
+
+[[test]]
 name = "sprouts_background"
 required-features = ["effects"]
 

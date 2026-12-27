@@ -1,4 +1,4 @@
-//! Gallery specimen for [`ContourField`].
+//! Gallery specimen for `ContourField`.
 
 use ariadyne_ui::{
     AsChild, Slot,

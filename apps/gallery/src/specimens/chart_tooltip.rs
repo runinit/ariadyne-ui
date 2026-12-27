@@ -36,7 +36,7 @@ fn point_data(key: &str) -> Option<ChartTooltipData> {
     }
 }
 
-/// Interactive and static showcase of [`ChartTooltip`] presentations.
+/// Interactive and static showcase of `ChartTooltip` presentations.
 #[component]
 pub fn Specimen() -> Element {
     let mut point = use_signal(|| "morning");
