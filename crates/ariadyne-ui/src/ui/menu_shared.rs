@@ -1,6 +1,9 @@
 //! Internal shared primitives, navigation/typeahead math, runtime hooks, and presentational
 //! shells for [`super::dropdown_menu`], [`super::context_menu`], and [`super::menubar`].
 
+pub(crate) use super::event_helpers::{
+    is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
+};
 use super::{
     CheckboxState,
     animated_icon::{AnimatedIcon, IconMotion},
@@ -398,34 +401,6 @@ pub(crate) fn key_event_owned_by(
             .flatten()
             .is_none_or(|owner| owner.is_same_node(Some(content.as_ref())))
     })
-}
-
-pub(crate) fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    !event.default_action_enabled()
-        || event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-}
-
-pub(crate) fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    !event.default_action_enabled()
-        || event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-}
-
-pub(crate) fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
-    let Some(host) = host else {
-        return true;
-    };
-    event
-        .data()
-        .downcast::<web_sys::KeyboardEvent>()
-        .and_then(|e| e.target())
-        .and_then(|t| t.dyn_into::<Node>().ok())
-        .is_none_or(|t| t.is_same_node(Some(host.as_ref())))
 }
 
 /// Manages exit-animation mount persistence for a menu panel.

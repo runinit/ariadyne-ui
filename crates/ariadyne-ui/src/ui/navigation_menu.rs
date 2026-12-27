@@ -22,6 +22,7 @@
 //!   `LiveLane` (`opacity` and `scale`) and `use_flow_appearance` (`Fade`).
 //! - `NavigationMenuSub` is omitted because it is not listed in the inventory exports.
 
+use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -250,40 +251,6 @@ fn indicator_style(
                 format!("{offset}px"),
             ),
         ],
-    }
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 

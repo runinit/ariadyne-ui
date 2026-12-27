@@ -11,7 +11,10 @@
 //! pause/resume on hover/focus/visibility, swipe-to-dismiss gestures, and the Radix DOM/attribute
 //! contract expected by `styles/toast.css`.
 
-use super::{Button, ButtonSize, ButtonVariant, Icon, IconSize, icons};
+use super::{
+    Button, ButtonSize, ButtonVariant, Icon, IconSize, event_helpers::is_key_default_prevented,
+    icons,
+};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{FlowAppearanceKind, MorphCategory, use_flow_appearance, use_morph},
@@ -1440,21 +1443,6 @@ fn collect_announce_text(node: &web_sys::Node) -> Vec<String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn handle_focus_proxy(_event: FocusEvent, _viewport: Option<&HtmlElement>, _backwards: bool) {}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = event;
-        false
-    }
-}
 
 fn apply_swipe_start(el: Option<&HtmlElement>, pointer_id: i32) {
     let Some(el) = el else { return };

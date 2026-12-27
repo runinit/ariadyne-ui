@@ -13,7 +13,10 @@
 //! prop on every trigger and panel. Upstream Radix's `loop` prop on `TabsList` is named
 //! `roving_loop` to match `dioxus_primitives::tabs` and avoid the Rust keyword.
 
-use super::presence::{MotionPresence, MotionSurface, PresencePreset};
+use super::{
+    event_helpers::{is_key_default_prevented, is_mouse_default_prevented, is_self_key_event},
+    presence::{MotionPresence, MotionSurface, PresencePreset},
+};
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
@@ -246,60 +249,6 @@ fn key_name(key: &Key) -> Option<&'static str> {
         Key::ArrowLeft => Some("ArrowLeft"),
         Key::ArrowRight => Some("ArrowRight"),
         _ => None,
-    }
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
-}
-
-fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let Some(host) = host else {
-            return true;
-        };
-        event
-            .data()
-            .downcast::<web_sys::KeyboardEvent>()
-            .and_then(|e| e.target())
-            .and_then(|t| t.dyn_into::<Node>().ok())
-            .is_none_or(|n| n.is_same_node(Some(host.as_ref())))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = (event, host);
-        true
     }
 }
 

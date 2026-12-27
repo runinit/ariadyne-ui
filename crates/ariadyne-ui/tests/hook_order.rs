@@ -50,6 +50,7 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_number_motion"
             | "use_surface"
             | "use_menu_open_focus"
+            | "use_modal_lifecycle"
             | "use_window_pointerdown_capture"
     )
 }

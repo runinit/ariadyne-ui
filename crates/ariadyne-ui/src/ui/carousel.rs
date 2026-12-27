@@ -5,7 +5,8 @@
 
 use super::{
     Button, ButtonVariant, Icon, IconButton, IconButtonSize, IconButtonVariant, ScrollArea,
-    ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation, icons,
+    ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation,
+    event_helpers::is_mouse_default_prevented, icons,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::motion::BROWSER;
@@ -374,23 +375,6 @@ fn parse_direction(value: Option<&str>) -> Option<ScrollDirection> {
         Some("rtl") => Some(ScrollDirection::Rtl),
         Some("ltr") => Some(ScrollDirection::Ltr),
         _ => None,
-    }
-}
-
-fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 
