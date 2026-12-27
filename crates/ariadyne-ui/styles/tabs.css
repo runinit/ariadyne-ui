@@ -1,3 +1,4 @@
+/* deviates: <= 480px stacked horizontal Rail layout with synced horizontal orientation in tabs.rs so small viewports avoid cramped side-by-side rail columns. */
 /* Tabs: six paper choices on one trigger contract. The shared flow layer
    moves the selected surface; each variant only names what that surface is:
    an ink lozenge (pills), a beige lens, a ruled-line marker (underline), the
@@ -419,5 +420,38 @@
   }
   .v-tabs-root[data-tabs-appearance="rail"] .v-tabs__story h3 {
     font-size: var(--fs-title);
+  }
+}
+@media (max-width: 480px) {
+  .v-tabs-root[data-tabs-appearance="rail"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] > [data-slot="tabs-list"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] > [data-tabs-managed] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-slot="tabs-list"].-rail {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    padding-inline-end: 0;
+    padding-bottom: var(--s-2);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--v-border);
+  }
+  [data-slot="tabs-list"].-rail [data-slot="tabs-trigger"] {
+    width: auto;
+    flex: 0 0 auto;
+    padding: var(--s-2) var(--s-3);
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] .v-tabs__story [data-slot="button"] {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
   }
 }

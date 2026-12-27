@@ -172,3 +172,32 @@ fn caller_class_and_style_override_merge_on_root() {
         ],
     );
 }
+
+#[test]
+fn stylesheet_contains_narrow_viewport_calendar_and_date_picker_guards() {
+    let css = include_str!("../assets/ariadyne.css");
+    assert!(
+        css.contains(
+            r#"[data-slot="calendar-grid"] td { display:grid; grid-template-columns:minmax(0,1fr);"#
+        ),
+        "calendar grid cells must constrain track width with minmax(0,1fr)"
+    );
+    assert!(
+        css.contains(
+            "@media (max-width: 360px) {\n  [data-slot=\"calendar-grid\"] { column-gap: 0; }\n  [data-slot=\"calendar-grid\"]:has(.v-cal__wk) { grid-template-columns: 20px repeat(7, minmax(0, 1fr)); }\n  [data-slot=\"calendar-week-number\"] { width: 18px; }\n  [data-slot=\"calendar-day\"] { width: 100%; max-width: 36px; min-width: 0; height: 38px; font-size: var(--fs-small); }\n}"
+        ),
+        "calendar stylesheet must include <=360px cell containment rules"
+    );
+    assert!(
+        css.contains(
+            "@media (max-width: 360px) {\n  [data-slot=\"date-picker-content\"] { padding: var(--s-3); }\n}"
+        ),
+        "date-picker stylesheet must tighten popup padding at <=360px"
+    );
+    assert!(
+        css.contains(
+            "@media (max-width: 290px) {\n  [data-slot=\"date-picker-content\"] { width: calc(100vw - 8px); max-width: calc(100vw - 8px); padding: 6px; }\n}"
+        ),
+        "date-picker stylesheet must expand popup width within viewport at <=290px"
+    );
+}

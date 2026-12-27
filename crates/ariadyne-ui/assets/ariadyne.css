@@ -6785,7 +6785,7 @@ div[data-slot="field-group"] {
 .v-ratio[data-slot]>video{position:absolute;inset:0}
 .v-ratio[data-slot]>iframe{position:absolute;inset:0}
 :root[data-mode="dark"] .v-ratio[data-slot]:not([class*=" -"]){background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in oklab,var(--v-text-2) 45%,transparent) 6px 7px),var(--v-beige)}
-/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1) */
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); curved-seam safe padding (15.75cqi / var(--bento-columns) + 8px) clears the cubic Bezier excursion (0.75 * 0.21) + half stroke */
 .v-bento {
   position: relative;
   isolation: isolate;
@@ -6870,7 +6870,7 @@ div[data-slot="field-group"] {
 .v-bento[data-variant="interlock"] > .v-bento__tile {
   background: transparent;
   border-radius: 0;
-  padding: var(--s-8);
+  padding: var(--s-8) max(var(--s-8), calc(15.75cqi / var(--bento-columns) + 8px));
 }
 @media (max-width: 600px) {
   .v-bento[data-variant="interlock"] {
@@ -6898,7 +6898,7 @@ div[data-slot="field-group"] {
     border-radius: var(--r-sheet) var(--r-card) var(--r-sheet) var(--r-card);
   }
 }
-/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); keep 1-row interlock tiles inside 144px tracks on <=600px viewports */
+/* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); keep 1-row interlock tiles inside 144px tracks on <=600px viewports; curved-seam safe padding (15.75cqi / var(--bento-columns) + 8px) clears the cubic Bezier excursion (0.75 * 0.21) + half stroke */
 .v-bento-builder {
   width: 100%;
   min-width: 0;
@@ -7018,7 +7018,15 @@ div[data-slot="field-group"] {
   .v-bento[data-variant="interlock"]
   .v-bento-builder__tile {
   gap: var(--s-2);
-  padding: var(--s-5) var(--s-6) var(--s-7);
+  padding-block: var(--s-7);
+  padding-inline: max(var(--s-6), calc(15.75cqi / var(--bento-columns) + 8px));
+}
+@container (max-height: 120px) {
+  .v-bento-builder__board
+    .v-bento[data-variant="interlock"]
+    .v-bento__label {
+    -webkit-line-clamp: 2;
+  }
 }
 .v-bento-builder__board .v-bento__label {
   font-size: clamp(12px, min(12cqi, 18cqb), 27px);
@@ -8172,6 +8180,7 @@ div[data-slot="field-group"] {
   background: transparent;
   box-shadow: none;
 }
+/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets. */
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
 [data-slot="calendar"] .v-cal__months { display:flex; flex-wrap:wrap; gap:var(--s-7); min-width:0; max-width:100%; }
@@ -8187,7 +8196,7 @@ div[data-slot="field-group"] {
 [data-slot="calendar-grid"] { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; justify-items:center; gap:var(--s-1) 2px; width:100%; border-collapse:collapse; }
 [data-slot="calendar-grid"]:has(.v-cal__wk) { grid-template-columns:24px repeat(7,minmax(0,1fr)); }
 [data-slot="calendar-grid"] :is(thead,tbody,tr) { display:contents; }
-[data-slot="calendar-grid"] td { display:grid; place-items:center; position:relative; width:100%; min-width:0; height:42px; padding:0; }
+[data-slot="calendar-grid"] td { display:grid; grid-template-columns:minmax(0,1fr); place-items:center; position:relative; width:100%; min-width:0; height:42px; padding:0; }
 [data-slot="calendar-weekday"], [data-slot="calendar-week-number-header"] { display:grid; place-items:center; width:100%; height:28px; padding:0; font-size:var(--fs-caps); font-weight:var(--fw-semibold); color:var(--v-text-2); background:transparent; text-align:center; }
 [data-slot="calendar-week-number-header"] { font-size:var(--fs-caps); letter-spacing:.02em; }
 [data-slot="calendar-week-number"] { display:grid; place-items:center; width:20px; height:26px; font-size:var(--fs-caps); font-weight:var(--fw-regular); color:var(--v-text-2); padding:0; background:transparent; }
@@ -8214,6 +8223,12 @@ div[data-slot="field-group"] {
 [data-slot="calendar-mark"].-ink { background:var(--v-text); }
 [data-slot="calendar-day"][aria-pressed="true"] [data-slot="calendar-mark"] { background:var(--v-on-accent); }
 @media(max-width:420px) { [data-slot="calendar-day"] { width:36px; height:38px; font-size:var(--fs-small); } [data-slot="calendar-grid"] td { height:40px; } [data-slot="calendar"] .v-cal__month-wrap { gap:var(--s-4); } }
+@media (max-width: 360px) {
+  [data-slot="calendar-grid"] { column-gap: 0; }
+  [data-slot="calendar-grid"]:has(.v-cal__wk) { grid-template-columns: 20px repeat(7, minmax(0, 1fr)); }
+  [data-slot="calendar-week-number"] { width: 18px; }
+  [data-slot="calendar-day"] { width: 100%; max-width: 36px; min-width: 0; height: 38px; font-size: var(--fs-small); }
+}
 @media(prefers-reduced-motion:reduce) { [data-slot="calendar"] *, [data-slot="calendar"] *::before, [data-slot="calendar"] *::after { animation-duration:0s; transition-duration:0s; } }
 
 /* DayPicker owns retained month snapshots; shared timing keeps both sides finite. */
@@ -10715,6 +10730,7 @@ div[data-slot="field-group"] {
 :root[data-mode="dark"] [data-slot="data-table-empty"] .v-state__why {
   color: var(--v-text-2);
 }
+/* deviates: narrow-viewport popup padding/width adjustments (<=360px and <=290px) keep the calendar popup within small screens without clipping. */
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-select:where(
     [data-slot="date-picker"],
@@ -11005,6 +11021,12 @@ div[data-slot="field-group"] {
 :root [data-slot="date-picker-trigger"].v-select:disabled { background:var(--v-disabled-face); color:var(--v-disabled-ink); box-shadow:inset 0 0 0 1px var(--v-disabled-edge); }
 [data-slot="date-picker-content"] { padding:var(--s-5); border-radius:var(--r-card); background:var(--popover); color:var(--popover-foreground); }
 @media(max-width:420px) { [data-slot="date-picker-content"] { padding:var(--s-4); } [data-slot="date-picker-trigger"].v-select { min-width:0; width:100%; } }
+@media (max-width: 360px) {
+  [data-slot="date-picker-content"] { padding: var(--s-3); }
+}
+@media (max-width: 290px) {
+  [data-slot="date-picker-content"] { width: calc(100vw - 8px); max-width: calc(100vw - 8px); padding: 6px; }
+}
 .v-datepicker__scroll { min-width:0; }
 .v-datepicker__footer { display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); padding-top:var(--s-3); margin-top:var(--s-3); border-top:1px solid var(--v-border); }
 .v-datepicker__hint { color:var(--v-text-2); font-size:var(--fs-meta); }
@@ -12242,6 +12264,7 @@ div[data-slot="field-group"] {
 [data-slot="input-group"]:has(textarea) { border-radius:min(var(--v-control-radius,20px),20px); }
 [data-slot="input-group"] [data-slot="input-group-textarea"] { resize:vertical; }
 [data-slot="input-group"] > [data-slot="textarea-scroll-area"] { flex:1 0 100%; }
+/* deviates: <= 360px flexible slot sizing and container focus-ring padding prevent horizontal overflow on narrow screens. */
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
   display: flex;
@@ -12345,6 +12368,29 @@ div[data-slot="field-group"] {
 [data-slot="input-otp-separator"] { flex: none; }
 @media (max-width: 640px) {
   [data-slot="input-otp-slot"] { width: 40px; flex: 0 1 40px; }
+}
+@media (max-width: 360px) {
+  [data-input-otp-container] {
+    width: 100%;
+    max-width: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+  }
+  .v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
+    gap: var(--s-1);
+  }
+  [data-slot="input-otp-group"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  [data-slot="input-otp-slot"] {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: 40px;
+    height: 44px;
+    font-size: var(--fs-lead);
+  }
 }
 /* Focus and cross-part precedence follow the authored cascade. */
 [data-slot="input"] {
@@ -17757,6 +17803,7 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
 [data-slot="table-container"] {
   scrollbar-gutter: stable;
 }
+/* deviates: <= 480px stacked horizontal Rail layout with synced horizontal orientation in tabs.rs so small viewports avoid cramped side-by-side rail columns. */
 /* Tabs: six paper choices on one trigger contract. The shared flow layer
    moves the selected surface; each variant only names what that surface is:
    an ink lozenge (pills), a beige lens, a ruled-line marker (underline), the
@@ -18178,6 +18225,39 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
   }
   .v-tabs-root[data-tabs-appearance="rail"] .v-tabs__story h3 {
     font-size: var(--fs-title);
+  }
+}
+@media (max-width: 480px) {
+  .v-tabs-root[data-tabs-appearance="rail"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] > [data-slot="tabs-list"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] > [data-tabs-managed] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-slot="tabs-list"].-rail {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    padding-inline-end: 0;
+    padding-bottom: var(--s-2);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--v-border);
+  }
+  [data-slot="tabs-list"].-rail [data-slot="tabs-trigger"] {
+    width: auto;
+    flex: 0 0 auto;
+    padding: var(--s-2) var(--s-3);
+  }
+  .v-tabs-root[data-tabs-appearance="rail"] .v-tabs__story [data-slot="button"] {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
   }
 }
 /* deviates: prevent dark-mode textarea surface/focus rules from overriding composer-owned inner textareas, and inherit composer corner radius so corners never double. */

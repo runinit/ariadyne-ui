@@ -117,6 +117,19 @@ fn randomize_seed(seed: i64) -> i64 {
     i64::from((seed as u32).wrapping_add(1))
 }
 
+fn tile_hint_text(coarse_pointer: bool) -> &'static str {
+    if coarse_pointer {
+        "Tap to select \u{00b7} Swap below"
+    } else {
+        "Drag to swap"
+    }
+}
+
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+fn allows_tile_drag_swap(pointer_type: &str) -> bool {
+    pointer_type != "touch"
+}
+
 /// Snapshot emitted by [`BentoBuilder`] after every completed edit or history change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BentoBuilderValue {
@@ -265,6 +278,7 @@ pub fn BentoBuilder(
     let mut gesture = use_signal(|| None::<Gesture>);
     let mut preview = use_signal(|| None::<BentoLayout>);
     let mut feedback = use_signal(|| None::<EditFeedback>);
+    let coarse_pointer = use_signal(|| false);
 
     let mut gesture_ref = use_hook(|| CopyValue::new(None::<Gesture>));
     let mut preview_ref = use_hook(|| CopyValue::new(None::<BentoLayout>));
@@ -309,6 +323,49 @@ pub fn BentoBuilder(
         {
             on_change.call(entry.to_value());
         }
+    });
+
+    // Track coarse/touch-primary pointers so tile hints match available gestures without SSR mismatch.
+    #[cfg(target_arch = "wasm32")]
+    let sync_coarse_pointer = use_callback(move |next: bool| {
+        let mut coarse_pointer = coarse_pointer;
+        if coarse_pointer.try_read().is_ok_and(|cur| *cur != next) {
+            let _ = coarse_pointer.try_write().map(|mut cur| *cur = next);
+        }
+        if next
+            && notice.try_read().is_ok_and(|cur| {
+                cur.as_str()
+                    == "Select a tile to edit. Drag onto another tile to swap their content."
+            })
+        {
+            let _ = notice.try_write().map(|mut cur| {
+                *cur =
+                    "Select a tile to edit. Use Swap with below to swap tile content.".to_string();
+            });
+        }
+    });
+    #[cfg(target_arch = "wasm32")]
+    let mut coarse_listener = use_hook(|| CopyValue::new(None::<Listener>));
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        coarse_listener.set(None);
+        if !BROWSER {
+            return;
+        }
+        let Some(query) = dom::media("(hover: none), (pointer: coarse)") else {
+            return;
+        };
+        sync_coarse_pointer.call(query.matches());
+        let listener = dom::listen(&query, "change", move |_: web_sys::Event| {
+            let matches =
+                dom::media("(hover: none), (pointer: coarse)").is_some_and(|m| m.matches());
+            sync_coarse_pointer.call(matches);
+        });
+        coarse_listener.set(Some(listener));
+    });
+    #[cfg(target_arch = "wasm32")]
+    use_drop(move || {
+        let _ = coarse_listener.try_write().map(|mut slot| *slot = None);
     });
 
     // Dismiss viewport-anchored edit feedback on any scroll or window resize.
@@ -586,10 +643,18 @@ pub fn BentoBuilder(
                         if native.button() != 0 || !native.is_primary() || gesture_ref.peek().is_some() {
                             return;
                         }
+                        let el = tile_els.peek().get(&id_down).cloned();
+                        // Leave touch drags to scroll containers; tap selects and defers swapping to the Swap control.
+                        if !allows_tile_drag_swap(&native.pointer_type()) {
+                            if let Some(el) = el.as_ref() {
+                                focus_without_scroll(el);
+                            }
+                            select_tile.call(id_down.clone());
+                            return;
+                        }
                         event.prevent_default();
                         let pointer_id = native.pointer_id();
                         let (x, y) = dom::position(native);
-                        let el = tile_els.peek().get(&id_down).cloned();
                         if let Some(el) = el.as_ref() {
                             focus_without_scroll(el);
                         }
@@ -611,7 +676,7 @@ pub fn BentoBuilder(
                 },
                 span { class: "v-bento__number", {format!("{number:02}")} }
                 span { class: "v-bento__label", "{current.label}" }
-                span { class: "v-bento-builder__tile-hint", "Drag to swap" }
+                span { class: "v-bento-builder__tile-hint", {tile_hint_text(coarse_pointer())} }
             }
         }
     });
@@ -1394,5 +1459,15 @@ mod tests {
         assert_eq!(reshape_seed(0), 1_013_904_223);
         assert_eq!(randomize_seed(17), 18);
         assert_eq!(randomize_seed(i64::from(u32::MAX)), 0);
+    }
+
+    #[test]
+    fn coarse_pointer_hint_and_drag_swap_guard() {
+        assert_eq!(tile_hint_text(false), "Drag to swap");
+        assert_eq!(tile_hint_text(true), "Tap to select \u{00b7} Swap below");
+        assert!(!allows_tile_drag_swap("touch"));
+        assert!(allows_tile_drag_swap("mouse"));
+        assert!(allows_tile_drag_swap("pen"));
+        assert!(allows_tile_drag_swap(""));
     }
 }

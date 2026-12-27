@@ -171,4 +171,33 @@ fn scroll_viewport_and_explicit_seam_buttons_render() {
         assert!(html.contains(&format!(r#"aria-label="Move {side} seam backward""#)));
         assert!(html.contains(&format!(r#"aria-label="Move {side} seam forward""#)));
     }
+    assert!(html.contains("Drag to swap"));
+    assert!(!html.contains("Tap to select"));
+}
+
+#[test]
+fn stylesheet_contains_curved_seam_safe_padding_and_clamp() {
+    let css = include_str!("../assets/ariadyne.css");
+    assert!(
+        css.contains("padding-block: var(--s-7);"),
+        "bento-builder interlock tiles must apply vertical safe padding"
+    );
+    assert!(
+        css.contains(
+            "padding-inline: max(var(--s-6), calc(15.75cqi / var(--bento-columns) + 8px));"
+        ),
+        "bento-builder interlock tiles must clear curved Bezier seam excursion"
+    );
+    assert!(
+        css.contains(
+            "@container (max-height: 120px) {\n  .v-bento-builder__board\n    .v-bento[data-variant=\"interlock\"]\n    .v-bento__label {\n    -webkit-line-clamp: 2;\n  }\n}"
+        ),
+        "bento-builder interlock labels must clamp to 2 lines in short tile containers"
+    );
+    assert!(
+        css.contains(
+            "padding: var(--s-8) max(var(--s-8), calc(15.75cqi / var(--bento-columns) + 8px));"
+        ),
+        "bento-grid interlock tiles must clear curved Bezier seam excursion"
+    );
 }

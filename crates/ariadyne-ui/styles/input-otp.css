@@ -1,3 +1,4 @@
+/* deviates: <= 360px flexible slot sizing and container focus-ring padding prevent horizontal overflow on narrow screens. */
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
 .v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
   display: flex;
@@ -101,4 +102,27 @@
 [data-slot="input-otp-separator"] { flex: none; }
 @media (max-width: 640px) {
   [data-slot="input-otp-slot"] { width: 40px; flex: 0 1 40px; }
+}
+@media (max-width: 360px) {
+  [data-input-otp-container] {
+    width: 100%;
+    max-width: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+  }
+  .v-otp:where([data-slot="input-otp"], [data-slot^="input-otp-"]) {
+    gap: var(--s-1);
+  }
+  [data-slot="input-otp-group"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  [data-slot="input-otp-slot"] {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: 40px;
+    height: 44px;
+    font-size: var(--fs-lead);
+  }
 }
