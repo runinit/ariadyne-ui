@@ -559,10 +559,11 @@ pub fn HeroButton(
         },
         onpointerenter: move |event: PointerEvent| {
             #[cfg(target_arch = "wasm32")]
-            if event
-                .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(|e| e.default_prevented())
+            if !event.default_action_enabled()
+                || event
+                    .data()
+                    .downcast::<web_sys::PointerEvent>()
+                    .is_some_and(|e| e.default_prevented())
             {
                 return;
             }
@@ -601,10 +602,11 @@ pub fn HeroButton(
             #[cfg(target_arch = "wasm32")]
             {
                 use crate::motion::browser::dom::ElementExt;
-                if _event
-                    .data()
-                    .downcast::<web_sys::Event>()
-                    .is_some_and(|e| e.default_prevented())
+                if !_event.default_action_enabled()
+                    || _event
+                        .data()
+                        .downcast::<web_sys::FocusEvent>()
+                        .is_some_and(|e| e.default_prevented())
                 {
                     return;
                 }

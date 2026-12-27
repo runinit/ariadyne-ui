@@ -4,10 +4,10 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 
 ## Current status
 
-- **Phases 0–7 complete.** All 172/172 components are ported to `ariadyne-ui`. Phase 8 release preparation is in progress.
-- **Docs M5 complete and verified locally.** The initial optimized dual-binary build passed 172/172 live component routes in Chromium (plus top-level pages and eight cold, 390px mobile, and dark-mode checks, 0 console/page errors). After switching `DocsAtmosphere` to inline `AmbientBackground` (`docs` host `3,703,908` raw / `1,415,218` bytes gzip after `wasm-opt -Oz`; `docs-embed` `5,777,373` raw / `2,153,864` bytes gzip), `/getting-started`, `/docs`, and `/docs/button` were re-verified with 0 `/embed/` requests and 0 errors (full 172-route WCAG 2.2 + runtime audit runs next in Stage 4). Note: `/` (`Landing`) eagerly preloads the `loading="lazy"` `ShapePlayground` iframe in Chromium. All 172/172 guides include interactive examples, Rust source, usage and accessibility notes, and API tables. The preview studio and site chrome use ARIADYNE components.
+- **Phases 0–8 complete.** All 172/172 components are ported to `ariadyne-ui`, and v0.1.0 release preparation (zero-warning rustdoc, SSR hydration smoke test, and Pages base-path verification) is complete.
+- **Docs M5 complete and live on GitHub Pages.** All 172/172 component routes, top-level pages, Stage 4 (WCAG 2.2 + runtime audit), and Stage 5 verification passed (`docs` host `3,703,908` raw / `1,415,218` bytes gzip after `wasm-opt -Oz`; `docs-embed` `5,777,373` raw / `2,153,864` bytes gzip). Note: `/` (`Landing`) eagerly preloads the `loading="lazy"` `ShapePlayground` iframe in Chromium. All 172/172 guides include interactive examples, Rust source, usage and accessibility notes, and API tables. The preview studio and site chrome use ARIADYNE components.
 - The static site has two binaries. `apps/docs` owns navigation, all guide text and code, and 42 inline examples. `apps/docs-embed` serves the other 130 examples and three widgets under `/embed/`. Same-origin messages synchronize controls, theme and height.
-- `just docs` serves the host alone. For the full site, run both release builds below and copy the embed output into the host before serving.
+- `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /cojeev-dioxus`).
 
 ---
 
@@ -32,7 +32,7 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
 | M2 | Complete | 60 | 18 overlay and selection pages, `Select`, `Command`, `Dialog`, `Tabs`, `Tooltip` and `Switch` |
 | M3 | Complete | 99 | 39 content pages, mobile navigation, typography, `Kbd` and `Table` API summaries |
 | M4 | Complete | 129 | 30 chart and tool pages, `CodeBlock`, appearance and motion controls, and `ArticleHeadings` |
-| M5 | Verified locally | 172 | 43 effects and WebGL pages, preview studio, background picker, `DocsAtmosphere`, `ShapePlayground` and embedded previews |
+| M5 | Complete | 172 | 43 effects and WebGL pages, preview studio, background picker, `DocsAtmosphere`, `ShapePlayground` and embedded previews |
 
 ### GitHub Actions CI & GitHub Pages spec
 
@@ -42,7 +42,7 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - `cargo clippy --workspace --all-targets --locked -- -D warnings`
   - `cargo clippy --workspace --target wasm32-unknown-unknown --locked -- -D warnings`
   - `cargo test --workspace --locked`
-  - Hook-order guard and native + wasm32 Clippy for all seven feature tiers.
+  - Hook-order guard (`cargo test -p ariadyne-ui --test hook_order --locked`), event-downcast guard (`cargo test -p ariadyne-ui --test event_downcast --locked`), zero-warning rustdoc (`RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`), and native + wasm32 Clippy for all seven feature tiers.
   - Run `dx build --package docs --web --release` and `dx build --package docs-embed --web --release --base-path /embed`. Report each binary’s raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features` on temporary copies.
 - **`.github/workflows/pages.yml`** (push to `main` + `workflow_dispatch`):
   - Build the host at the Pages base path (e.g. `/cojeev-dioxus`) and the embed at `${BASE_PATH}/embed`. Copy `target/dx/docs-embed/release/web/public/` into `target/dx/docs/release/web/public/embed/`.
@@ -50,9 +50,7 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).
 - **Optional parity workflow** (manual / scheduled): clone pinned `upstream/`, run `tools/inventory.py --check`, `tools/icons.mjs --check`, and the Playwright Chromium parity suite.
-- **Activation checklist once a GitHub remote is added:**
-  1. Push `main` to GitHub.
-  2. Enable **Settings → Pages → Source: GitHub Actions**.
+- **GitHub Pages activation:** `origin` is configured on GitHub (`runinit/cojeev-dioxus`); **Settings → Pages → Source: GitHub Actions** deploys `main`.
 
 ---
 

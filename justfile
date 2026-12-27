@@ -39,8 +39,9 @@ integrate +SHAS:
     python3 tools/integrate.py {{ SHAS }}
 
 # Sync into a short mirror under ~/.cache/cojeev/ and run a command (avoids 256-byte ConstStr limit)
+[positional-arguments]
 mirror *CMD:
-    tools/mirror.sh {{ CMD }}
+    tools/mirror.sh "$@"
 
 # Check all Cargo feature tiers on both native and wasm32 targets
 check-features:
@@ -58,6 +59,58 @@ gallery:
 # Serve the documentation site
 docs:
     dx serve --package docs
+
+# Build both static docs bundles (docs + docs-embed) and optimize with wasm-opt
+[positional-arguments]
+docs-build base_path="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    bp="${1:-}"
+    bp="${bp#"${bp%%[![:space:]]*}"}"
+    bp="${bp%"${bp##*[![:space:]]}"}"
+    while [ "${bp%/}" != "$bp" ]; do
+        bp="${bp%/}"
+    done
+    if [ -n "$bp" ]; then
+        case "$bp" in
+            /*) ;;
+            *) bp="/$bp" ;;
+        esac
+    fi
+    rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
+    if [ -n "$bp" ]; then
+        dx build --package docs --web --release --base-path "$bp"
+    else
+        dx build --package docs --web --release
+    fi
+    dx build --package docs-embed --web --release --base-path "${bp}/embed"
+    public=target/dx/docs/release/web/public
+    mkdir -p "$public/embed"
+    cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
+    optimized=$(mktemp)
+    trap 'rm -f "$optimized"' EXIT
+    for app in docs docs-embed; do
+        assets="$public/assets"
+        if [[ $app == docs-embed ]]; then assets="$public/embed/assets"; fi
+        files=("$assets"/*.wasm)
+        if (( ${#files[@]} != 1 )); then
+            echo "Expected exactly 1 wasm in $assets, found ${#files[@]}: ${files[*]}" >&2
+            exit 1
+        fi
+        f="${files[0]}"
+        wasm-opt -Oz --all-features "$f" -o "$optimized"
+        cp "$optimized" "$f"
+        raw=$(wc -c < "$f")
+        gz=$(gzip -9 -c < "$f" | wc -c)
+        echo "$app: ${f##*/} — $raw raw / $gz gzip -9 bytes (after wasm-opt -Oz)"
+    done
+    touch "$public/.nojekyll"
+    cp "$public/index.html" "$public/404.html"
+
+# Check zero-warning rustdoc across the workspace
+doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 # Everything that must pass before a commit
 [parallel]
@@ -80,7 +133,8 @@ native:
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"; \
     fi; \
     cargo clippy --workspace --all-targets --locked -- -D warnings && \
-    cargo test --workspace --locked
+    cargo test --workspace --locked && \
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 [private]
 wasm:

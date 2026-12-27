@@ -192,8 +192,8 @@ fn is_plain_primary_click(event: &MouseEvent) -> bool {
     #[cfg(target_arch = "wasm32")]
     if event
         .data()
-        .downcast::<web_sys::Event>()
-        .is_some_and(web_sys::Event::default_prevented)
+        .downcast::<web_sys::MouseEvent>()
+        .is_some_and(|e| e.default_prevented())
     {
         return false;
     }

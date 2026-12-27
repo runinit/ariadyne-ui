@@ -4,7 +4,7 @@ A Rust and Dioxus port of the React library [cojeev-ui](https://github.com/luv-j
 
 Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [docs/ROADMAP.md](docs/ROADMAP.md) for the upcoming wave schedule and docs site plan, [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) for how to write code, [docs/INVENTORY.md](docs/INVENTORY.md) for what is next.
 
-**ADRs:** no — architectural decisions (D1–D13) and intentional upstream divergences live in [docs/PLAN.md](docs/PLAN.md).
+**ADRs:** no — architectural decisions (D1–D16) and intentional upstream divergences live in [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
 
@@ -15,8 +15,9 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `crates/ariadyne-ui/styles` | `x.css` copied from upstream, `x.base.css` written here |
 | `crates/ariadyne-ui/assets` | Fonts and the generated `ariadyne.css` |
 | `apps/gallery/src/specimens` | One specimen per component. `?only=button` shows it alone |
-| `apps/docs` *(planned)* | Live Rust/Dioxus documentation site deployed to GitHub Pages (separate from `apps/gallery` parity specimens) |
-| `.github/workflows` *(planned)* | GitHub Actions CI and Pages deployment workflows |
+| `apps/docs` | Live Rust/Dioxus documentation site deployed to GitHub Pages (separate from `apps/gallery` parity specimens) |
+| `apps/docs-embed` | Embedded iframe examples binary served under `/embed/` |
+| `.github/workflows` | GitHub Actions CI and Pages deployment workflows |
 | `tools/parity` | Auto-discovered React specimens in `specimens/<name>.tsx`, states in `states.mjs`, and comparison |
 | `tools` | Development scripts; nothing here ships |
 | `upstream` | Pinned React source. Git-ignored and read-only |
@@ -28,12 +29,18 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | Command | Use |
 | --- | --- |
 | `just upstream` | Clone the pinned source. Run once per checkout |
-| `just check` | Format, lint (native and wasm), test, generated files. Must pass before every commit |
+| `just check` | Format, lint (native and wasm), test, rustdoc, generated files. Must pass before every commit |
+| `just check-features` | Clippy across all 7 Cargo feature tiers on native and wasm32 |
+| `just doc` | Zero-warning rustdoc across the workspace (`--all-features`) |
 | `just css` | Rebuild the stylesheet after touching `styles/` |
 | `just tw button` | Show the CSS behind a component's Tailwind classes |
 | `just status button=done` | Record progress. Statuses: `todo`, `wip`, `done`, `dropped` |
 | `just gallery` | Serve the gallery with hot reload |
+| `just docs` | Serve the docs host (`apps/docs`) |
+| `just docs-build` | Build and optimize both static docs bundles (`docs` + `docs-embed`) |
 | `just parity button` | Compare with upstream in a browser. `--state=hover` runs one state, `--skip-build` reuses the last build |
+| `just integrate <sha>...` | Cherry-pick component commits, auto-regenerating generated-only conflicts |
+| `just mirror <cmd>` | Run a command in a short Btrfs mirror (`--prune-target` / `--clean` reclaim disk) |
 
 ## Rules
 
@@ -57,7 +64,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 
 - Work on a branch per phase, such as `phase-1-engine`. Fast-forward `main` when the phase meets its exit criteria.
 - One component per commit, including its styles, test, gallery section and status: `button: port with morph and press motion`. Engine changes get their own commit.
-- There is no remote yet. Do not add a remote or push unless asked.
+- `origin` is `https://github.com/runinit/cojeev-dioxus.git`; do not push or modify `main` unless asked.
 
 ## Gotchas
 

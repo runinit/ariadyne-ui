@@ -96,6 +96,7 @@ jobs:
 
       - name: Build docs (release web)
         run: |
+          rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
           if [ -n "$BASE_PATH" ]; then
             dx build --package docs --web --release --base-path "$BASE_PATH"
           else
@@ -121,8 +122,8 @@ jobs:
               assets=target/dx/docs/release/web/public/assets
               if [[ $app == docs-embed ]]; then assets=target/dx/docs/release/web/public/embed/assets; fi
               files=("$assets"/*.wasm)
-              if (( ! ${#files[@]} )); then
-                echo "No wasm found in $assets" >&2
+              if (( ${#files[@]} != 1 )); then
+                echo "Expected exactly 1 wasm in $assets, found ${#files[@]}: ${files[*]}" >&2
                 exit 1
               fi
               for f in "${files[@]}"; do

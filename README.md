@@ -2,7 +2,7 @@
 
 A Rust port of [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) for [Dioxus](https://dioxuslabs.com): organic shapes, purposeful motion and accessible controls, with no React or Tailwind.
 
-All 172 of 172 components ported (Phases 0–8 done). See the [inventory](docs/INVENTORY.md) for component status, the [plan](docs/PLAN.md) for architectural decisions, and the [roadmap](docs/ROADMAP.md) for the planned pure-Rust/Dioxus live documentation site built and deployed via GitHub Actions and Pages.
+All 172 of 172 components ported (Phases 0–8 done). See the [inventory](docs/INVENTORY.md) for component status, the [plan](docs/PLAN.md) for architectural decisions, and the [roadmap](docs/ROADMAP.md) for the live pure-Rust/Dioxus documentation site built and deployed via GitHub Actions and Pages.
 
 ```rust
 use ariadyne_ui::{AriadyneStyles, ui::Separator};
@@ -42,6 +42,8 @@ You need Rust, [just](https://just.systems), Python 3, and the Dioxus CLI (`dx`)
 just upstream        # fetch the pinned React source
 just gallery         # serve every component
 just check           # run before each commit
+just doc             # zero-warning rustdoc across the workspace
+just docs-build      # build and optimize both static docs bundles
 just check-features  # verify all Cargo feature tiers on native + wasm32
 ```
 

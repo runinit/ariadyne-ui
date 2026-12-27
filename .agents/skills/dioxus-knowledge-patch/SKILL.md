@@ -1,6 +1,6 @@
 ---
 name: dioxus-knowledge-patch
-description: Dioxus
+description: Dioxus 0.7/0.8 migrations, dx CLI, wasm-split, web-sys event downcasts, reactivity, routing, and SSR.
 version: "0.8.0-alpha.4"
 license: MIT
 metadata:
