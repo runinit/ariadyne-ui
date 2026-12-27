@@ -57,6 +57,7 @@ Write `src/ui/<name>.rs` to `docs/CODING_STANDARDS.md`, add it to `src/ui/mod.rs
 - Start `tests/<name>.rs` with `//! ...` so native Clippy `missing_docs` passes.
 - Sync plain component props into signals when read inside `use_effect` / `use_memo` so prop changes re-run effects.
 - Use `dom::on_fonts_ready` / `dom::on_fonts_ready_guard` instead of per-mount `document.fonts.ready` closures.
+- Downcast typed Dioxus events (`MouseEvent`, `KeyboardEvent`, `PointerEvent`, `FocusEvent`, `CompositionEvent`, etc., and their `Event<*Data>` forms) to their exact concrete `web_sys` subtype — never `web_sys::Event` (enforced by `tests/event_downcast.rs`; only `Cancel`/`Clipboard`/`Form`/`Image`/`Media`/`Scroll`/`Selection`/`Toggle` wrap `web_sys::Event`).
 
 ### Write-only + batched QA mode
 

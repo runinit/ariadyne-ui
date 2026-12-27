@@ -312,10 +312,11 @@ pub fn ThemeToggle(
         if let Some(onclick) = onclick {
             onclick.call(event.clone());
         }
-        let prevented = event
-            .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented);
+        let prevented = !event.default_action_enabled()
+            || event
+                .data()
+                .downcast::<web_sys::MouseEvent>()
+                .is_some_and(|e| e.default_prevented());
         if !prevented {
             let details = host.peek().as_ref().map(remember_theme_origin);
             let next = mode.peek().toggled();

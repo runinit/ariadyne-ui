@@ -51,6 +51,7 @@ web-sys = { workspace = true, features = [
     "CanvasRenderingContext2d",
     "Clipboard",
     "ClipboardEvent",
+    "CompositionEvent",
     "CssStyleDeclaration",
     "DataTransfer",
     "Document",
@@ -360,6 +361,10 @@ required-features = ["effects"]
 
 [[test]]
 name = "empty"
+required-features = ["primitives"]
+
+[[test]]
+name = "event_downcast"
 required-features = ["primitives"]
 
 [[test]]

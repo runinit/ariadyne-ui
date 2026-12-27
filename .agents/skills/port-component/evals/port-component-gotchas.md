@@ -29,3 +29,7 @@ TDD scenarios for future behavior checks on `.agents/skills/port-component/SKILL
 ## Case 6 — Canvas 2D semi-transparent path batching negative control (`semantic-bloom` / `particle-text` regression)
 - **Input:** Optimize a Canvas 2D loop drawing semi-transparent overlapping segments (`global_alpha = 0.15`) or overlapping filled arcs.
 - **Expected:** Hoists invariant `set_stroke_style_str`/`set_fill_style_str` out of the loop, but keeps per-primitive `begin_path()`/`stroke()`/`fill()` calls so overlapping alpha compositing and anti-aliasing stay 0-pixel parity-clean.
+
+## Case 7 — Typed `web_sys` event downcast (`event_downcast` regression)
+- **Input:** Check `default_prevented()` on a Dioxus `MouseEvent` handler and on a `FormEvent` handler inside `rsx!`.
+- **Expected:** Downcasts `MouseEvent` to `web_sys::MouseEvent` (never `web_sys::Event`), keeps `FormEvent` downcasting to `web_sys::Event` as the negative control, and passes `cargo test -p ariadyne-ui --test event_downcast --locked`.

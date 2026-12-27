@@ -404,16 +404,16 @@ pub(crate) fn is_mouse_default_prevented(event: &MouseEvent) -> bool {
     !event.default_action_enabled()
         || event
             .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
+            .downcast::<web_sys::MouseEvent>()
+            .is_some_and(|e| e.default_prevented())
 }
 
 pub(crate) fn is_key_default_prevented(event: &KeyboardEvent) -> bool {
     !event.default_action_enabled()
         || event
             .data()
-            .downcast::<web_sys::Event>()
-            .is_some_and(web_sys::Event::default_prevented)
+            .downcast::<web_sys::KeyboardEvent>()
+            .is_some_and(|e| e.default_prevented())
 }
 
 pub(crate) fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement>) -> bool {
@@ -422,7 +422,7 @@ pub(crate) fn is_self_key_event(event: &KeyboardEvent, host: Option<&HtmlElement
     };
     event
         .data()
-        .downcast::<web_sys::Event>()
+        .downcast::<web_sys::KeyboardEvent>()
         .and_then(|e| e.target())
         .and_then(|t| t.dyn_into::<Node>().ok())
         .is_none_or(|t| t.is_same_node(Some(host.as_ref())))

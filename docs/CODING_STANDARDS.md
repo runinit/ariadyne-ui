@@ -50,6 +50,8 @@
 - **Reduced motion, Motion Off and hidden tabs** end in the final state at once. Nothing loops offscreen.
 - Keep upstream's constants and order of floating-point operations, so its test values still hold.
 - **Canvas 2D parity:** hoisting invariant `set_stroke_style_str` / `set_fill_style_str` calls out of loops is 0-pixel safe, but do not batch overlapping semi-transparent strokes (`global_alpha < 1`) or overlapping filled arcs into a single `begin_path()`/`stroke()`/`fill()` call — Canvas 2D composites a single path once instead of accumulating per-primitive overlap and anti-aliasing pixels.
+- **Concrete `web_sys::*Event` downcasts:** in Dioxus 0.7.10 (`dioxus-web/src/events/mod.rs`), `Event::data().downcast::<T>()` requires the exact concrete `web_sys` subtype (enforced by `tests/event_downcast.rs`). Only `CancelEvent`, `ClipboardEvent`, `FormEvent`, `ImageEvent`, `MediaEvent`, `ScrollEvent`, `SelectionEvent`, and `ToggleEvent` wrap `web_sys::Event`; typed events such as `MouseEvent`, `KeyboardEvent`, `PointerEvent`, `FocusEvent`, and `CompositionEvent` (and their `Event<*Data>` forms) must downcast to their matching concrete `web_sys` type or `downcast` always returns `None`.
+- **Re-entrant `.click()` guard:** when programmatically calling `.click()` on a hidden input inside a Dioxus `onclick` handler, attach a native `dom::listen(el, "click", |ev: web_sys::Event| ev.stop_propagation())` guard (stored in a drop-safe `CopyValue<Option<dom::Listener>>`) so the synthetic click does not bubble back into the Dioxus handler and trigger a re-entrant `RefCell` borrow panic in Dioxus 0.7.10.
 - `document::eval` is for one-off calls only.
 
 ## Accessibility

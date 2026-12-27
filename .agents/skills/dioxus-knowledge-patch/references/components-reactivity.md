@@ -384,6 +384,8 @@ fn Counter() -> Element {
 
 In a web `onclick` handler, use `let native: web_sys::MouseEvent = event.web_event();` to access browser-specific event data alongside the cross-platform event API.
 
+> **Temporary 0.7.10 caveat (`Learning-Id: retro-20261226-dioxus07-downcast-wasmsplit`):** In Dioxus 0.7.10 (`dioxus-web/src/events/mod.rs`), `Event::data().downcast::<T>()` requires the exact concrete `web_sys` subtype. Calling `downcast::<web_sys::Event>()` always returns `None` for typed events (`AnimationEvent`, `CompositionEvent`, `DragEvent`, `FocusEvent`, `KeyboardEvent`, `MountedEvent`, `MouseEvent`, `PointerEvent`, `ResizeEvent`, `TouchEvent`, `TransitionEvent`, `VisibleEvent`, `WheelEvent`, and their `Event<*Data>` forms). Only `CancelData`, `ClipboardData`, `FormData`, `ImageData`, `MediaData`, `ScrollData`, `SelectionData`, and `ToggleData` wrap `web_sys::Event` directly.
+
 ### Element size and visibility events (0.6)
 
 Attach `onresize` to the element you want to measure and use `event.get_border_box_size()` to read its border-box dimensions. Attach `onvisible` to observe the element's visibility changes.
