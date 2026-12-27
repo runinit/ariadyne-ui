@@ -58,11 +58,17 @@ pub(super) fn EmbedFrame(request: EmbedConfig, #[props(default)] lazy: bool) -> 
         }
     });
     use_effect(use_reactive((&query, &mode), move |_| send.call(())));
-    let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3);
+    let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
+        || matches!(
+            request.name.as_str(),
+            "drawer" | "linear-modal" | "motion-drawer" | "sheet"
+        );
     let max_h = if is_shape_studio {
         2400
     } else if is_hero_assembly {
         760
+    } else if matches!(request.name.as_str(), "bento-builder" | "bento-grid") {
+        if request.compact { 1200 } else { 2200 }
     } else {
         960
     };

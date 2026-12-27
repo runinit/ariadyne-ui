@@ -507,6 +507,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                 h3 { "Variants" }
                 div {
                     class: "docs-specimen-gallery",
+                    "data-example": "{name}",
                     style: radius_css_override(snapshot.radius),
                     for &variant in guide.variants {
                         Card {

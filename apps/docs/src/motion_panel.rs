@@ -4,8 +4,8 @@ use ariadyne_ui::{
     Slot,
     ui::{
         AnimatedIcon, AppearanceControls, Button, ButtonSize, ButtonVariant, IconSize,
-        MotionControls, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
-        SheetTrigger, icons,
+        MotionControls, Separator, Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader,
+        SheetTitle, SheetTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -35,19 +35,36 @@ pub(crate) fn DocsMotionPanel(
                     "{label}"
                 }
             }
-            SheetContent { class: "docs-motion-panel", show_close_button: true,
+            SheetContent { class: "docs-motion-panel",
                 SheetHeader {
-                    SheetTitle { "Make it feel right" }
-                    SheetDescription { "Tune motion and appearance across the library." }
+                    div { class: "docs-motion-heading",
+                        SheetTitle { "Make it feel right" }
+                        SheetDescription { "Nine characters. One shared motion system." }
+                    }
+                    SheetClose {
+                        r#as: move |slot: Slot| rsx! {
+                            Button {
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Ghost,
+                                aria_label: "Close motion settings",
+                                attributes: slot.attributes,
+                                {slot.children}
+                            }
+                        },
+                        AnimatedIcon { icon: icons::X, size: IconSize::Sm }
+                        "Close"
+                    }
                 }
                 MotionControls {}
                 Link {
+                    class: "docs-advanced-link",
                     to: Route::Component {
                         name: "adjuster".into(),
                     },
                     onclick: move |_| open.set(false),
-                    "Explore advanced motion settings →"
+                    "Explore body shapes and advanced tuning →"
                 }
+                Separator { decorative: true }
                 AppearanceControls {}
             }
         }

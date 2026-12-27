@@ -668,13 +668,20 @@ impl PanelAnim {
             }
             return;
         }
-        let done_x = on_done;
+        let current = *self.pose.borrow();
+        let drive_y = (target.y - current.y).abs() > (target.x - current.x).abs();
+        let done_x = if drive_y { None } else { on_done.clone() };
+        let done_y = if drive_y { on_done } else { None };
         self.x.to(target.x, transition, move || {
             if let Some(done) = done_x {
                 done();
             }
         });
-        self.y.to(target.y, transition, || {});
+        self.y.to(target.y, transition, move || {
+            if let Some(done) = done_y {
+                done();
+            }
+        });
         self.scale.to(target.scale, transition, || {});
         self.rotate.to(target.rotate, transition, || {});
         self.opacity.to(target.opacity, transition, || {});
@@ -1385,6 +1392,7 @@ fn MotionDrawerLayer(
                 };
                 let _ = panel_up.release_pointer_capture(pid);
                 let cur_extent = (*extent.peek()).max(1.0);
+                let mut dismissed = false;
                 if allow_dismiss {
                     let travel = if bottom {
                         dy
@@ -1394,11 +1402,16 @@ fn MotionDrawerLayer(
                         dx
                     };
                     if travel > cur_extent * threshold {
+                        dismissed = true;
                         dismiss.call(());
                     }
                 }
-                let transition = spring_transition(animation_config, *motion_enabled.peek());
-                anim_up.to(rest_pose, transition, None);
+                // Only spring back if the drawer stayed open (cancelled, below threshold, or
+                // a controlled caller declined dismissal); otherwise let the exit transition run.
+                if !dismissed || *open.peek() {
+                    let transition = spring_transition(animation_config, *motion_enabled.peek());
+                    anim_up.to(rest_pose, transition, None);
+                }
             })
         };
 
@@ -1957,7 +1970,7 @@ fn StackPanels(
                             panel_count.saturating_sub(depth)
                         };
                         let card_style = format!(
-                            "z-index:{z_index};--stack-tab-index:{index};--stack-tab-count:{panel_count}"
+                            "--stack-tab-index:{index};--stack-tab-count:{panel_count}"
                         );
                         let outline_index = if direction == TextDirection::Rtl {
                             panel_count - 1 - index
@@ -2009,6 +2022,7 @@ fn StackPanels(
                                 role: "presentation",
                                 class: "v-motion-drawer__stack-card",
                                 style: card_style,
+                                z_index: "{z_index}",
                                 onmounted: move |event: MountedEvent| {
                                     let el = event
                                         .data()
