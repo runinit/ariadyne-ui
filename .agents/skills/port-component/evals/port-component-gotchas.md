@@ -33,3 +33,10 @@ TDD scenarios for future behavior checks on `.agents/skills/port-component/SKILL
 ## Case 7 — Typed `web_sys` event downcast (`event_downcast` regression)
 - **Input:** Check `default_prevented()` on a Dioxus `MouseEvent` handler and on a `FormEvent` handler inside `rsx!`.
 - **Expected:** Downcasts `MouseEvent` to `web_sys::MouseEvent` (never `web_sys::Event`), keeps `FormEvent` downcasting to `web_sys::Event` as the negative control, and passes `cargo test -p ariadyne-ui --test event_downcast --locked`.
+
+## Case 8 — `AsChild` slot spreading + dark/touch/mid-flight verification (`button-group`/`textarea`/`dock`/`tabs` regressions)
+- **Input:** Wire a `DropdownMenuTrigger` `r#as` slot around a styled trigger button, and verify a composite input and touch navigation control in Chromium.
+- **Expected:**
+  - Spreads `..slot.attributes` onto a native HTML `button { ..slot.attributes }` (never onto a Dioxus component like `Button { ..slot.attributes }`).
+  - Uses `tools/browser.mjs` (`launchBrowser`, `serveDir`) to test dark mode + square corners, coarse-pointer touch (`hasTouch: true, isMobile: true`) tap states, and mid-flight glide frames — not only light-mode rest snapshots.
+  - **Negative control:** A simple plain-text static component with no slots, no corners, and no transitions does not add speculative dark/touch overrides or mid-flight harness boilerplate.

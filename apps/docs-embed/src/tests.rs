@@ -5,6 +5,43 @@ fn TestHost(config: EmbedConfig) -> Element {
     rsx! {AppearanceProvider { TooltipProvider { ScrollbarProvider { {examples::render(&config)} }}}}
 }
 
+fn find_relative_anchor_hrefs(html: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    let bytes = html.as_bytes();
+    let mut i = 0;
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'<'
+            && bytes[i + 1].eq_ignore_ascii_case(&b'a')
+            && bytes[i + 2].is_ascii_whitespace()
+            && let Some(end) = html[i..].find('>')
+        {
+            let tag = &html[i..i + end];
+            let mut rest = tag;
+            while let Some(pos) = rest.find("href=\"") {
+                let after = &rest[pos + 6..];
+                if let Some(q) = after.find('"') {
+                    let href = &after[..q];
+                    let safe = href.is_empty()
+                        || href.starts_with('#')
+                        || href.starts_with("http://")
+                        || href.starts_with("https://")
+                        || href.starts_with("mailto:");
+                    if !safe {
+                        bad.push(href.to_owned());
+                    }
+                    rest = &after[q + 1..];
+                } else {
+                    break;
+                }
+            }
+            i += end + 1;
+            continue;
+        }
+        i += 1;
+    }
+    bad
+}
+
 fn check(config: EmbedConfig) {
     let query = config.query();
     assert_eq!(EmbedConfig::parse(&query).0, config);
@@ -14,6 +51,11 @@ fn check(config: EmbedConfig) {
     assert!(
         !html.trim().is_empty() && !html.contains("Unknown example"),
         "{query}"
+    );
+    let bad_hrefs = find_relative_anchor_hrefs(&html);
+    assert!(
+        bad_hrefs.is_empty(),
+        "embed specimen `{query}` emitted bare relative anchor href(s) that would 404 inside /embed/: {bad_hrefs:?}"
     );
 }
 
@@ -36,13 +78,34 @@ fn all_late_examples_and_widgets() -> Result<(), serde_json::Error> {
         }
     }
     assert_eq!(count, 260);
-    for widget in ["shape-playground", "pigment", "atmosphere"] {
+    for widget in ["hero-assembly", "shape-playground", "pigment", "atmosphere"] {
         check(EmbedConfig {
             widget: Some(widget.into()),
             ..Default::default()
         });
     }
     Ok(())
+}
+
+#[test]
+fn anchor_href_guard_allows_safe_and_rejects_relative() {
+    let safe_html = concat!(
+        r#"<link rel="stylesheet" href="assets/embed.css">"#,
+        r##"<a href="#section">Hash</a>"##,
+        r#"<a href="https://example.com/docs">Ext</a>"#,
+        r#"<a href="mailto:test@example.com">Mail</a>"#,
+    );
+    assert!(find_relative_anchor_hrefs(safe_html).is_empty());
+
+    let bad_html = concat!(
+        r#"<a href="tabs">Tabs</a>"#,
+        r#"<a class="link" href="avatar">Avatar</a>"#,
+        r#"<a href="../button">Relative</a>"#,
+    );
+    assert_eq!(
+        find_relative_anchor_hrefs(bad_html),
+        vec!["tabs", "avatar", "../button"]
+    );
 }
 
 #[test]

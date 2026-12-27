@@ -90,6 +90,12 @@ docs-build base_path="":
     cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
     optimized=$(mktemp)
     trap 'rm -f "$optimized"' EXIT
+    has_wasm_opt=0
+    if command -v wasm-opt >/dev/null 2>&1; then
+        has_wasm_opt=1
+    else
+        echo "note: wasm-opt not found; skipping -Oz optimization pass (install binaryen for CI-identical sizes)" >&2
+    fi
     for app in docs docs-embed; do
         assets="$public/assets"
         if [[ $app == docs-embed ]]; then assets="$public/embed/assets"; fi
@@ -99,14 +105,38 @@ docs-build base_path="":
             exit 1
         fi
         f="${files[0]}"
-        wasm-opt -Oz --all-features "$f" -o "$optimized"
-        cp "$optimized" "$f"
+        if (( has_wasm_opt )); then
+            wasm-opt -Oz --all-features "$f" -o "$optimized"
+            cp "$optimized" "$f"
+        fi
         raw=$(wc -c < "$f")
         gz=$(gzip -9 -c < "$f" | wc -c)
-        echo "$app: ${f##*/} — $raw raw / $gz gzip -9 bytes (after wasm-opt -Oz)"
+        suffix="raw build"
+        if (( has_wasm_opt )); then suffix="after wasm-opt -Oz"; fi
+        echo "$app: ${f##*/} — $raw raw / $gz gzip -9 bytes ($suffix)"
     done
     touch "$public/.nojekyll"
     cp "$public/index.html" "$public/404.html"
+
+# Smoke-test the built docs site in headless Chromium (desktop + mobile touch); pass --skip-build to reuse last build
+[positional-arguments]
+docs-smoke *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    skip_build=0
+    pass=()
+    for arg in "$@"; do
+        if [[ "$arg" == "--skip-build" ]]; then
+            skip_build=1
+        else
+            pass+=("$arg")
+        fi
+    done
+    if (( ! skip_build )); then
+        just docs-build
+    fi
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/docs-smoke.mjs "${pass[@]}"
 
 # Check zero-warning rustdoc across the workspace
 doc:

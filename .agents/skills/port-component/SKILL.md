@@ -46,7 +46,7 @@ Write `src/ui/<name>.rs` to `docs/CODING_STANDARDS.md`, add it to `src/ui/mod.rs
 3. Add a React parity specimen at `tools/parity/specimens/<name>.tsx` (auto-discovered; there is no `tools/parity/react/` directory) and states in `tools/parity/states.mjs`.
    - For timed states (`at: [...]`), trigger via `page.evaluate(() => document.querySelector("#id").click())` when a button click would otherwise mix button-morph frames into the component sample.
 4. Run `just parity <name>` (or batch `just parity <a b c...>` to build once). Investigate each difference; do not loosen the comparison to pass.
-5. In a real browser (for ad-hoc Playwright scripts, import `launchBrowser` and `serveDir` from `tools/browser.mjs`), try keyboard, focus order and return, disabled and error states, reduced motion, dark mode, 390px width, **stationary idle `0 RAF`** after mount settle (motion ON, no user input) for event-driven overlays/effects, and **non-blank live canvas pixels** (not only `paused` parity) for Canvas 2D / WebGL components.
+5. In a real browser (for ad-hoc Playwright scripts, import `launchBrowser` and `serveDir` from `tools/browser.mjs`), try keyboard, focus order and return, disabled and error states, reduced motion, dark mode (including square-corner overrides on composite inputs), 390px coarse-pointer touch (`hasTouch: true, isMobile: true`, checking tapped/engaged label alignment), **mid-flight transition frames** (catching opaque z-index occlusion or premature contrast flips), **stationary idle `0 RAF`** after mount settle (motion ON, no user input) for event-driven overlays/effects, and **non-blank live canvas pixels** (not only `paused` parity) for Canvas 2D / WebGL components.
 6. Run `just check`.
 
 ### Dioxus 0.7 & SVG checklist
@@ -58,6 +58,7 @@ Write `src/ui/<name>.rs` to `docs/CODING_STANDARDS.md`, add it to `src/ui/mod.rs
 - Sync plain component props into signals when read inside `use_effect` / `use_memo` so prop changes re-run effects.
 - Use `dom::on_fonts_ready` / `dom::on_fonts_ready_guard` instead of per-mount `document.fonts.ready` closures.
 - Downcast typed Dioxus events (`MouseEvent`, `KeyboardEvent`, `PointerEvent`, `FocusEvent`, `CompositionEvent`, etc., and their `Event<*Data>` forms) to their exact concrete `web_sys` subtype — never `web_sys::Event` (enforced by `tests/event_downcast.rs`; only `Cancel`/`Clipboard`/`Form`/`Image`/`Media`/`Scroll`/`Selection`/`Toggle` wrap `web_sys::Event`).
+- Spread `..slot.attributes` only on native HTML elements (`button { ..slot.attributes }`), never on Dioxus components (`Button { ..slot.attributes }` fails with `E0609`, and custom `"data-*"` attributes cannot be mixed into a component spread). Use `attributes::merge` so optional `class: Option<&str>` = `None` never erases a component's base class.
 
 ### Write-only + batched QA mode
 

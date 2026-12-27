@@ -38,6 +38,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `just gallery` | Serve the gallery with hot reload |
 | `just docs` | Serve the docs host (`apps/docs`) |
 | `just docs-build` | Build and optimize both static docs bundles (`docs` + `docs-embed`) |
+| `just docs-smoke` | Run headless Chromium desktop + touch-mobile smoke checks against the built docs site (`--skip-build` reuses last build) |
 | `just parity button` | Compare with upstream in a browser. `--state=hover` runs one state, `--skip-build` reuses the last build |
 | `just integrate <sha>...` | Cherry-pick component commits, auto-regenerating generated-only conflicts |
 | `just mirror <cmd>` | Run a command in a short Btrfs mirror (`--prune-target` / `--clean` reclaim disk) |
@@ -69,7 +70,8 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 ## Gotchas
 
 - A `false` boolean on a `data-*` attribute renders as `"false"`. See the Markup section of the standards.
-- `merge_attributes` replaces `style` strings, and a `style` string clears properties set on their own. `attributes::merge` joins both; use it.
+- `merge_attributes` replaces `style` strings, clears properties set on their own, and lets caller `Option<&str>` = `None` overwrite base `class`. `attributes::merge` joins styles and preserves base `class`/`style` on `None`; always use it.
+- For ad-hoc Chromium scripts, import `launchBrowser` and `serveDir` from `./tools/browser.mjs` (never bare `playwright`); prefer `just docs-smoke` for docs-site verification.
 - `asset!` rejects paths outside the crate, including `OUT_DIR`, and hashes file names unless told not to. CSS can only refer to files that keep their name; see `src/styles.rs`.
 - Cascade layers put unlayered application CSS above ours. That is intended.
 - Headless Chromium and `dx` need to run outside a restrictive command sandbox.
