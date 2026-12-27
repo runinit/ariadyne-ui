@@ -1,13 +1,15 @@
+#[path = "sculpture_studio.rs"]
+mod sculpture_studio;
+
 use super::EmbedConfig;
 use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleContent,
-    CollapsibleTrigger, ContourField, DitherPattern, DitherSculpture, FieldTone, FlowSculpture,
-    GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet, GlyphTone, Icon, IconSize, InkSculpture,
-    InkTreatment, Label, OrganismAssembly, OrganismKind, ParticleSculpture, PigmentField,
-    PortalField, PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial,
-    SculptureStudio, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Shape,
-    ShapeArtwork, ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette, SignatureShape,
-    Slider, SliderThumbLabel, Switch, icons,
+    CollapsibleTrigger, ContourField, DitherPattern, FieldTone, GlyphForm, GlyphSet, GlyphTone,
+    Icon, IconSize, InkTreatment, Label, OrganismAssembly, OrganismKind, PigmentField, PortalField,
+    PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio,
+    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Shape, ShapeArtwork,
+    ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette, SignatureShape, Slider,
+    SliderThumbLabel, Switch, icons,
 };
 use dioxus::prelude::*;
 
@@ -138,36 +140,60 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             pace(&config.appearance),
             portal_size(&config.size),
         ),
-        "dither-sculpture" => dither_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            dither_pattern(&config.secondary),
-        ),
-        "glyph-sculpture" => glyph_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            glyph_set(&config.secondary),
-        ),
-        "ink-sculpture" => ink_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            ink_treatment(&config.secondary),
-        ),
-        "glass-sculpture" => glass_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            sculpture_studio(&config.secondary),
-        ),
-        "flow-sculpture" => flow_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            distortion(&config.secondary),
-        ),
-        "particle-sculpture" => particle_sculpture_demo(
-            glyph_form(&config.appearance),
-            glyph_tone(&config.tone),
-            particles(&config.secondary),
-        ),
+        "dither-sculpture" => rsx! {
+            sculpture_studio::PrintSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::PrintStudioConfig::Dither {
+                    pattern: dither_pattern(&config.secondary),
+                },
+            }
+        },
+        "glyph-sculpture" => rsx! {
+            sculpture_studio::PrintSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::PrintStudioConfig::Glyph {
+                    glyph_set: glyph_set(&config.secondary),
+                },
+            }
+        },
+        "ink-sculpture" => rsx! {
+            sculpture_studio::PrintSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::PrintStudioConfig::Ink {
+                    treatment: ink_treatment(&config.secondary),
+                },
+            }
+        },
+        "glass-sculpture" => rsx! {
+            sculpture_studio::MaterialSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::MaterialStudioConfig::Glass {
+                    studio: sculpture_studio(&config.secondary),
+                },
+            }
+        },
+        "flow-sculpture" => rsx! {
+            sculpture_studio::MaterialSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::MaterialStudioConfig::Flow {
+                    distortion: distortion(&config.secondary),
+                },
+            }
+        },
+        "particle-sculpture" => rsx! {
+            sculpture_studio::MaterialSculptureStudio {
+                form: glyph_form(&config.appearance),
+                tone: glyph_tone(&config.tone),
+                config: sculpture_studio::MaterialStudioConfig::Particle {
+                    count: particles(&config.secondary),
+                },
+            }
+        },
         "shape-scene" => shape_scene_demo(
             sculpture_material(&config.appearance),
             shape_scene_palette(&config.tone),
@@ -219,128 +245,6 @@ fn portal_field_demo(tone: FieldTone, appearance: f64, size: PortalSize) -> Elem
             paused: paused(),
             interactive: true,
             strong { "Open studio" }
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn dither_sculpture_demo(
-    appearance: GlyphForm,
-    tone: GlyphTone,
-    secondary: DitherPattern,
-) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        DitherSculpture {
-            form: appearance,
-            tone,
-            pattern: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:280px",
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn glyph_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: GlyphSet) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        GlyphSculpture {
-            form: appearance,
-            tone,
-            glyph_set: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:280px",
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn ink_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: InkTreatment) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        InkSculpture {
-            form: appearance,
-            tone,
-            treatment: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:280px",
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn glass_sculpture_demo(
-    appearance: GlyphForm,
-    tone: GlyphTone,
-    secondary: SculptureStudio,
-) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        GlassSculpture {
-            form: appearance,
-            tone,
-            studio: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:300px",
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn flow_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: f64) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        FlowSculpture {
-            form: appearance,
-            tone,
-            distortion: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:300px",
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() { "Resume" } else { "Pause" }
-            }
-        }
-    }
-}
-
-fn particle_sculpture_demo(appearance: GlyphForm, tone: GlyphTone, secondary: f64) -> Element {
-    let mut paused = use_signal(|| false);
-    rsx! {
-        ParticleSculpture {
-            form: appearance,
-            tone,
-            count: secondary,
-            pointer_tracking: true,
-            paused: paused(),
-            style: "height:300px",
         }
         div { class: "embed-actions",
             Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),

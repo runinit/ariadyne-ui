@@ -49,22 +49,6 @@ fn milestone_presentation(value: &str) -> MilestonePresentation {
     }
 }
 
-fn motion_drawer_variant(value: &str) -> MotionDrawerVariant {
-    match value {
-        "floating" => MotionDrawerVariant::Floating,
-        "stack" => MotionDrawerVariant::Stack,
-        "bottom" => MotionDrawerVariant::Bottom,
-        _ => MotionDrawerVariant::Default,
-    }
-}
-
-fn motion_drawer_side(value: &str) -> MotionDrawerSide {
-    match value {
-        "start" => MotionDrawerSide::Start,
-        _ => MotionDrawerSide::End,
-    }
-}
-
 fn organism_kind(value: &str) -> OrganismKind {
     match value {
         "side-panel" => OrganismKind::SidePanel,
@@ -81,13 +65,6 @@ fn resizable_orientation(value: &str) -> ResizableOrientation {
     match value {
         "vertical" => ResizableOrientation::Vertical,
         _ => ResizableOrientation::Horizontal,
-    }
-}
-
-fn sheet_side(value: &str) -> SheetSide {
-    match value {
-        "start" => SheetSide::Start,
-        _ => SheetSide::End,
     }
 }
 
@@ -251,37 +228,6 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                 MilestonePath { items, presentation: Some(variant) }
             }
         }
-        "motion-drawer" => {
-            let variant = motion_drawer_variant(&config.variant);
-            let appearance = motion_drawer_side(&config.appearance);
-            let panels = (variant == MotionDrawerVariant::Stack).then(|| {
-                vec![
-                    MotionDrawerPanel::new(
-                        "0",
-                        "Overview",
-                        rsx! { p { "A quiet starting point for the things you collect, connect and make." } },
-                    ),
-                    MotionDrawerPanel::new(
-                        "1",
-                        "Shapes",
-                        rsx! { p { "A small family of shapes gives familiar tools a little character." } },
-                    ),
-                    MotionDrawerPanel::new(
-                        "2",
-                        "Motion",
-                        rsx! { p { "Movement shows what changed and helps your attention follow along." } },
-                    ),
-                ]
-            });
-            rsx! {
-                MotionDrawer {
-                    title: "Field notes", trigger_label: "Browse notes", variant, side: appearance,
-                    description: "Notes from the coast",
-                    panels,
-                    p { "The tide turned just before noon." }
-                }
-            }
-        }
         "organism-assembly" => {
             let variant = organism_kind(&config.variant);
             rsx! {
@@ -306,24 +252,6 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     ResizablePanel { default_size: "40%", min_size: "25%", "Index" }
                     ResizableHandle { aria_label: "Resize index" }
                     ResizablePanel { min_size: "25%", "Notes" }
-                }
-            }
-        }
-        "sheet" => {
-            let appearance = sheet_side(&config.appearance);
-            rsx! {
-                Sheet {
-                    SheetTrigger {
-                        r#as: move |slot: Slot| rsx! {
-                            Button { attributes: slot.attributes, {slot.children} }
-                        },
-                        "Open reading list"
-                    }
-                    SheetContent { side: appearance, show_close_button: true,
-                        SheetHeader { SheetTitle { "Reading list" } }
-                        SheetDescription { "Two essays saved for later reading." }
-                        SheetFooter { SheetClose { "Done" } }
-                    }
                 }
             }
         }

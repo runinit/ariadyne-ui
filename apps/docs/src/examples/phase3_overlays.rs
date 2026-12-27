@@ -1,7 +1,8 @@
 //! Live examples and Rust source for overlays and selection controls.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
-use ariadyne_ui::ui::ControlRadius;
+use ariadyne_ui::ui::{CalendarMode, ControlRadius, DatePicker, FieldAppearance};
+use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
         "alert-dialog" => &ComponentGuide {
@@ -1073,5 +1074,42 @@ pub fn Example() -> Element {
 }"#.replace("$variant", &format!("ToggleVariant::{}", toggle_variant(&config.variant)))
             .replace("$mode", &format!("ToggleGroupMode::{}", toggle_group_mode(&config.secondary))),
         _ => String::new(),
+    }
+}
+
+/// Renders viewport-anchored overlay controls inline so popovers use the host viewport.
+pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) -> Option<Element> {
+    match name {
+        "date-picker" => {
+            let mode = match config.secondary.as_str() {
+                "range" => CalendarMode::Range,
+                "multiple" => CalendarMode::Multiple,
+                _ => CalendarMode::Single,
+            };
+            let appearance = match config.appearance.as_str() {
+                "editorial" => FieldAppearance::Editorial,
+                "inset" => FieldAppearance::Inset,
+                _ => FieldAppearance::Contour,
+            };
+            let radius = config.radius;
+            let key = format!(
+                "{}-{}-{:?}-{}",
+                config.secondary, config.appearance, radius, config.revision
+            );
+            Some(rsx! {
+                div {
+                    key: "{key}",
+                    style: "display:flex;justify-content:center;width:100%;max-width:100%;min-width:0;box-sizing:border-box;",
+                    div { style: "display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:26rem;min-width:0;",
+                        DatePicker {
+                            mode,
+                            appearance,
+                            radius,
+                        }
+                    }
+                }
+            })
+        }
+        _ => None,
     }
 }

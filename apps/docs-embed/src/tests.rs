@@ -65,7 +65,10 @@ fn all_late_examples_and_widgets() -> Result<(), serde_json::Error> {
         serde_json::from_str(include_str!("../../../docs/inventory.json"))?;
     let mut count = 0;
     for (name, entry) in inventory {
-        if entry["phase"].as_u64().unwrap_or_default() < 3 || name == "separator" {
+        if entry["phase"].as_u64().unwrap_or_default() < 3
+            || name == "separator"
+            || routing::is_host_inline_late(&name)
+        {
             continue;
         }
         for compact in [false, true] {
@@ -77,7 +80,7 @@ fn all_late_examples_and_widgets() -> Result<(), serde_json::Error> {
             count += 1;
         }
     }
-    assert_eq!(count, 260);
+    assert_eq!(count, 250);
     for widget in ["hero-assembly", "shape-playground", "pigment", "atmosphere"] {
         check(EmbedConfig {
             widget: Some(widget.into()),
@@ -143,4 +146,27 @@ fn query_handles_malformed_inputs_without_panicking() {
     assert_eq!(invalid_utf8.widget, None);
     assert_eq!(invalid_utf8.variant, "ok");
     assert_eq!(mode2, None);
+}
+
+#[test]
+fn host_inline_late_examples_are_not_duplicated_in_embed() {
+    for &name in routing::INLINE_VIEWPORT_OVERLAYS
+        .iter()
+        .chain(routing::INLINE_SCROLL_LINKED.iter())
+    {
+        for compact in [false, true] {
+            let config = EmbedConfig {
+                name: name.into(),
+                compact,
+                ..Default::default()
+            };
+            let mut dom = VirtualDom::new_with_props(TestHost, TestHostProps { config });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(
+                html.contains("Unknown example"),
+                "host-inline slug `{name}` (compact={compact}) must not remain registered in docs-embed"
+            );
+        }
+    }
 }

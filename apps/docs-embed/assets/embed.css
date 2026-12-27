@@ -117,3 +117,27 @@ html:has(#embed-stage[data-widget="hero-assembly"]) body { background: transpare
 .docs-playground { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:var(--s-6); align-items:center; padding-block:var(--s-6); }
 .docs-playground-controls { display:grid; justify-items:start; gap:var(--s-4); }
 .docs-playground-controls label { display:flex; align-items:center; gap:var(--s-3); min-height:var(--hit-min); font-size:var(--fs-small); color:var(--v-text-2); }
+
+.embed-bento-interlock-canvas {
+  min-width: 560px;
+}
+@media (max-width: 600px) {
+  .embed-bento-interlock-canvas .v-bento[data-variant="interlock"] {
+    display: grid;
+    grid-template-columns: repeat(var(--bento-columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--bento-rows), 88px);
+    gap: 0;
+  }
+  .embed-bento-interlock-canvas .v-bento[data-variant="interlock"] .v-bento__paint {
+    display: block;
+  }
+  .embed-bento-interlock-canvas .v-bento[data-variant="interlock"] > .v-bento__tile {
+    min-height: 0;
+    background: transparent;
+    border-radius: 0;
+    padding: var(--s-6) max(var(--s-6), calc(15.75cqi / var(--bento-columns) + 8px));
+  }
+  .embed-bento-interlock-canvas .v-bento[data-variant="interlock"] .v-bento__label {
+    font-size: clamp(16px, 12cqi, 30px);
+  }
+}

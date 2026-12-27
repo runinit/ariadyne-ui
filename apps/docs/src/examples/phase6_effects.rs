@@ -1,6 +1,10 @@
 //! Live effect and gallery guides and copyable Dioxus examples.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
+use ariadyne_ui::ui::{
+    Button, ButtonSize, ButtonVariant, ScrollExpand, ScrollOrganism, SignatureShape,
+};
+use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
         "accordion-gallery" => &ComponentGuide {
@@ -1078,12 +1082,17 @@ rsx! {{
         }
         "scroll-expand" => {
             format!(
-                r##"let mut expanded = use_signal(|| false);
+                r##"let mut manual = use_signal(|| false);
+let mut progress = use_signal(|| 0.5_f64);
 rsx! {{
-    ScrollExpand {{ start_scale: {appearance:?}, progress: Some(if expanded() {{ 1.0 }} else {{ 0.0 }}),
-        strong {{ style: "display:grid;place-items:center;height:180px;background:var(--v-beige);color:var(--v-text)", "Open edition" }}
+    ScrollExpand {{
+        start_scale: {appearance:?},
+        progress: manual().then_some(progress()),
+        strong {{ style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text)", "Open edition" }}
     }}
-    Button {{ aria_pressed: expanded().to_string(), onclick: move |_| expanded.toggle(), "Full size" }}
+    Button {{ aria_pressed: if manual() {{ "true" }} else {{ "false" }}, onclick: move |_| manual.toggle(),
+        if manual() {{ "Follow page scroll" }} else {{ "Manual progress" }}
+    }}
 }}"##,
                 appearance = initial_scale(&config.appearance)
             )
@@ -1091,9 +1100,14 @@ rsx! {{
         "scroll-organism" => {
             format!(
                 r##"rsx! {{
-    div {{ style: "position:relative;height:210px",
-        span {{ "Scroll the page to move the shape." }}
-        ScrollOrganism {{ shape: SignatureShape::{appearance}, size: {size:?}, travel: 18.0, style: "position:absolute;top:50%;right:25%" }}
+    div {{ style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box",
+        span {{ "Scroll this page to move the shape." }}
+        ScrollOrganism {{
+            shape: SignatureShape::{appearance},
+            size: {size:?},
+            travel: 18.0,
+            style: "position:sticky;top:32vh;right:auto;flex:none",
+        }}
     }}
 }}"##,
                 appearance = signature_shape(&config.appearance),
@@ -1153,4 +1167,86 @@ rsx! {{
     format!(
         "use ariadyne_ui::ui::*;\nuse dioxus::prelude::*;\n\nfn example() -> Element {{\n    {body}\n}}"
     )
+}
+
+/// Renders scroll-linked effect demos inline so they track native host document scrolling.
+pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) -> Option<Element> {
+    match name {
+        "scroll-expand" => {
+            let start_scale = initial_scale(&config.appearance);
+            Some(rsx! { ScrollExpandExample { start_scale } })
+        }
+        "scroll-organism" => {
+            let shape = match config.appearance.as_str() {
+                "clover-soft" => SignatureShape::CloverSoft,
+                "pebble-soft" => SignatureShape::PebbleSoft,
+                _ => SignatureShape::Daisy12,
+            };
+            let organism_size = size(&config.size);
+            Some(rsx! {
+                div {
+                    style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box;",
+                    span { style: "min-width:0;color:var(--v-text-2);font-size:var(--fs-small);",
+                        "Scroll this page to move the shape."
+                    }
+                    ScrollOrganism {
+                        shape,
+                        size: organism_size,
+                        travel: 18.0,
+                        style: "position:sticky;top:32vh;right:auto;flex:none;",
+                    }
+                }
+            })
+        }
+        _ => None,
+    }
+}
+
+#[component]
+fn ScrollExpandExample(start_scale: f64) -> Element {
+    let mut manual = use_signal(|| false);
+    let mut progress = use_signal(|| 0.5_f64);
+    let pct = format!("{:.0}", progress() * 100.0);
+
+    rsx! {
+        div { style: "display:flex;flex-direction:column;align-items:center;gap:var(--s-4);width:100%;min-width:0;box-sizing:border-box;",
+            ScrollExpand {
+                start_scale,
+                progress: manual().then_some(progress()),
+                strong { style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text);padding-inline:var(--s-4);text-align:center;",
+                    "Open edition"
+                }
+            }
+            div { style: "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-3);",
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    aria_pressed: if manual() { "true" } else { "false" },
+                    onclick: move |_| manual.toggle(),
+                    if manual() { "Follow page scroll" } else { "Manual progress" }
+                }
+                if manual() {
+                    label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2);flex-wrap:wrap;justify-content:center;",
+                        "Expansion ({pct}%)"
+                        input {
+                            r#type: "range",
+                            min: "0",
+                            max: "1",
+                            step: "0.05",
+                            value: "{progress}",
+                            style: "min-height:28px",
+                            oninput: move |event| {
+                                if let Ok(value) = event.value().parse::<f64>() {
+                                    progress.set(value);
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+            p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2);text-align:center;",
+                if manual() { "Manual progress: {pct}%" } else { "Scroll this page to expand the frame." }
+            }
+        }
+    }
 }

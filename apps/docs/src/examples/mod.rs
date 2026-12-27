@@ -11,6 +11,8 @@ mod phase4_content_b;
 mod phase5_charts_tools;
 mod phase6_effects;
 mod phase7_webgl;
+#[path = "../../../docs-embed/src/routing.rs"]
+mod routing;
 
 use crate::preview::PreviewConfig;
 use ariadyne_ui::ui::{PatternBackground, PatternBackgroundVariant};
@@ -70,42 +72,74 @@ pub(crate) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         .or_else(|| phase7_webgl::guide(name))
 }
 
-pub(crate) fn is_inline(name: &str) -> bool {
-    batch_a::guide(name).is_some()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExampleHostMode {
+    InlineCore,
+    InlineViewportOverlay,
+    InlineScrollLinked,
+    EmbedIframe,
+}
+
+pub(crate) fn host_mode(name: &str) -> ExampleHostMode {
+    if batch_a::guide(name).is_some()
         || batch_b::guide(name).is_some()
         || batch_c::guide(name).is_some()
         || batch_d::guide(name).is_some()
-        || matches!(name, "motion-drawer" | "sheet")
+    {
+        ExampleHostMode::InlineCore
+    } else if routing::INLINE_VIEWPORT_OVERLAYS.contains(&name) {
+        ExampleHostMode::InlineViewportOverlay
+    } else if routing::INLINE_SCROLL_LINKED.contains(&name) {
+        ExampleHostMode::InlineScrollLinked
+    } else {
+        ExampleHostMode::EmbedIframe
+    }
+}
+
+pub(crate) fn is_inline(name: &str) -> bool {
+    !matches!(host_mode(name), ExampleHostMode::EmbedIframe)
 }
 
 /// Renders the interactive live example for `name` using `config`.
 pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) -> Element {
-    if batch_a::guide(name).is_some() {
-        batch_a::render(name, config, compact)
-    } else if batch_b::guide(name).is_some() {
-        batch_b::render(name, config, compact)
-    } else if batch_c::guide(name).is_some() {
-        batch_c::render(name, config, compact)
-    } else if batch_d::guide(name).is_some() {
-        batch_d::render(name, config, compact)
-    } else if let Some(inline) = phase4_content_b::render_inline(name, config, compact) {
-        inline
-    } else if guide(name).is_some() {
-        let request = EmbedConfig {
-            name: name.into(),
-            variant: config.variant.clone(),
-            size: config.size.clone(),
-            radius: config.radius,
-            tone: config.tone.clone(),
-            appearance: config.appearance.clone(),
-            secondary: config.secondary.clone(),
-            revision: config.revision,
-            compact,
-            widget: None,
-        };
-        rsx! { EmbedFrame { key:"{name}", request } }
-    } else {
-        rsx! { p { "No live example registered for {name}." } }
+    match host_mode(name) {
+        ExampleHostMode::InlineCore => {
+            if batch_a::guide(name).is_some() {
+                batch_a::render(name, config, compact)
+            } else if batch_b::guide(name).is_some() {
+                batch_b::render(name, config, compact)
+            } else if batch_c::guide(name).is_some() {
+                batch_c::render(name, config, compact)
+            } else {
+                batch_d::render(name, config, compact)
+            }
+        }
+        ExampleHostMode::InlineViewportOverlay => {
+            phase3_overlays::render_inline(name, config, compact)
+                .or_else(|| phase4_content_b::render_inline(name, config, compact))
+                .unwrap_or_else(|| rsx! { p { "No live example registered for {name}." } })
+        }
+        ExampleHostMode::InlineScrollLinked => phase6_effects::render_inline(name, config, compact)
+            .unwrap_or_else(|| rsx! { p { "No live example registered for {name}." } }),
+        ExampleHostMode::EmbedIframe => {
+            if guide(name).is_some() {
+                let request = EmbedConfig {
+                    name: name.into(),
+                    variant: config.variant.clone(),
+                    size: config.size.clone(),
+                    radius: config.radius,
+                    tone: config.tone.clone(),
+                    appearance: config.appearance.clone(),
+                    secondary: config.secondary.clone(),
+                    revision: config.revision,
+                    compact,
+                    widget: None,
+                };
+                rsx! { EmbedFrame { key: "{name}", request } }
+            } else {
+                rsx! { p { "No live example registered for {name}." } }
+            }
+        }
     }
 }
 
@@ -162,4 +196,70 @@ pub(crate) fn HeroAssembly() -> Element {
 #[component]
 pub(crate) fn ShapePlayground() -> Element {
     rsx! {EmbedFrame{request:widget("shape-playground"),lazy:true}}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_inventory_entries_have_guides_and_disjoint_late_routing() {
+        let entries = crate::inventory::all_entries();
+        assert_eq!(entries.len(), 172);
+
+        let mut inline_late = std::collections::BTreeSet::new();
+        let mut embed_late = std::collections::BTreeSet::new();
+        for entry in entries {
+            assert!(
+                guide(entry.name).is_some(),
+                "missing guide for inventory entry `{}`",
+                entry.name
+            );
+            if entry.phase < 3 || entry.name == "separator" {
+                assert!(
+                    !routing::is_host_inline_late(entry.name),
+                    "early entry `{}` must not be listed in late host-inline routing",
+                    entry.name
+                );
+                continue;
+            }
+            match host_mode(entry.name) {
+                ExampleHostMode::InlineViewportOverlay => {
+                    assert!(routing::INLINE_VIEWPORT_OVERLAYS.contains(&entry.name));
+                    assert!(!routing::INLINE_SCROLL_LINKED.contains(&entry.name));
+                    assert!(inline_late.insert(entry.name));
+                }
+                ExampleHostMode::InlineScrollLinked => {
+                    assert!(routing::INLINE_SCROLL_LINKED.contains(&entry.name));
+                    assert!(!routing::INLINE_VIEWPORT_OVERLAYS.contains(&entry.name));
+                    assert!(inline_late.insert(entry.name));
+                }
+                ExampleHostMode::EmbedIframe => {
+                    assert!(!routing::is_host_inline_late(entry.name));
+                    assert!(embed_late.insert(entry.name));
+                }
+                ExampleHostMode::InlineCore => {
+                    panic!(
+                        "late entry `{}` unexpectedly routed to InlineCore",
+                        entry.name
+                    );
+                }
+            }
+        }
+
+        let declared_late: std::collections::BTreeSet<&str> = routing::INLINE_VIEWPORT_OVERLAYS
+            .iter()
+            .chain(routing::INLINE_SCROLL_LINKED.iter())
+            .copied()
+            .collect();
+        assert_eq!(
+            declared_late.len(),
+            routing::INLINE_VIEWPORT_OVERLAYS.len() + routing::INLINE_SCROLL_LINKED.len(),
+            "duplicate slug in routing inline lists"
+        );
+        assert_eq!(inline_late, declared_late);
+        assert_eq!(inline_late.len(), 5);
+        assert_eq!(embed_late.len(), 125);
+        assert!(inline_late.is_disjoint(&embed_late));
+    }
 }

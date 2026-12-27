@@ -855,7 +855,7 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
     ));
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);justify-items:center",
+        div { style: "display:grid;gap:var(--s-3);justify-items:center;width:100%;min-width:0;padding:4px;box-sizing:border-box;",
             InputOTP {
                 max_length,
                 disabled,

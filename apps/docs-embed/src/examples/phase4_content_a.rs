@@ -443,7 +443,34 @@ fn editorial_bento_layout() -> BentoLayout {
 
 #[component]
 fn BentoGridDemo(variant: BentoVariant, compact: bool) -> Element {
-    if compact {
+    if compact && variant == BentoVariant::Interlock {
+        let viewport_attributes = vec![
+            Attribute::new("aria-label", "Interlock layout preview", None, false),
+            Attribute::new(
+                "style",
+                "max-height: none; padding: 4px 4px 16px; height: auto;",
+                None,
+                false,
+            ),
+        ];
+        rsx! {
+            ScrollArea {
+                variant: ScrollAreaVariant::Plain,
+                style: "--h: none;",
+                viewport_attributes,
+                viewport_wrapper: move |viewport| rsx! {
+                    {viewport}
+                    ScrollBar { orientation: ScrollOrientation::Horizontal }
+                },
+                div { class: "embed-bento-interlock-canvas",
+                    BentoGrid { layout: editorial_bento_layout(), variant }
+                }
+            }
+            p { class: "embed-status",
+                "Scroll sideways on narrow screens to view the interlocked paths."
+            }
+        }
+    } else if compact {
         rsx! {
             BentoGrid { layout: editorial_bento_layout(), variant }
         }

@@ -1,6 +1,7 @@
 //! Standalone live specimens for the documentation site.
 mod config;
 mod examples;
+mod routing;
 #[cfg(test)]
 mod tests;
 

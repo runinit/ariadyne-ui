@@ -1947,8 +1947,7 @@ html {
     display: none;
   }
   .docs-mobile {
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: var(--z-sticky);
     display: flex;
     flex-wrap: wrap;
@@ -1997,6 +1996,12 @@ html {
   }
   .docs-preview-toolbar {
     padding: var(--s-3);
+  }
+  .docs-preview-tools {
+    gap: var(--s-2);
+  }
+  .docs-preview-tools .docs-tool-btn {
+    min-height: 36px;
   }
   .docs-preview-stage {
     padding: var(--s-4);

@@ -531,12 +531,37 @@ rsx! {{
         "dither-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| false);
+let mut grain_size = use_signal(|| 3.0);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    DitherSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, pattern: DitherPattern::{secondary},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Print sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            DitherSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                pattern: DitherPattern::{secondary},
+                grain_size: grain_size(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
+    }}
+    Slider {{ min: 1.5, max: 9.0, step: 0.5, value: Some(vec![grain_size()]),
+        on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ grain_size.set(n); }},
+    }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -546,12 +571,40 @@ rsx! {{
         "glyph-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| false);
+let mut edge_matching = use_signal(|| true);
+let mut cell_size = use_signal(|| 10.0);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    GlyphSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, glyph_set: GlyphSet::{secondary},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Print sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            GlyphSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                glyph_set: GlyphSet::{secondary},
+                cell_size: cell_size(),
+                edge_matching: edge_matching(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
+    }}
+    Slider {{ min: 7.0, max: 20.0, step: 1.0, value: Some(vec![cell_size()]),
+        on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ cell_size.set(n); }},
+    }}
+    Switch {{ checked: Some(edge_matching()), on_checked_change: move |v| edge_matching.set(v) }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -561,12 +614,45 @@ rsx! {{
         "ink-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| false);
+let mut mark_size = use_signal(|| 8.0);
+let mut angle = use_signal(|| -25.0);
+let mut relief = use_signal(|| 0.55);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    InkSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, treatment: InkTreatment::{secondary},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Print sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            InkSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                treatment: InkTreatment::{secondary},
+                mark_size: mark_size(),
+                angle: angle(),
+                relief: relief(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
+    }}
+    Slider {{ min: 4.0, max: 16.0, step: 1.0, value: Some(vec![mark_size()]),
+        on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ mark_size.set(n); }},
+    }}
+    Slider {{ min: -90.0, max: 90.0, step: 5.0, value: Some(vec![angle()]),
+        on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ angle.set(n); }},
+    }}
+    Switch {{ checked: Some(relief() > 0.0), on_checked_change: move |on| relief.set(if on {{ 0.55 }} else {{ 0.0 }}) }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -576,12 +662,45 @@ rsx! {{
         "glass-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| false);
+let mut renderer = use_signal(|| SculptureRendererState::Pending);
+let mut refraction = use_signal(|| 1.45);
+let mut frost = use_signal(|| 0.08);
+let mut thickness = use_signal(|| 1.2);
+let mut dispersion = use_signal(|| 0.55);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    GlassSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, studio: SculptureStudio::{secondary},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Material sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            GlassSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                studio: SculptureStudio::{secondary},
+                refraction: refraction(),
+                frost: frost(),
+                thickness: thickness(),
+                dispersion: dispersion(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+                on_renderer_change: move |state| renderer.set(state),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume material" }} else {{ "Pause material" }}
+    }}
+    Slider {{ min: 1.0, max: 2.2, step: 0.05, value: Some(vec![refraction()]),
+        on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ refraction.set(n); }},
+    }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -591,12 +710,50 @@ rsx! {{
         "flow-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| true);
+let mut pulse = use_signal(|| 0.0);
+let mut renderer = use_signal(|| SculptureRendererState::Pending);
+let mut distortion = use_signal(|| {secondary:?});
+let mut chromatic = use_signal(|| 0.5);
+let mut spread = use_signal(|| 0.14);
+let mut settle = use_signal(|| 1.0);
+let mut swirl = use_signal(|| 0.35);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    FlowSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, distortion: {secondary:?},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Material sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            FlowSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                distortion: distortion(),
+                chromatic: chromatic(),
+                spread: spread(),
+                settle: settle(),
+                swirl: swirl(),
+                pulse: pulse(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+                on_renderer_change: move |state| renderer.set(state),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume material" }} else {{ "Pause material" }}
+    }}
+    Button {{ size: ButtonSize::Sm, disabled: paused() || renderer() != SculptureRendererState::Webgl,
+        onclick: move |_| pulse.set(*pulse.peek() + 1.0),
+        Icon {{ icon: icons::REFRESH }}
+        "Stir the surface"
+    }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -606,12 +763,54 @@ rsx! {{
         "particle-sculpture" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut tracking = use_signal(|| true);
+let mut pulse = use_signal(|| 0.0);
+let mut renderer = use_signal(|| SculptureRendererState::Pending);
+let mut count = use_signal(|| {secondary:?});
+let mut size = use_signal(|| 2.3);
+let mut strength = use_signal(|| 1.0);
+let mut radius = use_signal(|| 0.4);
+let mut spring = use_signal(|| 1.0);
+let mut damping = use_signal(|| 1.0);
+let mut swirl = use_signal(|| 0.35);
+let mut geometry = use_signal(|| None::<SculptureGeometryInput>);
+// On wasm32, decode local GLB, SVG, PNG or JPEG files:
+// let mesh = load_sculpture_file(&blob).await?;
+// geometry.set(Some(SculptureGeometryInput::from(mesh)));
 rsx! {{
-    ParticleSculpture {{
-        form: GlyphForm::{appearance}, tone: GlyphTone::{tone}, count: {secondary:?},
-        pointer_tracking: true, paused: paused(), style: "height:240px",
+    SculptureOrbit {{
+        label: "Material sculpture",
+        render: move |view: SculptureOrbitState| rsx! {{
+            ParticleSculpture {{
+                form: GlyphForm::{appearance},
+                tone: GlyphTone::{tone},
+                count: count(),
+                size: size(),
+                strength: strength(),
+                radius: radius(),
+                spring: spring(),
+                damping: damping(),
+                swirl: swirl(),
+                pulse: pulse(),
+                geometry: geometry(),
+                turn: view.turn,
+                pitch: view.pitch,
+                zoom: view.zoom,
+                paused: paused() || view.interacting,
+                pointer_tracking: tracking(),
+                on_renderer_change: move |state| renderer.set(state),
+            }}
+        }},
     }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
+    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
+        if paused() {{ "Resume material" }} else {{ "Pause material" }}
+    }}
+    Button {{ size: ButtonSize::Sm, disabled: paused() || renderer() != SculptureRendererState::Webgl,
+        onclick: move |_| pulse.set(*pulse.peek() + 1.0),
+        Icon {{ icon: icons::SPARKLES }}
+        "Scatter and return"
+    }}
+    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),

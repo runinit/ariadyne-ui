@@ -1101,17 +1101,36 @@ rsx! {
     }
 }"##
             .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(&config.variant))),
-        "scroll-reveal" => r##"let mut progress = use_signal(|| 1.0);
+        "scroll-reveal" => r##"let mut manual = use_signal(|| false);
+let mut progress = use_signal(|| 0.5_f64);
+let mut target = use_signal(|| None::<web_sys::HtmlElement>);
 
 rsx! {
-    ScrollReveal { text: "The river comes into focus", size: SIZE, progress: Some(progress()) }
-    label { "Reveal progress"
-        input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{progress}",
-            style: "min-height:28px",
-            oninput: move |event| {
-                if let Ok(value) = event.value().parse::<f64>() { progress.set(value); }
-            },
+    div {
+        role: "region",
+        tabindex: "0",
+        aria_label: "Scrollable reveal demo",
+        style: "overflow-y:auto;height:220px;width:100%;padding:var(--s-4);border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper);box-sizing:border-box",
+        onmounted: move |event: MountedEvent| {
+            use wasm_bindgen::JsCast;
+            let el = event
+                .data()
+                .downcast::<web_sys::Element>()
+                .cloned()
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
+            target.set(el);
+        },
+        div { style: "min-height:150px", "Scroll inside this box to bring the phrase into focus." }
+        ScrollReveal {
+            text: "The river comes into focus",
+            size: SIZE,
+            progress: manual().then_some(progress()),
+            scroll_target: target,
         }
+        div { style: "min-height:180px" }
+    }
+    Button { aria_pressed: if manual() { "true" } else { "false" }, onclick: move |_| manual.toggle(),
+        if manual() { "Follow scroll" } else { "Manual progress" }
     }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),

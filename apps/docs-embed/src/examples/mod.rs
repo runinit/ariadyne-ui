@@ -13,10 +13,11 @@ pub(super) fn render(config: &EmbedConfig) -> Element {
         Some("atmosphere") => phase7_webgl::render_atmosphere(),
         Some("pigment") => phase7_webgl::render_pigment_bg(),
         _ => match config.name.as_str() {
-            "alert-dialog" | "calendar" | "combobox" | "command" | "context-menu"
-            | "date-picker" | "dialog" | "dropdown-menu" | "menubar" | "navigation-menu"
-            | "radio-group" | "select" | "slider" | "switch" | "tabs" | "toast" | "toggle"
-            | "toggle-group" => phase3_overlays::render(&config.name, config, config.compact),
+            "alert-dialog" | "calendar" | "combobox" | "command" | "context-menu" | "dialog"
+            | "dropdown-menu" | "menubar" | "navigation-menu" | "radio-group" | "select"
+            | "slider" | "switch" | "tabs" | "toast" | "toggle" | "toggle-group" => {
+                phase3_overlays::render(&config.name, config, config.compact)
+            }
             "accordion" | "action-dock" | "activity-feed" | "agent-chat" | "agent-state"
             | "aspect-ratio" | "assembly-part" | "attachment" | "avatar" | "bento-builder"
             | "bento-grid" | "bubble" | "compact-dashboard" | "conversation-panel"
@@ -29,12 +30,10 @@ pub(super) fn render(config: &EmbedConfig) -> Element {
             | "message"
             | "message-scroller"
             | "milestone-path"
-            | "motion-drawer"
             | "organism-assembly"
             | "organism-composition"
             | "profile-card"
             | "resizable"
-            | "sheet"
             | "swapy"
             | "table"
             | "tooltip"
@@ -71,8 +70,6 @@ pub(super) fn render(config: &EmbedConfig) -> Element {
             | "pebbles-background"
             | "pixel-swap"
             | "ripple-distortion"
-            | "scroll-expand"
-            | "scroll-organism"
             | "sculpture-orbit"
             | "shape-artwork"
             | "sprouts-background"

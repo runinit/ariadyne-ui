@@ -1340,7 +1340,7 @@ fn ShapeExample(config: PreviewConfig, compact: bool) -> Element {
                         label: format!("Morphing contour: {}", current.name()),
                     }
                 }
-                div { style: "display:grid;gap:var(--s-3);min-width:0;flex:1",
+                div { style: "display:grid;gap:var(--s-3);min-width:0;flex:1 1 200px;max-width:100%",
                     div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
                         Button {
                             size: ButtonSize::Sm,

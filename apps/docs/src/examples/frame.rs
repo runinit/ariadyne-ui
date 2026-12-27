@@ -58,19 +58,34 @@ pub(super) fn EmbedFrame(request: EmbedConfig, #[props(default)] lazy: bool) -> 
         }
     });
     use_effect(use_reactive((&query, &mode), move |_| send.call(())));
-    let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
-        || matches!(
-            request.name.as_str(),
-            "drawer" | "linear-modal" | "motion-drawer" | "sheet"
-        );
+    debug_assert!(
+        request.widget.is_some() || !super::is_inline(&request.name),
+        "inline example {} must not mount EmbedFrame",
+        request.name
+    );
+    let overlay = (crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
+        && !super::is_inline(&request.name))
+        || matches!(request.name.as_str(), "drawer" | "linear-modal");
     let max_h = if is_shape_studio {
         2400
     } else if is_hero_assembly {
         760
+    } else if request.name == "adjuster" {
+        3400
     } else if matches!(request.name.as_str(), "bento-builder" | "bento-grid") {
-        if request.compact { 1200 } else { 2200 }
+        if request.compact { 1200 } else { 2400 }
+    } else if matches!(
+        request.name.as_str(),
+        "glass-sculpture"
+            | "flow-sculpture"
+            | "particle-sculpture"
+            | "glyph-sculpture"
+            | "dither-sculpture"
+            | "ink-sculpture"
+    ) {
+        2200
     } else {
-        960
+        1200
     };
     let receive = use_callback(move |msg: String| {
         if msg == "ariadyne-embed-ready" {
