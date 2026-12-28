@@ -2603,6 +2603,99 @@ export async function inspectCheckedTarget(
 }
 
 /**
+ * Dispatch a single real pointer/touch click at an element verified through
+ * `inspectCheckedTarget` (dual-document clipping and hit-testing).
+ * When `scrollIfNeeded` is true, performs at most one `behavior: "instant"`
+ * scroll of the iframe / target before hit-testing so host smooth-scrolling
+ * cannot move the target out from under pointer dispatch. Never retries or forces.
+ */
+export async function dispatchCheckedClick(
+  page,
+  frame,
+  {
+    selector,
+    containerSelector = null,
+    textIncludes = null,
+    inputKind = "pointer",
+    scrollIfNeeded = true,
+  } = {},
+) {
+  if (scrollIfNeeded) {
+    if (frame !== page.mainFrame()) {
+      const frameEl = await frame.frameElement().catch(() => null);
+      if (frameEl) {
+        await frameEl
+          .evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) {
+              el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+            }
+          })
+          .catch(() => {});
+      }
+    }
+    await frame
+      .evaluate(
+        ({ sel, containerSel, text }) => {
+          let el = null;
+          if (containerSel && sel && text !== null) {
+            const container = document.querySelector(containerSel);
+            if (container) {
+              el = [...container.querySelectorAll(sel)].find((i) => (i.textContent ?? "").includes(text)) ?? null;
+            }
+          } else if (sel && text !== null) {
+            el = [...document.querySelectorAll(sel)].find((i) => (i.textContent ?? "").includes(text)) ?? null;
+          } else if (sel) {
+            el = document.querySelector(sel);
+          }
+          if (!el || typeof el.scrollIntoView !== "function") return;
+          const r = el.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) {
+            el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+          }
+        },
+        { sel: selector, containerSel: containerSelector, text: textIncludes },
+      )
+      .catch(() => {});
+  }
+
+  let target = await inspectCheckedTarget(page, frame, { selector, containerSelector, textIncludes });
+  if (scrollIfNeeded && target.present && !target.inVisibleIntersection && frame !== page.mainFrame()) {
+    const frameEl = await frame.frameElement().catch(() => null);
+    if (frameEl && target.centerInFrame) {
+      await frameEl
+        .evaluate(
+          (el, fcy) => {
+            const ir = el.getBoundingClientRect();
+            const hy = ir.top + fcy;
+            const targetTop = Math.max(0, window.scrollY + hy - window.innerHeight / 2);
+            window.scrollTo({ top: targetTop, behavior: "instant" });
+          },
+          target.centerInFrame.y,
+        )
+        .catch(() => {});
+      target = await inspectCheckedTarget(page, frame, { selector, containerSelector, textIncludes });
+    }
+  }
+
+  if (!target.actionable) {
+    return {
+      clicked: false,
+      target,
+      reason: target.failureReason ?? `Target not actionable for ${inputKind} click: ${selector}`,
+    };
+  }
+
+  const { x: cx, y: cy } = target.centerInHost;
+  if (inputKind === "touch") {
+    await page.touchscreen.tap(cx, cy);
+  } else {
+    await page.mouse.click(cx, cy);
+  }
+  return { clicked: true, target, reason: null };
+}
+
+/**
  * Measure a single menu/popover/select interaction using real browser clocks.
  * Never throws on missing controls, failed opens, failed dismissals, or failed
  * focus returns — returns a structured pass/fail record instead.
@@ -3093,6 +3186,7 @@ export async function measureMenuInteraction({
 
         let itemBoxPresent = false;
         let usableItemReady = false;
+        let candidateItems = [];
         let highlightedOrFocused = false;
         if (opened && content) {
           if (itemSel) {
@@ -3103,24 +3197,68 @@ export async function measureMenuInteraction({
             });
             itemBoxPresent = itemsWithBox.length > 0;
             // Distinguish merely having a box from being actually usable (enabled,
-            // non-inert, pointer-events active, inside frame viewport, and passing hit test).
-            usableItemReady = itemsWithBox.some((item) => {
+            // non-inert, pointer-events active, unclipped in frame, inside frame viewport,
+            // and passing frame hit test). Host/iframe intersection and host hit testing
+            // are verified immediately below for iframe scopes.
+            for (const item of itemsWithBox) {
               const disabled =
                 Boolean(item.disabled) ||
                 item.getAttribute("aria-disabled") === "true" ||
                 item.getAttribute("data-disabled") === "true" ||
                 Boolean(item.closest("[inert], [hidden]"));
-              if (disabled) return false;
-              if (getComputedStyle(item).pointerEvents === "none") return false;
+              if (disabled) continue;
+              if (getComputedStyle(item).pointerEvents === "none") continue;
               const r = item.getBoundingClientRect();
+              let clipLeft = 0;
+              let clipTop = 0;
+              let clipRight = window.innerWidth;
+              let clipBottom = window.innerHeight;
+              let cur = item;
+              while (cur) {
+                if (
+                  cur.hasAttribute?.("popover") ||
+                  Boolean(cur.matches?.(":popover-open, :modal")) ||
+                  getComputedStyle(cur).position === "fixed"
+                ) {
+                  break;
+                }
+                const anc = cur.parentElement;
+                if (!anc || anc === document.body || anc === document.documentElement) break;
+                const as = getComputedStyle(anc);
+                const clipX = ["hidden", "clip", "scroll", "auto"].includes(as.overflowX);
+                const clipY = ["hidden", "clip", "scroll", "auto"].includes(as.overflowY);
+                if (clipX || clipY) {
+                  const ar = anc.getBoundingClientRect();
+                  if (clipX) {
+                    clipLeft = Math.max(clipLeft, ar.left);
+                    clipRight = Math.min(clipRight, ar.right);
+                  }
+                  if (clipY) {
+                    clipTop = Math.max(clipTop, ar.top);
+                    clipBottom = Math.min(clipBottom, ar.bottom);
+                  }
+                }
+                cur = anc;
+              }
               const cx = r.left + r.width / 2;
               const cy = r.top + r.height / 2;
-              if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) {
-                return false;
+              if (
+                cx < clipLeft ||
+                cx >= clipRight ||
+                cy < clipTop ||
+                cy >= clipBottom ||
+                cx < 0 ||
+                cy < 0 ||
+                cx >= window.innerWidth ||
+                cy >= window.innerHeight
+              ) {
+                continue;
               }
               const hit = document.elementFromPoint(cx, cy);
-              return Boolean(hit && (hit === item || item.contains(hit)));
-            });
+              if (!hit || (hit !== item && !item.contains(hit))) continue;
+              candidateItems.push({ cx, cy, frameClip: { left: clipLeft, top: clipTop, right: clipRight, bottom: clipBottom } });
+            }
+            usableItemReady = candidateItems.length > 0;
           } else {
             itemBoxPresent = true;
             usableItemReady = true;
@@ -3204,6 +3342,7 @@ export async function measureMenuInteraction({
           opened,
           itemBoxPresent,
           usableItemReady,
+          candidateItems,
           highlightedOrFocused: highlightedOrFocused || Boolean(probe?.highlightedOrFocused),
           withinViewport,
           contentRect,
@@ -3223,9 +3362,84 @@ export async function measureMenuInteraction({
       },
     );
 
+    // For iframe scopes, enforce host/iframe visible intersection and host-document
+    // `elementFromPoint` hit-testing on `usableItemReady` so clipped or host-occluded
+    // items never produce a false green.
+    let finalUsableItemReady = postOpen.usableItemReady;
+    let usableItemFailureReason = null;
+    if (postOpen.opened && itemSelector && postOpen.usableItemReady && frame !== page.mainFrame()) {
+      const frameEl = await frame.frameElement().catch(() => null);
+      if (!frameEl) {
+        finalUsableItemReady = false;
+        usableItemFailureReason = "Iframe detached before host hit-test for usableItemReady";
+      } else {
+        const hostCheck = await frameEl
+          .evaluate((el, candidates) => {
+            const describe = (node) => {
+              if (!node) return null;
+              return (
+                `${node.tagName ? node.tagName.toLowerCase() : "null"}` +
+                (node.id ? `#${node.id}` : "") +
+                (node.getAttribute?.("data-slot") ? `[data-slot="${node.getAttribute("data-slot")}"]` : "")
+              );
+            };
+            const ir = el.getBoundingClientRect();
+            let hLeft = Math.max(0, ir.left);
+            let hTop = Math.max(0, ir.top);
+            let hRight = Math.min(window.innerWidth, ir.right);
+            let hBottom = Math.min(window.innerHeight, ir.bottom);
+            let anc = el.parentElement;
+            while (anc && anc !== document.body && anc !== document.documentElement) {
+              const as = getComputedStyle(anc);
+              const clipX = ["hidden", "clip", "scroll", "auto"].includes(as.overflowX);
+              const clipY = ["hidden", "clip", "scroll", "auto"].includes(as.overflowY);
+              if (clipX || clipY) {
+                const ar = anc.getBoundingClientRect();
+                if (clipX) {
+                  hLeft = Math.max(hLeft, ar.left);
+                  hRight = Math.min(hRight, ar.right);
+                }
+                if (clipY) {
+                  hTop = Math.max(hTop, ar.top);
+                  hBottom = Math.min(hBottom, ar.bottom);
+                }
+              }
+              anc = anc.parentElement;
+            }
+            let lastReason = "No candidate item passed host/iframe intersection and hit test";
+            for (const c of candidates) {
+              const hx = ir.left + c.cx;
+              const hy = ir.top + c.cy;
+              const iLeft = Math.max(hLeft, ir.left + c.frameClip.left);
+              const iTop = Math.max(hTop, ir.top + c.frameClip.top);
+              const iRight = Math.min(hRight, ir.left + c.frameClip.right);
+              const iBottom = Math.min(hBottom, ir.top + c.frameClip.bottom);
+              if (
+                iRight <= iLeft ||
+                iBottom <= iTop ||
+                hx < iLeft ||
+                hx >= iRight ||
+                hy < iTop ||
+                hy >= iBottom
+              ) {
+                lastReason = `Menu items outside visible host/iframe intersection (centerInHost=${hx.toFixed(1)},${hy.toFixed(1)}; intersection=${iLeft.toFixed(1)},${iTop.toFixed(1)}..${iRight.toFixed(1)},${iBottom.toFixed(1)})`;
+                continue;
+              }
+              const hit = document.elementFromPoint(hx, hy);
+              if (hit === el) return { usable: true, reason: null };
+              lastReason = `Iframe occluded in host document by ${describe(hit)}`;
+            }
+            return { usable: false, reason: lastReason };
+          }, postOpen.candidateItems)
+          .catch((e) => ({ usable: false, reason: e?.message ?? String(e) }));
+        finalUsableItemReady = Boolean(hostCheck?.usable);
+        usableItemFailureReason = hostCheck?.reason ?? null;
+      }
+    }
+
     record.assertions.opened = postOpen.opened;
     record.assertions.itemBoxPresent = postOpen.itemBoxPresent;
-    record.assertions.usableItemReady = postOpen.usableItemReady;
+    record.assertions.usableItemReady = finalUsableItemReady;
     record.assertions.highlightedOrFocused = postOpen.highlightedOrFocused;
     record.assertions.withinViewport = postOpen.withinViewport;
 
@@ -3255,8 +3469,12 @@ export async function measureMenuInteraction({
     if (!postOpen.opened) {
       failReasons.push(`Content did not open: ${contentSelector}`);
     } else {
-      if (itemSelector && !postOpen.usableItemReady) {
-        failReasons.push(`No usable item matching ${itemSelector}`);
+      if (itemSelector && !finalUsableItemReady) {
+        failReasons.push(
+          usableItemFailureReason
+            ? `No usable item matching ${itemSelector}: ${usableItemFailureReason}`
+            : `No usable item matching ${itemSelector}`,
+        );
       }
       if (postOpen.withinViewport === false) {
         failReasons.push("Content rect overflowed viewport");

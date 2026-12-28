@@ -10,6 +10,7 @@ import {
   captureIdleTrace,
   capturePairedIdleTraces,
   createResultBucket,
+  dispatchCheckedClick,
   installPerfObservers,
   measureMenuInteraction,
   startCdpTrace,
@@ -514,6 +515,173 @@ const FIXTURES = {
       requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
+  </script>
+</body>
+</html>`,
+
+  "clipped-item-menu.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 16px; }
+    #clip { width: 180px; height: 1px; overflow: hidden; }
+    #menu { width: 180px; }
+    [role="menuitem"] { display: block; width: 180px; height: 40px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <button id="trigger" type="button">Open</button>
+  <div id="clip">
+    <div id="menu" role="menu" data-state="closed" hidden>
+      <button role="menuitem" type="button">Clipped Item</button>
+    </div>
+  </div>
+  <script>
+    const trig = document.getElementById("trigger");
+    const menu = document.getElementById("menu");
+    trig.addEventListener("click", () => { menu.hidden = false; menu.setAttribute("data-state", "open"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.hidden = true; menu.setAttribute("data-state", "closed"); } });
+  </script>
+</body>
+</html>`,
+
+  "covered-item-menu.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 16px; }
+    #menu { position: relative; width: 180px; height: 44px; }
+    [role="menuitem"] { display: block; width: 180px; height: 44px; }
+    #blocker { position: fixed; inset: 48px 0 0 0; z-index: 9999; background: rgba(0,0,0,0.05); }
+  </style>
+</head>
+<body>
+  <button id="trigger" type="button" style="height:36px;">Open</button>
+  <div id="menu" role="menu" data-state="closed" hidden>
+    <button role="menuitem" type="button">Covered Item</button>
+  </div>
+  <div id="blocker"></div>
+  <script>
+    const trig = document.getElementById("trigger");
+    const menu = document.getElementById("menu");
+    trig.addEventListener("click", () => { menu.hidden = false; menu.setAttribute("data-state", "open"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.hidden = true; menu.setAttribute("data-state", "closed"); } });
+  </script>
+</body>
+</html>`,
+
+  "host-clipped-menu-embed.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    #trig { display: block; width: 140px; height: 36px; margin: 4px; }
+    #menu { position: fixed; left: 4px; top: 150px; width: 160px; background: white; border: 1px solid #333; }
+    .opt { display: block; width: 100%; height: 44px; }
+  </style>
+</head>
+<body>
+  <button id="trig" type="button">Open</button>
+  <div id="menu" role="menu" data-state="closed" hidden>
+    <button class="opt" role="menuitem" type="button">Below Host Fold</button>
+  </div>
+  <script>
+    const trig = document.getElementById("trig");
+    const menu = document.getElementById("menu");
+    trig.addEventListener("click", () => { menu.hidden = false; menu.setAttribute("data-state", "open"); menu.querySelector("[role=menuitem]")?.focus(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.hidden = true; menu.setAttribute("data-state", "closed"); trig.focus(); } });
+  </script>
+</body>
+</html>`,
+
+  "host-clipped-menu-page.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    .spacer { height: 740px; }
+    iframe { display: block; width: 320px; height: 300px; border: 0; }
+  </style>
+</head>
+<body>
+  <div class="spacer"></div>
+  <iframe id="embed" src="/host-clipped-menu-embed.html"></iframe>
+</body>
+</html>`,
+
+  "host-covered-menu-page.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    iframe { display: block; width: 320px; height: 300px; border: 0; }
+    #host-blocker { position: fixed; left: 0; top: 130px; width: 320px; height: 120px; z-index: 9999; background: rgba(255,0,0,0.08); }
+  </style>
+</head>
+<body>
+  <iframe id="embed" src="/host-clipped-menu-embed.html"></iframe>
+  <div id="host-blocker"></div>
+</body>
+</html>`,
+
+  "host-clear-menu-page.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    iframe { display: block; width: 320px; height: 300px; border: 0; }
+  </style>
+</head>
+<body>
+  <iframe id="embed" src="/host-clipped-menu-embed.html"></iframe>
+</body>
+</html>`,
+
+  "smooth-scroll-host.html": `<!doctype html>
+<html lang="en" style="scroll-behavior: smooth;">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    .spacer { height: 600px; }
+    .footer { height: 800px; background: #eee; }
+    iframe { display: block; width: 400px; height: 300px; border: 0; }
+  </style>
+</head>
+<body>
+  <div class="spacer"></div>
+  <iframe id="embed" src="/smooth-scroll-embed.html"></iframe>
+  <div class="footer" id="footer">host footer</div>
+  <script>
+    window.__hostClicks = 0;
+    document.getElementById("footer").addEventListener("click", () => { window.__hostClicks += 1; });
+  </script>
+</body>
+</html>`,
+
+  "smooth-scroll-embed.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { margin: 0; }
+    #target { display: block; margin-top: 230px; width: 160px; height: 40px; }
+  </style>
+</head>
+<body>
+  <button id="target" type="button">Assemble</button>
+  <script>
+    window.__clicks = 0;
+    document.getElementById("target").addEventListener("click", () => {
+      window.__clicks += 1;
+      document.getElementById("target").textContent = "Clicked " + window.__clicks;
+    });
   </script>
 </body>
 </html>`,
@@ -1108,6 +1276,89 @@ describe("Phase 9.1 live Chromium negative controls", () => {
       assert.equal(analysis.traceAttributions.idleSummary.pairs.passing, 1);
     } finally {
       await cleanCtx.close();
+    }
+  });
+
+  test("usableItemReady fails on frame-clipped, frame-covered, host-clipped, and host-covered items and passes when clear", async () => {
+    const cases = [
+      { url: "/clipped-item-menu.html", iframe: false, expectUsable: false, expectReason: true },
+      { url: "/covered-item-menu.html", iframe: false, expectUsable: false, expectReason: true },
+      { url: "/host-clipped-menu-page.html", iframe: true, expectUsable: false, expectReason: true },
+      { url: "/host-covered-menu-page.html", iframe: true, expectUsable: false, expectReason: true },
+      { url: "/host-clear-menu-page.html", iframe: true, expectUsable: true, expectReason: false },
+    ];
+    for (const c of cases) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      try {
+        await installPerfObservers(ctx);
+        const page = await ctx.newPage();
+        await page.goto(`${server.origin}${c.url}`, { waitUntil: "load" });
+        const frame = c.iframe
+          ? await (await page.locator("#embed").elementHandle()).contentFrame()
+          : page.mainFrame();
+        const res = await measureMenuInteraction({
+          page,
+          targetFrame: frame,
+          triggerSelector: c.iframe ? "#trig" : "#trigger",
+          contentSelector: "#menu",
+          itemSelector: "[role=menuitem]",
+          preserveInitialPosition: true,
+          openTimeoutMs: 1000,
+          closeTimeoutMs: 500,
+        });
+        assert.equal(res.assertions.opened, true, `${c.url}: menu should open`);
+        assert.equal(res.assertions.itemBoxPresent, true, `${c.url}: item box present`);
+        assert.equal(
+          res.assertions.usableItemReady,
+          c.expectUsable,
+          `${c.url}: expected usableItemReady=${c.expectUsable}, got ${res.assertions.usableItemReady} (${res.failureReason})`,
+        );
+        if (c.expectReason) {
+          assert.equal(res.passed, false, `${c.url}: should fail overall`);
+          assert.ok(res.failureReason?.includes("No usable item"), `${c.url}: failureReason=${res.failureReason}`);
+        } else {
+          assert.equal(res.passed, true, `${c.url}: expected pass, got ${res.failureReason}`);
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
+
+  test("dispatchCheckedClick rejects occluded target and clicks iframe button under smooth-scroll host without hitting host footer", async () => {
+    const covCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const page = await covCtx.newPage();
+      await page.goto(`${server.origin}/host-covered-menu-page.html`, { waitUntil: "load" });
+      const frame = await (await page.locator("#embed").elementHandle()).contentFrame();
+      await frame.locator("#trig").click();
+      const res = await dispatchCheckedClick(page, frame, {
+        selector: ".opt",
+        containerSelector: "#menu",
+        textIncludes: "Below Host Fold",
+        scrollIfNeeded: false,
+      });
+      assert.equal(res.clicked, false);
+      assert.equal(res.target.hostHitMatches, false);
+      assert.match(res.reason ?? "", /occluded/i);
+    } finally {
+      await covCtx.close();
+    }
+
+    const ssCtx = await browser.newContext({ viewport: { width: 1280, height: 600 } });
+    try {
+      const page = await ssCtx.newPage();
+      await page.goto(`${server.origin}/smooth-scroll-host.html`, { waitUntil: "load" });
+      const frame = await (await page.locator("#embed").elementHandle()).contentFrame();
+      const res = await dispatchCheckedClick(page, frame, {
+        selector: "#target",
+        scrollIfNeeded: true,
+      });
+      assert.equal(res.clicked, true, `expected click to succeed, got ${res.reason}`);
+      assert.equal(await frame.evaluate(() => window.__clicks), 1);
+      assert.equal(await page.evaluate(() => window.__hostClicks), 0);
+    } finally {
+      await ssCtx.close();
     }
   });
 });
