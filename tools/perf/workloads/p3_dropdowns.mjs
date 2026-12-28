@@ -188,6 +188,7 @@ export async function runP3Dropdowns(ctx) {
   const { browser, baseUrl, basePath, galleryBaseUrl, profiles, conditions, options, installConditionRoute, writeTraceGzip } = ctx;
   const visits = options.visits ?? 1;
   const warmReps = options.warmReps ?? 5;
+  const openings = options.preset === "openings";
 
   const pushAssertion = (profile, condition, visit, name, passed, detail = null) => {
     result.assertions.push({
@@ -205,10 +206,10 @@ export async function runP3Dropdowns(ctx) {
     const inputKind = profile.hasTouch ? "touch" : "pointer";
     for (let visit = 0; visit < visits; visit++) {
       const seenFullPage = new Set();
-      const orderedConditions = deterministicVisitOrder(conditions, visit);
+      const orderedConditions = deterministicVisitOrder(conditions, visit, options.seed);
       for (const condition of orderedConditions) {
         // 1. Host pickers on /docs/organism-assembly (skip isolated).
-        if (condition !== "isolated") {
+        if (condition !== "isolated" && !(openings && condition === "full-page")) {
           let hostSession = null;
           try {
             hostSession = await createPageContext(browser, profile, {
@@ -260,7 +261,7 @@ export async function runP3Dropdowns(ctx) {
                 itemSelector: "button",
               },
             ];
-            for (const ctrl of hostControls) {
+            for (const ctrl of openings ? hostControls.slice(0, 1) : hostControls) {
               result.interactions.push(
                 await measureMenuInteraction({
                   page,
@@ -318,6 +319,8 @@ export async function runP3Dropdowns(ctx) {
           }
         }
 
+        if (openings && condition !== "full-page" && condition !== "isolated") continue;
+
         // 2. Embedded Sort notes DropdownMenu.
         const dmCondition = condition === "isolated" ? "isolated" : "full-page";
         const dmScopeTag = condition === "isolated" ? "isolated" : "embed";
@@ -338,7 +341,7 @@ export async function runP3Dropdowns(ctx) {
           condition === "isolated"
             ? `${baseUrl}/embed/?name=menubar&revision=0&compact=false`
             : `${baseUrl}/docs/menubar`;
-        if (runSingleEmbeds) {
+        if (runSingleEmbeds && !openings) {
         let dmSession = null;
         try {
           dmSession = await createPageContext(browser, profile, {
@@ -692,6 +695,9 @@ export async function runP3Dropdowns(ctx) {
           if (dmSession?.context) await dmSession.context.close().catch(() => {});
         }
 
+        }
+
+        if (runSingleEmbeds) {
         // 3. Embedded Select (`#embed-rhythm-select`).
         let selSession = null;
         try {
@@ -778,6 +784,7 @@ export async function runP3Dropdowns(ctx) {
               rep: 1,
             });
             result.interactions.push(selRec);
+            if (openings) continue;
 
             // Verify disabled option "Monthly · unavailable" skipped via ArrowDown.
             const trig = scope.locator("#embed-rhythm-select").first();
@@ -833,6 +840,8 @@ export async function runP3Dropdowns(ctx) {
         } finally {
           if (selSession?.context) await selSession.context.close().catch(() => {});
         }
+
+        if (openings) continue;
 
         // 4. Embedded Menubar.
         let mbSession = null;
@@ -1192,6 +1201,8 @@ export async function runP3Dropdowns(ctx) {
       }
     }
   }
+
+  if (openings) return result;
 
   // 5. Isolated gallery DropdownMenu submenu check.
   const subProfile = profiles[0];

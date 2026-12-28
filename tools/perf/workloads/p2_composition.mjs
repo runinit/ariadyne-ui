@@ -233,6 +233,31 @@ export async function runP2Composition(ctx) {
             throw new Error(readiness.failureReason || "P2 primary control not ready");
           }
 
+          if (options.preset === "openings") {
+            // switchVariant below already opens this control three times in the standard run.
+            for (let index = 0; index <= warmReps; index++) {
+              const interaction = await measureMenuInteraction({
+                page,
+                targetFrame: page.mainFrame(),
+                triggerSelector: "#studio-variant",
+                contentSelector: '[data-slot="select-content"][data-state="open"]',
+                itemSelector: '[data-slot="select-item"]',
+                inputKind: profile.hasTouch ? "touch" : "pointer",
+                markName: `p2-${profile.id}-${condition}-profile-variant-${index}`,
+                phase: index === 0 ? "first-input" : "warm",
+                controlScope: "host",
+                controlName: "host-variant-select",
+                workload: "p2",
+                condition,
+                profile: profile.id,
+                visit,
+                rep: Math.max(0, index - 1),
+              });
+              result.interactions.push({ ...interaction, opening: index === 0 ? "first-open" : "repeat-open" });
+            }
+            continue;
+          }
+
           // 1. Initial `profile` variant present and visible.
           let scope = readiness.scope;
           const profileVisible = scope

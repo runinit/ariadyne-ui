@@ -8,12 +8,23 @@ import { launchBrowser } from "../browser.mjs";
 import { prepareBundleServer, fetchPublishedSnapshot, installConditionRoute } from "./server.mjs";
 import { collectEnvironment, probeBrowserCapabilities } from "./env.mjs";
 import { createRunDirectory, writeTraceGzip, writeRunBundle } from "./artifacts.mjs";
+import { incompleteVisits } from "./workloads/openings.mjs";
 import { WORKLOADS, WORKLOAD_IDS, PROFILES } from "./workloads/index.mjs";
 import { analyzeRun, parseTrace, renderMarkdownReport } from "./analyze.mjs";
 
 const FULL_MATRIX_PROFILES = ["desktop-1280", "desktop-cpu4x", "mobile-390-touch", "mobile-320-touch"];
 const VALID_CONDITIONS = ["full-gallery", "main-only", "isolated", "full-page"];
 const PRESETS = {
+  openings: {
+    workloadsRaw: "p3",
+    conditionsRaw: "full-page,isolated",
+    profilesRaw: "desktop-1280",
+    visitsRaw: "10",
+    repsRaw: "1",
+    noTraces: true,
+    allCompanionVisits: false,
+    skipMemoryCycles: true,
+  },
   quick: {
     workloadsRaw: "p1,p2,p3",
     conditionsRaw: "full-gallery",
@@ -56,10 +67,14 @@ Options:
   --snapshot-dir=<path>             Published snapshot cache (default: target/perf/published-snapshot)
   --refresh-snapshot                Force a fresh published snapshot download
   --gallery-dir=<path>              Optional separate gallery bundle directory
-  --preset=quick|standard|full      Run preset (default: standard); explicit flags override preset defaults
+  --preset=quick|standard|full|openings  Run preset (default: standard)
+  openings requires DOCS_EXPECTED_HOST_SHA256 and DOCS_EXPECTED_EMBED_SHA256.
+  openings: fresh contexts, no traces. P1 primary startup, P2 initial Profile Variant,
+            P3 Variant (full-gallery/main-only) or Select + Weekly (full-page/isolated).
+            --reps controls Variant repeats only. Does not replace the standard gate.
   --all-companion-visits            Verify post-scroll companions on every visit (default: true in full, false in quick/standard)
   --workloads=p1,p2,p3              Comma-separated workload IDs
-  --conditions=full-gallery,main-only,isolated
+  --conditions=full-gallery,main-only,isolated,full-page
                                     Comma-separated routing conditions
   --profiles=desktop-1280           Comma-separated profile IDs (default: desktop-1280)
   --full-matrix                     Use all four profiles:
@@ -297,6 +312,20 @@ function parseConfiguration(argv) {
   for (const condition of selectedConditions) {
     if (!VALID_CONDITIONS.includes(condition)) {
       throw new Error(`Unknown condition "${condition}". Known: ${VALID_CONDITIONS.join(", ")}`);
+    }
+  }
+
+  if (presetName === "openings") {
+    if (!noTraces || allCompanionVisits) {
+      throw new Error("openings is untraced and excludes companion checks");
+    }
+    if (selectedWorkloads.some((id) => id !== "p3") &&
+        selectedConditions.some((c) => c !== "full-gallery" && c !== "main-only")) {
+      throw new Error("P1/P2 openings require full-gallery or main-only");
+    }
+    if (new Set(selectedConditions).size !== selectedConditions.length ||
+        new Set(selectedWorkloads).size !== selectedWorkloads.length) {
+      throw new Error("Duplicate workload or condition in openings");
     }
   }
 
@@ -541,13 +570,28 @@ async function main(argv) {
       gpuFallbackReason,
     });
 
+    if (config.preset === "openings") {
+      const assets = environment.assets?.bundle?.summary;
+      for (const role of ["host", "embed"]) {
+        const key = `DOCS_EXPECTED_${role.toUpperCase()}_SHA256`;
+        const expected = process.env[key];
+        if (!expected || !/^[a-f0-9]{64}$/i.test(expected) ||
+            expected.toLowerCase() !== assets?.[`${role}WasmSha256`]) {
+          throw new Error(`openings requires ${key} matching the measured bundle`);
+        }
+      }
+      if (config.gpu === "hardware" && !gpuProbe.hardwareAccelerated) {
+        throw new Error(gpuFallbackReason ?? "Hardware acceleration unavailable");
+      }
+    }
+
     const competingProcesses = environment.hostMachine.competingProcesses;
     if (competingProcesses.length > 0) {
       console.warn(
         `[perf] WARNING: ${competingProcesses.length} competing build process(es) detected on this host:`,
       );
       for (const line of competingProcesses) console.warn(`[perf]   ${line}`);
-      if (config.strictIdle) {
+      if (config.strictIdle || config.preset === "openings") {
         console.error("[perf] --strict-idle: aborting before measurements because competing processes are running.");
         return 2;
       }
@@ -556,6 +600,10 @@ async function main(argv) {
       }
     }
 
+    if (config.preset === "openings" &&
+        (!/^[a-zA-Z0-9_-]+$/.test(config.runId) || fs.existsSync(path.join(config.outDir, config.runId)))) {
+      throw new Error("openings requires a fresh alphanumeric run ID (dash/underscore allowed)");
+    }
     const runDirInfo = createRunDirectory({ outRoot: config.outDir, runId: config.runId });
     const parsedArgs = {
       preset: config.preset,
@@ -643,6 +691,9 @@ async function main(argv) {
       try {
         const result = await runWorkload(id, ctx);
         rawResults.workloads[id] = result ?? null;
+        if (config.preset === "openings") {
+          rawResults.rejectedRuns.push(...incompleteVisits(id, result, ctx));
+        }
       } catch (err) {
         const record = {
           workloadId: id,

@@ -517,6 +517,9 @@ export async function runP1Assembly(ctx) {
             throw new Error(readiness.failureReason || "P1 primary control not ready");
           }
 
+          // Keep the real response probe and cold snapshot, without replay or warm input.
+          if (options.preset === "openings") continue;
+
           const scope = readiness.scope;
           await runAssemblyAssertions(page, scope, { profile, condition, visit, result });
 
