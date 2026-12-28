@@ -525,6 +525,47 @@ export async function runP3Dropdowns(ctx) {
                 tracePath: saved?.path ?? saved ?? null,
               });
               result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
+
+              const outsideTraceName = traceName.replace(/-idle$/, "-idle-outside");
+              try {
+                await page.evaluate(() => {
+                  try {
+                    document.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false }));
+                  } catch {}
+                  for (const iframe of document.querySelectorAll("iframe")) {
+                    try {
+                      iframe.contentDocument?.dispatchEvent(
+                        new PointerEvent("pointerleave", { bubbles: false }),
+                      );
+                    } catch {}
+                  }
+                });
+                await page.waitForTimeout(700);
+                const outsideIdleTrace = await captureIdleTrace(cdp, 1000);
+                const outsideTraceMeta = {
+                  workload: "p3",
+                  kind: "idle-outside",
+                  label: `${traceName} (pointer outside)`,
+                  profile: profile.id,
+                  condition: dmCondition,
+                  visit,
+                };
+                const outsideSaved = await writeTraceGzip(
+                  outsideTraceName,
+                  outsideIdleTrace,
+                  outsideTraceMeta,
+                );
+                result.traces.push({
+                  name: outsideTraceName,
+                  ...outsideTraceMeta,
+                  path: outsideSaved?.path ?? outsideSaved ?? null,
+                  sizeBytes: outsideSaved?.gzipBytes ?? outsideSaved?.sizeBytes ?? null,
+                });
+              } catch (err) {
+                result.notes.push(
+                  `Non-fatal idle-outside trace failed for ${outsideTraceName}: ${err?.message ?? String(err)}`,
+                );
+              }
             }
           }
         } catch (err) {

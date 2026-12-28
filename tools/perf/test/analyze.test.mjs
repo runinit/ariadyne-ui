@@ -992,3 +992,93 @@ test("compareRuns computes exact paired cross-run deltas for cold loading, inter
   assert.equal(comp.brokenCountDelta, -1);
   assert.equal(comp.postScrollReadyDelta, 1);
 });
+
+test("idle-outside traces evaluate restAndLifetime strictly via pointer-outside while preserving pointer-near transparency and legacy behavior", () => {
+  const breathingTrace = {
+    traceEvents: [
+      { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 100_000, dur: 2_000 },
+      { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 116_000, dur: 1_500 },
+      { ph: "X", name: "UpdateLayoutTree", pid: 1, tid: 1, ts: 117_000, dur: 500 },
+    ],
+  };
+  const stillTrace = {
+    traceEvents: [
+      { ph: "M", name: "thread_name", pid: 1, tid: 1, args: { name: "CrRendererMain" } },
+      { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 100_000, dur: 1_000 },
+      { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 600_000, dur: 1_000 },
+    ],
+  };
+  const tracesByPath = {
+    "traces/p3-idle.json.gz": breathingTrace,
+    "traces/p3-idle-outside.json.gz": stillTrace,
+    "traces/p2-idle-outside.json.gz": stillTrace,
+  };
+  const rawResults = {
+    workloads: {
+      p3: {
+        memorySnapshots: [
+          { totalWasmBytes: 4_000_000 },
+          { totalWasmBytes: 4_000_000 },
+        ],
+      },
+    },
+  };
+
+  // (a) Mixed pointer-near (recurring rAF) + pointer-outside (0 rAF, via kind and filename)
+  const mixedManifest = {
+    schemaVersion: "2.0",
+    savedTraces: [
+      { relPath: "traces/p3-idle.json.gz", metadata: { kind: "idle", label: "p3-near" } },
+      { relPath: "traces/p3-idle-outside.json.gz", metadata: { kind: "idle-outside", label: "p3-outside" } },
+      { relPath: "traces/p2-idle-outside.json.gz", metadata: { label: "p2-outside-by-filename" } },
+    ],
+  };
+  const mixedAnalysis = analyzeRun({
+    manifest: mixedManifest,
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+
+  const verdicts = mixedAnalysis.traceAttributions.idleVerdicts;
+  assert.equal(verdicts.length, 3);
+  assert.equal(verdicts[0].idleMode, "pointer-near");
+  assert.equal(verdicts[0].hasRecurringRaf, true);
+  assert.equal(verdicts[1].idleMode, "pointer-outside");
+  assert.equal(verdicts[1].fireAnimationFrameCount, 0);
+  assert.equal(verdicts[2].idleMode, "pointer-outside");
+  assert.equal(verdicts[2].fireAnimationFrameCount, 0);
+
+  const mixedRest = mixedAnalysis.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(mixedRest.status, "pass");
+  assert.match(mixedRest.measured, /2\/2 pointer-outside idle traces clean/);
+  assert.match(mixedRest.measured, /pointer-near: 0\/1 clean \(1 with recurring rAF, informational\)/);
+  assert.match(mixedRest.reason, /pointer-near: 0\/1 clean/);
+
+  const md = renderMarkdownReport({ manifest: mixedManifest, analysis: mixedAnalysis });
+  const section7 = md.split("## 7. Trace Analysis & Style Recalculation Initiators")[1].split("## 8.")[0];
+  assert.match(section7, /### Idle Traces/);
+  assert.match(section7, /pointer-near/);
+  assert.match(section7, /pointer-outside/);
+  assert.match(section7, /p3-near/);
+  assert.match(section7, /p3-outside/);
+  assert.match(section7, /p2-outside-by-filename/);
+
+  // (b) Legacy-only idle (pointer-near, recurring rAF) still fails identically to before
+  const legacyManifest = {
+    savedTraces: [
+      { relPath: "traces/p3-idle.json.gz", metadata: { kind: "idle", label: "p3-near" } },
+    ],
+  };
+  const legacyAnalysis = analyzeRun({
+    manifest: legacyManifest,
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  assert.equal(legacyAnalysis.traceAttributions.idleVerdicts.length, 1);
+  assert.equal(legacyAnalysis.traceAttributions.idleVerdicts[0].idleMode, "pointer-near");
+
+  const legacyRest = legacyAnalysis.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(legacyRest.status, "fail");
+  assert.equal(legacyRest.measured, "0/1 idle traces clean");
+  assert.equal(legacyRest.reason, "Detected 1 idle trace(s) with recurring rAF.");
+});

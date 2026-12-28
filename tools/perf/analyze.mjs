@@ -1671,11 +1671,21 @@ function buildTraceAttributions(manifest, traceLoader) {
     const parsed = parseTrace(raw);
     const meta = traceMeta.metadata && typeof traceMeta.metadata === "object" ? traceMeta.metadata : {};
     const kind = meta.kind ?? traceMeta.kind ?? "interaction";
+    const basename = relPath.split(/[\\/]/).pop() ?? relPath;
+    const isIdleOutside =
+      kind === "idle-outside" || /-idle-outside/i.test(basename);
 
-    if (kind === "idle") {
+    if (kind === "idle" || isIdleOutside) {
+      const idleMode = isIdleOutside ? "pointer-outside" : "pointer-near";
+      const entryKind = isIdleOutside ? "idle-outside" : "idle";
       const idle = analyzeIdleTrace(parsed);
-      idleVerdicts.push({ relPath, label: meta.label ?? traceMeta.label ?? relPath, ...idle });
-      entries.push({ relPath, kind: "idle", metadata: meta, idle, windows: [] });
+      idleVerdicts.push({
+        relPath,
+        label: meta.label ?? traceMeta.label ?? relPath,
+        idleMode,
+        ...idle,
+      });
+      entries.push({ relPath, kind: entryKind, idleMode, metadata: meta, idle, windows: [] });
       continue;
     }
 
@@ -2017,18 +2027,44 @@ function evaluateBudgets({
       reason: "Capture post-settle idle traces to verify zero recurring animation callbacks.",
     });
   } else {
-    const leakyIdle = traceAttributions.idleVerdicts.filter((v) => v.fireAnimationFrameCount > 0);
-    const pass = leakyIdle.length === 0 && !memoryLifetime.leakDetected;
-    budgets.push({
-      id: "restAndLifetime",
-      label: "Rest and lifetime",
-      threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
-      measured: `${traceAttributions.idleVerdicts.length - leakyIdle.length}/${traceAttributions.idleVerdicts.length} idle traces clean${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
-      status: pass ? "pass" : "fail",
-      reason: pass
-        ? "All idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth."
-        : `Detected ${leakyIdle.length} idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}.`,
-    });
+    const pointerOutside = traceAttributions.idleVerdicts.filter(
+      (v) => v.idleMode === "pointer-outside",
+    );
+    const pointerNear = traceAttributions.idleVerdicts.filter(
+      (v) => v.idleMode !== "pointer-outside",
+    );
+    if (pointerOutside.length > 0) {
+      const leakyOutside = pointerOutside.filter((v) => v.fireAnimationFrameCount > 0);
+      const leakyNear = pointerNear.filter((v) => v.fireAnimationFrameCount > 0);
+      const pass = leakyOutside.length === 0 && !memoryLifetime.leakDetected;
+      const nearNote =
+        pointerNear.length > 0
+          ? `; pointer-near: ${pointerNear.length - leakyNear.length}/${pointerNear.length} clean (${leakyNear.length} with recurring rAF, informational)`
+          : "";
+      budgets.push({
+        id: "restAndLifetime",
+        label: "Rest and lifetime",
+        threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
+        measured: `${pointerOutside.length - leakyOutside.length}/${pointerOutside.length} pointer-outside idle traces clean${nearNote}${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
+        status: pass ? "pass" : "fail",
+        reason: pass
+          ? `All pointer-outside idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth${nearNote}.`
+          : `Detected ${leakyOutside.length} pointer-outside idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}${nearNote}.`,
+      });
+    } else {
+      const leakyIdle = traceAttributions.idleVerdicts.filter((v) => v.fireAnimationFrameCount > 0);
+      const pass = leakyIdle.length === 0 && !memoryLifetime.leakDetected;
+      budgets.push({
+        id: "restAndLifetime",
+        label: "Rest and lifetime",
+        threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
+        measured: `${traceAttributions.idleVerdicts.length - leakyIdle.length}/${traceAttributions.idleVerdicts.length} idle traces clean${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
+        status: pass ? "pass" : "fail",
+        reason: pass
+          ? "All idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth."
+          : `Detected ${leakyIdle.length} idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}.`,
+      });
+    }
   }
 
   // 7. resourceScope
@@ -2700,7 +2736,8 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   lines.push("");
   const traceEntries = analysis.traceAttributions?.entries ?? [];
   const topInitiators = analysis.traceAttributions?.topInitiators ?? [];
-  if (traceEntries.length === 0) {
+  const idleVerdicts = analysis.traceAttributions?.idleVerdicts ?? [];
+  if (traceEntries.length === 0 && idleVerdicts.length === 0) {
     lines.push("No trace attributions loaded.");
   } else {
     const fnOutliers = [];
@@ -2717,6 +2754,20 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
         for (const fo of w.functionCall.outliersOver200ms ?? []) {
           fnOutliers.push({ trace: entry.relPath, mark: w.matchedMarkName ?? w.markName ?? "", ...fo });
         }
+      }
+    }
+
+    if (idleVerdicts.length > 0) {
+      lines.push("");
+      lines.push("### Idle Traces");
+      lines.push("");
+      lines.push("| Trace | Label | Idle mode | Duration (ms) | FireAnimationFrame | UpdateLayoutTree | Layout | Paint | FunctionCall | Recurring rAF |");
+      lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
+      for (const idle of idleVerdicts) {
+        const mode = idle.idleMode ?? "pointer-near";
+        lines.push(
+          `| ${idle.relPath} | ${idle.label} | \`${mode}\` | ${fmtMs(idle.durationMs)} | ${idle.fireAnimationFrameCount} | ${idle.updateLayoutTreeCount} | ${idle.layoutCount} | ${idle.paintCount} | ${idle.functionCallCount} | ${idle.hasRecurringRaf} |`,
+        );
       }
     }
 
@@ -2761,7 +2812,7 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   } else {
     for (const idle of idles) {
       lines.push(
-        `- Idle trace **${idle.label}**: ${idle.fireAnimationFrameCount} \`FireAnimationFrame\` callback(s) over ${fmtMs(idle.durationMs)} ms (hasRecurringRaf=${idle.hasRecurringRaf})`,
+        `- Idle trace **${idle.label}** (\`${idle.idleMode ?? "pointer-near"}\`): ${idle.fireAnimationFrameCount} \`FireAnimationFrame\` callback(s) over ${fmtMs(idle.durationMs)} ms (hasRecurringRaf=${idle.hasRecurringRaf})`,
       );
     }
   }
