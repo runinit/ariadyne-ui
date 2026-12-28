@@ -2220,6 +2220,94 @@ function getAssetGzipBytes(manifest, coldLoading) {
   return { hostGzip, embedGzip };
 }
 
+function classifyProfileEnvironment(profileId, manifest = {}) {
+  const env = manifest?.environment ?? {};
+  const browser = env.browser ?? {};
+  const hardwareAccelerated =
+    browser.hardwareAccelerated ?? env.hardwareAccelerated ?? null;
+  const isPhysicalLowerEnd = Boolean(env.device?.isPhysicalLowerEnd ?? env.isPhysicalLowerEnd ?? false);
+  const id = String(profileId ?? "").toLowerCase();
+  const profileMeta = env.profiles && typeof env.profiles === "object" ? env.profiles[profileId] : null;
+  const isTouchOrMobile =
+    /(^|[-_])(mobile|phone|touch|tablet)([-_]|$)/.test(id) ||
+    Boolean(profileMeta?.hasTouch || profileMeta?.isMobile);
+  const matchCpu = /cpu(\d+(?:\.\d+)?)x/.exec(id);
+  const profileCpu = matchCpu ? Number(matchCpu[1]) : null;
+  const globalCpu =
+    env.cpuThrottleRate ?? env.throttling?.cpuThrottleRate ?? browser.cpuThrottleRate ?? 1;
+  const cpuThrottleRate =
+    typeof profileCpu === "number" && Number.isFinite(profileCpu) && profileCpu > 1
+      ? profileCpu
+      : globalCpu;
+
+  let envClass;
+  if (isPhysicalLowerEnd) {
+    envClass = "physical-lower-end";
+  } else if (cpuThrottleRate > 1) {
+    envClass = "cpu-stress";
+  } else if (isTouchOrMobile) {
+    envClass = "emulated-touch";
+  } else if (hardwareAccelerated === true) {
+    envClass = "desktop-hw";
+  } else {
+    envClass = "desktop-non-hw";
+  }
+  return { envClass, cpuThrottleRate, isTouchOrMobile, hardwareAccelerated };
+}
+
+function summarizeWarmGroupBucket(groups) {
+  const etMatched = groups.reduce((s, g) => s + g.eventTimingMatchedCount, 0);
+  const etCandidates = groups
+    .map((g) => g.eventTimingDurationMs?.p95)
+    .filter(isFiniteNumber);
+  const usableCandidates = groups
+    .map((g) => g.usableMenuMs?.p95)
+    .filter(isFiniteNumber);
+  return {
+    groupCount: groups.length,
+    eventTimingMatchedCount: etMatched,
+    worstWarmEventTimingP95Ms: etCandidates.length > 0 ? Math.max(...etCandidates) : null,
+    worstWarmUsableP95Ms: usableCandidates.length > 0 ? Math.max(...usableCandidates) : null,
+  };
+}
+
+function detectIncompleteInteractions(interactions) {
+  const incomplete = [];
+  for (const s of interactions) {
+    if (!s || typeof s !== "object") continue;
+    const a = s.assertions;
+    if (!a || typeof a !== "object") continue;
+    const reasons = [];
+    if (a.controlPresent === true && a.opened === null) {
+      reasons.push("open outcome missing");
+    } else if (a.opened === false) {
+      reasons.push("interaction did not open");
+    }
+    if (a.opened === true && s.dismissMode && s.dismissMode !== "none") {
+      if (a.dismissed === null) reasons.push(`dismiss outcome missing (${s.dismissMode})`);
+      else if (a.dismissed === false) reasons.push(`interaction did not dismiss (${s.dismissMode})`);
+    }
+    if (a.opened === true && a.dismissed === true && a.selectionVerified === false) {
+      reasons.push("selection verification failed");
+    }
+    if (reasons.length > 0) {
+      incomplete.push({
+        workload: s.workload ?? null,
+        profile: s.profile ?? null,
+        condition: s.condition ?? null,
+        visit: s.visit ?? null,
+        rep: s.rep ?? null,
+        controlScope: s.controlScope ?? null,
+        controlName: s.controlName ?? null,
+        phase: s.phase ?? null,
+        claimedPassed: s.passed === true,
+        reasons,
+      });
+    }
+  }
+  return incomplete;
+}
+
 function evaluateBudgets({
   manifest,
   coldLoading,
@@ -2228,6 +2316,8 @@ function evaluateBudgets({
   traceAttributions,
   memoryLifetime,
   assertionsSummary,
+  rejectedRuns = [],
+  incompleteInteractions = [],
   failures,
 }) {
   const env = manifest?.environment ?? {};
@@ -2256,34 +2346,54 @@ function evaluateBudgets({
         : null;
 
   const warmGroups = interactions.filter((g) => g.phase === "warm");
-  const totalWarmEventTimingMatched = warmGroups.reduce((s, g) => s + g.eventTimingMatchedCount, 0);
-
-  // Use presentationDelayMs / eventTimingDurationMs for real Event Timing only.
-  const warmEventTimingP95Candidates = warmGroups
-    .map((g) => g.eventTimingDurationMs.p95)
-    .filter(isFiniteNumber);
-  const worstWarmEventTimingP95 =
-    warmEventTimingP95Candidates.length > 0 ? Math.max(...warmEventTimingP95Candidates) : null;
-
-  const warmUsableP95Candidates = warmGroups
-    .map((g) => g.usableMenuMs.p95)
-    .filter(isFiniteNumber);
-  const worstWarmUsableP95 =
-    warmUsableP95Candidates.length > 0 ? Math.max(...warmUsableP95Candidates) : null;
+  const byClass = {
+    "desktop-hw": [],
+    "desktop-non-hw": [],
+    "emulated-touch": [],
+    "cpu-stress": [],
+    "physical-lower-end": [],
+  };
+  for (const g of warmGroups) {
+    const { envClass } = classifyProfileEnvironment(g.profile, manifest);
+    g.envClass = envClass;
+    byClass[envClass].push(g);
+  }
+  const desktopHwSummary = summarizeWarmGroupBucket(byClass["desktop-hw"]);
+  const emulatedTouchSummary = summarizeWarmGroupBucket(byClass["emulated-touch"]);
+  const cpuStressSummary = summarizeWarmGroupBucket(byClass["cpu-stress"]);
+  const physicalLowerEndSummary = summarizeWarmGroupBucket(byClass["physical-lower-end"]);
 
   const budgets = [];
 
-  // 1. firstVisibleResponseDesktop
+  // 1. firstVisibleResponseDesktop (strictly unthrottled, non-touch hardware-accelerated desktop!)
   if (softwareOrThrottled) {
+    const nonDesktopP95 =
+      cpuStressSummary.worstWarmEventTimingP95Ms ??
+      summarizeWarmGroupBucket(warmGroups).worstWarmEventTimingP95Ms;
     budgets.push({
       id: "firstVisibleResponseDesktop",
       label: "First visible response (desktop)",
       threshold: "warm p95 <= 50 ms (Event Timing)",
-      measured: worstWarmEventTimingP95 !== null ? `${round(worstWarmEventTimingP95, 1)} ms` : "no Event Timing",
+      measured: nonDesktopP95 !== null ? `${round(nonDesktopP95, 1)} ms` : "no Event Timing",
       status: "unverified",
       reason: `${hwReason} Desktop hardware-accelerated verification required.`,
     });
-  } else if (totalWarmEventTimingMatched === 0 || worstWarmEventTimingP95 === null) {
+  } else if (desktopHwSummary.groupCount === 0) {
+    const onlyTouch = emulatedTouchSummary.groupCount > 0;
+    budgets.push({
+      id: "firstVisibleResponseDesktop",
+      label: "First visible response (desktop)",
+      threshold: "warm p95 <= 50 ms (Event Timing)",
+      measured: "no desktop-1280 samples",
+      status: "unverified",
+      reason: onlyTouch
+        ? "Run contains emulated touch viewport profile(s) only; emulated touch is reported separately and never evaluated as desktop."
+        : "No unthrottled hardware-accelerated desktop interaction samples recorded.",
+    });
+  } else if (
+    desktopHwSummary.eventTimingMatchedCount === 0 ||
+    desktopHwSummary.worstWarmEventTimingP95Ms === null
+  ) {
     budgets.push({
       id: "firstVisibleResponseDesktop",
       label: "First visible response (desktop)",
@@ -2293,20 +2403,20 @@ function evaluateBudgets({
       reason: "No matched Event Timing entries; rafCallbackProxyMs cannot substitute for presented pixels.",
     });
   } else {
-    const pass = worstWarmEventTimingP95 <= 50;
+    const pass = desktopHwSummary.worstWarmEventTimingP95Ms <= 50;
     budgets.push({
       id: "firstVisibleResponseDesktop",
       label: "First visible response (desktop)",
       threshold: "warm p95 <= 50 ms (Event Timing)",
-      measured: `${round(worstWarmEventTimingP95, 1)} ms`,
+      measured: `${round(desktopHwSummary.worstWarmEventTimingP95Ms, 1)} ms`,
       status: pass ? "pass" : "fail",
       reason: pass
-        ? "Warm Event Timing p95 is within 50 ms budget."
-        : "Warm Event Timing p95 exceeds 50 ms budget.",
+        ? "Warm desktop Event Timing p95 is within 50 ms budget."
+        : "Warm desktop Event Timing p95 exceeds 50 ms budget.",
     });
   }
 
-  // 2. firstVisibleResponseLowerEnd
+  // 2. firstVisibleResponseLowerEnd (strictly physical lower-end hardware!)
   if (!isPhysicalLowerEnd) {
     budgets.push({
       id: "firstVisibleResponseLowerEnd",
@@ -2314,9 +2424,12 @@ function evaluateBudgets({
       threshold: "warm p95 <= 100 ms",
       measured: "not run on physical lower-end hardware",
       status: "unverified",
-      reason: "Desktop runs and CPU throttling cannot emulate lower-end mobile GPU, memory, or thermals.",
+      reason: "Desktop runs, emulated touch viewports, and CPU throttling cannot emulate lower-end mobile GPU, memory, or thermals.",
     });
-  } else if (totalWarmEventTimingMatched === 0 || worstWarmEventTimingP95 === null) {
+  } else if (
+    physicalLowerEndSummary.eventTimingMatchedCount === 0 ||
+    physicalLowerEndSummary.worstWarmEventTimingP95Ms === null
+  ) {
     budgets.push({
       id: "firstVisibleResponseLowerEnd",
       label: "First visible response (lower-end device)",
@@ -2326,41 +2439,54 @@ function evaluateBudgets({
       reason: "No matched Event Timing entries on lower-end device run.",
     });
   } else {
-    const pass = worstWarmEventTimingP95 <= 100;
+    const pass = physicalLowerEndSummary.worstWarmEventTimingP95Ms <= 100;
     budgets.push({
       id: "firstVisibleResponseLowerEnd",
       label: "First visible response (lower-end device)",
       threshold: "warm p95 <= 100 ms",
-      measured: `${round(worstWarmEventTimingP95, 1)} ms`,
+      measured: `${round(physicalLowerEndSummary.worstWarmEventTimingP95Ms, 1)} ms`,
       status: pass ? "pass" : "fail",
       reason: pass ? "Within 100 ms lower-end budget." : "Exceeds 100 ms lower-end budget.",
     });
   }
 
-  // 3. menuUsableDesktop
-  if (softwareOrThrottled || worstWarmUsableP95 === null) {
+  // 3. menuUsableDesktop (strictly unthrottled, non-touch hardware-accelerated desktop!)
+  if (softwareOrThrottled || desktopHwSummary.worstWarmUsableP95Ms === null) {
+    const fallbackUsable = softwareOrThrottled
+      ? cpuStressSummary.worstWarmUsableP95Ms ??
+        summarizeWarmGroupBucket(warmGroups).worstWarmUsableP95Ms
+      : null;
     budgets.push({
       id: "menuUsableDesktop",
       label: "Menu usable (desktop)",
       threshold: "warm p95 <= 100 ms",
-      measured: worstWarmUsableP95 !== null ? `${round(worstWarmUsableP95, 1)} ms` : "not measured",
+      measured:
+        fallbackUsable !== null
+          ? `${round(fallbackUsable, 1)} ms`
+          : desktopHwSummary.groupCount === 0 && emulatedTouchSummary.groupCount > 0
+            ? "no desktop-1280 samples"
+            : "not measured",
       status: "unverified",
-      reason: hwReason ?? "No warm usableMenuMs samples recorded.",
+      reason:
+        hwReason ??
+        (desktopHwSummary.groupCount === 0 && emulatedTouchSummary.groupCount > 0
+          ? "Run contains emulated touch viewport profile(s) only; reported separately from desktop."
+          : "No warm desktop usableMenuMs samples recorded."),
     });
   } else {
-    const pass = worstWarmUsableP95 <= 100;
+    const pass = desktopHwSummary.worstWarmUsableP95Ms <= 100;
     budgets.push({
       id: "menuUsableDesktop",
       label: "Menu usable (desktop)",
       threshold: "warm p95 <= 100 ms",
-      measured: `${round(worstWarmUsableP95, 1)} ms`,
+      measured: `${round(desktopHwSummary.worstWarmUsableP95Ms, 1)} ms`,
       status: pass ? "pass" : "fail",
-      reason: pass ? "Warm usableMenuMs p95 is within 100 ms." : "Warm usableMenuMs p95 exceeds 100 ms.",
+      reason: pass ? "Warm desktop usableMenuMs p95 is within 100 ms." : "Warm desktop usableMenuMs p95 exceeds 100 ms.",
     });
   }
 
-  // 4. menuUsableLowerEnd
-  if (!isPhysicalLowerEnd || worstWarmUsableP95 === null) {
+  // 4. menuUsableLowerEnd (strictly physical lower-end hardware!)
+  if (!isPhysicalLowerEnd || physicalLowerEndSummary.worstWarmUsableP95Ms === null) {
     budgets.push({
       id: "menuUsableLowerEnd",
       label: "Menu usable (lower-end device)",
@@ -2370,14 +2496,52 @@ function evaluateBudgets({
       reason: "Requires physical lower-end hardware run.",
     });
   } else {
-    const pass = worstWarmUsableP95 <= 150;
+    const pass = physicalLowerEndSummary.worstWarmUsableP95Ms <= 150;
     budgets.push({
       id: "menuUsableLowerEnd",
       label: "Menu usable (lower-end device)",
       threshold: "warm p95 <= 150 ms",
-      measured: `${round(worstWarmUsableP95, 1)} ms`,
+      measured: `${round(physicalLowerEndSummary.worstWarmUsableP95Ms, 1)} ms`,
       status: pass ? "pass" : "fail",
       reason: pass ? "Within 150 ms lower-end budget." : "Exceeds 150 ms lower-end budget.",
+    });
+  }
+
+  // Diagnostic-only split rows (never count as desktop or physical phone acceptance).
+  if (emulatedTouchSummary.groupCount > 0) {
+    const etLabel =
+      emulatedTouchSummary.worstWarmEventTimingP95Ms !== null
+        ? `${round(emulatedTouchSummary.worstWarmEventTimingP95Ms, 1)} ms ET`
+        : "no Event Timing";
+    const usableLabel =
+      emulatedTouchSummary.worstWarmUsableP95Ms !== null
+        ? `${round(emulatedTouchSummary.worstWarmUsableP95Ms, 1)} ms usable`
+        : "no usableMenuMs";
+    budgets.push({
+      id: "emulatedTouchDiagnostic",
+      label: "Emulated touch viewport (diagnostic)",
+      threshold: "informational only (NOT desktop or physical phone acceptance)",
+      measured: `${etLabel} / ${usableLabel}`,
+      status: "unverified",
+      reason: "Emulated narrow touch viewport on desktop host; physical lower-end phone run still required.",
+    });
+  }
+  if (cpuStressSummary.groupCount > 0) {
+    const etLabel =
+      cpuStressSummary.worstWarmEventTimingP95Ms !== null
+        ? `${round(cpuStressSummary.worstWarmEventTimingP95Ms, 1)} ms ET`
+        : "no Event Timing";
+    const usableLabel =
+      cpuStressSummary.worstWarmUsableP95Ms !== null
+        ? `${round(cpuStressSummary.worstWarmUsableP95Ms, 1)} ms usable`
+        : "no usableMenuMs";
+    budgets.push({
+      id: "cpuStressDiagnostic",
+      label: "CPU throttle stress (diagnostic)",
+      threshold: "informational only (NOT desktop or physical phone acceptance)",
+      measured: `${etLabel} / ${usableLabel}`,
+      status: "unverified",
+      reason: `Calibrated CPU stress (${cpuThrottleRate}x); does not emulate physical mobile GPU, memory, or thermals.`,
     });
   }
 
@@ -2622,22 +2786,44 @@ function evaluateBudgets({
   });
 
   // 10. functionalFidelity
-  // The CLI also rejects failed interactions, which are separate from standalone assertions.
-  const fidelity = failures.length ? "fail" : assertionsSummary.passed ? "pass" : "unverified";
+  // The CLI also rejects failed interactions, rejected runs, and incomplete interactions
+  // even when all recorded standalone assertions pass.
+  const totalFailSignals = failures.length + rejectedRuns.length + incompleteInteractions.length;
+  const fidelity =
+    totalFailSignals > 0
+      ? "fail"
+      : assertionsSummary.passed > 0
+        ? "pass"
+        : "unverified";
+  const measuredParts = [`${assertionsSummary.passed}/${assertionsSummary.total} assertions passed`];
+  if (assertionsSummary.skipped > 0) measuredParts.push(`${assertionsSummary.skipped} skipped`);
+  if (rejectedRuns.length > 0) measuredParts.push(`${rejectedRuns.length} rejected run(s)`);
+  if (incompleteInteractions.length > 0) {
+    measuredParts.push(`${incompleteInteractions.length} incomplete interaction(s)`);
+  }
+  measuredParts.push(`${failures.length} failure records`);
   budgets.push({
     id: "functionalFidelity",
     label: "Functional fidelity",
-    threshold: "0 failed assertions, failed interactions or runtime errors",
-    measured: `${assertionsSummary.passed}/${assertionsSummary.total} assertions passed, ${failures.length} failure records`,
+    threshold: "0 failed assertions, rejected runs, incomplete interactions, or runtime errors",
+    measured: measuredParts.join(", "),
     status: fidelity,
     reason: {
-      fail: "See the recorded assertion, interaction and runtime failures.",
-      pass: "Functional checks passed with no recorded failures.",
+      fail: "See the recorded assertion, interaction, rejected-run, incomplete-interaction, and runtime failures.",
+      pass: "Functional checks passed with no recorded failures, rejected runs, or incomplete interactions.",
       unverified: "No functional checks completed.",
     }[fidelity],
   });
 
-  return budgets;
+  const interactionBudgetsByClass = {
+    "desktop-hw": desktopHwSummary,
+    "desktop-non-hw": summarizeWarmGroupBucket(byClass["desktop-non-hw"]),
+    "emulated-touch": emulatedTouchSummary,
+    "cpu-stress": cpuStressSummary,
+    "physical-lower-end": physicalLowerEndSummary,
+  };
+
+  return { budgets, interactionBudgetsByClass };
 }
 
 /**
@@ -2733,6 +2919,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     }
   }
 
+  const normalizedRejectedRuns = [];
   const existingErrorMessages = new Set(
     errors.map((e) => String(e.message ?? e).trim()).filter(Boolean),
   );
@@ -2742,15 +2929,41 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
         ? r
         : r?.reason ?? r?.failureReason ?? r?.message ?? "run rejected";
     const trimmed = String(rawMsg).trim();
+    const record = {
+      source: "rejected-run",
+      workload: typeof r === "object" && r !== null ? (r.workload ?? null) : null,
+      profile: typeof r === "object" && r !== null ? (r.profile ?? null) : null,
+      condition: typeof r === "object" && r !== null ? (r.condition ?? null) : null,
+      visit: typeof r === "object" && r !== null ? (r.visit ?? null) : null,
+      stage: typeof r === "object" && r !== null ? (r.stage ?? null) : null,
+      controlName: typeof r === "object" && r !== null ? (r.controlName ?? null) : null,
+      reason: trimmed || "run rejected",
+      detail: r,
+    };
+    normalizedRejectedRuns.push(record);
     if (trimmed && existingErrorMessages.has(trimmed)) continue;
     failures.push({
       source: "rejected-run",
-      workload: typeof r === "object" && r !== null ? (r.workload ?? null) : null,
-      controlName: typeof r === "object" && r !== null ? (r.controlName ?? null) : null,
-      condition: typeof r === "object" && r !== null ? (r.condition ?? null) : null,
-      message: trimmed || "run rejected",
+      workload: record.workload,
+      controlName: record.controlName,
+      condition: record.condition,
+      message: record.reason,
       detail: r,
     });
+  }
+
+  const incompleteInteractions = detectIncompleteInteractions(interactions);
+  for (const inc of incompleteInteractions) {
+    if (inc.claimedPassed) {
+      failures.push({
+        source: "incomplete-interaction",
+        workload: inc.workload,
+        controlName: inc.controlName,
+        condition: inc.condition,
+        message: `Incomplete interaction claimed passed: ${inc.reasons.join("; ")}`,
+        detail: inc,
+      });
+    }
   }
 
   for (const e of errors) {
@@ -2771,7 +2984,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     skipped: assertSkipped,
   };
 
-  const budgets = evaluateBudgets({
+  const { budgets, interactionBudgetsByClass } = evaluateBudgets({
     manifest,
     coldLoading,
     interactions: interactionGroups,
@@ -2779,6 +2992,8 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     traceAttributions,
     memoryLifetime,
     assertionsSummary,
+    rejectedRuns: normalizedRejectedRuns,
+    incompleteInteractions,
     failures,
   });
 
@@ -2786,11 +3001,15 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     coldLoading,
     companionChecks: companionSummary,
     interactions: interactionGroups,
+    interactionBudgetsByClass,
     comparisons,
     traceAttributions,
     memoryLifetime,
     budgets,
     assertionsSummary,
+    rejectedRuns: normalizedRejectedRuns,
+    rejectedRunCount: normalizedRejectedRuns.length,
+    incompleteInteractions,
     failures,
   };
 }
@@ -3052,9 +3271,35 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   }
   lines.push(`| Command | \`${manifest.command ?? "unknown"}\` |`);
   lines.push(`| Seed | ${manifest.seed ?? "none"} |`);
-  lines.push(`| Assertions | ${analysis.assertionsSummary?.passed ?? 0}/${analysis.assertionsSummary?.total ?? 0} passed (${analysis.assertionsSummary?.failed ?? 0} failed) |`);
+  lines.push(`| Assertions | ${analysis.assertionsSummary?.passed ?? 0}/${analysis.assertionsSummary?.total ?? 0} passed (${analysis.assertionsSummary?.failed ?? 0} failed, ${analysis.assertionsSummary?.skipped ?? 0} skipped) |`);
+  lines.push(`| Rejected Runs | ${(analysis.rejectedRuns ?? []).length} |`);
+  lines.push(`| Incomplete Interactions | ${(analysis.incompleteInteractions ?? []).length} |`);
   lines.push(`| Recorded Errors / Failures | ${(analysis.failures ?? []).length} |`);
   lines.push("");
+
+  const rejList = analysis.rejectedRuns ?? [];
+  const incList = analysis.incompleteInteractions ?? [];
+  if (rejList.length > 0 || incList.length > 0) {
+    lines.push("## Rejected Runs & Incomplete Interactions");
+    lines.push("");
+    if (rejList.length > 0) {
+      lines.push("| Workload | Profile | Condition | Visit | Stage | Reason |");
+      lines.push("| --- | --- | --- | ---: | --- | --- |");
+      for (const r of rejList) {
+        const cleanReason = String(r.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+        lines.push(`| ${r.workload ?? "-"} | ${r.profile ?? "-"} | ${r.condition ?? "-"} | ${r.visit ?? "-"} | ${r.stage ?? "-"} | ${cleanReason} |`);
+      }
+      lines.push("");
+    }
+    if (incList.length > 0) {
+      lines.push("| Workload | Profile | Condition | Control | Visit / Rep | Claimed Passed | Reasons |");
+      lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+      for (const inc of incList) {
+        lines.push(`| ${inc.workload ?? "-"} | ${inc.profile ?? "-"} | ${inc.condition ?? "-"} | ${inc.controlName ?? "-"} | ${inc.visit ?? "-"} / ${inc.rep ?? "-"} | ${inc.claimedPassed} | ${inc.reasons.join("; ")} |`);
+      }
+      lines.push("");
+    }
+  }
 
   // 2. Environment & Hardware
   lines.push("## 2. Environment & Hardware");
@@ -3323,6 +3568,23 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
     lines.push(`| ${b.label} | ${b.threshold} | ${b.measured} | \`${b.status}\` | ${b.reason} |`);
   }
   lines.push("");
+
+  const byClass = analysis.interactionBudgetsByClass ?? null;
+  if (byClass) {
+    const classRows = Object.entries(byClass).filter(([, s]) => s && s.groupCount > 0);
+    if (classRows.length > 0) {
+      lines.push("### Interaction Summary by Environment Class");
+      lines.push("");
+      lines.push("> Emulated touch viewports and calibrated CPU throttle stress are reported separately from desktop hardware-accelerated runs and never count as physical phone acceptance.");
+      lines.push("");
+      lines.push("| Environment class | Groups | ET matched | Worst warm ET p95 (ms) | Worst warm usable p95 (ms) |");
+      lines.push("| --- | ---: | ---: | ---: | ---: |");
+      for (const [cls, s] of classRows) {
+        lines.push(`| \`${cls}\` | ${s.groupCount} | ${s.eventTimingMatchedCount} | ${fmtMs(s.worstWarmEventTimingP95Ms)} | ${fmtMs(s.worstWarmUsableP95Ms)} |`);
+      }
+      lines.push("");
+    }
+  }
 
   // 10. Outstanding Hardware & Browser Gaps
   lines.push("## 10. Outstanding Hardware & Browser Gaps");

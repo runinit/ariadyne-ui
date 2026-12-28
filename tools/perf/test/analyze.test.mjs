@@ -1471,3 +1471,147 @@ test("analyzeIdleTrace ignores historical InteractiveTime markers when classifyi
   assert.equal(analyzed.hasRecurringRaf, true);
   assert.equal(analyzed.callbackPattern, "settling-tail");
 });
+
+test("analyzeRun splits desktop vs emulated touch vs CPU stress and never counts emulation or throttling as physical device acceptance", () => {
+  const touchOnlyManifest = {
+    schemaVersion: "2.0",
+    environment: {
+      browser: { name: "chromium", version: "159", hardwareAccelerated: true },
+      cpuThrottleRate: 1,
+      display: { refreshHz: 60 },
+    },
+  };
+  const touchOnlyRaw = {
+    workloads: {
+      p3: {
+        assertions: [{ name: "ok", passed: true }],
+        interactions: [
+          {
+            profile: "mobile-390-touch",
+            condition: "full-page",
+            controlScope: "embed",
+            controlName: "embed-rhythm-select",
+            phase: "warm",
+            eventTimingDurationMs: 96,
+            usableMenuMs: 45.4,
+            passed: true,
+          },
+        ],
+      },
+    },
+  };
+  const touchRes = analyzeRun({ manifest: touchOnlyManifest, rawResults: touchOnlyRaw });
+  const touchBudgets = new Map(touchRes.budgets.map((b) => [b.id, b]));
+  assert.equal(touchBudgets.get("firstVisibleResponseDesktop").status, "unverified");
+  assert.equal(touchBudgets.get("menuUsableDesktop").status, "unverified");
+  assert.equal(touchBudgets.get("firstVisibleResponseLowerEnd").status, "unverified");
+  assert.equal(touchBudgets.get("menuUsableLowerEnd").status, "unverified");
+  assert.equal(touchBudgets.get("emulatedTouchDiagnostic").status, "unverified");
+  assert.match(touchBudgets.get("emulatedTouchDiagnostic").measured, /96 ms ET/);
+  assert.equal(touchRes.interactionBudgetsByClass["desktop-hw"].groupCount, 0);
+  assert.equal(touchRes.interactionBudgetsByClass["emulated-touch"].worstWarmEventTimingP95Ms, 96);
+
+  const mixedRaw = {
+    workloads: {
+      p3: {
+        assertions: [{ name: "ok", passed: true }],
+        interactions: [
+          {
+            profile: "desktop-1280",
+            condition: "full-page",
+            controlScope: "embed",
+            controlName: "menu",
+            phase: "warm",
+            eventTimingDurationMs: 32,
+            usableMenuMs: 24,
+            passed: true,
+          },
+          {
+            profile: "mobile-320-touch",
+            condition: "full-page",
+            controlScope: "embed",
+            controlName: "menu",
+            phase: "warm",
+            eventTimingDurationMs: 96,
+            usableMenuMs: 48,
+            passed: true,
+          },
+          {
+            profile: "desktop-cpu4x",
+            condition: "full-page",
+            controlScope: "embed",
+            controlName: "menu",
+            phase: "warm",
+            eventTimingDurationMs: 240,
+            usableMenuMs: 176,
+            passed: true,
+          },
+        ],
+      },
+    },
+  };
+  const mixedRes = analyzeRun({ manifest: touchOnlyManifest, rawResults: mixedRaw });
+  const mixedBudgets = new Map(mixedRes.budgets.map((b) => [b.id, b]));
+  assert.equal(mixedBudgets.get("firstVisibleResponseDesktop").status, "pass");
+  assert.equal(mixedBudgets.get("firstVisibleResponseDesktop").measured, "32 ms");
+  assert.equal(mixedBudgets.get("menuUsableDesktop").status, "pass");
+  assert.equal(mixedBudgets.get("firstVisibleResponseLowerEnd").status, "unverified");
+  assert.equal(mixedBudgets.get("emulatedTouchDiagnostic").status, "unverified");
+  assert.equal(mixedBudgets.get("cpuStressDiagnostic").status, "unverified");
+  assert.match(mixedBudgets.get("cpuStressDiagnostic").measured, /240 ms ET/);
+
+  const md = renderMarkdownReport({ manifest: touchOnlyManifest, analysis: mixedRes });
+  assert.match(md, /Interaction Summary by Environment Class/);
+  assert.match(md, /emulated-touch/);
+  assert.match(md, /cpu-stress/);
+});
+
+test("analyzeRun exposes rejectedRuns separately and fails incomplete interactions claiming passed", () => {
+  const raw = {
+    workloads: {
+      p3: {
+        assertions: [{ name: "primary-control-ready", passed: true }],
+        interactions: [
+          {
+            workload: "p3",
+            profile: "desktop-1280",
+            condition: "full-page",
+            controlName: "sort-notes",
+            phase: "warm",
+            dismissMode: "escape",
+            assertions: { controlPresent: true, opened: true, dismissed: null },
+            passed: true,
+          },
+        ],
+        rejectedRuns: [
+          {
+            workload: "p3",
+            profile: "desktop-cpu4x",
+            condition: "full-page",
+            visit: 2,
+            stage: "sort-notes-dropdown-menu",
+            reason: "Timeout 4000ms exceeded",
+          },
+        ],
+      },
+    },
+  };
+  const res = analyzeRun({ manifest: { schemaVersion: "2.0" }, rawResults: raw });
+  assert.equal(res.assertionsSummary.passed, 1);
+  assert.equal(res.assertionsSummary.failed, 0);
+  assert.equal(res.rejectedRunCount, 1);
+  assert.equal(res.rejectedRuns[0].stage, "sort-notes-dropdown-menu");
+  assert.equal(res.incompleteInteractions.length, 1);
+  assert.equal(res.incompleteInteractions[0].claimedPassed, true);
+  assert.ok(res.failures.some((f) => f.source === "rejected-run"));
+  assert.ok(res.failures.some((f) => f.source === "incomplete-interaction"));
+  const fidelity = res.budgets.find((b) => b.id === "functionalFidelity");
+  assert.equal(fidelity.status, "fail");
+  assert.match(fidelity.measured, /1 rejected run\(s\)/);
+  assert.match(fidelity.measured, /1 incomplete interaction\(s\)/);
+
+  const md = renderMarkdownReport({ manifest: { schemaVersion: "2.0" }, analysis: res });
+  assert.match(md, /## Rejected Runs & Incomplete Interactions/);
+  assert.match(md, /sort-notes-dropdown-menu/);
+  assert.match(md, /dismiss outcome missing/);
+});
