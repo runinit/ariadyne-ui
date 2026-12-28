@@ -23,7 +23,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 | [9.7](PHASE_9.md#97--rust-and-dioxus-api-review) | Idiomatic Rust APIs, examples and migration guide | Can a separate Dioxus application adopt and upgrade the library? |
 | [9.8](PHASE_9.md#98--release-readiness) | Browser, device, accessibility and distribution evidence | Which configurations are supported and what still blocks publication? |
 
-Add [automated checks](PHASE_9.md#verification-throughout-phase-9) as each capability lands. The workflow descriptions below record the existing CI and Pages setup.
+Use [focused checks](PHASE_9.md#verification-throughout-phase-9) during development. The [dashboard workload](PHASE_9.md#93-acceptance-workload) targets 30–60 seconds for 20 cycles. Reserve longer investigations for observed issues. The workflow descriptions below record the existing CI and Pages setup.
 
 ---
 
