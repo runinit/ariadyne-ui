@@ -47,8 +47,8 @@ use crate::{
     motion::{
         BROWSER, MorphCategory, PointerGestureResetGuard, arm_pointer_gesture_reset,
         browser::{dom, timer},
-        focus_first_or_self, focus_no_scroll, restore_focus, use_body_pointer_events_none,
-        use_morph, use_overlay_layer, use_overlay_position, use_scroll_lock,
+        focus_first_or_self, focus_no_scroll, restore_focus, use_modal_pointer_shield, use_morph,
+        use_overlay_layer, use_overlay_position, use_scroll_lock,
     },
     position::PositionOptions,
 };
@@ -850,10 +850,12 @@ fn DropdownMenuContentInner(
 
     let scroll_lock_active = use_memo(move || root_ctx.modal && (root_ctx.open)());
     use_scroll_lock(scroll_lock_active.into());
-    // Keep body `pointer-events: none` until unmount when animated-closing so a primary outside
-    // click's subsequent `mousedown` does not blur the trigger before focus settles.
-    let body_pe_active = use_memo(move || root_ctx.modal && (!force_mount || (root_ctx.open)()));
-    use_body_pointer_events_none(body_pe_active.into());
+    let defer_focus_return = use_signal(|| false);
+    // Keep body `pointer-events: none` until unmount when animated-closing after a primary outside
+    // click so its subsequent `mousedown` does not blur the trigger before focus settles.
+    let body_pe_active =
+        use_memo(move || root_ctx.modal && ((root_ctx.open)() || defer_focus_return()));
+    use_modal_pointer_shield(body_pe_active.into(), portal, content_el.into());
 
     let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
@@ -896,7 +898,6 @@ fn DropdownMenuContentInner(
     // On a primary outside click while modal, defer focus return until unmount (after the click's
     // `mousedown` on `<html>` has completed so Chromium does not immediately blur the trigger).
     let mut was_open = use_hook(|| CopyValue::new(false));
-    let defer_focus_return = use_hook(|| CopyValue::new(false));
     use_effect(move || {
         let open = (root_ctx.open)();
         let prev = was_open.replace(open);
@@ -983,7 +984,10 @@ fn DropdownMenuContentInner(
         onblur: on_blur,
     });
     base.push(style("outline", "none"));
-    base.push(style("pointer-events", "auto"));
+    base.push(style(
+        "pointer-events",
+        if is_open { "auto" } else { "none" },
+    ));
     let merged = merge(vec![base, attributes]);
 
     render_menu_popper_shell(
@@ -1609,7 +1613,10 @@ fn SubContentInner(
         onblur: on_blur,
     });
     base.push(style("outline", "none"));
-    base.push(style("pointer-events", "auto"));
+    base.push(style(
+        "pointer-events",
+        if is_open { "auto" } else { "none" },
+    ));
     let merged = merge(vec![base, attributes]);
 
     render_menu_popper_shell(

@@ -322,26 +322,26 @@ fn use_overlay_position_anchor_inner(
     });
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
 pub(crate) fn focus_no_scroll(el: &HtmlElement) {
     overlay::focus_no_scroll(el);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
 pub(crate) fn focus_no_scroll(_el: &HtmlElement) {}
 
 /// Keeps a pointerdown suppression flag true until the trailing click of the current pointer
 /// gesture has been dispatched, then clears it even when that click is swallowed.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
 pub(crate) struct PointerGestureResetGuard {
     _up: Option<dom::Listener>,
     _cancel: Option<dom::Listener>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
 pub(crate) struct PointerGestureResetGuard;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
 pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> PointerGestureResetGuard {
     use std::{
         cell::{Cell, RefCell},
@@ -387,7 +387,7 @@ pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> Pointe
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
 pub(crate) fn arm_pointer_gesture_reset(
     _clear: impl FnMut() + 'static,
 ) -> PointerGestureResetGuard {
@@ -447,6 +447,37 @@ pub fn use_body_pointer_events_none(active: ReadSignal<bool>) {
         if BROWSER && active() {
             guard.set(Some(overlay::acquire_body_pointer_events_none()));
         }
+    });
+}
+
+/// Keeps a transparent pointer shield over the page while a portaled menu is `active`, falling back
+/// to body `pointer-events: none` when not portaled or when another modal layer is underneath.
+#[cfg(feature = "overlays")]
+pub(crate) fn use_modal_pointer_shield(
+    active: ReadSignal<bool>,
+    portal: bool,
+    content_el: ReadSignal<Option<HtmlElement>>,
+) {
+    let mut guard = use_hook(|| CopyValue::new(None::<overlay::ModalPointerShieldGuard>));
+    use_effect(move || {
+        if !BROWSER || !active() {
+            guard.set(None);
+            return;
+        }
+        let content = content_el();
+        let want_shield = portal && !overlay::runtime_has_other_modal_layer(content.as_ref());
+        if guard
+            .peek()
+            .as_ref()
+            .is_some_and(|existing| existing.is_shield() == want_shield)
+        {
+            return;
+        }
+        guard.set(None);
+        guard.set(Some(overlay::acquire_modal_pointer_shield(
+            portal,
+            content.as_ref(),
+        )));
     });
 }
 

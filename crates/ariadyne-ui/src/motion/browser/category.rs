@@ -127,18 +127,6 @@ pub(crate) fn resolve(
     {
         return None;
     }
-    if let Some(style) = super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten())
-    {
-        let ox = style.get_property_value("overflow-x").unwrap_or_default();
-        let oy = style.get_property_value("overflow-y").unwrap_or_default();
-        if ox.contains("auto")
-            || ox.contains("scroll")
-            || oy.contains("auto")
-            || oy.contains("scroll")
-        {
-            return None;
-        }
-    }
     let data = |name: &str| el.dataset().get(name).filter(|v| !v.is_empty());
     let plain = ["DIV", "SPAN"].contains(&el.tag_name().as_str())
         && data("shape").is_none()
@@ -155,10 +143,28 @@ pub(crate) fn resolve(
     if requested.as_deref() == Some("none") {
         return None;
     }
-    if let Some(mode) = ["fill", "stroke", "both"]
+    let explicit_mode = ["fill", "stroke", "both"]
         .into_iter()
-        .find(|m| requested.as_deref() == Some(m))
+        .find(|m| requested.as_deref() == Some(m));
+    let (selector, fallback) = members(category);
+    if explicit_mode.is_none()
+        && (settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector))
     {
+        return None;
+    }
+    if let Some(style) = super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten())
+    {
+        let ox = style.get_property_value("overflow-x").unwrap_or_default();
+        let oy = style.get_property_value("overflow-y").unwrap_or_default();
+        if ox.contains("auto")
+            || ox.contains("scroll")
+            || oy.contains("auto")
+            || oy.contains("scroll")
+        {
+            return None;
+        }
+    }
+    if let Some(mode) = explicit_mode {
         let tier = tier.unwrap_or_else(|| {
             if data("shape").is_some() {
                 TierName::Blob
@@ -177,10 +183,6 @@ pub(crate) fn resolve(
             tier,
             explicit: true,
         });
-    }
-    let (selector, fallback) = members(category);
-    if settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector) {
-        return None;
     }
     let mode = if el.is(
         r#".v-select:not(.-ink):not([data-appearance="inset"]):not([data-appearance="editorial"])"#,

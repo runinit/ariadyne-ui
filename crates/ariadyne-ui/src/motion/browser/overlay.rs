@@ -243,6 +243,143 @@ impl Drop for BodyPointerEventsGuard {
     }
 }
 
+/// Pure check whether any modal layer other than `self_id` is present.
+#[cfg(any(test, feature = "overlays"))]
+fn has_other_modal_layer(
+    layers: impl IntoIterator<Item = (usize, bool)>,
+    self_id: Option<usize>,
+) -> bool {
+    layers
+        .into_iter()
+        .any(|(id, modal)| modal && Some(id) != self_id)
+}
+
+#[cfg(feature = "overlays")]
+pub(crate) fn runtime_has_other_modal_layer(self_content: Option<&HtmlElement>) -> bool {
+    OVERLAY_RUNTIME
+        .try_with(|rt| {
+            let rt = rt.borrow();
+            let self_id = self_content.and_then(|content| {
+                rt.layers
+                    .iter()
+                    .find(|layer| layer.content == *content)
+                    .map(|layer| layer.id)
+            });
+            has_other_modal_layer(
+                rt.layers.iter().map(|layer| (layer.id, layer.config.modal)),
+                self_id,
+            )
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(feature = "overlays")]
+struct ModalPointerShieldState {
+    count: usize,
+    shield: Option<HtmlElement>,
+    listener: Option<Listener>,
+}
+
+#[cfg(feature = "overlays")]
+thread_local! {
+    static MODAL_POINTER_SHIELD: RefCell<ModalPointerShieldState> = const {
+        RefCell::new(ModalPointerShieldState {
+            count: 0,
+            shield: None,
+            listener: None,
+        })
+    };
+}
+
+/// Ref-counted guard for the transparent top-layer-sized pointer shield used by non-modal
+/// portaled menus. Falls back to the shared body `pointer-events: none` lock when needed.
+#[cfg(feature = "overlays")]
+pub(crate) struct ModalPointerShieldGuard {
+    shield: bool,
+    _body: Option<BodyPointerEventsGuard>,
+}
+
+#[cfg(feature = "overlays")]
+impl ModalPointerShieldGuard {
+    pub(crate) fn is_shield(&self) -> bool {
+        self.shield
+    }
+}
+
+#[cfg(feature = "overlays")]
+impl Drop for ModalPointerShieldGuard {
+    fn drop(&mut self) {
+        if !self.shield {
+            return;
+        }
+        let _ = MODAL_POINTER_SHIELD.try_with(|state| {
+            let mut state = state.borrow_mut();
+            state.count = state.count.saturating_sub(1);
+            if state.count == 0 {
+                if let Some(shield) = state.shield.take() {
+                    shield.remove();
+                }
+                state.listener.take();
+            }
+        });
+    }
+}
+
+#[cfg(feature = "overlays")]
+fn mount_pointer_shield(state: &mut ModalPointerShieldState) {
+    let Some(document) = dom::document() else {
+        return;
+    };
+    let Some(body) = document.body() else {
+        return;
+    };
+    let Ok(element) = document.create_element("div") else {
+        return;
+    };
+    let Ok(shield) = element.dyn_into::<HtmlElement>() else {
+        return;
+    };
+    shield.attr("data-ariadyne-pointer-shield", "true");
+    shield.attr("aria-hidden", "true");
+    shield.attr(
+        "style",
+        "position:fixed;inset:0;z-index:2147483646;background:transparent;pointer-events:auto",
+    );
+    let listener = dom::listen_active(&shield, "mousedown", |event: web_sys::MouseEvent| {
+        event.prevent_default();
+    });
+    let _ = body.append_child(&shield);
+    state.shield = Some(shield);
+    state.listener = Some(listener);
+}
+
+/// Keeps a transparent pointer shield over the page while a portaled menu is open, unless another
+/// modal overlay layer is already underneath (then body `pointer-events: none` remains accurate).
+/// The fallback also applies when `portal` is false.
+#[cfg(feature = "overlays")]
+pub(crate) fn acquire_modal_pointer_shield(
+    portal: bool,
+    self_content: Option<&HtmlElement>,
+) -> ModalPointerShieldGuard {
+    if !portal || runtime_has_other_modal_layer(self_content) {
+        return ModalPointerShieldGuard {
+            shield: false,
+            _body: Some(acquire_body_pointer_events_none()),
+        };
+    }
+    MODAL_POINTER_SHIELD.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.count == 0 {
+            mount_pointer_shield(&mut state);
+        }
+        state.count += 1;
+    });
+    ModalPointerShieldGuard {
+        shield: true,
+        _body: None,
+    }
+}
+
 struct RegisteredLayer {
     id: usize,
     content: HtmlElement,
@@ -608,5 +745,15 @@ mod tests {
         assert_eq!(stack.tab_trap_target(), Some(2));
         stack.remove(2);
         assert_eq!(stack.tab_trap_target(), Some(1));
+    }
+
+    #[test]
+    #[cfg(any(test, feature = "overlays"))]
+    fn other_modal_layer_detection_excludes_self_content() {
+        assert!(!has_other_modal_layer([(1, false), (2, false)], Some(1)));
+        assert!(!has_other_modal_layer([(1, true), (2, false)], Some(1)));
+        assert!(has_other_modal_layer([(1, true), (2, false)], None));
+        assert!(has_other_modal_layer([(1, true), (2, true)], Some(1)));
+        assert!(has_other_modal_layer([(1, true)], None));
     }
 }

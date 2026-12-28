@@ -64,6 +64,7 @@ const TUNING: [&str; 14] = [
 struct Engine {
     hosts: RefCell<Vec<Weak<Host>>>,
     pointer: Cell<(f64, f64)>,
+    pointer_epoch: Cell<u64>,
     previous: Cell<Option<f64>>,
     environment: RefCell<Option<Environment>>,
 }
@@ -75,7 +76,7 @@ struct Environment {
 
 thread_local! {
     static ENGINE: Engine = const {
-        Engine { hosts: RefCell::new(Vec::new()), pointer: Cell::new(AWAY), previous: Cell::new(None), environment: RefCell::new(None) }
+        Engine { hosts: RefCell::new(Vec::new()), pointer: Cell::new(AWAY), pointer_epoch: Cell::new(0), previous: Cell::new(None), environment: RefCell::new(None) }
     };
 }
 
@@ -113,8 +114,9 @@ pub(super) fn tick(time: f64) -> bool {
     for (host, live) in &live {
         live.measure(host, time);
     }
+    let viewport = viewport();
     live.iter().fold(false, |active, (host, live)| {
-        live.draw(host, time, dt) || active
+        live.draw(host, time, dt, viewport) || active
     })
 }
 
@@ -134,7 +136,13 @@ fn watch_page() -> Option<Environment> {
     };
     let layout = |_: Event| {
         for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
-            live.invalidate();
+            live.invalidate_size();
+        }
+        wake_outlines();
+    };
+    let scroll = |_: Event| {
+        for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
+            live.invalidate_rect();
         }
         wake_outlines();
     };
@@ -174,7 +182,10 @@ fn watch_page() -> Option<Environment> {
         mutations.attributes(&root, &["data-mode", "data-skin", "style"]);
     }
     let point = |at: (f64, f64)| {
-        ENGINE.with(|engine| engine.pointer.set(at));
+        ENGINE.with(|engine| {
+            engine.pointer.set(at);
+            engine.pointer_epoch.set(engine.pointer_epoch.get() + 1);
+        });
         wake_outlines();
     };
     let listeners = vec![
@@ -194,7 +205,7 @@ fn watch_page() -> Option<Environment> {
         }),
         dom::listen(&document, "pointerleave", move |_: Event| point(AWAY)),
         dom::listen(&window, "resize", layout),
-        dom::capture(&window, "scroll", layout),
+        dom::capture(&window, "scroll", scroll),
         dom::listen(&document, "visibilitychange", |_: Event| {
             if !dom::hidden() {
                 ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
@@ -243,6 +254,96 @@ fn seed(el: &Element) -> f64 {
 
 fn clear(color: &str) -> bool {
     ["", "transparent", "rgba(0, 0, 0, 0)"].contains(&color)
+}
+
+fn computed_style(el: &HtmlElement) -> Option<web_sys::CssStyleDeclaration> {
+    dom::window()?.get_computed_style(el).ok().flatten()
+}
+
+fn property(style: Option<&web_sys::CssStyleDeclaration>, name: &str) -> String {
+    style
+        .and_then(|style| style.get_property_value(name).ok())
+        .unwrap_or_default()
+}
+
+fn viewport() -> (f64, f64) {
+    dom::window().map_or((f64::INFINITY, f64::INFINITY), |window| {
+        let width = window
+            .inner_width()
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(f64::INFINITY);
+        let height = window
+            .inner_height()
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(f64::INFINITY);
+        (width, height)
+    })
+}
+
+fn is_relevant_style_property(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let animation = [
+        "--glide-",
+        "--trail-",
+        "--hov-",
+        "--flow-",
+        "--presence-",
+        "--radix-",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix));
+    let animated = [
+        "--mpad",
+        "--select-anchor-width",
+        "opacity",
+        "scale",
+        "translate",
+        "transform",
+        "transform-origin",
+        "will-change",
+        "transition-property",
+        "pointer-events",
+        "outline",
+    ]
+    .contains(&lower.as_str());
+    !animation && !animated
+}
+
+/// Inline style properties that can change a host's signature or painted colours, ignoring
+/// properties the motion engine animates itself.
+fn relevant_style_text(el: &HtmlElement) -> String {
+    let style = el.style();
+    let mut entries: Vec<(String, String)> = (0..style.length())
+        .map(|index| style.item(index))
+        .filter(|name| is_relevant_style_property(name))
+        .map(|name| {
+            let value = style.get_property_value(&name).unwrap_or_default();
+            (name, value)
+        })
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    entries
+        .into_iter()
+        .map(|(name, value)| format!("{name}:{value};"))
+        .collect()
+}
+
+/// Whether two class attributes carry the same classes once morph marker classes are ignored.
+fn same_class_set_except_markers(old: Option<&str>, new: Option<&str>) -> bool {
+    let classes = |text: Option<&str>| {
+        let mut set: Vec<String> = text
+            .unwrap_or_default()
+            .split_ascii_whitespace()
+            .filter(|class| !MARKERS.contains(class))
+            .map(str::to_string)
+            .collect();
+        set.sort_unstable();
+        set.dedup();
+        set
+    };
+    classes(old) == classes(new)
 }
 
 /// A quiet fill for a host that has none, chosen by the brightness of what lies behind it.
@@ -298,8 +399,8 @@ fn shape(name: &str, w: f64, h: f64, step: f64) -> Option<crate::motion::geometr
 }
 
 /// Everything that makes the engine build a different body.
-fn signature(el: &HtmlElement, auto: Option<&str>) -> String {
-    let mut parts = vec![Some(el.computed("border-top-left-radius"))];
+fn signature(el: &HtmlElement, auto: Option<&str>, corner: &str) -> String {
+    let mut parts = vec![Some(corner.to_string())];
     parts.push(Some(
         el.class_name()
             .split_ascii_whitespace()
@@ -336,6 +437,13 @@ fn at_rest(mut cfg: MorphConfig, still: bool) -> MorphConfig {
     cfg
 }
 
+/// Values read once on attach so a mount does not force extra style reads or `:has()` toggles.
+struct InitialStyle {
+    corner: String,
+    static_position: bool,
+    fill: Option<(String, String)>,
+}
+
 /// A mounted element that may morph. Dropping it restores the element.
 pub(crate) struct Host {
     el: HtmlElement,
@@ -344,6 +452,8 @@ pub(crate) struct Host {
     /// Kept across rebuilds, so a class change does not restart the motion.
     body: RefCell<Option<Body>>,
     signature: RefCell<String>,
+    /// Last inline style observed by the host observers, ignoring animated properties.
+    relevant_style: RefCell<String>,
     /// The fill and stroke last painted, to notice when the component sets its own.
     painted: RefCell<Option<[String; 2]>>,
     /// The corner found when an automatic host was first decorated. It holds while the box shrinks.
@@ -368,6 +478,7 @@ pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
         live: RefCell::default(),
         body: RefCell::default(),
         signature: RefCell::default(),
+        relevant_style: RefCell::default(),
         painted: RefCell::default(),
         radius: Cell::default(),
         corner: RefCell::default(),
@@ -404,7 +515,19 @@ impl Host {
         let sync_ancestors = sync.clone();
 
         let children = Mutations::new(move |_| repair());
-        let attributes = Mutations::new(move |_| sync());
+        let attributes_host = Rc::downgrade(self);
+        let attributes_sync = sync.clone();
+        let attributes = Mutations::new(move |records| {
+            if let Some(host) = attributes_host.upgrade()
+                && records
+                    .iter()
+                    .all(|record| record.attribute_name().as_deref() == Some("style"))
+                && relevant_style_text(&host.el) == *host.relevant_style.borrow()
+            {
+                return;
+            }
+            attributes_sync();
+        });
         let rebuild_ancestors = rebuild.clone();
         let ancestors = Mutations::new(move |records| {
             if records.iter().any(|r| {
@@ -414,6 +537,18 @@ impl Host {
                 )
             }) {
                 rebuild_ancestors();
+            } else if records.iter().all(|record| {
+                if record.attribute_name().as_deref() != Some("class") {
+                    return false;
+                }
+                let old = record.old_value();
+                let new = record
+                    .target()
+                    .and_then(|target| target.dyn_into::<Element>().ok())
+                    .and_then(|el| el.get_attribute("class"));
+                same_class_set_except_markers(old.as_deref(), new.as_deref())
+            }) {
+                // Only marker classes changed on ancestors.
             } else {
                 sync_ancestors();
             }
@@ -447,17 +582,28 @@ impl Host {
     }
 
     fn sign(&self) -> String {
+        let corner = if self.live.borrow().is_some() {
+            self.el.computed("border-top-left-radius")
+        } else {
+            self.corner.borrow().clone()
+        };
+        self.sign_with_corner(&corner)
+    }
+
+    fn sign_with_corner(&self, corner: &str) -> String {
         let live = self.live.borrow();
         signature(
             &self.el,
             live.as_ref()
                 .filter(|live| !live.resolved.explicit)
                 .map(|live| live.resolved.mode),
+            corner,
         )
     }
 
     /// Rebuilds the body if the element looks different, and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
+        self.relevant_style.replace(relevant_style_text(&self.el));
         if self.sign() == *self.signature.borrow() {
             self.repair()
         } else {
@@ -472,16 +618,14 @@ impl Host {
     }
 
     fn rebuild(self: &Rc<Self>) {
-        self.attach();
-        self.signature.replace(self.sign());
+        let corner = self.attach();
+        self.relevant_style.replace(relevant_style_text(&self.el));
+        let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
+        self.signature.replace(self.sign_with_corner(&corner));
     }
 
-    fn attach(self: &Rc<Self>) {
+    fn attach(self: &Rc<Self>) -> Option<String> {
         let el = &self.el;
-        let corner = el.computed("border-top-left-radius");
-        if self.corner.replace(corner.clone()) != corner {
-            self.radius.set(None);
-        }
         // Values the component wrote over ours survive the rebuild.
         let paint = ["--mfill", "--mstroke"].map(|name| (name, el.inline(name)));
         let painted = self.painted.take();
@@ -497,13 +641,28 @@ impl Host {
         self.settings.replace(settings.clone());
         let Some(resolved) = category::resolve(el, self.category, &settings.motion) else {
             self.radius.set(None);
-            return;
+            return None;
+        };
+        let style = computed_style(el);
+        let corner = property(style.as_ref(), "border-top-left-radius");
+        if self.corner.replace(corner.clone()) != corner {
+            self.radius.set(None);
+        }
+        let initial = InitialStyle {
+            corner: corner.clone(),
+            static_position: property(style.as_ref(), "position") == "static",
+            fill: (!resolved.explicit && resolved.mode != "stroke").then(|| {
+                (
+                    property(style.as_ref(), "background-color"),
+                    property(style.as_ref(), "--mfill"),
+                )
+            }),
         };
         let active = dom::document()
             .and_then(|d| d.active_element())
             .and_then(|a| a.dyn_into::<HtmlElement>().ok())
             .filter(|active| el.contains(Some(active)));
-        let live = Live::new(self, resolved, &settings);
+        let live = Live::new(self, resolved, &settings, &initial);
         if let Some(live) = live {
             self.live.replace(Some(live.clone()));
             if let Some(active) = active
@@ -513,9 +672,10 @@ impl Host {
                 options.set_prevent_scroll(true);
                 let _ = active.focus_with_options(&options);
             }
-            live.repaint(self);
+            live.repaint_initial(self, &initial);
             live.redraw(self);
         }
+        Some(corner)
     }
 
     /// Applies a changed profile without rebuilding, unless morphing itself was switched.
@@ -528,14 +688,20 @@ impl Host {
         let switched = |a: &MotionSettings, b: &MotionSettings| {
             a.mode != b.mode || a.category(self.category) != b.category(self.category)
         };
-        if switched(&previous.motion, &next.motion) {
-            self.attach();
+        let corner = if switched(&previous.motion, &next.motion) {
+            self.attach()
         } else if let Some(live) = self.live.borrow().clone() {
             live.retune(self, &next.profile);
+            None
         } else {
-            self.attach();
+            self.attach()
+        };
+        self.relevant_style.replace(relevant_style_text(&self.el));
+        if let Some(corner) = corner {
+            self.signature.replace(self.sign_with_corner(&corner));
+        } else {
+            self.signature.replace(self.sign());
         }
-        self.signature.replace(self.sign());
     }
 }
 
@@ -572,14 +738,24 @@ struct Live {
     /// Inline values to put back.
     original: [(&'static str, String); 4],
     measured: Cell<Option<f64>>,
+    pointer_epoch: Cell<u64>,
+    size_dirty: Cell<bool>,
     resized: Cell<bool>,
+    rect_fresh: Cell<bool>,
+    corner: RefCell<String>,
+    corner_fresh: Cell<bool>,
     dirty: Cell<bool>,
     drawn: RefCell<String>,
     guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
 }
 
 impl Live {
-    fn new(host: &Rc<Host>, resolved: Resolved, settings: &Settings) -> Option<Rc<Self>> {
+    fn new(
+        host: &Rc<Host>,
+        resolved: Resolved,
+        settings: &Settings,
+        initial: &InitialStyle,
+    ) -> Option<Rc<Self>> {
         let el = &host.el;
         let stroke = |name: &str, class: &str, value: &str, fallback: &str| {
             let authored = el.dataset().get(name).filter(|v| !v.is_empty());
@@ -674,11 +850,16 @@ impl Live {
             dots,
             overlays,
             colors,
-            relative: el.computed("position") == "static",
+            relative: initial.static_position,
             original: ["--mfill", "--mstroke", "--mpad", "transform"]
                 .map(|name| (name, el.inline(name))),
             measured: Cell::new(None),
+            pointer_epoch: Cell::new(0),
+            size_dirty: Cell::new(true),
             resized: Cell::new(true),
+            rect_fresh: Cell::new(false),
+            corner: RefCell::new(initial.corner.clone()),
+            corner_fresh: Cell::new(true),
             dirty: Cell::new(true),
             drawn: RefCell::default(),
             guards: RefCell::default(),
@@ -749,7 +930,7 @@ impl Live {
             let _ = host.el.remove_attribute("data-hover");
             live.repaint(host);
         });
-        let resize = with(|live, _| live.invalidate());
+        let resize = with(|live, _| live.invalidate_size());
         let mut listeners = vec![
             dom::listen(el, "focusin", move |_: Event| focus()),
             dom::listen(el, "focusout", move |_: Event| blur()),
@@ -773,14 +954,14 @@ impl Live {
         }));
 
         let weak = Rc::downgrade(host);
-        let resizes = Resizes::new(move |sizes| {
+        let resizes = Resizes::tracked(move |sizes| {
             let Some(host) = weak.upgrade() else { return };
             let (w, h) = host
                 .body
                 .borrow()
                 .as_ref()
                 .map_or((0.0, 0.0), |body| (body.w, body.h));
-            if sizes.iter().any(|(width, height)| {
+            if sizes.iter().any(|(_, width, height)| {
                 (js_round(*width) - w).abs() >= 1.0 || (js_round(*height) - h).abs() >= 1.0
             }) {
                 resize();
@@ -804,77 +985,139 @@ impl Live {
         });
     }
 
-    fn invalidate(&self) {
+    fn invalidate_rect(&self) {
         self.measured.set(None);
         self.dirty.set(true);
+    }
+
+    fn invalidate_size(&self) {
+        self.size_dirty.set(true);
+        self.invalidate_rect();
+    }
+
+    fn paint_stroke(&self, el: &HtmlElement) {
+        if self.resolved.explicit || self.resolved.mode == "fill" {
+            return;
+        }
+        let [_, (_, stroke), ..] = &self.original;
+        let fallback = if el.is(".v-badge.-test") {
+            "var(--v-ink)"
+        } else if el.is(".v-badge.-dashed") {
+            "var(--v-text-2)"
+        } else if el.is(".v-select:disabled") {
+            "var(--v-disabled-edge)"
+        } else if el.is(".v-select") {
+            "var(--v-edge)"
+        } else {
+            "var(--v-border)"
+        };
+        el.style_to(
+            "--mstroke",
+            if stroke.is_empty() { fallback } else { stroke },
+        );
+    }
+
+    fn choose_fill(&self, el: &HtmlElement, background: String, sheet: String) -> String {
+        let [(_, fill), ..] = &self.original;
+        if !clear(&background) {
+            background
+        } else if !fill.is_empty() {
+            fill.clone()
+        } else if !sheet.trim().is_empty() {
+            sheet.trim().to_string()
+        } else {
+            surface_fill(el).to_string()
+        }
+    }
+
+    fn repaint_initial(&self, host: &Host, initial: &InitialStyle) {
+        let el = &host.el;
+        let pending_state = !host.signature.borrow().is_empty()
+            && host.sign_with_corner(&initial.corner) != *host.signature.borrow();
+        self.paint_stroke(el);
+        if let Some((background, sheet)) = &initial.fill {
+            let next = self.choose_fill(el, background.clone(), sheet.clone());
+            el.style_to("--mfill", &next);
+        }
+        host.painted
+            .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
+        host.relevant_style.replace(relevant_style_text(el));
+        if !pending_state {
+            host.signature
+                .replace(host.sign_with_corner(&initial.corner));
+        }
     }
 
     /// Copies the host's own background and border colour onto the outline. An explicit host is
     /// left to its author's variables, which follow the theme by themselves.
     fn repaint(&self, host: &Host) {
         let el = &host.el;
-        let pending_state =
-            !host.signature.borrow().is_empty() && host.sign() != *host.signature.borrow();
-        let [(_, fill), (_, stroke), ..] = &self.original;
-        if !self.resolved.explicit && self.resolved.mode != "fill" {
-            let fallback = if el.is(".v-badge.-test") {
-                "var(--v-ink)"
-            } else if el.is(".v-badge.-dashed") {
-                "var(--v-text-2)"
-            } else if el.is(".v-select:disabled") {
-                "var(--v-disabled-edge)"
-            } else if el.is(".v-select") {
-                "var(--v-edge)"
-            } else {
-                "var(--v-border)"
-            };
-            el.style_to(
-                "--mstroke",
-                if stroke.is_empty() { fallback } else { stroke },
-            );
-        }
-        if !self.resolved.explicit && self.resolved.mode != "stroke" {
+        let need_fill = !self.resolved.explicit && self.resolved.mode != "stroke";
+        let transition = if need_fill {
             // The stylesheet hides a host's background while it has a `svg.v-morph`, so take that
             // class off to read it, with transitions off to read where the colour is heading.
             let style = el.style();
-            let (transition, priority) = (
+            let saved = (
                 el.inline("transition-property"),
                 style.get_property_priority("transition-property"),
             );
             let _ = style.set_property_with_priority("transition-property", "none", "important");
             let _ = self.svg.class_list().remove_1("v-morph");
-            el.style_to("--mfill", "");
-            let background = el.computed("background-color");
-            let sheet = el.computed("--mfill");
-            let next = if !clear(&background) {
-                background
-            } else if !fill.is_empty() {
-                fill.clone()
-            } else if !sheet.trim().is_empty() {
-                sheet.trim().to_string()
-            } else {
-                surface_fill(el).to_string()
-            };
+            Some(saved)
+        } else {
+            None
+        };
+        let style = computed_style(el);
+        let corner = property(style.as_ref(), "border-top-left-radius");
+        let background = if need_fill {
+            property(style.as_ref(), "background-color")
+        } else {
+            String::new()
+        };
+        let mut sheet = if need_fill {
+            property(style.as_ref(), "--mfill")
+        } else {
+            String::new()
+        };
+        let pending_state = !host.signature.borrow().is_empty()
+            && host.sign_with_corner(&corner) != *host.signature.borrow();
+        self.corner.replace(corner.clone());
+        self.corner_fresh.set(true);
+        self.paint_stroke(el);
+        if need_fill {
+            let [(_, fill), ..] = &self.original;
+            if clear(&background) && fill.is_empty() {
+                el.style_to("--mfill", "");
+                sheet = el.computed("--mfill");
+            }
+            let next = self.choose_fill(el, background, sheet);
             let _ = self.svg.class_list().add_1("v-morph");
             el.style_to("--mfill", &next);
+        }
+        if let Some((transition, priority)) = transition {
             if transition.is_empty() {
                 el.style_to("transition-property", "");
             } else {
-                let _ =
-                    style.set_property_with_priority("transition-property", &transition, &priority);
+                let _ = el.style().set_property_with_priority(
+                    "transition-property",
+                    &transition,
+                    &priority,
+                );
             }
         }
         host.painted
             .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
+        host.relevant_style.replace(relevant_style_text(el));
         if !pending_state {
-            host.signature.replace(host.sign());
+            host.signature.replace(host.sign_with_corner(&corner));
         }
     }
 
     /// Measures and draws now, before the browser paints.
     fn redraw(&self, host: &Host) {
-        self.measure(host, dom::now());
-        if self.draw(host, dom::now(), 0.0) {
+        let time = dom::now();
+        self.measure(host, time);
+        if self.draw(host, time, 0.0, viewport()) {
             wake_outlines();
         }
     }
@@ -917,10 +1160,25 @@ impl Live {
             return;
         }
         let pointer = ENGINE.with(|engine| engine.pointer.get());
+        let epoch = ENGINE.with(|engine| engine.pointer_epoch.get());
+        self.rect_fresh.set(false);
         self.body(host, |body| {
-            let stale = self.measured.get().is_none_or(|at| time - at > 250.0);
             let near = pointer.0 > -1e3 && body.bounds.near(pointer, body.tier.range + 40.0);
-            if stale || near || body.press.to != 0.0 || body.lobe.x > 0.02 || body.jiggle > 0.0 {
+            let active = body.lobe.x > 0.02 || body.jiggle > 0.0 || body.ripple > 0.0 || body.focus;
+            let pointer_moved = epoch != self.pointer_epoch.get();
+            let read = match self.measured.get() {
+                None => true,
+                Some(at) => {
+                    if body.press.to != 0.0 {
+                        true
+                    } else if near {
+                        time - at >= 120.0
+                    } else {
+                        time - at >= 250.0 && (pointer_moved || active)
+                    }
+                }
+            };
+            if read {
                 let rect = host.el.get_bounding_client_rect();
                 body.bounds = Bounds {
                     left: rect.left(),
@@ -929,10 +1187,11 @@ impl Live {
                     height: rect.height(),
                 };
                 self.measured.set(Some(time));
+                self.pointer_epoch.set(epoch);
+                self.rect_fresh.set(true);
             }
-            self.resized.set(
-                js_round(body.bounds.width) != body.w || js_round(body.bounds.height) != body.h,
-            );
+            let size_dirty = self.size_dirty.replace(false);
+            self.resized.set(body.w == 0.0 || size_dirty);
         });
     }
 
@@ -942,20 +1201,32 @@ impl Live {
         body.reshape();
         self.dirty.set(true);
         self.drawn.borrow_mut().clear();
-        let rect = el.get_bounding_client_rect();
-        body.bounds = Bounds {
-            left: rect.left(),
-            top: rect.top(),
-            width: rect.width(),
-            height: rect.height(),
+        let bounds = if self.rect_fresh.replace(false) {
+            body.bounds
+        } else {
+            let rect = el.get_bounding_client_rect();
+            let bounds = Bounds {
+                left: rect.left(),
+                top: rect.top(),
+                width: rect.width(),
+                height: rect.height(),
+            };
+            body.bounds = bounds;
+            bounds
         };
-        let (w, h) = (js_round(rect.width()), js_round(rect.height()));
+        let (w, h) = (js_round(bounds.width), js_round(bounds.height));
         if w == 0.0 || h == 0.0 || (w == body.w && h == body.h) {
             return;
         }
         (body.w, body.h) = (w, h);
         let capsule = w.min(h) / 2.0;
-        let corner = el.computed("border-top-left-radius");
+        let corner = if self.corner_fresh.replace(false) {
+            self.corner.borrow().clone()
+        } else {
+            let corner = el.computed("border-top-left-radius");
+            self.corner.replace(corner.clone());
+            corner
+        };
         let number = |text: &str| {
             text.trim_end_matches(|c: char| !c.is_ascii_digit())
                 .parse::<f64>()
@@ -1002,7 +1273,7 @@ impl Live {
     }
 
     /// Advances and paints one frame. Returns whether another is needed.
-    fn draw(&self, host: &Host, time: f64, dt: f64) -> bool {
+    fn draw(&self, host: &Host, time: f64, dt: f64, viewport: (f64, f64)) -> bool {
         let (el, cfg) = (&host.el, self.cfg.get());
         if !el.is_connected() {
             return false;
@@ -1072,23 +1343,12 @@ impl Live {
             && body.tier.lobes != 0.0
             && cfg.drift != 0.0
             && (body.near || body.inside);
+        let (vw, vh) = viewport;
         let in_view = !dom::hidden()
-            && dom::window().is_none_or(|w| {
-                let vw = w
-                    .inner_width()
-                    .ok()
-                    .and_then(|v| v.as_f64())
-                    .unwrap_or(f64::INFINITY);
-                let vh = w
-                    .inner_height()
-                    .ok()
-                    .and_then(|v| v.as_f64())
-                    .unwrap_or(f64::INFINITY);
-                body.bounds.right() > 0.0
-                    && body.bounds.left < vw
-                    && body.bounds.bottom() > 0.0
-                    && body.bounds.top < vh
-            });
+            && body.bounds.right() > 0.0
+            && body.bounds.left < vw
+            && body.bounds.bottom() > 0.0
+            && body.bounds.top < vh;
         self.dirty.set(false);
         out.active || (!self.still && (wanders || (in_view && (!self.colors.is_empty() || spins))))
     }
@@ -1163,5 +1423,31 @@ impl Drop for Live {
         for (name, value) in &self.original {
             el.style_to(name, value);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn class_comparison_ignores_only_marker_classes() {
+        assert!(same_class_set_except_markers(
+            Some("v-btn v-morph-host"),
+            Some("v-morph-live v-btn v-morph-rel")
+        ));
+        assert!(same_class_set_except_markers(
+            Some("a b v-morph-host"),
+            Some("b a b")
+        ));
+        assert!(same_class_set_except_markers(None, Some("v-morph-host")));
+        assert!(!same_class_set_except_markers(
+            Some("v-btn v-morph-host"),
+            Some("v-btn -ghost v-morph-host")
+        ));
+        assert!(!same_class_set_except_markers(
+            Some("v-btn"),
+            Some("v-select")
+        ));
     }
 }

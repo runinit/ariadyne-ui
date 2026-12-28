@@ -413,8 +413,9 @@ struct Written {
 /// Paints frames on a rendered icon. It only writes to the icon's own groups, and gives them back
 /// when dropped.
 pub(crate) struct Painter {
-    svg: Element,
     parts: Vec<(String, Element)>,
+    organic: Vec<(Element, String)>,
+    draw_lines: Vec<(Element, Vec<(Element, f64)>)>,
     amplitude: f64,
     frames: Box<dyn Fn(f64) -> Frame>,
     written: Vec<Written>,
@@ -426,9 +427,17 @@ impl Painter {
             .into_iter()
             .filter_map(|part| Some((part.get_attribute("data-icon-part")?, part)))
             .collect();
+        let organic = select(svg, "path[data-icon-organic-line]")
+            .into_iter()
+            .filter_map(|path| {
+                let source = path.get_attribute("data-icon-organic-source")?;
+                Some((path, source))
+            })
+            .collect();
         Self {
-            svg: svg.clone(),
             parts,
+            organic,
+            draw_lines: Vec::new(),
             amplitude,
             frames: Box::new(frames),
             written: Vec::new(),
@@ -456,12 +465,12 @@ impl Painter {
     }
 
     pub fn paint(&mut self, progress: f64) {
-        for path in select(&self.svg, "path[data-icon-organic-line]") {
-            if let Some(source) = path.get_attribute("data-icon-organic-source") {
-                let pulse = (PI * progress.clamp(0.0, 1.0)).sin() * amount(self.amplitude);
-                self.set(&path, "d", organic_motion_path(&source, pulse * 0.18));
-            }
+        let organic = std::mem::take(&mut self.organic);
+        for (path, source) in &organic {
+            let pulse = (PI * progress.clamp(0.0, 1.0)).sin() * amount(self.amplitude);
+            self.set(path, "d", organic_motion_path(source, pulse * 0.18));
         }
+        self.organic = organic;
         for (part, pose) in (self.frames)(progress) {
             let name = match part {
                 Part::Glyph => "glyph".to_string(),
@@ -482,17 +491,33 @@ impl Painter {
                 self.set(&group, "opacity", opacity.to_string());
             }
             if let Some(draw) = pose.draw {
-                for line in select(&group, "path,line,polyline,polygon,rect,circle,ellipse") {
-                    let length = line
-                        .dyn_ref::<SvgGeometryElement>()
-                        .map_or(0.0, |line| f64::from(line.get_total_length()));
-                    self.set(&line, "stroke-dasharray", format!("{length} {length}"));
+                let index = match self.draw_lines.iter().position(|(key, _)| *key == group) {
+                    Some(index) => index,
+                    None => {
+                        let lines =
+                            select(&group, "path,line,polyline,polygon,rect,circle,ellipse")
+                                .into_iter()
+                                .map(|line| {
+                                    let length = line
+                                        .dyn_ref::<SvgGeometryElement>()
+                                        .map_or(0.0, |line| f64::from(line.get_total_length()));
+                                    (line, length)
+                                })
+                                .collect();
+                        self.draw_lines.push((group.clone(), lines));
+                        self.draw_lines.len() - 1
+                    }
+                };
+                let lines = std::mem::take(&mut self.draw_lines[index].1);
+                for (line, length) in &lines {
+                    self.set(line, "stroke-dasharray", format!("{length} {length}"));
                     self.set(
-                        &line,
+                        line,
                         "stroke-dashoffset",
                         (length * (1.0 - draw)).to_string(),
                     );
                 }
+                self.draw_lines[index].1 = lines;
             }
         }
     }

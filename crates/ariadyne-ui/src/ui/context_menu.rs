@@ -51,7 +51,7 @@ use crate::{
             dom,
             timer::{self, Timer},
         },
-        capture_active_element, restore_focus, use_body_pointer_events_none, use_overlay_layer,
+        capture_active_element, restore_focus, use_modal_pointer_shield, use_overlay_layer,
         use_overlay_position_anchor,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
@@ -711,10 +711,10 @@ fn ContextMenuContentInner(
     let is_open = (root.open)();
     let open_signal: ReadSignal<bool> = root.open.into();
     let modal_open = use_memo(move || root.modal && (root.open)());
-    use_body_pointer_events_none(modal_open.into());
 
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
+    use_modal_pointer_shield(modal_open.into(), portal, content_el.into());
     let open_sub_id = use_signal(|| None::<usize>);
     let search = use_signal(String::new);
     let search_timer = use_hook(|| CopyValue::new(None::<Timer>));
@@ -873,7 +873,11 @@ fn ContextMenuContentInner(
         "data-align": align.as_str(),
         "data-orientation": "vertical",
         "data-radix-menu-content": "",
-        style: "outline: none; pointer-events: auto;",
+        style: if is_open {
+            "outline: none; pointer-events: auto;"
+        } else {
+            "outline: none; pointer-events: none;"
+        },
         onmounted: on_content_mount,
         onkeydown: on_keydown,
         onpointermove: on_pointermove,
@@ -1909,7 +1913,11 @@ fn ContextMenuSubContentInner(
         "data-align": align.as_str(),
         "data-orientation": "vertical",
         "data-radix-menu-content": "",
-        style: "outline: none; pointer-events: auto;",
+        style: if is_open {
+            "outline: none; pointer-events: auto;"
+        } else {
+            "outline: none; pointer-events: none;"
+        },
         onmounted: on_content_mount,
         onkeydown: on_keydown,
         onpointermove: on_pointermove,

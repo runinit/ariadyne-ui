@@ -204,6 +204,9 @@ impl Layer {
 
     /// Fades out, then gives up its place: a transparent layer still takes part in scrolling.
     fn hide(self: &Rc<Self>, immediate: bool) {
+        if !self.placed.get() && self.lanes[4].get() == 0.0 {
+            return;
+        }
         if immediate {
             self.lanes[4].jump(0.0);
             return self.clear();
@@ -372,6 +375,7 @@ struct Group {
     hover: Rc<Layer>,
     trail: Rc<Layer>,
     landing: RefCell<Option<Landing>>,
+    previewed: RefCell<Option<Element>>,
     phases: RefCell<Vec<Timer>>,
     /// The active item, and the marker attribute it had before.
     marked: RefCell<Option<(HtmlElement, Option<String>)>>,
@@ -445,6 +449,7 @@ pub(crate) fn mount(el: HtmlElement, options: FlowOptions) -> Option<FlowGroup> 
         trail: Layer::new("trail", &styles),
         styles,
         landing: RefCell::default(),
+        previewed: RefCell::default(),
         phases: RefCell::default(),
         marked: RefCell::default(),
         previous: RefCell::default(),
@@ -667,8 +672,11 @@ impl Group {
         let ours = |record: &web_sys::MutationRecord| {
             let target = record.target().and_then(|t| t.dyn_into::<Element>().ok());
             let layer = |el: &Element| self.layers.iter().any(|layer| **layer == *el);
-            target.is_some_and(|el| layer(&el) || el.parent_element().is_some_and(|p| layer(&p)))
-                || (on_host(record) && name(record) == "class")
+            target.is_some_and(|el| {
+                layer(&el)
+                    || el.parent_element().is_some_and(|p| layer(&p))
+                    || el.within("svg.v-morph").is_some()
+            }) || (on_host(record) && name(record) == "class")
         };
         if records.iter().all(ours) {
             return;
@@ -681,6 +689,7 @@ impl Group {
         }
         if records.iter().any(|r| r.type_() == "childList") {
             // The previewed item may be gone without the pointer having left it.
+            self.previewed.take();
             self.hover.hide(true);
             if self.layers[0].parent_node().as_ref() != Some(&**self.el) {
                 self.reseat.set(true);
@@ -745,28 +754,36 @@ impl Group {
     }
 
     fn active(&self) -> Option<HtmlElement> {
-        let candidates = self.candidates(true);
+        let candidates = self.candidates(false);
         let focus = dom::document().and_then(|d| d.active_element());
         let focused = |item: &HtmlElement| {
             focus
                 .as_ref()
                 .is_some_and(|focus| item.contains(Some(focus)))
         };
-        let chosen = |selector: &str| candidates.iter().find(|item| item.is(selector)).cloned();
+        let visible = |item: &HtmlElement| item.get_client_rects().length() > 0;
         if self.kind == FlowKind::Fill {
-            return self
-                .options
-                .active
-                .and_then(chosen)
-                .or_else(|| candidates.iter().find(|item| focused(item)).cloned());
+            let chosen = self.options.active.and_then(|selector| {
+                candidates
+                    .iter()
+                    .find(|item| item.is(selector) && visible(item))
+                    .cloned()
+            });
+            return chosen.or_else(|| {
+                candidates
+                    .iter()
+                    .find(|item| focused(item) && visible(item))
+                    .cloned()
+            });
         }
         candidates
             .iter()
             .find(|item| {
-                item.is(self.options.active.unwrap_or(ACTIVE))
+                let matches = item.is(self.options.active.unwrap_or(ACTIVE))
                     || (self.is_menu
                         && (focus.as_ref() == Some(&***item)
-                            || item.has_attribute("data-highlighted")))
+                            || item.has_attribute("data-highlighted")));
+                matches && visible(item)
             })
             .cloned()
     }
@@ -814,6 +831,7 @@ impl Group {
     /// Takes the layers and markers off again.
     fn detach(&self) {
         self.end_phases();
+        self.previewed.take();
         self.hover.hide(true);
         self.layers.iter().for_each(|layer| layer.remove());
         self.unmark();
@@ -863,6 +881,7 @@ impl Group {
     }
 
     fn end_hover(&self) {
+        self.previewed.take();
         if self.attached.get() {
             self.hover
                 .hide(flow::is_quiet(Some(&self.el)) || dom::hidden());
@@ -941,6 +960,10 @@ impl Group {
         let Some(item) = item else {
             return self.end_hover();
         };
+        if self.previewed.borrow().as_ref() == Some(&item) {
+            return;
+        }
+        self.previewed.replace(Some(item.clone()));
         let speed = settings.flow.speed;
         self.hover.paint(
             &self.around(&item),

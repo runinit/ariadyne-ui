@@ -5,7 +5,8 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure, convert::FromWasmAbi};
 use web_sys::{
     AddEventListenerOptions, Document, Element, EventTarget, HtmlElement, IntersectionObserver,
     IntersectionObserverEntry, IntersectionObserverInit, MediaQueryList, MutationObserver,
-    MutationObserverInit, MutationRecord, PointerEvent, ResizeObserver, Window,
+    MutationObserverInit, MutationRecord, PointerEvent, ResizeObserver, ResizeObserverEntry,
+    Window,
 };
 
 pub(crate) fn window() -> Option<Window> {
@@ -296,6 +297,23 @@ pub(crate) struct Resizes {
     _closure: Closure<dyn FnMut(Array)>,
 }
 
+fn border_box_size(entry: &ResizeObserverEntry) -> (f64, f64) {
+    let sizes = entry.border_box_size();
+    if sizes.length() > 0 {
+        let size = sizes.get(0);
+        let read = |name| {
+            js_sys::Reflect::get(&size, &JsValue::from_str(name))
+                .ok()
+                .and_then(|value| value.as_f64())
+        };
+        if let (Some(width), Some(height)) = (read("inlineSize"), read("blockSize")) {
+            return (width, height);
+        }
+    }
+    let rect = entry.content_rect();
+    (rect.width(), rect.height())
+}
+
 impl Resizes {
     /// `f` gets each target's content width and height.
     pub fn new(mut f: impl FnMut(Vec<(f64, f64)>) + 'static) -> Option<Self> {
@@ -306,6 +324,26 @@ impl Resizes {
             f(sizes
                 .map(|e| (e.content_rect().width(), e.content_rect().height()))
                 .collect());
+        });
+        let observer = ResizeObserver::new(closure.as_ref().unchecked_ref()).ok()?;
+        Some(Self {
+            observer,
+            _closure: closure,
+        })
+    }
+
+    /// `f` gets each target, its untransformed border-box width and its height.
+    pub fn tracked(mut f: impl FnMut(Vec<(Element, f64, f64)>) + 'static) -> Option<Self> {
+        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+            let sizes = entries
+                .iter()
+                .filter_map(|e| e.dyn_into::<web_sys::ResizeObserverEntry>().ok())
+                .map(|e| {
+                    let (width, height) = border_box_size(&e);
+                    (e.target(), width, height)
+                })
+                .collect();
+            f(sizes);
         });
         let observer = ResizeObserver::new(closure.as_ref().unchecked_ref()).ok()?;
         Some(Self {
@@ -388,6 +426,9 @@ impl ElementExt for Element {
         self.closest(selector).ok().flatten()
     }
     fn attr(&self, name: &str, value: &str) {
+        if self.get_attribute(name).as_deref() == Some(value) {
+            return;
+        }
         let _ = self.set_attribute(name, value);
     }
     fn computed(&self, property: &str) -> String {
@@ -416,6 +457,9 @@ impl StyleExt for HtmlElement {
     }
     fn style_to(&self, property: &str, value: &str) {
         let style = self.style();
+        if style.get_property_value(property).unwrap_or_default() == value {
+            return;
+        }
         let _ = if value.is_empty() {
             style.remove_property(property).map(|_| ())
         } else {
@@ -432,6 +476,9 @@ impl StyleExt for web_sys::SvgElement {
     }
     fn style_to(&self, property: &str, value: &str) {
         let style = self.style();
+        if style.get_property_value(property).unwrap_or_default() == value {
+            return;
+        }
         let _ = if value.is_empty() {
             style.remove_property(property).map(|_| ())
         } else {

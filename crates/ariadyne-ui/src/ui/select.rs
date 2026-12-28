@@ -28,8 +28,8 @@ use crate::{
     motion::{
         FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
         PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, restore_focus,
-        use_body_pointer_events_none, use_flow_appearance, use_flow_group, use_flow_press,
-        use_morph, use_overlay_layer, use_overlay_position,
+        use_flow_appearance, use_flow_group, use_flow_press, use_modal_pointer_shield, use_morph,
+        use_overlay_layer, use_overlay_position,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -1354,8 +1354,8 @@ fn SelectContentInner(
         }
     });
 
-    // Lock background pointer-events while the modal listbox is open, matching Radix Select.
-    use_body_pointer_events_none(ctx.open.into());
+    // Shield background pointer events while the modal listbox is open, matching Radix Select.
+    use_modal_pointer_shield(ctx.open.into(), true, content_el.into());
 
     // Highlight and focus the selected enabled item (or first/last edge) once all mounted
     // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).
@@ -1528,7 +1528,10 @@ fn SelectContentInner(
     base.push(style("display", "flex"));
     base.push(style("flex-direction", "column"));
     base.push(style("outline", "none"));
-    base.push(style("pointer-events", "auto"));
+    base.push(style(
+        "pointer-events",
+        if is_open { "auto" } else { "none" },
+    ));
     base.push(style("--select-anchor-width", format!("{trigger_width}px")));
     let merged = merge(vec![base, attributes]);
 

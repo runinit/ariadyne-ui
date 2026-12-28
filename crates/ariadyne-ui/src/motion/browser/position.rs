@@ -8,7 +8,8 @@ use super::{
 use crate::position::{PositionOptions, Rect, compute_position};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use web_sys::{Event, HtmlElement};
+use wasm_bindgen::JsCast;
+use web_sys::{Element, Event, HtmlElement};
 
 /// Anchor target for overlay positioning: either a DOM element or a viewport coordinate.
 #[derive(Clone, Debug, PartialEq)]
@@ -89,23 +90,85 @@ fn dpr() -> f64 {
         .unwrap_or(1.0)
 }
 
+fn parse_transform_scale(text: &str, name: &str) -> (f64, f64) {
+    let Some(start) = text.find(name) else {
+        return (1.0, 1.0);
+    };
+    let rest = &text[start + name.len()..];
+    let end = rest.find(')').unwrap_or(rest.len());
+    let values: Vec<f64> = rest[..end]
+        .split([',', ' '])
+        .filter_map(|value| value.trim().parse().ok())
+        .collect();
+    let Some(x) = values
+        .first()
+        .copied()
+        .filter(|x| x.is_finite() && *x > 0.0)
+    else {
+        return (1.0, 1.0);
+    };
+    let y = values
+        .get(1)
+        .copied()
+        .filter(|y| y.is_finite() && *y > 0.0)
+        .unwrap_or(x);
+    (x, y)
+}
+
+/// Border-box size in layout pixels, ignoring inline scale/transform animations.
+fn unscaled_size(el: &HtmlElement, width: f64, height: f64) -> (f64, f64) {
+    let (mut sx, mut sy) = (1.0, 1.0);
+    let scale = el.inline("scale");
+    if !scale.is_empty() {
+        let values: Vec<f64> = scale
+            .split_whitespace()
+            .filter_map(|value| value.parse().ok())
+            .collect();
+        if let Some(x) = values
+            .first()
+            .copied()
+            .filter(|x| x.is_finite() && *x > 0.0)
+        {
+            let y = values
+                .get(1)
+                .copied()
+                .filter(|y| y.is_finite() && *y > 0.0)
+                .unwrap_or(x);
+            sx *= x;
+            sy *= y;
+        }
+    }
+    let transform = el.inline("transform");
+    if !transform.is_empty() {
+        let (x, y) = parse_transform_scale(&transform, "scale(");
+        sx *= x;
+        sy *= y;
+    }
+    (width / sx, height / sy)
+}
+
+type MeasuredSizes = ((f64, f64), (f64, f64), (f64, f64));
+
 fn measure_and_apply(
     anchor: &OverlayAnchor,
     wrapper: &HtmlElement,
     content: &HtmlElement,
     config: PositionConfig,
-) {
-    let anchor_rect = match anchor {
+    rtl: bool,
+    z_index: &str,
+) -> Option<MeasuredSizes> {
+    let (anchor_rect, anchor_size) = match anchor {
         OverlayAnchor::Element(el) => {
             let a = el.get_bounding_client_rect();
-            Rect::new(a.left(), a.top(), a.width(), a.height())
+            (
+                Rect::new(a.left(), a.top(), a.width(), a.height()),
+                unscaled_size(el, a.width(), a.height()),
+            )
         }
-        OverlayAnchor::Point(x, y) => Rect::new(*x, *y, 0.0, 0.0),
+        OverlayAnchor::Point(x, y) => (Rect::new(*x, *y, 0.0, 0.0), (0.0, 0.0)),
     };
     let viewport = viewport_rect();
     let ratio = dpr();
-    let rtl = content.computed("direction") == "rtl";
-    let z_index = content.computed("z-index");
     let mut options = config.options;
     options.rtl = rtl;
 
@@ -160,7 +223,7 @@ fn measure_and_apply(
         }
     }
 
-    let Some(pos) = pos else { return };
+    let pos = pos?;
 
     wrapper.style_to("transform", &format!("translate({}px, {}px)", pos.x, pos.y));
     if ratio >= 1.5 {
@@ -168,7 +231,7 @@ fn measure_and_apply(
     } else {
         wrapper.style_to("will-change", "");
     }
-    wrapper.style_to("z-index", &z_index);
+    wrapper.style_to("z-index", z_index);
     wrapper.style_to(
         "--radix-popper-transform-origin",
         &format!("{} {}", pos.transform_origin_x, pos.transform_origin_y),
@@ -189,6 +252,10 @@ fn measure_and_apply(
     }
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
+    let wrapper_size = unscaled_size(wrapper, measured.width(), measured.height());
+    let content_rect = content.get_bounding_client_rect();
+    let content_size = unscaled_size(content, content_rect.width(), content_rect.height());
+    Some((anchor_size, wrapper_size, content_size))
 }
 
 /// Mounts positioning and optional top-layer presentation on `wrapper` for `content` anchored to
@@ -202,6 +269,17 @@ pub(crate) fn mount(
     if config.portal {
         call_popover_method(&wrapper, "showPopover");
     }
+    let computed =
+        dom::window().and_then(|window| window.get_computed_style(&content).ok().flatten());
+    let rtl = computed
+        .as_ref()
+        .and_then(|style| style.get_property_value("direction").ok())
+        .unwrap_or_default()
+        == "rtl";
+    let z_index = computed
+        .as_ref()
+        .and_then(|style| style.get_property_value("z-index").ok())
+        .unwrap_or_default();
 
     // Write static wrapper/content properties once on mount rather than on every scroll event.
     wrapper.style_to("position", "fixed");
@@ -231,19 +309,29 @@ pub(crate) fn mount(
     );
 
     let updating = Rc::new(Cell::new(false));
+    let sizes: Rc<RefCell<MeasuredSizes>> = Rc::new(RefCell::new((
+        (0.0_f64, 0.0_f64),
+        (0.0_f64, 0.0_f64),
+        (0.0_f64, 0.0_f64),
+    )));
     let update = {
-        let (anchor, wrapper, content, updating) = (
+        let (anchor, wrapper, content, updating, sizes) = (
             anchor.clone(),
             wrapper.clone(),
             content.clone(),
             updating.clone(),
+            sizes.clone(),
         );
         Rc::new(move || {
             if updating.get() {
                 return;
             }
             updating.set(true);
-            measure_and_apply(&anchor, &wrapper, &content, config);
+            if let Some(measured) =
+                measure_and_apply(&anchor, &wrapper, &content, config, rtl, &z_index)
+            {
+                *sizes.borrow_mut() = measured;
+            }
             updating.set(false);
         })
     };
@@ -268,10 +356,38 @@ pub(crate) fn mount(
         })
     };
 
+    let anchor_target: Option<Element> = match &anchor {
+        OverlayAnchor::Element(el) => Some(el.clone().unchecked_into()),
+        OverlayAnchor::Point(_, _) => None,
+    };
+    let wrapper_target: Element = wrapper.clone().unchecked_into();
+    let content_target: Element = content.clone().unchecked_into();
     let resizes = {
         let update = update.clone();
-        Resizes::new(move |_| update()).inspect(|observer| {
-            if let OverlayAnchor::Element(el) = &anchor {
+        let sizes = sizes.clone();
+        let observe_anchor = anchor.clone();
+        Resizes::tracked(move |entries| {
+            let expected = *sizes.borrow();
+            let differs = entries.iter().any(|(target, width, height)| {
+                let expected = if anchor_target.as_ref().is_some_and(|el| el == target) {
+                    Some(expected.0)
+                } else if target == &wrapper_target {
+                    Some(expected.1)
+                } else if target == &content_target {
+                    Some(expected.2)
+                } else {
+                    None
+                };
+                expected.is_some_and(|(measured_width, measured_height)| {
+                    (width - measured_width).abs() >= 0.5 || (height - measured_height).abs() >= 0.5
+                })
+            });
+            if differs {
+                update();
+            }
+        })
+        .inspect(|observer| {
+            if let OverlayAnchor::Element(el) = &observe_anchor {
                 observer.observe(el);
             }
             observer.observe(&wrapper);

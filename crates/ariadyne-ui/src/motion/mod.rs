@@ -15,12 +15,9 @@ pub(crate) mod settings;
 pub(crate) mod shapes;
 pub mod theme_transition;
 
-#[cfg(feature = "overlays")]
-pub(crate) use hooks::use_overlay_position_with_anchor_attrs;
 pub(crate) use hooks::{
-    BROWSER, Channels, PointerGestureResetGuard, Surface, arm_pointer_gesture_reset,
-    focus_no_scroll, use_behaviour, use_choreography, use_disclosure_height, use_live_behaviour,
-    use_loop, use_motion_visibility,
+    BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
+    use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
     Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,
@@ -28,6 +25,11 @@ pub use hooks::{
     restore_focus, trap_tab, use_body_pointer_events_none, use_depth, use_flow_appearance,
     use_flow_group, use_flow_press, use_morph, use_overlay_layer, use_overlay_position,
     use_overlay_position_anchor, use_scroll_lock, use_top_layer,
+};
+#[cfg(feature = "overlays")]
+pub(crate) use hooks::{
+    PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, use_modal_pointer_shield,
+    use_overlay_position_with_anchor_attrs,
 };
 #[cfg(feature = "effects")]
 pub(crate) use hooks::{Stage, use_ambient_motion, use_guidance_motion};

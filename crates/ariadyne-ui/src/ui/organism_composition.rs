@@ -576,6 +576,7 @@ struct ParticleRuntimeInner {
     context: CanvasRenderingContext2d,
     width: f64,
     height: f64,
+    last_pixel_ratio: Option<f64>,
     count: usize,
     assembled: bool,
     settled: bool,
@@ -716,13 +717,16 @@ impl ParticleRuntimeInner {
         self.width = f64::from(self.host.client_width()).max(1.0);
         self.height = f64::from(self.host.client_height()).max(1.0);
         let pixel_ratio = dom::window().map_or(1.0, |w| w.device_pixel_ratio().clamp(1.0, 2.0));
-        self.canvas
-            .set_width((self.width * pixel_ratio).round() as u32);
-        self.canvas
-            .set_height((self.height * pixel_ratio).round() as u32);
-        let _ = self
-            .context
-            .set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
+        let next_w = (self.width * pixel_ratio).round() as u32;
+        let next_h = (self.height * pixel_ratio).round() as u32;
+        let ratio_changed = self.last_pixel_ratio.replace(pixel_ratio) != Some(pixel_ratio);
+        if self.canvas.width() != next_w || self.canvas.height() != next_h || ratio_changed {
+            self.canvas.set_width(next_w);
+            self.canvas.set_height(next_h);
+            let _ = self
+                .context
+                .set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
+        }
         let previous_count = self.particles.len();
         self.sync_particles();
         let initial_frames = self.read_frames();
@@ -813,6 +817,7 @@ impl ParticleRuntime {
             context,
             width: 1.0,
             height: 1.0,
+            last_pixel_ratio: None,
             count,
             assembled: true,
             settled: false,
