@@ -5,7 +5,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 ## Current status
 
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9 in progress.** The 9.1 lab baseline is recorded. The [9.2 candidate review](PERFORMANCE.md#review-of-7d84ae3) found keyboard, touch and idle issues. Correct these before the next wave. Device validation remains open. Follow the [execution plan](PHASE_9.md) for performance, custom themes, geometry and preset blocks.
+- **Phase 9 in progress.** The 9.1 lab baseline and [9.2 corrections](PERFORMANCE.md#phase-92-corrections--2026-12-28) are recorded. [9.2C](PHASE_9.md#92c--interaction-reliability-and-morph-scaling) starts with two failed interactions and a controlled morph benchmark. Device validation remains open. See the [execution plan](PHASE_9.md) for later waves.
 - The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
