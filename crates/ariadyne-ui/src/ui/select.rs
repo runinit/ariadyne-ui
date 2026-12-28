@@ -1333,7 +1333,6 @@ fn SelectContentInner(
         };
         #[cfg(target_arch = "wasm32")]
         if BROWSER {
-            update_scroll_edges(Some(&_vp), can_scroll_up, can_scroll_down);
             let vp_scroll = _vp.clone();
             let scroll_listener = dom::listen(&_vp, "scroll", move |_: web_sys::Event| {
                 update_scroll_edges(Some(&vp_scroll), can_scroll_up, can_scroll_down);
@@ -1344,6 +1343,8 @@ fn SelectContentInner(
             });
             if let Some(ref obs) = resize_obs {
                 obs.observe(&_vp);
+            } else {
+                update_scroll_edges(Some(&_vp), can_scroll_up, can_scroll_down);
             }
             scroll_guard.set(Some(ScrollObserverHolder(
                 ScrollButtonGuard {

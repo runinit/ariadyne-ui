@@ -5,7 +5,7 @@ use super::{
     frame::{self, Ticker},
     overlay::call_popover_method,
 };
-use crate::position::{PositionOptions, Rect, compute_position};
+use crate::position::{ComputedPosition, PositionOptions, Rect, compute_position};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
@@ -149,6 +149,58 @@ fn unscaled_size(el: &HtmlElement, width: f64, height: f64) -> (f64, f64) {
 
 type MeasuredSizes = ((f64, f64), (f64, f64), (f64, f64));
 
+#[allow(clippy::too_many_arguments)]
+fn needs_remeasure_pass(
+    prefix: &str,
+    vars_changed: bool,
+    previously_constrained: bool,
+    floating_width: f64,
+    floating_height: f64,
+    available_width: f64,
+    available_height: f64,
+    anchor_width: f64,
+    popover_uses_anchor_width: bool,
+) -> bool {
+    if !vars_changed {
+        return false;
+    }
+    let constrained_now =
+        floating_height > available_height - 1.0 || floating_width > available_width - 1.0;
+    let anchor_width_dep = (prefix == "select" && floating_width < anchor_width - 0.5)
+        || (prefix == "popover"
+            && popover_uses_anchor_width
+            && (floating_width - anchor_width).abs() >= 0.5);
+    constrained_now || previously_constrained || anchor_width_dep
+}
+
+fn popper_vars(computed: &ComputedPosition) -> [(&'static str, String); 4] {
+    [
+        (
+            "--radix-popper-available-width",
+            format!("{}px", computed.available_width),
+        ),
+        (
+            "--radix-popper-available-height",
+            format!("{}px", computed.available_height),
+        ),
+        (
+            "--radix-popper-anchor-width",
+            format!("{}px", computed.anchor_width),
+        ),
+        (
+            "--radix-popper-anchor-height",
+            format!("{}px", computed.anchor_height),
+        ),
+    ]
+}
+
+fn write_popper_vars(wrapper: &HtmlElement, computed: &ComputedPosition) {
+    for (name, value) in popper_vars(computed) {
+        wrapper.style_to(name, &value);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn measure_and_apply(
     anchor: &OverlayAnchor,
     wrapper: &HtmlElement,
@@ -156,6 +208,8 @@ fn measure_and_apply(
     config: PositionConfig,
     rtl: bool,
     z_index: &str,
+    wrote_prefix_aliases: &Cell<bool>,
+    prev_constrained: &Cell<bool>,
 ) -> Option<MeasuredSizes> {
     let (anchor_rect, anchor_size) = match anchor {
         OverlayAnchor::Element(el) => {
@@ -172,58 +226,91 @@ fn measure_and_apply(
     let mut options = config.options;
     options.rtl = rtl;
 
-    // Re-measure up to 3 passes so content constrained by `--radix-popper-available-height`
-    // settles just like Floating UI's `size` reset loop.
-    let mut prev_size = (0.0_f64, 0.0_f64);
-    let mut prev_vars = (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    let mut pos = None;
+    // Read phase: measure before writing any inherited custom properties or transform.
     let mut measured = wrapper.get_bounding_client_rect();
-    for pass in 0..3 {
-        let floating_rect = Rect::new(0.0, 0.0, measured.width(), measured.height());
-        let computed = compute_position(anchor_rect, floating_rect, viewport, ratio, &options);
-        let next_vars = (
-            computed.available_width,
-            computed.available_height,
-            computed.anchor_width,
-            computed.anchor_height,
+    let mut content_rect = content.get_bounding_client_rect();
+
+    let floating_rect = Rect::new(0.0, 0.0, measured.width(), measured.height());
+    let mut pos = compute_position(anchor_rect, floating_rect, viewport, ratio, &options);
+    let next_vars = popper_vars(&pos);
+    let vars_changed = next_vars
+        .iter()
+        .any(|(name, value)| wrapper.inline(name) != *value);
+
+    // Write phase: batch alias and popper variable writes.
+    if !wrote_prefix_aliases.replace(true) {
+        let prefix = config.prefix;
+        content.style_to(
+            &format!("--radix-{prefix}-content-transform-origin"),
+            "var(--radix-popper-transform-origin)",
         );
-        let vars_changed = next_vars != prev_vars;
-        if vars_changed {
-            wrapper.style_to(
-                "--radix-popper-available-width",
-                &format!("{}px", computed.available_width),
-            );
-            wrapper.style_to(
-                "--radix-popper-available-height",
-                &format!("{}px", computed.available_height),
-            );
-            wrapper.style_to(
-                "--radix-popper-anchor-width",
-                &format!("{}px", computed.anchor_width),
-            );
-            wrapper.style_to(
-                "--radix-popper-anchor-height",
-                &format!("{}px", computed.anchor_height),
-            );
-            prev_vars = next_vars;
-        }
-        let size = (floating_rect.width, floating_rect.height);
-        pos = Some(computed);
-        if !vars_changed
-            || (pass > 0
-                && (size.0 - prev_size.0).abs() < 0.01
-                && (size.1 - prev_size.1).abs() < 0.01)
-        {
-            break;
-        }
-        prev_size = size;
-        measured = wrapper.get_bounding_client_rect();
-        if (measured.width() - size.0).abs() < 0.01 && (measured.height() - size.1).abs() < 0.01 {
-            break;
-        }
+        content.style_to(
+            &format!("--radix-{prefix}-content-available-width"),
+            "var(--radix-popper-available-width)",
+        );
+        content.style_to(
+            &format!("--radix-{prefix}-content-available-height"),
+            "var(--radix-popper-available-height)",
+        );
+        content.style_to(
+            &format!("--radix-{prefix}-trigger-width"),
+            "var(--radix-popper-anchor-width)",
+        );
+        content.style_to(
+            &format!("--radix-{prefix}-trigger-height"),
+            "var(--radix-popper-anchor-height)",
+        );
+    }
+    if vars_changed {
+        write_popper_vars(wrapper, &pos);
     }
 
-    let pos = pos?;
+    let popover_uses_anchor_width = config.prefix == "popover"
+        && content.is(r#".v-multi-select__popover,[data-slot="combobox-content"]"#);
+    let need_remeasure = needs_remeasure_pass(
+        config.prefix,
+        vars_changed,
+        prev_constrained.get(),
+        floating_rect.width,
+        floating_rect.height,
+        pos.available_width,
+        pos.available_height,
+        pos.anchor_width,
+        popover_uses_anchor_width,
+    );
+    prev_constrained.set(
+        measured.height() > pos.available_height - 1.0
+            || measured.width() > pos.available_width - 1.0,
+    );
+
+    // Re-measure up to 2 extra passes (matching the prior 3-pass max) only when content is
+    // constrained by the available size or depends on the anchor width.
+    if need_remeasure {
+        let mut last_vars = next_vars;
+        let mut prev_size = (floating_rect.width, floating_rect.height);
+        for _ in 0..2 {
+            measured = wrapper.get_bounding_client_rect();
+            let size = (measured.width(), measured.height());
+            let size_changed =
+                (size.0 - prev_size.0).abs() >= 0.01 || (size.1 - prev_size.1).abs() >= 0.01;
+            if !size_changed {
+                break;
+            }
+            let rect = Rect::new(0.0, 0.0, size.0, size.1);
+            pos = compute_position(anchor_rect, rect, viewport, ratio, &options);
+            let vars = popper_vars(&pos);
+            if vars != last_vars {
+                write_popper_vars(wrapper, &pos);
+                last_vars = vars;
+            }
+            prev_constrained.set(
+                measured.height() > pos.available_height - 1.0
+                    || measured.width() > pos.available_width - 1.0,
+            );
+            content_rect = content.get_bounding_client_rect();
+            prev_size = size;
+        }
+    }
 
     wrapper.style_to("transform", &format!("translate({}px, {}px)", pos.x, pos.y));
     if ratio >= 1.5 {
@@ -253,7 +340,6 @@ fn measure_and_apply(
     content.attr("data-side", pos.side.as_str());
     content.attr("data-align", pos.align.as_str());
     let wrapper_size = unscaled_size(wrapper, measured.width(), measured.height());
-    let content_rect = content.get_bounding_client_rect();
     let content_size = unscaled_size(content, content_rect.width(), content_rect.height());
     Some((anchor_size, wrapper_size, content_size))
 }
@@ -266,6 +352,11 @@ pub(crate) fn mount(
     content: HtmlElement,
     config: PositionConfig,
 ) -> PositionGuard {
+    // Write static wrapper box properties while the wrapper is still display: none.
+    wrapper.style_to("position", "fixed");
+    wrapper.style_to("left", "0px");
+    wrapper.style_to("top", "0px");
+    wrapper.style_to("min-width", "max-content");
     if config.portal {
         call_popover_method(&wrapper, "showPopover");
     }
@@ -281,33 +372,8 @@ pub(crate) fn mount(
         .and_then(|style| style.get_property_value("z-index").ok())
         .unwrap_or_default();
 
-    // Write static wrapper/content properties once on mount rather than on every scroll event.
-    wrapper.style_to("position", "fixed");
-    wrapper.style_to("left", "0px");
-    wrapper.style_to("top", "0px");
-    wrapper.style_to("min-width", "max-content");
-    let prefix = config.prefix;
-    content.style_to(
-        &format!("--radix-{prefix}-content-transform-origin"),
-        "var(--radix-popper-transform-origin)",
-    );
-    content.style_to(
-        &format!("--radix-{prefix}-content-available-width"),
-        "var(--radix-popper-available-width)",
-    );
-    content.style_to(
-        &format!("--radix-{prefix}-content-available-height"),
-        "var(--radix-popper-available-height)",
-    );
-    content.style_to(
-        &format!("--radix-{prefix}-trigger-width"),
-        "var(--radix-popper-anchor-width)",
-    );
-    content.style_to(
-        &format!("--radix-{prefix}-trigger-height"),
-        "var(--radix-popper-anchor-height)",
-    );
-
+    let wrote_prefix_aliases = Rc::new(Cell::new(false));
+    let prev_constrained = Rc::new(Cell::new(false));
     let updating = Rc::new(Cell::new(false));
     let sizes: Rc<RefCell<MeasuredSizes>> = Rc::new(RefCell::new((
         (0.0_f64, 0.0_f64),
@@ -322,14 +388,23 @@ pub(crate) fn mount(
             updating.clone(),
             sizes.clone(),
         );
+        let (wrote_prefix_aliases, prev_constrained) =
+            (wrote_prefix_aliases.clone(), prev_constrained.clone());
         Rc::new(move || {
             if updating.get() {
                 return;
             }
             updating.set(true);
-            if let Some(measured) =
-                measure_and_apply(&anchor, &wrapper, &content, config, rtl, &z_index)
-            {
+            if let Some(measured) = measure_and_apply(
+                &anchor,
+                &wrapper,
+                &content,
+                config,
+                rtl,
+                &z_index,
+                &wrote_prefix_aliases,
+                &prev_constrained,
+            ) {
                 *sizes.borrow_mut() = measured;
             }
             updating.set(false);
@@ -419,5 +494,50 @@ pub(crate) fn mount(
         _window_resize: window_resize,
         _scroll: scroll,
         _pending: pending,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remeasure_pass_only_runs_when_constrained_or_width_dependent() {
+        // Unconstrained desktop menus skip the extra pass.
+        assert!(!needs_remeasure_pass(
+            "select", true, false, 220.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        assert!(!needs_remeasure_pass(
+            "dropdown", true, false, 200.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        // Height or width collision triggers a re-measure pass.
+        assert!(needs_remeasure_pass(
+            "select", true, false, 200.0, 600.0, 800.0, 300.0, 220.0, false
+        ));
+        assert!(needs_remeasure_pass(
+            "select", true, false, 800.0, 240.0, 400.0, 600.0, 220.0, false
+        ));
+        // Select narrower than its trigger is width dependent; at or above the trigger it is not.
+        assert!(needs_remeasure_pass(
+            "select", true, false, 180.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        assert!(!needs_remeasure_pass(
+            "select", true, false, 220.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        // Popover width-dependent combobox/multi-select re-measures; an ordinary popover does not.
+        assert!(needs_remeasure_pass(
+            "popover", true, false, 180.0, 240.0, 800.0, 600.0, 220.0, true
+        ));
+        assert!(!needs_remeasure_pass(
+            "popover", true, false, 180.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        // Un-constraining after a previous constrained pass still re-measures once.
+        assert!(needs_remeasure_pass(
+            "select", true, true, 200.0, 240.0, 800.0, 600.0, 220.0, false
+        ));
+        // No variable change means no re-measure.
+        assert!(!needs_remeasure_pass(
+            "select", false, true, 600.0, 600.0, 400.0, 300.0, 220.0, false
+        ));
     }
 }

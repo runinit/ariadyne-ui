@@ -650,6 +650,10 @@ impl Group {
     /// Text changes width when its font arrives. Until then nothing is worth animating. Call this
     /// after measuring, which is what makes the browser ask for the font.
     fn await_fonts(&self) {
+        if dom::fonts_settled() {
+            self.initial.set(false);
+            return;
+        }
         let ready = self.later(|group| {
             group.initial.set(false);
             group.place(false);

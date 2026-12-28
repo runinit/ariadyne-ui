@@ -749,6 +749,17 @@ struct Live {
     guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
 }
 
+/// Uses the element's untransformed CSS border-box size when available so morph SVGs inside
+/// CSS-scaled ancestors (e.g. opening popovers) stay in the same coordinate space as
+/// `ResizeObserver` `borderBoxSize` instead of locking to a transiently scaled rect.
+fn resolve_morph_size(offset_w: i32, offset_h: i32, bounds_w: f64, bounds_h: f64) -> (f64, f64) {
+    if offset_w > 0 && offset_h > 0 {
+        (f64::from(offset_w), f64::from(offset_h))
+    } else {
+        (js_round(bounds_w), js_round(bounds_h))
+    }
+}
+
 impl Live {
     fn new(
         host: &Rc<Host>,
@@ -1214,7 +1225,12 @@ impl Live {
             body.bounds = bounds;
             bounds
         };
-        let (w, h) = (js_round(bounds.width), js_round(bounds.height));
+        let (w, h) = resolve_morph_size(
+            el.offset_width(),
+            el.offset_height(),
+            bounds.width,
+            bounds.height,
+        );
         if w == 0.0 || h == 0.0 || (w == body.w && h == body.h) {
             return;
         }
@@ -1449,5 +1465,14 @@ mod tests {
             Some("v-btn"),
             Some("v-select")
         ));
+    }
+
+    #[test]
+    fn morph_size_prefers_untransformed_layout_box_over_scaled_rect() {
+        // Inside an opening popover at scale(0.96), a 24x24 checkbox has bounds 23.04x23.04.
+        assert_eq!(resolve_morph_size(24, 24, 23.04, 23.04), (24.0, 24.0));
+        // Fallback to rounded bounding rect if offset dimensions are unavailable.
+        assert_eq!(resolve_morph_size(0, 0, 23.6, 18.2), (24.0, 18.0));
+        assert_eq!(resolve_morph_size(0, 0, 0.0, 0.0), (0.0, 0.0));
     }
 }

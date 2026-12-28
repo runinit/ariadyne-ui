@@ -515,6 +515,7 @@ impl Drop for FontsReadyGuard {
 struct FontWaiters {
     waiters: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
     callback: std::cell::OnceCell<Closure<dyn FnMut(JsValue)>>,
+    settled: std::cell::Cell<bool>,
 }
 
 thread_local! {
@@ -522,10 +523,21 @@ thread_local! {
 }
 
 fn drain_font_waiters(_: JsValue) {
-    let waiters = FONT_WAITERS.with(|state| std::mem::take(&mut *state.waiters.borrow_mut()));
+    let waiters = FONT_WAITERS.with(|state| {
+        state.settled.set(true);
+        std::mem::take(&mut *state.waiters.borrow_mut())
+    });
     for waiter in waiters {
         waiter();
     }
+}
+
+#[cfg_attr(
+    not(any(target_arch = "wasm32", feature = "effects")),
+    allow(dead_code)
+)]
+pub(crate) fn fonts_settled() -> bool {
+    FONT_WAITERS.with(|state| state.settled.get())
 }
 
 /// Runs `waiter` once `document.fonts.ready` resolves, using one reusable closure so unmounting
