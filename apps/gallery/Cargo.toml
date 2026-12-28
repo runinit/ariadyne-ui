@@ -13,6 +13,8 @@ dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
 
 [features]
 dev = ["dioxus/devtools", "dioxus/logger"]
+c2-fixture = []
+c2-metrics = ["c2-fixture", "ariadyne-ui/morph-metrics"]
 
 [lints]
 workspace = true

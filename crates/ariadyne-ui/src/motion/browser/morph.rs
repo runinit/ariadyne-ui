@@ -91,8 +91,27 @@ fn hosts() -> Vec<Rc<Host>> {
     })
 }
 
+/// Counts mounted hosts and those with a live decoration, for the opt-in metrics snapshot.
+#[cfg(feature = "morph-metrics")]
+pub(crate) fn host_counts() -> (usize, usize) {
+    ENGINE.with(|engine| {
+        let hosts = engine.hosts.borrow();
+        let mut mounted = 0;
+        let mut live = 0;
+        for host in hosts.iter().filter_map(Weak::upgrade) {
+            mounted += 1;
+            if host.live.borrow().is_some() {
+                live += 1;
+            }
+        }
+        (mounted, live)
+    })
+}
+
 /// Every host reads before any writes, so a frame costs one layout at most.
 pub(super) fn tick(time: f64) -> bool {
+    #[cfg(feature = "morph-metrics")]
+    crate::motion::metrics::begin_tick();
     let live: Vec<_> = hosts()
         .into_iter()
         .filter_map(|host| {
@@ -100,10 +119,17 @@ pub(super) fn tick(time: f64) -> bool {
             Some((host, live))
         })
         .collect();
+    #[cfg(feature = "morph-metrics")]
+    {
+        crate::motion::metrics::add_live_visits(live.len());
+        crate::motion::metrics::record_peak_live_hosts(live.len());
+    }
     if live.is_empty() {
         // Match upstream `useMorph`: never advance `previous` while no live morph bodies exist,
         // otherwise the first frame of a later interaction jumps by a clamped 50ms.
         ENGINE.with(|engine| engine.previous.set(None));
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::finish_tick(false);
         return false;
     }
     let dt = ENGINE.with(|engine| {
@@ -123,9 +149,12 @@ pub(super) fn tick(time: f64) -> bool {
         live.measure(host, time);
     }
     let viewport = viewport();
-    live.iter().fold(false, |active, (host, live)| {
+    let active = live.iter().fold(false, |active, (host, live)| {
         live.draw(host, time, dt, viewport) || active
-    })
+    });
+    #[cfg(feature = "morph-metrics")]
+    crate::motion::metrics::finish_tick(active);
+    active
 }
 
 /// Follows the pointer, the viewport and the theme while any host is mounted.
@@ -265,7 +294,28 @@ fn clear(color: &str) -> bool {
 }
 
 fn computed_style(el: &HtmlElement) -> Option<web_sys::CssStyleDeclaration> {
+    #[cfg(feature = "morph-metrics")]
+    crate::motion::metrics::record_style_or_box_read();
     dom::window()?.get_computed_style(el).ok().flatten()
+}
+
+#[cfg(feature = "morph-metrics")]
+fn set_transform_html(el: &HtmlElement, value: &str) {
+    crate::motion::metrics::record_transform_attempt();
+    if el.inline("transform") != value {
+        crate::motion::metrics::record_transform_write();
+    }
+    el.style_to("transform", value);
+}
+
+#[cfg(feature = "morph-metrics")]
+fn set_transform_svg(svg: &SvgElement, value: &str) {
+    crate::motion::metrics::record_transform_attempt();
+    if svg.inline("transform") != value {
+        crate::motion::metrics::record_transform_write();
+        crate::motion::metrics::record_aux_write();
+    }
+    svg.style_to("transform", value);
 }
 
 fn property(style: Option<&web_sys::CssStyleDeclaration>, name: &str) -> String {
@@ -358,7 +408,11 @@ fn same_class_set_except_markers(old: Option<&str>, new: Option<&str>) -> bool {
 fn surface_fill(el: &Element) -> &'static str {
     let background = el
         .ancestors()
-        .map(|p| p.computed("background-color"))
+        .map(|p| {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_style_or_box_read();
+            p.computed("background-color")
+        })
         .find(|color| !clear(color))
         .unwrap_or_default();
     let channels: Vec<f64> = background
@@ -627,6 +681,8 @@ impl Host {
     fn sync(self: &Rc<Self>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = if self.live.borrow().is_some() {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_style_or_box_read();
             self.el.computed("border-top-left-radius")
         } else {
             self.corner.borrow().clone()
@@ -646,6 +702,8 @@ impl Host {
             if next_structural == *self.structural_sig.borrow() && same_motion && same_resolved {
                 live.repair(self);
                 live.schedule_repaint();
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_host_in_place_repaint();
                 self.signature.replace(self.sign_with_corner(&corner));
                 return;
             }
@@ -660,6 +718,8 @@ impl Host {
     }
 
     fn rebuild(self: &Rc<Self>) {
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_host_rebuild();
         let corner = self.attach();
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
@@ -962,6 +1022,8 @@ impl Live {
         for name in &MARKERS[..if self.relative { 3 } else { 2 }] {
             // Adding a present class still counts as a mutation, which would call us again.
             if !classes.contains(name) {
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_layout_write();
                 let _ = classes.add_1(name);
             }
         }
@@ -1094,10 +1156,16 @@ impl Live {
         } else {
             "var(--v-border)"
         };
-        el.style_to(
-            "--mstroke",
-            if stroke.is_empty() { fallback } else { stroke },
-        );
+        let value = if stroke.is_empty() {
+            fallback
+        } else {
+            stroke.as_str()
+        };
+        #[cfg(feature = "morph-metrics")]
+        if el.inline("--mstroke") != value {
+            crate::motion::metrics::record_layout_write();
+        }
+        el.style_to("--mstroke", value);
     }
 
     fn choose_fill(&self, el: &HtmlElement, background: String, sheet: String) -> String {
@@ -1120,6 +1188,10 @@ impl Live {
         self.paint_stroke(el);
         if let Some((background, sheet)) = &initial.fill {
             let next = self.choose_fill(el, background.clone(), sheet.clone());
+            #[cfg(feature = "morph-metrics")]
+            if el.inline("--mfill") != next {
+                crate::motion::metrics::record_layout_write();
+            }
             el.style_to("--mfill", &next);
         }
         host.painted
@@ -1148,7 +1220,15 @@ impl Live {
                 el.inline("transition-property"),
                 style.get_property_priority("transition-property"),
             );
+            #[cfg(feature = "morph-metrics")]
+            if saved.0 != "none" || saved.1 != "important" {
+                crate::motion::metrics::record_layout_write();
+            }
             let _ = style.set_property_with_priority("transition-property", "none", "important");
+            #[cfg(feature = "morph-metrics")]
+            if live.svg.class_list().contains("v-morph") {
+                crate::motion::metrics::record_layout_write();
+            }
             let _ = live.svg.class_list().remove_1("v-morph");
             Some(saved)
         } else {
@@ -1205,17 +1285,43 @@ impl Live {
         if need_fill {
             let [(_, fill), ..] = &live.original;
             if clear(&background) && fill.is_empty() {
+                #[cfg(feature = "morph-metrics")]
+                if !el.inline("--mfill").is_empty() {
+                    crate::motion::metrics::record_layout_write();
+                }
                 el.style_to("--mfill", "");
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_style_or_box_read();
                 sheet = el.computed("--mfill");
             }
             let next = live.choose_fill(el, background, sheet);
+            #[cfg(feature = "morph-metrics")]
+            if !live.svg.class_list().contains("v-morph") {
+                crate::motion::metrics::record_layout_write();
+            }
             let _ = live.svg.class_list().add_1("v-morph");
+            #[cfg(feature = "morph-metrics")]
+            if el.inline("--mfill") != next {
+                crate::motion::metrics::record_layout_write();
+            }
             el.style_to("--mfill", &next);
         }
         if let Some((transition, priority)) = transition {
             if transition.is_empty() {
+                #[cfg(feature = "morph-metrics")]
+                if !el.inline("transition-property").is_empty() {
+                    crate::motion::metrics::record_layout_write();
+                }
                 el.style_to("transition-property", "");
             } else {
+                #[cfg(feature = "morph-metrics")]
+                {
+                    let current = el.inline("transition-property");
+                    let current_priority = el.style().get_property_priority("transition-property");
+                    if current != transition || current_priority != priority {
+                        crate::motion::metrics::record_layout_write();
+                    }
+                }
                 let _ = el.style().set_property_with_priority(
                     "transition-property",
                     &transition,
@@ -1316,6 +1422,8 @@ impl Live {
                 }
             };
             if read {
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_rect_read();
                 let rect = host.el.get_bounding_client_rect();
                 body.bounds = Bounds {
                     left: rect.left(),
@@ -1341,6 +1449,8 @@ impl Live {
         let bounds = if self.rect_fresh.replace(false) {
             body.bounds
         } else {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_rect_read();
             let rect = el.get_bounding_client_rect();
             let bounds = Bounds {
                 left: rect.left(),
@@ -1351,6 +1461,11 @@ impl Live {
             body.bounds = bounds;
             bounds
         };
+        #[cfg(feature = "morph-metrics")]
+        {
+            crate::motion::metrics::record_style_or_box_read();
+            crate::motion::metrics::record_style_or_box_read();
+        }
         let (w, h) = resolve_morph_size(
             el.offset_width(),
             el.offset_height(),
@@ -1365,6 +1480,8 @@ impl Live {
         let corner = if self.corner_fresh.replace(false) {
             self.corner.borrow().clone()
         } else {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_style_or_box_read();
             let corner = el.computed("border-top-left-radius");
             self.corner.replace(corner.clone());
             corner
@@ -1388,6 +1505,11 @@ impl Live {
             None if self.resolved.explicit => capsule,
             None => original.filter(|r| *r < 200.0).map_or(capsule, |r| {
                 let radius = host.radius.get().unwrap_or_else(|| {
+                    #[cfg(feature = "morph-metrics")]
+                    {
+                        crate::motion::metrics::record_style_or_box_read();
+                        crate::motion::metrics::record_style_or_box_read();
+                    }
                     r.min(f64::from(el.offset_width().min(el.offset_height())) / 2.0)
                 });
                 host.radius.set(Some(radius));
@@ -1402,32 +1524,49 @@ impl Live {
         body.base = named.unwrap_or_else(|| rim(w, h, radius, quality));
         let pad = padding(&body.tier, &cfg, w, h);
         let (width, height) = (w + 2.0 * pad, h + 2.0 * pad);
-        self.svg
-            .attr("viewBox", &format!("{} {} {width} {height}", -pad, -pad));
-        self.svg.attr(
-            "style",
-            &format!(
-                "position:absolute;left:{}px;top:{}px;width:{width}px;height:{height}px;pointer-events:none;overflow:visible;z-index:-1",
-                -pad, -pad
-            ),
+        let view_box = format!("{} {} {width} {height}", -pad, -pad);
+        #[cfg(feature = "morph-metrics")]
+        if self.svg.get_attribute("viewBox").as_deref() != Some(view_box.as_str()) {
+            crate::motion::metrics::record_layout_write();
+        }
+        self.svg.attr("viewBox", &view_box);
+        let svg_style = format!(
+            "position:absolute;left:{}px;top:{}px;width:{width}px;height:{height}px;pointer-events:none;overflow:visible;z-index:-1",
+            -pad, -pad
         );
-        el.style_to("--mpad", &format!("{pad}px"));
+        #[cfg(feature = "morph-metrics")]
+        if self.svg.get_attribute("style").as_deref() != Some(svg_style.as_str()) {
+            crate::motion::metrics::record_layout_write();
+        }
+        self.svg.attr("style", &svg_style);
+        let mpad = format!("{pad}px");
+        #[cfg(feature = "morph-metrics")]
+        if el.inline("--mpad") != mpad {
+            crate::motion::metrics::record_layout_write();
+        }
+        el.style_to("--mpad", &mpad);
     }
 
     /// Advances and paints one frame. Returns whether another is needed.
     fn draw(&self, host: &Host, time: f64, dt: f64, viewport: (f64, f64)) -> bool {
         let (el, cfg) = (&host.el, self.cfg.get());
         if !el.is_connected() {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_host_frame(false, false);
             return false;
         }
         let mut slot = host.body.borrow_mut();
         let Some(body) = slot.as_mut() else {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_host_frame(false, false);
             return false;
         };
         if self.resized.replace(false) {
             self.resize(host, body);
         }
         if body.w == 0.0 || body.h == 0.0 || body.bounds.width == 0.0 || body.bounds.height == 0.0 {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_host_frame(false, false);
             return false;
         }
         let pointer = ENGINE.with(|engine| engine.pointer.get());
@@ -1442,7 +1581,11 @@ impl Live {
             self.still,
             throttle,
         );
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_body_step(out.throttled);
         if *self.drawn.borrow() != out.d {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_path_change();
             self.path.attr("d", &out.d);
             self.drawn.replace(out.d);
         }
@@ -1450,10 +1593,16 @@ impl Live {
         self.draw_dots(body, &cfg, &out.points);
         if let Some(overlays) = &self.overlays {
             overlays.paint(&out.points, body, &cfg);
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_aux_write();
         }
         if !self.colors.is_empty() && !self.still {
-            self.path
-                .attr("fill", &morph_paint::cycle(&self.colors, seconds));
+            let fill = morph_paint::cycle(&self.colors, seconds);
+            #[cfg(feature = "morph-metrics")]
+            if self.path.get_attribute("fill").as_deref() != Some(fill.as_str()) {
+                crate::motion::metrics::record_aux_write();
+            }
+            self.path.attr("fill", &fill);
         }
         if spins {
             let turn = if self.still {
@@ -1461,6 +1610,9 @@ impl Live {
             } else {
                 format!("rotate({}deg)", (seconds * 40.0) % 360.0)
             };
+            #[cfg(feature = "morph-metrics")]
+            set_transform_svg(&self.svg, &turn);
+            #[cfg(not(feature = "morph-metrics"))]
             self.svg.style_to("transform", &turn);
         }
         let squeeze = (out.press > 0.004 && !self.still).then(|| {
@@ -1473,13 +1625,23 @@ impl Live {
         let (_, resting) = &self.original[3];
         // A host with a stable hit area squeezes only its outline.
         if el.has_attribute("data-stable-hit") {
+            #[cfg(feature = "morph-metrics")]
+            set_transform_html(el, resting);
+            #[cfg(not(feature = "morph-metrics"))]
             el.style_to("transform", resting);
             if !spins {
-                self.svg
-                    .style_to("transform", squeeze.as_deref().unwrap_or_default());
+                let value = squeeze.as_deref().unwrap_or_default();
+                #[cfg(feature = "morph-metrics")]
+                set_transform_svg(&self.svg, value);
+                #[cfg(not(feature = "morph-metrics"))]
+                self.svg.style_to("transform", value);
             }
         } else {
-            el.style_to("transform", squeeze.as_deref().unwrap_or(resting));
+            let value = squeeze.as_deref().unwrap_or(resting);
+            #[cfg(feature = "morph-metrics")]
+            set_transform_html(el, value);
+            #[cfg(not(feature = "morph-metrics"))]
+            el.style_to("transform", value);
         }
         let wanders = body.tier.depth != 0.0
             && body.tier.lobes != 0.0
@@ -1492,12 +1654,20 @@ impl Live {
             && body.bounds.bottom() > 0.0
             && body.bounds.top < vh;
         self.dirty.set(false);
-        out.active || (!self.still && (wanders || (in_view && (!self.colors.is_empty() || spins))))
+        let active = out.active
+            || (!self.still && (wanders || (in_view && (!self.colors.is_empty() || spins))));
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_host_frame(active, in_view);
+        active
     }
 
     fn draw_echo(&self, body: &Body, cfg: &MorphConfig, points: &[(f64, f64)]) {
-        self.echo
-            .style_to("display", if cfg.echo { "" } else { "none" });
+        let display = if cfg.echo { "" } else { "none" };
+        #[cfg(feature = "morph-metrics")]
+        if self.echo.inline("display") != display {
+            crate::motion::metrics::record_aux_write();
+        }
+        self.echo.style_to("display", display);
         if cfg.echo {
             let offset = (
                 cfg.echo_off * body.seed.cos(),
@@ -1510,19 +1680,30 @@ impl Live {
                 .iter()
                 .map(|(x, y)| (grow(*x, body.w, offset.0), grow(*y, body.h, offset.1)))
                 .collect();
-            self.echo.attr("d", &path(&points, body.base.poly));
+            let d = path(&points, body.base.poly);
+            #[cfg(feature = "morph-metrics")]
+            if self.echo.get_attribute("d").as_deref() != Some(d.as_str()) {
+                crate::motion::metrics::record_aux_write();
+            }
+            self.echo.attr("d", &d);
         }
     }
 
     fn draw_dots(&self, body: &Body, cfg: &MorphConfig, points: &[(f64, f64)]) {
         let count = cfg.dots.max(0.0) as u32;
-        self.dots
-            .style_to("display", if count > 0 { "" } else { "none" });
+        let display = if count > 0 { "" } else { "none" };
+        #[cfg(feature = "morph-metrics")]
+        if self.dots.inline("display") != display {
+            crate::motion::metrics::record_aux_write();
+        }
+        self.dots.style_to("display", display);
         while self.dots.child_element_count() > count {
             let Some(last) = self.dots.last_element_child() else {
                 break;
             };
             last.remove();
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_aux_write();
         }
         for i in 0..count {
             let Some(dot) = self.dots.children().item(i).or_else(|| {
@@ -1530,6 +1711,8 @@ impl Live {
                     "circle",
                     &[("r", &fixed(2.0 + (f64::from(i) * 7.0 + body.seed) % 3.0, 1))],
                 )?;
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_aux_write();
                 let _ = self.dots.append_child(&dot);
                 Some(dot.into())
             }) else {
@@ -1539,8 +1722,18 @@ impl Live {
             let at = (f64::from(i) / cfg.dots * samples as f64 + body.seed * 3.0).floor() as usize
                 % samples;
             let (sample, out) = (&body.base.samples[at], 8.0 + f64::from(i) * 3.0);
-            dot.attr("cx", &fixed(points[at].0 + sample.nx * out, 2));
-            dot.attr("cy", &fixed(points[at].1 + sample.ny * out, 2));
+            let cx = fixed(points[at].0 + sample.nx * out, 2);
+            #[cfg(feature = "morph-metrics")]
+            if dot.get_attribute("cx").as_deref() != Some(cx.as_str()) {
+                crate::motion::metrics::record_aux_write();
+            }
+            dot.attr("cx", &cx);
+            let cy = fixed(points[at].1 + sample.ny * out, 2);
+            #[cfg(feature = "morph-metrics")]
+            if dot.get_attribute("cy").as_deref() != Some(cy.as_str()) {
+                crate::motion::metrics::record_aux_write();
+            }
+            dot.attr("cy", &cy);
         }
     }
 }

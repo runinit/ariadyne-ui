@@ -18,6 +18,17 @@ pub fn set_lang(lang: &str) {
     }
 }
 
+/// Sets `data-seed` on the document element for deterministic outlines.
+#[cfg(feature = "c2-fixture")]
+pub fn set_seed(seed: &str) {
+    if let Some(root) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+    {
+        let _ = root.set_attribute("data-seed", seed);
+    }
+}
+
 /// Sets the theme on the document element, where the stylesheet reads it.
 pub fn set_mode(dark: bool) {
     let mode = if dark { "dark" } else { "light" };

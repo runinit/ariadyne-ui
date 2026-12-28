@@ -3,6 +3,8 @@
 //! `/?only=button&mode=dark` shows one specimen and nothing else; `just parity` compares that page
 //! with upstream.
 
+#[cfg(feature = "c2-fixture")]
+mod c2_fixture;
 mod parity;
 mod specimens;
 
@@ -16,6 +18,10 @@ fn main() {
     if parity::query("only").is_none() {
         parity::set_lang("en");
     }
+    #[cfg(feature = "c2-fixture")]
+    if let Some(seed) = parity::query("seed") {
+        parity::set_seed(&seed);
+    }
     dioxus::launch(App);
 }
 
@@ -26,6 +32,8 @@ fn starts_dark() -> bool {
 #[component]
 fn App() -> Element {
     let only = use_hook(|| parity::query("only"));
+    #[cfg(feature = "c2-fixture")]
+    let fixture = use_hook(|| parity::query("fixture"));
     let mut dark = use_signal(starts_dark);
     let mut filter = use_signal(String::new);
     let mut selected = use_signal(|| {
@@ -35,6 +43,16 @@ fn App() -> Element {
             .unwrap_or("button")
             .to_string()
     });
+
+    #[cfg(feature = "c2-fixture")]
+    if let Some(mode) =
+        fixture.filter(|name| matches!(name.as_str(), "c2-morph" | "c2-composition-menu"))
+    {
+        return rsx! {
+            AriadyneStyles {}
+            c2_fixture::Fixture { mode }
+        };
+    }
 
     rsx! {
         AriadyneStyles {}

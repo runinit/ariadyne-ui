@@ -47,6 +47,8 @@ pub(crate) struct Frame {
     pub points: Vec<(f64, f64)>,
     pub press: f64,
     pub active: bool,
+    #[cfg(feature = "morph-metrics")]
+    pub throttled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -229,6 +231,8 @@ impl Body {
         {
             return Frame {
                 active: false,
+                #[cfg(feature = "morph-metrics")]
+                throttled: true,
                 ..frame.clone()
             };
         }
@@ -336,6 +340,8 @@ impl Body {
             points,
             press,
             active,
+            #[cfg(feature = "morph-metrics")]
+            throttled: false,
         };
         self.drawn = Some((time * 1000.0, frame.clone()));
         frame

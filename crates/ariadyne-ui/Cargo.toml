@@ -41,6 +41,7 @@ webgl = [
     "web-sys/WebglLoseContext",
 ]
 full = ["core", "overlays", "charts", "effects", "webgl"]
+morph-metrics = []
 
 [dependencies]
 dioxus = { workspace = true, features = ["lib"] }

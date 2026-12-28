@@ -10,6 +10,8 @@ pub(crate) mod choreography;
 mod clock;
 pub(crate) mod geometry;
 mod hooks;
+#[cfg(feature = "morph-metrics")]
+pub mod metrics;
 mod preferences;
 pub(crate) mod settings;
 pub(crate) mod shapes;
