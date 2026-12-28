@@ -1,0 +1,1505 @@
+// Shared browser instrumentation, readiness helpers, CDP tracing, and menu
+// interaction measurement for ARIADYNE UI Phase 9.1 performance workloads.
+// Zero external dependencies beyond Node built-ins; Playwright objects are
+// passed in by the runner.
+
+export const PROFILES = {
+  "desktop-1280": {
+    id: "desktop-1280",
+    viewport: { width: 1280, height: 900 },
+    hasTouch: false,
+    isMobile: false,
+    cpuThrottleRate: 1,
+    reducedMotion: "no-preference",
+  },
+  "desktop-cpu4x": {
+    id: "desktop-cpu4x",
+    viewport: { width: 1280, height: 900 },
+    hasTouch: false,
+    isMobile: false,
+    cpuThrottleRate: 4,
+    reducedMotion: "no-preference",
+  },
+  "mobile-390-touch": {
+    id: "mobile-390-touch",
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    cpuThrottleRate: 1,
+    reducedMotion: "no-preference",
+  },
+  "mobile-320-touch": {
+    id: "mobile-320-touch",
+    viewport: { width: 320, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    cpuThrottleRate: 1,
+    reducedMotion: "no-preference",
+  },
+};
+
+const TRACE_CATEGORIES = [
+  "devtools.timeline",
+  "blink.user_timing",
+  "v8.execute",
+  "disabled-by-default-devtools.timeline",
+  "disabled-by-default-devtools.timeline.frame",
+  "disabled-by-default-devtools.timeline.stack",
+  "disabled-by-default-devtools.timeline.invalidationTracking",
+  "latencyInfo",
+  "rail",
+  "cc",
+  "gpu",
+  "viz",
+];
+
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Return a deterministic alternating/shuffled copy of `conditions` so A/B
+ * conditions alternate cleanly across visits.
+ */
+export function deterministicVisitOrder(conditions, visitIndex, seed = 20261227) {
+  const list = Array.isArray(conditions) ? [...conditions] : [];
+  if (list.length <= 1) return list;
+  if (list.length === 2) {
+    return (visitIndex + seed) % 2 === 1 ? [list[1], list[0]] : list;
+  }
+  const mixedSeed = (seed ^ Math.imul(visitIndex + 1, 0x9e3779b1)) >>> 0;
+  const rng = mulberry32(mixedSeed);
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  if (visitIndex % 2 === 1) {
+    list.reverse();
+  }
+  return list;
+}
+
+/**
+ * Collect pageerror and console error messages, ignoring benign `/_dioxus`
+ * WebSocket errors emitted by static-served debug builds.
+ */
+export function attachErrorCollectors(page, label, errors) {
+  if (!page || !Array.isArray(errors)) return;
+  page.on("pageerror", (err) => {
+    errors.push(`${label} pageerror: ${err?.message ?? String(err)}`);
+  });
+  page.on("console", (msg) => {
+    if (msg.type() !== "error") return;
+    const text = msg.text();
+    if (text.includes("_dioxus")) return;
+    errors.push(`${label} console.error: ${text}`);
+  });
+}
+
+/**
+ * Install buffered PerformanceObservers and WeakRef-backed WebAssembly memory
+ * tracking in BOTH the main host document and all child iframes.
+ */
+export async function installPerfObservers(context) {
+  await context.addInitScript(() => {
+    if (window.__perfObserversInstalled) return;
+    window.__perfObserversInstalled = true;
+
+    const perfState = {
+      events: [],
+      lcp: [],
+      cls: 0,
+      paints: [],
+      longTasks: [],
+      timeOrigin: performance.timeOrigin,
+    };
+    window.__perfEvents = perfState;
+
+    const wasmState = {
+      memories: [],
+      instantiations: [],
+    };
+    window.__perfWasm = wasmState;
+
+    const hasWeakRef = typeof WeakRef === "function";
+    const recordMemory = (mem) => {
+      if (!mem || !hasWeakRef) return;
+      try {
+        if (typeof WebAssembly !== "undefined" && mem instanceof WebAssembly.Memory) {
+          wasmState.memories.push(new WeakRef(mem));
+        }
+      } catch {
+        // Ignore cross-realm or unexpected objects.
+      }
+    };
+
+    const recordExports = (target) => {
+      if (!target) return;
+      const instance = target.instance || target;
+      const exportsObj = instance && instance.exports;
+      if (!exportsObj || typeof exportsObj !== "object") return;
+      for (const value of Object.values(exportsObj)) {
+        if (
+          typeof WebAssembly !== "undefined" &&
+          value instanceof WebAssembly.Memory
+        ) {
+          recordMemory(value);
+        }
+      }
+    };
+
+    const observe = (options, handler) => {
+      if (typeof PerformanceObserver !== "function") return;
+      try {
+        const observer = new PerformanceObserver((list) => {
+          try {
+            handler(list.getEntries());
+          } catch {
+            // Keep observer alive even if an individual entry is malformed.
+          }
+        });
+        observer.observe(options);
+      } catch {
+        // Entry type unsupported in this browser configuration.
+      }
+    };
+
+    const pushEventEntry = (entry) => {
+      perfState.events.push({
+        name: entry.name,
+        entryType: entry.entryType,
+        startTime: entry.startTime,
+        processingStart: entry.processingStart,
+        processingEnd: entry.processingEnd,
+        duration: entry.duration,
+        interactionId: entry.interactionId ?? 0,
+        cancelable: Boolean(entry.cancelable),
+      });
+    };
+
+    observe({ type: "event", buffered: true, durationThreshold: 0 }, (entries) => {
+      for (const entry of entries) pushEventEntry(entry);
+    });
+    observe({ type: "first-input", buffered: true }, (entries) => {
+      for (const entry of entries) pushEventEntry(entry);
+    });
+    observe({ type: "largest-contentful-paint", buffered: true }, (entries) => {
+      for (const entry of entries) {
+        perfState.lcp.push({
+          startTime: entry.startTime,
+          size: entry.size ?? 0,
+          elementTag: entry.element?.tagName ?? null,
+        });
+      }
+    });
+    observe({ type: "layout-shift", buffered: true }, (entries) => {
+      for (const entry of entries) {
+        if (!entry.hadRecentInput && typeof entry.value === "number") {
+          perfState.cls += entry.value;
+        }
+      }
+    });
+    observe({ type: "paint", buffered: true }, (entries) => {
+      for (const entry of entries) {
+        perfState.paints.push({
+          name: entry.name,
+          startTime: entry.startTime,
+        });
+      }
+    });
+    observe({ type: "longtask", buffered: true }, (entries) => {
+      for (const entry of entries) {
+        perfState.longTasks.push({
+          name: entry.name,
+          startTime: entry.startTime,
+          duration: entry.duration,
+        });
+      }
+    });
+
+    if (typeof WebAssembly !== "undefined") {
+      try {
+        const OrigMemory = WebAssembly.Memory;
+        if (typeof OrigMemory === "function") {
+          function TrackedMemory(descriptor) {
+            const mem = new OrigMemory(descriptor);
+            recordMemory(mem);
+            return mem;
+          }
+          TrackedMemory.prototype = OrigMemory.prototype;
+          Object.setPrototypeOf(TrackedMemory, OrigMemory);
+          WebAssembly.Memory = TrackedMemory;
+        }
+      } catch {
+        // Leave WebAssembly.Memory untouched if non-configurable.
+      }
+
+      const measureBufferBytes = (source) => {
+        try {
+          if (!source) return null;
+          if (source instanceof ArrayBuffer) return source.byteLength;
+          if (ArrayBuffer.isView(source)) return source.byteLength;
+          return null;
+        } catch {
+          return null;
+        }
+      };
+
+      try {
+        const origInstantiate = WebAssembly.instantiate;
+        if (typeof origInstantiate === "function") {
+          WebAssembly.instantiate = function patchedInstantiate(source, imports) {
+            const t0 = performance.now();
+            const bufferBytes = measureBufferBytes(source);
+            const promise = origInstantiate.call(WebAssembly, source, imports);
+            if (promise && typeof promise.then === "function") {
+              return promise.then((result) => {
+                wasmState.instantiations.push({
+                  durationMs: performance.now() - t0,
+                  isStreaming: false,
+                  bufferBytes,
+                });
+                recordExports(result);
+                return result;
+              });
+            }
+            wasmState.instantiations.push({
+              durationMs: performance.now() - t0,
+              isStreaming: false,
+              bufferBytes,
+            });
+            recordExports(promise);
+            return promise;
+          };
+        }
+      } catch {
+        // Ignore if non-configurable.
+      }
+
+      try {
+        const origInstantiateStreaming = WebAssembly.instantiateStreaming;
+        if (typeof origInstantiateStreaming === "function") {
+          WebAssembly.instantiateStreaming = function patchedInstantiateStreaming(
+            source,
+            imports,
+          ) {
+            const t0 = performance.now();
+            const promise = origInstantiateStreaming.call(WebAssembly, source, imports);
+            if (promise && typeof promise.then === "function") {
+              return promise.then((result) => {
+                wasmState.instantiations.push({
+                  durationMs: performance.now() - t0,
+                  isStreaming: true,
+                  bufferBytes: null,
+                });
+                recordExports(result);
+                return result;
+              });
+            }
+            wasmState.instantiations.push({
+              durationMs: performance.now() - t0,
+              isStreaming: true,
+              bufferBytes: null,
+            });
+            recordExports(promise);
+            return promise;
+          };
+        }
+      } catch {
+        // Ignore if non-configurable.
+      }
+    }
+  });
+}
+
+/**
+ * Wait for docs host or isolated embed readiness, respecting intercepted empty
+ * `compact=true` iframes under `main-only`.
+ */
+export async function waitForDocsReady(
+  page,
+  { expectedReadyEmbeds = null, expectMainEmbed = false, timeoutMs = 20000 } = {},
+) {
+  await page.waitForFunction(
+    () =>
+      Boolean(
+        document.querySelector(".docs-preview-stage .docs-specimen, #embed-stage, main"),
+      ),
+    undefined,
+    { timeout: timeoutMs },
+  );
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.waitForFunction(
+    ({ expectedReady, needMain }) => {
+      const isStageReady = (doc) => {
+        if (!doc || doc.readyState !== "complete") return false;
+        const stage = doc.getElementById("embed-stage");
+        return Boolean(stage && stage.childElementCount > 0);
+      };
+
+      // Isolated embed document directly in main frame.
+      if (document.getElementById("embed-stage")) {
+        const selfReady = isStageReady(document);
+        if (expectedReady !== null && expectedReady > 0) {
+          return selfReady && expectedReady <= 1;
+        }
+        return selfReady;
+      }
+
+      const frames = [...document.querySelectorAll("iframe.docs-embed-frame")];
+      if (needMain) {
+        const mainIframe = document.querySelector(".docs-preview-stage iframe.docs-embed-frame");
+        if (!mainIframe || !isStageReady(mainIframe.contentDocument)) {
+          return false;
+        }
+      }
+
+      if (expectedReady !== null) {
+        const readyCount = frames.filter((f) => isStageReady(f.contentDocument)).length;
+        return readyCount >= expectedReady;
+      }
+
+      // Default: require all non-intercepted, visible embed iframes to finish booting.
+      return frames.every((f) => {
+        const rect = f.getBoundingClientRect();
+        const style = getComputedStyle(f);
+        if (
+          style.display === "none" ||
+          style.visibility === "hidden" ||
+          rect.width === 0 ||
+          rect.height === 0
+        ) {
+          return true;
+        }
+        const doc = f.contentDocument;
+        if (!doc) return false;
+        const src = f.getAttribute("src") || "";
+        const isCompact = /[?&]compact=true(?:&|$)/.test(src);
+        // Under main-only, intercepted compact=true iframes stay completely empty.
+        if (
+          isCompact &&
+          doc.readyState === "complete" &&
+          !doc.getElementById("embed-stage") &&
+          (doc.body?.childElementCount ?? 0) === 0
+        ) {
+          return true;
+        }
+        return isStageReady(doc);
+      });
+    },
+    { expectedReady: expectedReadyEmbeds, needMain: expectMainEmbed },
+    { timeout: timeoutMs },
+  );
+}
+
+/**
+ * Find the Playwright Frame for the primary `.docs-preview-stage iframe.docs-embed-frame`.
+ */
+export async function getMainEmbedFrame(page) {
+  const handle = await page
+    .locator(".docs-preview-stage iframe.docs-embed-frame")
+    .first()
+    .elementHandle()
+    .catch(() => null);
+  if (!handle) return null;
+  return handle.contentFrame().catch(() => null);
+}
+
+/**
+ * Snapshot per-frame and aggregate Wasm memory, JS heap, DOM node counts,
+ * canvases, WebGL canvas hints, and morph SVGs without creating new GL contexts.
+ */
+export async function collectMemorySnapshot(page) {
+  const mainFrame = page.mainFrame();
+  const mainUrl = mainFrame.url();
+  let mainIsDocs = false;
+  try {
+    const parsedMain = new URL(mainUrl);
+    mainIsDocs = !parsedMain.pathname.includes("/embed/") && !parsedMain.searchParams.has("only");
+  } catch {
+    mainIsDocs = false;
+  }
+
+  const frames = [];
+  for (const frame of page.frames()) {
+    try {
+      const url = frame.url();
+      const isMain = frame === mainFrame;
+      let pathname = "";
+      let searchParams = new URLSearchParams();
+      try {
+        const parsed = new URL(url);
+        pathname = parsed.pathname;
+        searchParams = parsed.searchParams;
+      } catch {
+        // about:blank or opaque frame.
+      }
+      const isEmbedUrl = pathname.includes("/embed/");
+      const isCompact = searchParams.get("compact") === "true";
+      const isGalleryIsolated = isMain && searchParams.has("only");
+
+      const metrics = await frame.evaluate(() => {
+        const body = document.body;
+        const stage = document.getElementById("embed-stage");
+        const hasEmbedStage = Boolean(stage);
+        const embedStageChildren = stage ? stage.childElementCount : 0;
+        const bodyChildren = body ? body.childElementCount : 0;
+        const domNodes = document.querySelectorAll("*").length;
+        const canvasEls = [...document.querySelectorAll("canvas")];
+        const canvases = canvasEls.length;
+        const webglCanvases = canvasEls.filter((canvas) => {
+          if (canvas.dataset?.renderer === "webgl") return true;
+          const slot = canvas.getAttribute("data-slot") || "";
+          if (slot.includes("sculpture")) return true;
+          return Boolean(canvas.closest('[data-renderer="webgl"]'));
+        }).length;
+        const morphSvgs = document.querySelectorAll("svg.v-morph").length;
+
+        const jsHeapBytes =
+          typeof performance.memory?.usedJSHeapSize === "number" &&
+          Number.isFinite(performance.memory.usedJSHeapSize)
+            ? performance.memory.usedJSHeapSize
+            : null;
+
+        let wasmBytes = 0;
+        let liveWasmMemories = 0;
+        const seenMems = new Set();
+        const seenBuffers = new Set();
+        const rawRefs = window.__perfWasm?.memories;
+        if (Array.isArray(rawRefs)) {
+          for (const ref of rawRefs) {
+            let mem = null;
+            try {
+              mem = ref && typeof ref.deref === "function" ? ref.deref() : null;
+            } catch {
+              mem = null;
+            }
+            if (!mem || seenMems.has(mem)) continue;
+            seenMems.add(mem);
+            try {
+              const buf = mem.buffer;
+              if (buf && !seenBuffers.has(buf)) {
+                seenBuffers.add(buf);
+                wasmBytes += buf.byteLength;
+              }
+              liveWasmMemories += 1;
+            } catch {
+              // Detached memory buffer.
+            }
+          }
+        }
+
+        const instantiations = Array.isArray(window.__perfWasm?.instantiations)
+          ? window.__perfWasm.instantiations.length
+          : 0;
+
+        return {
+          hasEmbedStage,
+          embedStageChildren,
+          bodyChildren,
+          domNodes,
+          canvases,
+          webglCanvases,
+          morphSvgs,
+          jsHeapBytes,
+          wasmBytes,
+          liveWasmMemories,
+          instantiations,
+        };
+      });
+
+      let role = "other";
+      if (!isMain && metrics.bodyChildren === 0 && !metrics.hasEmbedStage) {
+        role = "empty-intercepted";
+      } else if (isMain && (isEmbedUrl || isGalleryIsolated)) {
+        role = "isolated";
+      } else if (isMain) {
+        role = "host";
+      } else if (isEmbedUrl && isCompact && mainIsDocs) {
+        role = "compact-embed";
+      } else if (isEmbedUrl) {
+        role = "main-embed";
+      }
+
+      frames.push({
+        url,
+        role,
+        isMain,
+        ready: metrics.hasEmbedStage ? metrics.embedStageChildren > 0 : metrics.bodyChildren > 0,
+        ...metrics,
+      });
+    } catch {
+      // Skip detached or inaccessible frames safely.
+    }
+  }
+
+  let readyEmbedFrames = 0;
+  let hostWasmBytes = 0;
+  let mainEmbedWasmBytes = 0;
+  let compactEmbedWasmBytes = 0;
+  let totalWasmBytes = 0;
+  let totalJsHeapBytes = 0;
+  let anyJsHeap = false;
+  let totalDomNodes = 0;
+  let totalCanvases = 0;
+  let totalMorphSvgs = 0;
+
+  for (const f of frames) {
+    if ((f.role === "main-embed" || f.role === "compact-embed") && f.hasEmbedStage && f.embedStageChildren > 0) {
+      readyEmbedFrames += 1;
+    }
+    totalWasmBytes += f.wasmBytes;
+    if (f.role === "host" || f.role === "isolated") hostWasmBytes += f.wasmBytes;
+    if (f.role === "main-embed") mainEmbedWasmBytes += f.wasmBytes;
+    if (f.role === "compact-embed") compactEmbedWasmBytes += f.wasmBytes;
+    if (typeof f.jsHeapBytes === "number" && Number.isFinite(f.jsHeapBytes)) {
+      totalJsHeapBytes += f.jsHeapBytes;
+      anyJsHeap = true;
+    }
+    totalDomNodes += f.domNodes;
+    totalCanvases += f.canvases;
+    totalMorphSvgs += f.morphSvgs;
+  }
+
+  return {
+    timestampMs: Date.now(),
+    frames,
+    totals: {
+      totalFrames: frames.length,
+      readyEmbedFrames,
+      hostWasmBytes,
+      mainEmbedWasmBytes,
+      compactEmbedWasmBytes,
+      totalWasmBytes,
+      totalJsHeapBytes: anyJsHeap ? totalJsHeapBytes : null,
+      totalDomNodes,
+      totalCanvases,
+      totalMorphSvgs,
+    },
+  };
+}
+
+/**
+ * Collect Navigation Timing, Resource Timing (host vs embed vs other), LCP,
+ * CLS, FP/FCP, Wasm instantiation timings, and a memory snapshot.
+ */
+export async function collectColdLoadMetrics(
+  page,
+  { workload, condition, profile, visit, url, firstUsableControlMs, routeStats = null },
+) {
+  const mainMetrics = await page.evaluate(() => {
+    const nav = performance.getEntriesByType("navigation")[0] || null;
+    const resources = performance.getEntriesByType("resource") || [];
+    const perfEvents = window.__perfEvents || {};
+    const paints = Array.isArray(perfEvents.paints) ? perfEvents.paints : [];
+    const lcpEntries = Array.isArray(perfEvents.lcp) ? perfEvents.lcp : [];
+    const fp = paints.find((p) => p.name === "first-paint")?.startTime ?? null;
+    const fcp = paints.find((p) => p.name === "first-contentful-paint")?.startTime ?? null;
+    const lcp = lcpEntries.length > 0 ? lcpEntries[lcpEntries.length - 1].startTime : null;
+    const cls = typeof perfEvents.cls === "number" ? perfEvents.cls : null;
+
+    const classifyResource = (entry) => {
+      if (entry.name.includes("/embed/")) return "embed";
+      try {
+        const resUrl = new URL(entry.name);
+        if (resUrl.origin === location.origin) return "host";
+      } catch {
+        // Ignore unparseable resource URLs.
+      }
+      return "other";
+    };
+
+    const summary = {
+      host: { count: 0, cacheHits: 0, transferBytes: 0, decodedBytes: 0 },
+      embed: { count: 0, cacheHits: 0, transferBytes: 0, decodedBytes: 0 },
+      other: { count: 0, cacheHits: 0, transferBytes: 0, decodedBytes: 0 },
+    };
+
+    const waterfall = [];
+    for (const r of resources) {
+      const role = classifyResource(r);
+      const transferSize = typeof r.transferSize === "number" ? r.transferSize : 0;
+      const decodedBodySize = typeof r.decodedBodySize === "number" ? r.decodedBodySize : 0;
+      const fromCache = transferSize === 0 && decodedBodySize > 0;
+      const bucket = summary[role];
+      bucket.count += 1;
+      if (fromCache) bucket.cacheHits += 1;
+      bucket.transferBytes += transferSize;
+      bucket.decodedBytes += decodedBodySize;
+      waterfall.push({
+        name: r.name,
+        role,
+        initiatorType: r.initiatorType || "",
+        startTime: r.startTime,
+        duration: r.duration,
+        transferSize,
+        decodedBodySize,
+        fromCache,
+      });
+    }
+
+    const hostWasmInstantiations = Array.isArray(window.__perfWasm?.instantiations)
+      ? [...window.__perfWasm.instantiations]
+      : [];
+
+    return {
+      timeOrigin: performance.timeOrigin,
+      navigation: nav
+        ? {
+            domContentLoadedMs: nav.domContentLoadedEventEnd,
+            loadEventMs: nav.loadEventEnd,
+            responseEndMs: nav.responseEnd,
+            ttfbMs: nav.responseStart - nav.requestStart,
+            transferSize: nav.transferSize ?? 0,
+            encodedBodySize: nav.encodedBodySize ?? 0,
+            decodedBodySize: nav.decodedBodySize ?? 0,
+          }
+        : null,
+      resources: {
+        ...summary,
+        waterfall,
+      },
+      lcpMs: lcp,
+      cls,
+      fpMs: fp,
+      fcpMs: fcp,
+      hostWasmInstantiations,
+      longTaskCount: Array.isArray(perfEvents.longTasks) ? perfEvents.longTasks.length : 0,
+    };
+  });
+
+  const embedWasmInstantiations = [];
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    try {
+      const items = await frame.evaluate(() =>
+        Array.isArray(window.__perfWasm?.instantiations)
+          ? [...window.__perfWasm.instantiations]
+          : [],
+      );
+      if (items.length > 0) {
+        embedWasmInstantiations.push({
+          frameUrl: frame.url(),
+          instantiations: items,
+        });
+      }
+    } catch {
+      // Ignore detached frames.
+    }
+  }
+
+  const memorySnapshot = await collectMemorySnapshot(page);
+
+  return {
+    workload,
+    condition,
+    profile,
+    visit,
+    url,
+    firstUsableControlMs: firstUsableControlMs ?? null,
+    routeStats,
+    ...mainMetrics,
+    embedWasmInstantiations,
+    memorySnapshot,
+  };
+}
+
+/**
+ * Start a CDP trace returning chunks via stream.
+ */
+export async function startCdpTrace(cdp) {
+  await cdp.send("Tracing.start", {
+    transferMode: "ReturnAsStream",
+    traceConfig: {
+      recordMode: "recordUntilFull",
+      includedCategories: TRACE_CATEGORIES,
+    },
+  });
+}
+
+/**
+ * Stop a CDP trace and read all streamed chunks into parsed `{ traceEvents, metadata }`.
+ * Attaches the `Tracing.tracingComplete` listener before calling `Tracing.end`.
+ */
+export async function stopCdpTrace(cdp, timeoutMs = 30000) {
+  const completePromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const onComplete = (event) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (typeof cdp.off === "function") cdp.off("Tracing.tracingComplete", onComplete);
+      else if (typeof cdp.removeListener === "function") {
+        cdp.removeListener("Tracing.tracingComplete", onComplete);
+      }
+      resolve(event);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (typeof cdp.off === "function") cdp.off("Tracing.tracingComplete", onComplete);
+      else if (typeof cdp.removeListener === "function") {
+        cdp.removeListener("Tracing.tracingComplete", onComplete);
+      }
+      reject(new Error(`Timed out waiting for Tracing.tracingComplete after ${timeoutMs}ms`));
+    }, timeoutMs);
+    cdp.on("Tracing.tracingComplete", onComplete);
+  });
+
+  await cdp.send("Tracing.end");
+  const completeEvent = await completePromise;
+  const stream = completeEvent?.stream;
+  if (!stream) {
+    return { traceEvents: [], metadata: {} };
+  }
+
+  let raw = "";
+  try {
+    let eof = false;
+    while (!eof) {
+      const chunk = await cdp.send("IO.read", { handle: stream });
+      if (chunk?.data) {
+        raw += chunk.base64Encoded
+          ? Buffer.from(chunk.data, "base64").toString("utf8")
+          : chunk.data;
+      }
+      eof = Boolean(chunk?.eof);
+    }
+  } finally {
+    await cdp.send("IO.close", { handle: stream }).catch(() => {});
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { traceEvents: [], metadata: { parseError: true, rawLength: raw.length } };
+  }
+
+  if (Array.isArray(parsed)) {
+    return { traceEvents: parsed, metadata: {} };
+  }
+  return {
+    traceEvents: Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : [],
+    metadata: parsed?.metadata ?? {},
+  };
+}
+
+/**
+ * Capture an idle CDP trace without installing any JavaScript rAF loops.
+ */
+export async function captureIdleTrace(cdp, durationMs = 1000) {
+  await startCdpTrace(cdp);
+  await new Promise((resolve) => setTimeout(resolve, durationMs));
+  return stopCdpTrace(cdp);
+}
+
+/**
+ * Measure a single menu/popover/select interaction using real browser clocks.
+ * Never throws on missing controls, failed opens, failed dismissals, or failed
+ * focus returns — returns a structured pass/fail record instead.
+ *
+ * Explicitly separates:
+ * - `rafCallbackProxyMs`: pointerdown/keydown -> 2nd rAF callback after DOM observation
+ *   (NOT presented pixels!)
+ * - `presentationDelayMs`: derived strictly from real `PerformanceEventTiming`
+ *   entries, or `null` when unmatched (`eventTimingMatched: false`).
+ */
+export async function measureMenuInteraction({
+  page,
+  targetFrame = null,
+  triggerSelector,
+  contentSelector,
+  itemSelector = null,
+  inputKind = "pointer",
+  markName = "menu-interaction",
+  dismissMode = "escape",
+  selectItemText = null,
+  verifyOutputSelector = null,
+  verifyOutputIncludes = null,
+  expectFocusReturn = true,
+  checkScrollStability = true,
+  openTimeoutMs = 4000,
+  closeTimeoutMs = 3000,
+  phase = "warm",
+  controlScope = "host",
+  controlName = "menu",
+  workload = null,
+  condition = null,
+  profile = null,
+  visit = 0,
+  rep = 0,
+  traced = false,
+  motionState = "settled",
+}) {
+  const frame = targetFrame ?? page.mainFrame();
+  let frameUrl = "";
+  try {
+    frameUrl = frame.url();
+  } catch {
+    frameUrl = "";
+  }
+
+  const record = {
+    workload,
+    condition,
+    profile,
+    visit,
+    rep,
+    phase,
+    motionState,
+    controlScope,
+    controlName,
+    inputKind,
+    dismissMode,
+    traced,
+    markName,
+    frameUrl,
+    frameTimeOrigin: null,
+    passed: false,
+    failureReason: null,
+    assertions: {
+      controlPresent: false,
+      opened: false,
+      usableItemReady: false,
+      highlightedOrFocused: false,
+      withinViewport: null,
+      scrollStable: null,
+      selectionVerified: null,
+      dismissed: null,
+      focusReturned: null,
+    },
+    timings: {
+      inputDelayMs: null,
+      processingDurationMs: null,
+      eventTimingDurationMs: null,
+      presentationDelayMs: null,
+      eventTimingMatched: false,
+      eventTimingEntryName: null,
+      domObservationMs: null,
+      rafCallbackProxyMs: null,
+      usableMenuMs: null,
+      dismissMs: null,
+      settleMs: null,
+    },
+    geometry: {
+      contentRect: null,
+      triggerRect: null,
+      viewportWidth: null,
+      viewportHeight: null,
+      scrollYBefore: null,
+      scrollYAfter: null,
+      clientWidthBefore: null,
+      clientWidthAfter: null,
+    },
+    selectedText: null,
+    outputText: null,
+  };
+
+  const failReasons = [];
+
+  try {
+    const triggerLoc = frame.locator(triggerSelector).first();
+    const count = await triggerLoc.count().catch(() => 0);
+    const visible = count > 0 ? await triggerLoc.isVisible().catch(() => false) : false;
+    if (count === 0 || !visible) {
+      record.assertions.controlPresent = false;
+      record.failureReason = `Trigger not found or not visible: ${triggerSelector}`;
+      return record;
+    }
+    record.assertions.controlPresent = true;
+
+    const eventType = inputKind === "keyboard" ? "keydown" : "pointerdown";
+
+    // Snapshot pre-input state and install one-shot DOM + 2-rAF probe.
+    const setup = await frame.evaluate(
+      ({ trigSel, contSel, itemSel, evType, mName, timeoutMs }) => {
+        const toRect = (r) =>
+          r
+            ? {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+                left: r.left,
+              }
+            : null;
+        const trig = document.querySelector(trigSel);
+        if (trig && typeof trig.scrollIntoView === "function") {
+          const tr = trig.getBoundingClientRect();
+          if (tr.top < 0 || tr.bottom > window.innerHeight || tr.left < 0 || tr.right > window.innerWidth) {
+            trig.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+          }
+        }
+        const probe = {
+          eventStart: null,
+          domObservationMs: null,
+          rafCallbackProxyMs: null,
+          usableMenuMs: null,
+          highlightedOrFocused: false,
+          opened: false,
+          done: false,
+          observer: null,
+          timer: null,
+        };
+        window.__menuProbe = probe;
+
+        const isVisibleContent = (el) => {
+          if (!el) return false;
+          const state = el.getAttribute("data-state");
+          if (state !== null && state !== "open") return false;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return false;
+          const style = getComputedStyle(el);
+          return style.visibility !== "hidden" && style.display !== "none";
+        };
+
+        const checkUsable = (content) => {
+          if (!itemSel) {
+            const focused = content.contains(document.activeElement);
+            probe.highlightedOrFocused = focused;
+            if (probe.usableMenuMs === null && probe.eventStart !== null) {
+              probe.usableMenuMs = performance.now() - probe.eventStart;
+            }
+            return true;
+          }
+          const items = [...content.querySelectorAll(itemSel)].filter((item) => {
+            const r = item.getBoundingClientRect();
+            const s = getComputedStyle(item);
+            return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+          });
+          if (items.length === 0) return false;
+          const activeInContent = content.contains(document.activeElement);
+          const highlighted = Boolean(
+            content.querySelector("[data-highlighted], [aria-selected='true'], :focus"),
+          );
+          probe.highlightedOrFocused = activeInContent || highlighted;
+          if (probe.usableMenuMs === null && probe.eventStart !== null) {
+            probe.usableMenuMs = performance.now() - probe.eventStart;
+          }
+          return true;
+        };
+
+        const cleanup = () => {
+          if (probe.observer) {
+            probe.observer.disconnect();
+            probe.observer = null;
+          }
+          if (probe.timer !== null) {
+            clearTimeout(probe.timer);
+            probe.timer = null;
+          }
+        };
+
+        const onInput = () => {
+          document.removeEventListener(evType, onInput, true);
+          probe.eventStart = performance.now();
+          try {
+            performance.mark(mName);
+          } catch {
+            // Ignore mark failures.
+          }
+
+          const checkNow = () => {
+            const content = document.querySelector(contSel);
+            if (!isVisibleContent(content)) return false;
+            if (!probe.opened) {
+              probe.opened = true;
+              probe.domObservationMs = performance.now() - probe.eventStart;
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  if (probe.eventStart !== null) {
+                    probe.rafCallbackProxyMs = performance.now() - probe.eventStart;
+                  }
+                  const cur = document.querySelector(contSel);
+                  if (isVisibleContent(cur)) checkUsable(cur);
+                  probe.done = true;
+                });
+              });
+            }
+            checkUsable(content);
+            cleanup();
+            return true;
+          };
+
+          if (!checkNow()) {
+            const observer = new MutationObserver(() => {
+              checkNow();
+            });
+            probe.observer = observer;
+            observer.observe(document.documentElement, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ["data-state", "style", "class", "hidden"],
+            });
+            probe.timer = setTimeout(() => {
+              cleanup();
+              probe.done = true;
+            }, timeoutMs + 250);
+          }
+        };
+
+        document.addEventListener(evType, onInput, { capture: true, once: true });
+
+        return {
+          timeOrigin: performance.timeOrigin,
+          preNow: performance.now(),
+          triggerRect: toRect(trig?.getBoundingClientRect()),
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          scrollYBefore: window.scrollY,
+          clientWidthBefore: document.documentElement.clientWidth,
+        };
+      },
+      {
+        trigSel: triggerSelector,
+        contSel: contentSelector,
+        itemSel: itemSelector,
+        evType: eventType,
+        mName: markName,
+        timeoutMs: openTimeoutMs,
+      },
+    );
+
+    record.frameTimeOrigin = setup.timeOrigin;
+    record.geometry.triggerRect = setup.triggerRect;
+    record.geometry.viewportWidth = setup.viewportWidth;
+    record.geometry.viewportHeight = setup.viewportHeight;
+    record.geometry.scrollYBefore = setup.scrollYBefore;
+    record.geometry.clientWidthBefore = setup.clientWidthBefore;
+
+    // Trigger real Playwright input.
+    if (inputKind === "touch") {
+      await triggerLoc.tap({ timeout: openTimeoutMs });
+    } else if (inputKind === "keyboard") {
+      await triggerLoc.focus({ timeout: openTimeoutMs });
+      await page.keyboard.press("Enter");
+    } else {
+      await triggerLoc.click({ timeout: openTimeoutMs });
+    }
+
+    // Wait for content visibility and probe completion.
+    const openResult = await frame
+      .waitForFunction(
+        ({ contSel }) => {
+          const content = document.querySelector(contSel);
+          const state = content?.getAttribute("data-state");
+          const visible =
+            Boolean(content) &&
+            (state === null || state === "open") &&
+            content.getBoundingClientRect().width > 0 &&
+            content.getBoundingClientRect().height > 0 &&
+            getComputedStyle(content).visibility !== "hidden" &&
+            getComputedStyle(content).display !== "none";
+          const probe = window.__menuProbe;
+          return visible && (!probe || probe.done);
+        },
+        { contSel: contentSelector },
+        { timeout: openTimeoutMs },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+    // Give buffered Event Timing entries a brief chance to flush.
+    const checkEventMatched = () =>
+      frame
+        .evaluate((preNow) => {
+          const events = window.__perfEvents?.events;
+          if (!Array.isArray(events)) return false;
+          return events.some(
+            (e) =>
+              e.startTime >= preNow - 2 &&
+              ["pointerdown", "click", "keydown", "pointerup"].includes(e.name),
+          );
+        }, setup.preNow)
+        .catch(() => false);
+
+    if (openResult && !(await checkEventMatched())) {
+      await page.waitForTimeout(80);
+    }
+
+    // Read probe results, geometry, and Event Timing entry.
+    const postOpen = await frame.evaluate(
+      ({ contSel, itemSel, evKind, preNow }) => {
+        const toRect = (r) =>
+          r
+            ? {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+                left: r.left,
+              }
+            : null;
+        const content = document.querySelector(contSel);
+        const state = content?.getAttribute("data-state");
+        const contentRect = toRect(content?.getBoundingClientRect());
+        const opened =
+          Boolean(content) &&
+          (state === null || state === "open") &&
+          Boolean(contentRect && contentRect.width > 0 && contentRect.height > 0) &&
+          getComputedStyle(content).visibility !== "hidden" &&
+          getComputedStyle(content).display !== "none";
+
+        let usableItemReady = false;
+        let highlightedOrFocused = false;
+        if (opened && content) {
+          if (itemSel) {
+            const items = [...content.querySelectorAll(itemSel)].filter((item) => {
+              const r = item.getBoundingClientRect();
+              const s = getComputedStyle(item);
+              return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+            });
+            usableItemReady = items.length > 0;
+          } else {
+            usableItemReady = true;
+          }
+          highlightedOrFocused =
+            content.contains(document.activeElement) ||
+            Boolean(content.querySelector("[data-highlighted], [aria-selected='true'], :focus"));
+        }
+
+        const withinViewport =
+          opened && contentRect
+            ? contentRect.left >= -2 &&
+              contentRect.top >= -2 &&
+              contentRect.right <= window.innerWidth + 2 &&
+              contentRect.bottom <= window.innerHeight + 2
+            : null;
+
+        const probe = window.__menuProbe || null;
+        if (probe?.observer) {
+          probe.observer.disconnect();
+          probe.observer = null;
+        }
+        if (probe?.timer !== null && probe?.timer !== undefined) {
+          clearTimeout(probe.timer);
+          probe.timer = null;
+        }
+
+        // Match real PerformanceEventTiming entry. Missing => all nulls!
+        const allEvents = Array.isArray(window.__perfEvents?.events)
+          ? window.__perfEvents.events
+          : [];
+        const candidates = allEvents.filter(
+          (e) =>
+            e.startTime >= preNow - 2 &&
+            ["pointerdown", "click", "keydown", "pointerup"].includes(e.name),
+        );
+        const preferredName = evKind === "keyboard" ? "keydown" : "pointerdown";
+        const matched =
+          candidates.find((e) => e.name === preferredName) ||
+          candidates.find((e) => e.name === "click") ||
+          candidates.find((e) => e.name === "pointerup") ||
+          candidates[0] ||
+          null;
+
+        const timings = {
+          inputDelayMs: null,
+          processingDurationMs: null,
+          eventTimingDurationMs: null,
+          presentationDelayMs: null,
+          eventTimingMatched: false,
+          eventTimingEntryName: null,
+        };
+        if (matched) {
+          timings.eventTimingMatched = true;
+          timings.eventTimingEntryName = matched.name;
+          if (Number.isFinite(matched.processingStart) && Number.isFinite(matched.startTime)) {
+            timings.inputDelayMs = matched.processingStart - matched.startTime;
+          }
+          if (
+            Number.isFinite(matched.processingEnd) &&
+            Number.isFinite(matched.processingStart)
+          ) {
+            timings.processingDurationMs = matched.processingEnd - matched.processingStart;
+          }
+          if (Number.isFinite(matched.duration)) {
+            timings.eventTimingDurationMs = matched.duration;
+          }
+          if (
+            matched.duration > 0 &&
+            Number.isFinite(matched.processingEnd) &&
+            Number.isFinite(matched.startTime)
+          ) {
+            timings.presentationDelayMs = Math.max(
+              0,
+              matched.startTime + matched.duration - matched.processingEnd,
+            );
+          }
+        }
+
+        return {
+          opened,
+          usableItemReady,
+          highlightedOrFocused: highlightedOrFocused || Boolean(probe?.highlightedOrFocused),
+          withinViewport,
+          contentRect,
+          scrollYAfter: window.scrollY,
+          clientWidthAfter: document.documentElement.clientWidth,
+          domObservationMs: probe?.domObservationMs ?? null,
+          rafCallbackProxyMs: probe?.rafCallbackProxyMs ?? null,
+          usableMenuMs: probe?.usableMenuMs ?? null,
+          eventTiming: timings,
+        };
+      },
+      {
+        contSel: contentSelector,
+        itemSel: itemSelector,
+        evKind: inputKind,
+        preNow: setup.preNow,
+      },
+    );
+
+    record.assertions.opened = postOpen.opened;
+    record.assertions.usableItemReady = postOpen.usableItemReady;
+    record.assertions.highlightedOrFocused = postOpen.highlightedOrFocused;
+    record.assertions.withinViewport = postOpen.withinViewport;
+
+    record.geometry.contentRect = postOpen.contentRect;
+    record.geometry.scrollYAfter = postOpen.scrollYAfter;
+    record.geometry.clientWidthAfter = postOpen.clientWidthAfter;
+
+    if (checkScrollStability) {
+      record.assertions.scrollStable =
+        Math.abs(postOpen.clientWidthAfter - setup.clientWidthBefore) <= 1 &&
+        Math.abs(postOpen.scrollYAfter - setup.scrollYBefore) <= 2;
+    }
+
+    record.timings.inputDelayMs = postOpen.eventTiming.inputDelayMs;
+    record.timings.processingDurationMs = postOpen.eventTiming.processingDurationMs;
+    record.timings.eventTimingDurationMs = postOpen.eventTiming.eventTimingDurationMs;
+    record.timings.presentationDelayMs = postOpen.eventTiming.presentationDelayMs;
+    record.timings.eventTimingMatched = postOpen.eventTiming.eventTimingMatched;
+    record.timings.eventTimingEntryName = postOpen.eventTiming.eventTimingEntryName;
+    record.timings.domObservationMs = postOpen.domObservationMs;
+    record.timings.rafCallbackProxyMs = postOpen.rafCallbackProxyMs;
+    record.timings.usableMenuMs = postOpen.usableMenuMs;
+
+    if (!postOpen.opened) {
+      failReasons.push(`Content did not open: ${contentSelector}`);
+    } else {
+      if (itemSelector && !postOpen.usableItemReady) {
+        failReasons.push(`No usable item matching ${itemSelector}`);
+      }
+      if (postOpen.withinViewport === false) {
+        failReasons.push("Content rect overflowed viewport");
+      }
+      if (checkScrollStability && record.assertions.scrollStable === false) {
+        failReasons.push("Viewport scroll or clientWidth shifted during open");
+      }
+    }
+
+    // Selection or dismissal phase.
+    if (postOpen.opened) {
+      const waitDismissed = async (dismissStartPerf) => {
+        const closed = await frame
+          .waitForFunction(
+            (contSel) => {
+              const content = document.querySelector(contSel);
+              if (!content) return true;
+              const state = content.getAttribute("data-state");
+              if (state !== null && state !== "open") return true;
+              const rect = content.getBoundingClientRect();
+              const style = getComputedStyle(content);
+              return (
+                rect.width <= 0 ||
+                rect.height <= 0 ||
+                style.visibility === "hidden" ||
+                style.display === "none"
+              );
+            },
+            contentSelector,
+            { timeout: closeTimeoutMs },
+          )
+          .then(() => true)
+          .catch(() => false);
+        const endPerf = await frame.evaluate(() => performance.now()).catch(() => null);
+        if (dismissStartPerf !== null && endPerf !== null) {
+          record.timings.dismissMs = Math.max(0, endPerf - dismissStartPerf);
+        }
+        return closed;
+      };
+
+      if (selectItemText !== null) {
+        const dismissStart = await frame.evaluate(() => performance.now()).catch(() => null);
+        const itemLoc = frame
+          .locator(`${contentSelector} ${itemSelector ?? "*"}`)
+          .filter({ hasText: selectItemText })
+          .first();
+        const itemExists = (await itemLoc.count().catch(() => 0)) > 0;
+        if (!itemExists) {
+          record.assertions.selectionVerified = false;
+          record.assertions.dismissed = false;
+          failReasons.push(`Menu item not found: ${selectItemText}`);
+        } else {
+          record.selectedText = (await itemLoc.innerText().catch(() => selectItemText)).trim();
+          await itemLoc.click({ timeout: closeTimeoutMs });
+          const closed = await waitDismissed(dismissStart);
+          record.assertions.dismissed = closed;
+          if (!closed) failReasons.push("Menu did not dismiss after item selection");
+
+          if (verifyOutputSelector && verifyOutputIncludes !== null) {
+            const outText = await frame
+              .locator(verifyOutputSelector)
+              .first()
+              .innerText({ timeout: closeTimeoutMs })
+              .catch(() => null);
+            record.outputText = outText ? outText.trim() : null;
+            const ok = Boolean(outText && outText.includes(verifyOutputIncludes));
+            record.assertions.selectionVerified = ok;
+            if (!ok) {
+              failReasons.push(
+                `Output "${record.outputText ?? ""}" missing "${verifyOutputIncludes}"`,
+              );
+            }
+          } else {
+            record.assertions.selectionVerified = true;
+          }
+        }
+      } else if (dismissMode === "escape" || dismissMode === "outside") {
+        const dismissStart = await frame.evaluate(() => performance.now()).catch(() => null);
+        if (dismissMode === "escape") {
+          await page.keyboard.press("Escape");
+        } else {
+          // Pick a safe outside point inside the same document as `frame` (avoiding the content rect).
+          const cr = record.geometry.contentRect;
+          let ox = 8;
+          let oy = 8;
+          if (cr && ox >= cr.left && ox <= cr.right && oy >= cr.top && oy <= cr.bottom) {
+            ox = Math.max(4, (record.geometry.viewportWidth ?? 400) - 8);
+            oy = 8;
+          }
+          if (frame !== page.mainFrame()) {
+            const frameEl = await frame.frameElement().catch(() => null);
+            if (frameEl) {
+              await frameEl.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                if (r.top < 72 || r.bottom > window.innerHeight) {
+                  el.scrollIntoView({ block: "center", behavior: "instant" });
+                }
+              }).catch(() => {});
+            }
+            const box = frameEl ? await frameEl.boundingBox().catch(() => null) : null;
+            if (box) {
+              const vpH = page.viewportSize()?.height ?? 900;
+              const visTop = Math.max(box.y, 72);
+              const visBottom = Math.min(box.y + box.height, vpH - 8);
+              const targetX = box.x + Math.min(Math.max(4, ox), Math.max(4, box.width - 4));
+              const targetY =
+                visBottom > visTop + 8
+                  ? Math.min(Math.max(box.y + oy, visTop + 4), visBottom - 4)
+                  : box.y + Math.min(Math.max(4, oy), Math.max(4, box.height - 4));
+              ox = targetX;
+              oy = targetY;
+            }
+          }
+          await page.mouse.click(ox, oy);
+        }
+        const closed = await waitDismissed(dismissStart);
+        record.assertions.dismissed = closed;
+        if (!closed) {
+          failReasons.push(`Menu did not dismiss via ${dismissMode}`);
+          // Defensive cleanup after recording failure so subsequent steps don't cascade-timeout.
+          if (dismissMode === "outside") {
+            await page.keyboard.press("Escape").catch(() => {});
+            await waitDismissed(null).catch(() => {});
+          }
+        }
+
+        if (closed && expectFocusReturn) {
+          const focused = await frame
+            .evaluate((trigSel) => {
+              const trig = document.querySelector(trigSel);
+              const active = document.activeElement;
+              return Boolean(trig && active && (active === trig || trig.contains(active)));
+            }, triggerSelector)
+            .catch(() => false);
+          record.assertions.focusReturned = focused;
+          if (!focused) failReasons.push(`Focus did not return to trigger: ${triggerSelector}`);
+        } else if (expectFocusReturn) {
+          record.assertions.focusReturned = false;
+        }
+      } else {
+        // dismissMode === "none"
+        record.assertions.dismissed = null;
+        record.assertions.focusReturned = null;
+      }
+    }
+
+    // Settle time from start to final observation when both exist.
+    if (record.timings.rafCallbackProxyMs !== null && record.timings.dismissMs !== null) {
+      record.timings.settleMs = record.timings.rafCallbackProxyMs + record.timings.dismissMs;
+    } else if (record.timings.rafCallbackProxyMs !== null) {
+      record.timings.settleMs = record.timings.rafCallbackProxyMs;
+    }
+
+    const assertionValues = Object.values(record.assertions).filter((v) => v !== null);
+    record.passed = assertionValues.every((v) => v === true);
+    record.failureReason = failReasons.length > 0 ? failReasons.join("; ") : null;
+    return record;
+  } catch (err) {
+    record.passed = false;
+    record.failureReason = err?.message ?? String(err);
+    return record;
+  }
+}
+
+/**
+ * Create a fresh browser context configured for `profile`, install observers
+ * and condition routing, attach error collectors, and configure CDP throttling.
+ */
+export async function createPageContext(
+  browser,
+  profile,
+  { condition, basePath, installConditionRoute, errors, label },
+) {
+  const context = await browser.newContext({
+    viewport: profile.viewport,
+    hasTouch: profile.hasTouch,
+    isMobile: profile.isMobile,
+    reducedMotion: profile.reducedMotion,
+  });
+  await installPerfObservers(context);
+  const routeController = await installConditionRoute(context, { condition, basePath });
+  const page = await context.newPage();
+  attachErrorCollectors(page, label, errors);
+  const cdp = await context.newCDPSession(page);
+  if (profile.cpuThrottleRate > 1) {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottleRate });
+  }
+  return { context, page, cdp, routeController };
+}
+
+/**
+ * Create an empty structured result bucket for one workload.
+ */
+export function createResultBucket(workloadId) {
+  return {
+    workload: workloadId,
+    coldLoads: [],
+    interactions: [],
+    frameSamples: [],
+    memorySnapshots: [],
+    idleChecks: [],
+    traces: [],
+    assertions: [],
+    rejectedRuns: [],
+    errors: [],
+    notes: [],
+  };
+}

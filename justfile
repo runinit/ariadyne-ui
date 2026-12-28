@@ -138,6 +138,17 @@ docs-smoke *ARGS:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node tools/docs-smoke.mjs "${pass[@]}"
 
+# Run Phase 9.1 performance analyzer unit tests and live Chromium negative controls
+perf-test:
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node --test tools/perf/test/*.test.mjs
+
+# Run Phase 9.1 P1-P3 performance benchmarks (developer-only; artifacts go under target/perf/)
+[positional-arguments]
+docs-perf *ARGS:
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/perf/run.mjs "$@"
+
 # Check zero-warning rustdoc across the workspace
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked

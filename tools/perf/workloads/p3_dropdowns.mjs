@@ -1,0 +1,980 @@
+// P3 workload: Dropdowns, Select, Menubar, and Host Pickers.
+// Explicitly tags `controlScope` ("host" | "embed" | "isolated") and
+// `controlName` on every record. Covers:
+// 1. Host Variant Select & Stage Background Picker on `/docs/organism-assembly`
+// 2. Embedded Sort notes DropdownMenu (`/docs/dropdown-menu` vs isolated embed)
+//    including pointer sweep, repeated same-item movement, keyboard typeahead,
+//    outside-click dismissal + scrollbar stability, collision flip, rapid reopen
+// 3. Embedded Select (`#embed-rhythm-select`) skipping disabled option
+// 4. Embedded Menubar (`File` -> `Edit`, `Save` / `Undo`)
+// 5. Isolated gallery DropdownMenu submenu (`?only=dropdown-menu`)
+// 6. 20 open/close memory lifetime cycles + idle trace (visit 0 desktop-1280)
+// 7. Dedicated traced attribution pass
+
+import {
+  captureIdleTrace,
+  collectColdLoadMetrics,
+  collectMemorySnapshot,
+  createPageContext,
+  createResultBucket,
+  deterministicVisitOrder,
+  getMainEmbedFrame,
+  measureMenuInteraction,
+  startCdpTrace,
+  stopCdpTrace,
+  waitForDocsReady,
+} from "./common.mjs";
+
+const SORT_ITEMS = ["Title", "Last edited", "Created", "Word count"];
+
+async function getScope(page, condition) {
+  if (condition === "isolated") return page.mainFrame();
+  return getMainEmbedFrame(page);
+}
+
+async function performSameItemSweep(page, scope, { markName = "same-item-sweep" } = {}) {
+  const trigger = scope.locator('[data-slot="dropdown-menu-trigger"]').first();
+  await trigger.click();
+  const content = scope.locator('[data-slot="dropdown-menu-content"][data-state="open"]').first();
+  await content.waitFor({ state: "visible", timeout: 4000 });
+
+  await scope.evaluate((mName) => {
+    try {
+      performance.mark(mName);
+    } catch {
+      // Ignore mark failure.
+    }
+  }, markName);
+
+  // Sweep across all 4 items.
+  for (const label of SORT_ITEMS) {
+    const item = content.locator('[data-slot="dropdown-menu-item"]').filter({ hasText: label }).first();
+    const box = await item.boundingBox().catch(() => null);
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(20);
+    }
+  }
+
+  // Repeated same-item pointer movement (10 small moves inside "Last edited").
+  const lastEdited = content
+    .locator('[data-slot="dropdown-menu-item"]')
+    .filter({ hasText: "Last edited" })
+    .first();
+  const box = await lastEdited.boundingBox().catch(() => null);
+  let moves = 0;
+  if (box) {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.move(cx + (i % 2 === 0 ? -4 : 4), cy + ((i % 3) - 1) * 2);
+      moves += 1;
+      await page.waitForTimeout(16);
+    }
+  }
+
+  await page.keyboard.press("Escape");
+  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+  return { sweptItems: SORT_ITEMS.length, sameItemMoves: moves };
+}
+
+async function performRapidReopen(page, scope, { markName = "rapid-reopen" } = {}) {
+  const trigger = scope.locator('[data-slot="dropdown-menu-trigger"]').first();
+  const content = scope.locator('[data-slot="dropdown-menu-content"][data-state="open"]').first();
+  await trigger.click();
+  await content.waitFor({ state: "visible", timeout: 4000 });
+  await scope.evaluate((mName) => {
+    try {
+      performance.mark(mName);
+    } catch {
+      // Ignore mark error.
+    }
+  }, markName);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(40);
+  await trigger.click();
+  const reopened = await content
+    .waitFor({ state: "visible", timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  const itemCount = reopened
+    ? await content.locator('[data-slot="dropdown-menu-item"]').count().catch(() => 0)
+    : 0;
+  await page.keyboard.press("Escape");
+  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+  return { reopened, itemCount };
+}
+
+export async function runP3Dropdowns(ctx) {
+  const result = createResultBucket("p3");
+  const { browser, baseUrl, basePath, galleryBaseUrl, profiles, conditions, options, installConditionRoute, writeTraceGzip } = ctx;
+  const visits = options.visits ?? 1;
+  const warmReps = options.warmReps ?? 5;
+
+  const pushAssertion = (profile, condition, visit, name, passed, detail = null) => {
+    result.assertions.push({
+      workload: "p3",
+      profile: profile.id,
+      condition,
+      visit,
+      name,
+      passed: Boolean(passed),
+      detail,
+    });
+  };
+
+  for (const profile of profiles) {
+    const inputKind = profile.hasTouch ? "touch" : "pointer";
+    for (let visit = 0; visit < visits; visit++) {
+      const orderedConditions = deterministicVisitOrder(conditions, visit);
+      for (const condition of orderedConditions) {
+        // 1. Host pickers on /docs/organism-assembly (skip isolated).
+        if (condition !== "isolated") {
+          let hostSession = null;
+          try {
+            hostSession = await createPageContext(browser, profile, {
+              condition,
+              basePath,
+              installConditionRoute,
+              errors: result.errors,
+              label: `p3-host:${profile.id}:${condition}:v${visit}`,
+            });
+            const { page } = hostSession;
+            await page.goto(`${baseUrl}/docs/organism-assembly`, { waitUntil: "domcontentloaded" });
+            await waitForDocsReady(page, {
+              expectedReadyEmbeds: condition === "full-gallery" ? 7 : 1,
+              expectMainEmbed: true,
+            });
+            const hostControls = [
+              {
+                controlName: "host-variant-select",
+                triggerSelector: "#studio-variant",
+                contentSelector: '[data-slot="select-content"][data-state="open"]',
+                itemSelector: '[data-slot="select-item"]',
+              },
+              {
+                controlName: "host-background-picker",
+                triggerSelector: 'button[aria-label^="Stage background:"]',
+                contentSelector: ".docs-bg-popover",
+                itemSelector: "button",
+              },
+            ];
+            for (const ctrl of hostControls) {
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: page.mainFrame(),
+                  triggerSelector: ctrl.triggerSelector,
+                  contentSelector: ctrl.contentSelector,
+                  itemSelector: ctrl.itemSelector,
+                  inputKind,
+                  markName: `p3-${profile.id}-${condition}-${ctrl.controlName}-first`,
+                  dismissMode: "escape",
+                  phase: "first-input",
+                  controlScope: "host",
+                  controlName: ctrl.controlName,
+                  workload: "p3",
+                  condition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                }),
+              );
+              for (let rep = 0; rep < warmReps; rep++) {
+                result.interactions.push(
+                  await measureMenuInteraction({
+                    page,
+                    targetFrame: page.mainFrame(),
+                    triggerSelector: ctrl.triggerSelector,
+                    contentSelector: ctrl.contentSelector,
+                    itemSelector: ctrl.itemSelector,
+                    inputKind,
+                    markName: `p3-${profile.id}-${condition}-${ctrl.controlName}-warm-${rep}`,
+                    dismissMode: "escape",
+                    phase: "warm",
+                    controlScope: "host",
+                    controlName: ctrl.controlName,
+                    workload: "p3",
+                    condition,
+                    profile: profile.id,
+                    visit,
+                    rep,
+                  }),
+                );
+              }
+            }
+          } catch (err) {
+            result.rejectedRuns.push({
+              workload: "p3",
+              profile: profile.id,
+              condition,
+              visit,
+              stage: "host-pickers",
+              reason: err?.message ?? String(err),
+            });
+          } finally {
+            if (hostSession?.context) await hostSession.context.close().catch(() => {});
+          }
+        }
+
+        // 2. Embedded Sort notes DropdownMenu.
+        const dmCondition = condition === "isolated" ? "isolated" : "full-page";
+        const dmScopeTag = condition === "isolated" ? "isolated" : "embed";
+        const dmUrl =
+          condition === "isolated"
+            ? `${baseUrl}/embed/?name=dropdown-menu&revision=0&compact=false`
+            : `${baseUrl}/docs/dropdown-menu`;
+        let dmSession = null;
+        try {
+          dmSession = await createPageContext(browser, profile, {
+            condition,
+            basePath,
+            installConditionRoute,
+            errors: result.errors,
+            label: `p3-dm:${profile.id}:${condition}:v${visit}`,
+          });
+          const { page, cdp, routeController } = dmSession;
+          const navStart = Date.now();
+          await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
+          await waitForDocsReady(page, {
+            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            expectMainEmbed: condition !== "isolated",
+          });
+          const firstUsableControlMs = Date.now() - navStart;
+          const scope = await getScope(page, condition);
+          const routeStats = typeof routeController?.getStats === "function" ? routeController.getStats() : null;
+          result.coldLoads.push(
+            await collectColdLoadMetrics(page, {
+              workload: "p3",
+              condition: dmCondition,
+              profile: profile.id,
+              visit,
+              url: dmUrl,
+              firstUsableControlMs,
+              routeStats,
+            }),
+          );
+
+          if (!scope) {
+            pushAssertion(profile, dmCondition, visit, "dropdown-menu-scope-present", false);
+          } else {
+            // First-input + warm opens + Escape + focus return.
+            result.interactions.push(
+              await measureMenuInteraction({
+                page,
+                targetFrame: scope,
+                triggerSelector: '[data-slot="dropdown-menu-trigger"]',
+                contentSelector: '[data-slot="dropdown-menu-content"][data-state="open"]',
+                itemSelector: '[data-slot="dropdown-menu-item"]',
+                inputKind,
+                markName: `p3-${profile.id}-${condition}-sort-first`,
+                dismissMode: "escape",
+                phase: "first-input",
+                controlScope: dmScopeTag,
+                controlName: "sort-notes-dropdown-menu",
+                workload: "p3",
+                condition: dmCondition,
+                profile: profile.id,
+                visit,
+                rep: 0,
+              }),
+            );
+            for (let rep = 0; rep < warmReps; rep++) {
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: scope,
+                  triggerSelector: '[data-slot="dropdown-menu-trigger"]',
+                  contentSelector: '[data-slot="dropdown-menu-content"][data-state="open"]',
+                  itemSelector: '[data-slot="dropdown-menu-item"]',
+                  inputKind,
+                  markName: `p3-${profile.id}-${condition}-sort-warm-${rep}`,
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: dmScopeTag,
+                  controlName: "sort-notes-dropdown-menu",
+                  workload: "p3",
+                  condition: dmCondition,
+                  profile: profile.id,
+                  visit,
+                  rep,
+                }),
+              );
+            }
+
+            // Pointer sweep & repeated same-item movement (desktop/non-touch).
+            if (!profile.hasTouch) {
+              const sweepDiag = await performSameItemSweep(page, scope, {
+                markName: `p3-${profile.id}-${condition}-sort-sweep`,
+              });
+              pushAssertion(
+                profile,
+                dmCondition,
+                visit,
+                "sort-notes-same-item-sweep",
+                sweepDiag.sameItemMoves === 10,
+                sweepDiag,
+              );
+            }
+
+            // Keyboard ArrowDown/ArrowUp + typeahead "w" -> "Word count" + Enter.
+            const trig = scope.locator('[data-slot="dropdown-menu-trigger"]').first();
+            await trig.focus();
+            await page.keyboard.press("Enter");
+            const content = scope
+              .locator('[data-slot="dropdown-menu-content"][data-state="open"]')
+              .first();
+            const kbOpened = await content
+              .waitFor({ state: "visible", timeout: 4000 })
+              .then(() => true)
+              .catch(() => false);
+            if (kbOpened) {
+              await page.keyboard.press("ArrowDown");
+              await page.keyboard.press("ArrowUp");
+              await page.keyboard.type("w");
+              await page.waitForTimeout(80);
+              const highlightedText = await scope
+                .evaluate(() => {
+                  const el = document.querySelector(
+                    '[data-slot="dropdown-menu-content"][data-state="open"] [data-highlighted], [data-slot="dropdown-menu-content"][data-state="open"] :focus',
+                  );
+                  return el?.textContent?.trim() ?? null;
+                })
+                .catch(() => null);
+              await page.keyboard.press("Enter");
+              await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+              const outputText = await scope
+                .locator("output.embed-status")
+                .first()
+                .innerText({ timeout: 3000 })
+                .catch(() => "");
+              pushAssertion(
+                profile,
+                dmCondition,
+                visit,
+                "sort-notes-keyboard-typeahead-select",
+                outputText.includes("Sorted by Word count"),
+                { highlightedText, outputText: outputText.trim() },
+              );
+            } else {
+              pushAssertion(profile, dmCondition, visit, "sort-notes-keyboard-typeahead-select", false, "Menu did not open on Enter");
+            }
+
+            // Outside-click dismissal + scrollbar stability.
+            result.interactions.push(
+              await measureMenuInteraction({
+                page,
+                targetFrame: scope,
+                triggerSelector: '[data-slot="dropdown-menu-trigger"]',
+                contentSelector: '[data-slot="dropdown-menu-content"][data-state="open"]',
+                itemSelector: '[data-slot="dropdown-menu-item"]',
+                inputKind,
+                markName: `p3-${profile.id}-${condition}-sort-outside`,
+                dismissMode: "outside",
+                expectFocusReturn: false,
+                checkScrollStability: true,
+                phase: "warm",
+                controlScope: dmScopeTag,
+                controlName: "sort-notes-dropdown-menu",
+                workload: "p3",
+                condition: dmCondition,
+                profile: profile.id,
+                visit,
+                rep: 0,
+              }),
+            );
+
+            // Collision flip check: resize temporarily shorter and verify withinViewport.
+            const origViewport = profile.viewport;
+            await page.setViewportSize({ width: origViewport.width, height: 340 });
+            await page.waitForTimeout(120);
+            const flipRec = await measureMenuInteraction({
+              page,
+              targetFrame: scope,
+              triggerSelector: '[data-slot="dropdown-menu-trigger"]',
+              contentSelector: '[data-slot="dropdown-menu-content"][data-state="open"]',
+              itemSelector: '[data-slot="dropdown-menu-item"]',
+              inputKind,
+              markName: `p3-${profile.id}-${condition}-sort-collision`,
+              dismissMode: "escape",
+              phase: "collision",
+              controlScope: dmScopeTag,
+              controlName: "sort-notes-dropdown-menu",
+              workload: "p3",
+              condition: dmCondition,
+              profile: profile.id,
+              visit,
+              rep: 0,
+            });
+            result.interactions.push(flipRec);
+            pushAssertion(
+              profile,
+              dmCondition,
+              visit,
+              "sort-notes-collision-within-viewport",
+              flipRec.assertions.withinViewport === true,
+              flipRec.geometry.contentRect,
+            );
+            await page.setViewportSize(origViewport);
+            await page.waitForTimeout(100);
+
+            // Rapid reopen during exit.
+            const rapidDiag = await performRapidReopen(page, scope, {
+              markName: `p3-${profile.id}-${condition}-sort-rapid`,
+            });
+            pushAssertion(
+              profile,
+              dmCondition,
+              visit,
+              "sort-notes-rapid-reopen",
+              rapidDiag.reopened && rapidDiag.itemCount >= 4,
+              rapidDiag,
+            );
+
+            // Memory lifetime check: 20 open/close cycles on visit 0 desktop-1280.
+            if (visit === 0 && profile.id === "desktop-1280") {
+              const beforeMem = await collectMemorySnapshot(page);
+              result.memorySnapshots.push({
+                workload: "p3",
+                profile: profile.id,
+                condition: dmCondition,
+                visit,
+                stage: "pre-20-cycles",
+                ...beforeMem,
+              });
+              for (let c = 0; c < 20; c++) {
+                await trig.click();
+                await content.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+                await page.keyboard.press("Escape");
+                await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+              }
+              const afterMem = await collectMemorySnapshot(page);
+              result.memorySnapshots.push({
+                workload: "p3",
+                profile: profile.id,
+                condition: dmCondition,
+                visit,
+                stage: "post-20-cycles",
+                ...afterMem,
+              });
+              await page.mouse.move(1, 1);
+              await page.waitForTimeout(300);
+              const idleTrace = await captureIdleTrace(cdp, 1000);
+              const traceName = `p3-${profile.id}-${condition}-idle`;
+              const traceMeta = {
+                workload: "p3",
+                kind: "idle",
+                profile: profile.id,
+                condition: dmCondition,
+              };
+              const saved = await writeTraceGzip(traceName, idleTrace, traceMeta);
+              result.idleChecks.push({
+                workload: "p3",
+                profile: profile.id,
+                condition: dmCondition,
+                visit,
+                durationMs: 1000,
+                eventCount: idleTrace.traceEvents.length,
+                tracePath: saved?.path ?? saved ?? null,
+              });
+              result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
+            }
+          }
+        } catch (err) {
+          result.rejectedRuns.push({
+            workload: "p3",
+            profile: profile.id,
+            condition: dmCondition,
+            visit,
+            stage: "sort-notes-dropdown-menu",
+            reason: err?.message ?? String(err),
+          });
+        } finally {
+          if (dmSession?.context) await dmSession.context.close().catch(() => {});
+        }
+
+        // 3. Embedded Select (`#embed-rhythm-select`).
+        const selUrl =
+          condition === "isolated"
+            ? `${baseUrl}/embed/?name=select&revision=0&compact=false`
+            : `${baseUrl}/docs/select`;
+        let selSession = null;
+        try {
+          selSession = await createPageContext(browser, profile, {
+            condition,
+            basePath,
+            installConditionRoute,
+            errors: result.errors,
+            label: `p3-sel:${profile.id}:${condition}:v${visit}`,
+          });
+          const { page } = selSession;
+          await page.goto(selUrl, { waitUntil: "domcontentloaded" });
+          await waitForDocsReady(page, {
+            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            expectMainEmbed: condition !== "isolated",
+          });
+          const scope = await getScope(page, condition);
+          if (scope) {
+            result.interactions.push(
+              await measureMenuInteraction({
+                page,
+                targetFrame: scope,
+                triggerSelector: "#embed-rhythm-select",
+                contentSelector: '[data-slot="select-content"][data-state="open"]',
+                itemSelector: '[data-slot="select-item"]',
+                inputKind,
+                markName: `p3-${profile.id}-${condition}-select-open`,
+                dismissMode: "escape",
+                phase: "warm",
+                controlScope: dmScopeTag,
+                controlName: "embed-rhythm-select",
+                workload: "p3",
+                condition: dmCondition,
+                profile: profile.id,
+                visit,
+                rep: 0,
+              }),
+            );
+            // Verify disabled option "Monthly · unavailable" skipped via ArrowDown and "Weekly" selectable.
+            const trig = scope.locator("#embed-rhythm-select").first();
+            await trig.focus();
+            await page.keyboard.press("Enter");
+            const content = scope
+              .locator('[data-slot="select-content"][data-state="open"]')
+              .first();
+            await content.waitFor({ state: "visible", timeout: 4000 });
+            const seenDisabled = [];
+            for (let k = 0; k < 5; k++) {
+              await page.keyboard.press("ArrowDown");
+              await page.waitForTimeout(40);
+              const activeText = await scope
+                .evaluate(() => {
+                  const el = document.querySelector(
+                    '[data-slot="select-content"][data-state="open"] [data-highlighted], [data-slot="select-content"][data-state="open"] :focus',
+                  );
+                  return el?.textContent?.trim() ?? "";
+                })
+                .catch(() => "");
+              if (activeText.includes("Monthly")) seenDisabled.push(activeText);
+            }
+            await page.keyboard.press("Escape");
+            await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+
+            const selRec = await measureMenuInteraction({
+              page,
+              targetFrame: scope,
+              triggerSelector: "#embed-rhythm-select",
+              contentSelector: '[data-slot="select-content"][data-state="open"]',
+              itemSelector: '[data-slot="select-item"]',
+              inputKind,
+              markName: `p3-${profile.id}-${condition}-select-weekly`,
+              selectItemText: "Weekly",
+              verifyOutputSelector: "p.embed-status",
+              verifyOutputIncludes: "review the week together",
+              expectFocusReturn: false,
+              phase: "warm",
+              controlScope: dmScopeTag,
+              controlName: "embed-rhythm-select",
+              workload: "p3",
+              condition: dmCondition,
+              profile: profile.id,
+              visit,
+              rep: 1,
+            });
+            result.interactions.push(selRec);
+            pushAssertion(
+              profile,
+              dmCondition,
+              visit,
+              "embed-select-skips-disabled-and-selects-weekly",
+              seenDisabled.length === 0 && selRec.assertions.selectionVerified === true,
+              { seenDisabled, outputText: selRec.outputText },
+            );
+          }
+        } catch (err) {
+          result.rejectedRuns.push({
+            workload: "p3",
+            profile: profile.id,
+            condition: dmCondition,
+            visit,
+            stage: "embed-select",
+            reason: err?.message ?? String(err),
+          });
+        } finally {
+          if (selSession?.context) await selSession.context.close().catch(() => {});
+        }
+
+        // 4. Embedded Menubar.
+        const mbUrl =
+          condition === "isolated"
+            ? `${baseUrl}/embed/?name=menubar&revision=0&compact=false`
+            : `${baseUrl}/docs/menubar`;
+        let mbSession = null;
+        try {
+          mbSession = await createPageContext(browser, profile, {
+            condition,
+            basePath,
+            installConditionRoute,
+            errors: result.errors,
+            label: `p3-mb:${profile.id}:${condition}:v${visit}`,
+          });
+          const { page } = mbSession;
+          await page.goto(mbUrl, { waitUntil: "domcontentloaded" });
+          await waitForDocsReady(page, {
+            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            expectMainEmbed: condition !== "isolated",
+          });
+          const scope = await getScope(page, condition);
+          if (scope) {
+            const fileTrigger = scope
+              .locator('[data-slot="menubar-trigger"]')
+              .filter({ hasText: "File" })
+              .first();
+            await fileTrigger.click();
+            const mbContent = scope
+              .locator('[data-slot="menubar-content"][data-state="open"]')
+              .first();
+            await mbContent.waitFor({ state: "visible", timeout: 4000 });
+            await page.keyboard.press("ArrowRight");
+            await page.waitForTimeout(80);
+            const editVisible = await mbContent
+              .locator('[data-slot="menubar-item"]')
+              .filter({ hasText: "Undo" })
+              .first()
+              .isVisible()
+              .catch(() => false);
+            await page.keyboard.press("Escape");
+            await mbContent.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+
+            const saveRec = await measureMenuInteraction({
+              page,
+              targetFrame: scope,
+              triggerSelector: '[data-slot="menubar-trigger"]',
+              contentSelector: '[data-slot="menubar-content"][data-state="open"]',
+              itemSelector: '[data-slot="menubar-item"]',
+              inputKind,
+              markName: `p3-${profile.id}-${condition}-menubar-save`,
+              selectItemText: "Save",
+              verifyOutputSelector: "output",
+              verifyOutputIncludes: "Save",
+              expectFocusReturn: false,
+              phase: "warm",
+              controlScope: dmScopeTag,
+              controlName: "embed-menubar",
+              workload: "p3",
+              condition: dmCondition,
+              profile: profile.id,
+              visit,
+              rep: 0,
+            });
+            result.interactions.push(saveRec);
+            pushAssertion(
+              profile,
+              dmCondition,
+              visit,
+              "embed-menubar-file-edit-save",
+              editVisible && saveRec.assertions.selectionVerified === true,
+              { editVisible, outputText: saveRec.outputText },
+            );
+          }
+        } catch (err) {
+          result.rejectedRuns.push({
+            workload: "p3",
+            profile: profile.id,
+            condition: dmCondition,
+            visit,
+            stage: "embed-menubar",
+            reason: err?.message ?? String(err),
+          });
+        } finally {
+          if (mbSession?.context) await mbSession.context.close().catch(() => {});
+        }
+
+        // Dedicated traced attribution pass on visit 0.
+        if (options.captureTraces && visit === 0) {
+          let traceSession = null;
+          try {
+            traceSession = await createPageContext(browser, profile, {
+              condition,
+              basePath,
+              installConditionRoute,
+              errors: result.errors,
+              label: `p3-trace:${profile.id}:${condition}`,
+            });
+            const { page, cdp } = traceSession;
+            await startCdpTrace(cdp);
+            const marks = [];
+
+            if (condition !== "isolated") {
+              await page.goto(`${baseUrl}/docs/organism-assembly`, { waitUntil: "domcontentloaded" });
+              await waitForDocsReady(page, {
+                expectedReadyEmbeds: condition === "full-gallery" ? 7 : 1,
+                expectMainEmbed: true,
+              });
+              marks.push(`p3-trace-${profile.id}-${condition}-variant`);
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: page.mainFrame(),
+                  triggerSelector: "#studio-variant",
+                  contentSelector: '[data-slot="select-content"][data-state="open"]',
+                  itemSelector: '[data-slot="select-item"]',
+                  inputKind,
+                  markName: marks[marks.length - 1],
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: "host",
+                  controlName: "host-variant-select",
+                  workload: "p3",
+                  condition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                  traced: true,
+                }),
+              );
+              marks.push(`p3-trace-${profile.id}-${condition}-bg-picker`);
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: page.mainFrame(),
+                  triggerSelector: 'button[aria-label^="Stage background:"]',
+                  contentSelector: ".docs-bg-popover",
+                  itemSelector: "button",
+                  inputKind,
+                  markName: marks[marks.length - 1],
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: "host",
+                  controlName: "host-background-picker",
+                  workload: "p3",
+                  condition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                  traced: true,
+                }),
+              );
+            }
+
+            // Sort notes DropdownMenu trace.
+            await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
+            await waitForDocsReady(page, {
+              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+              expectMainEmbed: condition !== "isolated",
+            });
+            const dmScope = await getScope(page, condition);
+            if (dmScope) {
+              marks.push(`p3-trace-${profile.id}-${condition}-sort-open`);
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: dmScope,
+                  triggerSelector: '[data-slot="dropdown-menu-trigger"]',
+                  contentSelector: '[data-slot="dropdown-menu-content"][data-state="open"]',
+                  itemSelector: '[data-slot="dropdown-menu-item"]',
+                  inputKind,
+                  markName: marks[marks.length - 1],
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: dmScopeTag,
+                  controlName: "sort-notes-dropdown-menu",
+                  workload: "p3",
+                  condition: dmCondition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                  traced: true,
+                }),
+              );
+              if (!profile.hasTouch) {
+                marks.push(`p3-trace-${profile.id}-${condition}-sort-sweep`);
+                await performSameItemSweep(page, dmScope, { markName: marks[marks.length - 1] });
+              }
+              marks.push(`p3-trace-${profile.id}-${condition}-sort-rapid`);
+              await performRapidReopen(page, dmScope, { markName: marks[marks.length - 1] });
+            }
+
+            // Embedded Select trace.
+            await page.goto(selUrl, { waitUntil: "domcontentloaded" });
+            await waitForDocsReady(page, {
+              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+              expectMainEmbed: condition !== "isolated",
+            });
+            const selScope = await getScope(page, condition);
+            if (selScope) {
+              marks.push(`p3-trace-${profile.id}-${condition}-select`);
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: selScope,
+                  triggerSelector: "#embed-rhythm-select",
+                  contentSelector: '[data-slot="select-content"][data-state="open"]',
+                  itemSelector: '[data-slot="select-item"]',
+                  inputKind,
+                  markName: marks[marks.length - 1],
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: dmScopeTag,
+                  controlName: "embed-rhythm-select",
+                  workload: "p3",
+                  condition: dmCondition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                  traced: true,
+                }),
+              );
+            }
+
+            // Embedded Menubar trace.
+            await page.goto(mbUrl, { waitUntil: "domcontentloaded" });
+            await waitForDocsReady(page, {
+              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+              expectMainEmbed: condition !== "isolated",
+            });
+            const mbScope = await getScope(page, condition);
+            if (mbScope) {
+              marks.push(`p3-trace-${profile.id}-${condition}-menubar`);
+              result.interactions.push(
+                await measureMenuInteraction({
+                  page,
+                  targetFrame: mbScope,
+                  triggerSelector: '[data-slot="menubar-trigger"]',
+                  contentSelector: '[data-slot="menubar-content"][data-state="open"]',
+                  itemSelector: '[data-slot="menubar-item"]',
+                  inputKind,
+                  markName: marks[marks.length - 1],
+                  dismissMode: "escape",
+                  phase: "warm",
+                  controlScope: dmScopeTag,
+                  controlName: "embed-menubar",
+                  workload: "p3",
+                  condition: dmCondition,
+                  profile: profile.id,
+                  visit,
+                  rep: 0,
+                  traced: true,
+                }),
+              );
+            }
+
+            const traceData = await stopCdpTrace(cdp);
+            const traceName = `p3-${profile.id}-${condition}-attribution`;
+            const traceMeta = {
+              workload: "p3",
+              kind: "attribution",
+              profile: profile.id,
+              condition,
+              marks,
+            };
+            const saved = await writeTraceGzip(traceName, traceData, traceMeta);
+            result.traces.push({
+              name: traceName,
+              ...traceMeta,
+              eventCount: traceData.traceEvents.length,
+              path: saved?.path ?? saved ?? null,
+            });
+          } catch (err) {
+            result.rejectedRuns.push({
+              workload: "p3",
+              profile: profile.id,
+              condition,
+              visit,
+              stage: "trace",
+              reason: err?.message ?? String(err),
+            });
+          } finally {
+            if (traceSession?.context) await traceSession.context.close().catch(() => {});
+          }
+        }
+      }
+    }
+  }
+
+  // 5. Isolated gallery DropdownMenu submenu check.
+  const subProfile = profiles[0];
+  if (galleryBaseUrl) {
+    let subSession = null;
+    try {
+      subSession = await createPageContext(browser, subProfile, {
+        condition: "isolated-gallery",
+        basePath: "",
+        installConditionRoute,
+        errors: result.errors,
+        label: `p3-submenu:${subProfile.id}`,
+      });
+      const { page } = subSession;
+      await page.goto(`${galleryBaseUrl}/?only=dropdown-menu`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#open", { timeout: 15000 });
+      await page.locator("#open").click();
+      const parentContent = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]').first();
+      await parentContent.waitFor({ state: "visible", timeout: 4000 });
+
+      const subTrigger = page.locator("#sub-share").first();
+      await subTrigger.focus();
+      await page.keyboard.press("ArrowRight");
+      const subContent = page
+        .locator('[data-slot="dropdown-menu-sub-content"][data-state="open"]')
+        .first();
+      const subOpened = await subContent
+        .waitFor({ state: "visible", timeout: 4000 })
+        .then(() => true)
+        .catch(() => false);
+
+      let firstEscapeSubOnly = false;
+      let focusOnSubTrigger = false;
+      let secondEscapeParent = false;
+      let focusOnOpen = false;
+      if (subOpened) {
+        await page.keyboard.press("Escape");
+        const subClosed = await subContent
+          .waitFor({ state: "hidden", timeout: 3000 })
+          .then(() => true)
+          .catch(() => false);
+        const parentStillOpen = await parentContent.isVisible().catch(() => false);
+        firstEscapeSubOnly = subClosed && parentStillOpen;
+        focusOnSubTrigger = await page
+          .evaluate(() => document.activeElement?.id === "sub-share")
+          .catch(() => false);
+
+        await page.keyboard.press("Escape");
+        secondEscapeParent = await parentContent
+          .waitFor({ state: "hidden", timeout: 3000 })
+          .then(() => true)
+          .catch(() => false);
+        focusOnOpen = await page
+          .evaluate(() => document.activeElement?.id === "open")
+          .catch(() => false);
+      }
+
+      pushAssertion(
+        subProfile,
+        "isolated-gallery",
+        0,
+        "gallery-submenu-nested-escape-focus",
+        subOpened && firstEscapeSubOnly && focusOnSubTrigger && secondEscapeParent && focusOnOpen,
+        { subOpened, firstEscapeSubOnly, focusOnSubTrigger, secondEscapeParent, focusOnOpen },
+      );
+    } catch (err) {
+      result.rejectedRuns.push({
+        workload: "p3",
+        profile: subProfile.id,
+        condition: "isolated-gallery",
+        visit: 0,
+        stage: "submenu",
+        reason: err?.message ?? String(err),
+      });
+    } finally {
+      if (subSession?.context) await subSession.context.close().catch(() => {});
+    }
+  } else {
+    result.notes.push("Skipped isolated gallery DropdownMenu submenu check: galleryBaseUrl is null.");
+    pushAssertion(subProfile, "isolated-gallery", 0, "gallery-submenu-nested-escape-focus", true, {
+      skipped: true,
+      reason: "galleryBaseUrl is null",
+    });
+  }
+
+  return result;
+}

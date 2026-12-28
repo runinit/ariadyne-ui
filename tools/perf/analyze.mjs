@@ -1,0 +1,2347 @@
+// Pure-Node timing and Chromium trace analyzer for ARIADYNE UI Phase 9.1
+// performance benchmarking. Uses only Node built-ins (zero npm dependencies).
+//
+// Critical measurement invariants (docs/PERFORMANCE.md):
+// - Missing Event Timing values stay null and increment missingCount; never coerce to 0.
+// - rAF callback timing (rafCallbackProxyMs) is kept strictly separate from real
+//   Event Timing presentation delay (presentationDelayMs).
+// - Every outlier (>= 200 ms, or > 2 * p95 when p95 >= 50 ms) is preserved with metadata.
+// - Provisional hardware-dependent budgets are marked "unverified" (never "pass")
+//   under software rendering, CPU throttling, missing Event Timing, or Chromium-only runs.
+
+import zlib from "node:zlib";
+
+const MIB = 1024 * 1024;
+const DELIVERY_INVESTIGATE_BYTES = 1.5 * MIB; // 1,572,864
+const DELIVERY_REDUCE_BYTES = 2.0 * MIB; // 2,097,152
+
+const MARK_PHASES = new Set(["I", "i", "R", "b", "B", "X"]);
+const STYLE_EVENT_NAMES = new Set(["UpdateLayoutTree", "RecalculateStyles"]);
+const STYLE_INVALIDATION_NAMES = new Set([
+  "StyleRecalcInvalidationTracking",
+  "ScheduleStyleRecalculation",
+]);
+const LAYOUT_INVALIDATION_NAMES = new Set([
+  "LayoutInvalidationTracking",
+  "InvalidateLayout",
+]);
+const ENCLOSING_INITIATOR_NAMES = new Set([
+  "FunctionCall",
+  "FireAnimationFrame",
+  "EventDispatch",
+  "MutationObserver",
+  "ResizeObserver",
+]);
+
+function isFiniteNumber(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function round(n, digits = 3) {
+  if (!isFiniteNumber(n)) return null;
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+}
+
+/** R-7 linear-interpolated quantile over a pre-sorted ascending numeric array. */
+function quantile(sorted, q) {
+  const n = sorted.length;
+  if (n === 0) return null;
+  if (n === 1) return sorted[0];
+  const pos = (n - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const frac = pos - lo;
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
+}
+
+function compareVisitKeys(a, b) {
+  const na = Number(a);
+  const nb = Number(b);
+  if (Number.isFinite(na) && Number.isFinite(nb) && String(a) !== "" && String(b) !== "") {
+    return na - nb;
+  }
+  return String(a).localeCompare(String(b));
+}
+
+function extractSample(entry) {
+  if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
+    const { value, ...meta } = entry;
+    return { rawValue: value, meta };
+  }
+  return { rawValue: entry, meta: {} };
+}
+
+/**
+ * Compute distribution statistics over raw numeric samples or `{ value, ...meta }` objects.
+ * Missing values (`null`, `undefined`, non-finite numbers) increment `missingCount` and
+ * are never coerced to `0`.
+ */
+export function computeDistribution(
+  values,
+  { budgetMs = null, outlierThresholdMs = 200, perVisitValues = null } = {},
+) {
+  const input = Array.isArray(values) ? values : [];
+  const validEntries = [];
+  let missingCount = 0;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const { rawValue, meta } = extractSample(input[i]);
+    if (isFiniteNumber(rawValue)) {
+      validEntries.push({ value: rawValue, index: i, ...meta });
+    } else {
+      missingCount += 1;
+    }
+  }
+
+  const count = input.length;
+  const validCount = validEntries.length;
+
+  let min = null;
+  let median = null;
+  let p75 = null;
+  let p95 = null;
+  let max = null;
+  let iqr = null;
+  let missRate = null;
+  let outliers = [];
+
+  if (validCount > 0) {
+    const sorted = validEntries.map((e) => e.value).sort((a, b) => a - b);
+    min = sorted[0];
+    max = sorted[sorted.length - 1];
+    const p25 = quantile(sorted, 0.25);
+    median = quantile(sorted, 0.5);
+    p75 = quantile(sorted, 0.75);
+    p95 = quantile(sorted, 0.95);
+    iqr = p75 - p25;
+    if (budgetMs !== null && isFiniteNumber(budgetMs)) {
+      const misses = validEntries.reduce((acc, e) => acc + (e.value > budgetMs ? 1 : 0), 0);
+      missRate = misses / validCount;
+    }
+    const dynamicThreshold = p95 !== null && p95 >= 50 ? 2 * p95 : Infinity;
+    outliers = validEntries
+      .filter((e) => e.value >= outlierThresholdMs || e.value > dynamicThreshold)
+      .sort((a, b) => b.value - a.value);
+  }
+
+  const perVisitMedians = [];
+  if (perVisitValues instanceof Map) {
+    for (const [visit, arr] of perVisitValues.entries()) {
+      const nums = [];
+      for (const item of Array.isArray(arr) ? arr : []) {
+        const { rawValue } = extractSample(item);
+        if (isFiniteNumber(rawValue)) nums.push(rawValue);
+      }
+      if (nums.length > 0) {
+        nums.sort((a, b) => a - b);
+        perVisitMedians.push({ visit, median: quantile(nums, 0.5), count: nums.length });
+      }
+    }
+  } else if (perVisitValues !== null && typeof perVisitValues === "object") {
+    for (const [visit, arr] of Object.entries(perVisitValues)) {
+      const nums = [];
+      for (const item of Array.isArray(arr) ? arr : []) {
+        const { rawValue } = extractSample(item);
+        if (isFiniteNumber(rawValue)) nums.push(rawValue);
+      }
+      if (nums.length > 0) {
+        nums.sort((a, b) => a - b);
+        perVisitMedians.push({ visit, median: quantile(nums, 0.5), count: nums.length });
+      }
+    }
+  } else if (validEntries.some((e) => e.visit !== undefined && e.visit !== null)) {
+    const grouped = new Map();
+    for (const entry of validEntries) {
+      if (entry.visit === undefined || entry.visit === null) continue;
+      if (!grouped.has(entry.visit)) grouped.set(entry.visit, []);
+      grouped.get(entry.visit).push(entry.value);
+    }
+    for (const [visit, nums] of grouped.entries()) {
+      nums.sort((a, b) => a - b);
+      perVisitMedians.push({ visit, median: quantile(nums, 0.5), count: nums.length });
+    }
+  }
+
+  perVisitMedians.sort((a, b) => compareVisitKeys(a.visit, b.visit));
+
+  let perVisitSpread = null;
+  if (perVisitMedians.length > 0) {
+    const meds = perVisitMedians.map((v) => v.median);
+    const minMedian = Math.min(...meds);
+    const maxMedian = Math.max(...meds);
+    perVisitSpread = { minMedian, maxMedian, range: maxMedian - minMedian };
+  }
+
+  return {
+    count,
+    validCount,
+    missingCount,
+    min,
+    median,
+    p75,
+    p95,
+    max,
+    iqr,
+    missRate,
+    perVisitMedians,
+    perVisitSpread,
+    outliers,
+  };
+}
+
+const NON_DOCUMENT_URL_EVENTS = new Set([
+  "FunctionCall",
+  "EvaluateScript",
+  "v8.compile",
+  "ParseAuthorStyleSheet",
+  "ResourceSendRequest",
+  "ResourceReceiveResponse",
+  "ResourceReceivedData",
+  "ResourceFinish",
+]);
+
+function recordFrame(frames, frameId, { url = "", pid = null, name = "", overwriteUrl = true } = {}) {
+  if (!frameId) return;
+  const key = String(frameId);
+  const existing = frames.get(key) ?? { url: "", pid: null, name: "", isEmbed: false };
+  const nextUrl = overwriteUrl ? (url || existing.url || "") : (existing.url || url || "");
+  const nextPid = pid !== null && pid !== undefined ? pid : existing.pid;
+  const nextName = name || existing.name || "";
+  frames.set(key, {
+    url: nextUrl,
+    pid: nextPid,
+    name: nextName,
+    isEmbed: /\/embed\//i.test(nextUrl),
+  });
+}
+
+/**
+ * Parse and index a Chromium trace from a raw object, event array, JSON string,
+ * or Buffer/Uint8Array (auto-decompressing gzip magic bytes `0x1f 0x8b`).
+ */
+export function parseTrace(input) {
+  let raw = input;
+  if (input instanceof Uint8Array || Buffer.isBuffer(input)) {
+    const buf = Buffer.isBuffer(input) ? input : Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+    const text =
+      buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b
+        ? zlib.gunzipSync(buf).toString("utf8")
+        : buf.toString("utf8");
+    raw = JSON.parse(text);
+  } else if (typeof input === "string") {
+    raw = JSON.parse(input);
+  }
+
+  let traceEvents = [];
+  let metadata = {};
+  if (Array.isArray(raw)) {
+    traceEvents = raw;
+  } else if (raw && typeof raw === "object") {
+    traceEvents = Array.isArray(raw.traceEvents) ? raw.traceEvents : [];
+    metadata = raw.metadata && typeof raw.metadata === "object" ? raw.metadata : {};
+  }
+
+  const threads = new Map();
+  const processes = new Map();
+  const frames = new Map();
+  const marksByName = new Map();
+
+  for (const ev of traceEvents) {
+    if (!ev || typeof ev !== "object") continue;
+    const args = ev.args && typeof ev.args === "object" ? ev.args : {};
+    const data = args.data && typeof args.data === "object" ? args.data : {};
+    const beginData = args.beginData && typeof args.beginData === "object" ? args.beginData : {};
+
+    if (ev.ph === "M") {
+      if (ev.name === "thread_name" && ev.pid !== undefined && ev.tid !== undefined) {
+        threads.set(`${ev.pid}:${ev.tid}`, {
+          pid: ev.pid,
+          tid: ev.tid,
+          name: String(args.name ?? ""),
+        });
+      } else if (ev.name === "process_name" && ev.pid !== undefined) {
+        processes.set(ev.pid, String(args.name ?? ""));
+      }
+    }
+
+    if (ev.name === "TracingStartedInBrowser" && Array.isArray(data.frames)) {
+      for (const f of data.frames) {
+        if (!f || typeof f !== "object") continue;
+        recordFrame(frames, f.frame, {
+          url: f.url ?? "",
+          pid: f.processId ?? ev.pid ?? null,
+          name: f.name ?? "",
+        });
+      }
+    } else if (ev.name === "CommitLoad") {
+      recordFrame(frames, data.frame ?? args.frame, {
+        url: data.url ?? args.url ?? "",
+        pid: ev.pid ?? null,
+        name: data.name ?? "",
+      });
+    } else if (ev.name === "FrameCommittedInBrowser") {
+      recordFrame(frames, data.frame ?? args.frame, {
+        url: data.url ?? args.url ?? "",
+        pid: data.processId ?? ev.pid ?? null,
+        name: data.name ?? "",
+      });
+    } else if (ev.name === "SetLayerTreeId") {
+      recordFrame(frames, data.frame ?? args.frame, {
+        url: data.url ?? args.url ?? "",
+        pid: ev.pid ?? null,
+        name: data.name ?? "",
+      });
+    } else if (!NON_DOCUMENT_URL_EVENTS.has(ev.name)) {
+      const candidateFrame = data.frame ?? beginData.frame ?? args.frame;
+      const candidateUrl = data.url ?? args.url;
+      if (candidateFrame && candidateUrl) {
+        recordFrame(frames, candidateFrame, {
+          url: candidateUrl,
+          pid: ev.pid ?? null,
+          overwriteUrl: false,
+        });
+      }
+    }
+
+    const cat = typeof ev.cat === "string" ? ev.cat : "";
+    if (
+      (cat.includes("blink.user_timing") || cat.includes("user_timing")) &&
+      MARK_PHASES.has(ev.ph) &&
+      typeof ev.name === "string" &&
+      ev.name.length > 0 &&
+      isFiniteNumber(ev.ts)
+    ) {
+      const entry = {
+        name: ev.name,
+        ts: ev.ts,
+        pid: ev.pid ?? null,
+        tid: ev.tid ?? null,
+        ph: ev.ph,
+        args,
+      };
+      if (!marksByName.has(ev.name)) marksByName.set(ev.name, []);
+      marksByName.get(ev.name).push(entry);
+    }
+  }
+
+  for (const list of marksByName.values()) {
+    list.sort((a, b) => a.ts - b.ts);
+  }
+
+  return {
+    traceEvents,
+    metadata,
+    threads,
+    processes,
+    frames,
+    marksByName,
+  };
+}
+
+/**
+ * Normalize trace events by pairing `"B"`/`"E"` duration pairs on each `pid:tid`
+ * thread into synthetic `"X"` events while preserving original events and durations.
+ */
+function normalizeDurationEvents(traceEvents) {
+  const stacks = new Map();
+  const out = [];
+  const sorted = traceEvents
+    .filter((ev) => ev && typeof ev === "object" && isFiniteNumber(ev.ts))
+    .map((ev, idx) => ({ ev, idx }))
+    .sort((a, b) => a.ev.ts - b.ev.ts || a.idx - b.idx);
+
+  for (const { ev } of sorted) {
+    if (ev.ph === "M") continue;
+    const key = `${ev.pid ?? ""}:${ev.tid ?? ""}`;
+    if (ev.ph === "B") {
+      if (!stacks.has(key)) stacks.set(key, []);
+      const synth = { ...ev, ph: "X", dur: 0, _paired: false, _rawBegin: true };
+      stacks.get(key).push(synth);
+      out.push(synth);
+    } else if (ev.ph === "E") {
+      const stack = stacks.get(key);
+      if (stack && stack.length > 0) {
+        let matchIdx = stack.length - 1;
+        while (matchIdx >= 0 && stack[matchIdx].name !== ev.name) {
+          matchIdx -= 1;
+        }
+        const begin = matchIdx >= 0 ? stack.splice(matchIdx, 1)[0] : stack.pop();
+        begin.dur = Math.max(0, ev.ts - begin.ts);
+        begin._paired = true;
+        if (ev.args && typeof ev.args === "object") {
+          begin.args = { ...(begin.args ?? {}), ...ev.args };
+        }
+      }
+    } else {
+      out.push(ev);
+    }
+  }
+
+  return out;
+}
+
+function getEventDurMs(ev) {
+  return isFiniteNumber(ev.dur) && ev.dur >= 0 ? ev.dur / 1000 : 0;
+}
+
+function getEventFrameId(ev) {
+  const args = ev.args && typeof ev.args === "object" ? ev.args : {};
+  return args.beginData?.frame ?? args.data?.frame ?? args.frame ?? null;
+}
+
+function extractStackTop(stackTrace) {
+  if (!Array.isArray(stackTrace) || stackTrace.length === 0) return null;
+  const pick = (frame) => {
+    if (!frame || typeof frame !== "object") return null;
+    return {
+      functionName: String(frame.functionName ?? frame.function_name ?? "") || "(anonymous)",
+      url: String(frame.url ?? ""),
+      lineNumber: isFiniteNumber(frame.lineNumber ?? frame.line_number) ? (frame.lineNumber ?? frame.line_number) : null,
+      columnNumber: isFiniteNumber(frame.columnNumber ?? frame.column_number) ? (frame.columnNumber ?? frame.column_number) : null,
+    };
+  };
+  for (const frame of stackTrace) {
+    const info = pick(frame);
+    if (!info) continue;
+    const name = info.functionName.trim();
+    if (name && name !== "(anonymous)" && name.length > 2) {
+      return info;
+    }
+  }
+  return pick(stackTrace[0]);
+}
+
+function extractEnclosingInfo(ev) {
+  const data = ev.args?.data && typeof ev.args.data === "object" ? ev.args.data : {};
+  const fnName = String(data.functionName ?? "").trim();
+  const type = String(data.type ?? "").trim();
+  const url = String(data.url ?? "");
+  const lineNumber = isFiniteNumber(data.lineNumber) ? data.lineNumber : null;
+  const columnNumber = isFiniteNumber(data.columnNumber) ? data.columnNumber : null;
+  if (fnName) {
+    return { functionName: fnName, url, lineNumber, columnNumber };
+  }
+  if (ev.name === "EventDispatch" && type) {
+    return { functionName: `EventDispatch:${type}`, url, lineNumber, columnNumber };
+  }
+  if (ev.name === "FireAnimationFrame") {
+    return { functionName: "FireAnimationFrame", url, lineNumber, columnNumber };
+  }
+  return {
+    functionName: ev.name || "(anonymous)",
+    url,
+    lineNumber,
+    columnNumber,
+  };
+}
+
+function emptyWindowResult({ markName = null, markMatched = false, markMatchType = "none", reason = null } = {}) {
+  return {
+    found: false,
+    markName,
+    markMatched,
+    markMatchType,
+    matchedMarkName: null,
+    startUs: null,
+    endUs: null,
+    windowMs: null,
+    anchorPid: null,
+    anchorTid: null,
+    reason,
+    updateLayoutTree: { count: 0, totalMs: 0, maxMs: 0, totalElementsAffected: 0, events: [] },
+    layout: { count: 0, totalMs: 0, maxMs: 0, events: [] },
+    functionCall: { count: 0, totalMs: 0, maxMs: 0, outliersOver200ms: [] },
+    fireAnimationFrame: { count: 0, totalMs: 0, maxMs: 0 },
+    paintAndComposite: { paintCount: 0, paintTotalMs: 0, compositeLayersCount: 0, compositeTotalMs: 0 },
+    eventTimingFromTrace: {
+      matched: false,
+      inputDelayMs: null,
+      processingMs: null,
+      presentationDelayMs: null,
+      totalDurationMs: null,
+    },
+    framePacing: {
+      mainThreadFrameCount: 0,
+      mainThreadWorkP50Ms: null,
+      mainThreadWorkP95Ms: null,
+      mainThreadWorkMaxMs: null,
+      missedRefreshes: 0,
+      missedRefreshRate: null,
+      stallsOver50ms: 0,
+      repeatedStallsOver50ms: false,
+      pipelineFramesCount: 0,
+    },
+    initiators: [],
+    documentSplit: {
+      host: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0 },
+      childEmbeds: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0, frameUrls: [] },
+      sharedThreadUnattributed: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0 },
+      note: "No window resolved.",
+    },
+  };
+}
+
+function getRendererThreadKeys(parsedTrace) {
+  const keys = new Set();
+  for (const [key, info] of parsedTrace.threads.entries()) {
+    if (/CrRendererMain/i.test(info.name)) {
+      keys.add(key);
+    }
+  }
+  if (keys.size === 0) {
+    for (const [pid, name] of parsedTrace.processes.entries()) {
+      if (/renderer/i.test(name)) {
+        for (const [key, info] of parsedTrace.threads.entries()) {
+          if (info.pid === pid) keys.add(key);
+        }
+      }
+    }
+  }
+  return keys;
+}
+
+function summarizeEventTiming(events, startUs, endUs) {
+  const asyncBegins = new Map();
+  const candidates = [];
+
+  for (const ev of events) {
+    if (ev.name !== "EventTiming") continue;
+    const args = ev.args && typeof ev.args === "object" ? ev.args : {};
+    const d = args.data && typeof args.data === "object" ? args.data : {};
+
+    if (ev.ph === "b" && ev.id !== undefined) {
+      asyncBegins.set(`${ev.pid}:${ev.id}`, ev);
+      continue;
+    }
+    if (ev.ph === "e" && ev.id !== undefined) {
+      const begin = asyncBegins.get(`${ev.pid}:${ev.id}`);
+      if (begin) {
+        const bd = begin.args?.data && typeof begin.args.data === "object" ? begin.args.data : {};
+        const merged = { ...bd, ...d };
+        const bStart = begin.ts;
+        const bEnd = ev.ts;
+        if (bEnd >= startUs && bStart <= endUs) {
+          candidates.push({
+            ev: begin,
+            durUs: Math.max(0, bEnd - bStart),
+            d: merged,
+          });
+        }
+        asyncBegins.delete(`${ev.pid}:${ev.id}`);
+        continue;
+      }
+    }
+
+    const evStart = ev.ts;
+    const evEnd = ev.ts + (isFiniteNumber(ev.dur) && ev.dur > 0 ? ev.dur : 0);
+    if (evEnd >= startUs && evStart <= endUs) {
+      candidates.push({
+        ev,
+        durUs: isFiniteNumber(ev.dur) && ev.dur >= 0 ? ev.dur : null,
+        d,
+      });
+    }
+  }
+
+  // Handle unclosed async begins that overlap the window.
+  for (const begin of asyncBegins.values()) {
+    const bd = begin.args?.data && typeof begin.args.data === "object" ? begin.args.data : {};
+    if (begin.ts >= startUs && begin.ts <= endUs) {
+      candidates.push({ ev: begin, durUs: null, d: bd });
+    }
+  }
+
+  if (candidates.length === 0) {
+    return {
+      matched: false,
+      inputDelayMs: null,
+      processingMs: null,
+      presentationDelayMs: null,
+      totalDurationMs: null,
+    };
+  }
+
+  const parsed = candidates.map(({ durUs, d }) => {
+    const originMs = isFiniteNumber(d.startTime)
+      ? d.startTime
+      : isFiniteNumber(d.timeStamp)
+        ? d.timeStamp
+        : null;
+    const totalDurationMs = isFiniteNumber(d.duration)
+      ? d.duration
+      : durUs !== null && durUs > 0
+        ? durUs / 1000
+        : null;
+    const inputDelayMs = isFiniteNumber(d.inputDelay)
+      ? d.inputDelay
+      : isFiniteNumber(d.processingStart) && originMs !== null
+        ? Math.max(0, d.processingStart - originMs)
+        : null;
+    const processingMs = isFiniteNumber(d.processingDuration)
+      ? d.processingDuration
+      : isFiniteNumber(d.processingEnd) && isFiniteNumber(d.processingStart)
+        ? Math.max(0, d.processingEnd - d.processingStart)
+        : null;
+    const presentationDelayMs = isFiniteNumber(d.presentationDelay)
+      ? d.presentationDelay
+      : totalDurationMs !== null && isFiniteNumber(d.processingEnd) && originMs !== null
+        ? Math.max(0, originMs + totalDurationMs - d.processingEnd)
+        : null;
+    const hasDetail =
+      totalDurationMs !== null ||
+      inputDelayMs !== null ||
+      processingMs !== null ||
+      presentationDelayMs !== null;
+    return {
+      hasDetail,
+      inputDelayMs,
+      processingMs,
+      presentationDelayMs,
+      totalDurationMs,
+      interactionId: isFiniteNumber(d.interactionId) ? d.interactionId : 0,
+    };
+  });
+
+  // Prefer entries with an interactionId or longest duration and real timing fields.
+  const detailed = parsed.filter((p) => p.hasDetail);
+  if (detailed.length === 0) {
+    return {
+      matched: false,
+      inputDelayMs: null,
+      processingMs: null,
+      presentationDelayMs: null,
+      totalDurationMs: null,
+    };
+  }
+
+  detailed.sort(
+    (a, b) =>
+      (b.interactionId > 0 ? 1 : 0) - (a.interactionId > 0 ? 1 : 0) ||
+      (b.totalDurationMs ?? -1) - (a.totalDurationMs ?? -1),
+  );
+  const best = detailed[0];
+  return {
+    matched: true,
+    inputDelayMs: best.inputDelayMs,
+    processingMs: best.processingMs,
+    presentationDelayMs: best.presentationDelayMs,
+    totalDurationMs: best.totalDurationMs,
+  };
+}
+
+function summarizeFramePacing(windowEvents, nominalRefreshMs = 1000 / 60) {
+  const bmtfEvents = [];
+  const commitEvents = [];
+  const pipelineEvents = [];
+  const seenPipelineSeq = new Set();
+  let droppedPipelineCount = 0;
+
+  for (const ev of windowEvents) {
+    if (ev.name === "BeginMainThreadFrame") {
+      bmtfEvents.push(ev);
+    } else if (ev.name === "Commit") {
+      commitEvents.push(ev);
+    } else if (ev.name === "PipelineReporter") {
+      const reporter = ev.args?.chrome_frame_reporter ?? ev.args?.data ?? ev.args ?? {};
+      const seq = reporter.frame_sequence;
+      if (seq !== undefined) {
+        if (!seenPipelineSeq.has(seq)) {
+          seenPipelineSeq.add(seq);
+          pipelineEvents.push(ev);
+          if (reporter.state === "STATE_DROPPED") droppedPipelineCount += 1;
+        }
+      } else {
+        pipelineEvents.push(ev);
+        if (reporter.state === "STATE_DROPPED") droppedPipelineCount += 1;
+      }
+    }
+  }
+
+  const workDurationsMs = [];
+  for (let i = 0; i < bmtfEvents.length; i += 1) {
+    const ev = bmtfEvents[i];
+    if (isFiniteNumber(ev.dur) && ev.dur > 0) {
+      workDurationsMs.push(ev.dur / 1000);
+    } else {
+      const nextTs = i + 1 < bmtfEvents.length ? bmtfEvents[i + 1].ts : ev.ts + 200_000;
+      const commit = commitEvents.find(
+        (c) => c.pid === ev.pid && c.tid === ev.tid && c.ts >= ev.ts && c.ts <= nextTs,
+      );
+      if (commit) {
+        workDurationsMs.push(Math.max(0, (commit.ts - ev.ts) / 1000));
+      }
+    }
+  }
+
+  const dist = computeDistribution(workDurationsMs);
+  const stallsOver50ms = workDurationsMs.filter((d) => d > 50).length;
+  const repeatedStallsOver50ms = stallsOver50ms >= 2;
+  const pipelineFramesCount = pipelineEvents.length;
+
+  let missedRefreshes = 0;
+  let missedRefreshRate = null;
+  if (pipelineFramesCount > 0) {
+    missedRefreshes = droppedPipelineCount;
+    missedRefreshRate = droppedPipelineCount / pipelineFramesCount;
+  } else if (workDurationsMs.length > 0) {
+    missedRefreshes = workDurationsMs.filter((d) => d > nominalRefreshMs).length;
+    missedRefreshRate = missedRefreshes / workDurationsMs.length;
+  }
+
+  return {
+    mainThreadFrameCount: bmtfEvents.length,
+    mainThreadWorkP50Ms: dist.median,
+    mainThreadWorkP95Ms: dist.p95,
+    mainThreadWorkMaxMs: dist.max,
+    missedRefreshes,
+    missedRefreshRate,
+    stallsOver50ms,
+    repeatedStallsOver50ms,
+    pipelineFramesCount,
+  };
+}
+
+function attributeInitiators(targetEvents, allThreadEvents, isStyleFn) {
+  const invalidationByThread = new Map();
+  const enclosingByThread = new Map();
+
+  for (const ev of allThreadEvents) {
+    const tKey = `${ev.pid ?? ""}:${ev.tid ?? ""}`;
+    if (STYLE_INVALIDATION_NAMES.has(ev.name) || LAYOUT_INVALIDATION_NAMES.has(ev.name)) {
+      if (!invalidationByThread.has(tKey)) invalidationByThread.set(tKey, []);
+      invalidationByThread.get(tKey).push(ev);
+    }
+    if (ENCLOSING_INITIATOR_NAMES.has(ev.name) && isFiniteNumber(ev.dur) && ev.dur > 0) {
+      if (!enclosingByThread.has(tKey)) enclosingByThread.set(tKey, []);
+      enclosingByThread.get(tKey).push(ev);
+    }
+  }
+
+  const groups = new Map();
+  const usedInvalidations = new Set();
+  const lastSeenByThreadKind = new Map();
+
+  for (const ev of targetEvents) {
+    const isStyle = isStyleFn(ev);
+    const durMs = getEventDurMs(ev);
+    const tKey = `${ev.pid ?? ""}:${ev.tid ?? ""}`;
+    const evFrame = getEventFrameId(ev);
+    const args = ev.args && typeof ev.args === "object" ? ev.args : {};
+
+    let functionName = "";
+    let url = "";
+    let lineNumber = null;
+    let columnNumber = null;
+    let reason = "";
+    let nodeName = "";
+    let sampleSource = "none";
+
+    // 1. Invalidation tracking events on same thread after the previous style/layout event
+    //    and shortly before ev.ts (so consumed invalidations never bleed into later events).
+    const invCandidates = invalidationByThread.get(tKey) ?? [];
+    const expectedSet = isStyle ? STYLE_INVALIDATION_NAMES : LAYOUT_INVALIDATION_NAMES;
+    const prevKey = `${tKey}:${isStyle ? "style" : "layout"}`;
+    const prevSameTypeTs = lastSeenByThreadKind.get(prevKey) ?? -Infinity;
+    lastSeenByThreadKind.set(prevKey, ev.ts);
+    let matchedInv = null;
+    for (let i = invCandidates.length - 1; i >= 0; i -= 1) {
+      const inv = invCandidates[i];
+      if (inv.ts > ev.ts) continue;
+      if (inv.ts <= prevSameTypeTs || ev.ts - inv.ts > 50_000) break;
+      if (usedInvalidations.has(inv)) continue;
+      if (!expectedSet.has(inv.name)) continue;
+      const invFrame = getEventFrameId(inv);
+      if (evFrame && invFrame && evFrame !== invFrame) continue;
+      if (!evFrame && invFrame) continue;
+      matchedInv = inv;
+      usedInvalidations.add(inv);
+      break;
+    }
+
+    if (matchedInv) {
+      const idata = matchedInv.args?.data && typeof matchedInv.args.data === "object" ? matchedInv.args.data : {};
+      reason = String(idata.reason ?? idata.extraData ?? "");
+      nodeName = String(idata.nodeName ?? "");
+      const top = extractStackTop(idata.stackTrace);
+      if (top) {
+        functionName = top.functionName;
+        url = top.url;
+        lineNumber = top.lineNumber;
+        columnNumber = top.columnNumber;
+      }
+      sampleSource = "invalidation-tracking";
+    }
+
+    // 2. Event's own beginData.stackTrace or data.stackTrace
+    const uninformativeName =
+      !functionName || functionName === "(anonymous)" || functionName.length <= 2;
+    if (uninformativeName) {
+      const ownTop =
+        extractStackTop(args.beginData?.stackTrace) ?? extractStackTop(args.data?.stackTrace);
+      if (ownTop && ownTop.functionName && ownTop.functionName !== "(anonymous)" && ownTop.functionName.length > 2) {
+        functionName = ownTop.functionName;
+        url = ownTop.url;
+        lineNumber = ownTop.lineNumber;
+        columnNumber = ownTop.columnNumber;
+        if (sampleSource === "none") sampleSource = "event-stack-trace";
+      } else if (!functionName && ownTop) {
+        functionName = ownTop.functionName;
+        url = ownTop.url;
+        lineNumber = ownTop.lineNumber;
+        columnNumber = ownTop.columnNumber;
+        if (sampleSource === "none") sampleSource = "event-stack-trace";
+      }
+    }
+
+    // 3. Enclosing FunctionCall / FireAnimationFrame / EventDispatch / Observer
+    if (!functionName) {
+      const encCandidates = enclosingByThread.get(tKey) ?? [];
+      const enclosing = [];
+      for (const parent of encCandidates) {
+        if (parent.ts <= ev.ts && parent.ts + parent.dur >= ev.ts) {
+          enclosing.push(parent);
+        }
+      }
+      if (enclosing.length > 0) {
+        // Prefer innermost FunctionCall with a real functionName, else innermost enclosing event.
+        enclosing.sort((a, b) => a.dur - b.dur);
+        const namedFn = enclosing.find(
+          (p) => p.name === "FunctionCall" && String(p.args?.data?.functionName ?? "").trim().length > 0,
+        );
+        const chosen = namedFn ?? enclosing[0];
+        const info = extractEnclosingInfo(chosen);
+        functionName = info.functionName;
+        url = info.url;
+        lineNumber = info.lineNumber;
+        columnNumber = info.columnNumber;
+        if (sampleSource === "none") sampleSource = "enclosing-function";
+      }
+    }
+
+    if (!functionName) {
+      functionName = "(unattributed)";
+    }
+
+    const groupKey = `${functionName}|${url}|${lineNumber ?? ""}|${reason}`;
+    if (!groups.has(groupKey)) {
+      groups.set(groupKey, {
+        functionName,
+        url,
+        lineNumber,
+        columnNumber,
+        reason,
+        nodeName,
+        count: 0,
+        totalStyleMs: 0,
+        totalLayoutMs: 0,
+        sampleSource,
+      });
+    }
+    const g = groups.get(groupKey);
+    g.count += 1;
+    if (isStyle) {
+      g.totalStyleMs += durMs;
+    } else {
+      g.totalLayoutMs += durMs;
+    }
+    if (!g.nodeName && nodeName) g.nodeName = nodeName;
+  }
+
+  return [...groups.values()].sort(
+    (a, b) => b.totalStyleMs + b.totalLayoutMs - (a.totalStyleMs + a.totalLayoutMs) || b.count - a.count,
+  );
+}
+
+/**
+ * Analyze a window of a parsed Chromium trace anchored to a `blink.user_timing` mark
+ * or explicit timestamp range.
+ */
+export function analyzeTraceWindow(
+  parsedTrace,
+  { markName = null, startUs = null, windowMs = 400, endUs = null, targetFrameUrlHint = null } = {},
+) {
+  let resolvedStartUs = null;
+  let markMatched = false;
+  let markMatchType = "none";
+  let matchedMark = null;
+
+  if (markName !== null && markName !== undefined && markName !== "") {
+    const exact = parsedTrace.marksByName.get(markName);
+    if (exact && exact.length > 0) {
+      matchedMark = exact[0];
+      markMatched = true;
+      markMatchType = "exact";
+      resolvedStartUs = matchedMark.ts;
+    } else {
+      let best = null;
+      for (const [name, list] of parsedTrace.marksByName.entries()) {
+        if (name.includes(markName) && list.length > 0) {
+          if (!best || list[0].ts < best.ts) best = list[0];
+        }
+      }
+      if (best) {
+        matchedMark = best;
+        markMatched = true;
+        markMatchType = "substring";
+        resolvedStartUs = best.ts;
+      }
+    }
+  } else if (isFiniteNumber(startUs)) {
+    resolvedStartUs = startUs;
+  }
+
+  if (resolvedStartUs === null) {
+    return emptyWindowResult({
+      markName,
+      markMatched,
+      markMatchType,
+      reason: markName ? "mark not found" : "no mark or startUs provided",
+    });
+  }
+
+  const resolvedEndUs = isFiniteNumber(endUs) ? endUs : resolvedStartUs + windowMs * 1000;
+  const effectiveWindowMs = (resolvedEndUs - resolvedStartUs) / 1000;
+  const anchorPid = matchedMark?.pid ?? null;
+  const anchorTid = matchedMark?.tid ?? null;
+
+  const allNormalized = normalizeDurationEvents(parsedTrace.traceEvents ?? []);
+  const rendererKeys = getRendererThreadKeys(parsedTrace);
+
+  let scopedEvents;
+  if (anchorPid !== null && anchorTid !== null) {
+    const anchorKey = `${anchorPid}:${anchorTid}`;
+    scopedEvents = allNormalized.filter((ev) => `${ev.pid ?? ""}:${ev.tid ?? ""}` === anchorKey);
+  } else if (rendererKeys.size > 0) {
+    scopedEvents = allNormalized.filter((ev) => rendererKeys.has(`${ev.pid ?? ""}:${ev.tid ?? ""}`));
+  } else {
+    scopedEvents = allNormalized;
+  }
+
+  const windowEvents = scopedEvents.filter((ev) => ev.ts >= resolvedStartUs && ev.ts <= resolvedEndUs);
+
+  // UpdateLayoutTree / RecalculateStyles
+  const styleEvents = [];
+  let styleTotalMs = 0;
+  let styleMaxMs = 0;
+  let totalElementsAffected = 0;
+
+  // Layout
+  const layoutEvents = [];
+  let layoutTotalMs = 0;
+  let layoutMaxMs = 0;
+
+  // FunctionCall
+  let fnCount = 0;
+  let fnTotalMs = 0;
+  let fnMaxMs = 0;
+  const fnOutliers = [];
+
+  // FireAnimationFrame
+  let rafCount = 0;
+  let rafTotalMs = 0;
+  let rafMaxMs = 0;
+
+  // Paint & CompositeLayers
+  let paintCount = 0;
+  let paintTotalMs = 0;
+  let compositeLayersCount = 0;
+  let compositeTotalMs = 0;
+
+  // Document split
+  const docSplit = {
+    host: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0 },
+    childEmbeds: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0, frameUrls: [] },
+    sharedThreadUnattributed: { styleCount: 0, styleMs: 0, layoutCount: 0, layoutMs: 0, functionCallMs: 0 },
+    note: "",
+  };
+  const childFrameUrlSet = new Set();
+
+  function resolveDocBucket(ev) {
+    const frameId = getEventFrameId(ev);
+    if (!frameId) return docSplit.sharedThreadUnattributed;
+    const info = parsedTrace.frames.get(String(frameId));
+    if (!info || !info.url) return docSplit.sharedThreadUnattributed;
+    if (info.isEmbed) {
+      childFrameUrlSet.add(info.url);
+      return docSplit.childEmbeds;
+    }
+    if (targetFrameUrlHint && info.url.includes(targetFrameUrlHint) && /\/embed\//i.test(info.url)) {
+      childFrameUrlSet.add(info.url);
+      return docSplit.childEmbeds;
+    }
+    return docSplit.host;
+  }
+
+  for (const ev of windowEvents) {
+    const durMs = getEventDurMs(ev);
+    const args = ev.args && typeof ev.args === "object" ? ev.args : {};
+
+    if (STYLE_EVENT_NAMES.has(ev.name)) {
+      const elementsAffected =
+        args.elementCount ?? args.endData?.elementsAffected ?? args.data?.elementsAffected ?? 0;
+      const safeElems = isFiniteNumber(elementsAffected) ? elementsAffected : 0;
+      styleTotalMs += durMs;
+      if (durMs > styleMaxMs) styleMaxMs = durMs;
+      totalElementsAffected += safeElems;
+      styleEvents.push({
+        ts: ev.ts,
+        durMs,
+        elementsAffected: safeElems,
+        frame: getEventFrameId(ev),
+        pid: ev.pid ?? null,
+        tid: ev.tid ?? null,
+      });
+      const bucket = resolveDocBucket(ev);
+      bucket.styleCount += 1;
+      bucket.styleMs += durMs;
+    } else if (ev.name === "Layout") {
+      layoutTotalMs += durMs;
+      if (durMs > layoutMaxMs) layoutMaxMs = durMs;
+      layoutEvents.push({
+        ts: ev.ts,
+        durMs,
+        dirtyObjects: args.beginData?.dirtyObjects ?? null,
+        totalObjects: args.beginData?.totalObjects ?? null,
+        frame: getEventFrameId(ev),
+        pid: ev.pid ?? null,
+        tid: ev.tid ?? null,
+      });
+      const bucket = resolveDocBucket(ev);
+      bucket.layoutCount += 1;
+      bucket.layoutMs += durMs;
+    } else if (ev.name === "FunctionCall") {
+      fnCount += 1;
+      fnTotalMs += durMs;
+      if (durMs > fnMaxMs) fnMaxMs = durMs;
+      if (durMs >= 200) {
+        const d = args.data && typeof args.data === "object" ? args.data : {};
+        fnOutliers.push({
+          functionName: String(d.functionName ?? "") || "(anonymous)",
+          url: String(d.url ?? ""),
+          lineNumber: isFiniteNumber(d.lineNumber) ? d.lineNumber : null,
+          columnNumber: isFiniteNumber(d.columnNumber) ? d.columnNumber : null,
+          durMs,
+          ts: ev.ts,
+        });
+      }
+      const bucket = resolveDocBucket(ev);
+      bucket.functionCallMs += durMs;
+    } else if (ev.name === "FireAnimationFrame") {
+      rafCount += 1;
+      rafTotalMs += durMs;
+      if (durMs > rafMaxMs) rafMaxMs = durMs;
+    } else if (ev.name === "Paint") {
+      paintCount += 1;
+      paintTotalMs += durMs;
+    } else if (ev.name === "CompositeLayers") {
+      compositeLayersCount += 1;
+      compositeTotalMs += durMs;
+    }
+  }
+
+  fnOutliers.sort((a, b) => b.durMs - a.durMs);
+  docSplit.childEmbeds.frameUrls = [...childFrameUrlSet].sort();
+
+  const unattrib = docSplit.sharedThreadUnattributed;
+  const hasUnattrib =
+    unattrib.styleCount > 0 || unattrib.layoutCount > 0 || unattrib.functionCallMs > 0;
+  docSplit.note = hasUnattrib
+    ? "Some renderer-thread events lacked per-frame IDs and are grouped under sharedThreadUnattributed; same-origin host and embed documents may share one renderer main thread."
+    : "All attributed style, layout, and FunctionCall events carried frame IDs. Note that same-origin host and embed documents can still contend on a shared renderer main thread.";
+
+  // EventTiming may live on the anchor thread or another thread in the same process.
+  const eventTimingScope =
+    anchorPid !== null
+      ? allNormalized.filter((ev) => ev.pid === anchorPid)
+      : scopedEvents;
+  const eventTimingFromTrace = summarizeEventTiming(eventTimingScope, resolvedStartUs, resolvedEndUs);
+
+  const framePacing = summarizeFramePacing(windowEvents);
+
+  const styleAndLayoutEvents = windowEvents.filter(
+    (ev) => STYLE_EVENT_NAMES.has(ev.name) || ev.name === "Layout",
+  );
+  const initiators = attributeInitiators(
+    styleAndLayoutEvents,
+    scopedEvents,
+    (ev) => STYLE_EVENT_NAMES.has(ev.name),
+  );
+
+  return {
+    found: true,
+    markName,
+    markMatched,
+    markMatchType,
+    matchedMarkName: matchedMark?.name ?? null,
+    startUs: resolvedStartUs,
+    endUs: resolvedEndUs,
+    windowMs: effectiveWindowMs,
+    anchorPid,
+    anchorTid,
+    reason: null,
+    updateLayoutTree: {
+      count: styleEvents.length,
+      totalMs: styleTotalMs,
+      maxMs: styleMaxMs,
+      totalElementsAffected,
+      events: styleEvents,
+    },
+    layout: {
+      count: layoutEvents.length,
+      totalMs: layoutTotalMs,
+      maxMs: layoutMaxMs,
+      events: layoutEvents,
+    },
+    functionCall: {
+      count: fnCount,
+      totalMs: fnTotalMs,
+      maxMs: fnMaxMs,
+      outliersOver200ms: fnOutliers,
+    },
+    fireAnimationFrame: {
+      count: rafCount,
+      totalMs: rafTotalMs,
+      maxMs: rafMaxMs,
+    },
+    paintAndComposite: {
+      paintCount,
+      paintTotalMs,
+      compositeLayersCount,
+      compositeTotalMs,
+    },
+    eventTimingFromTrace,
+    framePacing,
+    initiators,
+    documentSplit: docSplit,
+  };
+}
+
+/**
+ * Inspect an idle trace capture to verify whether decorative rAF callbacks,
+ * style recalcs, layout, paint, or script calls continue after settling.
+ */
+export function analyzeIdleTrace(parsedTrace) {
+  const normalized = normalizeDurationEvents(parsedTrace?.traceEvents ?? []);
+  let minTs = Infinity;
+  let maxTs = -Infinity;
+
+  let fireAnimationFrameCount = 0;
+  let fireAnimationFrameTotalMs = 0;
+  let updateLayoutTreeCount = 0;
+  let layoutCount = 0;
+  let paintCount = 0;
+  let functionCallCount = 0;
+  let functionCallTotalMs = 0;
+
+  for (const ev of normalized) {
+    if (!isFiniteNumber(ev.ts) || ev.ts <= 0) continue;
+    const evEnd = ev.ts + (isFiniteNumber(ev.dur) && ev.dur > 0 ? ev.dur : 0);
+    if (ev.ts < minTs) minTs = ev.ts;
+    if (evEnd > maxTs) maxTs = evEnd;
+
+    const durMs = getEventDurMs(ev);
+    if (ev.name === "FireAnimationFrame") {
+      fireAnimationFrameCount += 1;
+      fireAnimationFrameTotalMs += durMs;
+    } else if (STYLE_EVENT_NAMES.has(ev.name)) {
+      updateLayoutTreeCount += 1;
+    } else if (ev.name === "Layout") {
+      layoutCount += 1;
+    } else if (ev.name === "Paint") {
+      paintCount += 1;
+    } else if (ev.name === "FunctionCall") {
+      functionCallCount += 1;
+      functionCallTotalMs += durMs;
+    }
+  }
+
+  const durationMs = maxTs > minTs && Number.isFinite(minTs) && Number.isFinite(maxTs) ? (maxTs - minTs) / 1000 : 0;
+  const hasRecurringRaf = fireAnimationFrameCount > 0;
+  const perSecondRafRate = durationMs > 0 ? fireAnimationFrameCount / (durationMs / 1000) : 0;
+
+  return {
+    durationMs,
+    fireAnimationFrameCount,
+    fireAnimationFrameTotalMs,
+    updateLayoutTreeCount,
+    layoutCount,
+    paintCount,
+    functionCallCount,
+    functionCallTotalMs,
+    hasRecurringRaf,
+    perSecondRafRate,
+  };
+}
+
+function collectWorkloadRecords(rawResults) {
+  const coldLoads = [];
+  const interactions = [];
+  const memorySnapshots = [];
+  const assertions = [];
+  const errors = [];
+
+  if (Array.isArray(rawResults?.errors)) {
+    for (const e of rawResults.errors) {
+      errors.push(typeof e === "string" ? { source: "run", message: e } : { source: "run", ...e });
+    }
+  }
+
+  const workloads = rawResults?.workloads && typeof rawResults.workloads === "object"
+    ? rawResults.workloads
+    : {};
+
+  for (const [workloadId, data] of Object.entries(workloads)) {
+    if (!data || typeof data !== "object") continue;
+
+    const wlCold = Array.isArray(data.coldLoads)
+      ? data.coldLoads
+      : Array.isArray(data.coldLoading)
+        ? data.coldLoading
+        : data.coldLoad
+          ? [data.coldLoad]
+          : [];
+    for (const c of wlCold) {
+      coldLoads.push({ workload: c.workload ?? workloadId, ...c });
+    }
+
+    const wlInt = Array.isArray(data.interactions)
+      ? data.interactions
+      : Array.isArray(data.samples)
+        ? data.samples
+        : [];
+    for (const s of wlInt) {
+      interactions.push({ workload: s.workload ?? workloadId, ...s });
+    }
+
+    const wlMem = Array.isArray(data.memorySnapshots)
+      ? data.memorySnapshots
+      : Array.isArray(data.memory)
+        ? data.memory
+        : [];
+    for (const m of wlMem) {
+      memorySnapshots.push({ workload: m.workload ?? workloadId, ...m });
+    }
+
+    if (Array.isArray(data.assertions)) {
+      for (const a of data.assertions) {
+        assertions.push({ workload: a.workload ?? workloadId, ...a });
+      }
+    }
+
+    if (Array.isArray(data.errors)) {
+      for (const e of data.errors) {
+        errors.push(
+          typeof e === "string"
+            ? { source: workloadId, message: e }
+            : { source: workloadId, ...e },
+        );
+      }
+    }
+  }
+
+  return { coldLoads, interactions, memorySnapshots, assertions, errors };
+}
+
+function extractColdMetric(sample, field) {
+  if (sample[field] !== undefined) return sample[field];
+  if (field === "domContentLoadedMs" || field === "loadEventMs") {
+    return sample.navigation?.[field] ?? null;
+  }
+  if (
+    field === "hostWasmBytes" ||
+    field === "mainEmbedWasmBytes" ||
+    field === "compactEmbedWasmBytes" ||
+    field === "totalWasmBytes" ||
+    field === "readyEmbedFrames"
+  ) {
+    return sample.memorySnapshot?.totals?.[field] ?? null;
+  }
+  if (field === "cacheHits") {
+    const r = sample.resources;
+    if (!r) return null;
+    return (
+      (r.host?.cacheHits ?? 0) +
+      (r.embed?.cacheHits ?? 0) +
+      (r.other?.cacheHits ?? 0)
+    );
+  }
+  return sample.timings?.[field] ?? null;
+}
+
+function withMeta(samples, field) {
+  return samples.map((s) => ({
+    value: extractColdMetric(s, field),
+    visit: s.visit ?? null,
+    rep: s.rep ?? null,
+    phase: s.phase ?? null,
+    controlName: s.controlName ?? null,
+    condition: s.condition ?? null,
+    field,
+  }));
+}
+
+function groupByKey(items, keyFn) {
+  const map = new Map();
+  for (const item of items) {
+    const key = keyFn(item);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item);
+  }
+  return map;
+}
+
+function buildColdLoading(coldLoads) {
+  const groups = groupByKey(
+    coldLoads,
+    (c) => `${c.workload ?? ""}|${c.profile ?? "default"}|${c.condition ?? "default"}`,
+  );
+  const metrics = [
+    "lcpMs",
+    "cls",
+    "domContentLoadedMs",
+    "loadEventMs",
+    "firstUsableControlMs",
+    "hostWasmBytes",
+    "mainEmbedWasmBytes",
+    "compactEmbedWasmBytes",
+    "totalWasmBytes",
+    "readyEmbedFrames",
+    "cacheHits",
+  ];
+
+  const out = [];
+  for (const [key, samples] of groups.entries()) {
+    const first = samples[0];
+    const row = {
+      key,
+      workload: first.workload ?? "",
+      profile: first.profile ?? "default",
+      condition: first.condition ?? "default",
+      sampleCount: samples.length,
+    };
+    for (const m of metrics) {
+      row[m] = computeDistribution(withMeta(samples, m));
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+function buildInteractions(interactions) {
+  const groups = groupByKey(
+    interactions,
+    (s) =>
+      [
+        s.workload ?? "",
+        s.profile ?? "default",
+        s.condition ?? "default",
+        s.controlScope ?? "unknown",
+        s.controlName ?? "unknown",
+        s.phase ?? "warm",
+        s.motionState ?? "normal",
+        s.inputKind ?? "pointer",
+      ].join("|"),
+  );
+
+  const latencyFields = [
+    "inputDelayMs",
+    "processingDurationMs",
+    "eventTimingDurationMs",
+    "presentationDelayMs",
+    "domObservationMs",
+    "rafCallbackProxyMs",
+    "usableMenuMs",
+    "dismissMs",
+    "settleMs",
+  ];
+
+  const out = [];
+  for (const [key, samples] of groups.entries()) {
+    const first = samples[0];
+    const row = {
+      key,
+      workload: first.workload ?? "",
+      profile: first.profile ?? "default",
+      condition: first.condition ?? "default",
+      controlScope: first.controlScope ?? "unknown",
+      controlName: first.controlName ?? "unknown",
+      phase: first.phase ?? "warm",
+      motionState: first.motionState ?? "normal",
+      inputKind: first.inputKind ?? "pointer",
+      sampleCount: samples.length,
+    };
+
+    for (const field of latencyFields) {
+      row[field] = computeDistribution(withMeta(samples, field));
+    }
+
+    let eventTimingMatchedCount = 0;
+    let passedCount = 0;
+    let failedCount = 0;
+    let skippedCount = 0;
+
+    for (const s of samples) {
+      const etDuration = s.eventTimingDurationMs ?? s.timings?.eventTimingDurationMs;
+      const presDelay = s.presentationDelayMs ?? s.timings?.presentationDelayMs;
+      const inputDelay = s.inputDelayMs ?? s.timings?.inputDelayMs;
+      const matched =
+        (s.eventTimingMatched ?? s.timings?.eventTimingMatched) === true ||
+        isFiniteNumber(etDuration) ||
+        isFiniteNumber(presDelay) ||
+        isFiniteNumber(inputDelay);
+      if (matched) eventTimingMatchedCount += 1;
+
+      if (s.passed === true) passedCount += 1;
+      else if (s.passed === false) failedCount += 1;
+      else skippedCount += 1;
+    }
+
+    row.eventTimingMatchedCount = eventTimingMatchedCount;
+    row.eventTimingMissingCount = samples.length - eventTimingMatchedCount;
+    row.passedCount = passedCount;
+    row.failedCount = failedCount;
+    row.skippedCount = skippedCount;
+    row.passRate =
+      passedCount + failedCount > 0 ? passedCount / (passedCount + failedCount) : null;
+
+    // Collect every preserved outlier across key latency metrics.
+    const outlierFields = [
+      "eventTimingDurationMs",
+      "presentationDelayMs",
+      "domObservationMs",
+      "rafCallbackProxyMs",
+      "usableMenuMs",
+    ];
+    const outliers = [];
+    for (const field of outlierFields) {
+      for (const o of row[field].outliers) {
+        outliers.push({ metric: field, ...o });
+      }
+    }
+    outliers.sort((a, b) => b.value - a.value);
+    row.outliers = outliers;
+
+    out.push(row);
+  }
+  return out;
+}
+
+function deltaOrNull(a, b) {
+  return isFiniteNumber(a) && isFiniteNumber(b) ? b - a : null;
+}
+
+function buildComparisons(coldLoading, interactions) {
+  const conditionPairs = [
+    ["full-gallery", "main-only"],
+    ["full-gallery", "isolated"],
+    ["main-only", "isolated"],
+    ["full-page", "isolated"],
+  ];
+
+  const comparisons = [];
+
+  const intByBase = groupByKey(
+    interactions,
+    (g) =>
+      [
+        g.workload,
+        g.profile,
+        g.controlScope,
+        g.controlName,
+        g.phase,
+        g.motionState,
+        g.inputKind,
+      ].join("|"),
+  );
+
+  for (const groups of intByBase.values()) {
+    const byCondition = new Map(groups.map((g) => [g.condition, g]));
+    for (const [baseCond, candCond] of conditionPairs) {
+      const base = byCondition.get(baseCond);
+      const cand = byCondition.get(candCond);
+      if (!base || !cand) continue;
+
+      const metric =
+        base.eventTimingDurationMs.validCount > 0 && cand.eventTimingDurationMs.validCount > 0
+          ? "eventTimingDurationMs"
+          : base.domObservationMs.validCount > 0 && cand.domObservationMs.validCount > 0
+            ? "domObservationMs"
+            : "rafCallbackProxyMs";
+
+      const baseCold = coldLoading.find(
+        (c) => c.workload === base.workload && c.profile === base.profile && c.condition === baseCond,
+      );
+      const candCold = coldLoading.find(
+        (c) => c.workload === cand.workload && c.profile === cand.profile && c.condition === candCond,
+      );
+
+      comparisons.push({
+        workload: base.workload,
+        profile: base.profile,
+        controlScope: base.controlScope,
+        controlName: base.controlName,
+        phase: base.phase,
+        motionState: base.motionState,
+        inputKind: base.inputKind,
+        baselineCondition: baseCond,
+        candidateCondition: candCond,
+        metric,
+        baselineMedianMs: base[metric].median,
+        candidateMedianMs: cand[metric].median,
+        medianDeltaMs: deltaOrNull(base[metric].median, cand[metric].median),
+        baselineP95Ms: base[metric].p95,
+        candidateP95Ms: cand[metric].p95,
+        p95DeltaMs: deltaOrNull(base[metric].p95, cand[metric].p95),
+        wasmMemoryDeltaBytes: deltaOrNull(
+          baseCold?.totalWasmBytes?.median ?? null,
+          candCold?.totalWasmBytes?.median ?? null,
+        ),
+        readyEmbedDelta: deltaOrNull(
+          baseCold?.readyEmbedFrames?.median ?? null,
+          candCold?.readyEmbedFrames?.median ?? null,
+        ),
+      });
+    }
+  }
+
+  return comparisons;
+}
+
+function buildTraceAttributions(manifest, traceLoader) {
+  const savedTraces = Array.isArray(manifest?.savedTraces) ? manifest.savedTraces : [];
+  const entries = [];
+  const idleVerdicts = [];
+  const initiatorAgg = new Map();
+
+  if (typeof traceLoader !== "function" || savedTraces.length === 0) {
+    return { entries, idleVerdicts, topInitiators: [] };
+  }
+
+  for (const traceMeta of savedTraces) {
+    const relPath = traceMeta.relPath ?? traceMeta.path;
+    if (!relPath) continue;
+    let raw;
+    try {
+      raw = traceLoader(relPath);
+    } catch (err) {
+      entries.push({
+        relPath,
+        kind: traceMeta.metadata?.kind ?? traceMeta.kind ?? "unknown",
+        error: String(err?.message ?? err),
+        windows: [],
+        idle: null,
+      });
+      continue;
+    }
+    if (!raw) continue;
+
+    const parsed = parseTrace(raw);
+    const meta = traceMeta.metadata && typeof traceMeta.metadata === "object" ? traceMeta.metadata : {};
+    const kind = meta.kind ?? traceMeta.kind ?? "interaction";
+
+    if (kind === "idle") {
+      const idle = analyzeIdleTrace(parsed);
+      idleVerdicts.push({ relPath, label: meta.label ?? traceMeta.label ?? relPath, ...idle });
+      entries.push({ relPath, kind: "idle", metadata: meta, idle, windows: [] });
+      continue;
+    }
+
+    const markNames = Array.isArray(meta.marks) && meta.marks.length > 0
+      ? meta.marks
+      : meta.markName
+        ? [meta.markName]
+        : parsed.marksByName.size > 0
+          ? [...parsed.marksByName.keys()]
+          : [null];
+
+    const windows = [];
+    for (const markName of markNames) {
+      const win = analyzeTraceWindow(parsed, {
+        markName,
+        startUs: markName === null ? (meta.startUs ?? null) : null,
+        windowMs: meta.windowMs ?? 400,
+        targetFrameUrlHint: meta.targetFrameUrlHint ?? null,
+      });
+      windows.push(win);
+      if (win.found) {
+        for (const init of win.initiators) {
+          const key = `${init.functionName}|${init.url}|${init.lineNumber ?? ""}|${init.reason}`;
+          if (!initiatorAgg.has(key)) {
+            initiatorAgg.set(key, { ...init });
+          } else {
+            const agg = initiatorAgg.get(key);
+            agg.count += init.count;
+            agg.totalStyleMs += init.totalStyleMs;
+            agg.totalLayoutMs += init.totalLayoutMs;
+          }
+        }
+      }
+    }
+
+    const foundWindows = windows.filter((w) => w.found);
+    const sortedByCost = [...foundWindows].sort(
+      (a, b) =>
+        b.updateLayoutTree.totalMs + b.layout.totalMs + b.functionCall.totalMs -
+        (a.updateLayoutTree.totalMs + a.layout.totalMs + a.functionCall.totalMs),
+    );
+
+    entries.push({
+      relPath,
+      kind,
+      metadata: meta,
+      windows,
+      worstWindow: sortedByCost[0] ?? null,
+      normalWindow: sortedByCost[Math.floor(sortedByCost.length / 2)] ?? null,
+      idle: null,
+    });
+  }
+
+  const topInitiators = [...initiatorAgg.values()]
+    .sort(
+      (a, b) => b.totalStyleMs + b.totalLayoutMs - (a.totalStyleMs + a.totalLayoutMs) || b.count - a.count,
+    )
+    .slice(0, 20);
+
+  return { entries, idleVerdicts, topInitiators };
+}
+
+function buildMemoryLifetime(memorySnapshots, idleVerdicts) {
+  const wasmTotals = memorySnapshots
+    .map((m) => m.totalWasmBytes ?? m.wasmLinearBytes ?? m.totals?.totalWasmBytes)
+    .filter(isFiniteNumber);
+  const jsHeaps = memorySnapshots
+    .map((m) => m.jsHeapUsedBytes ?? m.usedJSHeapSize ?? m.totals?.totalJsHeapBytes)
+    .filter(isFiniteNumber);
+  const domCounts = memorySnapshots
+    .map((m) => m.domNodeCount ?? m.domNodes ?? m.totals?.totalDomNodes)
+    .filter(isFiniteNumber);
+  const canvasCounts = memorySnapshots
+    .map((m) => m.canvasCount ?? m.totals?.totalCanvases)
+    .filter(isFiniteNumber);
+  const morphCounts = memorySnapshots
+    .map((m) => m.morphHostCount ?? m.morphCount ?? m.totals?.totalMorphSvgs)
+    .filter(isFiniteNumber);
+
+  const wasmGrowthBytes =
+    wasmTotals.length >= 2 ? wasmTotals[wasmTotals.length - 1] - wasmTotals[0] : null;
+  const jsHeapDeltaBytes =
+    jsHeaps.length >= 2 ? jsHeaps[jsHeaps.length - 1] - jsHeaps[0] : null;
+  const domDelta =
+    domCounts.length >= 2 ? domCounts[domCounts.length - 1] - domCounts[0] : null;
+
+  const afterWarmupWasm = wasmTotals.slice(Math.min(1, wasmTotals.length));
+  const monotonicWasmLeak =
+    afterWarmupWasm.length >= 4 &&
+    afterWarmupWasm[afterWarmupWasm.length - 1] > afterWarmupWasm[0] * 1.25 &&
+    afterWarmupWasm.every((v, i) => i === 0 || v >= afterWarmupWasm[i - 1]);
+
+  const allIdleClean =
+    idleVerdicts.length > 0 ? idleVerdicts.every((v) => !v.hasRecurringRaf) : null;
+
+  return {
+    snapshotCount: memorySnapshots.length,
+    wasmLinearBytes: computeDistribution(wasmTotals),
+    wasmGrowthBytes,
+    jsHeapUsedBytes: computeDistribution(jsHeaps),
+    jsHeapDeltaBytes,
+    domNodeCount: computeDistribution(domCounts),
+    domDelta,
+    canvasCount: computeDistribution(canvasCounts),
+    morphHostCount: computeDistribution(morphCounts),
+    leakDetected: monotonicWasmLeak,
+    idleTraces: idleVerdicts,
+    allIdleClean,
+  };
+}
+
+function getAssetGzipBytes(manifest, coldLoading) {
+  const assets = manifest?.assets ?? {};
+  const list = Array.isArray(assets) ? assets : Object.entries(assets).map(([name, info]) => ({ name, ...info }));
+  let hostGzip = null;
+  let embedGzip = null;
+
+  for (const a of list) {
+    const label = String(a.name ?? a.role ?? a.path ?? "").toLowerCase();
+    const gz = a.gzipBytes ?? a.gzip9Bytes ?? a.gzip ?? null;
+    if (!isFiniteNumber(gz)) continue;
+    if (label.includes("host")) hostGzip = gz;
+    else if (label.includes("embed")) embedGzip = gz;
+  }
+
+  if (hostGzip === null && embedGzip === null) {
+    const firstCold = coldLoading[0];
+    if (firstCold?.hostWasmBytes?.median && firstCold.hostWasmBytes.median > 0) {
+      // Uncompressed fallback is intentionally NOT treated as gzip-9.
+    }
+  }
+
+  return { hostGzip, embedGzip };
+}
+
+function evaluateBudgets({
+  manifest,
+  coldLoading,
+  interactions,
+  traceAttributions,
+  memoryLifetime,
+  assertionsSummary,
+  errors,
+}) {
+  const env = manifest?.environment ?? {};
+  const browser = env.browser ?? {};
+  const hardwareAccelerated =
+    browser.hardwareAccelerated ?? env.hardwareAccelerated ?? null;
+  const cpuThrottleRate =
+    env.cpuThrottleRate ?? env.throttling?.cpuThrottleRate ?? browser.cpuThrottleRate ?? 1;
+  const measuredRefreshHz =
+    env.display?.refreshHz ?? browser.refreshHz ?? env.refreshHz ?? 60;
+  const isPhysicalLowerEnd = Boolean(env.device?.isPhysicalLowerEnd ?? env.isPhysicalLowerEnd ?? false);
+  const browsersTested = Array.isArray(env.browsersTested)
+    ? env.browsersTested.map((b) => String(b).toLowerCase())
+    : [String(browser.name ?? browser.product ?? "chromium").toLowerCase()];
+  const hasSecondEngine = browsersTested.some(
+    (b) => b.includes("firefox") || b.includes("gecko") || b.includes("webkit") || b.includes("safari"),
+  );
+
+  const softwareOrThrottled = hardwareAccelerated !== true || cpuThrottleRate > 1;
+  const hwReason = hardwareAccelerated === false
+    ? "Software rendering (hardwareAccelerated=false, e.g. SwiftShader)."
+    : hardwareAccelerated !== true
+      ? "GPU hardware acceleration status unknown."
+      : cpuThrottleRate > 1
+        ? `CPU throttling active (${cpuThrottleRate}x).`
+        : null;
+
+  const warmGroups = interactions.filter((g) => g.phase === "warm");
+  const totalWarmEventTimingMatched = warmGroups.reduce((s, g) => s + g.eventTimingMatchedCount, 0);
+
+  // Use presentationDelayMs / eventTimingDurationMs for real Event Timing only.
+  const warmEventTimingP95Candidates = warmGroups
+    .map((g) => g.eventTimingDurationMs.p95)
+    .filter(isFiniteNumber);
+  const worstWarmEventTimingP95 =
+    warmEventTimingP95Candidates.length > 0 ? Math.max(...warmEventTimingP95Candidates) : null;
+
+  const warmUsableP95Candidates = warmGroups
+    .map((g) => g.usableMenuMs.p95)
+    .filter(isFiniteNumber);
+  const worstWarmUsableP95 =
+    warmUsableP95Candidates.length > 0 ? Math.max(...warmUsableP95Candidates) : null;
+
+  const budgets = [];
+
+  // 1. firstVisibleResponseDesktop
+  if (softwareOrThrottled) {
+    budgets.push({
+      id: "firstVisibleResponseDesktop",
+      label: "First visible response (desktop)",
+      threshold: "warm p95 <= 50 ms (Event Timing)",
+      measured: worstWarmEventTimingP95 !== null ? `${round(worstWarmEventTimingP95, 1)} ms` : "no Event Timing",
+      status: "unverified",
+      reason: `${hwReason} Desktop hardware-accelerated verification required.`,
+    });
+  } else if (totalWarmEventTimingMatched === 0 || worstWarmEventTimingP95 === null) {
+    budgets.push({
+      id: "firstVisibleResponseDesktop",
+      label: "First visible response (desktop)",
+      threshold: "warm p95 <= 50 ms (Event Timing)",
+      measured: "missing Event Timing (rAF proxy excluded)",
+      status: "unverified",
+      reason: "No matched Event Timing entries; rafCallbackProxyMs cannot substitute for presented pixels.",
+    });
+  } else {
+    const pass = worstWarmEventTimingP95 <= 50;
+    budgets.push({
+      id: "firstVisibleResponseDesktop",
+      label: "First visible response (desktop)",
+      threshold: "warm p95 <= 50 ms (Event Timing)",
+      measured: `${round(worstWarmEventTimingP95, 1)} ms`,
+      status: pass ? "pass" : "fail",
+      reason: pass
+        ? "Warm Event Timing p95 is within 50 ms budget."
+        : "Warm Event Timing p95 exceeds 50 ms budget.",
+    });
+  }
+
+  // 2. firstVisibleResponseLowerEnd
+  if (!isPhysicalLowerEnd) {
+    budgets.push({
+      id: "firstVisibleResponseLowerEnd",
+      label: "First visible response (lower-end device)",
+      threshold: "warm p95 <= 100 ms",
+      measured: "not run on physical lower-end hardware",
+      status: "unverified",
+      reason: "Desktop runs and CPU throttling cannot emulate lower-end mobile GPU, memory, or thermals.",
+    });
+  } else if (totalWarmEventTimingMatched === 0 || worstWarmEventTimingP95 === null) {
+    budgets.push({
+      id: "firstVisibleResponseLowerEnd",
+      label: "First visible response (lower-end device)",
+      threshold: "warm p95 <= 100 ms",
+      measured: "missing Event Timing",
+      status: "unverified",
+      reason: "No matched Event Timing entries on lower-end device run.",
+    });
+  } else {
+    const pass = worstWarmEventTimingP95 <= 100;
+    budgets.push({
+      id: "firstVisibleResponseLowerEnd",
+      label: "First visible response (lower-end device)",
+      threshold: "warm p95 <= 100 ms",
+      measured: `${round(worstWarmEventTimingP95, 1)} ms`,
+      status: pass ? "pass" : "fail",
+      reason: pass ? "Within 100 ms lower-end budget." : "Exceeds 100 ms lower-end budget.",
+    });
+  }
+
+  // 3. menuUsableDesktop
+  if (softwareOrThrottled || worstWarmUsableP95 === null) {
+    budgets.push({
+      id: "menuUsableDesktop",
+      label: "Menu usable (desktop)",
+      threshold: "warm p95 <= 100 ms",
+      measured: worstWarmUsableP95 !== null ? `${round(worstWarmUsableP95, 1)} ms` : "not measured",
+      status: "unverified",
+      reason: hwReason ?? "No warm usableMenuMs samples recorded.",
+    });
+  } else {
+    const pass = worstWarmUsableP95 <= 100;
+    budgets.push({
+      id: "menuUsableDesktop",
+      label: "Menu usable (desktop)",
+      threshold: "warm p95 <= 100 ms",
+      measured: `${round(worstWarmUsableP95, 1)} ms`,
+      status: pass ? "pass" : "fail",
+      reason: pass ? "Warm usableMenuMs p95 is within 100 ms." : "Warm usableMenuMs p95 exceeds 100 ms.",
+    });
+  }
+
+  // 4. menuUsableLowerEnd
+  if (!isPhysicalLowerEnd || worstWarmUsableP95 === null) {
+    budgets.push({
+      id: "menuUsableLowerEnd",
+      label: "Menu usable (lower-end device)",
+      threshold: "warm p95 <= 150 ms",
+      measured: isPhysicalLowerEnd ? "not measured" : "not run on physical lower-end hardware",
+      status: "unverified",
+      reason: "Requires physical lower-end hardware run.",
+    });
+  } else {
+    const pass = worstWarmUsableP95 <= 150;
+    budgets.push({
+      id: "menuUsableLowerEnd",
+      label: "Menu usable (lower-end device)",
+      threshold: "warm p95 <= 150 ms",
+      measured: `${round(worstWarmUsableP95, 1)} ms`,
+      status: pass ? "pass" : "fail",
+      reason: pass ? "Within 150 ms lower-end budget." : "Exceeds 150 ms lower-end budget.",
+    });
+  }
+
+  // 5. activeMotionFrameWork
+  const workBudgetMs =
+    measuredRefreshHz > 60 ? round(0.6 * (1000 / measuredRefreshHz), 2) : 10;
+  const pacingWindows = traceAttributions.entries
+    .flatMap((e) => e.windows ?? [])
+    .filter((w) => w.found && w.framePacing?.pipelineFramesCount > 0 && isFiniteNumber(w.framePacing?.mainThreadWorkP95Ms));
+
+  if (softwareOrThrottled || pacingWindows.length === 0) {
+    budgets.push({
+      id: "activeMotionFrameWork",
+      label: "Active motion frame work",
+      threshold: `p95 <= ${workBudgetMs} ms @ ${measuredRefreshHz} Hz, <= 5% missed refreshes`,
+      measured: pacingWindows.length > 0
+        ? `p95 ${round(Math.max(...pacingWindows.map((w) => w.framePacing.mainThreadWorkP95Ms)), 1)} ms`
+        : "no presentation pipeline tracks",
+      status: "unverified",
+      reason: hwReason ?? "No PipelineReporter presentation tracks captured.",
+    });
+  } else {
+    const maxP95 = Math.max(...pacingWindows.map((w) => w.framePacing.mainThreadWorkP95Ms));
+    const maxMissRate = Math.max(...pacingWindows.map((w) => w.framePacing.missedRefreshRate ?? 0));
+    const pass = maxP95 <= workBudgetMs && maxMissRate <= 0.05;
+    budgets.push({
+      id: "activeMotionFrameWork",
+      label: "Active motion frame work",
+      threshold: `p95 <= ${workBudgetMs} ms @ ${measuredRefreshHz} Hz, <= 5% missed refreshes`,
+      measured: `p95 ${round(maxP95, 1)} ms, ${round(maxMissRate * 100, 1)}% missed`,
+      status: pass ? "pass" : "fail",
+      reason: pass
+        ? "Frame work and missed refresh rate are within budget."
+        : "Frame work or missed refresh rate exceeded budget.",
+    });
+  }
+
+  // 6. restAndLifetime
+  if (traceAttributions.idleVerdicts.length === 0) {
+    budgets.push({
+      id: "restAndLifetime",
+      label: "Rest and lifetime",
+      threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
+      measured: "no idle traces",
+      status: "unverified",
+      reason: "Capture post-settle idle traces to verify zero recurring animation callbacks.",
+    });
+  } else {
+    const leakyIdle = traceAttributions.idleVerdicts.filter((v) => v.fireAnimationFrameCount > 0);
+    const pass = leakyIdle.length === 0 && !memoryLifetime.leakDetected;
+    budgets.push({
+      id: "restAndLifetime",
+      label: "Rest and lifetime",
+      threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
+      measured: `${traceAttributions.idleVerdicts.length - leakyIdle.length}/${traceAttributions.idleVerdicts.length} idle traces clean${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
+      status: pass ? "pass" : "fail",
+      reason: pass
+        ? "All idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth."
+        : `Detected ${leakyIdle.length} idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}.`,
+    });
+  }
+
+  // 7. resourceScope
+  const fullGalleryRows = coldLoading.filter((c) => c.condition === "full-gallery");
+  const mainOnlyRows = coldLoading.filter((c) => c.condition === "main-only");
+  if (fullGalleryRows.length === 0 || mainOnlyRows.length === 0) {
+    budgets.push({
+      id: "resourceScope",
+      label: "Resource scope",
+      threshold: "only primary embed initializes before viewport approach",
+      measured: "missing full-gallery / main-only comparison",
+      status: "unverified",
+      reason: "Requires paired full-gallery and main-only cold-load runs.",
+    });
+  } else {
+    const fullEmbeds = Math.max(
+      ...fullGalleryRows.map((c) => c.readyEmbedFrames.median ?? 0),
+    );
+    const mainEmbeds = Math.max(
+      ...mainOnlyRows.map((c) => c.readyEmbedFrames.median ?? 0),
+    );
+    const eagerlyMountsCompanions = fullEmbeds > 1 && fullEmbeds > mainEmbeds;
+    budgets.push({
+      id: "resourceScope",
+      label: "Resource scope",
+      threshold: "only primary embed initializes before viewport approach",
+      measured: `full-gallery=${fullEmbeds} embeds vs main-only=${mainEmbeds} embeds`,
+      status: eagerlyMountsCompanions ? "fail" : "pass",
+      reason: eagerlyMountsCompanions
+        ? "Baseline finding: full-gallery eagerly initializes companion embeds beyond the primary preview."
+        : "No extra companion embeds eagerly initialized in full-gallery.",
+    });
+  }
+
+  // 8. deliverySize
+  const { hostGzip, embedGzip } = getAssetGzipBytes(manifest, coldLoading);
+  if (hostGzip === null && embedGzip === null) {
+    budgets.push({
+      id: "deliverySize",
+      label: "Delivery size (gzip -9)",
+      threshold: "<= 1.5 MiB investigate / <= 2.0 MiB reduction plan",
+      measured: "missing gzip-9 asset sizes",
+      status: "unverified",
+      reason: "Asset manifest did not include gzip-9 byte counts.",
+    });
+  } else {
+    const maxBytes = Math.max(hostGzip ?? 0, embedGzip ?? 0);
+    const parts = [];
+    if (hostGzip !== null) parts.push(`host ${(hostGzip / MIB).toFixed(2)} MiB`);
+    if (embedGzip !== null) parts.push(`embed ${(embedGzip / MIB).toFixed(2)} MiB`);
+    const status =
+      maxBytes > DELIVERY_REDUCE_BYTES
+        ? "fail"
+        : maxBytes > DELIVERY_INVESTIGATE_BYTES
+          ? "warning"
+          : "pass";
+    const reason =
+      status === "fail"
+        ? "Exceeds 2.0 MiB gzip-9 reduction-plan threshold."
+        : status === "warning"
+          ? "Exceeds 1.5 MiB gzip-9 investigation threshold."
+          : "Within 1.5 MiB gzip-9 threshold.";
+    budgets.push({
+      id: "deliverySize",
+      label: "Delivery size (gzip -9)",
+      threshold: "<= 1.5 MiB investigate / <= 2.0 MiB reduction plan",
+      measured: parts.join(", "),
+      status,
+      reason,
+    });
+  }
+
+  // 9. secondBrowserEngine
+  budgets.push({
+    id: "secondBrowserEngine",
+    label: "Second browser engine",
+    threshold: "primary workflows verified outside Chromium/Blink",
+    measured: browsersTested.join(", "),
+    status: hasSecondEngine ? "pass" : "unverified",
+    reason: hasSecondEngine
+      ? "Verified on a non-Chromium browser engine."
+      : "Only Chromium/Blink tested; Firefox or WebKit verification still required.",
+  });
+
+  // 10. functionalFidelity
+  const fidelityPass = assertionsSummary.failed === 0 && errors.length === 0;
+  budgets.push({
+    id: "functionalFidelity",
+    label: "Functional fidelity",
+    threshold: "0 assertion failures, 0 errors",
+    measured: `${assertionsSummary.passed}/${assertionsSummary.total} passed, ${assertionsSummary.failed} failed, ${errors.length} error(s)`,
+    status: fidelityPass ? "pass" : "fail",
+    reason: fidelityPass
+      ? "All assertions passed with zero errors."
+      : "One or more functional assertions or runtime errors occurred.",
+  });
+
+  return budgets;
+}
+
+/**
+ * Aggregate a full benchmark run into distributions, A/B comparisons, trace attributions,
+ * memory/idle lifetime verdicts, provisional budget evaluations, and failure lists.
+ */
+export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null } = {}) {
+  const { coldLoads, interactions, memorySnapshots, assertions, errors } =
+    collectWorkloadRecords(rawResults);
+
+  const coldLoading = buildColdLoading(coldLoads);
+  const interactionGroups = buildInteractions(interactions);
+  const comparisons = buildComparisons(coldLoading, interactionGroups);
+  const traceAttributions = buildTraceAttributions(manifest, traceLoader);
+  const memoryLifetime = buildMemoryLifetime(memorySnapshots, traceAttributions.idleVerdicts);
+
+  const failures = [];
+  let assertPassed = 0;
+  let assertFailed = 0;
+  let assertSkipped = 0;
+
+  for (const a of assertions) {
+    if (a.passed === true) assertPassed += 1;
+    else if (a.passed === false) {
+      assertFailed += 1;
+      failures.push({
+        source: "assertion",
+        workload: a.workload ?? null,
+        controlName: a.controlName ?? null,
+        condition: a.condition ?? null,
+        message: a.failureReason ?? a.message ?? a.name ?? "assertion failed",
+        detail: a,
+      });
+    } else assertSkipped += 1;
+  }
+
+  for (const s of interactions) {
+    if (s.passed === true && assertions.length === 0) assertPassed += 1;
+    else if (s.passed === false) {
+      if (assertions.length === 0) assertFailed += 1;
+      failures.push({
+        source: "interaction",
+        workload: s.workload ?? null,
+        controlName: s.controlName ?? null,
+        condition: s.condition ?? null,
+        message: s.failureReason ?? "interaction assertion failed",
+        detail: s.assertions ?? null,
+      });
+    } else if (s.passed == null && assertions.length === 0) {
+      assertSkipped += 1;
+    }
+  }
+
+  for (const e of errors) {
+    failures.push({
+      source: "error",
+      workload: e.source ?? null,
+      controlName: null,
+      condition: null,
+      message: e.message ?? String(e),
+      detail: e,
+    });
+  }
+
+  const assertionsSummary = {
+    total: assertPassed + assertFailed + assertSkipped,
+    passed: assertPassed,
+    failed: assertFailed,
+    skipped: assertSkipped,
+  };
+
+  const budgets = evaluateBudgets({
+    manifest,
+    coldLoading,
+    interactions: interactionGroups,
+    traceAttributions,
+    memoryLifetime,
+    assertionsSummary,
+    errors,
+  });
+
+  return {
+    coldLoading,
+    interactions: interactionGroups,
+    comparisons,
+    traceAttributions,
+    memoryLifetime,
+    budgets,
+    assertionsSummary,
+    failures,
+  };
+}
+
+function fmtMs(v) {
+  return isFiniteNumber(v) ? `${v.toFixed(1)}` : "null";
+}
+
+function fmtBytes(v) {
+  if (!isFiniteNumber(v)) return "null";
+  if (Math.abs(v) >= MIB) return `${(v / MIB).toFixed(2)} MiB`;
+  if (Math.abs(v) >= 1024) return `${(v / 1024).toFixed(1)} KiB`;
+  return `${v} B`;
+}
+
+/**
+ * Render a GitHub-Flavored Markdown report covering provenance, environment, assets,
+ * cold loading, interaction distributions/outliers, A/B comparisons, trace attribution,
+ * memory/idle lifetime, provisional budgets, and outstanding hardware/browser gaps.
+ */
+export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
+  const lines = [];
+  const env = manifest.environment ?? {};
+  const browser = env.browser ?? {};
+  const host = env.host ?? env.system ?? {};
+  const display = env.display ?? {};
+
+  lines.push("# ARIADYNE UI Phase 9.1 Performance Report");
+  lines.push("");
+
+  // 1. Run Summary & Verified Provenance
+  lines.push("## 1. Run Summary & Verified Provenance");
+  lines.push("");
+  lines.push("| Field | Value |");
+  lines.push("| --- | --- |");
+  lines.push(`| Target URL | ${manifest.targetUrl ?? manifest.url ?? "unknown"} |`);
+  lines.push(`| Deployment SHA | ${manifest.deploymentSha ?? "unverified"} |`);
+  lines.push(`| Deployment Status | ${manifest.deploymentStatus ?? "unverified"} |`);
+  lines.push(`| Run ID | ${manifest.runId ?? "unknown"} |`);
+  lines.push(`| Command | \`${manifest.command ?? "unknown"}\` |`);
+  lines.push(`| Seed | ${manifest.seed ?? "none"} |`);
+  lines.push(`| Assertions | ${analysis.assertionsSummary?.passed ?? 0}/${analysis.assertionsSummary?.total ?? 0} passed (${analysis.assertionsSummary?.failed ?? 0} failed) |`);
+  lines.push(`| Recorded Errors / Failures | ${(analysis.failures ?? []).length} |`);
+  lines.push("");
+
+  // 2. Environment & Hardware
+  lines.push("## 2. Environment & Hardware");
+  lines.push("");
+  lines.push("| Property | Value |");
+  lines.push("| --- | --- |");
+  lines.push(`| CPU | ${host.cpu ?? env.cpu ?? "unknown"} (${host.cpus ?? env.cpus ?? "?"} logical cores) |`);
+  lines.push(`| RAM | ${isFiniteNumber(host.totalMemBytes ?? env.totalMemBytes) ? fmtBytes(host.totalMemBytes ?? env.totalMemBytes) : "unknown"} |`);
+  lines.push(`| Load Avg | ${Array.isArray(host.loadAvg ?? env.loadAvg) ? (host.loadAvg ?? env.loadAvg).map((n) => Number(n).toFixed(2)).join(", ") : "unknown"} |`);
+  lines.push(`| Browser | ${browser.name ?? "chromium"} ${browser.version ?? "unknown"} |`);
+  lines.push(`| GPU Renderer | ${browser.gpuRenderer ?? env.gpuRenderer ?? "unknown"} |`);
+  lines.push(`| hardwareAccelerated | ${browser.hardwareAccelerated ?? env.hardwareAccelerated ?? "unknown"} |`);
+  lines.push(`| DPR | ${display.dpr ?? browser.dpr ?? "unknown"} |`);
+  lines.push(`| Refresh Hz | ${display.refreshHz ?? browser.refreshHz ?? env.refreshHz ?? "unknown"} |`);
+  lines.push(`| CPU Throttle | ${env.cpuThrottleRate ?? env.throttling?.cpuThrottleRate ?? 1}x |`);
+  lines.push(`| Toolchain | ${env.toolchain ?? "unknown"} |`);
+  const wasmOptLabel = env.releaseFlags?.wasmOptApplied
+    ? "applied (CI pages.yml -Oz)"
+    : env.wasmOpt
+      ? String(env.wasmOpt)
+      : "absent (not applied)";
+  lines.push(`| wasm-opt | ${wasmOptLabel} |`);
+  lines.push("");
+
+  // 3. Asset Sizes & SHA-256 Hashes
+  lines.push("## 3. Asset Sizes & SHA-256 Hashes");
+  lines.push("");
+  const rawAssets = manifest.assets ?? [];
+  const assetList = Array.isArray(rawAssets)
+    ? rawAssets
+    : Object.entries(rawAssets).map(([name, info]) => ({ name, ...info }));
+  if (assetList.length === 0) {
+    lines.push("No asset hash metadata recorded.");
+  } else {
+    lines.push("| Asset | Raw bytes | Gzip -9 bytes | SHA-256 |");
+    lines.push("| --- | ---: | ---: | --- |");
+    for (const a of assetList) {
+      lines.push(
+        `| ${a.name ?? a.path ?? "asset"} | ${isFiniteNumber(a.bytes) ? a.bytes.toLocaleString("en-US") : "null"} | ${isFiniteNumber(a.gzipBytes ?? a.gzip9Bytes) ? (a.gzipBytes ?? a.gzip9Bytes).toLocaleString("en-US") : "null"} | \`${a.sha256 ?? "unknown"}\` |`,
+      );
+    }
+  }
+  lines.push("");
+
+  // 4. Cold Loading & Resource Scope
+  lines.push("## 4. Cold Loading & Resource Scope");
+  lines.push("");
+  const cold = analysis.coldLoading ?? [];
+  if (cold.length === 0) {
+    lines.push("No cold-loading samples recorded.");
+  } else {
+    lines.push("| Workload | Profile | Condition | n | LCP med (ms) | CLS med | DCL med (ms) | Load med (ms) | First usable (ms) | Embeds ready | Total Wasm |");
+    lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    for (const c of cold) {
+      lines.push(
+        `| ${c.workload} | ${c.profile} | ${c.condition} | ${c.sampleCount} | ${fmtMs(c.lcpMs?.median)} | ${isFiniteNumber(c.cls?.median) ? c.cls.median.toFixed(3) : "null"} | ${fmtMs(c.domContentLoadedMs?.median)} | ${fmtMs(c.loadEventMs?.median)} | ${fmtMs(c.firstUsableControlMs?.median)} | ${isFiniteNumber(c.readyEmbedFrames?.median) ? c.readyEmbedFrames.median : "null"} | ${fmtBytes(c.totalWasmBytes?.median)} |`,
+      );
+    }
+  }
+  lines.push("");
+
+  // 5. P1-P3 Interaction Distributions & Preserved Outliers
+  lines.push("## 5. P1–P3 Interaction Distributions & Preserved Outliers");
+  lines.push("");
+  lines.push("> **Measurement note:** `presentationDelayMs` and `eventTimingDurationMs` come strictly from matched Event Timing entries (`null` when absent, never `0`). `rafCallbackProxyMs` is reported separately and never represents presented pixels.");
+  lines.push("");
+  const ints = analysis.interactions ?? [];
+  if (ints.length === 0) {
+    lines.push("No interaction samples recorded.");
+  } else {
+    lines.push("| Workload | Condition | Control | Phase / Motion / Input | ET matched/missing | Event Timing med/p95/max (ms) | Pres. Delay med/p95 (ms) | DOM obs med/p95 (ms) | rAF proxy med/p95 (ms) | Usable med/p95 (ms) | Pass |");
+    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const g of ints) {
+      lines.push(
+        `| ${g.workload} | ${g.condition} | ${g.controlScope}:${g.controlName} | ${g.phase} / ${g.motionState} / ${g.inputKind} | ${g.eventTimingMatchedCount}/${g.eventTimingMissingCount} | ${fmtMs(g.eventTimingDurationMs?.median)} / ${fmtMs(g.eventTimingDurationMs?.p95)} / ${fmtMs(g.eventTimingDurationMs?.max)} | ${fmtMs(g.presentationDelayMs?.median)} / ${fmtMs(g.presentationDelayMs?.p95)} | ${fmtMs(g.domObservationMs?.median)} / ${fmtMs(g.domObservationMs?.p95)} | ${fmtMs(g.rafCallbackProxyMs?.median)} / ${fmtMs(g.rafCallbackProxyMs?.p95)} | ${fmtMs(g.usableMenuMs?.median)} / ${fmtMs(g.usableMenuMs?.p95)} | ${g.passedCount}/${g.passedCount + g.failedCount} |`,
+      );
+    }
+
+    const allOutliers = ints.flatMap((g) =>
+      (g.outliers ?? []).map((o) => ({
+        workload: g.workload,
+        condition: g.condition,
+        control: `${g.controlScope}:${g.controlName}`,
+        phase: g.phase,
+        ...o,
+      })),
+    );
+    lines.push("");
+    lines.push("### Preserved Outliers");
+    lines.push("");
+    if (allOutliers.length === 0) {
+      lines.push("No outliers exceeded the threshold (`>= 200 ms` or `> 2 * p95` when `p95 >= 50 ms`).");
+    } else {
+      lines.push("| Workload | Condition | Control | Phase | Metric | Value (ms) | Visit | Rep |");
+      lines.push("| --- | --- | --- | --- | --- | ---: | --- | --- |");
+      for (const o of allOutliers) {
+        lines.push(
+          `| ${o.workload} | ${o.condition} | ${o.control} | ${o.phase} | ${o.metric} | ${fmtMs(o.value)} | ${o.visit ?? "-"} | ${o.rep ?? "-"} |`,
+        );
+      }
+    }
+  }
+  lines.push("");
+
+  // 6. A/B Comparisons
+  lines.push("## 6. A/B Comparisons");
+  lines.push("");
+  const comps = analysis.comparisons ?? [];
+  if (comps.length === 0) {
+    lines.push("No paired A/B condition comparisons available.");
+  } else {
+    lines.push("| Workload | Control | Phase | Baseline vs Candidate | Metric | Median Δ (ms) | p95 Δ (ms) | Wasm mem Δ | Embeds Δ |");
+    lines.push("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |");
+    for (const c of comps) {
+      lines.push(
+        `| ${c.workload} | ${c.controlScope}:${c.controlName} | ${c.phase} | ${c.baselineCondition} -> ${c.candidateCondition} | ${c.metric} | ${fmtMs(c.medianDeltaMs)} | ${fmtMs(c.p95DeltaMs)} | ${fmtBytes(c.wasmMemoryDeltaBytes)} | ${isFiniteNumber(c.readyEmbedDelta) ? c.readyEmbedDelta : "null"} |`,
+      );
+    }
+  }
+  lines.push("");
+
+  // 7. Trace Analysis & Style Recalculation Initiators
+  lines.push("## 7. Trace Analysis & Style Recalculation Initiators");
+  lines.push("");
+  const traceEntries = analysis.traceAttributions?.entries ?? [];
+  const topInitiators = analysis.traceAttributions?.topInitiators ?? [];
+  if (traceEntries.length === 0) {
+    lines.push("No trace attributions loaded.");
+  } else {
+    const fnOutliers = [];
+    for (const entry of traceEntries) {
+      for (const w of entry.windows ?? []) {
+        if (!w.found) continue;
+        lines.push(
+          `- **${entry.relPath}** (\`${w.matchedMarkName ?? w.markName ?? "window"}\`): ` +
+          `UpdateLayoutTree ${w.updateLayoutTree.count} (${fmtMs(w.updateLayoutTree.totalMs)} ms), ` +
+          `Layout ${w.layout.count} (${fmtMs(w.layout.totalMs)} ms), ` +
+          `FunctionCall ${w.functionCall.count} (${fmtMs(w.functionCall.totalMs)} ms) — ` +
+          `split host=${w.documentSplit.host.styleCount} style, embeds=${w.documentSplit.childEmbeds.styleCount} style, unattributed=${w.documentSplit.sharedThreadUnattributed.styleCount} style`,
+        );
+        for (const fo of w.functionCall.outliersOver200ms ?? []) {
+          fnOutliers.push({ trace: entry.relPath, mark: w.matchedMarkName ?? w.markName ?? "", ...fo });
+        }
+      }
+    }
+
+    if (fnOutliers.length > 0) {
+      lines.push("");
+      lines.push("### FunctionCall Outliers (>= 200 ms)");
+      lines.push("");
+      lines.push("| Trace | Mark | Function | URL | Line | Duration (ms) |");
+      lines.push("| --- | --- | --- | --- | ---: | ---: |");
+      for (const fo of fnOutliers) {
+        lines.push(`| ${fo.trace} | ${fo.mark} | ${fo.functionName} | ${fo.url || "-"} | ${fo.lineNumber ?? "-"} | ${fmtMs(fo.durMs)} |`);
+      }
+    }
+
+    if (topInitiators.length > 0) {
+      lines.push("");
+      lines.push("### Top Style & Layout Initiators");
+      lines.push("");
+      lines.push("| Function | URL | Reason | Source | Count | Style (ms) | Layout (ms) |");
+      lines.push("| --- | --- | --- | --- | ---: | ---: | ---: |");
+      for (const init of topInitiators) {
+        lines.push(
+          `| ${init.functionName} | ${init.url || "-"} | ${init.reason || "-"} | ${init.sampleSource} | ${init.count} | ${fmtMs(init.totalStyleMs)} | ${fmtMs(init.totalLayoutMs)} |`,
+        );
+      }
+    }
+  }
+  lines.push("");
+
+  // 8. Memory Lifetime & Post-Settle Idle RAF Check
+  lines.push("## 8. Memory Lifetime & Post-Settle Idle RAF Check");
+  lines.push("");
+  const mem = analysis.memoryLifetime ?? {};
+  lines.push(`- Memory snapshots: ${mem.snapshotCount ?? 0}`);
+  lines.push(`- Wasm linear capacity growth: ${fmtBytes(mem.wasmGrowthBytes)}`);
+  lines.push(`- JS heap delta: ${fmtBytes(mem.jsHeapDeltaBytes)}`);
+  lines.push(`- DOM node delta: ${isFiniteNumber(mem.domDelta) ? mem.domDelta : "null"}`);
+  lines.push(`- Monotonic Wasm leak detected: ${mem.leakDetected ? "YES" : "no"}`);
+  const idles = mem.idleTraces ?? [];
+  if (idles.length === 0) {
+    lines.push("- Idle traces: none captured");
+  } else {
+    for (const idle of idles) {
+      lines.push(
+        `- Idle trace **${idle.label}**: ${idle.fireAnimationFrameCount} \`FireAnimationFrame\` callback(s) over ${fmtMs(idle.durationMs)} ms (hasRecurringRaf=${idle.hasRecurringRaf})`,
+      );
+    }
+  }
+  lines.push("");
+
+  // 9. Provisional Budget Evaluation
+  lines.push("## 9. Provisional Budget Evaluation");
+  lines.push("");
+  lines.push("| Budget | Threshold | Measured | Status | Reason |");
+  lines.push("| --- | --- | --- | --- | --- |");
+  for (const b of analysis.budgets ?? []) {
+    lines.push(`| ${b.label} | ${b.threshold} | ${b.measured} | \`${b.status}\` | ${b.reason} |`);
+  }
+  lines.push("");
+
+  // 10. Outstanding Hardware & Browser Gaps
+  lines.push("## 10. Outstanding Hardware & Browser Gaps");
+  lines.push("");
+  const unverified = (analysis.budgets ?? []).filter((b) => b.status === "unverified");
+  if (unverified.length === 0) {
+    lines.push("All provisional budgets were evaluated under verified conditions.");
+  } else {
+    for (const u of unverified) {
+      lines.push(`- **${u.label}** (\`unverified\`): ${u.reason}`);
+    }
+  }
+  lines.push("");
+
+  return lines.join("\n");
+}
