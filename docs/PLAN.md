@@ -21,19 +21,19 @@ The original port is complete. [Phase 9](PHASE_9.md) starts independent developm
 
 ## Decisions
 
-**D1. Dioxus 0.7.10 with `dioxus-primitives` pinned to its `v0.7` branch.** Primitives `main` needs unreleased Dioxus 0.8 builds. The cost is that primitives is a git dependency (crates.io only has a 0.0.0 placeholder), so our crate cannot be published to crates.io until that changes. Revisit when 0.8 is stable.
+**D1. Dioxus 0.7.10 with a pinned primitives revision.** The [workspace](../Cargo.toml) pins `dioxus-primitives` to `8db95e8` from the `v0.7` line. Review compatibility before a framework upgrade. Resolve the Git dependency and distribution strategy in [9.8](PHASE_9.md#98--release-readiness).
 
-**D2. One library crate.** `cojeev-ui` holds components, motion, icons, styles and fonts. The linker drops unused components. Split it only if build times prove the need.
+**D2. One library crate.** `ariadyne-ui` holds components, motion, icons, styles and fonts. Measure what reaches a minimal consumer and what a split would save in payload or build time before adding crates.
 
 **D3. Plain CSS, no Tailwind.** Upstream splits each component's style between Tailwind classes in the TSX and a CSS sidecar. We copy the sidecar unchanged and rewrite the classes as `<name>.base.css`. This removes the Tailwind build for consumers and the need for a Rust `tailwind-merge`. Upstream's components are drawn on Tailwind's reset, so the bundle carries it as `preflight.css`.
 
-**D4. One stylesheet, in upstream's order.** Upstream's look depends on cascade layers and on the order of files within a layer. Per-component stylesheets would load in mount order and break it silently, so `just css` builds a single bundle. `asset!` only accepts files inside the crate, which is why the bundle is committed.
+**D4. Deterministic stylesheet order.** Preserve upstream cascade layers and ordering within each layer. The [style loader](../crates/ariadyne-ui/src/styles.rs) uses one combined bundle for `full` and a fixed dependency order for partial feature sets. Component mount order must not determine the cascade. Commit generated bundles inside the crate for `asset!`.
 
 **D5. Behaviour comes from `dioxus-primitives` where a module exists.** We wrap it and never fork it. The inventory's Primitive column lists the match for each component. Anything without one is ported by hand.
 
 **D6. We own overlay positioning.** Primitives place overlays with static CSS: no collision handling, and the portal module is private. Upstream depends on both, including variables such as `--radix-popover-content-available-height`. Plan: a `position` module with pure, tested placement maths that sets those same variables, and the browser top layer (`popover="manual"`) instead of a portal. Confirmed on Popover: `src/position.rs` + `motion/browser/position.rs` + `popover="manual"` top layer + `use_flow_appearance` match upstream with 0 px / 0 diff across light, dark, 390px and 1280px (including collision flipping, anchoring and motion). Chromium sets `overlay: auto` on open `[popover]` roots, which `compare.mjs` ignores on top-layer roots alongside `snapshot.mjs` skipping the `popover` attribute and capturing upstream's body-portaled `[data-slot="dialog-overlay"]`, `dialog-content`, `alert-dialog-overlay`, and `alert-dialog-content`. Top-layer modal dialogs (`Dialog`, `AlertDialog`) remain inside `#main` where Radix's `hideOthers` cannot hide `#main`, so they emit `aria-modal="true"` (allowed by a narrow D6 rule in `compare.mjs` scoped strictly to `overlay*` roots with `role="dialog"|"alertdialog"` where upstream omits it). `motion/browser/overlay.rs` owns the shared LIFO overlay stack, modal `Tab` trapping, ref-counted scroll lock (`overflow: hidden; position: relative`), and top-layer guard; `OverlayAnchor::Point` anchors context menus without per-frame `rAF` anchor polling. Because `dioxus_primitives::popover::PopoverRoot` injects an extra wrapper `<div>`, forces modal/`aria-labelledby`, and uses `document::eval`, Popover uses `use_controlled` directly while keeping exact Radix DOM.
 
-**D7. The motion engine is Rust.** Pure maths (springs, contours, clock, settings) compiles everywhere and is tested natively. A thin browser driver uses `web-sys` on wasm only, with one shared `requestAnimationFrame` loop. No `document::eval` in per-frame work.
+**D7. The motion engine is Rust.** Test springs, contours, clock and settings natively. The Wasm browser driver uses `web-sys` and a shared `requestAnimationFrame` loop for core motion. Some graphics renderers schedule their own frames. [9.2D](PHASE_9.md#92d--graphics-and-frame-priorities) tests how they share time with input. Keep `document::eval` out of per-frame work.
 
 **D8. 3D is pure Rust + `web-sys` WebGL2 (decided 2026-12-25).** **NO three.js or optional JS renderer.** Prefer direct Rust + `web-sys` WebGL2 with authored shaders for the Phase 7 shader fields and sculptures. Only consider `three-d` or a similar Rust engine if a concrete need is demonstrated. Upstream `glyph-sculpture` uses Canvas 2D.
 
@@ -52,7 +52,7 @@ The parity states `button restyled` and `button restyled-moving` change class, c
 
 **D13. No frozen clock in the library.** Upstream ships an API that stops its motion clock for tests. We leave it out: `just parity` replaces the page's clock instead (`tools/parity/clock.mjs`), which also covers CSS transitions and works the same on both sides.
 
-**D14. The stylesheet is linked from the page's head.** `dx` does this for assets with `with_static_head`. Loaded by the component, it would arrive after the first render: a flash for the user, and outlines that copy unstyled colours. The fonts keep their file names, so the stylesheet can name them.
+**D14. Load base styles in the page head.** Use `with_static_head` for the full bundle or the primitives bundle so the first render and sampled outline colours have their base styles. Partial builds load higher tiers through `AriadyneStyles` in dependency order. Keep stable file names for fonts referenced by CSS.
 
 **D15. Live Rust/Dioxus documentation site (`apps/docs`), separate from `apps/gallery`.** `apps/gallery` stays the stripped-down parity harness target (`/?only=<name>&mode=dark`) so `just parity` remains fast and isolated from site chrome. `apps/docs` is a workspace binary cloning the `cojeev-ui` docs site in pure Rust and Dioxus: landing page (`/`), getting-started guide (`/getting-started`), grouped catalog (`/docs`), per-component interactive preview & Rust/RSX source pages (`/docs/<component>`), `Sidebar` + `ScrollArea` shell, `ThemeToggle` with `apply_theme` view-transition reveal, `⌘K` search, and live motion/appearance controls. Its companion `apps/docs-embed` serves isolated examples and widgets under `/embed/`. See the current split in [ROADMAP.md](ROADMAP.md). The site shipped early (Docs M1 after Phase 2 using the 42 completed components) and grew incrementally (Docs M2–M5) as Phases 3–7 landed (`Select`, `Command`, `Dialog`, `Tabs`, `Tooltip`, `Switch`, `MotionDrawer`, `Typography`, `Table`, `CodeBlock`, `Appearance`, `Adjuster`, `Preview`, subtle backgrounds, 3D scenes).
 
@@ -63,6 +63,8 @@ The parity states `button restyled` and `button restyled-moving` change class, c
 **D18. Applications can supply complete themes.** Resolve validated application colours in Rust and support independent scopes within one document. Keep the existing six palettes and Paper defaults as visual references. Colour, density, control geometry and motion are independently configurable. A preset combines choices, and a block composes real controls. The application owns business state.
 
 **D19. Responsiveness is a release criterion.** Measure active motion, input latency and resource lifetime on the composed experience, including lower-end hardware. Retain keyboard, touch, reduced motion and complete still rendering. [Phase 9](PHASE_9.md) defines the workloads and provisional budgets. The initial application cases are a standard dashboard, login, order and form completion.
+
+**D20. Give each piece of state and browser work an owner.** Applications own records, drafts and submission. Components own semantics and interaction. Resolve presentation in the nearest scope and derive each painted part from one surface definition. The browser driver owns transient measurements, animation and resource cleanup. Make invalidation and wake-up conditions explicit. Preserve the shared motion clock and require evidence before replacing it or merging specialist render loops. These are [design boundaries](PHASE_9.md#how-the-parts-fit) to verify during Phase 9.
 
 ## React to Dioxus
 
@@ -97,7 +99,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion. **Done.** |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
-| 9 Independent development | [Responsive foundations and application blocks](PHASE_9.md) | | Published-site responsiveness, runtime themes, consistent surfaces and four working application blocks. **In progress.** |
+| 9 Independent development | [Responsive foundations and application blocks](PHASE_9.md) | | Published-site responsiveness, [scaling and invalidation](PHASE_9.md#92e--scaling-and-invalidation), four working applications, scoped themes, consistent surfaces, [API review](PHASE_9.md#97--rust-and-dioxus-api-review) and [release readiness](PHASE_9.md#98--release-readiness). **In progress.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 

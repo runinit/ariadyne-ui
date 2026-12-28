@@ -4,7 +4,7 @@
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
-[Decisions D17–D19](PLAN.md#decisions) set the direction. This document tracks the work after the 172-entry port. Keep the generated [inventory](INVENTORY.md) focused on upstream.
+[Decisions D17–D20](PLAN.md#decisions) set the direction. This document tracks the work after the 172-entry port. Keep the generated [inventory](INVENTORY.md) focused on upstream.
 
 ## Execution order
 
@@ -16,11 +16,14 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2 corrections | Restore keyboard visibility and focus, fix mobile Select, release gesture listeners and stabilize gallery heights. Validate idle evidence independently. | [Paired results and verification](PERFORMANCE.md#phase-92-corrections--2026-12-28) across `d95559f..3eb92e7` (`just check`, 7/7 tiers, `docs-smoke` 40/40, `perf-test-release` 49/49, `touch` 359/359, `hwgpu` 189/190 with pre-existing `scatter-assemble-toggle`, `cpu4x` 139/139 with 1 `sort-notes` timeout, `23/23` paired idle 0 rAF). | Reviewed at `5c61ff0`. Carry failures and unmet budgets into 9.2C |
 | 9.2C1–C2 | Isolate the two interaction failures, measure morph scaling and reduce measured costs on busy menus. | [9.2C review checks](#92c--interaction-reliability-and-morph-scaling) and matched release runs. | Implemented through `de79e92`. [Review](#92c-review--2026-12-28) |
 | 9.2C3 | Separate diagnostic traces, validate geometry and repeat affected workloads. | [Validation and performance acceptance](#92c3--validation-and-performance-acceptance) with matched evidence and explicit decisions on unmet budgets. | Active |
-| 9.2D | Attribute offscreen, Assembly, Composition particle and graphics costs. | [Graphics experiments](PERFORMANCE.md#d-reduce-assembly-and-graphics-costs-where-measured) and device evidence. | Awaiting 9.2C3 review |
-| 9.3 | Establish a small dashboard with a populated table, a login form, a partially completed order and a multi-step form using existing controls. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review |
+| 9.2D | [Coordinate graphics and input](#92d--graphics-and-frame-priorities) under load. | Attribute simultaneous CPU and GPU costs. Verify offscreen rest, recovery and foreground responsiveness. | Awaiting 9.2C3 review |
+| 9.2E | [Stress the runtime](#92e--scaling-and-invalidation) with large, changing layouts. | Compare mounted and active costs separately. Record cache correctness and a decision on scheduling. | After 9.2D |
+| 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2E |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
 | 9.6 | Extract reusable blocks from the four 9.3 examples. Finish docs, generation checks and migration notes. | Copyable compiling Rust examples, scoped switching during edits, minimum-feature consumers, performance and accessibility evidence. | Planned |
+| 9.7 | [Review the Rust and Dioxus API](#97--rust-and-dioxus-api-review) against the working consumers. | External consumer builds, customization examples and tested migration paths. | After 9.6 |
+| 9.8 | [Verify release readiness](#98--release-readiness) on the intended distribution artifact. | Browser, device, accessibility, lifetime and packaging evidence with explicit support limits. | After 9.7 |
 
 The lab evidence permits reversible 9.2 experiments while 9.1 validation remains open. Preserve the unchanged baseline for paired runs. Do not declare the reported issue fixed or advance to 9.3 until both gates are reviewed. Each change should be independently reversible. Keep measurement tooling separate from runtime fixes. Update this table with a revision, the conditions tested and outstanding gaps when a wave is reviewed. A synthetic run alone cannot close a device-specific report.
 
@@ -73,11 +76,57 @@ Keep analysis, serialization and browser checks independently reviewable. One in
 4. **Repeat selectively.** Alternate baseline and candidate on an idle host for at least three paired batches. Collect at least 30 untraced first opens per build and condition on the affected routes, reporting raw counts, median, p95 and worst visit. Split input delay, processing and presentation before tuning Select. Repeat the 500-host sweeps and 20-cycle lifetime test. Check the direction of the touch and startup changes and isolate any reproducible regression by testing the engine and embed commits separately. Revert the responsible change if correctness or responsiveness deteriorates.
 5. **Review before graphics work.** Require trustworthy measurements, passing interaction and geometry controls, and a decision on each unresolved budget. If the dense stress case remains slow, profile active path construction, SVG writes, layout and paint independently. Carry only demonstrated graphics costs into [9.2D](PERFORMANCE.md#d-reduce-assembly-and-graphics-costs-where-measured). Keep delivery size, optimized builds, actual published conditions, physical low-end hardware, a second engine and presented-frame evidence on the [release checklist](#generation-and-release-checks) before 9.3.
 
+### Responsiveness objectives
+
+Keep the [existing acceptance criteria](PERFORMANCE.md#provisional-acceptance-criteria) and historical results intact. Use these tighter p95 objectives to guide experiments from 9.2C3 onward. Report first and repeat opens, pointer, keyboard and touch, refresh rate and device class separately.
+
+| Measure | Aim | Stretch |
+| --- | ---: | ---: |
+| Input to visible feedback | 20 ms | 10 ms |
+| Application event processing | 10 ms | 5 ms |
+| First usable menu | 20 ms | 10 ms |
+| Repeat usable menu | 10 ms | 5 ms |
+| Application main-thread work per active frame | 5 ms | 2 ms |
+
+Verify that a menu can actually receive focus and selection. Report input delay, processing, usability and presentation separately. Keep diagnostic traces out of timing distributions and keep their failures visible. Record missing samples and measurement resolution. A quick handler or animation callback alone cannot prove when pixels appeared. Use presentation evidence for visible-response claims and mark targets below measurement resolution unverified. Require zero recurring work from settled, inactive controls. Check startup, retained memory and normal motion before accepting a latency win.
+
+## 9.2D · Graphics and frame priorities
+
+Run [the graphics experiments](PERFORMANCE.md#d-reduce-assembly-and-graphics-costs-where-measured) against the reviewed C3 build. Establish each renderer's cost alone, then open a menu during Assembly replay and Composition updates with a visible chart and a decorative scene. Use a development fixture so the default examples and minimal consumers stay unchanged.
+
+1. Trace input alongside the [shared clock](../crates/ariadyne-ui/src/motion/browser/frame.rs), [Composition particles](../crates/ariadyne-ui/src/ui/organism_composition.rs), [shape scenes](../crates/ariadyne-ui/src/ui/shape_scene/browser.rs) and [living shaders](../crates/ariadyne-ui/src/ui/living_shader.rs). Record scheduling, geometry reads, draw calls, backing resolution, paint, context count and missed refreshes. Mark GPU cost unknown if only CPU traces are available.
+2. Test a common priority policy. Handle input, focus, selection and accessibility first, then placement and immediate feedback, then direct manipulation and visible data, then idle motion and ambient effects. Let renderers own their resources. Compare coordination with existing independent loops before consolidating any of them.
+3. Hide the tab, scroll the scene and its containing iframe out of view separately, restore them, then lose and restore a graphics context. Exercise reduced motion, Motion Off and unmount during playback. Verify suspension, elapsed-time behaviour, still fallbacks, correct final state and cleanup.
+4. **Exit** with a paired result per change. Preserve keyboard and touch response, intermediate particle alignment, visual parity and re-entry. Revert changes that trade input delay for missed frames or hide active examples. Try explicit lighter decoration only when measured raster or GPU cost warrants it. Keep user motion preferences authoritative.
+
+## 9.2E · Scaling and invalidation
+
+**Question.** How much work does an unrelated mounted control add to one interaction? The [morph tick](../crates/ariadyne-ui/src/motion/browser/morph.rs) still collects and visits live hosts. At `45531ca` a document observer invalidates cached positions on paired removals and insertions. The equal-size sibling move was reproduced and corrected. Treat the cases below as tests of the remaining assumptions.
+
+**Scale.** Extend the [C2 fixture](../apps/gallery/src/c2_fixture.rs) from 10, 100 and 500 to 1,000, 2,500 and 5,000 mounted hosts. Start with one active surface. Hold the viewport and input path constant and match the visible count where possible. Vary active count separately, including zero. Test idle, pointer proximity, keyboard press, scrolling and unrelated row churn. Record connected hosts, visits, actual reads, body steps, path writes, allocations, frame work, input p95 and memory after warm-up. Report resource limits and failed runs. Keep mounted controls distinct from logical records in 9.3.
+
+Use a small fixture to isolate position, dimensions, geometry, paint and interaction changes. Give each cached value an owner, a list of dependencies and a test that changes just one dependency. Use existing CSS and controls in 9.2E. Repeat the relevant cases in 9.3–9.5 as the real dashboard, scopes and surface treatments land.
+
+| Change to exercise | Work to check | Evidence of correctness |
+| --- | --- | --- |
+| CSS grid or flex reorder, ancestor transform, sidebar expansion, scroll | Invalidate affected positions even at constant document height | Approach a moved control before entry. Its new edge responds and its old edge stays still. |
+| Font load, container query, density or size change | Remeasure dimensions and dependent geometry | Outline, label, focus ring and open overlay still align. |
+| Corner, seam or direction change at the same size | Recompute the changed contours and clearance | Sharp anchors, shared edges and hit regions agree at rest and mid-transition. |
+| Local colour or contrast change | Refresh inherited and sampled paint in that scope | A colour-only edit leaves dimensions and unrelated geometry alone. |
+| Recycled rows, rapid insertions or filtering | Rebind identity and release stale interaction state | No focus, hover, selection or listener migrates to another record. Count work outside the changed subtree. |
+| Pointer, focus, press, cancellation and visibility changes | Wake affected motion and settle it again | No missed wake-up, stale frame or recurring work after rest. |
+
+**Decision.** Keep the current scan if it meets the budgets and traversal is a minor cost. If traversal dominates with fixed activity, compare a bounded set of active and invalidated hosts with the scan. Coalesce changes, read geometry before writes and preserve same-frame theme paint and group ordering. If frequent document-wide invalidation dominates, narrow its scope first. If active drawing dominates, profile contour construction, formatting and paint instead. Keep the existing implementation as the rollback reference. Require a repeatable gain beyond noise with no missed wake-ups, accumulation of resources or fidelity loss before adopting a replacement.
+
 ## How the parts fit
+
+These are target responsibilities. The 9.3 workflows exercise the existing API first. Later waves change one boundary at a time and rerun those workflows.
 
 | Owner | Input → output | Lifetime |
 | --- | --- | --- |
 | Application | Chosen theme, density, motion, business records, drafts and selection → values and callbacks | Application decides what survives navigation and reload |
+| Preset block | Working controls, slots and application callbacks → reusable workflow | Stable across presentation changes |
+| Behaviour | Controlled or local state, keyboard and pointer input → semantic state, focus and accessible actions | Interaction and mounted control |
 | Pure Rust resolution | Validated colours and contrast preference → role pairs, independent chart marks, achieved contrast and diagnostics | Once per changed input set, reused within the scope |
 | Dioxus scope | Resolved roles and independent presentation defaults → inherited CSS properties and aliases, narrow change notifications | Server markup and mounted subtree |
 | Component | Semantic intent, explicit props, layout and state → accessible DOM, paint and focus requirements | Stable component identity |
@@ -109,9 +158,21 @@ Use semantic Table before growing [DataTable](../crates/ariadyne-ui/src/ui/data_
 
 Use the smallest existing feature set for each example. Keep login and ordinary forms independent of charts and WebGL. Give the dashboard a chart-free example. Provide Rust source and an explanation of the data and event contract. Defer brokerage state, market feeds, payment services and dedicated financial component tiers.
 
+### 9.3 acceptance workload
+
+- Drive the dashboard with a deterministic stream over 10,000 logical rows. Update hundreds of values per batch, synchronize multiple charts and log the update rate, changed IDs, rendered rows and input sequence. Compare the ordinary table with a windowed version if row rendering dominates. Verify keyboard navigation, row announcements, focus restoration and access to the table alternative when rows leave the viewport.
+- Run a one-hour dashboard session after warm-up. Search an open dropdown, scroll, resize and change a filter while data continues arriving. Track updates to unchanged rows, allocations, detached nodes, event listeners, JS heap, Wasm capacity and graphics contexts over time. Inspect sustained growth separately from a high-water allocation. Keep the input sequence responsive and verify final values against the fixture.
+- Test login with browser autofill and mobile keyboards. Change totals while the order quantity contains a partial decimal. Navigate back through a failed multi-step submission. Check actual submitted values, retained drafts, focus, selection, validation announcements and duplicate-submit prevention. Repeat while changing inner theme and density in 9.4 and 9.5.
+
+### 9.6 extraction criteria
+
+Extract the four workflows only after those tests exist. Keep database access, authentication, order rules and persistence in the host application. Supply editable Rust examples with replaceable content, icons, typography and callbacks. Verify a second consumer can restyle a block without copying its keyboard or focus logic. Run the same workload before and after extraction and document any feature, bundle or state migration cost.
+
 ## 9.4 · Colour, generation and scope
 
 ### First exercise
+
+The [appearance provider](../crates/ariadyne-ui/src/ui/appearance.rs) currently writes to the document root and the [palette picker](../crates/ariadyne-ui/src/ui/appearance_tokens.rs) has six built-in IDs. Separate the authored palette from resolved theme roles, the subtree inheriting them and the application's storage policy. Accept a validated application theme without editing the built-in list. A preset supplies independent defaults for colour, typography, density, surface treatment and motion. Changing one choice must preserve the others.
 
 Put a Paper outer shell around a Tide inner panel containing an editable field, a button group, an open popover and a bar chart. Change inner mode, contrast and palette while typing. Repeat with outer dark and inner light, an inline guide, its variants and a real embedded example. Retain the same DOM nodes, caret, open overlay, selected tab, hidden chart series and inspected observation. Check the first paint, mid-transition and settled state.
 
@@ -122,7 +183,8 @@ Put a Paper outer shell around a Tide inner panel containing an editable field, 
 3. Establish legacy fixtures from [appearance_tokens.rs](../crates/ariadyne-ui/src/ui/appearance_tokens.rs) and [tokens.css](../crates/ariadyne-ui/styles/tokens.css). Verify the 79 existing Paper properties in both modes at 60. Exercise six palettes × two modes × 21 slider stops plus fractional, invalid and boundary inputs. Generate default colour declarations from the resolver only after independent comparison. Keep typography, spacing, cascade and component treatments authored.
 4. Distinguish an unreachable preferred contrast from failure to meet a required minimum. The current 12.2 target at 60 exceeds white on Grove inset (about 11.53). Return achieved contrast and saturation diagnostics. Reject an unsafe explicit override with the affected role and background. Never silently replace malformed channels with zero.
 5. Test the final composite. For example, Dawn rose `#D7827E` with `#14171B` scores about 6.32 opaque and about 4.44 at the current 78% Bento hint opacity under sRGB compositing. These are calculations. Verify the browser, including hover, pressed, selected and disabled treatments, focus and forced colours. Apply [WCAG 2.2](https://www.w3.org/TR/WCAG22/) to the actual use, including 4.5:1 ordinary text and 3:1 required graphical boundaries where applicable.
-6. Migrate all mark consumers together. [Chart geometry](../crates/ariadyne-ui/src/ui/chart_geometry.rs) currently reads decorative accents directly, with a different cycle from CSS chart aliases. Verify the existing Reading/Writing bar demo, inactive 48% opacity, legend, tooltip, gradients, rings, radar, table and keyboard inspection. Preserve series identity through filtering. Document any changed public helper or CSS variable semantics.
+6. Define independent categorical series, sequential and diverging scales, selection, comparison, grid, axis and annotation roles. Keep positive, negative, neutral, warning and critical states distinguishable from decorative accents. Check light and dark backgrounds, overlapping marks, non-colour identification and hidden series.
+7. Migrate all mark consumers together. [Chart geometry](../crates/ariadyne-ui/src/ui/chart_geometry.rs) currently reads decorative accents directly, with a different cycle from CSS chart aliases. Verify the existing Reading/Writing bar demo, inactive 48% opacity, legend, tooltip, gradients, rings, radar, table and keyboard inspection. Preserve series identity through filtering. Document any changed public helper or CSS variable semantics.
 
 ### Runtime and persistence
 
@@ -145,6 +207,8 @@ Use one resolved surface per painted part. A component may deliberately give a s
 | Interactive | Native control, semantic state, logical corners and treatment | Resolve the face, content clearance, hit bounds and focus together. Recalculate on size, direction or shape change. Keep press feedback independent. |
 | Layout | Validated Bento rectangles, tile identity, adjacency and seed | Derive shared reversed seams, bounds and paths. Persist the layout. Recompute geometry when relevant inputs change. |
 
+**Surface agreement** — The default [morph outline](../crates/ariadyne-ui/src/motion/browser/morph.rs) samples the top-left radius and computes one radius. The [travelling group layer](../crates/ariadyne-ui/src/motion/browser/flow_group.rs) substitutes a pill for a zero radius. Resolve logical corners, edge treatment and safe insets once per part. Distinguish an explicit square from an unspecified corner. Exercise square, rounded, cut and mixed corners before considering concave edges. Treat a deliberate indicator difference as an explicit component choice.
+
 **First regression** — Change a selected ButtonGroup item from soft to square with identical dimensions and no selection change. Exercise [zero radius handling and placement comparison](../crates/ariadyne-ui/src/motion/browser/flow_group.rs), [pill CSS](../crates/ariadyne-ui/styles/flow-press.css) and [morph measurement](../crates/ariadyne-ui/src/motion/browser/morph.rs). Check indicator, hover, focus and resting face through keyboard and pointer use. Retain the distinct Notebook and Underline tab treatments.
 
 **First extension** — Give a button 8px top-end and bottom-start cuts. Start with a rigid, non-interactive polygon face, a stable rectangular native control, a visible unclipped focus ring and conservative padding. Clamp cuts on small sizes and mirror them in RTL. Explicitly handle stable-hit press when no morph SVG exists. Check long labels, icons, loading, disabled, forced colours, reduced motion and 44px targets. Preserve sharp corner anchors if a later measured need warrants animated SVG. Revert to ordinary controls if the new face cannot meet these constraints.
@@ -152,6 +216,33 @@ Use one resolved surface per painted part. A component may deliberately give a s
 **Bento** — The current [builder CSS](../crates/ariadyne-ui/styles/bento-builder.css) already reserves curved-seam clearance and recent fixes support tap selection. Preserve those changes. Validate the layout before [geometry allocation](../crates/ariadyne-ui/src/ui/bento_grid.rs) with unconditional hook order. Check invalid extents, shared edges, interrupted seed changes, label bounds, resizing and both axes at 320/390px. Keep editing fields outside the selection button. Retain keyboard and single-pointer alternatives to drag. Use a straight seam in precision editing if painted boundaries and hit regions cannot agree.
 
 **Presets** — Compose theme, density, geometry, typography and motion independently. Try standard and compact settings with both light and dark colours. Keep user motion preferences authoritative and preserve focus and touch targets at either density. Changing presentation must not generate history entries, replay an entrance or rebuild an application subtree.
+
+## 9.7 · Rust and Dioxus API review
+
+Use the four workflows and a small standalone consumer to audit the [API policy](#rust-and-dioxus-api-policy). Start with Button, Select, a chart and an editable block. Record the smallest valid example, the controlled version and the most demanding customization for each.
+
+- Check naming, defaults, feature flags, checked values and invalid prop combinations. Use compile checks for rejected combinations where the type system can express them. Exercise both caller-owned and local state, attribute merging, slots, event ordering, ID stability and disabled behaviour.
+- Compare redraws and allocations for one changed row with the full dashboard. Narrow subscriptions to the affected state. Keep state transitions, keyboard rules, accessible names and focus handling reusable across visual treatments. Try a second appearance without duplicating behaviour before exposing a public primitive.
+- **Exit** when an independent Dioxus 0.7.10 application builds the minimal and customized examples, switches presentation while editing and follows a tested migration from the previous API. Record every intentional break, preference migration, feature and CSS change. Keep aliases only where their compatibility value justifies their cost.
+
+## 9.8 · Release readiness
+
+Test the intended shipping artifact in a clean consumer. Record the exact toolchain, target, browser, device, refresh rate, build flags, asset hashes, supported features and known limitations.
+
+1. **Integration.** Render the reference workflows on the server, hydrate them in a browser, then interact immediately. Exercise saved preferences, nested scopes, overlays, IDs and ARIA relationships, draft retention, application CSS and late stylesheets. Check the first paint for flashes and layout shifts.
+2. **Accessibility and devices.** Run complete workflows by keyboard, touch and screen reader. Check visible focus, announcements during streaming updates, zoom, forced colours, reduced motion and touch targets. Cover Chromium, Firefox and WebKit, a physical lower-end phone and the originally reported published-site conditions. Record missing combinations explicitly.
+3. **Distribution.** The [workspace](../Cargo.toml) currently disables publishing and pins primitives by Git revision. Decide whether to distribute by pinned Git or prepare a registry release with compatible versioned dependencies. Verify generated assets, fonts, licences, Cojeev attribution, feature defaults, minimal imports, installation and upgrades outside this workspace. Record raw and optimized CSS and Wasm sizes and first-use cost.
+4. **Sign-off.** Record a support matrix in the project docs with evidence for each claim. Resolve failed requirements or narrow the stated support with rationale. Preserve earlier device gates. Release review does not authorize deployment or publication.
+
+### Verification throughout Phase 9
+
+Extend [existing CI](../.github/workflows/ci.yml) incrementally. These are planned checks. Add regression tests with each wave. Demonstrate that they fail when the behaviour they protect is removed.
+
+| Frequency | Coverage | Enforcement |
+| --- | --- | --- |
+| Commit and pull request | Rust and Wasm builds, generated files, feature tiers, markup and accessibility invariants, deterministic motion counts, analysis and serialization controls | Block reproducible failures. Keep diagnostics out of normal consumer builds. |
+| Pull request browser suite | Exact release bundles, docs smoke, real keyboard and touch, focus, overlay placement, hydration, listener cleanup and selected visual states | Fail on missing required fixtures, skipped required actions, rejected interactions or mismatched builds. Preserve logs and failure artifacts. |
+| Scheduled and release lab | Paired timings on controlled hardware, device matrix, presentation traces, memory soak, accessibility review and upstream parity | Report variance and missing evidence. Promote timing thresholds to automated gates only after establishing repeatability. |
 
 ## Generation and release checks
 
@@ -162,4 +253,4 @@ Use one resolved surface per painted part. A component may deliberately give a s
 - Run focused native tests and genuine browser interactions, light/dark parity on changed upstream components, `just check-features`, `just docs-smoke` on optimized bundles and `just check` before commits. Use the short mirror when paths require it. Keep hosted CI, physical-device verification and local measurements distinct.
 - Compare minimal Button/Input, scoped primitives, core, charts, dashboard, docs host and embed separately. Record raw and compressed CSS/Wasm, feature graph, first useful render and steady-state costs. Do not hide payload regressions in an aggregate docs total.
 
-**Defer** — Large palette packs, named visual collections, a universal path engine, new 3D dependencies, a component schema compiler and expanded Cargo tiers. Reopen each with a working consumer, measured constraint and migration cost.
+**Defer** — Large palette packs, named visual collections, a universal path engine, new 3D dependencies, a component schema compiler and expanded Cargo tiers. Keep Dioxus reactivity, browser layout and native controls. Avoid a second reactive framework, a renderer rewrite, GPU rendering for ordinary controls and automatic quality reduction. Reopen an option only with a working consumer, a measured constraint, a comparison against the simpler alternative and a migration cost.

@@ -5,9 +5,25 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 ## Current status
 
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9 in progress.** [9.2C3](PHASE_9.md#92c3--validation-and-performance-acceptance) verifies the morph optimizations, menu latency and startup results from the [9.2C review](PHASE_9.md#92c-review--2026-12-28). Review those results before graphics work in 9.2D. Device validation remains open before the 9.3 reference applications.
+- **Phase 9 in progress.** [9.2C3](PHASE_9.md#92c3--validation-and-performance-acceptance) verifies the morph optimizations, menu latency and startup results from the [9.2C review](PHASE_9.md#92c-review--2026-12-28). Review those results before 9.2D. Device validation remains open. The [Phase 9 execution table](PHASE_9.md#execution-order) tracks dependencies and acceptance evidence.
 - The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
+
+---
+
+## Independent development after the port
+
+| Wave | Deliverable | Decision at review |
+| --- | --- | --- |
+| [9.2D](PHASE_9.md#92d--graphics-and-frame-priorities) | Combined controls, Canvas and WebGL workload | Which decorative work can yield without changing interaction, timing or fidelity? |
+| [9.2E](PHASE_9.md#92e--scaling-and-invalidation) | Up to 5,000 mounted controls, changing layouts and recycled rows | Does traversal still justify a different scheduler? Review 9.1 device evidence and 9.2 before 9.3. |
+| [9.3](PHASE_9.md#93-and-96--preset-blocks) | Live dashboard, login, order entry and multi-step form | Can applications keep drafts, selection, focus and scroll during updates? |
+| [9.4](PHASE_9.md#94--colour-generation-and-scope) and [9.5](PHASE_9.md#95--surfaces-density-and-motion) | Scoped themes, chart roles, surface geometry, density and motion | Do the same workflows survive presentation changes and hydration? |
+| [9.6](PHASE_9.md#93-and-96--preset-blocks) | Reusable blocks extracted from working applications | Can a consumer replace data, callbacks and visuals without copying behaviour? |
+| [9.7](PHASE_9.md#97--rust-and-dioxus-api-review) | Idiomatic Rust APIs, examples and migration guide | Can a separate Dioxus application adopt and upgrade the library? |
+| [9.8](PHASE_9.md#98--release-readiness) | Browser, device, accessibility and distribution evidence | Which configurations are supported and what still blocks publication? |
+
+Add [automated checks](PHASE_9.md#verification-throughout-phase-9) as each capability lands. The workflow descriptions below record the existing CI and Pages setup.
 
 ---
 
