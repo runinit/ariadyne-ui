@@ -103,6 +103,44 @@ export function attachErrorCollectors(page, label, errors) {
 }
 
 /**
+ * Compute standard Web Vitals session-window CLS from layout-shift entries
+ * (`{ startTime, value, hadRecentInput }`). Keeps accumulated sum separate.
+ */
+export function computeSessionWindowCls(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+  const eligible = entries
+    .filter(
+      (e) =>
+        e &&
+        !e.hadRecentInput &&
+        typeof e.value === "number" &&
+        Number.isFinite(e.value) &&
+        typeof e.startTime === "number" &&
+        Number.isFinite(e.startTime),
+    )
+    .sort((a, b) => a.startTime - b.startTime);
+  let maxSessionValue = 0;
+  let sessionValue = 0;
+  let sessionStart = 0;
+  let prevTime = 0;
+  for (const entry of eligible) {
+    if (
+      sessionValue > 0 &&
+      entry.startTime - prevTime <= 1000 &&
+      entry.startTime - sessionStart <= 5000
+    ) {
+      sessionValue += entry.value;
+    } else {
+      sessionValue = entry.value;
+      sessionStart = entry.startTime;
+    }
+    prevTime = entry.startTime;
+    if (sessionValue > maxSessionValue) maxSessionValue = sessionValue;
+  }
+  return maxSessionValue;
+}
+
+/**
  * Install buffered PerformanceObservers and WeakRef-backed WebAssembly memory
  * tracking in BOTH the main host document and all child iframes.
  */
@@ -115,11 +153,43 @@ export async function installPerfObservers(context) {
       events: [],
       lcp: [],
       cls: 0,
+      accumulatedLayoutShift: 0,
+      sessionWindowCls: 0,
+      layoutShifts: [],
       paints: [],
       longTasks: [],
       timeOrigin: performance.timeOrigin,
     };
     window.__perfEvents = perfState;
+
+    const recomputeSessionWindowCls = (entries) => {
+      const eligible = entries
+        .filter(
+          (e) =>
+            e &&
+            !e.hadRecentInput &&
+            typeof e.value === "number" &&
+            Number.isFinite(e.value) &&
+            typeof e.startTime === "number" &&
+            Number.isFinite(e.startTime),
+        )
+        .sort((a, b) => a.startTime - b.startTime);
+      let maxVal = 0;
+      let curVal = 0;
+      let start = 0;
+      let prev = 0;
+      for (const e of eligible) {
+        if (curVal > 0 && e.startTime - prev <= 1000 && e.startTime - start <= 5000) {
+          curVal += e.value;
+        } else {
+          curVal = e.value;
+          start = e.startTime;
+        }
+        prev = e.startTime;
+        if (curVal > maxVal) maxVal = curVal;
+      }
+      return maxVal;
+    };
 
     const wasmState = {
       memories: [],
@@ -200,10 +270,18 @@ export async function installPerfObservers(context) {
     });
     observe({ type: "layout-shift", buffered: true }, (entries) => {
       for (const entry of entries) {
-        if (!entry.hadRecentInput && typeof entry.value === "number") {
+        if (typeof entry.value !== "number") continue;
+        perfState.layoutShifts.push({
+          startTime: entry.startTime,
+          value: entry.value,
+          hadRecentInput: Boolean(entry.hadRecentInput),
+        });
+        if (!entry.hadRecentInput) {
           perfState.cls += entry.value;
+          perfState.accumulatedLayoutShift += entry.value;
         }
       }
+      perfState.sessionWindowCls = recomputeSessionWindowCls(perfState.layoutShifts);
     });
     observe({ type: "paint", buffered: true }, (entries) => {
       for (const entry of entries) {
@@ -904,57 +982,277 @@ export async function verifyPostScrollCompanions(
     }
   }
 
-  // Optional: keyboard-activate the first deferred card.
+  // Optional: verify real Tab focus retention into the first deferred card
+  // (including automatic IntersectionObserver mount that removes `.docs-embed-activate`).
   let keyboardActivatedIndex = -1;
+  let keyboardActivateDetail = null;
   if (checkKeyboardActivate && preScrollDeferredPlaceholders > 0) {
     const firstActivate = page.locator(".docs-specimen-card .docs-embed-activate").first();
     if ((await firstActivate.count().catch(() => 0)) > 0) {
-      const cardIdx = await page
+      const setup = await page
         .evaluate(() => {
           const btn = document.querySelector(".docs-specimen-card .docs-embed-activate");
-          if (!btn) return -1;
-          btn.focus({ preventScroll: true });
+          if (!btn) return { ok: false, reason: "activate button missing" };
           const card = btn.closest(".docs-specimen-card");
-          if (!card) return -1;
-          return [...document.querySelectorAll(".docs-specimen-card")].indexOf(card);
+          const cardIdx = card
+            ? [...document.querySelectorAll(".docs-specimen-card")].indexOf(card)
+            : -1;
+          const focusableSel =
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+          const isFocusableVisible = (el) => {
+            if (!el || el.closest("[inert], [hidden]")) return false;
+            const st = getComputedStyle(el);
+            if (st.display === "none" || st.visibility === "hidden") return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          };
+          const focusables = [...document.querySelectorAll(focusableSel)].filter(isFocusableVisible);
+          const btnIdx = focusables.indexOf(btn);
+          const prevEl = btnIdx > 0 ? focusables[btnIdx - 1] : null;
+          if (!prevEl) {
+            return {
+              ok: false,
+              cardIdx,
+              reason: "no preceding focusable element before deferred .docs-embed-activate button",
+            };
+          }
+          prevEl.focus({ preventScroll: false });
+          return {
+            ok: document.activeElement === prevEl,
+            cardIdx,
+            prevTag: prevEl.tagName.toLowerCase(),
+            prevId: prevEl.id || null,
+            prevLabel: prevEl.getAttribute("aria-label") || prevEl.textContent?.trim().slice(0, 40) || null,
+          };
         })
-        .catch(() => -1);
-      if (cardIdx >= 0) {
-        await page.keyboard.press("Enter").catch(() => {});
-      }
+        .catch((err) => ({ ok: false, reason: err?.message ?? String(err) }));
 
-      const bootOk =
-        cardIdx >= 0
+      if (!setup.ok || setup.cardIdx < 0) {
+        keyboardActivateVerified = false;
+        keyboardActivateDetail = {
+          method: "real-tab",
+          cardIndex: setup.cardIdx ?? -1,
+          tabSteps: 0,
+          autoActivated: false,
+          explicitEnterUsed: false,
+          activateButtonRemoved: false,
+          iframeMounted: false,
+          iframeReady: false,
+          focusInsideCard: false,
+          focusNotBody: false,
+          reason: setup.reason || "could not focus element preceding deferred card",
+        };
+      } else {
+        // Step with real Tab presses (traversing intermediate controls/main iframe
+        // just like a keyboard user) until focus enters the deferred card or
+        // scrolling triggers automatic activation that removes `.docs-embed-activate`.
+        const maxTabSteps = 40;
+        let tabSteps = 0;
+        let afterTab = null;
+        for (let step = 0; step < maxTabSteps; step += 1) {
+          await page.keyboard.press("Tab").catch(() => {});
+          tabSteps += 1;
+          await page.waitForTimeout(40);
+          afterTab = await page
+            .evaluate((idx) => {
+              const card = document.querySelectorAll(".docs-specimen-card")[idx];
+              const btn = card?.querySelector(".docs-embed-activate") ?? null;
+              const active = document.activeElement;
+              const iframe = card?.querySelector("iframe.docs-embed-frame") ?? null;
+              return {
+                activateButtonPresent: Boolean(btn),
+                activeTag: active?.tagName?.toLowerCase() ?? null,
+                activeId: active?.id || null,
+                activeClass:
+                  typeof active?.className === "string" ? active.className.slice(0, 80) : null,
+                activeIsBtn: Boolean(btn && active === btn),
+                activeInsideCard: Boolean(card && active && card.contains(active)),
+                activeNotBody: Boolean(
+                  active && active !== document.body && active !== document.documentElement,
+                ),
+                iframeMounted: Boolean(iframe),
+                embedState:
+                  card?.getAttribute("data-embed-state") ||
+                  card?.querySelector("[data-embed-state]")?.getAttribute("data-embed-state") ||
+                  null,
+              };
+            }, setup.cardIdx)
+            .catch(() => null);
+          if (
+            !afterTab ||
+            afterTab.activeIsBtn ||
+            afterTab.activeInsideCard ||
+            afterTab.iframeMounted ||
+            !afterTab.activateButtonPresent
+          ) {
+            break;
+          }
+        }
+        // Wait up to 600ms (without pressing Enter!) so smooth-scrolling Tab
+        // has a chance to trigger automatic IntersectionObserver activation.
+        // Only fall back to explicit Enter if the card stays deferred.
+        const autoWaitDeadline = Date.now() + 600;
+        let settledAfterTab = afterTab;
+        while (
+          settledAfterTab &&
+          settledAfterTab.activateButtonPresent &&
+          !settledAfterTab.iframeMounted &&
+          Date.now() < autoWaitDeadline
+        ) {
+          await page.waitForTimeout(50);
+          settledAfterTab = await page
+            .evaluate((idx) => {
+              const card = document.querySelectorAll(".docs-specimen-card")[idx];
+              const btn = card?.querySelector(".docs-embed-activate") ?? null;
+              const active = document.activeElement;
+              const iframe = card?.querySelector("iframe.docs-embed-frame") ?? null;
+              return {
+                activateButtonPresent: Boolean(btn),
+                activeTag: active?.tagName?.toLowerCase() ?? null,
+                activeId: active?.id || null,
+                activeClass:
+                  typeof active?.className === "string" ? active.className.slice(0, 80) : null,
+                activeIsBtn: Boolean(btn && active === btn),
+                activeInsideCard: Boolean(card && active && card.contains(active)),
+                activeNotBody: Boolean(
+                  active && active !== document.body && active !== document.documentElement,
+                ),
+                iframeMounted: Boolean(iframe),
+                embedState:
+                  card?.getAttribute("data-embed-state") ||
+                  card?.querySelector("[data-embed-state]")?.getAttribute("data-embed-state") ||
+                  null,
+              };
+            }, setup.cardIdx)
+            .catch(() => settledAfterTab);
+        }
+        afterTab = settledAfterTab ?? afterTab;
+
+        let autoActivated = false;
+        let explicitEnterUsed = false;
+
+        if (afterTab?.activateButtonPresent && afterTab.activeIsBtn) {
+          // Real Tab landed on the button without auto-mounting yet; press Enter to test explicit activation.
+          explicitEnterUsed = true;
+          await page.keyboard.press("Enter").catch(() => {});
+        } else if (afterTab?.iframeMounted || !afterTab?.activateButtonPresent) {
+          autoActivated = true;
+        }
+
+        // Wait for iframe mount & readiness if auto-activated or explicitly activated.
+        const shouldWaitForBoot = autoActivated || explicitEnterUsed;
+        const bootOk = shouldWaitForBoot
           ? await page
               .waitForFunction(
                 (idx) => {
                   const card = document.querySelectorAll(".docs-specimen-card")[idx];
                   if (!card) return false;
-                  const slot = card.matches("[data-embed-state]")
-                    ? card
-                    : card.querySelector("[data-embed-state]");
-                  if (!slot || slot.getAttribute("data-embed-state") !== "active") return false;
                   const iframe = card.querySelector("iframe.docs-embed-frame");
                   if (!iframe) return false;
-                  const doc = iframe.contentDocument;
+                  let doc = null;
+                  try {
+                    doc = iframe.contentDocument;
+                  } catch {
+                    return false;
+                  }
                   if (!doc || doc.readyState !== "complete") return false;
                   const stage = doc.getElementById("embed-stage");
                   return Boolean(stage && stage.childElementCount > 0);
                 },
-                cardIdx,
+                setup.cardIdx,
                 { timeout: perCardTimeoutMs },
               )
               .then(() => true)
               .catch(() => false)
           : false;
 
-      const focusKept = await page
-        .evaluate(() => document.activeElement !== document.body)
-        .catch(() => false);
-      keyboardActivateVerified = Boolean(bootOk && focusKept);
-      if (bootOk) keyboardActivatedIndex = cardIdx;
+        await page.waitForTimeout(80);
+
+        const finalState = await page
+          .evaluate((idx) => {
+            const card = document.querySelectorAll(".docs-specimen-card")[idx];
+            const active = document.activeElement;
+            const btn = card?.querySelector(".docs-embed-activate") ?? null;
+            const iframe = card?.querySelector("iframe.docs-embed-frame") ?? null;
+            return {
+              activateButtonRemoved: !btn,
+              iframeMounted: Boolean(iframe),
+              finalActiveTag: active?.tagName?.toLowerCase() ?? null,
+              finalActiveId: active?.id || null,
+              finalActiveClass:
+                typeof active?.className === "string" ? active.className.slice(0, 80) : null,
+              focusInsideCard: Boolean(card && active && card.contains(active)),
+              focusNotBody: Boolean(
+                active && active !== document.body && active !== document.documentElement,
+              ),
+              embedState:
+                card?.getAttribute("data-embed-state") ||
+                card?.querySelector("[data-embed-state]")?.getAttribute("data-embed-state") ||
+                null,
+            };
+          }, setup.cardIdx)
+          .catch(() => ({
+            activateButtonRemoved: false,
+            iframeMounted: false,
+            finalActiveTag: null,
+            finalActiveId: null,
+            finalActiveClass: null,
+            focusInsideCard: false,
+            focusNotBody: false,
+            embedState: null,
+          }));
+
+        let reason = null;
+        if (!shouldWaitForBoot) {
+          reason = `real Tab did not reach deferred activate button within ${tabSteps} steps (active=${afterTab?.activeTag ?? "unknown"})`;
+        } else if (!bootOk) {
+          reason = "deferred card iframe did not finish booting after keyboard Tab/Enter activation";
+        } else if (!finalState.focusNotBody) {
+          reason = autoActivated
+            ? "focus dropped to document.body when Tab triggered automatic deferred-card activation"
+            : "focus dropped to document.body after Enter activation";
+        } else if (!finalState.focusInsideCard) {
+          reason = `focus left activated card (finalActive=${finalState.finalActiveTag ?? "null"}#${finalState.finalActiveId ?? ""})`;
+        }
+
+        keyboardActivateDetail = {
+          method: "real-tab",
+          cardIndex: setup.cardIdx,
+          precedingControl: { tag: setup.prevTag, id: setup.prevId, label: setup.prevLabel },
+          tabSteps,
+          autoActivated,
+          explicitEnterUsed,
+          activateButtonRemoved: finalState.activateButtonRemoved,
+          iframeMounted: finalState.iframeMounted,
+          iframeReady: bootOk,
+          immediateActiveTag: afterTab?.activeTag ?? null,
+          immediateActiveInsideCard: afterTab?.activeInsideCard ?? false,
+          finalActiveTag: finalState.finalActiveTag,
+          finalActiveId: finalState.finalActiveId,
+          finalActiveClass: finalState.finalActiveClass,
+          focusInsideCard: finalState.focusInsideCard,
+          focusNotBody: finalState.focusNotBody,
+          reason,
+        };
+        keyboardActivateVerified = Boolean(
+          shouldWaitForBoot && bootOk && finalState.focusNotBody && finalState.focusInsideCard,
+        );
+        if (bootOk) keyboardActivatedIndex = setup.cardIdx;
+      }
     } else {
       keyboardActivateVerified = false;
+      keyboardActivateDetail = {
+        method: "real-tab",
+        cardIndex: -1,
+        autoActivated: false,
+        explicitEnterUsed: false,
+        activateButtonRemoved: false,
+        iframeMounted: false,
+        iframeReady: false,
+        focusInsideCard: false,
+        focusNotBody: false,
+        reason: "no .docs-embed-activate button found in deferred gallery",
+      };
     }
   }
 
@@ -1084,11 +1382,23 @@ export async function verifyPostScrollCompanions(
   const finalGallery = await inspectCompanionGallery(page);
   const postScrollReadyCompanions = finalGallery.compactReadyEmbeds;
   const postScrollMemory = await collectMemorySnapshot(page);
-  const clsAfterScroll = await page
-    .evaluate(() =>
-      typeof window.__perfEvents?.cls === "number" ? window.__perfEvents.cls : null,
-    )
-    .catch(() => null);
+  const layoutShiftAfter = await page
+    .evaluate(() => {
+      const pe = window.__perfEvents;
+      const accum =
+        typeof pe?.accumulatedLayoutShift === "number"
+          ? pe.accumulatedLayoutShift
+          : typeof pe?.cls === "number"
+            ? pe.cls
+            : null;
+      const sessionCls =
+        typeof pe?.sessionWindowCls === "number" ? pe.sessionWindowCls : null;
+      return { accum, sessionCls };
+    })
+    .catch(() => ({ accum: null, sessionCls: null }));
+  const clsAfterScroll = layoutShiftAfter.accum;
+  const accumulatedLayoutShiftAfterScroll = layoutShiftAfter.accum;
+  const sessionWindowClsAfterScroll = layoutShiftAfter.sessionCls;
 
   const passed =
     brokenCompanions.length === 0 &&
@@ -1110,7 +1420,9 @@ export async function verifyPostScrollCompanions(
     reasons.push("settings-before-load theme did not propagate to deferred companion embed");
   }
   if (keyboardActivateVerified === false) {
-    reasons.push("keyboard Enter activation failed or lost focus");
+    reasons.push(
+      keyboardActivateDetail?.reason || "keyboard Tab/Enter activation failed or lost focus",
+    );
   }
   if (returnVisitRetained === false) {
     reasons.push("return-visit scroll did not retain all ready companion embeds");
@@ -1128,8 +1440,11 @@ export async function verifyPostScrollCompanions(
     brokenCompanions,
     settingsBeforeLoadVerified,
     keyboardActivateVerified,
+    keyboardActivateDetail,
     returnVisitRetained,
     clsAfterScroll,
+    accumulatedLayoutShiftAfterScroll,
+    sessionWindowClsAfterScroll,
     postScrollMemory,
     passed,
     skipped: false,
@@ -1352,7 +1667,15 @@ export async function collectColdLoadMetrics(
     const fp = paints.find((p) => p.name === "first-paint")?.startTime ?? null;
     const fcp = paints.find((p) => p.name === "first-contentful-paint")?.startTime ?? null;
     const lcp = lcpEntries.length > 0 ? lcpEntries[lcpEntries.length - 1].startTime : null;
-    const cls = typeof perfEvents.cls === "number" ? perfEvents.cls : null;
+    const accumulatedLayoutShift =
+      typeof perfEvents.accumulatedLayoutShift === "number"
+        ? perfEvents.accumulatedLayoutShift
+        : typeof perfEvents.cls === "number"
+          ? perfEvents.cls
+          : null;
+    const sessionWindowCls =
+      typeof perfEvents.sessionWindowCls === "number" ? perfEvents.sessionWindowCls : null;
+    const cls = accumulatedLayoutShift;
 
     const classifyResource = (entry) => {
       if (entry.name.includes("/embed/")) return "embed";
@@ -1417,6 +1740,8 @@ export async function collectColdLoadMetrics(
       },
       lcpMs: lcp,
       cls,
+      accumulatedLayoutShift,
+      sessionWindowCls,
       fpMs: fp,
       fcpMs: fcp,
       hostWasmInstantiations,
@@ -1558,6 +1883,706 @@ export async function captureIdleTrace(cdp, durationMs = 1000) {
 }
 
 /**
+ * Find a genuinely neutral stationary pointer location in the host viewport
+ * (avoiding interactive controls, morph hosts, iframes, and scrollbars),
+ * returning the hit target and active hover diagnostics.
+ */
+export async function findNeutralPointerPoint(page, candidates = null) {
+  const probed = await page.evaluate((customCandidates) => {
+    const vpW = window.innerWidth;
+    const vpH = window.innerHeight;
+    const describe = (el) => {
+      if (!el) return null;
+      return {
+        tag: el.tagName ? el.tagName.toLowerCase() : null,
+        id: el.id || null,
+        className: typeof el.className === "string" ? el.className.slice(0, 120) : null,
+        role: el.getAttribute?.("role") ?? null,
+        dataSlot: el.getAttribute?.("data-slot") ?? null,
+        descriptor:
+          `${el.tagName ? el.tagName.toLowerCase() : "null"}` +
+          (el.id ? `#${el.id}` : "") +
+          (el.getAttribute?.("data-slot") ? `[data-slot="${el.getAttribute("data-slot")}"]` : "") +
+          (typeof el.className === "string" && el.className.trim()
+            ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}`
+            : ""),
+      };
+    };
+    const isInteractiveOrLive = (el) => {
+      if (!el) return true;
+      if (
+        el.closest?.(
+          'a, button, input, select, textarea, iframe, [role="button"], [role="link"], [role="menuitem"], [role="option"], [tabindex]:not([tabindex="-1"]), .v-morph-host, [data-morph], [data-slot="page-scrollbar"], [data-slot="scroll-area-scrollbar"]',
+        )
+      ) {
+        return true;
+      }
+      return false;
+    };
+    const isMorphOrIframe = (el) => {
+      if (!el) return false;
+      return Boolean(el.closest?.("iframe, .v-morph-host, [data-morph]"));
+    };
+    const morphRects = [...document.querySelectorAll(".v-morph-host, [data-morph], iframe")]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vpH && r.right > 0 && r.left < vpW);
+    const minDistToMorph = (x, y) => {
+      if (morphRects.length === 0) return Infinity;
+      let best = Infinity;
+      for (const r of morphRects) {
+        const dx = Math.max(r.left - x, 0, x - r.right);
+        const dy = Math.max(r.top - y, 0, y - r.bottom);
+        const d = Math.hypot(dx, dy);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const defaultPts = [
+      [Math.max(1, vpW - 2), 2],
+      [Math.max(1, vpW - 2), Math.max(1, vpH - 2)],
+      [2, Math.max(1, vpH - 2)],
+      [2, 2],
+      [Math.round(vpW * 0.5), 2],
+      [Math.round(vpW * 0.5), Math.max(1, vpH - 2)],
+      [2, Math.round(vpH * 0.5)],
+      [Math.max(1, vpW - 2), Math.round(vpH * 0.5)],
+      [Math.round(vpW * 0.1), 4],
+      [Math.round(vpW * 0.9), 4],
+    ];
+    const pts = Array.isArray(customCandidates) && customCandidates.length > 0
+      ? customCandidates
+      : defaultPts;
+
+    let best = null;
+    for (const [rawX, rawY] of pts) {
+      const x = Math.min(Math.max(0, Math.round(rawX)), Math.max(0, vpW - 1));
+      const y = Math.min(Math.max(0, Math.round(rawY)), Math.max(0, vpH - 1));
+      const hit = document.elementFromPoint(x, y);
+      const interactive = isInteractiveOrLive(hit);
+      const morphOrIframe = isMorphOrIframe(hit);
+      const dist = minDistToMorph(x, y);
+      const candidate = {
+        x,
+        y,
+        neutralVerified: Boolean(hit && !interactive && !morphOrIframe),
+        isInteractive: interactive,
+        isMorphHost: Boolean(hit?.closest?.(".v-morph-host, [data-morph]")),
+        isIframe: Boolean(hit?.closest?.("iframe")),
+        minMorphDistancePx: Number.isFinite(dist) ? Math.round(dist * 10) / 10 : null,
+        hitTarget: describe(hit),
+      };
+      if (!best) {
+        best = candidate;
+        continue;
+      }
+      if (candidate.neutralVerified && !best.neutralVerified) {
+        best = candidate;
+      } else if (candidate.neutralVerified === best.neutralVerified) {
+        const bestDist = best.minMorphDistancePx ?? Infinity;
+        const candDist = candidate.minMorphDistancePx ?? Infinity;
+        if (candDist > bestDist) best = candidate;
+      }
+    }
+    return best ?? {
+      x: 1,
+      y: 1,
+      neutralVerified: false,
+      isInteractive: null,
+      isMorphHost: null,
+      isIframe: null,
+      minMorphDistancePx: null,
+      hitTarget: null,
+    };
+  }, candidates);
+
+  await page.mouse.move(probed.x, probed.y);
+  const afterMove = await page.evaluate(({ x, y }) => {
+    const describe = (el) => {
+      if (!el) return null;
+      return {
+        tag: el.tagName ? el.tagName.toLowerCase() : null,
+        id: el.id || null,
+        className: typeof el.className === "string" ? el.className.slice(0, 120) : null,
+        role: el.getAttribute?.("role") ?? null,
+        dataSlot: el.getAttribute?.("data-slot") ?? null,
+        descriptor:
+          `${el.tagName ? el.tagName.toLowerCase() : "null"}` +
+          (el.id ? `#${el.id}` : "") +
+          (el.getAttribute?.("data-slot") ? `[data-slot="${el.getAttribute("data-slot")}"]` : ""),
+      };
+    };
+    const hit = document.elementFromPoint(x, y);
+    const hovered = [...document.querySelectorAll(":hover")].map(describe).filter(Boolean);
+    const iframeHovered = [];
+    for (const iframe of document.querySelectorAll("iframe")) {
+      try {
+        const ih = [...(iframe.contentDocument?.querySelectorAll(":hover") ?? [])]
+          .filter((e) => e.tagName !== "HTML" && e.tagName !== "BODY")
+          .map(describe);
+        if (ih.length > 0) iframeHovered.push({ src: iframe.getAttribute("src") || "", elements: ih });
+      } catch {
+        // Cross-origin or detached.
+      }
+    }
+    return {
+      hitTarget: describe(hit),
+      activeHoverTargets: hovered.filter((h) => h.tag !== "html" && h.tag !== "body"),
+      iframeHoverTargets: iframeHovered,
+    };
+  }, { x: probed.x, y: probed.y });
+
+  return {
+    ...probed,
+    method: "mouse.move",
+    hitTarget: afterMove.hitTarget ?? probed.hitTarget,
+    activeHoverTargets: afterMove.activeHoverTargets,
+    iframeHoverTargets: afterMove.iframeHoverTargets,
+  };
+}
+
+/**
+ * Capture a strictly paired idle trace set for one exact `(workload, condition, profile, visit)`:
+ *  1. `idle-neutral` (`pointer-neutral`): real pointer moved to a verified neutral location.
+ *  2. `idle-outside` (`pointer-outside-synthetic`): diagnostic synthetic `pointerleave`.
+ * Capture errors are recorded as failed verdicts and rejected runs (never silently skipped).
+ */
+export async function capturePairedIdleTraces({
+  page,
+  cdp,
+  writeTraceGzip,
+  result,
+  traceNameBase,
+  workload,
+  condition,
+  profile,
+  visit = 0,
+  extraMeta = {},
+  neutralWaitMs = 300,
+  outsideWaitMs = 700,
+  durationMs = 1000,
+}) {
+  const pairKey = `${workload}|${condition}|${profile}|v${visit}`;
+  const neutralTraceName = `${traceNameBase}-idle-neutral`;
+  const outsideTraceName = `${traceNameBase}-idle-outside`;
+
+  // 1. Neutral stationary pointer trace.
+  let neutralLocation = null;
+  try {
+    neutralLocation = await findNeutralPointerPoint(page);
+    await page.waitForTimeout(neutralWaitMs);
+    const neutralTrace = await captureIdleTrace(cdp, durationMs);
+    const neutralMeta = {
+      workload,
+      kind: "idle-neutral",
+      idleMode: "pointer-neutral",
+      syntheticPointerLeave: false,
+      label: `${traceNameBase} (neutral pointer @${neutralLocation.x},${neutralLocation.y})`,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      captureStatus: "ok",
+      pointerLocation: {
+        x: neutralLocation.x,
+        y: neutralLocation.y,
+        method: neutralLocation.method,
+        neutralVerified: neutralLocation.neutralVerified,
+        minMorphDistancePx: neutralLocation.minMorphDistancePx,
+      },
+      hitTarget: neutralLocation.hitTarget,
+      activeHoverTargets: neutralLocation.activeHoverTargets,
+      iframeHoverTargets: neutralLocation.iframeHoverTargets,
+      ...extraMeta,
+    };
+    const saved = await writeTraceGzip(neutralTraceName, neutralTrace, neutralMeta);
+    const pathVal = saved?.path ?? saved ?? null;
+    result.idleChecks.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      kind: "idle-neutral",
+      idleMode: "pointer-neutral",
+      captureStatus: "ok",
+      durationMs,
+      eventCount: neutralTrace.traceEvents.length,
+      pointerLocation: neutralMeta.pointerLocation,
+      hitTarget: neutralMeta.hitTarget,
+      tracePath: pathVal,
+    });
+    result.traces.push({
+      name: neutralTraceName,
+      ...neutralMeta,
+      path: pathVal,
+      sizeBytes: saved?.gzipBytes ?? saved?.sizeBytes ?? null,
+    });
+  } catch (err) {
+    const message = err?.message ?? String(err);
+    result.idleChecks.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      kind: "idle-neutral",
+      idleMode: "pointer-neutral",
+      captureStatus: "failed",
+      error: message,
+      durationMs,
+      eventCount: 0,
+      tracePath: null,
+    });
+    result.rejectedRuns.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      stage: "idle-neutral",
+      reason: `idle-neutral trace failed for ${neutralTraceName}: ${message}`,
+    });
+  }
+
+  // 2. Diagnostic synthetic pointerleave trace (distinct from neutral pointer).
+  try {
+    await page.evaluate(() => {
+      try {
+        document.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false }));
+      } catch {
+        // Ignore if PointerEvent constructor unavailable.
+      }
+      for (const iframe of document.querySelectorAll("iframe")) {
+        try {
+          iframe.contentDocument?.dispatchEvent(
+            new PointerEvent("pointerleave", { bubbles: false }),
+          );
+        } catch {
+          // Ignore cross-origin or detached iframe.
+        }
+      }
+    });
+    await page.waitForTimeout(outsideWaitMs);
+    const outsideTrace = await captureIdleTrace(cdp, durationMs);
+    const outsideMeta = {
+      workload,
+      kind: "idle-outside",
+      idleMode: "pointer-outside-synthetic",
+      syntheticPointerLeave: true,
+      label: `${traceNameBase} (diagnostic synthetic pointerleave)`,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      captureStatus: "ok",
+      pointerLocation: neutralLocation
+        ? {
+            x: neutralLocation.x,
+            y: neutralLocation.y,
+            method: "synthetic-pointerleave",
+            neutralVerified: false,
+          }
+        : { x: null, y: null, method: "synthetic-pointerleave", neutralVerified: false },
+      hitTarget: neutralLocation?.hitTarget ?? null,
+      ...extraMeta,
+    };
+    const outsideSaved = await writeTraceGzip(outsideTraceName, outsideTrace, outsideMeta);
+    const outsidePath = outsideSaved?.path ?? outsideSaved ?? null;
+    result.idleChecks.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      kind: "idle-outside",
+      idleMode: "pointer-outside-synthetic",
+      syntheticPointerLeave: true,
+      captureStatus: "ok",
+      durationMs,
+      eventCount: outsideTrace.traceEvents.length,
+      tracePath: outsidePath,
+    });
+    result.traces.push({
+      name: outsideTraceName,
+      ...outsideMeta,
+      path: outsidePath,
+      sizeBytes: outsideSaved?.gzipBytes ?? outsideSaved?.sizeBytes ?? null,
+    });
+  } catch (err) {
+    const message = err?.message ?? String(err);
+    result.idleChecks.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      pairKey,
+      kind: "idle-outside",
+      idleMode: "pointer-outside-synthetic",
+      syntheticPointerLeave: true,
+      captureStatus: "failed",
+      error: message,
+      durationMs,
+      eventCount: 0,
+      tracePath: null,
+    });
+    result.rejectedRuns.push({
+      workload,
+      profile,
+      condition,
+      visit,
+      stage: "idle-outside",
+      reason: `idle-outside trace failed for ${outsideTraceName}: ${message}`,
+    });
+  }
+
+  return { pairKey, neutralLocation };
+}
+
+/**
+ * Compute host/iframe visible intersection and perform dual-document
+ * `elementFromPoint` hit-testing for a target element inside `frame`.
+ * Never scrolls, forces, or retries.
+ */
+export async function inspectCheckedTarget(
+  page,
+  frame,
+  { selector = null, containerSelector = null, textIncludes = null } = {},
+) {
+  const frameInfo = await frame
+    .evaluate(
+      ({ sel, containerSel, text }) => {
+        const describe = (el) => {
+          if (!el) return null;
+          return (
+            `${el.tagName ? el.tagName.toLowerCase() : "null"}` +
+            (el.id ? `#${el.id}` : "") +
+            (el.getAttribute?.("data-slot") ? `[data-slot="${el.getAttribute("data-slot")}"]` : "")
+          );
+        };
+        const toRect = (r) =>
+          r
+            ? {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+                width: r.width,
+                height: r.height,
+              }
+            : null;
+        let el = null;
+        if (containerSel && sel && text !== null) {
+          const container = document.querySelector(containerSel);
+          if (container) {
+            const list = [...container.querySelectorAll(sel)];
+            el = list.find((item) => (item.textContent ?? "").includes(text)) ?? null;
+          }
+        } else if (sel && text !== null) {
+          el =
+            [...document.querySelectorAll(sel)].find((item) =>
+              (item.textContent ?? "").includes(text),
+            ) ?? null;
+        } else if (sel) {
+          el = document.querySelector(sel);
+        }
+        if (!el) {
+          return { present: false, frameViewport: { width: window.innerWidth, height: window.innerHeight } };
+        }
+        const style = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const rect = toRect(r);
+        const disabled =
+          Boolean(el.disabled) ||
+          el.getAttribute("aria-disabled") === "true" ||
+          el.getAttribute("data-disabled") === "true" ||
+          Boolean(el.closest("[inert], [hidden]"));
+        const visible =
+          rect.width > 0 &&
+          rect.height > 0 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden";
+        const pointerEventsOk = style.pointerEvents !== "none";
+        // Compute clip intersection within the frame (viewport intersected with clipping ancestors).
+        let clipLeft = 0;
+        let clipTop = 0;
+        let clipRight = window.innerWidth;
+        let clipBottom = window.innerHeight;
+        let anc = el.parentElement;
+        while (anc && anc !== document.documentElement) {
+          const as = getComputedStyle(anc);
+          if (
+            ["hidden", "clip", "scroll", "auto"].includes(as.overflowX) ||
+            ["hidden", "clip", "scroll", "auto"].includes(as.overflowY)
+          ) {
+            const ar = anc.getBoundingClientRect();
+            clipLeft = Math.max(clipLeft, ar.left);
+            clipTop = Math.max(clipTop, ar.top);
+            clipRight = Math.min(clipRight, ar.right);
+            clipBottom = Math.min(clipBottom, ar.bottom);
+          }
+          anc = anc.parentElement;
+        }
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const inFrameViewport =
+          rect.width > 0 &&
+          rect.height > 0 &&
+          cx >= clipLeft &&
+          cx < clipRight &&
+          cy >= clipTop &&
+          cy < clipBottom &&
+          rect.left >= -1 &&
+          rect.top >= -1 &&
+          rect.right <= window.innerWidth + 1 &&
+          rect.bottom <= window.innerHeight + 1;
+        const hit =
+          cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight
+            ? document.elementFromPoint(cx, cy)
+            : null;
+        const frameHitMatches = Boolean(hit && (hit === el || el.contains(hit)));
+        return {
+          present: true,
+          enabled: !disabled,
+          visible,
+          pointerEventsOk,
+          text: (el.innerText ?? el.textContent ?? "").trim(),
+          rectInFrame: rect,
+          frameClip: { left: clipLeft, top: clipTop, right: clipRight, bottom: clipBottom },
+          centerInFrame: { x: cx, y: cy },
+          frameViewport: { width: window.innerWidth, height: window.innerHeight },
+          inFrameViewport,
+          frameHitMatches,
+          frameHitDescriptor: describe(hit),
+        };
+      },
+      { sel: selector, containerSel: containerSelector, text: textIncludes },
+    )
+    .catch(() => ({ present: false }));
+
+  if (!frameInfo.present) {
+    return {
+      present: false,
+      enabled: false,
+      visible: false,
+      pointerEventsOk: false,
+      inFrameViewport: false,
+      inIframeRect: false,
+      inHostViewport: false,
+      inVisibleIntersection: false,
+      frameHitMatches: false,
+      hostHitMatches: false,
+      actionable: false,
+      text: null,
+      rectInFrame: null,
+      rectInHost: null,
+      visibleIntersectionInHost: null,
+      centerInFrame: null,
+      centerInHost: null,
+      frameHitDescriptor: null,
+      hostHitDescriptor: null,
+      failureReason: textIncludes !== null
+        ? `Target item not found: ${textIncludes}`
+        : `Target element not found: ${selector}`,
+    };
+  }
+
+  const hostVp = page.viewportSize() ??
+    (await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })).catch(() => ({
+      width: 1280,
+      height: 900,
+    })));
+  const isIframe = frame !== page.mainFrame();
+
+  let offsetX = 0;
+  let offsetY = 0;
+  let iframeRect = null;
+  let hostClip = { left: 0, top: 0, right: hostVp.width, bottom: hostVp.height };
+  let hostHitMatches = true;
+  let hostHitDescriptor = null;
+
+  if (isIframe) {
+    const frameEl = await frame.frameElement().catch(() => null);
+    if (!frameEl) {
+      return {
+        ...frameInfo,
+        inIframeRect: false,
+        inHostViewport: false,
+        inVisibleIntersection: false,
+        hostHitMatches: false,
+        rectInHost: null,
+        visibleIntersectionInHost: null,
+        centerInHost: null,
+        hostHitDescriptor: null,
+        actionable: false,
+        failureReason: "Iframe element detached before coordinate check",
+      };
+    }
+    const hostMeta = await frameEl.evaluate(
+      (el, { fcx, fcy, vpW, vpH }) => {
+        const describe = (node) => {
+          if (!node) return null;
+          return (
+            `${node.tagName ? node.tagName.toLowerCase() : "null"}` +
+            (node.id ? `#${node.id}` : "") +
+            (node.getAttribute?.("data-slot") ? `[data-slot="${node.getAttribute("data-slot")}"]` : "")
+          );
+        };
+        const ir = el.getBoundingClientRect();
+        let left = Math.max(0, ir.left);
+        let top = Math.max(0, ir.top);
+        let right = Math.min(vpW, window.innerWidth, ir.right);
+        let bottom = Math.min(vpH, window.innerHeight, ir.bottom);
+        let anc = el.parentElement;
+        while (anc && anc !== document.documentElement) {
+          const as = getComputedStyle(anc);
+          if (
+            ["hidden", "clip", "scroll", "auto"].includes(as.overflowX) ||
+            ["hidden", "clip", "scroll", "auto"].includes(as.overflowY)
+          ) {
+            const ar = anc.getBoundingClientRect();
+            left = Math.max(left, ar.left);
+            top = Math.max(top, ar.top);
+            right = Math.min(right, ar.right);
+            bottom = Math.min(bottom, ar.bottom);
+          }
+          anc = anc.parentElement;
+        }
+        const hx = ir.left + fcx;
+        const hy = ir.top + fcy;
+        const inHostVp = hx >= 0 && hy >= 0 && hx < vpW && hy < vpH;
+        const hostHit =
+          inHostVp && hx < window.innerWidth && hy < window.innerHeight
+            ? document.elementFromPoint(hx, hy)
+            : null;
+        return {
+          iframeRect: {
+            left: ir.left,
+            top: ir.top,
+            right: ir.right,
+            bottom: ir.bottom,
+            width: ir.width,
+            height: ir.height,
+          },
+          hostClip: { left, top, right, bottom },
+          hostHitMatches: Boolean(inHostVp && hostHit && hostHit === el),
+          hostHitDescriptor: describe(hostHit),
+        };
+      },
+      {
+        fcx: frameInfo.centerInFrame.x,
+        fcy: frameInfo.centerInFrame.y,
+        vpW: hostVp.width,
+        vpH: hostVp.height,
+      },
+    );
+    iframeRect = hostMeta.iframeRect;
+    offsetX = iframeRect.left;
+    offsetY = iframeRect.top;
+    hostClip = hostMeta.hostClip;
+    hostHitMatches = hostMeta.hostHitMatches;
+    hostHitDescriptor = hostMeta.hostHitDescriptor;
+  }
+
+  const rectInHost = {
+    left: offsetX + frameInfo.rectInFrame.left,
+    top: offsetY + frameInfo.rectInFrame.top,
+    right: offsetX + frameInfo.rectInFrame.right,
+    bottom: offsetY + frameInfo.rectInFrame.bottom,
+    width: frameInfo.rectInFrame.width,
+    height: frameInfo.rectInFrame.height,
+  };
+  const centerInHost = {
+    x: offsetX + frameInfo.centerInFrame.x,
+    y: offsetY + frameInfo.centerInFrame.y,
+  };
+  const visibleIntersectionInHost = {
+    left: Math.max(hostClip.left, offsetX + frameInfo.frameClip.left),
+    top: Math.max(hostClip.top, offsetY + frameInfo.frameClip.top),
+    right: Math.min(hostClip.right, offsetX + frameInfo.frameClip.right),
+    bottom: Math.min(hostClip.bottom, offsetY + frameInfo.frameClip.bottom),
+  };
+
+  const inIframeRect = !isIframe || Boolean(
+    iframeRect &&
+      centerInHost.x >= iframeRect.left &&
+      centerInHost.x < iframeRect.right &&
+      centerInHost.y >= iframeRect.top &&
+      centerInHost.y < iframeRect.bottom,
+  );
+  const inHostViewport =
+    centerInHost.x >= 0 &&
+    centerInHost.x < hostVp.width &&
+    centerInHost.y >= 0 &&
+    centerInHost.y < hostVp.height;
+  const inVisibleIntersection =
+    visibleIntersectionInHost.right > visibleIntersectionInHost.left &&
+    visibleIntersectionInHost.bottom > visibleIntersectionInHost.top &&
+    centerInHost.x >= visibleIntersectionInHost.left &&
+    centerInHost.x < visibleIntersectionInHost.right &&
+    centerInHost.y >= visibleIntersectionInHost.top &&
+    centerInHost.y < visibleIntersectionInHost.bottom;
+
+  if (!isIframe) {
+    hostHitMatches = frameInfo.frameHitMatches;
+    hostHitDescriptor = frameInfo.frameHitDescriptor;
+  }
+
+  const actionable = Boolean(
+    frameInfo.present &&
+      frameInfo.visible &&
+      frameInfo.enabled &&
+      frameInfo.pointerEventsOk &&
+      frameInfo.inFrameViewport &&
+      inIframeRect &&
+      inHostViewport &&
+      inVisibleIntersection &&
+      frameInfo.frameHitMatches &&
+      hostHitMatches,
+  );
+
+  let failureReason = null;
+  if (!actionable) {
+    if (!frameInfo.visible) failureReason = "Target is not visible (zero box or hidden CSS)";
+    else if (!frameInfo.enabled) failureReason = "Target is disabled or inert";
+    else if (!frameInfo.pointerEventsOk) failureReason = "Target has pointer-events: none";
+    else if (!frameInfo.inFrameViewport) {
+      failureReason = `Target outside frame viewport (rectInFrame top=${frameInfo.rectInFrame.top.toFixed(1)}, bottom=${frameInfo.rectInFrame.bottom.toFixed(1)}, frameH=${frameInfo.frameViewport.height})`;
+    } else if (!inIframeRect) {
+      failureReason = `Target outside iframe bounds (centerInHost y=${centerInHost.y.toFixed(1)}, iframe top=${iframeRect.top.toFixed(1)}, bottom=${iframeRect.bottom.toFixed(1)})`;
+    } else if (!inHostViewport || !inVisibleIntersection) {
+      failureReason = `Target outside visible host/iframe intersection (centerInHost=${centerInHost.x.toFixed(1)},${centerInHost.y.toFixed(1)}; intersection top=${visibleIntersectionInHost.top.toFixed(1)}, bottom=${visibleIntersectionInHost.bottom.toFixed(1)}; hostVp=${hostVp.width}x${hostVp.height})`;
+    } else if (!frameInfo.frameHitMatches) {
+      failureReason = `Target occluded in frame document by ${frameInfo.frameHitDescriptor ?? "null"}`;
+    } else if (!hostHitMatches) {
+      failureReason = `Iframe occluded in host document by ${hostHitDescriptor ?? "null"}`;
+    }
+  }
+
+  return {
+    present: true,
+    enabled: frameInfo.enabled,
+    visible: frameInfo.visible,
+    pointerEventsOk: frameInfo.pointerEventsOk,
+    text: frameInfo.text,
+    inFrameViewport: frameInfo.inFrameViewport,
+    inIframeRect,
+    inHostViewport,
+    inVisibleIntersection,
+    frameHitMatches: frameInfo.frameHitMatches,
+    hostHitMatches,
+    frameHitDescriptor: frameInfo.frameHitDescriptor,
+    hostHitDescriptor,
+    rectInFrame: frameInfo.rectInFrame,
+    rectInHost,
+    visibleIntersectionInHost,
+    centerInFrame: frameInfo.centerInFrame,
+    centerInHost,
+    actionable,
+    failureReason,
+  };
+}
+
+/**
  * Measure a single menu/popover/select interaction using real browser clocks.
  * Never throws on missing controls, failed opens, failed dismissals, or failed
  * focus returns — returns a structured pass/fail record instead.
@@ -1580,6 +2605,8 @@ export async function measureMenuInteraction({
   selectItemText = null,
   verifyOutputSelector = null,
   verifyOutputIncludes = null,
+  verifySelection = null,
+  preserveInitialPosition = null,
   expectFocusReturn = true,
   checkScrollStability = true,
   openTimeoutMs = 4000,
@@ -1595,6 +2622,8 @@ export async function measureMenuInteraction({
   traced = false,
   motionState = "settled",
 }) {
+  const shouldPreservePosition =
+    preserveInitialPosition === null ? selectItemText !== null : Boolean(preserveInitialPosition);
   const frame = targetFrame ?? page.mainFrame();
   let frameUrl = "";
   try {
@@ -1624,6 +2653,7 @@ export async function measureMenuInteraction({
     assertions: {
       controlPresent: false,
       opened: false,
+      itemBoxPresent: null,
       usableItemReady: false,
       highlightedOrFocused: false,
       withinViewport: null,
@@ -1648,6 +2678,10 @@ export async function measureMenuInteraction({
     geometry: {
       contentRect: null,
       triggerRect: null,
+      selectedItemRect: null,
+      selectedItemRectInHost: null,
+      visibleIntersectionInHost: null,
+      selectedItemHitTest: null,
       viewportWidth: null,
       viewportHeight: null,
       scrollYBefore: null,
@@ -1679,7 +2713,7 @@ export async function measureMenuInteraction({
 
     // Snapshot pre-input state and install one-shot DOM + 2-rAF probe.
     const setup = await frame.evaluate(
-      ({ trigSel, contSel, itemSel, evType, mName, timeoutMs }) => {
+      ({ trigSel, contSel, itemSel, evType, mName, timeoutMs, preservePos }) => {
         const toRect = (r) =>
           r
             ? {
@@ -1694,7 +2728,7 @@ export async function measureMenuInteraction({
               }
             : null;
         const trig = document.querySelector(trigSel);
-        if (trig && typeof trig.scrollIntoView === "function") {
+        if (!preservePos && trig && typeof trig.scrollIntoView === "function") {
           const tr = trig.getBoundingClientRect();
           if (tr.top < 0 || tr.bottom > window.innerHeight || tr.left < 0 || tr.right > window.innerWidth) {
             trig.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -1828,6 +2862,7 @@ export async function measureMenuInteraction({
         evType: eventType,
         mName: markName,
         timeoutMs: openTimeoutMs,
+        preservePos: shouldPreservePosition,
       },
     );
 
@@ -2036,17 +3071,38 @@ export async function measureMenuInteraction({
           getComputedStyle(content).visibility !== "hidden" &&
           getComputedStyle(content).display !== "none";
 
+        let itemBoxPresent = false;
         let usableItemReady = false;
         let highlightedOrFocused = false;
         if (opened && content) {
           if (itemSel) {
-            const items = [...content.querySelectorAll(itemSel)].filter((item) => {
+            const itemsWithBox = [...content.querySelectorAll(itemSel)].filter((item) => {
               const r = item.getBoundingClientRect();
               const s = getComputedStyle(item);
               return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
             });
-            usableItemReady = items.length > 0;
+            itemBoxPresent = itemsWithBox.length > 0;
+            // Distinguish merely having a box from being actually usable (enabled,
+            // non-inert, pointer-events active, inside frame viewport, and passing hit test).
+            usableItemReady = itemsWithBox.some((item) => {
+              const disabled =
+                Boolean(item.disabled) ||
+                item.getAttribute("aria-disabled") === "true" ||
+                item.getAttribute("data-disabled") === "true" ||
+                Boolean(item.closest("[inert], [hidden]"));
+              if (disabled) return false;
+              if (getComputedStyle(item).pointerEvents === "none") return false;
+              const r = item.getBoundingClientRect();
+              const cx = r.left + r.width / 2;
+              const cy = r.top + r.height / 2;
+              if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) {
+                return false;
+              }
+              const hit = document.elementFromPoint(cx, cy);
+              return Boolean(hit && (hit === item || item.contains(hit)));
+            });
           } else {
+            itemBoxPresent = true;
             usableItemReady = true;
           }
           highlightedOrFocused =
@@ -2126,6 +3182,7 @@ export async function measureMenuInteraction({
 
         return {
           opened,
+          itemBoxPresent,
           usableItemReady,
           highlightedOrFocused: highlightedOrFocused || Boolean(probe?.highlightedOrFocused),
           withinViewport,
@@ -2147,6 +3204,7 @@ export async function measureMenuInteraction({
     );
 
     record.assertions.opened = postOpen.opened;
+    record.assertions.itemBoxPresent = postOpen.itemBoxPresent;
     record.assertions.usableItemReady = postOpen.usableItemReady;
     record.assertions.highlightedOrFocused = postOpen.highlightedOrFocused;
     record.assertions.withinViewport = postOpen.withinViewport;
@@ -2221,18 +3279,57 @@ export async function measureMenuInteraction({
 
       if (selectItemText !== null) {
         const dismissStart = await frame.evaluate(() => performance.now()).catch(() => null);
-        const itemLoc = frame
-          .locator(`${contentSelector} ${itemSelector ?? "*"}`)
-          .filter({ hasText: selectItemText })
-          .first();
-        const itemExists = (await itemLoc.count().catch(() => 0)) > 0;
-        if (!itemExists) {
+        // Inspect the exact target item with real host/iframe intersection & dual-document
+        // hit-testing. No forced clicks, no offscreen clicks, no scroll-to-center, no retries.
+        const itemTarget = await inspectCheckedTarget(page, frame, {
+          containerSelector: contentSelector,
+          selector: itemSelector ?? "*",
+          textIncludes: selectItemText,
+        });
+        record.geometry.selectedItemRect = itemTarget.rectInFrame ?? null;
+        record.geometry.selectedItemRectInHost = itemTarget.rectInHost ?? null;
+        record.geometry.visibleIntersectionInHost = itemTarget.visibleIntersectionInHost ?? null;
+        record.geometry.selectedItemHitTest = {
+          present: itemTarget.present,
+          enabled: itemTarget.enabled,
+          visible: itemTarget.visible,
+          pointerEventsOk: itemTarget.pointerEventsOk,
+          inFrameViewport: itemTarget.inFrameViewport,
+          inIframeRect: itemTarget.inIframeRect,
+          inHostViewport: itemTarget.inHostViewport,
+          inVisibleIntersection: itemTarget.inVisibleIntersection,
+          frameHitMatches: itemTarget.frameHitMatches,
+          hostHitMatches: itemTarget.hostHitMatches,
+          frameHitDescriptor: itemTarget.frameHitDescriptor,
+          hostHitDescriptor: itemTarget.hostHitDescriptor,
+          centerInHost: itemTarget.centerInHost,
+          actionable: itemTarget.actionable,
+          failureReason: itemTarget.failureReason,
+        };
+
+        if (!itemTarget.present) {
           record.assertions.selectionVerified = false;
           record.assertions.dismissed = false;
           failReasons.push(`Menu item not found: ${selectItemText}`);
+        } else if (!itemTarget.actionable) {
+          record.selectedText = itemTarget.text || selectItemText;
+          record.assertions.selectionVerified = false;
+          record.assertions.dismissed = false;
+          failReasons.push(
+            `Menu item "${selectItemText}" not actionable for real ${inputKind} input: ${itemTarget.failureReason}`,
+          );
+          // Close the open menu only after recording failure so later checks don't cascade.
+          await page.keyboard.press("Escape").catch(() => {});
+          await waitDismissed(null).catch(() => {});
         } else {
-          record.selectedText = (await itemLoc.innerText().catch(() => selectItemText)).trim();
-          await itemLoc.click({ timeout: closeTimeoutMs });
+          record.selectedText = itemTarget.text || selectItemText;
+          const cx = itemTarget.centerInHost.x;
+          const cy = itemTarget.centerInHost.y;
+          if (inputKind === "touch") {
+            await page.touchscreen.tap(cx, cy);
+          } else {
+            await page.mouse.click(cx, cy);
+          }
           const closed = await waitDismissed(dismissStart);
           record.assertions.dismissed = closed;
           if (!closed) failReasons.push("Menu did not dismiss after item selection");
@@ -2251,8 +3348,17 @@ export async function measureMenuInteraction({
                 `Output "${record.outputText ?? ""}" missing "${verifyOutputIncludes}"`,
               );
             }
+          } else if (typeof verifySelection === "function") {
+            const ok = Boolean(await verifySelection(frame, page, record));
+            record.assertions.selectionVerified = ok;
+            if (!ok) {
+              failReasons.push(`Selection verification callback failed for "${selectItemText}"`);
+            }
           } else {
-            record.assertions.selectionVerified = true;
+            record.assertions.selectionVerified = false;
+            failReasons.push(
+              `Selection output verification required for "${selectItemText}" (provide verifyOutputSelector/verifyOutputIncludes or verifySelection)`,
+            );
           }
         }
       } else if (dismissMode === "escape" || dismissMode === "outside") {

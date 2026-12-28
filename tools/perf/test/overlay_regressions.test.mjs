@@ -4,20 +4,21 @@
 //   3. sort-notes dropdown menu touch tap at collision height (390x340)
 //   4. Idle stillness after pointerleave on /docs/organism-assembly and /embed/?name=dropdown-menu
 //
-// Set DOCS_PUBLIC_DIR to point at a built docs public bundle (containing index.html).
-// When DOCS_PUBLIC_DIR is unset, the suite probes the checkout mirror path from
-// tools/mirror.sh and then ~/.cache/cojeev/*/target/dx/docs/release/web/public; if
-// none exists, tests skip cleanly so bare `just perf-test` does not spuriously fail.
+// Set DOCS_PUBLIC_DIR to point at a built docs public bundle (containing index.html
+// and embed/index.html). When DOCS_PUBLIC_DIR is unset and DOCS_REQUIRED is not set,
+// the suite probes ONLY this checkout's mirror from tools/mirror.sh (no cross-checkout
+// cache scan) and skips cleanly so unit-only `just perf-test` does not fail.
+// Set DOCS_REQUIRED=1 for explicit release validation (requires DOCS_PUBLIC_DIR,
+// rejects skips and missing/wrong bundles, and enforces optional
+// DOCS_EXPECTED_HOST_SHA256 / DOCS_EXPECTED_EMBED_SHA256).
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
 import { analyzeIdleTrace, parseTrace } from "../analyze.mjs";
+import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
 import {
   captureIdleTrace,
   getMainEmbedFrame,
@@ -27,7 +28,6 @@ import {
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
-const DOCS_PUBLIC_REL = path.join("target", "dx", "docs", "release", "web", "public");
 
 // Selectors verified against:
 // - apps/docs/src/preview.rs (Picker #studio-*, Stage background popover)
@@ -45,66 +45,28 @@ const SELECTORS = {
   embedStatus: "output.embed-status",
 };
 
-function hasDocsIndex(dir) {
-  if (!dir) return false;
-  return fs.statSync(path.join(dir, "index.html"), { throwIfNoEntry: false })?.isFile() ?? false;
-}
-
-function resolveDocsPublicDir() {
-  const envDir = process.env.DOCS_PUBLIC_DIR;
-  if (envDir !== undefined && envDir.trim() !== "") {
-    const resolved = path.resolve(envDir);
-    if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
-      throw new Error(`DOCS_PUBLIC_DIR does not exist or is not a directory: ${resolved}`);
-    }
-    if (!hasDocsIndex(resolved)) {
-      throw new Error(`DOCS_PUBLIC_DIR is missing index.html: ${path.join(resolved, "index.html")}`);
-    }
-    return resolved;
+function requireOrSkipBundle(t, bundle) {
+  if (bundle) return false;
+  if (isReleaseValidationRequired()) {
+    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
   }
-
-  try {
-    const mirrorRoot = execFileSync("bash", [MIRROR_SCRIPT, "--path"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const candidate = path.join(mirrorRoot, DOCS_PUBLIC_REL);
-    if (hasDocsIndex(candidate)) return candidate;
-  } catch {
-    // Fall through to scanning mirror root.
-  }
-
-  const cacheRoot = process.env.ARIADYNE_MIRROR_ROOT || path.join(os.homedir(), ".cache", "cojeev");
-  try {
-    const entries = fs.readdirSync(cacheRoot, { withFileTypes: true });
-    let bestDir = null;
-    let bestMtimeMs = -Infinity;
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const candidate = path.join(cacheRoot, entry.name, DOCS_PUBLIC_REL);
-      const indexPath = path.join(candidate, "index.html");
-      const stat = fs.statSync(indexPath, { throwIfNoEntry: false });
-      if (stat?.isFile() && stat.mtimeMs > bestMtimeMs) {
-        bestMtimeMs = stat.mtimeMs;
-        bestDir = candidate;
-      }
-    }
-    if (bestDir) return bestDir;
-  } catch {
-    // No readable cache directory.
-  }
-
-  return null;
+  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
+  return true;
 }
 
 describe("Phase 9.2B-1 overlay regressions", () => {
+  let docsBundle = null;
   let docsPublicDir = null;
   let server = null;
   let browser = null;
 
   before(async () => {
-    docsPublicDir = resolveDocsPublicDir();
-    if (!docsPublicDir) return;
+    docsBundle = resolveDocsBundle({ mirrorScript: MIRROR_SCRIPT });
+    if (!docsBundle) return;
+    docsPublicDir = docsBundle.dir;
+    console.log(
+      `[overlay_regressions] bundle=${docsBundle.dir} source=${docsBundle.source} host=${docsBundle.hostWasmSha256} embed=${docsBundle.embedWasmSha256}`,
+    );
     server = await serveDir(docsPublicDir);
     browser = await launchBrowser();
   });
@@ -115,9 +77,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("Bug #1: host-background-picker does not shift scrollY and restores focus on Escape", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const viewports = [
       {
@@ -185,9 +145,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("Bug #2: host-variant-select opens on first touch tap after mouse open + Escape", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -233,9 +191,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("Bug #3: sort-notes dropdown stays open without ghost-click selection on touch tap at collision height", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const context = await browser.newContext({
       viewport: { width: 390, height: 340 },
@@ -284,9 +240,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("Idle stillness: zero FireAnimationFrame callbacks after pointerleave", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const targets = [
       { route: "/docs/dropdown-menu", expectMainEmbed: true, waitMs: 700 },
@@ -364,9 +318,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("dropdown-menu outside click releases pointer shield promptly so trigger reopens on first click", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
@@ -408,9 +360,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
   });
 
   test("closing host-variant-select top-layer wrapper does not swallow touch tap on Stage background", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },

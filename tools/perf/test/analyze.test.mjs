@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import zlib from "node:zlib";
 import {
@@ -10,6 +14,8 @@ import {
   parseTrace,
   renderMarkdownReport,
 } from "../analyze.mjs";
+import { resolveDocsBundle } from "../bundle_provenance.mjs";
+import { computeSessionWindowCls } from "../workloads/common.mjs";
 
 test("computeDistribution calculates R-7 quantiles, IQR, missRate, per-visit spread, and preserves outliers", () => {
   const samples = [
@@ -993,25 +999,37 @@ test("compareRuns computes exact paired cross-run deltas for cold loading, inter
   assert.equal(comp.postScrollReadyDelta, 1);
 });
 
-test("idle-outside traces evaluate restAndLifetime strictly via pointer-outside while preserving pointer-near transparency and legacy behavior", () => {
+test("restAndLifetime rejects mixed leaky-neutral/clean-outside runs, missing pairs, wrong profiles, and failed captures while preserving legacy reading", () => {
   const breathingTrace = {
     traceEvents: [
       { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 100_000, dur: 2_000 },
       { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 116_000, dur: 1_500 },
       { ph: "X", name: "UpdateLayoutTree", pid: 1, tid: 1, ts: 117_000, dur: 500 },
+      { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 800_000, dur: 1_500 },
+    ],
+  };
+  const settlingTrace = {
+    traceEvents: [
+      { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 100_000, dur: 1_500 },
+      { ph: "X", name: "FireAnimationFrame", pid: 1, tid: 1, ts: 116_000, dur: 1_200 },
+      { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 1_100_000, dur: 500 },
     ],
   };
   const stillTrace = {
     traceEvents: [
       { ph: "M", name: "thread_name", pid: 1, tid: 1, args: { name: "CrRendererMain" } },
       { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 100_000, dur: 1_000 },
-      { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 600_000, dur: 1_000 },
+      { ph: "X", name: "Commit", pid: 1, tid: 1, ts: 1_100_000, dur: 1_000 },
     ],
   };
   const tracesByPath = {
     "traces/p3-idle.json.gz": breathingTrace,
+    "traces/p3-idle-neutral.json.gz": breathingTrace,
     "traces/p3-idle-outside.json.gz": stillTrace,
+    "traces/p2-idle-neutral.json.gz": stillTrace,
     "traces/p2-idle-outside.json.gz": stillTrace,
+    "traces/p1-idle-neutral.json.gz": settlingTrace,
+    "traces/p1-idle-outside.json.gz": stillTrace,
   };
   const rawResults = {
     workloads: {
@@ -1024,13 +1042,33 @@ test("idle-outside traces evaluate restAndLifetime strictly via pointer-outside 
     },
   };
 
-  // (a) Mixed pointer-near (recurring rAF) + pointer-outside (0 rAF, via kind and filename)
+  // (a) Mixed: neutral/near has recurring rAF while synthetic outside is clean -> MUST FAIL
   const mixedManifest = {
     schemaVersion: "2.0",
     savedTraces: [
-      { relPath: "traces/p3-idle.json.gz", metadata: { kind: "idle", label: "p3-near" } },
-      { relPath: "traces/p3-idle-outside.json.gz", metadata: { kind: "idle-outside", label: "p3-outside" } },
-      { relPath: "traces/p2-idle-outside.json.gz", metadata: { label: "p2-outside-by-filename" } },
+      {
+        relPath: "traces/p3-idle-neutral.json.gz",
+        metadata: {
+          kind: "idle-neutral",
+          label: "p3-neutral",
+          workload: "p3",
+          condition: "full-page",
+          profile: "desktop-1280",
+          visit: 0,
+          hitTarget: { descriptor: "div.docs-shell" },
+        },
+      },
+      {
+        relPath: "traces/p3-idle-outside.json.gz",
+        metadata: {
+          kind: "idle-outside",
+          label: "p3-outside",
+          workload: "p3",
+          condition: "full-page",
+          profile: "desktop-1280",
+          visit: 0,
+        },
+      },
     ],
   };
   const mixedAnalysis = analyzeRun({
@@ -1038,32 +1076,236 @@ test("idle-outside traces evaluate restAndLifetime strictly via pointer-outside 
     rawResults,
     traceLoader: (relPath) => tracesByPath[relPath],
   });
-
-  const verdicts = mixedAnalysis.traceAttributions.idleVerdicts;
-  assert.equal(verdicts.length, 3);
-  assert.equal(verdicts[0].idleMode, "pointer-near");
-  assert.equal(verdicts[0].hasRecurringRaf, true);
-  assert.equal(verdicts[1].idleMode, "pointer-outside");
-  assert.equal(verdicts[1].fireAnimationFrameCount, 0);
-  assert.equal(verdicts[2].idleMode, "pointer-outside");
-  assert.equal(verdicts[2].fireAnimationFrameCount, 0);
-
   const mixedRest = mixedAnalysis.budgets.find((b) => b.id === "restAndLifetime");
-  assert.equal(mixedRest.status, "pass");
-  assert.match(mixedRest.measured, /2\/2 pointer-outside idle traces clean/);
-  assert.match(mixedRest.measured, /pointer-near: 0\/1 clean \(1 with recurring rAF, informational\)/);
-  assert.match(mixedRest.reason, /pointer-near: 0\/1 clean/);
+  assert.equal(mixedRest.status, "fail");
+  assert.match(mixedRest.measured, /pairs 0\/1 pass/);
+  assert.match(mixedRest.measured, /neutral\/near: 0\/1 clean, 1 persistent/);
+  assert.match(mixedRest.measured, /outside-synthetic: 1\/1 clean/);
+  assert.equal(mixedAnalysis.traceAttributions.idlePairs[0].status, "fail");
 
   const md = renderMarkdownReport({ manifest: mixedManifest, analysis: mixedAnalysis });
   const section7 = md.split("## 7. Trace Analysis & Style Recalculation Initiators")[1].split("## 8.")[0];
   assert.match(section7, /### Idle Traces/);
-  assert.match(section7, /pointer-near/);
+  assert.match(section7, /### Paired Idle Verification/);
+  assert.match(section7, /pointer-neutral/);
   assert.match(section7, /pointer-outside/);
-  assert.match(section7, /p3-near/);
-  assert.match(section7, /p3-outside/);
-  assert.match(section7, /p2-outside-by-filename/);
+  assert.match(section7, /div\.docs-shell/);
 
-  // (b) Legacy-only idle (pointer-near, recurring rAF) still fails identically to before
+  // (b) Missing-pair negative control: clean outside with no matching neutral -> FAIL
+  const missingPairAnalysis = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p2-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  const missingRest = missingPairAnalysis.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(missingRest.status, "fail");
+  assert.match(missingRest.reason, /missing neutral pair/i);
+
+  // (c) Wrong-profile negative control: neutral on desktop-1280, outside on mobile-390-touch -> NEVER pair, FAIL
+  const wrongProfileAnalysis = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p2-idle-neutral.json.gz",
+          metadata: {
+            kind: "idle-neutral",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+        {
+          relPath: "traces/p2-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "mobile-390-touch",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  const wrongProfileRest = wrongProfileAnalysis.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(wrongProfileRest.status, "fail");
+  assert.equal(wrongProfileAnalysis.traceAttributions.idlePairs.length, 2);
+  assert.equal(wrongProfileAnalysis.traceAttributions.idleSummary.pairs.complete, 0);
+
+  // (d) Failed capture negative control -> FAIL
+  const failedCaptureAnalysis = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p2-idle-neutral.json.gz",
+          metadata: {
+            kind: "idle-neutral",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+        {
+          relPath: "traces/p2-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => {
+      if (relPath.includes("outside")) throw new Error("corrupt gzip");
+      return tracesByPath[relPath];
+    },
+  });
+  const failedCapRest = failedCaptureAnalysis.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(failedCapRest.status, "fail");
+  assert.match(failedCapRest.reason, /failed idle capture/i);
+
+  // (e) Settling tail is separated from persistent callbacks, yet still fails when unattributed
+  const settlingAnalysis = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p1-idle-neutral.json.gz",
+          metadata: {
+            kind: "idle-neutral",
+            workload: "p1",
+            condition: "isolated",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+        {
+          relPath: "traces/p1-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p1",
+            condition: "isolated",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  const neutralSettling = settlingAnalysis.traceAttributions.idleVerdicts.find(
+    (v) => v.idleMode === "pointer-neutral",
+  );
+  assert.equal(neutralSettling.callbackPattern, "settling-tail");
+  assert.equal(neutralSettling.hasRecurringRaf, true);
+  assert.equal(settlingAnalysis.budgets.find((b) => b.id === "restAndLifetime").status, "fail");
+  assert.match(
+    settlingAnalysis.budgets.find((b) => b.id === "restAndLifetime").measured,
+    /1 settling/,
+  );
+
+  // (f) Unverified attribution fails; verified positive clock attribution passes transparently
+  const unverifiedAttr = analyzeIdleTrace(parseTrace(breathingTrace), {
+    intentionalAttribution: { kind: "clock", selector: ".timer" },
+  });
+  assert.equal(unverifiedAttr.attributedIntentional, false);
+
+  const attributedPass = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p3-idle-neutral.json.gz",
+          metadata: {
+            kind: "idle-neutral",
+            workload: "p3",
+            condition: "full-page",
+            profile: "desktop-1280",
+            visit: 0,
+            intentionalAttribution: {
+              verified: true,
+              kind: "clock",
+              selector: '[aria-label*="remaining"]',
+              evidence: "live countdown timer ticking",
+            },
+          },
+        },
+        {
+          relPath: "traces/p3-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p3",
+            condition: "full-page",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  const attrRest = attributedPass.budgets.find((b) => b.id === "restAndLifetime");
+  assert.equal(attrRest.status, "pass");
+  assert.match(attrRest.measured, /1 attributed/);
+
+  // (g) Clean exact pair passes
+  const cleanPair = analyzeRun({
+    manifest: {
+      schemaVersion: "2.0",
+      savedTraces: [
+        {
+          relPath: "traces/p2-idle-neutral.json.gz",
+          metadata: {
+            kind: "idle-neutral",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+        {
+          relPath: "traces/p2-idle-outside.json.gz",
+          metadata: {
+            kind: "idle-outside",
+            workload: "p2",
+            condition: "full-gallery",
+            profile: "desktop-1280",
+            visit: 0,
+          },
+        },
+      ],
+    },
+    rawResults,
+    traceLoader: (relPath) => tracesByPath[relPath],
+  });
+  assert.equal(cleanPair.budgets.find((b) => b.id === "restAndLifetime").status, "pass");
+
+  // (h) Legacy-only idle (pointer-near, recurring rAF) still fails identically to before
   const legacyManifest = {
     savedTraces: [
       { relPath: "traces/p3-idle.json.gz", metadata: { kind: "idle", label: "p3-near" } },
@@ -1081,4 +1323,131 @@ test("idle-outside traces evaluate restAndLifetime strictly via pointer-outside 
   assert.equal(legacyRest.status, "fail");
   assert.equal(legacyRest.measured, "0/1 idle traces clean");
   assert.equal(legacyRest.reason, "Detected 1 idle trace(s) with recurring rAF.");
+});
+
+test("computeSessionWindowCls and report clearly separate accumulated layout shifts from session-window CLS", () => {
+  const entries = [
+    { startTime: 100, value: 0.12, hadRecentInput: false },
+    { startTime: 400, value: 0.08, hadRecentInput: false },
+    // Recent input excluded from both.
+    { startTime: 500, value: 0.5, hadRecentInput: true },
+    // Gap > 1000ms starts a new session window.
+    { startTime: 2000, value: 0.15, hadRecentInput: false },
+  ];
+  assert.ok(Math.abs(computeSessionWindowCls(entries) - 0.2) < 1e-9);
+
+  const analysis = analyzeRun({
+    manifest: { schemaVersion: "2.0" },
+    rawResults: {
+      workloads: {
+        p2: {
+          coldLoads: [
+            {
+              profile: "mobile-390-touch",
+              condition: "full-gallery",
+              cls: 0.35,
+              accumulatedLayoutShift: 0.35,
+              sessionWindowCls: 0.2,
+            },
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              cls: 1.01, // legacy record without sessionWindowCls
+            },
+          ],
+          companionChecks: [
+            {
+              profile: "mobile-390-touch",
+              condition: "full-gallery",
+              clsAfterScroll: 0.35,
+              accumulatedLayoutShiftAfterScroll: 0.35,
+              sessionWindowClsAfterScroll: 0.2,
+              passed: true,
+              skipped: false,
+            },
+          ],
+        },
+      },
+    },
+  });
+  const mob = analysis.coldLoading.find((c) => c.profile === "mobile-390-touch");
+  const desk = analysis.coldLoading.find((c) => c.profile === "desktop-1280");
+  assert.equal(mob.accumulatedLayoutShift.median, 0.35);
+  assert.equal(mob.sessionWindowCls.median, 0.2);
+  assert.equal(desk.accumulatedLayoutShift.median, 1.01);
+  assert.equal(desk.sessionWindowCls.median, null);
+
+  const md = renderMarkdownReport({ manifest: { schemaVersion: "2.0" }, analysis });
+  assert.match(md, /Accum\. shift sum med/);
+  assert.match(md, /Session-window CLS med/);
+  assert.match(md, /Accum\. shift sum after scroll/);
+  assert.match(md, /Session-window CLS after scroll/);
+  assert.match(md, /0\.350/);
+  assert.match(md, /0\.200/);
+});
+
+test("resolveDocsBundle enforces explicit provenance, rejects wrong digests and DOCS_REQUIRED without bundle, and never scans unrelated caches", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-prov-"));
+  try {
+    const bundleDir = path.join(tmp, "bundle");
+    fs.mkdirSync(path.join(bundleDir, "assets"), { recursive: true });
+    fs.mkdirSync(path.join(bundleDir, "embed", "assets"), { recursive: true });
+    fs.writeFileSync(path.join(bundleDir, "index.html"), "<html></html>");
+    fs.writeFileSync(path.join(bundleDir, "embed", "index.html"), "<html></html>");
+    const hostBytes = Buffer.from("host-wasm-bytes");
+    const embedBytes = Buffer.from("embed-wasm-bytes");
+    fs.writeFileSync(path.join(bundleDir, "assets", "docs_bg-abc.wasm"), hostBytes);
+    fs.writeFileSync(path.join(bundleDir, "embed", "assets", "docs-embed_bg-def.wasm"), embedBytes);
+
+    const hostSha = crypto.createHash("sha256").update(hostBytes).digest("hex");
+    const embedSha = crypto.createHash("sha256").update(embedBytes).digest("hex");
+
+    // Unit-only without checkout mirror returns null (never scans caches).
+    assert.equal(resolveDocsBundle({ env: {}, mirrorPathResolver: () => path.join(tmp, "missing-mirror") }), null);
+
+    // DOCS_REQUIRED=1 without DOCS_PUBLIC_DIR throws.
+    assert.throws(
+      () => resolveDocsBundle({ env: { DOCS_REQUIRED: "1" }, mirrorPathResolver: () => bundleDir }),
+      /DOCS_REQUIRED/,
+    );
+
+    // Wrong SHA throws.
+    assert.throws(
+      () =>
+        resolveDocsBundle({
+          env: {
+            DOCS_PUBLIC_DIR: bundleDir,
+            DOCS_REQUIRED: "1",
+            DOCS_EXPECTED_HOST_SHA256: "0".repeat(64),
+          },
+        }),
+      /Host wasm SHA-256 mismatch/,
+    );
+    assert.throws(
+      () =>
+        resolveDocsBundle({
+          env: {
+            DOCS_PUBLIC_DIR: bundleDir,
+            DOCS_REQUIRED: "1",
+            DOCS_EXPECTED_EMBED_SHA256: "f".repeat(64),
+          },
+        }),
+      /Embed wasm SHA-256 mismatch/,
+    );
+
+    // Exact match passes.
+    const ok = resolveDocsBundle({
+      env: {
+        DOCS_PUBLIC_DIR: bundleDir,
+        DOCS_REQUIRED: "1",
+        DOCS_EXPECTED_HOST_SHA256: hostSha,
+        DOCS_EXPECTED_EMBED_SHA256: embedSha,
+      },
+    });
+    assert.equal(ok.hostWasmSha256, hostSha);
+    assert.equal(ok.embedWasmSha256, embedSha);
+    assert.equal(ok.source, "DOCS_PUBLIC_DIR");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

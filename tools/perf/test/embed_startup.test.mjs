@@ -7,74 +7,34 @@
 //   4. Fonts (DM Sans, Bricolage Grotesque), dynamic variants, keyboard focus, and
 //      prefers-reduced-motion all remain healthy with zero page errors.
 //
-// Set DOCS_PUBLIC_DIR to point at a built docs public bundle (containing index.html).
-// When unset, probes tools/mirror.sh --path and ~/.cache/cojeev/*/target/dx/docs/release/web/public;
-// skips cleanly if no bundle is present.
+// Set DOCS_PUBLIC_DIR to point at a built docs public bundle (containing index.html
+// and embed/index.html). When unset and DOCS_REQUIRED is not set, probes ONLY this
+// checkout's mirror via tools/mirror.sh --path (no cross-checkout cache scan) and
+// skips cleanly for unit-only runs.
+// Set DOCS_REQUIRED=1 for explicit release validation (requires DOCS_PUBLIC_DIR,
+// rejects skips and missing/wrong bundles, and enforces optional
+// DOCS_EXPECTED_HOST_SHA256 / DOCS_EXPECTED_EMBED_SHA256).
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
+import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
 import { getMainEmbedFrame, waitForDocsReady } from "../workloads/common.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
-const DOCS_PUBLIC_REL = path.join("target", "dx", "docs", "release", "web", "public");
 
-function hasDocsIndex(dir) {
-  if (!dir) return false;
-  return fs.statSync(path.join(dir, "index.html"), { throwIfNoEntry: false })?.isFile() ?? false;
-}
-
-function resolveDocsPublicDir() {
-  const envDir = process.env.DOCS_PUBLIC_DIR;
-  if (envDir !== undefined && envDir.trim() !== "") {
-    const resolved = path.resolve(envDir);
-    if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
-      throw new Error(`DOCS_PUBLIC_DIR does not exist or is not a directory: ${resolved}`);
-    }
-    if (!hasDocsIndex(resolved)) {
-      throw new Error(`DOCS_PUBLIC_DIR is missing index.html: ${path.join(resolved, "index.html")}`);
-    }
-    return resolved;
+function requireOrSkipBundle(t, bundle) {
+  if (bundle) return false;
+  if (isReleaseValidationRequired()) {
+    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
   }
-
-  try {
-    const mirrorRoot = execFileSync("bash", [MIRROR_SCRIPT, "--path"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const candidate = path.join(mirrorRoot, DOCS_PUBLIC_REL);
-    if (hasDocsIndex(candidate)) return candidate;
-  } catch {
-    // Fall through to scanning cache root.
-  }
-
-  const cacheRoot = process.env.ARIADYNE_MIRROR_ROOT || path.join(os.homedir(), ".cache", "cojeev");
-  try {
-    const entries = fs.readdirSync(cacheRoot, { withFileTypes: true });
-    let bestDir = null;
-    let bestMtimeMs = -Infinity;
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const candidate = path.join(cacheRoot, entry.name, DOCS_PUBLIC_REL);
-      const stat = fs.statSync(path.join(candidate, "index.html"), { throwIfNoEntry: false });
-      if (stat?.isFile() && stat.mtimeMs > bestMtimeMs) {
-        bestMtimeMs = stat.mtimeMs;
-        bestDir = candidate;
-      }
-    }
-    if (bestDir) return bestDir;
-  } catch {
-    // No readable cache root.
-  }
-
-  return null;
+  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
+  return true;
 }
 
 function extractHeadStylesheets(html) {
@@ -218,13 +178,18 @@ function installEmbedStartupProbe() {
 }
 
 describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
+  let docsBundle = null;
   let docsPublicDir = null;
   let server = null;
   let browser = null;
 
   before(async () => {
-    docsPublicDir = resolveDocsPublicDir();
-    if (!docsPublicDir) return;
+    docsBundle = resolveDocsBundle({ mirrorScript: MIRROR_SCRIPT });
+    if (!docsBundle) return;
+    docsPublicDir = docsBundle.dir;
+    console.log(
+      `[embed_startup] bundle=${docsBundle.dir} source=${docsBundle.source} host=${docsBundle.hostWasmSha256} embed=${docsBundle.embedWasmSha256}`,
+    );
     server = await serveDir(docsPublicDir);
     browser = await launchBrowser();
   });
@@ -235,9 +200,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
   });
 
   test("generated embed/index.html links one ariadyne CSS before one embed CSS in <head>", (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const embedHtmlPath = path.join(docsPublicDir, "embed", "index.html");
     const html = fs.readFileSync(embedHtmlPath, "utf8");
@@ -264,9 +227,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
   });
 
   test("live DOM keeps single embed CSS after ariadyne CSS with no duplicate runtime link", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     try {
@@ -316,9 +277,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
   });
 
   test("no late-CSS width collapse or Follow re-disable on desktop and mobile", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const viewports = [
       {
@@ -405,9 +364,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
   });
 
   test("fonts, dynamic variants, keyboard focus, and reduced motion remain healthy", async (t) => {
-    if (!docsPublicDir) {
-      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
-    }
+    if (requireOrSkipBundle(t, docsBundle)) return;
 
     const errors = [];
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });

@@ -144,6 +144,24 @@ perf-test:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node --test tools/perf/test/*.test.mjs
 
+# Explicit release validation: requires DOCS_PUBLIC_DIR, fails closed on wrong/missing bundle or any skipped test
+perf-test-release:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "${DOCS_PUBLIC_DIR:-}" ]; then
+        echo "error: DOCS_PUBLIC_DIR must be set for perf-test-release" >&2
+        exit 2
+    fi
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    out=$(mktemp)
+    trap 'rm -f "$out"' EXIT
+    DOCS_REQUIRED=1 node --test tools/perf/test/*.test.mjs | tee "$out"
+    skipped=$(awk '/^[#ℹ] skipped [0-9]+/ { print $NF }' "$out" | tail -n 1)
+    if [ "${skipped:-0}" -ne 0 ]; then
+        echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2
+        exit 1
+    fi
+
 # Run Phase 9.1 P1-P3 performance benchmarks (developer-only; artifacts go under target/perf/)
 [positional-arguments]
 docs-perf *ARGS:

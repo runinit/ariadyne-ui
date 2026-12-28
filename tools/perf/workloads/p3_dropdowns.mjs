@@ -12,7 +12,7 @@
 // 7. Dedicated traced attribution pass
 
 import {
-  captureIdleTrace,
+  capturePairedIdleTraces,
   collectColdLoadMetrics,
   collectMemorySnapshot,
   createPageContext,
@@ -537,68 +537,21 @@ export async function runP3Dropdowns(ctx) {
                   ...afterMem,
                 });
               }
-              await page.mouse.move(1, 1);
-              await page.waitForTimeout(300);
-              const idleTrace = await captureIdleTrace(cdp, 1000);
-              const traceName = `p3-${profile.id}-${condition}-idle`;
-              const traceMeta = {
+              const traceNameBase = `p3-${profile.id}-${dmCondition}`;
+              await capturePairedIdleTraces({
+                page,
+                cdp,
+                writeTraceGzip,
+                result,
+                traceNameBase,
                 workload: "p3",
-                kind: "idle",
-                profile: profile.id,
                 condition: dmCondition,
-              };
-              const saved = await writeTraceGzip(traceName, idleTrace, traceMeta);
-              result.idleChecks.push({
-                workload: "p3",
                 profile: profile.id,
-                condition: dmCondition,
                 visit,
+                neutralWaitMs: 300,
+                outsideWaitMs: 700,
                 durationMs: 1000,
-                eventCount: idleTrace.traceEvents.length,
-                tracePath: saved?.path ?? saved ?? null,
               });
-              result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
-
-              const outsideTraceName = traceName.replace(/-idle$/, "-idle-outside");
-              try {
-                await page.evaluate(() => {
-                  try {
-                    document.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false }));
-                  } catch {}
-                  for (const iframe of document.querySelectorAll("iframe")) {
-                    try {
-                      iframe.contentDocument?.dispatchEvent(
-                        new PointerEvent("pointerleave", { bubbles: false }),
-                      );
-                    } catch {}
-                  }
-                });
-                await page.waitForTimeout(700);
-                const outsideIdleTrace = await captureIdleTrace(cdp, 1000);
-                const outsideTraceMeta = {
-                  workload: "p3",
-                  kind: "idle-outside",
-                  label: `${traceName} (pointer outside)`,
-                  profile: profile.id,
-                  condition: dmCondition,
-                  visit,
-                };
-                const outsideSaved = await writeTraceGzip(
-                  outsideTraceName,
-                  outsideIdleTrace,
-                  outsideTraceMeta,
-                );
-                result.traces.push({
-                  name: outsideTraceName,
-                  ...outsideTraceMeta,
-                  path: outsideSaved?.path ?? outsideSaved ?? null,
-                  sizeBytes: outsideSaved?.gzipBytes ?? outsideSaved?.sizeBytes ?? null,
-                });
-              } catch (err) {
-                result.notes.push(
-                  `Non-fatal idle-outside trace failed for ${outsideTraceName}: ${err?.message ?? String(err)}`,
-                );
-              }
             }
           }
         } catch (err) {
@@ -664,6 +617,7 @@ export async function runP3Dropdowns(ctx) {
                 inputKind,
                 markName: `p3-${profile.id}-${condition}-select-open`,
                 dismissMode: "escape",
+                preserveInitialPosition: true,
                 phase: "warm",
                 controlScope: dmScopeTag,
                 controlName: "embed-rhythm-select",
@@ -674,7 +628,33 @@ export async function runP3Dropdowns(ctx) {
                 rep: 0,
               }),
             );
-            // Verify disabled option "Monthly · unavailable" skipped via ArrowDown and "Weekly" selectable.
+            // Measure "Weekly" selection FIRST at the real initial position
+            // (no trigger focus scroll, no scrollIntoView, checked touch/pointer coords).
+            const selRec = await measureMenuInteraction({
+              page,
+              targetFrame: scope,
+              triggerSelector: "#embed-rhythm-select",
+              contentSelector: '[data-slot="select-content"][data-state="open"]',
+              itemSelector: '[data-slot="select-item"]',
+              inputKind,
+              markName: `p3-${profile.id}-${condition}-select-weekly`,
+              selectItemText: "Weekly",
+              verifyOutputSelector: "p.embed-status",
+              verifyOutputIncludes: "review the week together",
+              preserveInitialPosition: true,
+              expectFocusReturn: false,
+              phase: "warm",
+              controlScope: dmScopeTag,
+              controlName: "embed-rhythm-select",
+              workload: "p3",
+              condition: dmCondition,
+              profile: profile.id,
+              visit,
+              rep: 1,
+            });
+            result.interactions.push(selRec);
+
+            // Verify disabled option "Monthly · unavailable" skipped via ArrowDown.
             const trig = scope.locator("#embed-rhythm-select").first();
             await trig.focus();
             await page.keyboard.press("Enter");
@@ -699,35 +679,17 @@ export async function runP3Dropdowns(ctx) {
             await page.keyboard.press("Escape");
             await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
 
-            const selRec = await measureMenuInteraction({
-              page,
-              targetFrame: scope,
-              triggerSelector: "#embed-rhythm-select",
-              contentSelector: '[data-slot="select-content"][data-state="open"]',
-              itemSelector: '[data-slot="select-item"]',
-              inputKind,
-              markName: `p3-${profile.id}-${condition}-select-weekly`,
-              selectItemText: "Weekly",
-              verifyOutputSelector: "p.embed-status",
-              verifyOutputIncludes: "review the week together",
-              expectFocusReturn: false,
-              phase: "warm",
-              controlScope: dmScopeTag,
-              controlName: "embed-rhythm-select",
-              workload: "p3",
-              condition: dmCondition,
-              profile: profile.id,
-              visit,
-              rep: 1,
-            });
-            result.interactions.push(selRec);
             pushAssertion(
               profile,
               dmCondition,
               visit,
               "embed-select-skips-disabled-and-selects-weekly",
               seenDisabled.length === 0 && selRec.assertions.selectionVerified === true,
-              { seenDisabled, outputText: selRec.outputText },
+              {
+                seenDisabled,
+                outputText: selRec.outputText,
+                selectedItemHitTest: selRec.geometry?.selectedItemHitTest ?? null,
+              },
             );
           }
         } catch (err) {

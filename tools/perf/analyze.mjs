@@ -1117,17 +1117,32 @@ export function analyzeTraceWindow(
   };
 }
 
+const VALID_POSITIVE_ATTRIBUTION_KINDS = new Set(["clock", "hover", "active-animation"]);
+
+function isValidPositiveAttribution(attr) {
+  if (!attr || typeof attr !== "object") return false;
+  if (attr.verified !== true) return false;
+  const kind = typeof attr.kind === "string" ? attr.kind.trim().toLowerCase() : "";
+  if (!VALID_POSITIVE_ATTRIBUTION_KINDS.has(kind)) return false;
+  const evidence = typeof attr.evidence === "string" ? attr.evidence.trim() : "";
+  const selector = typeof attr.selector === "string" ? attr.selector.trim() : "";
+  return evidence.length > 0 && selector.length > 0;
+}
+
 /**
  * Inspect an idle trace capture to verify whether decorative rAF callbacks,
  * style recalcs, layout, paint, or script calls continue after settling.
+ * Separates finite settling tails from persistent callback loops while keeping
+ * `hasRecurringRaf` strictly true whenever `fireAnimationFrameCount > 0`.
  */
-export function analyzeIdleTrace(parsedTrace) {
+export function analyzeIdleTrace(parsedTrace, { intentionalAttribution = null } = {}) {
   const normalized = normalizeDurationEvents(parsedTrace?.traceEvents ?? []);
   let minTs = Infinity;
   let maxTs = -Infinity;
 
   let fireAnimationFrameCount = 0;
   let fireAnimationFrameTotalMs = 0;
+  const rafTimestampsUs = [];
   let updateLayoutTreeCount = 0;
   let layoutCount = 0;
   let paintCount = 0;
@@ -1144,6 +1159,7 @@ export function analyzeIdleTrace(parsedTrace) {
     if (ev.name === "FireAnimationFrame") {
       fireAnimationFrameCount += 1;
       fireAnimationFrameTotalMs += durMs;
+      rafTimestampsUs.push(ev.ts);
     } else if (STYLE_EVENT_NAMES.has(ev.name)) {
       updateLayoutTreeCount += 1;
     } else if (ev.name === "Layout") {
@@ -1160,6 +1176,34 @@ export function analyzeIdleTrace(parsedTrace) {
   const hasRecurringRaf = fireAnimationFrameCount > 0;
   const perSecondRafRate = durationMs > 0 ? fireAnimationFrameCount / (durationMs / 1000) : 0;
 
+  let firstRafOffsetMs = null;
+  let lastRafOffsetMs = null;
+  let tailQuietMs = null;
+  let firstHalfRafCount = 0;
+  let secondHalfRafCount = 0;
+  let callbackPattern = "none";
+
+  if (rafTimestampsUs.length > 0 && Number.isFinite(minTs)) {
+    rafTimestampsUs.sort((a, b) => a - b);
+    firstRafOffsetMs = round((rafTimestampsUs[0] - minTs) / 1000, 1);
+    lastRafOffsetMs = round((rafTimestampsUs[rafTimestampsUs.length - 1] - minTs) / 1000, 1);
+    tailQuietMs = durationMs > 0 ? round(Math.max(0, durationMs - lastRafOffsetMs), 1) : 0;
+    const midpointUs = minTs + ((maxTs - minTs) / 2);
+    for (const ts of rafTimestampsUs) {
+      if (ts <= midpointUs) firstHalfRafCount += 1;
+      else secondHalfRafCount += 1;
+    }
+    const quietThresholdMs = Math.max(300, durationMs * 0.4);
+    if (durationMs >= 500 && secondHalfRafCount === 0 && tailQuietMs >= quietThresholdMs) {
+      callbackPattern = "settling-tail";
+    } else {
+      callbackPattern = "persistent";
+    }
+  }
+
+  const validAttribution = isValidPositiveAttribution(intentionalAttribution);
+  const attributedIntentional = hasRecurringRaf && validAttribution;
+
   return {
     durationMs,
     fireAnimationFrameCount,
@@ -1171,6 +1215,14 @@ export function analyzeIdleTrace(parsedTrace) {
     functionCallTotalMs,
     hasRecurringRaf,
     perSecondRafRate,
+    firstRafOffsetMs,
+    lastRafOffsetMs,
+    tailQuietMs,
+    firstHalfRafCount,
+    secondHalfRafCount,
+    callbackPattern,
+    attributedIntentional,
+    intentionalAttribution: validAttribution ? intentionalAttribution : null,
   };
 }
 
@@ -1180,6 +1232,7 @@ function collectWorkloadRecords(rawResults) {
   const memorySnapshots = [];
   const assertions = [];
   const companionChecks = [];
+  const idleChecks = [];
   const rejectedRuns = [];
   const errors = [];
 
@@ -1243,6 +1296,12 @@ function collectWorkloadRecords(rawResults) {
       }
     }
 
+    if (Array.isArray(data.idleChecks)) {
+      for (const ic of data.idleChecks) {
+        idleChecks.push({ workload: ic.workload ?? workloadId, ...ic });
+      }
+    }
+
     if (Array.isArray(data.rejectedRuns)) {
       for (const r of data.rejectedRuns) {
         rejectedRuns.push(
@@ -1264,10 +1323,18 @@ function collectWorkloadRecords(rawResults) {
     }
   }
 
-  return { coldLoads, interactions, memorySnapshots, assertions, companionChecks, rejectedRuns, errors };
+  return { coldLoads, interactions, memorySnapshots, assertions, companionChecks, idleChecks, rejectedRuns, errors };
 }
 
 function extractColdMetric(sample, field) {
+  if (field === "accumulatedLayoutShift") {
+    if (isFiniteNumber(sample.accumulatedLayoutShift)) return sample.accumulatedLayoutShift;
+    if (isFiniteNumber(sample.cls)) return sample.cls;
+    return null;
+  }
+  if (field === "sessionWindowCls") {
+    return isFiniteNumber(sample.sessionWindowCls) ? sample.sessionWindowCls : null;
+  }
   if (field === "primaryControlReadyMs") {
     return (
       sample.primaryControlReadyMs ??
@@ -1359,6 +1426,8 @@ function buildColdLoading(coldLoads) {
   const metrics = [
     "lcpMs",
     "cls",
+    "accumulatedLayoutShift",
+    "sessionWindowCls",
     "domContentLoadedMs",
     "loadEventMs",
     "firstUsableControlMs",
@@ -1419,6 +1488,16 @@ function buildCompanionChecks(companionChecks) {
     const nonSkipped = samples.filter((s) => s.skipped !== true);
     const postReadyNums = nonSkipped.map((s) => s.postScrollReadyCompanions).filter(isFiniteNumber);
     const clsNums = samples.map((s) => s.clsAfterScroll).filter(isFiniteNumber);
+    const accumShiftNums = samples
+      .map((s) =>
+        isFiniteNumber(s.accumulatedLayoutShiftAfterScroll)
+          ? s.accumulatedLayoutShiftAfterScroll
+          : s.clsAfterScroll,
+      )
+      .filter(isFiniteNumber);
+    const sessionClsNums = samples
+      .map((s) => s.sessionWindowClsAfterScroll)
+      .filter(isFiniteNumber);
 
     const brokenCompanions = [];
     for (const s of samples) {
@@ -1452,6 +1531,10 @@ function buildCompanionChecks(companionChecks) {
       keyboardActivateVerified: aggregateTriState(samples.map((s) => s.keyboardActivateVerified)),
       returnVisitRetained: aggregateTriState(samples.map((s) => s.returnVisitRetained)),
       clsAfterScrollMax: clsNums.length > 0 ? Math.max(...clsNums) : null,
+      accumulatedLayoutShiftAfterScrollMax:
+        accumShiftNums.length > 0 ? Math.max(...accumShiftNums) : null,
+      sessionWindowClsAfterScrollMax:
+        sessionClsNums.length > 0 ? Math.max(...sessionClsNums) : null,
       passCount,
       failCount,
       skippedCount,
@@ -1640,103 +1723,406 @@ function buildComparisons(coldLoading, interactions) {
   return comparisons;
 }
 
-function buildTraceAttributions(manifest, traceLoader) {
+function buildIdleIdentity(meta, fallback = {}) {
+  const workload = meta.workload ?? fallback.workload ?? null;
+  const condition = meta.condition ?? fallback.condition ?? null;
+  const profile = meta.profile ?? fallback.profile ?? null;
+  const rawVisit = meta.visit ?? fallback.visit ?? null;
+  const visit = rawVisit !== null && rawVisit !== undefined && rawVisit !== "" ? Number(rawVisit) : null;
+  const normVisit = visit !== null && Number.isFinite(visit) ? visit : null;
+  const hasAll =
+    typeof workload === "string" && workload.trim().length > 0 &&
+    typeof condition === "string" && condition.trim().length > 0 &&
+    typeof profile === "string" && profile.trim().length > 0 &&
+    normVisit !== null;
+  return {
+    workload: typeof workload === "string" && workload.trim().length > 0 ? workload.trim() : null,
+    condition: typeof condition === "string" && condition.trim().length > 0 ? condition.trim() : null,
+    profile: typeof profile === "string" && profile.trim().length > 0 ? profile.trim() : null,
+    visit: normVisit,
+    pairingIdentityComplete: hasAll,
+    pairKey: hasAll ? `${workload.trim()}|${condition.trim()}|${profile.trim()}|v${normVisit}` : null,
+  };
+}
+
+function summarizeIdleBucket(verdicts) {
+  let clean = 0;
+  let settling = 0;
+  let persistent = 0;
+  let attributed = 0;
+  let failed = 0;
+  for (const v of verdicts) {
+    if (v.captureFailed) failed += 1;
+    else if (v.fireAnimationFrameCount === 0) clean += 1;
+    else if (v.attributedIntentional) attributed += 1;
+    else if (v.callbackPattern === "settling-tail") settling += 1;
+    else persistent += 1;
+  }
+  return { total: verdicts.length, clean, settling, persistent, attributed, failed };
+}
+
+function evaluateIdlePairing(idleVerdicts) {
+  const neutralVerdicts = idleVerdicts.filter((v) => v.idleMode === "pointer-neutral");
+  const outsideVerdicts = idleVerdicts.filter((v) => v.idleMode === "pointer-outside");
+  const nearVerdicts = idleVerdicts.filter((v) => v.idleMode === "pointer-near");
+  const captureFailures = idleVerdicts.filter((v) => v.captureFailed);
+
+  const isLegacySingle =
+    neutralVerdicts.length === 0 &&
+    outsideVerdicts.length === 0 &&
+    captureFailures.length === 0 &&
+    nearVerdicts.length > 0;
+
+  const summary = {
+    mode: isLegacySingle ? "legacy-single" : "paired",
+    neutral: summarizeIdleBucket(neutralVerdicts),
+    outsideSynthetic: summarizeIdleBucket(outsideVerdicts),
+    pointerNear: summarizeIdleBucket(nearVerdicts),
+    captureFailures: captureFailures.length,
+    pairs: {
+      total: 0,
+      complete: 0,
+      missingNeutral: 0,
+      missingOutside: 0,
+      incompleteIdentity: 0,
+      passing: 0,
+      failing: 0,
+    },
+  };
+
+  if (isLegacySingle) {
+    return { idlePairs: [], idleSummary: summary };
+  }
+
+  const pairMap = new Map();
+  const unpaired = [];
+
+  for (const v of idleVerdicts) {
+    if (!v.pairingIdentityComplete || !v.pairKey) {
+      unpaired.push(v);
+      continue;
+    }
+    if (!pairMap.has(v.pairKey)) {
+      pairMap.set(v.pairKey, {
+        pairKey: v.pairKey,
+        workload: v.workload,
+        condition: v.condition,
+        profile: v.profile,
+        visit: v.visit,
+        pairingIdentityComplete: true,
+        neutral: null,
+        outside: null,
+        extras: [],
+      });
+    }
+    const slot = pairMap.get(v.pairKey);
+    if (v.idleMode === "pointer-neutral" || v.idleMode === "pointer-near") {
+      if (!slot.neutral) slot.neutral = v;
+      else if (v.idleMode === "pointer-neutral" && slot.neutral.idleMode === "pointer-near") {
+        slot.extras.push(slot.neutral);
+        slot.neutral = v;
+      } else {
+        slot.extras.push(v);
+      }
+    } else if (v.idleMode === "pointer-outside") {
+      if (!slot.outside) slot.outside = v;
+      else slot.extras.push(v);
+    }
+  }
+
+  const idlePairs = [];
+  const checkSide = (sideName, v, reasons) => {
+    if (!v) return;
+    if (v.captureFailed) {
+      reasons.push(`${sideName} capture failed: ${v.error ?? "unknown error"}`);
+    } else if (v.fireAnimationFrameCount > 0 && !v.attributedIntentional) {
+      reasons.push(
+        `${sideName} had ${v.fireAnimationFrameCount} unattributed ${v.callbackPattern} callback(s)`,
+      );
+    }
+  };
+
+  for (const slot of pairMap.values()) {
+    const reasons = [];
+    let missingSide = null;
+    if (!slot.neutral && !slot.outside) {
+      missingSide = "both";
+      reasons.push("missing both neutral and synthetic-outside traces");
+    } else if (!slot.neutral) {
+      missingSide = "neutral";
+      summary.pairs.missingNeutral += 1;
+      reasons.push(`missing neutral/stationary pair for ${slot.pairKey}`);
+    } else if (!slot.outside) {
+      missingSide = "outside";
+      summary.pairs.missingOutside += 1;
+      reasons.push(`missing synthetic-outside pair for ${slot.pairKey}`);
+    } else {
+      summary.pairs.complete += 1;
+    }
+
+    checkSide(slot.neutral?.idleMode === "pointer-near" ? "pointer-near" : "neutral", slot.neutral, reasons);
+    checkSide("outside-synthetic", slot.outside, reasons);
+    for (const ex of slot.extras) {
+      checkSide(`extra:${ex.idleMode}`, ex, reasons);
+    }
+
+    const captureFailed = Boolean(slot.neutral?.captureFailed || slot.outside?.captureFailed);
+    const status = reasons.length === 0 ? "pass" : "fail";
+    if (status === "pass") summary.pairs.passing += 1;
+    else summary.pairs.failing += 1;
+
+    idlePairs.push({
+      pairKey: slot.pairKey,
+      workload: slot.workload,
+      condition: slot.condition,
+      profile: slot.profile,
+      visit: slot.visit,
+      pairingIdentityComplete: true,
+      neutral: slot.neutral,
+      outside: slot.outside,
+      missingSide,
+      captureFailed,
+      status,
+      reasons,
+    });
+  }
+
+  for (const v of unpaired) {
+    summary.pairs.incompleteIdentity += 1;
+    summary.pairs.failing += 1;
+    const isOut = v.idleMode === "pointer-outside";
+    const reasons = [
+      `incomplete pairing identity (workload=${v.workload ?? "null"}, condition=${v.condition ?? "null"}, profile=${v.profile ?? "null"}, visit=${v.visit ?? "null"})`,
+    ];
+    checkSide(isOut ? "outside-synthetic" : v.idleMode, v, reasons);
+    idlePairs.push({
+      pairKey: `unpaired:${v.relPath}`,
+      workload: v.workload,
+      condition: v.condition,
+      profile: v.profile,
+      visit: v.visit,
+      pairingIdentityComplete: false,
+      neutral: isOut ? null : v,
+      outside: isOut ? v : null,
+      missingSide: isOut ? "neutral" : "outside",
+      captureFailed: Boolean(v.captureFailed),
+      status: "fail",
+      reasons,
+    });
+  }
+
+  summary.pairs.total = idlePairs.length;
+  return { idlePairs, idleSummary: summary };
+}
+
+function buildTraceAttributions(manifest, traceLoader, rawIdleChecks = []) {
   const savedTraces = Array.isArray(manifest?.savedTraces) ? manifest.savedTraces : [];
   const entries = [];
   const idleVerdicts = [];
   const initiatorAgg = new Map();
+  const seenFailedIdleKeys = new Set();
 
-  if (typeof traceLoader !== "function" || savedTraces.length === 0) {
-    return { entries, idleVerdicts, topInitiators: [] };
-  }
+  const recordFailedIdleCheck = (ic) => {
+    const id = buildIdleIdentity(ic);
+    const kind = ic.kind ?? (ic.idleMode === "pointer-outside-synthetic" ? "idle-outside" : "idle-neutral");
+    const idleMode =
+      kind === "idle-neutral" || ic.idleMode === "pointer-neutral"
+        ? "pointer-neutral"
+        : kind === "idle-outside" || kind === "idle-outside-synthetic" || /outside/i.test(String(ic.idleMode ?? ""))
+          ? "pointer-outside"
+          : "pointer-near";
+    const dedupeKey = `${id.pairKey ?? ic.tracePath ?? ""}|${idleMode}|${ic.error ?? ""}`;
+    if (seenFailedIdleKeys.has(dedupeKey)) return;
+    seenFailedIdleKeys.add(dedupeKey);
+    idleVerdicts.push({
+      relPath: ic.tracePath ?? `${id.pairKey ?? "unknown"}:${idleMode}`,
+      label: ic.label ?? `${id.pairKey ?? "unknown"} (${idleMode}, failed capture)`,
+      idleMode,
+      syntheticPointerLeave: Boolean(ic.syntheticPointerLeave ?? idleMode === "pointer-outside"),
+      captureStatus: "failed",
+      captureFailed: true,
+      error: ic.error ?? "idle capture failed",
+      ...id,
+      durationMs: 0,
+      fireAnimationFrameCount: null,
+      fireAnimationFrameTotalMs: null,
+      updateLayoutTreeCount: null,
+      layoutCount: null,
+      paintCount: null,
+      functionCallCount: null,
+      functionCallTotalMs: null,
+      hasRecurringRaf: null,
+      perSecondRafRate: null,
+      callbackPattern: "capture-failed",
+      attributedIntentional: false,
+      intentionalAttribution: null,
+      pointerLocation: ic.pointerLocation ?? null,
+      hitTarget: ic.hitTarget ?? null,
+    });
+  };
 
-  for (const traceMeta of savedTraces) {
-    const relPath = traceMeta.relPath ?? traceMeta.path;
-    if (!relPath) continue;
-    let raw;
-    try {
-      raw = traceLoader(relPath);
-    } catch (err) {
-      entries.push({
-        relPath,
-        kind: traceMeta.metadata?.kind ?? traceMeta.kind ?? "unknown",
-        error: String(err?.message ?? err),
-        windows: [],
-        idle: null,
-      });
-      continue;
-    }
-    if (!raw) continue;
+  if (typeof traceLoader === "function" && savedTraces.length > 0) {
+    for (const traceMeta of savedTraces) {
+      const relPath = traceMeta.relPath ?? traceMeta.path;
+      const meta = traceMeta.metadata && typeof traceMeta.metadata === "object" ? traceMeta.metadata : {};
+      const kind = meta.kind ?? traceMeta.kind ?? "interaction";
+      const basename = String(relPath ?? "").split(/[\\/]/).pop() ?? String(relPath ?? "");
+      const isIdleNeutral =
+        kind === "idle-neutral" || /-idle-neutral/i.test(basename);
+      const isIdleOutside =
+        kind === "idle-outside" ||
+        kind === "idle-outside-synthetic" ||
+        /-idle-outside/i.test(basename);
+      const isIdleAny = isIdleNeutral || isIdleOutside || kind === "idle";
+      const idleMode = isIdleNeutral
+        ? "pointer-neutral"
+        : isIdleOutside
+          ? "pointer-outside"
+          : "pointer-near";
+      const entryKind = isIdleNeutral
+        ? "idle-neutral"
+        : isIdleOutside
+          ? "idle-outside"
+          : kind;
 
-    const parsed = parseTrace(raw);
-    const meta = traceMeta.metadata && typeof traceMeta.metadata === "object" ? traceMeta.metadata : {};
-    const kind = meta.kind ?? traceMeta.kind ?? "interaction";
-    const basename = relPath.split(/[\\/]/).pop() ?? relPath;
-    const isIdleOutside =
-      kind === "idle-outside" || /-idle-outside/i.test(basename);
+      if (!relPath) {
+        if (isIdleAny) {
+          recordFailedIdleCheck({ ...meta, kind: entryKind, idleMode, error: "missing trace path" });
+        }
+        continue;
+      }
 
-    if (kind === "idle" || isIdleOutside) {
-      const idleMode = isIdleOutside ? "pointer-outside" : "pointer-near";
-      const entryKind = isIdleOutside ? "idle-outside" : "idle";
-      const idle = analyzeIdleTrace(parsed);
-      idleVerdicts.push({
-        relPath,
-        label: meta.label ?? traceMeta.label ?? relPath,
-        idleMode,
-        ...idle,
-      });
-      entries.push({ relPath, kind: entryKind, idleMode, metadata: meta, idle, windows: [] });
-      continue;
-    }
+      if (meta.captureStatus === "failed") {
+        if (isIdleAny) {
+          recordFailedIdleCheck({
+            ...meta,
+            kind: entryKind,
+            idleMode,
+            tracePath: relPath,
+            error: meta.error ?? "trace capture marked failed",
+          });
+        }
+        continue;
+      }
 
-    const markNames = Array.isArray(meta.marks) && meta.marks.length > 0
-      ? meta.marks
-      : meta.markName
-        ? [meta.markName]
-        : parsed.marksByName.size > 0
-          ? [...parsed.marksByName.keys()]
-          : [null];
+      let raw;
+      try {
+        raw = traceLoader(relPath);
+      } catch (err) {
+        const message = String(err?.message ?? err);
+        entries.push({
+          relPath,
+          kind: entryKind,
+          error: message,
+          windows: [],
+          idle: null,
+        });
+        if (isIdleAny) {
+          recordFailedIdleCheck({
+            ...meta,
+            kind: entryKind,
+            idleMode,
+            tracePath: relPath,
+            error: message,
+          });
+        }
+        continue;
+      }
+      if (!raw) {
+        if (isIdleAny) {
+          recordFailedIdleCheck({
+            ...meta,
+            kind: entryKind,
+            idleMode,
+            tracePath: relPath,
+            error: "trace loader returned empty result",
+          });
+        }
+        continue;
+      }
 
-    const windows = [];
-    for (const markName of markNames) {
-      const win = analyzeTraceWindow(parsed, {
-        markName,
-        startUs: markName === null ? (meta.startUs ?? null) : null,
-        windowMs: meta.windowMs ?? 400,
-        targetFrameUrlHint: meta.targetFrameUrlHint ?? null,
-      });
-      windows.push(win);
-      if (win.found) {
-        for (const init of win.initiators) {
-          const key = `${init.functionName}|${init.url}|${init.lineNumber ?? ""}|${init.reason}`;
-          if (!initiatorAgg.has(key)) {
-            initiatorAgg.set(key, { ...init });
-          } else {
-            const agg = initiatorAgg.get(key);
-            agg.count += init.count;
-            agg.totalStyleMs += init.totalStyleMs;
-            agg.totalLayoutMs += init.totalLayoutMs;
+      const parsed = parseTrace(raw);
+
+      if (isIdleAny) {
+        const id = buildIdleIdentity(meta, traceMeta);
+        const idle = analyzeIdleTrace(parsed, {
+          intentionalAttribution: meta.intentionalAttribution ?? null,
+        });
+        idleVerdicts.push({
+          relPath,
+          label: meta.label ?? traceMeta.label ?? relPath,
+          idleMode,
+          syntheticPointerLeave: Boolean(
+            meta.syntheticPointerLeave ?? (idleMode === "pointer-outside"),
+          ),
+          captureStatus: "ok",
+          captureFailed: false,
+          error: null,
+          ...id,
+          pointerLocation: meta.pointerLocation ?? null,
+          hitTarget: meta.hitTarget ?? null,
+          activeHoverTargets: meta.activeHoverTargets ?? null,
+          ...idle,
+        });
+        entries.push({ relPath, kind: entryKind, idleMode, metadata: meta, idle, windows: [] });
+        continue;
+      }
+
+      const markNames = Array.isArray(meta.marks) && meta.marks.length > 0
+        ? meta.marks
+        : meta.markName
+          ? [meta.markName]
+          : parsed.marksByName.size > 0
+            ? [...parsed.marksByName.keys()]
+            : [null];
+
+      const windows = [];
+      for (const markName of markNames) {
+        const win = analyzeTraceWindow(parsed, {
+          markName,
+          startUs: markName === null ? (meta.startUs ?? null) : null,
+          windowMs: meta.windowMs ?? 400,
+          targetFrameUrlHint: meta.targetFrameUrlHint ?? null,
+        });
+        windows.push(win);
+        if (win.found) {
+          for (const init of win.initiators) {
+            const key = `${init.functionName}|${init.url}|${init.lineNumber ?? ""}|${init.reason}`;
+            if (!initiatorAgg.has(key)) {
+              initiatorAgg.set(key, { ...init });
+            } else {
+              const agg = initiatorAgg.get(key);
+              agg.count += init.count;
+              agg.totalStyleMs += init.totalStyleMs;
+              agg.totalLayoutMs += init.totalLayoutMs;
+            }
           }
         }
       }
+
+      const foundWindows = windows.filter((w) => w.found);
+      const sortedByCost = [...foundWindows].sort(
+        (a, b) =>
+          b.updateLayoutTree.totalMs + b.layout.totalMs + b.functionCall.totalMs -
+          (a.updateLayoutTree.totalMs + a.layout.totalMs + a.functionCall.totalMs),
+      );
+
+      entries.push({
+        relPath,
+        kind,
+        metadata: meta,
+        windows,
+        worstWindow: sortedByCost[0] ?? null,
+        normalWindow: sortedByCost[Math.floor(sortedByCost.length / 2)] ?? null,
+        idle: null,
+      });
     }
+  }
 
-    const foundWindows = windows.filter((w) => w.found);
-    const sortedByCost = [...foundWindows].sort(
-      (a, b) =>
-        b.updateLayoutTree.totalMs + b.layout.totalMs + b.functionCall.totalMs -
-        (a.updateLayoutTree.totalMs + a.layout.totalMs + a.functionCall.totalMs),
-    );
-
-    entries.push({
-      relPath,
-      kind,
-      metadata: meta,
-      windows,
-      worstWindow: sortedByCost[0] ?? null,
-      normalWindow: sortedByCost[Math.floor(sortedByCost.length / 2)] ?? null,
-      idle: null,
-    });
+  for (const ic of Array.isArray(rawIdleChecks) ? rawIdleChecks : []) {
+    if (ic && (ic.captureStatus === "failed" || ic.error)) {
+      recordFailedIdleCheck(ic);
+    }
   }
 
   const topInitiators = [...initiatorAgg.values()]
@@ -1745,7 +2131,9 @@ function buildTraceAttributions(manifest, traceLoader) {
     )
     .slice(0, 20);
 
-  return { entries, idleVerdicts, topInitiators };
+  const { idlePairs, idleSummary } = evaluateIdlePairing(idleVerdicts);
+
+  return { entries, idleVerdicts, idlePairs, idleSummary, topInitiators };
 }
 
 function buildMemoryLifetime(memorySnapshots, idleVerdicts) {
@@ -1779,7 +2167,11 @@ function buildMemoryLifetime(memorySnapshots, idleVerdicts) {
     afterWarmupWasm.every((v, i) => i === 0 || v >= afterWarmupWasm[i - 1]);
 
   const allIdleClean =
-    idleVerdicts.length > 0 ? idleVerdicts.every((v) => !v.hasRecurringRaf) : null;
+    idleVerdicts.length > 0
+      ? idleVerdicts.every(
+          (v) => !v.captureFailed && (v.fireAnimationFrameCount === 0 || v.attributedIntentional),
+        )
+      : null;
 
   return {
     snapshotCount: memorySnapshots.length,
@@ -2017,6 +2409,8 @@ function evaluateBudgets({
   }
 
   // 6. restAndLifetime
+  const idleSummary = traceAttributions.idleSummary ?? null;
+  const idlePairs = traceAttributions.idlePairs ?? [];
   if (traceAttributions.idleVerdicts.length === 0) {
     budgets.push({
       id: "restAndLifetime",
@@ -2024,47 +2418,83 @@ function evaluateBudgets({
       threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
       measured: "no idle traces",
       status: "unverified",
-      reason: "Capture post-settle idle traces to verify zero recurring animation callbacks.",
+      reason: "Capture paired post-settle idle traces to verify zero recurring animation callbacks.",
+    });
+  } else if (idleSummary?.mode === "legacy-single") {
+    const leakyIdle = traceAttributions.idleVerdicts.filter(
+      (v) => v.fireAnimationFrameCount > 0 && !v.attributedIntentional,
+    );
+    const pass = leakyIdle.length === 0 && !memoryLifetime.leakDetected;
+    budgets.push({
+      id: "restAndLifetime",
+      label: "Rest and lifetime",
+      threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
+      measured: `${traceAttributions.idleVerdicts.length - leakyIdle.length}/${traceAttributions.idleVerdicts.length} idle traces clean${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
+      status: pass ? "pass" : "fail",
+      reason: pass
+        ? "All idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth."
+        : `Detected ${leakyIdle.length} idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}.`,
     });
   } else {
-    const pointerOutside = traceAttributions.idleVerdicts.filter(
+    const neutralAll = traceAttributions.idleVerdicts.filter(
+      (v) => v.idleMode === "pointer-neutral" || v.idleMode === "pointer-near",
+    );
+    const outsideAll = traceAttributions.idleVerdicts.filter(
       (v) => v.idleMode === "pointer-outside",
     );
-    const pointerNear = traceAttributions.idleVerdicts.filter(
-      (v) => v.idleMode !== "pointer-outside",
-    );
-    if (pointerOutside.length > 0) {
-      const leakyOutside = pointerOutside.filter((v) => v.fireAnimationFrameCount > 0);
-      const leakyNear = pointerNear.filter((v) => v.fireAnimationFrameCount > 0);
-      const pass = leakyOutside.length === 0 && !memoryLifetime.leakDetected;
-      const nearNote =
-        pointerNear.length > 0
-          ? `; pointer-near: ${pointerNear.length - leakyNear.length}/${pointerNear.length} clean (${leakyNear.length} with recurring rAF, informational)`
-          : "";
-      budgets.push({
-        id: "restAndLifetime",
-        label: "Rest and lifetime",
-        threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
-        measured: `${pointerOutside.length - leakyOutside.length}/${pointerOutside.length} pointer-outside idle traces clean${nearNote}${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
-        status: pass ? "pass" : "fail",
-        reason: pass
-          ? `All pointer-outside idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth${nearNote}.`
-          : `Detected ${leakyOutside.length} pointer-outside idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}${nearNote}.`,
-      });
-    } else {
-      const leakyIdle = traceAttributions.idleVerdicts.filter((v) => v.fireAnimationFrameCount > 0);
-      const pass = leakyIdle.length === 0 && !memoryLifetime.leakDetected;
-      budgets.push({
-        id: "restAndLifetime",
-        label: "Rest and lifetime",
-        threshold: "0 idle FireAnimationFrame callbacks, no unbounded leak",
-        measured: `${traceAttributions.idleVerdicts.length - leakyIdle.length}/${traceAttributions.idleVerdicts.length} idle traces clean${memoryLifetime.leakDetected ? ", monotonic Wasm growth" : ""}`,
-        status: pass ? "pass" : "fail",
-        reason: pass
-          ? "All idle traces recorded zero FireAnimationFrame callbacks and no unbounded growth."
-          : `Detected ${leakyIdle.length} idle trace(s) with recurring rAF${memoryLifetime.leakDetected ? " and monotonic Wasm memory growth" : ""}.`,
-      });
+    const nStat = summarizeIdleBucket(neutralAll);
+    const oStat = summarizeIdleBucket(outsideAll);
+    const pStat = idleSummary?.pairs ?? {
+      total: idlePairs.length,
+      complete: 0,
+      missingNeutral: 0,
+      missingOutside: 0,
+      incompleteIdentity: 0,
+      passing: 0,
+      failing: idlePairs.length,
+    };
+
+    const failReasons = [];
+    if (pStat.missingNeutral > 0) failReasons.push(`${pStat.missingNeutral} missing neutral pair(s)`);
+    if (pStat.missingOutside > 0) failReasons.push(`${pStat.missingOutside} missing outside-synthetic pair(s)`);
+    if (pStat.incompleteIdentity > 0) {
+      failReasons.push(`${pStat.incompleteIdentity} trace(s) with incomplete pairing identity`);
     }
+    if (nStat.failed > 0 || oStat.failed > 0) {
+      failReasons.push(`${nStat.failed + oStat.failed} failed idle capture(s)`);
+    }
+    if (nStat.persistent > 0) failReasons.push(`${nStat.persistent} persistent neutral/near trace(s)`);
+    if (nStat.settling > 0) failReasons.push(`${nStat.settling} settling-tail neutral/near trace(s)`);
+    if (oStat.persistent > 0) failReasons.push(`${oStat.persistent} persistent outside-synthetic trace(s)`);
+    if (oStat.settling > 0) failReasons.push(`${oStat.settling} settling-tail outside-synthetic trace(s)`);
+    if (memoryLifetime.leakDetected) failReasons.push("monotonic Wasm memory growth");
+
+    const pass = pStat.complete > 0 && pStat.failing === 0 && failReasons.length === 0;
+    const formatBucket = (label, b) => {
+      const parts = [`${b.clean}/${b.total} clean`];
+      if (b.settling > 0) parts.push(`${b.settling} settling`);
+      if (b.persistent > 0) parts.push(`${b.persistent} persistent`);
+      if (b.attributed > 0) parts.push(`${b.attributed} attributed`);
+      if (b.failed > 0) parts.push(`${b.failed} failed`);
+      return `${label}: ${parts.join(", ")}`;
+    };
+    const measuredParts = [
+      `pairs ${pStat.passing}/${pStat.total} pass`,
+      formatBucket("neutral/near", nStat),
+      formatBucket("outside-synthetic", oStat),
+    ];
+    if (memoryLifetime.leakDetected) measuredParts.push("monotonic Wasm growth");
+
+    budgets.push({
+      id: "restAndLifetime",
+      label: "Rest and lifetime",
+      threshold: "0 unattributed idle callbacks in BOTH neutral and outside-synthetic paired traces, no missing pairs/failures, no unbounded leak",
+      measured: measuredParts.join("; "),
+      status: pass ? "pass" : "fail",
+      reason: pass
+        ? `All ${pStat.complete} exact paired idle checks passed with zero unattributed callbacks and no unbounded growth.`
+        : `Failed paired rest/lifetime check: ${failReasons.join("; ")}.`,
+    });
   }
 
   // 7. resourceScope
@@ -2214,6 +2644,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     memorySnapshots,
     assertions,
     companionChecks,
+    idleChecks,
     rejectedRuns,
     errors,
   } = collectWorkloadRecords(rawResults);
@@ -2222,7 +2653,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
   const companionSummary = buildCompanionChecks(companionChecks);
   const interactionGroups = buildInteractions(interactions);
   const comparisons = buildComparisons(coldLoading, interactionGroups);
-  const traceAttributions = buildTraceAttributions(manifest, traceLoader);
+  const traceAttributions = buildTraceAttributions(manifest, traceLoader, idleChecks);
   const memoryLifetime = buildMemoryLifetime(memorySnapshots, traceAttributions.idleVerdicts);
 
   const failures = [];
@@ -2412,6 +2843,10 @@ export function compareRuns({
     const candDeferred = cand?.preScrollDeferredPlaceholders?.median ?? null;
     const baseCls = base?.cls?.median ?? null;
     const candCls = cand?.cls?.median ?? null;
+    const baseAccum = base?.accumulatedLayoutShift?.median ?? baseCls;
+    const candAccum = cand?.accumulatedLayoutShift?.median ?? candCls;
+    const baseSessionCls = base?.sessionWindowCls?.median ?? null;
+    const candSessionCls = cand?.sessionWindowCls?.median ?? null;
     const baseLcp = base?.lcpMs?.median ?? null;
     const candLcp = cand?.lcpMs?.median ?? null;
 
@@ -2445,6 +2880,16 @@ export function compareRuns({
         baselineMedian: baseCls,
         candidateMedian: candCls,
         delta: deltaOrNull(baseCls, candCls),
+      },
+      accumulatedLayoutShift: {
+        baselineMedian: baseAccum,
+        candidateMedian: candAccum,
+        delta: deltaOrNull(baseAccum, candAccum),
+      },
+      sessionWindowCls: {
+        baselineMedian: baseSessionCls,
+        candidateMedian: candSessionCls,
+        delta: deltaOrNull(baseSessionCls, candSessionCls),
       },
       lcpMs: {
         baselineMedian: baseLcp,
@@ -2650,17 +3095,21 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   // 4. Cold Loading & Resource Scope
   lines.push("## 4. Cold Loading & Resource Scope");
   lines.push("");
+  lines.push("> **Layout shift note:** `Accum. shift sum` is the total sum of all `!hadRecentInput` `layout-shift` entries across the window (equivalent to legacy `cls` fields). `Session-window CLS` uses the Web Vitals max session window (`<= 1 s` gap, `<= 5 s` max duration) and is `null` for legacy artifacts that recorded only the sum.");
+  lines.push("");
   if (cold.length === 0) {
     lines.push("No cold-loading samples recorded.");
   } else {
-    lines.push("| Workload | Profile | Condition | n | Primary ready (ms) | Pre-scroll embeds | Deferred cards | Pre-scroll Wasm | CLS med | LCP med | DCL med | Load med |");
-    lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |");
+    lines.push("| Workload | Profile | Condition | n | Primary ready (ms) | Pre-scroll embeds | Deferred cards | Pre-scroll Wasm | Accum. shift sum med | Session-window CLS med | LCP med | DCL med | Load med |");
+    lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |");
     for (const c of cold) {
       const preEmbeds = c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median;
       const preWasm = c.preScrollTotalWasmBytes?.median ?? c.totalWasmBytes?.median;
       const preReady = c.primaryControlReadyMs?.median ?? c.firstUsableControlMs?.median;
+      const accumMed = c.accumulatedLayoutShift?.median ?? c.cls?.median;
+      const sessionClsMed = c.sessionWindowCls?.median;
       lines.push(
-        `| ${c.workload} | ${c.profile} | ${c.condition} | ${c.sampleCount} | ${fmtMs(preReady)} | ${isFiniteNumber(preEmbeds) ? preEmbeds : "null"} | ${isFiniteNumber(c.preScrollDeferredPlaceholders?.median) ? c.preScrollDeferredPlaceholders.median : "null"} | ${fmtBytes(preWasm)} | ${isFiniteNumber(c.cls?.median) ? c.cls.median.toFixed(3) : "null"} | ${fmtMs(c.lcpMs?.median)} | ${fmtMs(c.domContentLoadedMs?.median)} | ${fmtMs(c.loadEventMs?.median)} |`,
+        `| ${c.workload} | ${c.profile} | ${c.condition} | ${c.sampleCount} | ${fmtMs(preReady)} | ${isFiniteNumber(preEmbeds) ? preEmbeds : "null"} | ${isFiniteNumber(c.preScrollDeferredPlaceholders?.median) ? c.preScrollDeferredPlaceholders.median : "null"} | ${fmtBytes(preWasm)} | ${isFiniteNumber(accumMed) ? accumMed.toFixed(3) : "null"} | ${isFiniteNumber(sessionClsMed) ? sessionClsMed.toFixed(3) : "null"} | ${fmtMs(c.lcpMs?.median)} | ${fmtMs(c.domContentLoadedMs?.median)} | ${fmtMs(c.loadEventMs?.median)} |`,
       );
     }
   }
@@ -2669,11 +3118,13 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   if (companions.length > 0) {
     lines.push("### Post-Scroll Companion Gallery Verification");
     lines.push("");
-    lines.push("| Workload | Profile | Condition | Expected | Pre-scroll ready / deferred | Post-scroll ready | Broken | Settings before load | Keyboard activate | Return visit retained | CLS after scroll | Pass / Fail / Skip |");
-    lines.push("| --- | --- | --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | --- |");
+    lines.push("| Workload | Profile | Condition | Expected | Pre-scroll ready / deferred | Post-scroll ready | Broken | Settings before load | Keyboard activate | Return visit retained | Accum. shift sum after scroll | Session-window CLS after scroll | Pass / Fail / Skip |");
+    lines.push("| --- | --- | --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | ---: | --- |");
     for (const cc of companions) {
+      const accumAfter = cc.accumulatedLayoutShiftAfterScrollMax ?? cc.clsAfterScrollMax;
+      const sessionAfter = cc.sessionWindowClsAfterScrollMax;
       lines.push(
-        `| ${cc.workload} | ${cc.profile} | ${cc.condition} | ${cc.expectedCompanionCount} | ${cc.preScrollReadyCompanions} / ${cc.preScrollDeferredPlaceholders} | ${isFiniteNumber(cc.postScrollReadyCompanions) ? cc.postScrollReadyCompanions : "null"} | ${cc.brokenCompanionCount} | ${fmtTriState(cc.settingsBeforeLoadVerified)} | ${fmtTriState(cc.keyboardActivateVerified)} | ${fmtTriState(cc.returnVisitRetained)} | ${isFiniteNumber(cc.clsAfterScrollMax) ? cc.clsAfterScrollMax.toFixed(3) : "null"} | ${cc.passCount} / ${cc.failCount} / ${cc.skippedCount} |`,
+        `| ${cc.workload} | ${cc.profile} | ${cc.condition} | ${cc.expectedCompanionCount} | ${cc.preScrollReadyCompanions} / ${cc.preScrollDeferredPlaceholders} | ${isFiniteNumber(cc.postScrollReadyCompanions) ? cc.postScrollReadyCompanions : "null"} | ${cc.brokenCompanionCount} | ${fmtTriState(cc.settingsBeforeLoadVerified)} | ${fmtTriState(cc.keyboardActivateVerified)} | ${fmtTriState(cc.returnVisitRetained)} | ${isFiniteNumber(accumAfter) ? accumAfter.toFixed(3) : "null"} | ${isFiniteNumber(sessionAfter) ? sessionAfter.toFixed(3) : "null"} | ${cc.passCount} / ${cc.failCount} / ${cc.skippedCount} |`,
       );
     }
     lines.push("");
@@ -2769,13 +3220,36 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
       lines.push("");
       lines.push("### Idle Traces");
       lines.push("");
-      lines.push("| Trace | Label | Idle mode | Duration (ms) | FireAnimationFrame | UpdateLayoutTree | Layout | Paint | FunctionCall | Recurring rAF |");
-      lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
+      lines.push("| Trace | Label | Idle mode | Pair key | Hit target | Pattern | Duration (ms) | FireAnimationFrame | UpdateLayoutTree | Layout | Paint | FunctionCall | Attributed | Capture |");
+      lines.push("| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
       for (const idle of idleVerdicts) {
         const mode = idle.idleMode ?? "pointer-near";
+        const hitDesc = idle.hitTarget?.descriptor ?? (idle.hitTarget?.tag ?? "-");
+        const attrLabel = idle.attributedIntentional
+          ? `${idle.intentionalAttribution?.kind}:${idle.intentionalAttribution?.selector}`
+          : "-";
         lines.push(
-          `| ${idle.relPath} | ${idle.label} | \`${mode}\` | ${fmtMs(idle.durationMs)} | ${idle.fireAnimationFrameCount} | ${idle.updateLayoutTreeCount} | ${idle.layoutCount} | ${idle.paintCount} | ${idle.functionCallCount} | ${idle.hasRecurringRaf} |`,
+          `| ${idle.relPath} | ${idle.label} | \`${mode}\` | ${idle.pairKey ?? "incomplete"} | ${hitDesc} | \`${idle.callbackPattern ?? "none"}\` | ${fmtMs(idle.durationMs)} | ${idle.fireAnimationFrameCount ?? "null"} | ${idle.updateLayoutTreeCount ?? "null"} | ${idle.layoutCount ?? "null"} | ${idle.paintCount ?? "null"} | ${idle.functionCallCount ?? "null"} | ${attrLabel} | ${idle.captureStatus ?? "ok"} |`,
         );
+      }
+
+      const idlePairs = analysis.traceAttributions?.idlePairs ?? [];
+      if (idlePairs.length > 0) {
+        lines.push("");
+        lines.push("### Paired Idle Verification");
+        lines.push("");
+        lines.push("| Pair key | Neutral/near result | Outside-synthetic result | Status | Reasons |");
+        lines.push("| --- | --- | --- | --- | --- |");
+        const fmtSide = (v) => {
+          if (!v) return "MISSING";
+          if (v.captureFailed) return `FAILED (${v.error ?? "capture error"})`;
+          return `${v.fireAnimationFrameCount} rAF (${v.callbackPattern}${v.attributedIntentional ? ", attributed" : ""})`;
+        };
+        for (const p of idlePairs) {
+          lines.push(
+            `| ${p.pairKey} | ${fmtSide(p.neutral)} | ${fmtSide(p.outside)} | \`${p.status}\` | ${p.reasons.length > 0 ? p.reasons.join("; ") : "-"} |`,
+          );
+        }
       }
     }
 
@@ -2819,8 +3293,15 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
     lines.push("- Idle traces: none captured");
   } else {
     for (const idle of idles) {
+      const hitNote = idle.hitTarget?.descriptor ? `, hit=${idle.hitTarget.descriptor}` : "";
+      const attrNote = idle.attributedIntentional
+        ? `, attributed=${idle.intentionalAttribution?.kind}:${idle.intentionalAttribution?.selector}`
+        : "";
+      const statusText = idle.captureFailed
+        ? `capture FAILED (${idle.error ?? "unknown"})`
+        : `${idle.fireAnimationFrameCount} \`FireAnimationFrame\` callback(s) over ${fmtMs(idle.durationMs)} ms (pattern=${idle.callbackPattern ?? "unknown"}, hasRecurringRaf=${idle.hasRecurringRaf}${hitNote}${attrNote})`;
       lines.push(
-        `- Idle trace **${idle.label}** (\`${idle.idleMode ?? "pointer-near"}\`): ${idle.fireAnimationFrameCount} \`FireAnimationFrame\` callback(s) over ${fmtMs(idle.durationMs)} ms (hasRecurringRaf=${idle.hasRecurringRaf})`,
+        `- Idle trace **${idle.label}** (\`${idle.idleMode ?? "pointer-near"}\`, pair=${idle.pairKey ?? "incomplete"}): ${statusText}`,
       );
     }
   }

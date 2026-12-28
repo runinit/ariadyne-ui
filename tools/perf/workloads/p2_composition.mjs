@@ -5,7 +5,7 @@
 // post-settle idle trace, and a dedicated traced attribution pass.
 
 import {
-  captureIdleTrace,
+  capturePairedIdleTraces,
   collectColdLoadMetrics,
   collectMemorySnapshot,
   createPageContext,
@@ -432,68 +432,21 @@ export async function runP2Composition(ctx) {
           });
 
           if (visit === 0) {
-            await page.mouse.move(1, 1);
-            await page.waitForTimeout(300);
-            const idleTrace = await captureIdleTrace(cdp, 1000);
-            const traceName = `p2-${profile.id}-${condition}-idle`;
-            const traceMeta = {
+            const traceNameBase = `p2-${profile.id}-${condition}`;
+            await capturePairedIdleTraces({
+              page,
+              cdp,
+              writeTraceGzip,
+              result,
+              traceNameBase,
               workload: "p2",
-              kind: "idle",
-              profile: profile.id,
               condition,
-            };
-            const saved = await writeTraceGzip(traceName, idleTrace, traceMeta);
-            result.idleChecks.push({
-              workload: "p2",
               profile: profile.id,
-              condition,
               visit,
+              neutralWaitMs: 300,
+              outsideWaitMs: 700,
               durationMs: 1000,
-              eventCount: idleTrace.traceEvents.length,
-              tracePath: saved?.path ?? saved ?? null,
             });
-            result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
-
-            const outsideTraceName = traceName.replace(/-idle$/, "-idle-outside");
-            try {
-              await page.evaluate(() => {
-                try {
-                  document.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false }));
-                } catch {}
-                for (const iframe of document.querySelectorAll("iframe")) {
-                  try {
-                    iframe.contentDocument?.dispatchEvent(
-                      new PointerEvent("pointerleave", { bubbles: false }),
-                    );
-                  } catch {}
-                }
-              });
-              await page.waitForTimeout(700);
-              const outsideIdleTrace = await captureIdleTrace(cdp, 1000);
-              const outsideTraceMeta = {
-                workload: "p2",
-                kind: "idle-outside",
-                label: `${traceName} (pointer outside)`,
-                profile: profile.id,
-                condition,
-                visit,
-              };
-              const outsideSaved = await writeTraceGzip(
-                outsideTraceName,
-                outsideIdleTrace,
-                outsideTraceMeta,
-              );
-              result.traces.push({
-                name: outsideTraceName,
-                ...outsideTraceMeta,
-                path: outsideSaved?.path ?? outsideSaved ?? null,
-                sizeBytes: outsideSaved?.gzipBytes ?? outsideSaved?.sizeBytes ?? null,
-              });
-            } catch (err) {
-              result.notes.push(
-                `Non-fatal idle-outside trace failed for ${outsideTraceName}: ${err?.message ?? String(err)}`,
-              );
-            }
           }
 
           // Separate post-scroll companion verification AFTER primary checks and idle trace.

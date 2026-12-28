@@ -4,10 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { launchBrowser, serveDir } from "../../browser.mjs";
-import { analyzeIdleTrace, analyzeTraceWindow, parseTrace } from "../analyze.mjs";
+import { analyzeIdleTrace, analyzeRun, analyzeTraceWindow, parseTrace } from "../analyze.mjs";
 import { installConditionRoute } from "../server.mjs";
 import {
   captureIdleTrace,
+  capturePairedIdleTraces,
+  createResultBucket,
   installPerfObservers,
   measureMenuInteraction,
   startCdpTrace,
@@ -294,6 +296,224 @@ const FIXTURES = {
       }
     }, { rootMargin: "200px 0px" });
     observer.observe(card);
+  </script>
+</body>
+</html>`,
+
+  "companions-tab-drop-focus.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Deferred Tab drops focus to body</title>
+  <style>
+    .spacer { height: 1400px; }
+    .docs-specimen-card { min-height: 180px; margin-bottom: 24px; }
+    .docs-embed-frame { width: 320px; height: 140px; border: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="primary-demo" class="docs-preview-stage">
+      <button id="primary-btn" type="button">Ready</button>
+    </div>
+    <div class="spacer"></div>
+    <section class="docs-gallery">
+      <div id="deferred-card" class="docs-specimen-card" data-variant="profile" data-embed-state="deferred">
+        <button class="docs-embed-activate" type="button">Load profile</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const card = document.getElementById("deferred-card");
+    const btn = card.querySelector(".docs-embed-activate");
+    function mountEmbed() {
+      if (card.querySelector("iframe.docs-embed-frame")) return;
+      btn.remove(); // Removes focused button without transferring focus -> falls to body!
+      const frame = document.createElement("iframe");
+      frame.className = "docs-embed-frame";
+      frame.src = "/embed/?compact=true&id=p1";
+      card.setAttribute("data-embed-state", "active");
+      card.appendChild(frame);
+    }
+    btn.addEventListener("focus", mountEmbed);
+    btn.addEventListener("click", mountEmbed);
+  </script>
+</body>
+</html>`,
+
+  "companions-tab-keep-focus.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Deferred Tab retains focus in card</title>
+  <style>
+    .spacer { height: 1400px; }
+    .docs-specimen-card { min-height: 180px; margin-bottom: 24px; }
+    .docs-embed-frame { width: 320px; height: 140px; border: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="primary-demo" class="docs-preview-stage">
+      <button id="primary-btn" type="button">Ready</button>
+    </div>
+    <div class="spacer"></div>
+    <section class="docs-gallery">
+      <div id="deferred-card" class="docs-specimen-card" data-variant="profile" data-embed-state="deferred">
+        <button class="docs-embed-activate" type="button">Load profile</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const card = document.getElementById("deferred-card");
+    const btn = card.querySelector(".docs-embed-activate");
+    function mountEmbed() {
+      if (card.querySelector("iframe.docs-embed-frame")) return;
+      const hadFocus = document.activeElement === btn;
+      const frame = document.createElement("iframe");
+      frame.className = "docs-embed-frame";
+      frame.tabIndex = 0;
+      frame.src = "/embed/?compact=true&id=p1";
+      card.setAttribute("data-embed-state", "active");
+      btn.remove();
+      card.appendChild(frame);
+      if (hadFocus) frame.focus({ preventScroll: true });
+    }
+    btn.addEventListener("focus", mountEmbed);
+    btn.addEventListener("click", mountEmbed);
+  </script>
+</body>
+</html>`,
+
+  "disabled-item-menu.html": `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Disabled item only</title></head>
+<body>
+  <button id="trigger" type="button">Open</button>
+  <div id="menu" role="menu" data-state="closed" hidden>
+    <button role="menuitem" type="button" disabled>Disabled item</button>
+  </div>
+  <script>
+    const trig = document.getElementById("trigger");
+    const menu = document.getElementById("menu");
+    trig.addEventListener("click", () => {
+      menu.hidden = false;
+      menu.setAttribute("data-state", "open");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        menu.hidden = true;
+        menu.setAttribute("data-state", "closed");
+        trig.focus();
+      }
+    });
+  </script>
+</body>
+</html>`,
+
+  "touch-select-embed.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Touch Select Embed</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #trig { display: block; width: 140px; height: 40px; margin: 4px; }
+    #menu { position: fixed; left: 4px; top: 52px; width: 160px; background: white; border: 1px solid #333; }
+    .opt { display: block; width: 100%; height: 44px; text-align: left; }
+  </style>
+</head>
+<body>
+  <button id="trig" type="button">Choose</button>
+  <div id="menu" role="listbox" data-state="closed" hidden>
+    <button class="opt" role="option" type="button">Daily</button>
+    <button class="opt" role="option" type="button">Weekly</button>
+  </div>
+  <p class="embed-status">none</p>
+  <script>
+    const trig = document.getElementById("trig");
+    const menu = document.getElementById("menu");
+    const status = document.querySelector(".embed-status");
+    trig.addEventListener("click", () => {
+      menu.hidden = false;
+      menu.setAttribute("data-state", "open");
+      menu.querySelector(".opt").focus();
+    });
+    for (const opt of menu.querySelectorAll(".opt")) {
+      opt.addEventListener("click", () => {
+        status.textContent = "selected: " + opt.textContent;
+        menu.hidden = true;
+        menu.setAttribute("data-state", "closed");
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        menu.hidden = true;
+        menu.setAttribute("data-state", "closed");
+      }
+    });
+  </script>
+</body>
+</html>`,
+
+  "touch-select-host-offscreen.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Host with low iframe</title>
+  <style>
+    body { margin: 0; }
+    .spacer { height: 760px; }
+    iframe { display: block; width: 320px; height: 300px; border: 0; }
+  </style>
+</head>
+<body>
+  <div class="spacer"></div>
+  <iframe id="embed" src="/touch-select-embed.html"></iframe>
+</body>
+</html>`,
+
+  "touch-select-host-visible.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Host with visible iframe</title>
+  <style>
+    body { margin: 0; }
+    .spacer { height: 120px; }
+    iframe { display: block; width: 320px; height: 300px; border: 0; }
+  </style>
+</head>
+<body>
+  <div class="spacer"></div>
+  <iframe id="embed" src="/touch-select-embed.html"></iframe>
+</body>
+</html>`,
+
+  "idle-neutral-loop.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Idle loop stopped only by synthetic pointerleave</title>
+  <style>
+    body { margin: 0; height: 900px; }
+    #shell { width: 100%; height: 900px; }
+  </style>
+</head>
+<body>
+  <div id="shell">neutral background</div>
+  <script>
+    let running = true;
+    document.addEventListener("pointerleave", () => { running = false; });
+    function tick() {
+      if (!running) return;
+      document.getElementById("shell").dataset.tick = String(Date.now());
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
   </script>
 </body>
 </html>`,
@@ -661,6 +881,233 @@ describe("Phase 9.1 live Chromium negative controls", () => {
       assert.equal(companions.returnVisitRetained, true);
     } finally {
       await context.close();
+    }
+  });
+
+  test("real Tab onto deferred card catches focus drop to body and passes when focus is retained", async () => {
+    const dropCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      await installPerfObservers(dropCtx);
+      const page = await dropCtx.newPage();
+      await page.goto(`${server.origin}/companions-tab-drop-focus.html`, { waitUntil: "load" });
+      const res = await verifyPostScrollCompanions(page, {
+        workload: "neg-tab-drop",
+        profile: "desktop-1280",
+        condition: "full-gallery",
+        visit: 0,
+        preScrollSnapshot: { compactTotalCards: 1, compactReadyEmbeds: 0, compactDeferredPlaceholders: 1 },
+        checkKeyboardActivate: true,
+        checkReturnVisit: false,
+        perCardTimeoutMs: 2000,
+      });
+      assert.equal(res.keyboardActivateDetail.method, "real-tab");
+      assert.equal(res.keyboardActivateDetail.autoActivated, true);
+      assert.equal(res.keyboardActivateDetail.focusNotBody, false);
+      assert.equal(res.keyboardActivateVerified, false);
+      assert.equal(res.passed, false);
+    } finally {
+      await dropCtx.close();
+    }
+
+    const keepCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      await installPerfObservers(keepCtx);
+      const page = await keepCtx.newPage();
+      await page.goto(`${server.origin}/companions-tab-keep-focus.html`, { waitUntil: "load" });
+      const res = await verifyPostScrollCompanions(page, {
+        workload: "pos-tab-keep",
+        profile: "desktop-1280",
+        condition: "full-gallery",
+        visit: 0,
+        preScrollSnapshot: { compactTotalCards: 1, compactReadyEmbeds: 0, compactDeferredPlaceholders: 1 },
+        checkKeyboardActivate: true,
+        checkReturnVisit: false,
+        perCardTimeoutMs: 2000,
+      });
+      assert.equal(res.keyboardActivateDetail.method, "real-tab");
+      assert.equal(res.keyboardActivateDetail.autoActivated, true);
+      assert.equal(res.keyboardActivateDetail.focusInsideCard, true);
+      assert.equal(res.keyboardActivateVerified, true);
+      assert.equal(res.passed, true);
+    } finally {
+      await keepCtx.close();
+    }
+  });
+
+  test("usableItemReady stays false when menu item only has a box because it is disabled", async () => {
+    const context = await browser.newContext();
+    try {
+      await installPerfObservers(context);
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/disabled-item-menu.html`, { waitUntil: "load" });
+      const res = await measureMenuInteraction({
+        page,
+        triggerSelector: "#trigger",
+        contentSelector: "#menu",
+        itemSelector: "[role=menuitem]",
+        openTimeoutMs: 1000,
+        closeTimeoutMs: 500,
+      });
+      assert.equal(res.assertions.opened, true);
+      assert.equal(res.assertions.itemBoxPresent, true);
+      assert.equal(res.assertions.usableItemReady, false);
+      assert.equal(res.passed, false);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("checked touch selection rejects item outside host/iframe intersection without scrolling and passes when visible", async () => {
+    const offCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await installPerfObservers(offCtx);
+      const page = await offCtx.newPage();
+      await page.goto(`${server.origin}/touch-select-host-offscreen.html`, { waitUntil: "load" });
+      const frame = await (await page.locator("#embed").elementHandle()).contentFrame();
+      const res = await measureMenuInteraction({
+        page,
+        targetFrame: frame,
+        triggerSelector: "#trig",
+        contentSelector: "#menu",
+        itemSelector: ".opt",
+        inputKind: "touch",
+        selectItemText: "Weekly",
+        verifyOutputSelector: "p.embed-status",
+        verifyOutputIncludes: "Weekly",
+        preserveInitialPosition: true,
+        expectFocusReturn: false,
+      });
+      assert.equal(res.assertions.opened, true);
+      assert.equal(res.assertions.selectionVerified, false);
+      assert.equal(res.geometry.selectedItemHitTest.inVisibleIntersection, false);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      assert.equal(res.passed, false);
+    } finally {
+      await offCtx.close();
+    }
+
+    const visCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await installPerfObservers(visCtx);
+      const page = await visCtx.newPage();
+      await page.goto(`${server.origin}/touch-select-host-visible.html`, { waitUntil: "load" });
+      const frame = await (await page.locator("#embed").elementHandle()).contentFrame();
+      const res = await measureMenuInteraction({
+        page,
+        targetFrame: frame,
+        triggerSelector: "#trig",
+        contentSelector: "#menu",
+        itemSelector: ".opt",
+        inputKind: "touch",
+        selectItemText: "Weekly",
+        verifyOutputSelector: "p.embed-status",
+        verifyOutputIncludes: "Weekly",
+        preserveInitialPosition: true,
+        expectFocusReturn: false,
+      });
+      assert.equal(res.assertions.opened, true);
+      assert.equal(res.geometry.selectedItemHitTest.inVisibleIntersection, true);
+      assert.equal(res.geometry.selectedItemHitTest.frameHitMatches, true);
+      assert.equal(res.geometry.selectedItemHitTest.hostHitMatches, true);
+      assert.equal(res.assertions.selectionVerified, true);
+      assert.equal(res.outputText, "selected: Weekly");
+      assert.equal(res.passed, true);
+    } finally {
+      await visCtx.close();
+    }
+  });
+
+  test("real paired idle capture catches loop stopped only by synthetic pointerleave and passes static page", async () => {
+    const loopCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      const page = await loopCtx.newPage();
+      const cdp = await loopCtx.newCDPSession(page);
+      await page.goto(`${server.origin}/idle-neutral-loop.html`, { waitUntil: "load" });
+      const stored = new Map();
+      const bucket = createResultBucket("neg-idle");
+      await capturePairedIdleTraces({
+        page,
+        cdp,
+        writeTraceGzip: async (name, data, meta) => {
+          const p = `traces/${name}.trace.json.gz`;
+          stored.set(p, data);
+          return { path: p, relPath: p, metadata: meta };
+        },
+        result: bucket,
+        traceNameBase: "neg-idle-desktop-1280-full-gallery",
+        workload: "p1",
+        condition: "full-gallery",
+        profile: "desktop-1280",
+        visit: 0,
+        neutralWaitMs: 100,
+        outsideWaitMs: 150,
+        durationMs: 400,
+      });
+      const manifest = {
+        schemaVersion: "2.0",
+        savedTraces: bucket.traces.map((t) => ({ relPath: t.path, metadata: t })),
+      };
+      const analysis = analyzeRun({
+        manifest,
+        rawResults: { workloads: { p1: bucket } },
+        traceLoader: (rel) => stored.get(rel),
+      });
+      const rest = analysis.budgets.find((b) => b.id === "restAndLifetime");
+      assert.equal(rest.status, "fail");
+      assert.equal(analysis.traceAttributions.idleSummary.neutral.persistent, 1);
+      assert.equal(analysis.traceAttributions.idleSummary.outsideSynthetic.clean, 1);
+      assert.equal(analysis.traceAttributions.idleVerdicts[0].hitTarget.id, "shell");
+    } finally {
+      await loopCtx.close();
+    }
+
+    const cleanCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      const page = await cleanCtx.newPage();
+      const cdp = await cleanCtx.newCDPSession(page);
+      await page.goto(`${server.origin}/idle-clean.html`, { waitUntil: "load" });
+      const stored = new Map();
+      const bucket = createResultBucket("pos-idle");
+      await capturePairedIdleTraces({
+        page,
+        cdp,
+        writeTraceGzip: async (name, data, meta) => {
+          const p = `traces/${name}.trace.json.gz`;
+          stored.set(p, data);
+          return { path: p, relPath: p, metadata: meta };
+        },
+        result: bucket,
+        traceNameBase: "pos-idle-desktop-1280-full-gallery",
+        workload: "p1",
+        condition: "full-gallery",
+        profile: "desktop-1280",
+        visit: 0,
+        neutralWaitMs: 100,
+        outsideWaitMs: 150,
+        durationMs: 400,
+      });
+      const manifest = {
+        schemaVersion: "2.0",
+        savedTraces: bucket.traces.map((t) => ({ relPath: t.path, metadata: t })),
+      };
+      const analysis = analyzeRun({
+        manifest,
+        rawResults: { workloads: { p1: bucket } },
+        traceLoader: (rel) => stored.get(rel),
+      });
+      const rest = analysis.budgets.find((b) => b.id === "restAndLifetime");
+      assert.equal(rest.status, "pass");
+      assert.equal(analysis.traceAttributions.idleSummary.pairs.passing, 1);
+    } finally {
+      await cleanCtx.close();
     }
   });
 });
