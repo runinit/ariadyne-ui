@@ -12,7 +12,13 @@ use ariadyne_ui::{
 use config::EmbedConfig;
 use dioxus::prelude::*;
 
-const EMBED_CSS: Asset = asset!("/assets/embed.css", AssetOptions::css());
+// D14: link the embed layout stylesheet in the generated static `<head>` so first paint and
+// initial measurements see the real stage padding without a late layout shift.
+#[used]
+static EMBED_CSS: Asset = asset!(
+    "/assets/embed.css",
+    AssetOptions::css().with_static_head(true)
+);
 
 fn main() {
     if let Some(window) = web_sys::window() {
@@ -78,7 +84,6 @@ fn EmbedApp() -> Element {
     };
     rsx! {
         AriadyneStyles {}
-        document::Stylesheet { href: EMBED_CSS }
         AppearanceProvider {
             TooltipProvider {
                 ScrollbarProvider { scrollbar_size: 4.0,

@@ -88,6 +88,7 @@ docs-build base_path="":
     public=target/dx/docs/release/web/public
     mkdir -p "$public/embed"
     cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
+    python3 tools/order_embed_css.py "$public/embed/index.html"
     optimized=$(mktemp)
     trap 'rm -f "$optimized"' EXIT
     has_wasm_opt=0
