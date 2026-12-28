@@ -356,7 +356,9 @@ Host: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics (16 logical CPUs), 30.6 GiB RAM
 
 Targeted regression checks in final runs: `isolated:sort-notes-dropdown-menu collision` passed **3/3** (C3c), **6/6** (C4c), and **3/3** (C5c); `host-background-picker` passed **12/12 first-input & 130/130 warm** (C3c), **24/24 first-input & 252/252 warm** (C4c), and **6/6 first-input & 62/62 warm** (C5c); every `pointer-outside` idle trace (26/26 total) recorded `raf=0, ult=0, layout=0, paint=0, fn=0`.
 
-### Paired comparisons (`baseline-92-unchanged-hwgpu` U1 → C3c, and `baseline-published-cpu4x-f942c42` → C5c)
+### Historical comparisons (U1 and published 4× CPU runs against C3c and C5c)
+
+The earlier runs used different sample counts and input dispatch. The 4× CPU comparison also changed from a published snapshot to a local build. Treat these as observations across runs. Use matched releases and identical workloads to attribute a change.
 
 | Pair | Metric / control | Baseline med / p95 (ms) | Candidate med / p95 (ms) | Δ med / p95 |
 | --- | --- | --- | --- | --- |
@@ -374,7 +376,7 @@ Targeted regression checks in final runs: `isolated:sort-notes-dropdown-menu col
 | U1 → C3c | P3 `isolated` `embed-rhythm-select` ET (warm) | 72.0 / 84.0 | **56.0 / 61.6** | `-16.0 / -22.4` |
 | U1 → C3c | P3 `full-page` `embed-menubar` ET (warm) | 24.0 / 43.6 | **24.0 / 37.6** | `0.0 / -6.0` |
 | 9.1 `cpu4x` → C5c | Functional failure records | 42 | **0** | `-42` |
-| 9.1 `cpu4x` → C5c | P1 `full-gallery` primary ready / pre-scroll Wasm | 11,832.0 | **4,086.0** | `-7,746.0 ms` / `-15.93 MiB` |
+| 9.1 `cpu4x` → C5c | P1 `full-gallery` readiness | 11,832.0 (gallery) | 4,086.0 (primary control) | Different endpoints, no startup delta |
 | 9.1 `cpu4x` → C5c | P1 `full-gallery` `host-variant-select` ET (warm) | 272.0 / 312.0 | **104.0 / 132.0** | `-168.0 / -180.0` |
 | 9.1 `cpu4x` → C5c | P3 `full-gallery` `host-variant-select` ET (warm) | 304.0 / **608.0** | **128.0 / 136.0** | `-176.0 / -472.0` (4.5× p95; usable p95 `-366.3`) |
 | 9.1 `cpu4x` → C5c | P3 `full-page` `sort-notes` ET (warm) | 140.0 / 220.0 | **64.0 / 117.6** | `-76.0 / -102.4` |
@@ -423,6 +425,22 @@ just docs-perf --preset=full --source=local --dir="$DOCS" --gallery-dir="$GALLER
 - **`deliverySize`**: `host 1.52 MiB / embed 2.07 MiB` local un-`wasm-opt` gzip-9 (above provisional `1.5 / 2.0 MiB` thresholds).
 - **Bug #4 (narrow mobile `/docs/select` iframe fold)**: `0/6` on `390`/`320` `full-page` (`embed-rhythm-select` sits at `y = 707.6..1067.6 px` near the bottom fold where the child iframe's `position: fixed` listbox cannot scroll the host document; passes `isolated`).
 - **External 9.1 validation remains open**: actual user browser/profile/extensions/network/refresh rate, physical lower-end mobile hardware, second browser engine (Firefox/Gecko or WebKit/Safari), `PipelineReporter` presented-frame tracks, and local `wasm-opt`.
+
+## Review of 7d84ae3
+
+On 2026-12-28 both local Wasm files matched the C3c/C4c/C5c manifests. The retained runs show faster startup and zero failed desktop interactions. The background picker scroll failures from earlier runs no longer appear. Desktop embedded Select still measured 67.2 ms warm p95 against the 50 ms target. The following issues block acceptance.
+
+| Area | Evidence and reproduction | Required correction and test |
+| --- | --- | --- |
+| Menu focus | In the standalone DropdownMenu demo at 390 × 220, press ArrowDown then End. Word count had focus at y 234–280 while the list showed y 88–209 and scrollTop stayed zero. Also reproduced at 390 × 160. | Scroll only the nearest menu viewport. Check Home, End, arrows, typeahead, submenu return and Escape in DropdownMenu and Menubar. Keep the host and outer scroll containers stable. |
+| Gallery focus and geometry | Tab from the main Assembly preview into the deferred Profile button. Automatic mounting removes the button and focus falls to the body. The old test forced focus without scrolling. C4c accumulated layout shifts after scrolling Composition of 0.349 at 390 px and 0.304 at 320 px. | Preserve focus through automatic replacement only if the placeholder still owns it. Check real Tab, Shift+Tab and explicit activation. Reserve responsive space and verify stable card positions, no clipping, retained drafts and one initial demo. Report the harness sum separately from session-window CLS. |
+| Touch selection | Six C4c full-page Weekly selections failed. On a fresh Select route at scrollY zero the trigger was visible. Actual taps placed Weekly at y 895 on 390 × 844 and y 922 on 320 × 844. Centering the frame allowed both taps to succeed. | Respect the visible intersection of host and child. Test tapping trigger and item in the original position with real touch and verify the value. Also cover a partially scrolled page, keyboard, isolated demo and disabled items. Centering is a diagnostic only. |
+| Gesture lifetime | On the standalone dropdown, a mouse open and Escape left one document capture listener each for pointerup and pointercancel after close. | Release listeners after the owning gesture ends, cancels or unmounts. Verify counts after cycling distinct controls and preserve suppression of the trailing click. |
+| Idle and test identity | C3c passed the outside-only budget despite callbacks in 7/8 parked-pointer traces. C4c had callbacks in 10/12 and C5c in 3/3. Counts alone do not identify the owner or distinguish a settling tail from a persistent loop. | Pair traces by workload, condition, profile and visit. Require a settled neutral pointer and pointer outside separately. Attribute intentional active hover, clocks and offscreen work. Missing pairs cannot pass. Require the intended build for release tests and reject unrelated cached bundles. |
+
+Keep each fix reversible. Recheck the failing cases before and after with the same tests. Record source revision, asset hashes, sample counts, input method and all failures. Run the existing [release checks](PHASE_9.md#generation-and-release-checks) and serialize performance runs on an idle host. Preserve the original artifacts. Keep comparison and device gaps visible.
+
+For 9.2C, start with 10, 100 and 500 mounted controls at a fixed active count, then vary active count independently. Measure visits, geometry reads, path writes, allocation and frame cost. Review the existing C and D experiments below before changing scheduling. Keep reduced motion, visibility re-entry, touch and ordinary motion intact.
 
 ## 9.2 · Optimization experiments in priority order
 
