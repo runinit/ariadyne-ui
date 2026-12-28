@@ -480,6 +480,56 @@ fn transform_origin(side: Side, align: Align, floating: Rect) -> (String, String
     }
 }
 
+/// Intersects a child iframe's local viewport with the visible portion of `frame_in_parent`
+/// clipped by `parent_viewport`.
+///
+/// `frame_in_parent` and `parent_viewport` are in the parent window's viewport coordinates;
+/// `child_viewport` and the returned rectangle are in the child iframe's local viewport
+/// coordinates. Returns a zero-size rectangle at `(0, 0)` when the frame is completely clipped
+/// out of view, and falls back to `child_viewport` if either parent rectangle has non-finite
+/// values or non-positive dimensions.
+pub fn intersect_iframe_viewport(
+    child_viewport: Rect,
+    frame_in_parent: Rect,
+    parent_viewport: Rect,
+) -> Rect {
+    let valid = |rect: Rect| {
+        rect.x.is_finite()
+            && rect.y.is_finite()
+            && rect.width.is_finite()
+            && rect.height.is_finite()
+            && rect.width > 0.0
+            && rect.height > 0.0
+    };
+    if !valid(frame_in_parent) || !valid(parent_viewport) {
+        return child_viewport;
+    }
+
+    let left = parent_viewport.x.max(frame_in_parent.x);
+    let top = parent_viewport.y.max(frame_in_parent.y);
+    let right =
+        (parent_viewport.x + parent_viewport.width).min(frame_in_parent.x + frame_in_parent.width);
+    let bottom = (parent_viewport.y + parent_viewport.height)
+        .min(frame_in_parent.y + frame_in_parent.height);
+
+    let ix0 = child_viewport.x.max(left - frame_in_parent.x);
+    let iy0 = child_viewport.y.max(top - frame_in_parent.y);
+    let ix1 = (child_viewport.x + child_viewport.width).min(right - frame_in_parent.x);
+    let iy1 = (child_viewport.y + child_viewport.height).min(bottom - frame_in_parent.y);
+
+    if !ix0.is_finite()
+        || !iy0.is_finite()
+        || !ix1.is_finite()
+        || !iy1.is_finite()
+        || ix1 <= ix0
+        || iy1 <= iy0
+    {
+        return Rect::new(0.0, 0.0, 0.0, 0.0);
+    }
+
+    Rect::new(ix0, iy0, ix1 - ix0, iy1 - iy0)
+}
+
 /// Computes the final fixed-strategy placement for `floating` relative to `anchor` inside
 /// `viewport`, matching Radix Popper's Floating UI middleware pipeline:
 /// `offset` -> `shift` (when `avoid_collisions`) -> `flip` (resetting to re-run `offset` and
@@ -981,5 +1031,168 @@ mod tests {
         );
         assert!(pos.x.is_finite() && pos.y.is_finite());
         assert_eq!(pos.available_width, 76.0);
+    }
+
+    #[test]
+    fn iframe_viewport_fully_visible_keeps_child_bounds() {
+        let child = Rect::new(0.0, 0.0, 324.0, 360.0);
+        let frame = Rect::new(33.0, 120.0, 324.0, 360.0);
+        let parent = Rect::new(0.0, 0.0, 390.0, 844.0);
+        assert_eq!(intersect_iframe_viewport(child, frame, parent), child);
+    }
+
+    #[test]
+    fn iframe_viewport_bottom_clipped_flips_to_top() {
+        let child = Rect::new(0.0, 0.0, 324.0, 360.0);
+        let frame = Rect::new(33.0, 504.0, 324.0, 360.0);
+        let parent = Rect::new(0.0, 0.0, 390.0, 844.0);
+        let visible = intersect_iframe_viewport(child, frame, parent);
+        assert_eq!(visible, Rect::new(0.0, 0.0, 324.0, 340.0));
+
+        // Plenty of room above inside the visible slice, very little below.
+        let trigger = Rect::new(16.0, 270.0, 292.0, 40.0);
+        let floating = Rect::new(0.0, 0.0, 292.0, 240.0);
+        let pos = compute_position(
+            trigger,
+            floating,
+            visible,
+            1.0,
+            &PositionOptions {
+                side: Side::Bottom,
+                align: Align::Start,
+                side_offset: 6.0,
+                collision_padding: Padding::all(12.0),
+                ..Default::default()
+            },
+        );
+        assert_eq!(pos.side, Side::Top);
+        assert_eq!(pos.y, 24.0);
+        assert_eq!(pos.available_height, 252.0);
+    }
+
+    #[test]
+    fn iframe_viewport_top_clipped_stays_bottom_and_bounds_available_height() {
+        let child = Rect::new(0.0, 0.0, 324.0, 360.0);
+        let frame = Rect::new(33.0, -120.0, 324.0, 360.0);
+        let parent = Rect::new(0.0, 0.0, 390.0, 844.0);
+        let visible = intersect_iframe_viewport(child, frame, parent);
+        assert_eq!(visible, Rect::new(0.0, 120.0, 324.0, 240.0));
+
+        let trigger = Rect::new(16.0, 150.0, 292.0, 40.0);
+        let floating = Rect::new(0.0, 0.0, 292.0, 240.0);
+        let pos = compute_position(
+            trigger,
+            floating,
+            visible,
+            1.0,
+            &PositionOptions {
+                side: Side::Bottom,
+                align: Align::Start,
+                side_offset: 6.0,
+                collision_padding: Padding::all(12.0),
+                ..Default::default()
+            },
+        );
+        assert_eq!(pos.side, Side::Bottom);
+        assert_eq!(pos.y, 196.0);
+        assert_eq!(pos.available_height, 152.0);
+        assert!(!pos.reference_hidden);
+    }
+
+    #[test]
+    fn iframe_viewport_horizontally_clipped() {
+        let child = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let frame = Rect::new(-50.0, 100.0, 400.0, 300.0);
+        let parent = Rect::new(0.0, 0.0, 320.0, 844.0);
+        assert_eq!(
+            intersect_iframe_viewport(child, frame, parent),
+            Rect::new(50.0, 0.0, 320.0, 300.0)
+        );
+    }
+
+    #[test]
+    fn iframe_viewport_disjoint_returns_zero_rect_and_hides_reference() {
+        let child = Rect::new(0.0, 0.0, 324.0, 360.0);
+        let frame = Rect::new(33.0, 900.0, 324.0, 360.0);
+        let parent = Rect::new(0.0, 0.0, 390.0, 844.0);
+        let visible = intersect_iframe_viewport(child, frame, parent);
+        assert_eq!(visible, Rect::new(0.0, 0.0, 0.0, 0.0));
+
+        let pos = compute_position(
+            Rect::new(16.0, 37.0, 292.0, 40.0),
+            Rect::new(0.0, 0.0, 292.0, 240.0),
+            visible,
+            1.0,
+            &PositionOptions {
+                side: Side::Bottom,
+                align: Align::Start,
+                side_offset: 6.0,
+                collision_padding: Padding::all(12.0),
+                ..Default::default()
+            },
+        );
+        assert!(pos.x.is_finite() && pos.y.is_finite());
+        assert!(pos.reference_hidden);
+    }
+
+    #[test]
+    fn iframe_viewport_nested_folds_outermost_to_innermost() {
+        let grandparent = Rect::new(0.0, 0.0, 1000.0, 600.0);
+        let outer_vp = Rect::new(0.0, 0.0, 500.0, 400.0);
+        let outer_in_grandparent = Rect::new(100.0, 400.0, 500.0, 400.0);
+        let inner_vp = Rect::new(0.0, 0.0, 300.0, 250.0);
+        let inner_in_outer = Rect::new(20.0, 100.0, 300.0, 250.0);
+
+        let visible_outer = intersect_iframe_viewport(outer_vp, outer_in_grandparent, grandparent);
+        assert_eq!(visible_outer, Rect::new(0.0, 0.0, 500.0, 200.0));
+
+        let visible_inner = intersect_iframe_viewport(inner_vp, inner_in_outer, visible_outer);
+        assert_eq!(visible_inner, Rect::new(0.0, 0.0, 300.0, 100.0));
+    }
+
+    #[test]
+    fn iframe_viewport_invalid_parent_falls_back_to_child() {
+        let child = Rect::new(0.0, 0.0, 324.0, 360.0);
+        let valid = Rect::new(0.0, 0.0, 390.0, 844.0);
+        for invalid in [
+            Rect::new(0.0, 0.0, 0.0, 360.0),
+            Rect::new(0.0, 0.0, 324.0, -10.0),
+            Rect::new(f64::NAN, 0.0, 324.0, 360.0),
+            Rect::new(0.0, f64::INFINITY, 324.0, 360.0),
+        ] {
+            assert_eq!(intersect_iframe_viewport(child, invalid, valid), child);
+            assert_eq!(intersect_iframe_viewport(child, valid, invalid), child);
+        }
+    }
+
+    #[test]
+    fn iframe_viewport_select_mobile_bounds_weekly_inside_host() {
+        let floating = Rect::new(0.0, 0.0, 278.0, 240.0);
+        let opts = PositionOptions {
+            side: Side::Bottom,
+            align: Align::Start,
+            side_offset: 6.0,
+            collision_padding: Padding::all(12.0),
+            ..Default::default()
+        };
+        for (parent_w, frame_x, frame_y, frame_w) in
+            [(390.0, 21.0, 564.0, 348.0), (320.0, 21.0, 586.0, 278.0)]
+        {
+            let parent = Rect::new(0.0, 0.0, parent_w, 844.0);
+            let child = Rect::new(0.0, 0.0, frame_w, 360.0);
+            let frame = Rect::new(frame_x, frame_y, frame_w, 360.0);
+            let visible = intersect_iframe_viewport(child, frame, parent);
+            let trigger = Rect::new(8.0, 37.0, frame_w - 16.0, 40.0);
+            let pos = compute_position(trigger, floating, visible, 1.0, &opts);
+            assert_eq!(pos.side, Side::Bottom);
+            assert_eq!(pos.y, 83.0);
+            assert!(
+                pos.y + pos.available_height <= visible.y + visible.height - 12.0 + 1e-6,
+                "parent_w={parent_w}"
+            );
+            // Top pad (8) + label/gap (~34) + Daily (44) + Weekly (44) + bottom pad (8).
+            assert!(pos.available_height >= 138.0, "parent_w={parent_w}");
+            assert!(frame_y + pos.y + 130.0 <= 844.0, "parent_w={parent_w}");
+        }
     }
 }

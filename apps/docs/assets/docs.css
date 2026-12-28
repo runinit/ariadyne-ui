@@ -1994,17 +1994,67 @@ html {
   .launch-hero-panel {
     padding: var(--s-5);
   }
+  .docs-shell {
+    padding-inline: var(--s-3);
+  }
+  .docs-mobile {
+    min-height: 0;
+    padding-block: var(--s-2);
+    gap: var(--s-1) var(--s-2);
+  }
+  .docs-brand-seal {
+    width: 32px;
+    height: 32px;
+  }
+  .docs-brand-seal .docs-brand-mark {
+    width: 20px;
+    height: 20px;
+  }
+  .docs-main {
+    padding-top: var(--s-3);
+  }
+  .docs-article {
+    gap: var(--s-4);
+  }
+  .docs-intro {
+    padding: var(--s-1) 0 var(--s-2);
+    gap: var(--s-1);
+  }
+  .docs-intro > p {
+    font-size: var(--fs-body);
+    line-height: 1.45;
+  }
+  .docs-intro-meta {
+    line-height: 1.35;
+  }
+  .docs-section {
+    gap: var(--s-3);
+  }
+  .docs-section h2 {
+    font-size: var(--fs-title);
+  }
   .docs-preview-toolbar {
-    padding: var(--s-3);
+    padding: var(--s-2);
+    gap: var(--s-1) var(--s-2);
   }
   .docs-preview-tools {
-    gap: var(--s-2);
+    gap: var(--s-1);
   }
   .docs-preview-tools .docs-tool-btn {
     min-height: 36px;
   }
+  .docs-preview > [data-slot="tabs"] {
+    gap: 0;
+  }
+  .docs-workbench-controls {
+    padding: var(--s-1) var(--s-3);
+    gap: var(--s-1) var(--s-3);
+  }
+  .docs-workbench-choice {
+    gap: var(--s-1);
+  }
   .docs-preview-stage {
-    padding: var(--s-4);
+    padding: var(--s-2);
   }
   .docs-catalog-filters {
     padding: var(--s-4);

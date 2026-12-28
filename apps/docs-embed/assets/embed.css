@@ -4,6 +4,8 @@ html:has(#embed-stage[data-widget="hero-assembly"]) body { background: transpare
 #embed-stage { box-sizing: border-box; min-height: 140px; display: grid; align-items: center; padding: 16px; grid-template-columns: minmax(0, 1fr); }
 #embed-stage:is([data-name="bento-grid"], [data-name="bento-builder"]) { padding: 8px; }
 #embed-stage:is([data-name="bento-grid"], [data-name="bento-builder"]) .embed-demo { padding: 0; }
+#embed-stage[data-name="select"] { align-items: start; padding-top: 8px; }
+#embed-stage[data-name="select"] .embed-demo { padding-top: 0; }
 .embed-content { min-width: 0; width: 100%; display: flex; justify-content: center; }
 #embed-stage[data-widget] { padding: 0; }
 #embed-stage:is([data-widget="pigment"], [data-widget="atmosphere"]),

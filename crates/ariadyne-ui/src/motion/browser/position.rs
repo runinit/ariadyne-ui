@@ -5,11 +5,13 @@ use super::{
     frame::{self, Ticker},
     overlay::call_popover_method,
 };
-use crate::position::{ComputedPosition, PositionOptions, Rect, compute_position};
+use crate::position::{
+    ComputedPosition, PositionOptions, Rect, compute_position, intersect_iframe_viewport,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use wasm_bindgen::JsCast;
-use web_sys::{Element, Event, HtmlElement};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{Document, Element, Event, HtmlElement, Window};
 
 /// Anchor target for overlay positioning: either a DOM element or a viewport coordinate.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +48,7 @@ pub(crate) struct PositionGuard {
     _resizes: Option<Resizes>,
     _window_resize: Option<Listener>,
     _scroll: Option<Listener>,
+    _ancestor_listeners: Vec<Listener>,
     _pending: Rc<RefCell<Option<Ticker>>>,
 }
 
@@ -65,22 +68,109 @@ impl Drop for PositionGuard {
     }
 }
 
-fn viewport_rect() -> Rect {
-    let doc_el = dom::document().and_then(|d| d.document_element());
-    let window = dom::window();
+const MAX_IFRAME_DEPTH: usize = 8;
+
+fn local_viewport_rect(window: &Window) -> Rect {
+    let doc_el = js_sys::Reflect::get(window, &JsValue::from_str("document"))
+        .ok()
+        .and_then(|doc| doc.dyn_into::<Document>().ok())
+        .and_then(|doc| doc.document_element());
     let width = doc_el
         .as_ref()
         .map(|el| el.client_width() as f64)
         .filter(|&w| w > 0.0)
-        .or_else(|| window.as_ref()?.inner_width().ok()?.as_f64())
+        .or_else(|| window.inner_width().ok()?.as_f64())
         .unwrap_or(0.0);
     let height = doc_el
         .as_ref()
         .map(|el| el.client_height() as f64)
         .filter(|&h| h > 0.0)
-        .or_else(|| window.as_ref()?.inner_height().ok()?.as_f64())
+        .or_else(|| window.inner_height().ok()?.as_f64())
         .unwrap_or(0.0);
     Rect::new(0.0, 0.0, width, height)
+}
+
+fn frame_content_rect(frame: &Element) -> Rect {
+    let rect = frame.get_bounding_client_rect();
+    let border_left = frame.client_left() as f64;
+    let border_top = frame.client_top() as f64;
+    if border_left == 0.0 && border_top == 0.0 {
+        return Rect::new(rect.left(), rect.top(), rect.width(), rect.height());
+    }
+    let cw = frame.client_width() as f64;
+    let ch = frame.client_height() as f64;
+    let width = if cw > 0.0 {
+        cw.min((rect.width() - border_left).max(0.0))
+    } else {
+        (rect.width() - 2.0 * border_left).max(0.0)
+    };
+    let height = if ch > 0.0 {
+        ch.min((rect.height() - border_top).max(0.0))
+    } else {
+        (rect.height() - 2.0 * border_top).max(0.0)
+    };
+    Rect::new(
+        rect.left() + border_left,
+        rect.top() + border_top,
+        width,
+        height,
+    )
+}
+
+/// Collects `(parent_window, frame_element)` pairs for same-origin ancestor iframes, ordered
+/// from innermost parent to outermost ancestor (up to `MAX_IFRAME_DEPTH`).
+fn same_origin_ancestors(start: &Window) -> Vec<(Window, Element)> {
+    let mut ancestors = Vec::new();
+    let mut current = start.clone();
+    for _ in 0..MAX_IFRAME_DEPTH {
+        let Ok(Some(parent)) = current.parent() else {
+            break;
+        };
+        if parent == current {
+            break;
+        }
+        // `frameElement` is null (or throws) across cross-origin boundaries. Check
+        // `parent.document` via `Reflect::get` so unusual sandboxes or `document.domain`
+        // mismatches degrade cleanly without throwing.
+        let Ok(Some(frame_el)) = current.frame_element() else {
+            break;
+        };
+        let accessible = js_sys::Reflect::get(&parent, &JsValue::from_str("document"))
+            .ok()
+            .and_then(|doc| doc.dyn_into::<Document>().ok())
+            .is_some();
+        if !accessible {
+            break;
+        }
+        ancestors.push((parent.clone(), frame_el));
+        current = parent;
+    }
+    ancestors
+}
+
+fn viewport_rect(ancestors: &[(Window, Element)]) -> Rect {
+    let Some(window) = dom::window() else {
+        return Rect::new(0.0, 0.0, 0.0, 0.0);
+    };
+    if ancestors.is_empty() {
+        return local_viewport_rect(&window);
+    }
+    let Some((top_parent, _)) = ancestors.last() else {
+        return local_viewport_rect(&window);
+    };
+    // Fold outermost -> innermost so each nested iframe is clipped against its parent's visible
+    // intersection rather than assuming the full iframe rectangle is on screen.
+    let mut visible = local_viewport_rect(top_parent);
+    for (idx, (_, frame_el)) in ancestors.iter().enumerate().rev() {
+        let child_window = idx
+            .checked_sub(1)
+            .and_then(|prev| ancestors.get(prev))
+            .map_or(&window, |(parent, _)| parent);
+        let child_vp = local_viewport_rect(child_window);
+        let frame_rect = frame_content_rect(frame_el);
+        visible = intersect_iframe_viewport(child_vp, frame_rect, visible);
+    }
+    visible
 }
 
 fn dpr() -> f64 {
@@ -210,6 +300,7 @@ fn measure_and_apply(
     z_index: &str,
     wrote_prefix_aliases: &Cell<bool>,
     prev_constrained: &Cell<bool>,
+    ancestors: &[(Window, Element)],
 ) -> Option<MeasuredSizes> {
     let (anchor_rect, anchor_size) = match anchor {
         OverlayAnchor::Element(el) => {
@@ -221,7 +312,7 @@ fn measure_and_apply(
         }
         OverlayAnchor::Point(x, y) => (Rect::new(*x, *y, 0.0, 0.0), (0.0, 0.0)),
     };
-    let viewport = viewport_rect();
+    let viewport = viewport_rect(ancestors);
     let ratio = dpr();
     let mut options = config.options;
     options.rtl = rtl;
@@ -375,6 +466,11 @@ pub(crate) fn mount(
     let wrote_prefix_aliases = Rc::new(Cell::new(false));
     let prev_constrained = Rc::new(Cell::new(false));
     let updating = Rc::new(Cell::new(false));
+    let ancestors = Rc::new(
+        dom::window()
+            .map(|window| same_origin_ancestors(&window))
+            .unwrap_or_default(),
+    );
     let sizes: Rc<RefCell<MeasuredSizes>> = Rc::new(RefCell::new((
         (0.0_f64, 0.0_f64),
         (0.0_f64, 0.0_f64),
@@ -388,8 +484,11 @@ pub(crate) fn mount(
             updating.clone(),
             sizes.clone(),
         );
-        let (wrote_prefix_aliases, prev_constrained) =
-            (wrote_prefix_aliases.clone(), prev_constrained.clone());
+        let (wrote_prefix_aliases, prev_constrained, ancestors) = (
+            wrote_prefix_aliases.clone(),
+            prev_constrained.clone(),
+            ancestors.clone(),
+        );
         Rc::new(move || {
             if updating.get() {
                 return;
@@ -404,6 +503,7 @@ pub(crate) fn mount(
                 &z_index,
                 &wrote_prefix_aliases,
                 &prev_constrained,
+                &ancestors,
             ) {
                 *sizes.borrow_mut() = measured;
             }
@@ -485,6 +585,20 @@ pub(crate) fn mount(
         None => (None, None),
     };
 
+    let mut ancestor_listeners = Vec::with_capacity(ancestors.len() * 2);
+    for (parent, _) in ancestors.iter() {
+        let on_resize = {
+            let schedule = schedule.clone();
+            dom::listen(parent, "resize", move |_: Event| schedule())
+        };
+        let on_scroll = {
+            let schedule = schedule.clone();
+            dom::capture(parent, "scroll", move |_: Event| schedule())
+        };
+        ancestor_listeners.push(on_resize);
+        ancestor_listeners.push(on_scroll);
+    }
+
     PositionGuard {
         anchor,
         write_anchor_attrs: config.write_anchor_attrs,
@@ -493,6 +607,7 @@ pub(crate) fn mount(
         _resizes: resizes,
         _window_resize: window_resize,
         _scroll: scroll,
+        _ancestor_listeners: ancestor_listeners,
         _pending: pending,
     }
 }
