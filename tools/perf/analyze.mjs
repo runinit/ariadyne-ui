@@ -2590,6 +2590,14 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   lines.push(`| Deployment Status | ${manifest.deploymentStatus ?? "unverified"} |`);
   lines.push(`| Run ID | ${manifest.runId ?? "unknown"} |`);
   lines.push(`| Readiness Version | ${readinessVersion} |`);
+  const preset = manifest.preset ?? manifest.args?.preset ?? null;
+  if (preset) {
+    const presetNote =
+      preset === "quick"
+        ? " (quick dev check; use --preset=standard or --preset=full for phase gates)"
+        : "";
+    lines.push(`| Preset | \`${preset}\`${presetNote} |`);
+  }
   lines.push(`| Command | \`${manifest.command ?? "unknown"}\` |`);
   lines.push(`| Seed | ${manifest.seed ?? "none"} |`);
   lines.push(`| Assertions | ${analysis.assertionsSummary?.passed ?? 0}/${analysis.assertionsSummary?.total ?? 0} passed (${analysis.assertionsSummary?.failed ?? 0} failed) |`);

@@ -126,6 +126,7 @@ export async function runP3Dropdowns(ctx) {
   for (const profile of profiles) {
     const inputKind = profile.hasTouch ? "touch" : "pointer";
     for (let visit = 0; visit < visits; visit++) {
+      const seenFullPage = new Set();
       const orderedConditions = deterministicVisitOrder(conditions, visit);
       for (const condition of orderedConditions) {
         // 1. Host pickers on /docs/organism-assembly (skip isolated).
@@ -242,10 +243,24 @@ export async function runP3Dropdowns(ctx) {
         // 2. Embedded Sort notes DropdownMenu.
         const dmCondition = condition === "isolated" ? "isolated" : "full-page";
         const dmScopeTag = condition === "isolated" ? "isolated" : "embed";
+        const fullPageKey = `${profile.id}|${visit}`;
+        const runSingleEmbeds = dmCondition === "isolated" || !seenFullPage.has(fullPageKey);
+        if (dmCondition !== "isolated" && runSingleEmbeds) {
+          seenFullPage.add(fullPageKey);
+        }
         const dmUrl =
           condition === "isolated"
             ? `${baseUrl}/embed/?name=dropdown-menu&revision=0&compact=false`
             : `${baseUrl}/docs/dropdown-menu`;
+        const selUrl =
+          condition === "isolated"
+            ? `${baseUrl}/embed/?name=select&revision=0&compact=false`
+            : `${baseUrl}/docs/select`;
+        const mbUrl =
+          condition === "isolated"
+            ? `${baseUrl}/embed/?name=menubar&revision=0&compact=false`
+            : `${baseUrl}/docs/menubar`;
+        if (runSingleEmbeds) {
         let dmSession = null;
         try {
           dmSession = await createPageContext(browser, profile, {
@@ -435,6 +450,17 @@ export async function runP3Dropdowns(ctx) {
             const origViewport = profile.viewport;
             await page.setViewportSize({ width: origViewport.width, height: 340 });
             await page.waitForTimeout(120);
+            if (scope !== page.mainFrame()) {
+              const frameEl = await scope.frameElement().catch(() => null);
+              if (frameEl) {
+                await frameEl
+                  .evaluate((el) => {
+                    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+                  })
+                  .catch(() => {});
+                await page.waitForTimeout(40);
+              }
+            }
             const flipRec = await measureMenuInteraction({
               page,
               targetFrame: scope,
@@ -463,6 +489,11 @@ export async function runP3Dropdowns(ctx) {
               flipRec.geometry.contentRect,
             );
             await page.setViewportSize(origViewport);
+            if (scope !== page.mainFrame()) {
+              await page
+                .evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }))
+                .catch(() => {});
+            }
             await page.waitForTimeout(100);
 
             // Rapid reopen during exit.
@@ -480,30 +511,32 @@ export async function runP3Dropdowns(ctx) {
 
             // Memory lifetime check: 20 open/close cycles on visit 0 desktop-1280.
             if (visit === 0 && profile.id === "desktop-1280") {
-              const beforeMem = await collectMemorySnapshot(page);
-              result.memorySnapshots.push({
-                workload: "p3",
-                profile: profile.id,
-                condition: dmCondition,
-                visit,
-                stage: "pre-20-cycles",
-                ...beforeMem,
-              });
-              for (let c = 0; c < 20; c++) {
-                await trig.click();
-                await content.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
-                await page.keyboard.press("Escape");
-                await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+              if (options.skipMemoryCycles !== true) {
+                const beforeMem = await collectMemorySnapshot(page);
+                result.memorySnapshots.push({
+                  workload: "p3",
+                  profile: profile.id,
+                  condition: dmCondition,
+                  visit,
+                  stage: "pre-20-cycles",
+                  ...beforeMem,
+                });
+                for (let c = 0; c < 20; c++) {
+                  await trig.click();
+                  await content.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+                  await page.keyboard.press("Escape");
+                  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+                }
+                const afterMem = await collectMemorySnapshot(page);
+                result.memorySnapshots.push({
+                  workload: "p3",
+                  profile: profile.id,
+                  condition: dmCondition,
+                  visit,
+                  stage: "post-20-cycles",
+                  ...afterMem,
+                });
               }
-              const afterMem = await collectMemorySnapshot(page);
-              result.memorySnapshots.push({
-                workload: "p3",
-                profile: profile.id,
-                condition: dmCondition,
-                visit,
-                stage: "post-20-cycles",
-                ...afterMem,
-              });
               await page.mouse.move(1, 1);
               await page.waitForTimeout(300);
               const idleTrace = await captureIdleTrace(cdp, 1000);
@@ -582,10 +615,6 @@ export async function runP3Dropdowns(ctx) {
         }
 
         // 3. Embedded Select (`#embed-rhythm-select`).
-        const selUrl =
-          condition === "isolated"
-            ? `${baseUrl}/embed/?name=select&revision=0&compact=false`
-            : `${baseUrl}/docs/select`;
         let selSession = null;
         try {
           selSession = await createPageContext(browser, profile, {
@@ -715,10 +744,6 @@ export async function runP3Dropdowns(ctx) {
         }
 
         // 4. Embedded Menubar.
-        const mbUrl =
-          condition === "isolated"
-            ? `${baseUrl}/embed/?name=menubar&revision=0&compact=false`
-            : `${baseUrl}/docs/menubar`;
         let mbSession = null;
         try {
           mbSession = await createPageContext(browser, profile, {
@@ -821,6 +846,7 @@ export async function runP3Dropdowns(ctx) {
         } finally {
           if (mbSession?.context) await mbSession.context.close().catch(() => {});
         }
+        }
 
         // Dedicated traced attribution pass on visit 0.
         if (options.captureTraces && visit === 0) {
@@ -897,8 +923,9 @@ export async function runP3Dropdowns(ctx) {
               );
             }
 
-            // Sort notes DropdownMenu trace.
-            await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
+            if (runSingleEmbeds) {
+              // Sort notes DropdownMenu trace.
+              await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
             const dmTraceReadiness = await waitForPrimaryControlReady(page, {
               workload: "p3",
               condition: dmCondition,
@@ -1021,6 +1048,7 @@ export async function runP3Dropdowns(ctx) {
                   traced: true,
                 }),
               );
+            }
             }
 
             const traceData = await stopCdpTrace(cdp);

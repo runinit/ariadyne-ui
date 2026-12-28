@@ -13,6 +13,38 @@ import { analyzeRun, parseTrace, renderMarkdownReport } from "./analyze.mjs";
 
 const FULL_MATRIX_PROFILES = ["desktop-1280", "desktop-cpu4x", "mobile-390-touch", "mobile-320-touch"];
 const VALID_CONDITIONS = ["full-gallery", "main-only", "isolated", "full-page"];
+const PRESETS = {
+  quick: {
+    workloadsRaw: "p1,p2,p3",
+    conditionsRaw: "full-gallery",
+    profilesRaw: "desktop-1280",
+    visitsRaw: "1",
+    repsRaw: "5",
+    noTraces: true,
+    allCompanionVisits: false,
+    skipMemoryCycles: true,
+  },
+  standard: {
+    workloadsRaw: "p1,p2,p3",
+    conditionsRaw: "full-gallery,main-only,isolated",
+    profilesRaw: "desktop-1280",
+    visitsRaw: "3",
+    repsRaw: "10",
+    noTraces: false,
+    allCompanionVisits: false,
+    skipMemoryCycles: false,
+  },
+  full: {
+    workloadsRaw: "p1,p2,p3",
+    conditionsRaw: "full-gallery,main-only,isolated",
+    profilesRaw: "desktop-1280",
+    visitsRaw: "5",
+    repsRaw: "20",
+    noTraces: false,
+    allCompanionVisits: true,
+    skipMemoryCycles: false,
+  },
+};
 
 const USAGE = `Usage: node tools/perf/run.mjs [options]
 
@@ -24,14 +56,16 @@ Options:
   --snapshot-dir=<path>             Published snapshot cache (default: target/perf/published-snapshot)
   --refresh-snapshot                Force a fresh published snapshot download
   --gallery-dir=<path>              Optional separate gallery bundle directory
+  --preset=quick|standard|full      Run preset (default: standard); explicit flags override preset defaults
+  --all-companion-visits            Verify post-scroll companions on every visit (default: true in full, false in quick/standard)
   --workloads=p1,p2,p3              Comma-separated workload IDs
   --conditions=full-gallery,main-only,isolated
                                     Comma-separated routing conditions
   --profiles=desktop-1280           Comma-separated profile IDs (default: desktop-1280)
   --full-matrix                     Use all four profiles:
                                     desktop-1280, desktop-cpu4x, mobile-390-touch, mobile-320-touch
-  --visits=<n>                      Independent visits per condition (default: 5)
-  --reps=<n>                        Warm repetitions per condition (default: 20)
+  --visits=<n>                      Independent visits per condition (preset default: quick=1, standard=3, full=5)
+  --reps=<n>                        Warm repetitions per condition (preset default: quick=5, standard=10, full=20)
   --seed=<n>                        Deterministic seed (default: 20261227)
   --out-dir=<path>                  Artifact output root (default: target/perf)
   --run-id=<id>                     Run ID (default: UTC timestamp + source + git short sha)
@@ -43,6 +77,7 @@ Options:
 `;
 
 const VALUE_FLAG_KEYS = {
+  preset: "preset",
   source: "source",
   dir: "dir",
   "base-path": "basePath",
@@ -63,6 +98,7 @@ const BOOLEAN_FLAG_KEYS = {
   "refresh-snapshot": "refreshSnapshot",
   "full-matrix": "fullMatrix",
   "no-traces": "noTraces",
+  "all-companion-visits": "allCompanionVisits",
   "allow-competing-load": "allowCompetingLoad",
   "strict-idle": "strictIdle",
   help: "help",
@@ -86,6 +122,7 @@ function parseIntegerFlag(name, value, { min = null } = {}) {
 
 function parseCli(argv) {
   const parsed = {
+    preset: "standard",
     source: "local",
     dir: "target/dx/docs/release/web/public",
     basePath: null,
@@ -94,20 +131,22 @@ function parseCli(argv) {
     snapshotDir: "target/perf/published-snapshot",
     refreshSnapshot: false,
     galleryDir: null,
-    workloadsRaw: "p1,p2,p3",
-    conditionsRaw: "full-gallery,main-only,isolated",
-    profilesRaw: "desktop-1280",
+    workloadsRaw: null,
+    conditionsRaw: null,
+    profilesRaw: null,
     fullMatrix: false,
-    visitsRaw: "5",
-    repsRaw: "20",
+    visitsRaw: null,
+    repsRaw: null,
     seedRaw: "20261227",
     outDir: "target/perf",
     runId: null,
     gpu: "auto",
-    noTraces: false,
+    noTraces: null,
+    allCompanionVisits: null,
     allowCompetingLoad: false,
     strictIdle: false,
     help: false,
+    providedFlags: new Set(),
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -135,6 +174,7 @@ function parseCli(argv) {
         else throw new Error(`Invalid boolean value for --${name}: ${value}`);
       }
       parsed[BOOLEAN_FLAG_KEYS[name]] = boolValue;
+      parsed.providedFlags.add(name);
       continue;
     }
     if (!(name in VALUE_FLAG_KEYS)) throw new Error(`Unknown flag: --${name}`);
@@ -146,6 +186,7 @@ function parseCli(argv) {
     }
     const key = VALUE_FLAG_KEYS[name];
     parsed[key] = value;
+    parsed.providedFlags.add(name);
     if (name === "base-path") parsed.basePathProvided = true;
   }
   return parsed;
@@ -206,6 +247,15 @@ function parseConfiguration(argv) {
   const parsed = parseCli(argv);
   if (parsed.help) return { help: true };
 
+  const presetName = String(parsed.preset ?? "standard").trim().toLowerCase();
+  if (!Object.hasOwn(PRESETS, presetName)) {
+    throw new Error(
+      `--preset must be one of ${Object.keys(PRESETS).join(", ")}, got: ${parsed.preset}`,
+    );
+  }
+  const preset = PRESETS[presetName];
+  const provided = parsed.providedFlags;
+
   const source = String(parsed.source).toLowerCase();
   if (source !== "local" && source !== "published") {
     throw new Error(`--source must be "local" or "published", got: ${parsed.source}`);
@@ -215,12 +265,23 @@ function parseConfiguration(argv) {
     throw new Error(`--gpu must be "auto", "swiftshader", or "hardware", got: ${parsed.gpu}`);
   }
 
-  const visits = parseIntegerFlag("visits", parsed.visitsRaw, { min: 1 });
-  const reps = parseIntegerFlag("reps", parsed.repsRaw, { min: 1 });
+  const visitsRaw = provided.has("visits") ? parsed.visitsRaw : preset.visitsRaw;
+  const repsRaw = provided.has("reps") ? parsed.repsRaw : preset.repsRaw;
+  const workloadsRaw = provided.has("workloads") ? parsed.workloadsRaw : preset.workloadsRaw;
+  const conditionsRaw = provided.has("conditions") ? parsed.conditionsRaw : preset.conditionsRaw;
+  const profilesRaw = provided.has("profiles") ? parsed.profilesRaw : preset.profilesRaw;
+  const noTraces = provided.has("no-traces") ? Boolean(parsed.noTraces) : preset.noTraces;
+  const allCompanionVisits = provided.has("all-companion-visits")
+    ? Boolean(parsed.allCompanionVisits)
+    : preset.allCompanionVisits;
+  const skipMemoryCycles = preset.skipMemoryCycles;
+
+  const visits = parseIntegerFlag("visits", visitsRaw, { min: 1 });
+  const reps = parseIntegerFlag("reps", repsRaw, { min: 1 });
   const seed = parseIntegerFlag("seed", parsed.seedRaw);
 
   const knownWorkloadIds = collectionIds(WORKLOADS, WORKLOAD_IDS);
-  const selectedWorkloads = splitList(parsed.workloadsRaw);
+  const selectedWorkloads = splitList(workloadsRaw);
   if (selectedWorkloads.length === 0) throw new Error("--workloads must name at least one workload");
   for (const id of selectedWorkloads) {
     if (knownWorkloadIds.length > 0 && !knownWorkloadIds.includes(id)) {
@@ -231,7 +292,7 @@ function parseConfiguration(argv) {
     }
   }
 
-  const selectedConditions = splitList(parsed.conditionsRaw);
+  const selectedConditions = splitList(conditionsRaw);
   if (selectedConditions.length === 0) throw new Error("--conditions must name at least one condition");
   for (const condition of selectedConditions) {
     if (!VALID_CONDITIONS.includes(condition)) {
@@ -240,7 +301,7 @@ function parseConfiguration(argv) {
   }
 
   const knownProfileIds = collectionIds(PROFILES);
-  const selectedProfiles = parsed.fullMatrix ? [...FULL_MATRIX_PROFILES] : splitList(parsed.profilesRaw);
+  const selectedProfiles = parsed.fullMatrix ? [...FULL_MATRIX_PROFILES] : splitList(profilesRaw);
   if (selectedProfiles.length === 0) throw new Error("--profiles must name at least one profile");
   const selectedProfileObjects = selectedProfiles.map((id) => {
     const profile = lookupEntry(PROFILES, id);
@@ -255,6 +316,7 @@ function parseConfiguration(argv) {
 
   return {
     help: false,
+    preset: presetName,
     source,
     dir: String(parsed.dir),
     basePathProvided: parsed.basePathProvided,
@@ -274,7 +336,9 @@ function parseConfiguration(argv) {
     outDir,
     runId,
     gpu,
-    noTraces: Boolean(parsed.noTraces),
+    noTraces,
+    allCompanionVisits,
+    skipMemoryCycles,
     allowCompetingLoad: Boolean(parsed.allowCompetingLoad),
     strictIdle: Boolean(parsed.strictIdle),
     rawCliArgs: argv.slice(),
@@ -494,6 +558,7 @@ async function main(argv) {
 
     const runDirInfo = createRunDirectory({ outRoot: config.outDir, runId: config.runId });
     const parsedArgs = {
+      preset: config.preset,
       source: config.source,
       dir: config.dir,
       basePath: effectiveBasePath,
@@ -512,6 +577,8 @@ async function main(argv) {
       runId: runDirInfo.runId,
       gpu: config.gpu,
       noTraces: config.noTraces,
+      allCompanionVisits: config.allCompanionVisits,
+      skipMemoryCycles: config.skipMemoryCycles,
       allowCompetingLoad: config.allowCompetingLoad,
       strictIdle: config.strictIdle,
     };
@@ -528,10 +595,13 @@ async function main(argv) {
       conditions: config.selectedConditions,
       installConditionRoute,
       options: {
+        preset: config.preset,
         visits: config.visits,
         warmReps: config.reps,
         seed: config.seed,
         captureTraces: !config.noTraces,
+        allCompanionVisits: config.allCompanionVisits,
+        skipMemoryCycles: config.skipMemoryCycles,
       },
       writeTraceGzip: async (...traceArgs) => {
         let name;
@@ -615,6 +685,7 @@ async function main(argv) {
     const provenance = environment.provenance ?? {};
     const manifest = {
       schemaVersion: "2.0",
+      preset: config.preset,
       runId: runDirInfo.runId,
       command: process.argv.join(" "),
       args: parsedArgs,

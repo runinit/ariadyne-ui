@@ -594,7 +594,11 @@ export async function runP1Assembly(ctx) {
           }
 
           // Separate post-scroll companion verification AFTER primary measurements and idle trace.
-          if (condition !== "isolated" && condition !== "isolated-gallery") {
+          if (
+            condition !== "isolated" &&
+            condition !== "isolated-gallery" &&
+            (visit === 0 || options.allCompanionVisits === true)
+          ) {
             const comp = await verifyPostScrollCompanions(page, {
               workload: "p1",
               profile: profile.id,

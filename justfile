@@ -150,6 +150,12 @@ docs-perf *ARGS:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node tools/perf/run.mjs "$@"
 
+# Fast developer P1-P3 performance check (~60s; passes --preset=quick, explicit flags override)
+[positional-arguments]
+docs-perf-quick *ARGS:
+    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/perf/run.mjs --preset=quick "$@"
+
 # Check zero-warning rustdoc across the workspace
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked

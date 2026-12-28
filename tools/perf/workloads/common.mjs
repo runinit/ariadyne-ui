@@ -1861,14 +1861,113 @@ export async function measureMenuInteraction({
       }
     }
 
-    // Trigger real Playwright input.
-    if (inputKind === "touch") {
-      await triggerLoc.tap({ timeout: openTimeoutMs });
-    } else if (inputKind === "keyboard") {
+    // Dispatch real input without Playwright's scroll-retrying pointer action.
+    if (inputKind === "keyboard") {
       await triggerLoc.focus({ timeout: openTimeoutMs });
       await page.keyboard.press("Enter");
     } else {
-      await triggerLoc.click({ timeout: openTimeoutMs });
+      const target = await frame.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { present: false };
+        const disabled =
+          Boolean(el.disabled) ||
+          el.getAttribute("aria-disabled") === "true" ||
+          Boolean(el.closest("[inert]"));
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const inFrameViewport =
+          r.width > 0 &&
+          r.height > 0 &&
+          r.left >= -1 &&
+          r.top >= -1 &&
+          r.right <= window.innerWidth + 1 &&
+          r.bottom <= window.innerHeight + 1 &&
+          cx >= 0 &&
+          cx < window.innerWidth &&
+          cy >= 0 &&
+          cy < window.innerHeight;
+        return {
+          present: true,
+          enabled: !disabled,
+          inFrameViewport,
+          center: { x: cx, y: cy },
+          rect: {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            width: r.width,
+            height: r.height,
+          },
+        };
+      }, triggerSelector);
+
+      if (!target.present) {
+        record.assertions.controlPresent = false;
+        record.assertions.opened = false;
+        record.failureReason = `Trigger not found before ${inputKind} dispatch: ${triggerSelector}`;
+        return record;
+      }
+      if (!target.enabled) {
+        record.assertions.opened = false;
+        record.failureReason = `Trigger disabled or inert: ${triggerSelector}`;
+        return record;
+      }
+
+      let offsetX = 0;
+      let offsetY = 0;
+      let iframeAttached = true;
+      if (frame !== page.mainFrame()) {
+        const frameEl = await frame.frameElement().catch(() => null);
+        const iframeRect = frameEl
+          ? await frameEl
+              .evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left, top: r.top };
+              })
+              .catch(() => null)
+          : null;
+        if (!iframeRect) {
+          iframeAttached = false;
+        } else {
+          offsetX = iframeRect.left;
+          offsetY = iframeRect.top;
+        }
+      }
+
+      const hostVp = page.viewportSize() ?? {
+        width: setup.viewportWidth ?? 1280,
+        height: setup.viewportHeight ?? 900,
+      };
+      const cx = offsetX + target.center.x;
+      const cy = offsetY + target.center.y;
+      const hostLeft = offsetX + target.rect.left;
+      const hostTop = offsetY + target.rect.top;
+      const hostRight = offsetX + target.rect.right;
+      const hostBottom = offsetY + target.rect.bottom;
+      const inHostViewport =
+        iframeAttached &&
+        cx >= 0 &&
+        cx < hostVp.width &&
+        cy >= 0 &&
+        cy < hostVp.height &&
+        hostLeft >= -1 &&
+        hostTop >= -1 &&
+        hostRight <= hostVp.width + 1 &&
+        hostBottom <= hostVp.height + 1;
+
+      if (!target.inFrameViewport || !inHostViewport) {
+        record.assertions.opened = false;
+        record.failureReason = "Trigger outside visible viewport for real pointer/touch input";
+        return record;
+      }
+
+      if (inputKind === "touch") {
+        await page.touchscreen.tap(cx, cy);
+      } else {
+        await page.mouse.click(cx, cy);
+      }
     }
 
     // Wait for content visibility and probe completion.

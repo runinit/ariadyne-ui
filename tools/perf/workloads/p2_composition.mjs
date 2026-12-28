@@ -497,7 +497,7 @@ export async function runP2Composition(ctx) {
           }
 
           // Separate post-scroll companion verification AFTER primary checks and idle trace.
-          if (condition !== "isolated") {
+          if (condition !== "isolated" && (visit === 0 || options.allCompanionVisits === true)) {
             const comp = await verifyPostScrollCompanions(page, {
               workload: "p2",
               profile: profile.id,
