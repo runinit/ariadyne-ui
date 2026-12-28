@@ -7,8 +7,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { launchBrowser, serveDir } from "../browser.mjs";
 
-const EXPECTED_HOST_SHA256 = "38e277d59bebe81cf2fe581d7a74d5a857f0972ef990779a87ad2282b6eecaa0";
-const EXPECTED_EMBED_SHA256 = "9b26f9f68bd6bbcee0476b46825db8205ad07c1464c93fa8fc2c26a582763a9e";
+const DEFAULT_EXPECTED_HOST_SHA256 = "38e277d59bebe81cf2fe581d7a74d5a857f0972ef990779a87ad2282b6eecaa0";
+const DEFAULT_EXPECTED_EMBED_SHA256 = "9b26f9f68bd6bbcee0476b46825db8205ad07c1464c93fa8fc2c26a582763a9e";
 const VIEWPORT = { width: 1280, height: 900 };
 const TRACE_CATEGORIES = [
   "devtools.timeline",
@@ -26,16 +26,27 @@ function parseArgs(argv) {
     docsDir: null,
     gpu: "hardware",
     outDir: null,
+    label: "baseline 5c61ff0",
+    expectedHostSha256: DEFAULT_EXPECTED_HOST_SHA256,
+    expectedEmbedSha256: DEFAULT_EXPECTED_EMBED_SHA256,
+    p3Check: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
     if (!tok.startsWith("--")) throw new Error(`Unexpected argument: ${tok}`);
     const eq = tok.indexOf("=");
     const key = eq === -1 ? tok.slice(2) : tok.slice(2, eq);
+    if (key === "p3-check") {
+      args.p3Check = true;
+      continue;
+    }
     const val = eq === -1 ? argv[++i] : tok.slice(eq + 1);
     if (key === "docs-dir") args.docsDir = val;
     else if (key === "gpu") args.gpu = val;
     else if (key === "out-dir") args.outDir = val;
+    else if (key === "label") args.label = val;
+    else if (key === "expected-host-sha256") args.expectedHostSha256 = val;
+    else if (key === "expected-embed-sha256") args.expectedEmbedSha256 = val;
     else throw new Error(`Unknown flag: --${key}`);
   }
   if (!args.docsDir || !args.outDir) {
@@ -44,7 +55,7 @@ function parseArgs(argv) {
   return args;
 }
 
-function verifyHashes(docsDir) {
+function verifyHashes(docsDir, expectedHostSha256, expectedEmbedSha256) {
   const findWasm = (subdir) => {
     const d = path.join(path.resolve(docsDir), subdir);
     const files = fs.readdirSync(d).filter((f) => f.endsWith(".wasm"));
@@ -53,16 +64,17 @@ function verifyHashes(docsDir) {
     return {
       file: `${subdir}/${files[0]}`,
       bytes: buf.byteLength,
+      gzip9Bytes: zlib.gzipSync(buf, { level: 9 }).byteLength,
       sha256: crypto.createHash("sha256").update(buf).digest("hex"),
     };
   };
   const host = findWasm("assets");
   const embed = findWasm("embed/assets");
-  if (host.sha256 !== EXPECTED_HOST_SHA256) {
-    throw new Error(`Host SHA mismatch: expected ${EXPECTED_HOST_SHA256}, got ${host.sha256}`);
+  if (host.sha256 !== expectedHostSha256) {
+    throw new Error(`Host SHA mismatch: expected ${expectedHostSha256}, got ${host.sha256}`);
   }
-  if (embed.sha256 !== EXPECTED_EMBED_SHA256) {
-    throw new Error(`Embed SHA mismatch: expected ${EXPECTED_EMBED_SHA256}, got ${embed.sha256}`);
+  if (embed.sha256 !== expectedEmbedSha256) {
+    throw new Error(`Embed SHA mismatch: expected ${expectedEmbedSha256}, got ${embed.sha256}`);
   }
   return { host, embed };
 }
@@ -440,13 +452,302 @@ async function runVariant(browser, origin, { label, routePath, cssMode, tracesDi
   }
 }
 
+async function runP3FirstSecondCheck(browser, origin, { label, routePath, tracesDir }) {
+  const isDocs = routePath.startsWith("/docs/");
+  const rep0Et = [];
+  const rep0Inp = [];
+  const rep0Proc = [];
+  const rep0Pres = [];
+  const rep0Usable = [];
+  const rep1Et = [];
+  const rep1Inp = [];
+  const rep1Proc = [];
+  const rep1Pres = [];
+  const rep1Usable = [];
+  const morphIdentityKept = [];
+  let firstOpenTrace = null;
+  let traceFile = null;
+
+  for (let visit = 0; visit < 3; visit += 1) {
+    const context = await browser.newContext({ viewport: VIEWPORT });
+    const page = await context.newPage();
+    const cdp = visit === 0 ? await context.newCDPSession(page) : null;
+    await page.addInitScript(() => {
+      window.__et = [];
+      try {
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) {
+            if (e.name === "pointerdown") {
+              window.__et.push({
+                duration: e.duration,
+                inputDelay: e.processingStart - e.startTime,
+                processingDuration: e.processingEnd - e.processingStart,
+                presentationDelay: e.duration - (e.processingEnd - e.startTime),
+                startTime: e.startTime,
+              });
+            }
+          }
+        }).observe({ type: "event", buffered: false, durationThreshold: 0 });
+      } catch {
+        // Unsupported.
+      }
+    });
+    try {
+      await page.goto(`${origin}${routePath}`, { waitUntil: "domcontentloaded" });
+      const scope = isDocs
+        ? await (async () => {
+            await page.waitForFunction(
+              () =>
+                [...document.querySelectorAll("iframe")].some((f) => {
+                  try {
+                    return Boolean(f.contentDocument?.querySelector("#embed-rhythm-select"));
+                  } catch {
+                    return false;
+                  }
+                }),
+              undefined,
+              { timeout: 15000 },
+            );
+            const f = page.frames().find((fr) => fr !== page.mainFrame() && fr.url().includes("name=select"));
+            if (!f) throw new Error("Select embed iframe not found");
+            return f;
+          })()
+        : page.mainFrame();
+
+      await scope.waitForSelector("#embed-rhythm-select", { timeout: 15000 });
+      await page.waitForTimeout(400);
+      await scope.evaluate(() => {
+        const btn = document.getElementById("embed-rhythm-select");
+        window.__morphSvgRef = btn?.querySelector(":scope > svg.v-morph") ?? null;
+      });
+      const trigBox = await scope.locator("#embed-rhythm-select").boundingBox();
+      if (!trigBox) throw new Error("Missing #embed-rhythm-select bbox");
+      const cx = trigBox.x + trigBox.width / 2;
+      const cy = trigBox.y + trigBox.height / 2;
+
+      const measureOne = async (traced) => {
+        await scope.evaluate(() => {
+          if (window.__et) window.__et.length = 0;
+          window.__usStart = null;
+          window.addEventListener(
+            "pointerdown",
+            () => {
+              window.__usStart = performance.now();
+            },
+            { capture: true, once: true },
+          );
+        });
+        let streamPromise = null;
+        const markName = `p3-first-open-${label}-v${visit}`;
+        if (traced && cdp) {
+          await cdp.send("Tracing.start", { categories: TRACE_CATEGORIES.join(","), transferMode: "ReturnAsStream" });
+          streamPromise = new Promise((resolve) => {
+            cdp.once("Tracing.tracingComplete", (ev) => resolve(ev.stream));
+          });
+          await scope.evaluate((m) => performance.mark(m), markName);
+        }
+        await page.mouse.click(cx, cy);
+        const usable = await scope.evaluate(() => {
+          return new Promise((resolve) => {
+            const t0 = performance.now();
+            const check = () => {
+              const c = document.querySelector('[data-slot="select-content"][data-state="open"]');
+              if (c && c.getBoundingClientRect().height > 0) {
+                resolve(Number((performance.now() - (window.__usStart ?? t0)).toFixed(3)));
+                return;
+              }
+              if (performance.now() - t0 > 4000) resolve(null);
+              else requestAnimationFrame(check);
+            };
+            check();
+          });
+        });
+        await page.waitForTimeout(traced ? 450 : 140);
+        const et = await scope.evaluate(() => window.__et?.[0] ?? null);
+        const kept = await scope.evaluate(() => {
+          const btn = document.getElementById("embed-rhythm-select");
+          const cur = btn?.querySelector(":scope > svg.v-morph") ?? null;
+          return Boolean(window.__morphSvgRef && cur && cur === window.__morphSvgRef);
+        });
+        if (traced && cdp && streamPromise) {
+          await cdp.send("Tracing.end");
+          const stream = await streamPromise;
+          const chunks = [];
+          while (true) {
+            const r = await cdp.send("IO.read", { handle: stream, size: 1024 * 1024 });
+            chunks.push(r.data);
+            if (r.eof) break;
+          }
+          await cdp.send("IO.close", { handle: stream });
+          const traceData = JSON.parse(chunks.join(""));
+          traceFile = `p3-first-open-${label}.trace.json.gz`;
+          fs.writeFileSync(path.join(tracesDir, traceFile), zlib.gzipSync(JSON.stringify(traceData)));
+          firstOpenTrace = analyzeSelectTrace(traceData, markName);
+        }
+        return { et, usable, kept };
+      };
+
+      const r0 = await measureOne(visit === 0);
+      rep0Et.push(r0.et ? r0.et.duration : null);
+      rep0Inp.push(r0.et ? Number(r0.et.inputDelay.toFixed(3)) : null);
+      rep0Proc.push(r0.et ? Number(r0.et.processingDuration.toFixed(3)) : null);
+      rep0Pres.push(r0.et ? Number(r0.et.presentationDelay.toFixed(3)) : null);
+      rep0Usable.push(r0.usable);
+      morphIdentityKept.push(r0.kept);
+
+      await page.keyboard.press("Escape");
+      await scope.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "hidden", timeout: 4000 });
+      await page.waitForTimeout(200);
+
+      const r1 = await measureOne(false);
+      rep1Et.push(r1.et ? r1.et.duration : null);
+      rep1Inp.push(r1.et ? Number(r1.et.inputDelay.toFixed(3)) : null);
+      rep1Proc.push(r1.et ? Number(r1.et.processingDuration.toFixed(3)) : null);
+      rep1Pres.push(r1.et ? Number(r1.et.presentationDelay.toFixed(3)) : null);
+      rep1Usable.push(r1.usable);
+      morphIdentityKept.push(r1.kept);
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+
+  return {
+    label,
+    routePath,
+    visits: 3,
+    rep0FirstOpen: {
+      eventTimingMs: summarize(rep0Et),
+      inputDelayMs: summarize(rep0Inp),
+      processingMs: summarize(rep0Proc),
+      presentationDelayMs: summarize(rep0Pres),
+      usableMenuMs: summarize(rep0Usable),
+    },
+    rep1SecondOpen: {
+      eventTimingMs: summarize(rep1Et),
+      inputDelayMs: summarize(rep1Inp),
+      processingMs: summarize(rep1Proc),
+      presentationDelayMs: summarize(rep1Pres),
+      usableMenuMs: summarize(rep1Usable),
+    },
+    morphSvgIdentityPreserved: morphIdentityKept.every(Boolean),
+    morphSvgIdentityChecks: morphIdentityKept,
+    firstOpenTrace,
+    traceFile: traceFile ? `traces/${traceFile}` : null,
+  };
+}
+
+async function runHeroTransparencyCheck(browser, origin) {
+  const results = [];
+  for (const mode of ["light", "dark"]) {
+    const context = await browser.newContext({ viewport: VIEWPORT });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${origin}/embed/?widget=hero-assembly&mode=${mode}`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#embed-stage[data-widget='hero-assembly']", { timeout: 15000 });
+      await page.waitForTimeout(300);
+      const state = await page.evaluate(() => ({
+        htmlWidget: document.documentElement.getAttribute("data-widget"),
+        htmlMode: document.documentElement.getAttribute("data-mode"),
+        htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+      }));
+      results.push({
+        mode,
+        ...state,
+        passed:
+          state.htmlWidget === "hero-assembly" &&
+          state.htmlBg === "rgba(0, 0, 0, 0)" &&
+          state.bodyBg === "rgba(0, 0, 0, 0)",
+      });
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+  return results;
+}
+
+async function runThemeSyncCheck(browser, origin) {
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/docs/select`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("iframe")].some((f) => {
+          try {
+            return Boolean(f.contentDocument?.querySelector("#embed-rhythm-select > svg.v-morph path[data-morph-body]"));
+          } catch {
+            return false;
+          }
+        }),
+      undefined,
+      { timeout: 15000 },
+    );
+    const scope = page.frames().find((fr) => fr !== page.mainFrame() && fr.url().includes("name=select"));
+    if (!scope) throw new Error("Select embed iframe not found for theme sync check");
+    await page.waitForTimeout(300);
+    const readSnapshot = async () => {
+      const hostMode = await page.evaluate(() => document.documentElement.getAttribute("data-mode"));
+      const frame = await scope.evaluate(() => {
+        const btn = document.getElementById("embed-rhythm-select");
+        const path = btn?.querySelector(":scope > svg.v-morph path[data-morph-body]");
+        return {
+          iframeMode: document.documentElement.getAttribute("data-mode"),
+          mfill: btn?.style.getPropertyValue("--mfill") ?? "",
+          mstroke: btn?.style.getPropertyValue("--mstroke") ?? "",
+          computedMfill: btn ? getComputedStyle(btn).getPropertyValue("--mfill").trim() : "",
+          computedMstroke: btn ? getComputedStyle(btn).getPropertyValue("--mstroke").trim() : "",
+          pathFill: path ? getComputedStyle(path).fill : "",
+          pathStroke: path ? getComputedStyle(path).stroke : "",
+          hasMorphSvg: Boolean(path),
+        };
+      });
+      return { hostMode, ...frame };
+    };
+    const settle = async (expectedMode) => {
+      await page.waitForFunction(
+        (m) => {
+          const f = [...document.querySelectorAll("iframe")].find((el) => el.src.includes("name=select"));
+          return document.documentElement.getAttribute("data-mode") === m && f?.contentDocument?.documentElement.getAttribute("data-mode") === m;
+        },
+        expectedMode,
+        { timeout: 5000 },
+      );
+      await page.waitForTimeout(450);
+    };
+    const initialMode = await page.evaluate(() => document.documentElement.getAttribute("data-mode") || "light");
+    const toggledMode = initialMode === "dark" ? "light" : "dark";
+    const s0 = await readSnapshot();
+    await page.locator(".v-theme-toggle").first().click();
+    await settle(toggledMode);
+    const s1 = await readSnapshot();
+    await page.locator(".v-theme-toggle").first().click();
+    await settle(initialMode);
+    const s2 = await readSnapshot();
+    const synced =
+      s0.hostMode === s0.iframeMode &&
+      s1.hostMode === s1.iframeMode &&
+      s2.hostMode === s2.iframeMode &&
+      s1.iframeMode === toggledMode &&
+      s0.hasMorphSvg &&
+      s1.hasMorphSvg &&
+      s2.hasMorphSvg &&
+      s0.pathFill !== s1.pathFill &&
+      s0.pathFill === s2.pathFill &&
+      s0.pathStroke === s2.pathStroke;
+    return { passed: synced, steps: [s0, s1, s2] };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const outDir = path.resolve(args.outDir);
   const tracesDir = path.join(outDir, "traces");
   fs.mkdirSync(tracesDir, { recursive: true });
 
-  const hashes = verifyHashes(args.docsDir);
+  const hashes = verifyHashes(args.docsDir, args.expectedHostSha256, args.expectedEmbedSha256);
   const server = await serveDir(args.docsDir);
   const browser = await launchForGpu(args.gpu);
   try {
@@ -476,14 +777,42 @@ async function main() {
         tracesDir,
       }),
     ];
-    const result = { timestampUtc: new Date().toISOString(), hashes, gpu: args.gpu, runs };
+    let p3Checks = null;
+    let heroTransparency = null;
+    let themeSync = null;
+    if (args.p3Check) {
+      p3Checks = [
+        await runP3FirstSecondCheck(browser, server.origin, {
+          label: "isolated",
+          routePath: "/embed/?name=select&revision=0&compact=false",
+          tracesDir,
+        }),
+        await runP3FirstSecondCheck(browser, server.origin, {
+          label: "docs-full",
+          routePath: "/docs/select",
+          tracesDir,
+        }),
+      ];
+      heroTransparency = await runHeroTransparencyCheck(browser, server.origin);
+      themeSync = await runThemeSyncCheck(browser, server.origin);
+    }
+    const result = {
+      timestampUtc: new Date().toISOString(),
+      label: args.label,
+      hashes,
+      gpu: args.gpu,
+      runs,
+      p3Checks,
+      heroTransparency,
+      themeSync,
+    };
     fs.writeFileSync(path.join(outDir, "select-attribution.json"), JSON.stringify(result, null, 2));
 
     const lines = [
-      "# Select Attribution Probe (baseline 5c61ff0)",
+      `# Select Attribution Probe (${args.label})`,
       "",
-      `- Host SHA-256: \`${hashes.host.sha256}\` (verified)`,
-      `- Embed SHA-256: \`${hashes.embed.sha256}\` (verified)`,
+      `- Host SHA-256: \`${hashes.host.sha256}\` (${hashes.host.bytes} raw / ${hashes.host.gzip9Bytes} gz-9, verified)`,
+      `- Embed SHA-256: \`${hashes.embed.sha256}\` (${hashes.embed.bytes} raw / ${hashes.embed.gzip9Bytes} gz-9, verified)`,
       "",
       "| Label | Route | CSS Mode | ET p50/p95/max | Proc p95 | Pres p95 | Usable p95 | 60ms ULT cnt/sum/max | 60ms :has() (html/btn/tot) | 400ms ULT cnt/sum/max |",
       "| --- | --- | --- | --- | ---: | ---: | ---: | --- | --- | --- |",
@@ -495,6 +824,36 @@ async function main() {
       lines.push(
         `| \`${r.label}\` | \`${r.routePath}\` | \`${r.cssMode}\` | ${r.eventTimingMs.p50}/${r.eventTimingMs.p95}/${r.eventTimingMs.max} | ${r.processingMs.p95} | ${r.presentationDelayMs.p95} | ${r.usableMenuMs.p95} | ${u60.count}/${u60.sum}/${u60.max} | ${h60.html}/${h60.button}/${h60.total} | ${u400.count}/${u400.sum}/${u400.max} |`,
       );
+    }
+    if (p3Checks) {
+      lines.push(
+        "",
+        "## P3-Matching First-Open (`rep=0`) & Second-Open (`rep=1`) (3 fresh visits)",
+        "",
+        "| Route | Rep | ET p50/p95/max | Inp p95 | Proc p95 | Pres p95 | Usable p95 | Morph SVG kept | 60ms ULT cnt/sum/max | 60ms :has() (html/btn/tot) |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- |",
+      );
+      for (const c of p3Checks) {
+        const u60 = c.firstOpenTrace?.win60ms?.updateLayoutTree ?? {};
+        const h60 = c.firstOpenTrace?.win60ms?.hasInvalidations ?? {};
+        lines.push(
+          `| \`${c.label}\` | \`rep=0\` | ${c.rep0FirstOpen.eventTimingMs.p50}/${c.rep0FirstOpen.eventTimingMs.p95}/${c.rep0FirstOpen.eventTimingMs.max} | ${c.rep0FirstOpen.inputDelayMs.p95} | ${c.rep0FirstOpen.processingMs.p95} | ${c.rep0FirstOpen.presentationDelayMs.p95} | ${c.rep0FirstOpen.usableMenuMs.p95} | ${c.morphSvgIdentityPreserved} | ${u60.count}/${u60.sum}/${u60.max} | ${h60.html}/${h60.button}/${h60.total} |`,
+          `| \`${c.label}\` | \`rep=1\` | ${c.rep1SecondOpen.eventTimingMs.p50}/${c.rep1SecondOpen.eventTimingMs.p95}/${c.rep1SecondOpen.eventTimingMs.max} | ${c.rep1SecondOpen.inputDelayMs.p95} | ${c.rep1SecondOpen.processingMs.p95} | ${c.rep1SecondOpen.presentationDelayMs.p95} | ${c.rep1SecondOpen.usableMenuMs.p95} | ${c.morphSvgIdentityPreserved} | — | — |`,
+        );
+      }
+    }
+    if (heroTransparency) {
+      lines.push("", "## Hero Assembly Transparency Check", "");
+      for (const h of heroTransparency) {
+        lines.push(`- \`${h.mode}\`: passed=${h.passed}, data-widget=\`${h.htmlWidget}\`, htmlBg=\`${h.htmlBg}\`, bodyBg=\`${h.bodyBg}\``);
+      }
+    }
+    if (themeSync) {
+      lines.push("", "## Live Theme Sync Check (`/docs/select`)", "");
+      lines.push(`- passed=${themeSync.passed}`);
+      for (const [idx, s] of themeSync.steps.entries()) {
+        lines.push(`  - step ${idx}: host=\`${s.hostMode}\`, iframe=\`${s.iframeMode}\`, fill=\`${s.pathFill}\`, stroke=\`${s.pathStroke}\`, --mfill=\`${s.computedMfill}\`, --mstroke=\`${s.computedMstroke}\``);
+      }
     }
     const md = `${lines.join("\n")}\n`;
     fs.writeFileSync(path.join(outDir, "select-attribution.md"), md);
