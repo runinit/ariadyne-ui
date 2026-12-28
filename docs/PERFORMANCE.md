@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2C4 Assembly reopen](#92c4-immediate-assembly-reopen). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
+**Latest local checkpoint** — [9.2D1 menu experiment](#92d1-menu-style-recalculation). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
 
 ## Initial evidence · 2026-12-27
 
@@ -813,6 +813,50 @@ Paired CDP traces (`target/perf/phase92c4/diag-traces/{pre,fix1}-{desktop1280,to
 Take the host menu follow-up first in [9.2D1](PHASE_9.md#92d1--menu-style-recalculation). Keep `fix1` as the runtime reference. The six-visit screen rules out adopting `cand1` on this evidence. It does not establish an acceptance percentile or identify the cause of the regression.
 
 Across the complete `fix1` diagnostic traces, the 31 desktop `UpdateLayoutTree` events with 114 elements had a median duration of 3.75 ms. The 26 touch events with 111 elements had a median of 3.84 ms. These groups describe individual events, not every frame. Counts alone cannot attribute them to a given CSS property. Confirm ownership and scope before changing the shared motion driver.
+
+## 9.2D1 menu style recalculation
+
+**Isolation.** A changed inline style on Select can invalidate descendants even if the only consumer is a travelling highlight. In `target/perf/phase92d1/`, `identify.mjs` records the old and new CSSOM values, a trace and checked P3 actions in a fresh page. The `fix1` desktop baseline changed hover geometry 20–21 times, hover opacity 25 times and both pill and trail opacity 15 times. It also changed each presence property 27 times. These were distinct values after the existing deduplication.
+
+Each diagnostic below covers `UpdateLayoutTree` events **starting** in the 400 ms from the first reopen mark, split by CDP frame ID. Entries give the sum of affected element counts across events (a node can recur) and the sum of event durations in ms. The last column gives time in child frames. Each arm used a fresh context, with normal Assembly motion throughout. Suppression was diagnostic only. All 20 traced actions opened, dismissed and returned focus.
+
+| Temporary host control | Desktop elements / ms | Touch 390 elements / ms | Children ms, desktop / touch |
+| --- | ---: | ---: | ---: |
+| Unmodified writes (`d0/t0`) | 3,057 / 106.15 | 3,014 / 107.04 | 69.60 / 73.76 |
+| Suppress flow layer custom properties (`d1/t1`) | 665 / 39.27 | 642 / 42.12 | 68.14 / 69.87 |
+| Suppress scale and translate (`d2/t2`) | 1,707 / 72.20 | 2,681 / 107.72 | 76.19 / 62.64 |
+| Suppress opacity (`d3/t3`) | 3,169 / 110.38 | 2,903 / 109.42 | 70.80 / 75.11 |
+| Suppress all three presence properties (`d4/t4`) | 2,841 / 100.24 | 2,674 / 100.20 | 69.77 / 73.50 |
+
+The flow control reduced host events affecting at least 80 elements from 26 to three on both profiles. Popup transforms also change the geometry measured for hover. The control isolates a **group** of writes. It cannot explain the historical difference between `pre` and `fix1` or establish a visible response time.
+
+**Candidate `layers`.** Only on Select, route hover x, y, width and height and the three opacities to private span properties while travelling. Keep settled values on the group and let host `!important` and direct layer rules win. During travel, code reading these seven inline host values could see `initial`. The other menu consumers, iframe, presence, scheduling and motion curves were left alone. See `layers/candidate.patch`, `layers/docs` and `layers/wasm.sha256`. Like C3, the local build used dx 0.7.12 with its 0.7.10 mismatch warning and no additional Oz pass.
+
+| Release payload | Wasm raw / gzip -9 B | CSS raw / gzip -9 B | Wasm SHA-256 |
+| --- | ---: | ---: | --- |
+| Host | 4,392,647 / 1,596,593 | 693,107 / 106,306 | `498932ae4e59ba58226e8d1b93f25c78da6400280f6acb22cd84c2df2c52422a` |
+| Embed | 6,089,055 / 2,177,098 | 688,608 / 102,949 | `3c79bea4d20007692ab7680867c19fd85695365016286d6f65a3aec0cde7e901` |
+
+With the actual motion running, `dc/tc` recorded 1,265 / 58.12 ms desktop and 1,061 / 53.69 ms touch in the same reopen window. The child frames still took 73.26 and 69.89 ms. The fake-clock `frames.mjs` control matched all 42 desktop observations in `frames-fix1.json` and `layers/frames.json` across light and dark, ordinary styles, host overrides and child overrides. It compared computed geometry, paint, focus, highlight and state at open, ArrowDown, exit, reversal, travel, rest and final removal. Upstream pixel parity remains open.
+
+**Untraced screen.** `q1` then reverse-order `q2` used the C3 `ablation` and `tc1-cadence` runners, Chromium 159, Radeon 780M, seed 20261227 and verified Wasm. Desktop was 1280 × 900 full gallery, touch was emulated 390 × 844 main only. Each arm has six fresh visits per condition, one first open, one reopen and, for immediate only, two later repeats per visit. The 320 ms control targets time since first capture. Spacing below is the difference between actual pointerdown start times. Processing is pointerdown on desktop and click on touch. Presentation is the Event Timing residual for pointerdown. Usability starts at capture. Values are median / interpolated p95 ms for screening only. See `screen-6.json` for counts, maxima, readiness and capture spacing, and [C4](#tested-hypothesis-cand1-and-screening-comparison) for the preserved `pre` comparison.
+
+| Condition | Arm | First ET | First dismissal | Spacing | Reopen ET | Delay | Processing | Residual | Usable | Later ET |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| desk-imm | fix1 | 88.0/88.0 | 31.6/65.5 | 228.3/269.8 | 40.0/68.0 | 0.8/9.8 | 5.8/7.0 | 33.8/51.9 | 5.8/6.9 | 24.0/32.0 |
+| desk-imm | layers | 80.0/88.0 | 49.5/59.9 | 235.8/258.5 | 56.0/56.0 | 0.8/0.9 | 5.9/6.8 | 48.7/49.6 | 5.8/6.7 | 48.0/56.0 |
+| desk-cad | fix1 | 88.0/88.0 | 30.9/58.6 | 335.9/346.9 | 44.0/60.0 | 6.5/12.2 | 6.2/7.0 | 31.4/41.8 | 6.1/6.9 | — |
+| desk-cad | layers | 76.0/88.0 | 50.0/60.2 | 333.9/336.0 | 56.0/68.0 | 0.9/8.2 | 6.2/8.1 | 49.0/54.2 | 6.0/8.0 | — |
+| touch-imm | fix1 | 148.0/164.0 | 38.7/61.7 | 300.9/322.4 | 108.0/136.0 | 58.1/79.4 | 5.2/5.4 | 48.9/57.2 | 9.9/12.5 | 56.0/88.0 |
+| touch-imm | layers | 156.0/168.0 | 52.8/53.4 | 317.9/329.8 | 120.0/120.0 | 65.5/66.0 | 5.2/5.5 | 54.1/56.1 | 12.1/12.4 | 112.0/136.0 |
+| touch-cad | fix1 | 152.0/158.0 | 52.2/66.0 | 386.0/397.9 | 128.0/136.0 | 75.7/83.0 | 16.3/19.2 | 52.9/53.7 | 29.0/35.3 | — |
+| touch-cad | layers | 156.0/166.0 | 52.1/60.0 | 388.1/397.5 | 120.0/132.0 | 64.3/71.8 | 14.2/15.2 | 55.4/60.5 | 19.5/23.6 | — |
+
+Assembly passed 144/144 actions with no rejections or ≥200 ms responses. The three-visit desktop Composition control passed 12/12 actions with first ET 40/47.2 ms and repeat 24/24 ms in both arms. The first `screen` invocation omitted expected hashes and failed before sampling. `shared-pilot` incorrectly checked removal during exit and expected pointer-open DropdownMenu to move the highlight without navigation. Both failures are retained.
+
+The [menu diagnostic](../tools/perf/d1-menu.mjs) checks the same popup node through Escape and reopen, keyboard highlight, focus and removal, including Sort notes as an independent shared consumer. Run `node tools/perf/d1-menu.mjs <docs-root> <new-directory> desktop` and repeat with `touch`. The two releases passed all 16 arms in `probe2*`. Forced remount failed the same-node assertion in `remount`. Reduced-motion Escape, selection, stable scroll and focus passed both profiles on both releases in `quiet.log`.
+
+**Decision — revert `layers`.** Despite less host style work and a lower immediate ET tail in this screen, median desktop reopen rose from 40 to 56 ms and touch from 108 to 120 ms. Desktop also worsened at comparable spacing. Later medians rose from 24 to 48 and 56 to 112 ms. Keep the test and the C3 runtime. No acceptance campaign for this candidate. `just mirror just check` covers the retained checkpoint. The historical regression, actual presentation and the device gates remain open.
 
 ## 9.2 · Optimization experiments in priority order
 
