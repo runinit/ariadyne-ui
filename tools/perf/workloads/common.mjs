@@ -998,7 +998,7 @@ export async function verifyPostScrollCompanions(
             ? [...document.querySelectorAll(".docs-specimen-card")].indexOf(card)
             : -1;
           const focusableSel =
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
           const isFocusableVisible = (el) => {
             if (!el || el.closest("[inert], [hidden]")) return false;
             const st = getComputedStyle(el);
@@ -1049,6 +1049,7 @@ export async function verifyPostScrollCompanions(
         const maxTabSteps = 40;
         let tabSteps = 0;
         let afterTab = null;
+        let sawFocusInCard = false;
         for (let step = 0; step < maxTabSteps; step += 1) {
           await page.keyboard.press("Tab").catch(() => {});
           tabSteps += 1;
@@ -1078,12 +1079,15 @@ export async function verifyPostScrollCompanions(
               };
             }, setup.cardIdx)
             .catch(() => null);
+          if (!afterTab) break;
+          if (afterTab.activeIsBtn || afterTab.activeInsideCard) {
+            sawFocusInCard = true;
+            break;
+          }
+          if (!afterTab.activeNotBody) break;
           if (
-            !afterTab ||
-            afterTab.activeIsBtn ||
-            afterTab.activeInsideCard ||
-            afterTab.iframeMounted ||
-            !afterTab.activateButtonPresent
+            (!afterTab.activateButtonPresent || afterTab.iframeMounted) &&
+            sawFocusInCard
           ) {
             break;
           }
@@ -2058,7 +2062,7 @@ export async function capturePairedIdleTraces({
   profile,
   visit = 0,
   extraMeta = {},
-  neutralWaitMs = 300,
+  neutralWaitMs = 1500,
   outsideWaitMs = 700,
   durationMs = 1000,
 }) {
@@ -2302,25 +2306,38 @@ export async function inspectCheckedTarget(
           style.display !== "none" &&
           style.visibility !== "hidden";
         const pointerEventsOk = style.pointerEvents !== "none";
-        // Compute clip intersection within the frame (viewport intersected with clipping ancestors).
+        // Compute clip intersection within the frame, stopping at top-layer/fixed boundaries
+        // and checking X/Y overflow axes independently.
         let clipLeft = 0;
         let clipTop = 0;
         let clipRight = window.innerWidth;
         let clipBottom = window.innerHeight;
-        let anc = el.parentElement;
-        while (anc && anc !== document.documentElement) {
-          const as = getComputedStyle(anc);
+        let cur = el;
+        while (cur) {
           if (
-            ["hidden", "clip", "scroll", "auto"].includes(as.overflowX) ||
-            ["hidden", "clip", "scroll", "auto"].includes(as.overflowY)
+            cur.hasAttribute?.("popover") ||
+            Boolean(cur.matches?.(":popover-open, :modal")) ||
+            getComputedStyle(cur).position === "fixed"
           ) {
-            const ar = anc.getBoundingClientRect();
-            clipLeft = Math.max(clipLeft, ar.left);
-            clipTop = Math.max(clipTop, ar.top);
-            clipRight = Math.min(clipRight, ar.right);
-            clipBottom = Math.min(clipBottom, ar.bottom);
+            break;
           }
-          anc = anc.parentElement;
+          const anc = cur.parentElement;
+          if (!anc || anc === document.body || anc === document.documentElement) break;
+          const as = getComputedStyle(anc);
+          const clipX = ["hidden", "clip", "scroll", "auto"].includes(as.overflowX);
+          const clipY = ["hidden", "clip", "scroll", "auto"].includes(as.overflowY);
+          if (clipX || clipY) {
+            const ar = anc.getBoundingClientRect();
+            if (clipX) {
+              clipLeft = Math.max(clipLeft, ar.left);
+              clipRight = Math.min(clipRight, ar.right);
+            }
+            if (clipY) {
+              clipTop = Math.max(clipTop, ar.top);
+              clipBottom = Math.min(clipBottom, ar.bottom);
+            }
+          }
+          cur = anc;
         }
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
@@ -2433,17 +2450,20 @@ export async function inspectCheckedTarget(
         let right = Math.min(vpW, window.innerWidth, ir.right);
         let bottom = Math.min(vpH, window.innerHeight, ir.bottom);
         let anc = el.parentElement;
-        while (anc && anc !== document.documentElement) {
+        while (anc && anc !== document.body && anc !== document.documentElement) {
           const as = getComputedStyle(anc);
-          if (
-            ["hidden", "clip", "scroll", "auto"].includes(as.overflowX) ||
-            ["hidden", "clip", "scroll", "auto"].includes(as.overflowY)
-          ) {
+          const clipX = ["hidden", "clip", "scroll", "auto"].includes(as.overflowX);
+          const clipY = ["hidden", "clip", "scroll", "auto"].includes(as.overflowY);
+          if (clipX || clipY) {
             const ar = anc.getBoundingClientRect();
-            left = Math.max(left, ar.left);
-            top = Math.max(top, ar.top);
-            right = Math.min(right, ar.right);
-            bottom = Math.min(bottom, ar.bottom);
+            if (clipX) {
+              left = Math.max(left, ar.left);
+              right = Math.min(right, ar.right);
+            }
+            if (clipY) {
+              top = Math.max(top, ar.top);
+              bottom = Math.min(bottom, ar.bottom);
+            }
           }
           anc = anc.parentElement;
         }

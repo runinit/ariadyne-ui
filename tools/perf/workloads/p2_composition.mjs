@@ -443,7 +443,7 @@ export async function runP2Composition(ctx) {
               condition,
               profile: profile.id,
               visit,
-              neutralWaitMs: 300,
+              neutralWaitMs: 1500,
               outsideWaitMs: 700,
               durationMs: 1000,
             });

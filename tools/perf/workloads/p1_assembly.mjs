@@ -539,7 +539,7 @@ export async function runP1Assembly(ctx) {
               profile: profile.id,
               visit,
               extraMeta: { assemblyPhase: settledPhase },
-              neutralWaitMs: 300,
+              neutralWaitMs: 1500,
               outsideWaitMs: 700,
               durationMs: 1000,
             });

@@ -548,7 +548,7 @@ export async function runP3Dropdowns(ctx) {
                 condition: dmCondition,
                 profile: profile.id,
                 visit,
-                neutralWaitMs: 300,
+                neutralWaitMs: 1500,
                 outsideWaitMs: 700,
                 durationMs: 1000,
               });

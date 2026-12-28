@@ -1451,3 +1451,23 @@ test("resolveDocsBundle enforces explicit provenance, rejects wrong digests and 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("analyzeIdleTrace ignores historical InteractiveTime markers when classifying settling tails", () => {
+  const baseTs = 10_000_000;
+  const idleStart = baseTs + 4_500_000;
+  const trace = {
+    traceEvents: [
+      { name: "InteractiveTime", cat: "loading,rail", ph: "I", ts: baseTs, dur: 0 },
+      { name: "FireAnimationFrame", cat: "devtools.timeline", ph: "X", ts: idleStart, dur: 500 },
+      { name: "FireAnimationFrame", cat: "devtools.timeline", ph: "X", ts: idleStart + 16_000, dur: 500 },
+      { name: "FireAnimationFrame", cat: "devtools.timeline", ph: "X", ts: idleStart + 33_000, dur: 500 },
+      { name: "FireAnimationFrame", cat: "devtools.timeline", ph: "X", ts: idleStart + 100_000, dur: 500 },
+      { name: "RunTask", cat: "toplevel", ph: "X", ts: idleStart + 1_000_000, dur: 100 },
+    ],
+  };
+  const analyzed = analyzeIdleTrace(trace);
+  assert.ok(analyzed.durationMs >= 1000 && analyzed.durationMs < 1100, `unexpected durationMs=${analyzed.durationMs}`);
+  assert.equal(analyzed.fireAnimationFrameCount, 4);
+  assert.equal(analyzed.hasRecurringRaf, true);
+  assert.equal(analyzed.callbackPattern, "settling-tail");
+});

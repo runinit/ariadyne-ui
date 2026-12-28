@@ -1151,6 +1151,13 @@ export function analyzeIdleTrace(parsedTrace, { intentionalAttribution = null } 
 
   for (const ev of normalized) {
     if (!isFiniteNumber(ev.ts) || ev.ts <= 0) continue;
+    // Ignore historical page-load markers emitted before the idle trace window.
+    if (
+      ev.name === "InteractiveTime" ||
+      (typeof ev.cat === "string" && ev.cat.includes("loading,rail"))
+    ) {
+      continue;
+    }
     const evEnd = ev.ts + (isFiniteNumber(ev.dur) && ev.dur > 0 ? ev.dur : 0);
     if (ev.ts < minTs) minTs = ev.ts;
     if (evEnd > maxTs) maxTs = evEnd;
