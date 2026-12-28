@@ -2,6 +2,7 @@
 // performance benchmarking. Uses only Node built-ins (zero npm dependencies).
 //
 // Critical measurement invariants (docs/PERFORMANCE.md):
+// - Traced actions contribute to functional checks, never ordinary latency samples.
 // - Missing Event Timing values stay null and increment missingCount; never coerce to 0.
 // - rAF callback timing (rafCallbackProxyMs) is kept strictly separate from real
 //   Event Timing presentation delay (presentationDelayMs).
@@ -166,12 +167,16 @@ export function computeDistribution(
   perVisitMedians.sort((a, b) => compareVisitKeys(a.visit, b.visit));
 
   let perVisitSpread = null;
+  let worstVisit = null;
   if (perVisitMedians.length > 0) {
     const meds = perVisitMedians.map((v) => v.median);
     const minMedian = Math.min(...meds);
     const maxMedian = Math.max(...meds);
     perVisitSpread = { minMedian, maxMedian, range: maxMedian - minMedian };
+    // The worst visit median and the slowest individual action can differ.
+    worstVisit = { ...perVisitMedians.find((v) => v.median === maxMedian) };
   }
+  const peak = validEntries.find((e) => e.value === max);
 
   return {
     count,
@@ -182,6 +187,9 @@ export function computeDistribution(
     p75,
     p95,
     max,
+    maxVisit: peak?.visit ?? null,
+    maxRep: peak?.rep ?? null,
+    worstVisit,
     iqr,
     missRate,
     perVisitMedians,
@@ -1233,6 +1241,19 @@ export function analyzeIdleTrace(parsedTrace, { intentionalAttribution = null } 
   };
 }
 
+// Older artifacts wrote "[Circular]" for repeated references. Only use
+// copies known to be identical in the workload, never a later observation.
+function recoverColdLoad(sample) {
+  const row = { ...sample };
+  if (row.preScrollSnapshot === "[Circular]") {
+    row.preScrollSnapshot = sample.primaryReadiness?.preScrollSnapshot ?? null;
+  }
+  if (row.memorySnapshot === "[Circular]") {
+    row.memorySnapshot = sample.primaryReadiness?.preScrollMemory ?? null;
+  }
+  return row;
+}
+
 function collectWorkloadRecords(rawResults) {
   const coldLoads = [];
   const interactions = [];
@@ -1270,7 +1291,7 @@ function collectWorkloadRecords(rawResults) {
           ? [data.coldLoad]
           : [];
     for (const c of wlCold) {
-      coldLoads.push({ workload: c.workload ?? workloadId, ...c });
+      coldLoads.push({ workload: workloadId, ...recoverColdLoad(c) });
     }
 
     const wlInt = Array.isArray(data.interactions)
@@ -1298,8 +1319,12 @@ function collectWorkloadRecords(rawResults) {
     }
 
     if (Array.isArray(data.companionChecks)) {
-      for (const cc of data.companionChecks) {
-        companionChecks.push({ workload: cc.workload ?? workloadId, ...cc });
+      // P1 and P2 append the same companion record and assertion detail together.
+      const details = (data.assertions ?? []).filter((a) => a.name === "post-scroll-companions-ready");
+      for (const [index, entry] of data.companionChecks.entries()) {
+        const cc = entry === "[Circular]" && details.length === data.companionChecks.length
+          ? details[index].detail : entry;
+        if (cc && typeof cc === "object") companionChecks.push({ workload: workloadId, ...cc });
       }
     }
 
@@ -1393,7 +1418,7 @@ function extractColdMetric(sample, field) {
   }
   if (field === "cacheHits") {
     const r = sample.resources;
-    if (!r) return null;
+    if (!r || r === "[Circular]" || [r.host, r.embed, r.other].includes("[Circular]")) return null;
     return (
       (r.host?.cacheHits ?? 0) +
       (r.embed?.cacheHits ?? 0) +
@@ -1550,6 +1575,56 @@ function buildCompanionChecks(companionChecks) {
   return out;
 }
 
+// Classify attempts by the workload script, never by which records survived
+// or had Event Timing. Several independent actions reuse rep 0.
+function openingKind({ workload, controlName, phase, rep, markName, opening }) {
+  if (opening === "first-open" || opening === "repeat-open") return opening;
+  if (workload === "p3" && controlName === "embed-rhythm-select" && phase === "warm") {
+    // Both Escape on the first opening and choosing Weekly are labelled warm.
+    if (typeof markName === "string" && markName.endsWith("-select-open")) return "first-open";
+    if (typeof markName === "string" && markName.endsWith("-select-weekly")) return "repeat-open";
+    if (rep === 0) return "first-open";
+    if (rep === 1) return "repeat-open";
+    return "unknown";
+  }
+  if (workload === "p1" && controlName === "host-variant-select") {
+    // Replay precedes the first settled input.
+    if (phase === "mid-motion") return "first-open";
+    if (phase === "first-input") return "repeat-open";
+  }
+  if (workload === "p2" && controlName === "host-variant-select" && phase === "first-input") {
+    return "repeat-open"; // switchVariant already opened it during setup.
+  }
+  if (phase === "first-input") return "first-open";
+  if (workload === "p3" && controlName === "sort-notes-dropdown-menu") {
+    // Warm reps, outside dismissal and collision all follow the first open.
+    if (phase === "warm" || phase === "collision") return "repeat-open";
+  }
+  if (phase === "warm") {
+    if (controlName === "host-variant-select" || controlName === "host-background-picker") {
+      return "repeat-open";
+    }
+    // File → Edit precedes the timed Save action.
+    if (workload === "p3" && controlName === "embed-menubar") return "repeat-open";
+  }
+  return "unknown";
+}
+
+function summarizeOpenings(samples) {
+  const rows = [];
+  for (const [kind, actions] of groupByKey(samples, openingKind)) {
+    const row = { kind, sampleCount: actions.length };
+    for (const field of [
+      "eventTimingDurationMs", "inputDelayMs", "processingDurationMs",
+      "presentationDelayMs", "usableMenuMs",
+    ]) {
+      row[field] = computeDistribution(withMeta(actions, field));
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
 function buildInteractions(interactions) {
   const groups = groupByKey(
     interactions,
@@ -1592,7 +1667,9 @@ function buildInteractions(interactions) {
       motionState: first.motionState ?? "normal",
       inputKind: first.inputKind ?? "pointer",
       sampleCount: samples.length,
+      traced: first.traced === true,
     };
+    if (!row.traced) row.openings = summarizeOpenings(samples);
 
     for (const field of latencyFields) {
       row[field] = computeDistribution(withMeta(samples, field));
@@ -1605,13 +1682,7 @@ function buildInteractions(interactions) {
 
     for (const s of samples) {
       const etDuration = s.eventTimingDurationMs ?? s.timings?.eventTimingDurationMs;
-      const presDelay = s.presentationDelayMs ?? s.timings?.presentationDelayMs;
-      const inputDelay = s.inputDelayMs ?? s.timings?.inputDelayMs;
-      const matched =
-        (s.eventTimingMatched ?? s.timings?.eventTimingMatched) === true ||
-        isFiniteNumber(etDuration) ||
-        isFiniteNumber(presDelay) ||
-        isFiniteNumber(inputDelay);
+      const matched = isFiniteNumber(etDuration);
       if (matched) eventTimingMatchedCount += 1;
 
       if (s.passed === true) passedCount += 1;
@@ -2300,6 +2371,7 @@ function detectIncompleteInteractions(interactions) {
         controlScope: s.controlScope ?? null,
         controlName: s.controlName ?? null,
         phase: s.phase ?? null,
+        traced: s.traced === true,
         claimedPassed: s.passed === true,
         reasons,
       });
@@ -2345,7 +2417,13 @@ function evaluateBudgets({
         ? `CPU throttling active (${cpuThrottleRate}x).`
         : null;
 
-  const warmGroups = interactions.filter((g) => g.phase === "warm");
+  // P3 Select labels both attempts warm. Keep the phase distribution for
+  // historical comparisons, but never count a known first attempt as a repeat.
+  const warmGroups = interactions.filter((g) => g.phase === "warm").flatMap((g) => {
+    if (!g.openings.some((o) => o.kind === "first-open")) return [g];
+    const repeat = g.openings.find((o) => o.kind === "repeat-open");
+    return repeat ? [{ ...g, ...repeat, eventTimingMatchedCount: repeat.eventTimingDurationMs.validCount }] : [];
+  });
   const byClass = {
     "desktop-hw": [],
     "desktop-non-hw": [],
@@ -2681,26 +2759,22 @@ function evaluateBudgets({
       reason: "Requires full-gallery cold-load runs.",
     });
   } else {
-    const fullEmbeds = Math.max(
-      ...fullGalleryRows.map(
-        (c) => c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median ?? 0,
-      ),
+    const peakEmbeds = (rows) => {
+      const peaks = rows.map((row) => row.preScrollReadyEmbedFrames.max).filter(isFiniteNumber);
+      return peaks.length ? Math.max(...peaks) : null;
+    };
+    const fullEmbeds = peakEmbeds(fullGalleryRows);
+    const mainEmbeds = peakEmbeds(mainOnlyRows);
+    const missingEmbeds = [...fullGalleryRows, ...mainOnlyRows].some(
+      (row) => row.preScrollReadyEmbedFrames.missingCount || row.preScrollReadyEmbedFrames.min === 0,
     );
-    const mainEmbeds =
-      mainOnlyRows.length > 0
-        ? Math.max(
-            ...mainOnlyRows.map(
-              (c) => c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median ?? 0,
-            ),
-          )
-        : null;
     const fullCompanions = companionChecks.filter(
       (cc) => cc.condition === "full-gallery" && cc.sampleCount > cc.skippedCount,
     );
     const failedCompanions = fullCompanions.filter(
       (cc) => cc.failCount > 0 || cc.brokenCompanionCount > 0,
     );
-    const measuredParts = [`full-gallery=${fullEmbeds} pre-scroll embed(s)`];
+    const measuredParts = [`full-gallery=${fullEmbeds ?? "unknown"} peak pre-scroll embed(s)`];
     if (mainEmbeds !== null) measuredParts.push(`main-only=${mainEmbeds}`);
     if (fullCompanions.length > 0) {
       const passTot = fullCompanions.reduce((s, cc) => s + cc.passCount, 0);
@@ -2717,6 +2791,9 @@ function evaluateBudgets({
     } else if (failedCompanions.length > 0) {
       status = "fail";
       reason = "Deferred companion embeds failed post-scroll readiness verification";
+    } else if (missingEmbeds) {
+      status = "unverified";
+      reason = "Missing pre-scroll counts or primary embed.";
     } else if (mainEmbeds !== null || fullCompanions.some((cc) => cc.passCount > 0)) {
       status = "pass";
       reason = "Only primary embed initialized before scroll and post-scroll companion checks passed";
@@ -2844,7 +2921,10 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
 
   const coldLoading = buildColdLoading(coldLoads);
   const companionSummary = buildCompanionChecks(companionChecks);
-  const interactionGroups = buildInteractions(interactions);
+  // Keep the original list intact for failure, rejection and completeness checks.
+  // Legacy ordinary records may omit the flag.
+  const interactionGroups = buildInteractions(interactions.filter((s) => s.traced !== true));
+  const tracedInteractions = buildInteractions(interactions.filter((s) => s.traced === true));
   const comparisons = buildComparisons(coldLoading, interactionGroups);
   const traceAttributions = buildTraceAttributions(manifest, traceLoader, idleChecks);
   const memoryLifetime = buildMemoryLifetime(memorySnapshots, traceAttributions.idleVerdicts);
@@ -2875,6 +2955,10 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
       if (assertions.length === 0) assertFailed += 1;
       failures.push({
         source: "interaction",
+        traced: s.traced === true,
+        profile: s.profile ?? null,
+        visit: s.visit ?? null,
+        rep: s.rep ?? null,
         workload: s.workload ?? null,
         controlName: s.controlName ?? null,
         condition: s.condition ?? null,
@@ -3001,6 +3085,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     coldLoading,
     companionChecks: companionSummary,
     interactions: interactionGroups,
+    tracedInteractions,
     interactionBudgetsByClass,
     comparisons,
     traceAttributions,
@@ -3213,6 +3298,15 @@ function fmtMs(v) {
   return isFiniteNumber(v) ? `${v.toFixed(1)}` : "null";
 }
 
+function fmtLatency(dist) {
+  return `${fmtMs(dist?.median)} / ${fmtMs(dist?.p95)}`;
+}
+
+function fmtOpeningLatency(dist) {
+  const peak = dist.maxVisit == null ? "" : ` (visit ${dist.maxVisit})`;
+  return `${dist.validCount}/${dist.count} · ${fmtLatency(dist)} / ${fmtMs(dist.max)}${peak}`;
+}
+
 function fmtBytes(v) {
   if (!isFiniteNumber(v)) return "null";
   if (Math.abs(v) >= MIB) return `${(v / MIB).toFixed(2)} MiB`;
@@ -3388,20 +3482,48 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   lines.push("> **Measurement note:** `presentationDelayMs` and `eventTimingDurationMs` come strictly from matched Event Timing entries (`null` when absent, never `0`). `rafCallbackProxyMs` is reported separately and never represents presented pixels.");
   lines.push("");
   const ints = analysis.interactions ?? [];
+  const diagnostics = analysis.tracedInteractions;
+  if (diagnostics) {
+    const count = (groups) => groups.reduce((sum, g) => sum + g.sampleCount, 0);
+    lines.push(`Ordinary actions **${count(ints)}**. Traced diagnostics **${count(diagnostics)}**. Only ordinary actions enter latency budgets, comparisons and the outlier table. Both sets count for functional checks.`);
+    lines.push("");
+  }
   if (ints.length === 0) {
-    lines.push("No interaction samples recorded.");
+    lines.push(diagnostics ? "No ordinary interaction samples recorded." : "No interaction samples recorded.");
   } else {
-    lines.push("| Workload | Condition | Control | Phase / Motion / Input | ET matched/missing | Event Timing med/p95/max (ms) | Pres. Delay med/p95 (ms) | DOM obs med/p95 (ms) | rAF proxy med/p95 (ms) | Usable med/p95 (ms) | Pass |");
-    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    lines.push("| Workload | Profile | Condition | Control | Phase / Motion / Input | ET matched/missing | Event Timing med/p95/max (ms) | Pres. Delay med/p95 (ms) | DOM obs med/p95 (ms) | rAF proxy med/p95 (ms) | Usable med/p95 (ms) | Pass |");
+    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     for (const g of ints) {
       lines.push(
-        `| ${g.workload} | ${g.condition} | ${g.controlScope}:${g.controlName} | ${g.phase} / ${g.motionState} / ${g.inputKind} | ${g.eventTimingMatchedCount}/${g.eventTimingMissingCount} | ${fmtMs(g.eventTimingDurationMs?.median)} / ${fmtMs(g.eventTimingDurationMs?.p95)} / ${fmtMs(g.eventTimingDurationMs?.max)} | ${fmtMs(g.presentationDelayMs?.median)} / ${fmtMs(g.presentationDelayMs?.p95)} | ${fmtMs(g.domObservationMs?.median)} / ${fmtMs(g.domObservationMs?.p95)} | ${fmtMs(g.rafCallbackProxyMs?.median)} / ${fmtMs(g.rafCallbackProxyMs?.p95)} | ${fmtMs(g.usableMenuMs?.median)} / ${fmtMs(g.usableMenuMs?.p95)} | ${g.passedCount}/${g.passedCount + g.failedCount} |`,
+        `| ${g.workload} | ${g.profile} | ${g.condition} | ${g.controlScope}:${g.controlName} | ${g.phase} / ${g.motionState} / ${g.inputKind} | ${g.eventTimingMatchedCount}/${g.eventTimingMissingCount} | ${fmtLatency(g.eventTimingDurationMs)} / ${fmtMs(g.eventTimingDurationMs?.max)} | ${fmtLatency(g.presentationDelayMs)} | ${fmtLatency(g.domObservationMs)} | ${fmtLatency(g.rafCallbackProxyMs)} | ${fmtLatency(g.usableMenuMs)} | ${g.passedCount}/${g.passedCount + g.failedCount} |`,
       );
+    }
+
+    if (ints.some((g) => g.openings?.length)) {
+      lines.push("");
+      lines.push("### First and repeat openings");
+      lines.push("");
+      lines.push("The phase summary retains the original labels. Warm budgets exclude known first openings. This breakdown follows each control’s attempt sequence. P3 Select opens first with Escape dismissal, then reopens for Weekly. P1 Variant opens during motion. Standard P2 Variant and P3 Menubar were exercised during setup.");
+      lines.push("");
+      lines.push("ET and usable show valid/total and median / p95 / max in ms with the peak visit. Worst ET visit uses the highest per-visit median. Delay components show median / p95 in ms.");
+      lines.push("");
+      lines.push("| Workload / Profile | Condition | Control | Phase / Motion / Input | Opening | ET | Worst ET visit (median ms) | Input delay | Processing | Presentation delay | Usable |");
+      lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+      for (const g of ints) {
+        for (const o of g.openings ?? []) {
+          const worst = o.eventTimingDurationMs.worstVisit;
+          const visit = worst ? `${worst.visit} (${fmtMs(worst.median)})` : "null";
+          lines.push(
+            `| ${g.workload} / ${g.profile} | ${g.condition} | ${g.controlScope}:${g.controlName} | ${g.phase} / ${g.motionState} / ${g.inputKind} | ${o.kind} | ${fmtOpeningLatency(o.eventTimingDurationMs)} | ${visit} | ${fmtLatency(o.inputDelayMs)} | ${fmtLatency(o.processingDurationMs)} | ${fmtLatency(o.presentationDelayMs)} | ${fmtOpeningLatency(o.usableMenuMs)} |`,
+          );
+        }
+      }
     }
 
     const allOutliers = ints.flatMap((g) =>
       (g.outliers ?? []).map((o) => ({
         workload: g.workload,
+        profile: g.profile,
         condition: g.condition,
         control: `${g.controlScope}:${g.controlName}`,
         phase: g.phase,
@@ -3414,16 +3536,29 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
     if (allOutliers.length === 0) {
       lines.push("No outliers exceeded the threshold (`>= 200 ms` or `> 2 * p95` when `p95 >= 50 ms`).");
     } else {
-      lines.push("| Workload | Condition | Control | Phase | Metric | Value (ms) | Visit | Rep |");
-      lines.push("| --- | --- | --- | --- | --- | ---: | --- | --- |");
+      lines.push("| Workload | Profile | Condition | Control | Phase | Metric | Value (ms) | Visit | Rep |");
+      lines.push("| --- | --- | --- | --- | --- | --- | ---: | --- | --- |");
       for (const o of allOutliers) {
         lines.push(
-          `| ${o.workload} | ${o.condition} | ${o.control} | ${o.phase} | ${o.metric} | ${fmtMs(o.value)} | ${o.visit ?? "-"} | ${o.rep ?? "-"} |`,
+          `| ${o.workload} | ${o.profile} | ${o.condition} | ${o.control} | ${o.phase} | ${o.metric} | ${fmtMs(o.value)} | ${o.visit ?? "-"} | ${o.rep ?? "-"} |`,
         );
       }
     }
   }
   lines.push("");
+
+  if (diagnostics?.length) {
+    lines.push("### Traced interactions (diagnostic only)");
+    lines.push("");
+    lines.push("| Workload / Profile | Condition | Control | Phase / Motion / Input | n | ET valid/total · med/p95/max (ms) | Usable valid/total · med/p95/max (ms) | Pass / Fail / Skip |");
+    lines.push("| --- | --- | --- | --- | ---: | --- | --- | --- |");
+    for (const g of diagnostics) {
+      lines.push(
+        `| ${g.workload} / ${g.profile} | ${g.condition} | ${g.controlScope}:${g.controlName} | ${g.phase} / ${g.motionState} / ${g.inputKind} | ${g.sampleCount} | ${fmtOpeningLatency(g.eventTimingDurationMs)} | ${fmtOpeningLatency(g.usableMenuMs)} | ${g.passedCount} / ${g.failedCount} / ${g.skippedCount} |`,
+      );
+    }
+    lines.push("");
+  }
 
   // 6. A/B Comparisons
   lines.push("## 6. A/B Comparisons");

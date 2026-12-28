@@ -1615,3 +1615,239 @@ test("analyzeRun exposes rejectedRuns separately and fails incomplete interactio
   assert.match(md, /sort-notes-dropdown-menu/);
   assert.match(md, /dismiss outcome missing/);
 });
+
+const desktopManifest = { environment: { browser: { hardwareAccelerated: true } } };
+
+function analyzeActions(interactions, rejectedRuns = []) {
+  return analyzeRun({
+    manifest: desktopManifest,
+    rawResults: {
+      workloads: {
+        p3: { interactions, rejectedRuns, assertions: [{ name: "ready", passed: true }] },
+      },
+    },
+  });
+}
+
+function selectAction(visit, rep, duration, overrides = {}) {
+  return {
+    profile: "desktop-1280",
+    condition: "full-page",
+    controlScope: "embed",
+    controlName: "embed-rhythm-select",
+    phase: "warm",
+    motionState: "settled",
+    inputKind: "pointer",
+    visit,
+    rep,
+    passed: true,
+    timings: { eventTimingDurationMs: duration, usableMenuMs: duration },
+    ...overrides,
+  };
+}
+
+test("slow traced actions cannot change ordinary distributions, comparisons, outliers or latency budgets", () => {
+  const ordinary = [
+    selectAction(0, 0, 40),
+    selectAction(0, 1, 24, { traced: false }),
+    selectAction(1, 0, 48),
+    selectAction(1, 1, 32),
+    selectAction(0, 0, 16, { condition: "isolated" }),
+  ];
+  const baseline = analyzeActions(ordinary);
+  const result = analyzeActions([selectAction(0, 0, 1200, { traced: true }), ...ordinary]);
+  assert.deepEqual(result.interactions, baseline.interactions);
+  assert.deepEqual(result.comparisons, baseline.comparisons);
+  assert.equal(result.comparisons.length, 1);
+  assert.deepEqual(result.interactionBudgetsByClass, baseline.interactionBudgetsByClass);
+  assert.deepEqual(result.budgets, baseline.budgets);
+  for (const id of ["firstVisibleResponseDesktop", "menuUsableDesktop"]) {
+    assert.equal(result.budgets.find((b) => b.id === id).status, "pass");
+  }
+  const g = result.interactions[0];
+  assert.equal(g.sampleCount, 4);
+  assert.equal(g.eventTimingMatchedCount, 4);
+  assert.ok(Math.abs(g.eventTimingDurationMs.p95 - 46.8) < 1e-6);
+  assert.deepEqual(g.outliers, []);
+  const diff = compareRuns({ baselineAnalysis: baseline, candidateAnalysis: result });
+  assert.equal(diff.interactionComparisons.length, 2);
+  for (const row of diff.interactionComparisons) assert.equal(row.eventTimingDurationMs.p95DeltaMs, 0);
+
+  assert.equal(result.tracedInteractions.length, 1);
+  const trace = result.tracedInteractions[0];
+  assert.equal(trace.sampleCount, 1);
+  assert.equal(trace.eventTimingDurationMs.p95, 1200);
+  assert.equal(trace.outliers[0].value, 1200);
+  const md = renderMarkdownReport({ analysis: result });
+  const [ordinaryText, diagnostics] = md.split("### Traced interactions (diagnostic only)");
+  assert.doesNotMatch(ordinaryText, /1200\.0/);
+  assert.match(diagnostics, /1200\.0/);
+  assert.match(ordinaryText, /Ordinary actions \*\*5\*\*.*Traced diagnostics \*\*1\*\*/);
+});
+
+test("trace-only groups and missing ordinary timings cannot establish a latency pass", () => {
+  const trace = selectAction(0, 0, 16, { traced: true });
+  const only = analyzeActions([trace]);
+  assert.deepEqual(only.interactions, []);
+  assert.deepEqual(only.comparisons, []);
+  assert.equal(only.interactionBudgetsByClass["desktop-hw"].groupCount, 0);
+  const md = renderMarkdownReport({ analysis: only });
+  assert.match(md, /No ordinary interaction samples/);
+  assert.match(md, /Traced interactions \(diagnostic only\)/);
+  const mixed = analyzeActions([trace, selectAction(0, 0, null), selectAction(1, 1, null, {
+    condition: "isolated",
+    timings: { rafCallbackProxyMs: 12, eventTimingMatched: false },
+  })]);
+  for (const result of [only, mixed]) {
+    for (const id of ["firstVisibleResponseDesktop", "menuUsableDesktop"]) {
+      assert.equal(result.budgets.find((b) => b.id === id).status, "unverified");
+    }
+  }
+  for (const g of mixed.interactions) {
+    assert.equal(g.eventTimingMissingCount, 1);
+    const et = g.openings[0].eventTimingDurationMs;
+    assert.equal(et.missingCount, 1);
+    assert.equal(et.median, null);
+    assert.equal(et.p95, null);
+    assert.equal(et.worstVisit, null);
+    assert.equal(et.maxVisit, null);
+  }
+});
+
+test("traced failures, incomplete attempts and rejected traces each fail fidelity independently", () => {
+  const ordinary = selectAction(0, 0, 32);
+  const trace = selectAction(0, 0, null, { traced: true });
+  const failed = analyzeActions([ordinary, { ...trace, passed: false, failureReason: "missed tap" }]);
+  const incomplete = analyzeActions([ordinary, {
+    ...trace, assertions: { controlPresent: true, opened: null },
+  }]);
+  const rejected = analyzeActions([ordinary], [{ stage: "trace", visit: 0, reason: "trace timeout" }]);
+  for (const result of [failed, incomplete, rejected]) {
+    assert.equal(result.assertionsSummary.passed, 1);
+    assert.equal(result.interactions[0].sampleCount, 1);
+    assert.equal(result.budgets.find((b) => b.id === "functionalFidelity").status, "fail");
+    assert.ok(result.failures.length > 0);
+  }
+  assert.equal(failed.tracedInteractions[0].failedCount, 1);
+  assert.equal(failed.failures[0].traced, true);
+  assert.equal(failed.failures[0].message, "missed tap");
+  assert.equal(incomplete.incompleteInteractions[0].traced, true);
+  assert.equal(incomplete.failures[0].source, "incomplete-interaction");
+  assert.equal(rejected.rejectedRunCount, 1);
+  assert.equal(rejected.failures[0].source, "rejected-run");
+});
+
+test("P3 Select separates first openings from Weekly even out of order with missing observations", () => {
+  const result = analyzeActions([
+    selectAction(1, undefined, 32, { markName: "p3-desktop-1280-full-gallery-select-weekly" }),
+    selectAction(0, 0, 64, {
+      timings: {
+        eventTimingDurationMs: 64, inputDelayMs: 4, processingDurationMs: 36,
+        presentationDelayMs: 24, usableMenuMs: 23,
+      },
+    }),
+    selectAction(2, undefined, 40, { markName: "p3-desktop-1280-full-gallery-select-open" }),
+    selectAction(1, 0, 48),
+    selectAction(0, 1, 24),
+    selectAction(2, 1, null),
+    selectAction(3, undefined, 88),
+  ]);
+  const group = result.interactions[0];
+  const byKind = new Map(group.openings.map((o) => [o.kind, o]));
+  assert.equal(byKind.get("unknown").sampleCount, 1);
+  const first = byKind.get("first-open");
+  assert.equal(first.sampleCount, 3);
+  assert.equal(first.eventTimingDurationMs.median, 48);
+  assert.ok(Math.abs(first.eventTimingDurationMs.p95 - 62.4) < 1e-6);
+  assert.equal(first.eventTimingDurationMs.max, 64);
+  assert.equal(first.eventTimingDurationMs.maxVisit, 0);
+  assert.deepEqual(first.eventTimingDurationMs.worstVisit, { visit: 0, median: 64, count: 1 });
+  assert.equal(first.inputDelayMs.median, 4);
+  assert.equal(first.processingDurationMs.median, 36);
+  assert.equal(first.presentationDelayMs.median, 24);
+  assert.equal(first.usableMenuMs.median, 40); // 23, 40, 48
+  const repeat = byKind.get("repeat-open");
+  assert.equal(repeat.sampleCount, 3);
+  assert.equal(repeat.eventTimingDurationMs.missingCount, 1);
+  assert.equal(repeat.eventTimingDurationMs.median, 28);
+  assert.equal(repeat.eventTimingDurationMs.maxVisit, 1);
+  const md = renderMarkdownReport({ analysis: result });
+  assert.match(md, /first-open \| 3\/3 · 48\.0 \/ 62\.4 \/ 64\.0 \(visit 0\)/);
+  assert.match(md, /repeat-open \| 2\/3 · 28\.0/);
+});
+
+test("the slowest repeat can occur outside the visit with the highest median", () => {
+  const host = { controlScope: "host", controlName: "host-variant-select" };
+  const result = analyzeActions([
+    selectAction(0, 0, 16, host),
+    selectAction(0, 1, 16, host),
+    selectAction(0, 2, 240, host),
+    selectAction(1, 0, 48, host),
+    selectAction(1, 1, 64, host),
+    selectAction(1, 2, null, host),
+  ]);
+  const et = result.interactions[0].openings[0].eventTimingDurationMs;
+  assert.equal(et.maxVisit, 0);
+  assert.equal(et.maxRep, 2);
+  assert.deepEqual(et.worstVisit, { visit: 1, median: 56, count: 2 });
+  assert.equal(et.outliers[0].value, 240);
+});
+
+test("opening attempts follow setup, motion and phase semantics even when rep is zero", () => {
+  const action = (workload, controlName, phase, inputKind = "pointer") =>
+    selectAction(0, 0, 24, { workload, controlName, phase, inputKind });
+  const result = analyzeActions([
+    action("p1", "host-variant-select", "mid-motion"),
+    action("p1", "host-variant-select", "first-input"),
+    action("p2", "host-variant-select", "first-input"),
+    action("p2", "host-background-picker", "first-input", "touch"),
+    action("p2", "host-background-picker", "warm", "keyboard"),
+    action("p3", "host-variant-select", "first-input"),
+    action("p3", "host-variant-select", "warm"),
+    action("p3", "sort-notes-dropdown-menu", "first-input"),
+    action("p3", "sort-notes-dropdown-menu", "warm"),
+    action("p3", "sort-notes-dropdown-menu", "collision"),
+    action("p3", "embed-menubar", "warm"),
+  ]);
+  assert.deepEqual(result.interactions.map((g) => g.openings[0].kind), [
+    "first-open", "repeat-open", "repeat-open", "first-open", "repeat-open",
+    "first-open", "repeat-open", "first-open", "repeat-open", "repeat-open", "repeat-open",
+  ]);
+});
+
+test("legacy shared pre-scroll snapshots and companion results recover from exact copies only", () => {
+  const shared = { readyEmbedFrames: 1, compactDeferredPlaceholders: 6, totalWasmBytes: 8192 };
+  const detail = { workload: "p1", profile: "desktop-1280", condition: "full-gallery", visit: 0, passed: true };
+  const legacy = { ...detail, preScrollSnapshot: "[Circular]", memorySnapshot: "[Circular]" };
+  const analyze = (coldLoads, record = detail) => analyzeRun({
+    rawResults: { workloads: { p1: {
+      coldLoads,
+      assertions: [{ name: "post-scroll-companions-ready", passed: true, detail: record }],
+      companionChecks: ["[Circular]"],
+    } } },
+  });
+  const live = { ...legacy, primaryReadiness: { preScrollSnapshot: shared, preScrollMemory: { totals: shared } } };
+  const result = analyze([live]);
+  assert.equal(result.coldLoading[0].preScrollDeferredPlaceholders.median, 6);
+  assert.equal(result.coldLoading[0].totalWasmBytes.median, 8192);
+  assert.equal(result.companionChecks[0].passCount, 1);
+  assert.equal(result.budgets.find((b) => b.id === "resourceScope").status, "pass");
+  const missing = analyze([legacy], "[Circular]");
+  assert.equal(missing.coldLoading[0].preScrollReadyEmbedFrames.median, null);
+  assert.equal(missing.companionChecks.length, 0);
+  for (const attempt of [missing, analyze([live, legacy])]) {
+    assert.equal(attempt.budgets.find((b) => b.id === "resourceScope").status, "unverified");
+  }
+  const eager = { ...legacy, preScrollSnapshot: { readyEmbedFrames: 2 } };
+  assert.equal(analyze([live, live, eager]).budgets.find((b) => b.id === "resourceScope").status, "fail");
+});
+
+test("a first-only visit cannot establish a warm budget, including a fresh Composition visit", () => {
+  const first = selectAction(0, 0, 320);
+  const actions = analyzeActions([first, selectAction(0, 1, 32)]);
+  assert.equal(actions.interactionBudgetsByClass["desktop-hw"].worstWarmEventTimingP95Ms, 32);
+  const fresh = { ...first, workload: "p2", controlName: "host-variant-select", opening: "first-open", phase: "first-input" };
+  const result = analyzeActions([first, fresh]);
+  assert.equal(result.budgets.find((b) => b.id === "firstVisibleResponseDesktop").status, "unverified");
+  assert.ok(result.interactions.every((g) => g.openings[0].kind === "first-open"));
+});
