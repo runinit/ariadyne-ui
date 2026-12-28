@@ -34,13 +34,13 @@ use super::{
     menu_shared::{
         MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
         SUB_OPEN_DELAY_MS, TypeaheadOptions, aria_checked_str, checked_state_str,
-        direct_owned_elements, is_sub_close_key, is_sub_open_key as shared_sub_open_key,
-        key_event_owned_by, menu_overlay_layer_config, mounted_html_element, next_uid,
-        render_menu_group, render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
-        render_menu_separator, render_menu_shortcut, resolve_force_mount, roving_index, state_str,
-        sub_preferred_side, toggle_checkbox_state, typeahead_match as shared_typeahead_match,
-        use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
-        use_window_pointerdown_capture,
+        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
+        is_sub_open_key as shared_sub_open_key, key_event_owned_by, menu_overlay_layer_config,
+        mounted_html_element, next_uid, render_menu_group, render_menu_item_indicator,
+        render_menu_label, render_menu_popper_shell, render_menu_separator, render_menu_shortcut,
+        resolve_force_mount, roving_index, state_str, sub_preferred_side, toggle_checkbox_state,
+        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_presence,
+        use_menu_surface_motion, use_window_pointerdown_capture,
     },
 };
 use crate::{
@@ -51,7 +51,7 @@ use crate::{
             dom,
             timer::{self, Timer},
         },
-        capture_active_element, restore_focus, use_closing_wrapper_passthrough,
+        capture_active_element, focus_no_scroll, restore_focus, use_closing_wrapper_passthrough,
         use_modal_pointer_shield, use_overlay_layer, use_overlay_position_anchor,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
@@ -227,7 +227,7 @@ struct SubMenuContext {
 }
 
 fn focus_element(el: &HtmlElement) {
-    let _ = el.focus();
+    focus_no_scroll(el);
 }
 
 fn enabled_items_in(content: &HtmlElement) -> Vec<HtmlElement> {
@@ -288,7 +288,7 @@ fn handle_typeahead(mut level: MenuLevelContext, content: &HtmlElement, key: &st
     if let Some(idx) = next_match(&refs, &next_search, current)
         && let Some(target) = items.get(idx)
     {
-        focus_element(target);
+        focus_menu_item_in_viewport(target);
     }
 }
 
@@ -343,7 +343,7 @@ fn handle_menu_keydown(
         if let Some(next_idx) = roving_index(current, items.len(), nav, level.r#loop)
             && let Some(target) = items.get(next_idx)
         {
-            focus_element(target);
+            focus_menu_item_in_viewport(target);
         }
         return;
     }
@@ -1832,7 +1832,7 @@ fn ContextMenuSubContentInner(
     use_menu_open_focus(sub.open, content_el, move |content| {
         if *sub.opened_by_keyboard.peek() {
             if let Some(first) = enabled_items_in(&content).first() {
-                focus_element(first);
+                focus_menu_item_in_viewport(first);
             } else {
                 focus_element(&content);
             }
@@ -1851,8 +1851,11 @@ fn ContextMenuSubContentInner(
     let close_only_sub = use_callback(move |()| {
         sub.opened_by_keyboard.set(false);
         sub.set_open.call(false);
-        if BROWSER && let Some(trigger) = sub.trigger.peek().as_ref() {
-            restore_focus(trigger);
+        if BROWSER
+            && let Some(trigger) = sub.trigger.peek().as_ref()
+            && trigger.is_connected()
+        {
+            focus_menu_item_in_viewport(trigger);
         }
     });
 

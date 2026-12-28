@@ -330,68 +330,190 @@ pub(crate) fn focus_no_scroll(el: &HtmlElement) {
 #[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
 pub(crate) fn focus_no_scroll(_el: &HtmlElement) {}
 
+/// Whether an armed pointer gesture has finished, so its trailing click may be cleared.
+#[cfg(any(all(feature = "overlays", target_arch = "wasm32"), test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PointerGestureResetState {
+    active: bool,
+    expected_pointer_id: Option<i32>,
+    scheduled: bool,
+}
+
+#[cfg(any(all(feature = "overlays", target_arch = "wasm32"), test))]
+impl PointerGestureResetState {
+    pub(crate) fn new(expected_pointer_id: Option<i32>) -> Self {
+        Self {
+            active: true,
+            expected_pointer_id,
+            scheduled: false,
+        }
+    }
+
+    pub(crate) fn should_finish(&mut self, pointer_id: Option<i32>) -> bool {
+        if !self.active || self.scheduled {
+            return false;
+        }
+        if let Some(expected) = self.expected_pointer_id
+            && pointer_id != Some(expected)
+        {
+            return false;
+        }
+        self.scheduled = true;
+        true
+    }
+
+    pub(crate) fn complete(&mut self) -> bool {
+        if !self.active {
+            return false;
+        }
+        self.active = false;
+        true
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        self.active = false;
+        self.scheduled = false;
+    }
+}
+
 /// Keeps a pointerdown suppression flag true until the trailing click of the current pointer
 /// gesture has been dispatched, then clears it even when that click is swallowed.
 #[cfg(all(feature = "overlays", target_arch = "wasm32"))]
 pub(crate) struct PointerGestureResetGuard {
-    _up: Option<dom::Listener>,
-    _cancel: Option<dom::Listener>,
+    inner: Option<std::rc::Rc<std::cell::RefCell<PointerGestureResetInner>>>,
+}
+
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
+struct PointerGestureResetInner {
+    state: PointerGestureResetState,
+    up: Option<dom::Listener>,
+    cancel: Option<dom::Listener>,
+    timer: Option<super::browser::timer::Timer>,
+}
+
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
+impl PointerGestureResetGuard {
+    pub(crate) fn arm_for_pointer(pointer_id: Option<i32>, clear: impl FnMut() + 'static) -> Self {
+        arm_pointer_gesture_reset_for_pointer(pointer_id, clear)
+    }
+}
+
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
+impl Drop for PointerGestureResetGuard {
+    fn drop(&mut self) {
+        let Some(inner) = self.inner.as_ref() else {
+            return;
+        };
+        let released = inner.try_borrow_mut().ok().map(|mut inner| {
+            inner.state.cancel();
+            (inner.up.take(), inner.cancel.take(), inner.timer.take())
+        });
+        drop(released);
+    }
 }
 
 #[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
 pub(crate) struct PointerGestureResetGuard;
 
-#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
-pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> PointerGestureResetGuard {
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
-    let clear = Rc::new(RefCell::new(clear));
-    let armed = Rc::new(Cell::new(true));
-    let timer_slot: Rc<RefCell<Option<super::browser::timer::Timer>>> = Rc::new(RefCell::new(None));
-    let schedule: Rc<dyn Fn()> = {
-        let clear = Rc::clone(&clear);
-        let armed = Rc::clone(&armed);
-        let timer_slot = Rc::clone(&timer_slot);
-        Rc::new(move || {
-            if !armed.replace(false) {
-                return;
-            }
-            let clear = Rc::clone(&clear);
-            let slot = Rc::clone(&timer_slot);
-            *slot.borrow_mut() = Some(super::browser::timer::after(0.0, move || {
-                let mut clear = clear.borrow_mut();
-                clear();
-            }));
-        })
-    };
-    let Some(document) = dom::document() else {
-        return PointerGestureResetGuard {
-            _up: None,
-            _cancel: None,
-        };
-    };
-    let target: web_sys::EventTarget = document.into();
-    let up_schedule = Rc::clone(&schedule);
-    let up = dom::capture(&target, "pointerup", move |_: web_sys::Event| {
-        up_schedule();
-    });
-    let cancel_schedule = Rc::clone(&schedule);
-    let cancel = dom::capture(&target, "pointercancel", move |_: web_sys::Event| {
-        cancel_schedule();
-    });
-    PointerGestureResetGuard {
-        _up: Some(up),
-        _cancel: Some(cancel),
+#[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
+impl PointerGestureResetGuard {
+    pub(crate) fn arm_for_pointer(
+        _pointer_id: Option<i32>,
+        _clear: impl FnMut() + 'static,
+    ) -> Self {
+        PointerGestureResetGuard
     }
 }
 
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
+pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> PointerGestureResetGuard {
+    arm_pointer_gesture_reset_for_pointer(None, clear)
+}
+
+#[cfg(all(feature = "overlays", target_arch = "wasm32"))]
+pub(crate) fn arm_pointer_gesture_reset_for_pointer(
+    pointer_id: Option<i32>,
+    clear: impl FnMut() + 'static,
+) -> PointerGestureResetGuard {
+    use std::{cell::RefCell, rc::Rc};
+    let clear = Rc::new(RefCell::new(clear));
+    let Some(document) = dom::document() else {
+        return PointerGestureResetGuard { inner: None };
+    };
+    let inner = Rc::new(RefCell::new(PointerGestureResetInner {
+        state: PointerGestureResetState::new(pointer_id),
+        up: None,
+        cancel: None,
+        timer: None,
+    }));
+    let schedule: Rc<dyn Fn(Option<i32>)> = {
+        let inner = Rc::clone(&inner);
+        let clear = Rc::clone(&clear);
+        Rc::new(move |pointer_id: Option<i32>| {
+            let should_finish = inner
+                .try_borrow_mut()
+                .is_ok_and(|mut inner| inner.state.should_finish(pointer_id));
+            if !should_finish {
+                return;
+            }
+            let timer_inner = Rc::clone(&inner);
+            let timer_clear = Rc::clone(&clear);
+            let timer = super::browser::timer::after(0.0, move || {
+                let released = timer_inner.try_borrow_mut().ok().map(|mut inner| {
+                    let completed = inner.state.complete();
+                    (
+                        inner.up.take(),
+                        inner.cancel.take(),
+                        inner.timer.take(),
+                        completed,
+                    )
+                });
+                let Some((up, cancel, timer, completed)) = released else {
+                    return;
+                };
+                drop((up, cancel, timer));
+                if completed && let Ok(mut clear) = timer_clear.try_borrow_mut() {
+                    clear();
+                }
+            });
+            if let Ok(mut inner) = inner.try_borrow_mut() {
+                inner.timer = Some(timer);
+            }
+        })
+    };
+    let target: web_sys::EventTarget = document.into();
+    let up_schedule = Rc::clone(&schedule);
+    let up = dom::capture(&target, "pointerup", move |ev: web_sys::Event| {
+        let pointer_id = ev
+            .dyn_ref::<web_sys::PointerEvent>()
+            .map(|pointer| pointer.pointer_id());
+        up_schedule(pointer_id);
+    });
+    let cancel_schedule = Rc::clone(&schedule);
+    let cancel = dom::capture(&target, "pointercancel", move |ev: web_sys::Event| {
+        let pointer_id = ev
+            .dyn_ref::<web_sys::PointerEvent>()
+            .map(|pointer| pointer.pointer_id());
+        cancel_schedule(pointer_id);
+    });
+    if let Ok(mut inner) = inner.try_borrow_mut() {
+        inner.up = Some(up);
+        inner.cancel = Some(cancel);
+    }
+    PointerGestureResetGuard { inner: Some(inner) }
+}
+
 #[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
-pub(crate) fn arm_pointer_gesture_reset(
+pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> PointerGestureResetGuard {
+    arm_pointer_gesture_reset_for_pointer(None, clear)
+}
+
+#[cfg(all(feature = "overlays", not(target_arch = "wasm32")))]
+pub(crate) fn arm_pointer_gesture_reset_for_pointer(
+    _pointer_id: Option<i32>,
     _clear: impl FnMut() + 'static,
 ) -> PointerGestureResetGuard {
-    PointerGestureResetGuard
+    PointerGestureResetGuard::arm_for_pointer(None, _clear)
 }
 
 /// Registers an open overlay layer on the shared LIFO stack for single-layer `Escape` dismissal,
@@ -792,4 +914,46 @@ pub use overlay::{
     OverlayLayerConfig, capture_active_element, focus_first_or_self, focus_selector_or_first,
     focusable_descendants, restore_focus, trap_tab,
 };
+#[test]
+fn pointer_gesture_reset_state_finishes_once_for_matching_pointer() {
+    let mut state = PointerGestureResetState::new(Some(7));
+    assert!(!state.should_finish(None));
+    assert!(state.should_finish(Some(7)));
+    assert!(!state.should_finish(Some(7)));
+    assert!(!state.should_finish(Some(8)));
+    assert!(state.complete());
+    assert!(!state.complete());
+    assert!(!state.should_finish(Some(7)));
+}
+
+#[test]
+fn pointer_gesture_reset_state_ignores_unrelated_pointer_ids() {
+    let mut state = PointerGestureResetState::new(Some(2));
+    assert!(!state.should_finish(Some(1)));
+    assert!(!state.should_finish(None));
+    assert!(state.should_finish(Some(2)));
+}
+
+#[test]
+fn pointer_gesture_reset_state_without_id_accepts_any_event() {
+    let mut with_id = PointerGestureResetState::new(None);
+    assert!(with_id.should_finish(Some(9)));
+    let mut without_id = PointerGestureResetState::new(None);
+    assert!(without_id.should_finish(None));
+}
+
+#[test]
+fn pointer_gesture_reset_state_cancel_blocks_completion() {
+    let mut state = PointerGestureResetState::new(Some(3));
+    state.cancel();
+    assert!(!state.should_finish(Some(3)));
+    assert!(!state.complete());
+
+    let mut scheduled = PointerGestureResetState::new(None);
+    assert!(scheduled.should_finish(None));
+    scheduled.cancel();
+    assert!(!scheduled.should_finish(None));
+    assert!(!scheduled.complete());
+}
+
 pub(crate) use surface::{Channels, Surface};

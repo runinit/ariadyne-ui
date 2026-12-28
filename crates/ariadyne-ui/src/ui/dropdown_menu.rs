@@ -33,13 +33,13 @@ use super::{
     menu_shared::{
         MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
         SUB_OPEN_DELAY_MS, TypeaheadOptions, active_item_index, aria_checked_str,
-        checkbox_state_from_bool, checked_state_str, direct_owned_elements, is_sub_close_key,
-        item_variant_class, menu_overlay_layer_config, mounted_html_element, next_prefixed_id,
-        next_uid, render_menu_group, render_menu_item_indicator, render_menu_label,
-        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, render_slot_div,
-        resolve_force_mount, resolve_item_identity, roving_index, state_str, sub_preferred_side,
-        use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
-        use_window_pointerdown_capture,
+        arm_pointer_gesture_reset_for_pointer, checkbox_state_from_bool, checked_state_str,
+        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key, item_variant_class,
+        menu_overlay_layer_config, mounted_html_element, next_prefixed_id, next_uid,
+        render_menu_group, render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
+        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
+        resolve_item_identity, roving_index, state_str, sub_preferred_side, use_menu_open_focus,
+        use_menu_presence, use_menu_surface_motion, use_window_pointerdown_capture,
     },
 };
 use crate::{
@@ -247,7 +247,7 @@ fn focus_menu_item_at(
     if let Some(idx) = index
         && let Some(el) = items.get(idx)
     {
-        focus_no_scroll(el);
+        focus_menu_item_in_viewport(el);
     }
 }
 
@@ -429,8 +429,9 @@ fn return_sub_focus(root_ctx: RootContext, sub_ctx: SubContext) {
     if !skip
         && let Ok(trigger) = sub_ctx.trigger.try_read()
         && let Some(trigger) = trigger.as_ref()
+        && trigger.is_connected()
     {
-        restore_focus(trigger);
+        focus_menu_item_in_viewport(trigger);
     }
 }
 
@@ -586,6 +587,7 @@ pub fn DropdownMenuTrigger(
     });
     let on_pointer_down = use_callback(move |event: PointerEvent| {
         let pointer_type = event.data().pointer_type();
+        let pointer_id = event.data().pointer_id();
         let mods = event.modifiers();
         let primary =
             event.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary);
@@ -611,9 +613,12 @@ pub fn DropdownMenuTrigger(
         let was_open = *root_ctx.open.peek();
         reset_guard.set(None);
         let mut handled = root_ctx.handled_pointer_down;
-        reset_guard.set(Some(arm_pointer_gesture_reset(move || {
-            let _ = handled.try_write().map(|mut v| *v = false);
-        })));
+        reset_guard.set(Some(arm_pointer_gesture_reset_for_pointer(
+            Some(pointer_id),
+            move || {
+                let _ = handled.try_write().map(|mut v| *v = false);
+            },
+        )));
         root_ctx.toggle.call(());
         if !was_open {
             event.prevent_default();
@@ -627,6 +632,7 @@ pub fn DropdownMenuTrigger(
         if state.handled_pointer_down != *root_ctx.handled_pointer_down.peek() {
             let mut handled = root_ctx.handled_pointer_down;
             handled.set(state.handled_pointer_down);
+            reset_guard.set(None);
         }
         if next.is_some() {
             let mut kb = root_ctx.is_using_keyboard;
@@ -638,6 +644,7 @@ pub fn DropdownMenuTrigger(
         if *root_ctx.handled_pointer_down.peek() {
             let mut handled = root_ctx.handled_pointer_down;
             handled.set(false);
+            reset_guard.set(None);
         }
         if is_disabled {
             return;
@@ -888,7 +895,7 @@ fn DropdownMenuContentInner(
         if *root_ctx.is_using_keyboard.peek() {
             let items = direct_menu_items(&content);
             if let Some(first) = items.first() {
-                focus_no_scroll(first);
+                focus_menu_item_in_viewport(first);
             } else {
                 focus_first_or_self(&content);
             }
@@ -1226,7 +1233,7 @@ pub fn DropdownMenuSubTrigger(
                 if BROWSER && let Some(content) = sub_ctx.content.peek().as_ref() {
                     let items = direct_menu_items(content);
                     if let Some(first) = items.first() {
-                        focus_no_scroll(first);
+                        focus_menu_item_in_viewport(first);
                     }
                 }
             } else {
@@ -1515,7 +1522,7 @@ fn SubContentInner(
         if *sub_ctx.opened_by_keyboard.peek() {
             let items = direct_menu_items(&content);
             if let Some(first) = items.first() {
-                focus_no_scroll(first);
+                focus_menu_item_in_viewport(first);
             } else {
                 focus_first_or_self(&content);
             }

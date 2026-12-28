@@ -27,8 +27,9 @@ use super::{
     item_adornment::{ItemAdornmentValue, adorn_item, adorn_menu_item},
     menu_shared::{
         MenuPortalContext, MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TypeaheadOptions,
-        active_item_index, aria_checked_str, checked_state_str, direct_owned_elements,
-        is_el_disabled, is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
+        active_item_index, aria_checked_str, arm_pointer_gesture_reset_for_pointer,
+        checked_state_str, direct_owned_elements, focus_menu_item_in_viewport, is_el_disabled,
+        is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
         item_variant_class, menu_overlay_layer_config, mounted_html_element, next_enabled_index,
         next_uid, render_menu_group, render_menu_item_indicator, render_menu_label,
         render_menu_popper_shell, render_menu_separator, render_menu_shortcut, render_slot_div,
@@ -40,13 +41,13 @@ use super::{
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        BROWSER, MorphCategory, PointerGestureResetGuard, arm_pointer_gesture_reset,
+        BROWSER, MorphCategory, PointerGestureResetGuard,
         browser::{
             dom::{self, Listener},
             timer::{self, Timer},
         },
-        focus_no_scroll, restore_focus, use_behaviour, use_morph, use_overlay_layer,
-        use_overlay_position,
+        focus_no_scroll, restore_focus, use_behaviour, use_closing_wrapper_passthrough, use_morph,
+        use_overlay_layer, use_overlay_position,
     },
     position::PositionOptions,
 };
@@ -336,7 +337,7 @@ fn focus_panel_item(panel: &HtmlElement, focus_mode: MenuOpenFocus) {
         MenuOpenFocus::Last => enabled.last(),
     };
     if let Some(el) = target {
-        focus_no_scroll(el);
+        focus_menu_item_in_viewport(el);
     } else {
         focus_no_scroll(panel);
     }
@@ -389,7 +390,7 @@ fn handle_panel_keydown(
         {
             event.prevent_default();
             event.stop_propagation();
-            focus_no_scroll(target);
+            focus_menu_item_in_viewport(target);
         }
         return;
     }
@@ -403,8 +404,11 @@ fn handle_panel_keydown(
         if let Some(sub) = sub_ctx {
             // Closing a submenu returns focus to its MenubarSubTrigger while parent stays open.
             sub.set_open.call(false);
-            if BROWSER && let Some(trigger) = sub.trigger_el.peek().as_ref() {
-                restore_focus(trigger);
+            if BROWSER
+                && let Some(trigger) = sub.trigger_el.peek().as_ref()
+                && trigger.is_connected()
+            {
+                focus_menu_item_in_viewport(trigger);
             }
         } else {
             let current = bar_ctx.open_value.peek().clone();
@@ -451,7 +455,7 @@ fn handle_panel_keydown(
         {
             event.prevent_default();
             event.stop_propagation();
-            focus_no_scroll(target);
+            focus_menu_item_in_viewport(target);
         }
     }
 }
@@ -817,6 +821,7 @@ pub fn MenubarTrigger(
                 handler.call(event.clone());
             }
             let pointer_type = event.data().pointer_type();
+            let pointer_id = event.data().pointer_id();
             let primary = event.trigger_button() == Some(MouseButton::Primary);
             let ctrl = event.modifiers().ctrl();
             let mut state = TriggerGestureState {
@@ -840,9 +845,12 @@ pub fn MenubarTrigger(
             let mut guard = bar_ctx.pointer_reset_guard;
             guard.set(None);
             let mut handled = bar_ctx.handled_pointer_down;
-            guard.set(Some(arm_pointer_gesture_reset(move || {
-                let _ = handled.try_write().map(|mut v| *v = false);
-            })));
+            guard.set(Some(arm_pointer_gesture_reset_for_pointer(
+                Some(pointer_id),
+                move || {
+                    let _ = handled.try_write().map(|mut v| *v = false);
+                },
+            )));
             if *menu_ctx.is_open.peek() {
                 bar_ctx.set_open_value.call(String::new());
             } else {
@@ -867,6 +875,8 @@ pub fn MenubarTrigger(
             if state.handled_pointer_down != *bar_ctx.handled_pointer_down.peek() {
                 let mut handled = bar_ctx.handled_pointer_down;
                 handled.set(state.handled_pointer_down);
+                let mut reset = bar_ctx.pointer_reset_guard;
+                reset.set(None);
             }
             if is_mouse_default_prevented(&event) || next.is_none() {
                 return;
@@ -1096,6 +1106,7 @@ fn MenubarContentInner(
         portal,
         hide_when_detached,
     );
+    use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
     let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
@@ -1136,6 +1147,8 @@ fn MenubarContentInner(
             let mut handled = bar_ctx.handled_pointer_down;
             handled.set(false);
         }
+        let mut reset = bar_ctx.pointer_reset_guard;
+        reset.set(None);
         bar_ctx.interacted_outside.set(false);
         bar_ctx.set_open_value.call(String::new());
         if BROWSER && let Some(trigger) = menu_ctx.trigger_el.peek().as_ref() {
@@ -1648,6 +1661,7 @@ fn MenubarSubContentInner(
         portal,
         hide_when_detached,
     );
+    use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
     let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
@@ -1695,9 +1709,14 @@ fn MenubarSubContentInner(
             let mut handled = bar_ctx.handled_pointer_down;
             handled.set(false);
         }
+        let mut reset = bar_ctx.pointer_reset_guard;
+        reset.set(None);
         sub_ctx.set_open.call(false);
-        if BROWSER && let Some(trigger) = sub_ctx.trigger_el.peek().as_ref() {
-            restore_focus(trigger);
+        if BROWSER
+            && let Some(trigger) = sub_ctx.trigger_el.peek().as_ref()
+            && trigger.is_connected()
+        {
+            focus_menu_item_in_viewport(trigger);
         }
     });
     let on_outside_pointer = use_callback(move |_: bool| {

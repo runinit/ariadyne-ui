@@ -13,8 +13,8 @@ use super::{
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, browser::dom,
-        use_flow_appearance, use_flow_group, use_morph,
+        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
+        PointerGestureResetGuard, browser::dom, use_flow_appearance, use_flow_group, use_morph,
     },
     position::Side,
 };
@@ -348,6 +348,99 @@ pub(crate) fn mounted_html_element(event: &MountedEvent) -> Option<HtmlElement> 
         .and_then(|el| el.clone().dyn_into::<HtmlElement>().ok())
 }
 
+/// Computes the menu viewport `scrollTop` that reveals an item, or `None` when none is needed.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn scroll_top_for_item(
+    scroll_top: f64,
+    scroll_height: f64,
+    client_height: f64,
+    item_top: f64,
+    item_bottom: f64,
+    vp_top: f64,
+    vp_bottom: f64,
+) -> Option<i32> {
+    if ![
+        scroll_top,
+        scroll_height,
+        client_height,
+        item_top,
+        item_bottom,
+        vp_top,
+        vp_bottom,
+    ]
+    .iter()
+    .all(|value| value.is_finite())
+        || scroll_height <= client_height
+    {
+        return None;
+    }
+    if item_top >= vp_top && item_bottom <= vp_bottom {
+        return None;
+    }
+    let taller_than_viewport = item_bottom - item_top > vp_bottom - vp_top;
+    let target = if taller_than_viewport || item_top < vp_top {
+        scroll_top + (item_top - vp_top)
+    } else if item_bottom > vp_bottom {
+        scroll_top + (item_bottom - vp_bottom)
+    } else {
+        return None;
+    };
+    let rounded = target.clamp(0.0, scroll_height - client_height).round() as i32;
+    (rounded != scroll_top.round() as i32).then_some(rounded)
+}
+
+/// Scrolls only the nearest menu scroll-area viewport so `el` is visible.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn scroll_item_into_menu_viewport(el: &HtmlElement) {
+    let Ok(Some(viewport_node)) =
+        el.closest("[data-radix-scroll-area-viewport],.v-scroll__viewport")
+    else {
+        return;
+    };
+    let Ok(viewport) = viewport_node.dyn_into::<HtmlElement>() else {
+        return;
+    };
+    let item_rect = el.get_bounding_client_rect();
+    let viewport_rect = viewport.get_bounding_client_rect();
+    let Some(next) = scroll_top_for_item(
+        viewport.scroll_top() as f64,
+        viewport.scroll_height() as f64,
+        viewport.client_height() as f64,
+        item_rect.top(),
+        item_rect.bottom(),
+        viewport_rect.top(),
+        viewport_rect.bottom(),
+    ) else {
+        return;
+    };
+    viewport.set_scroll_top(next);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn scroll_item_into_menu_viewport(_el: &HtmlElement) {}
+
+/// Focuses a menu item without scrolling the page, revealing it only inside its menu viewport.
+pub(crate) fn focus_menu_item_in_viewport(el: &HtmlElement) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::motion::focus_no_scroll(el);
+        scroll_item_into_menu_viewport(el);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = el;
+    }
+}
+
+/// Arms a gesture reset guard for one pointer, or for any pointer when `None`.
+pub(crate) fn arm_pointer_gesture_reset_for_pointer(
+    pointer_id: Option<i32>,
+    clear: impl FnMut() + 'static,
+) -> PointerGestureResetGuard {
+    PointerGestureResetGuard::arm_for_pointer(pointer_id, clear)
+}
+
 pub(crate) fn is_el_disabled(el: &HtmlElement) -> bool {
     el.has_attribute("disabled") || el.has_attribute("data-disabled")
 }
@@ -650,6 +743,81 @@ mod tests {
         assert_eq!(next_enabled_index(Some(2), &mask, 1, false), None);
         assert_eq!(next_enabled_index(Some(2), &mask, 1, true), Some(0));
         assert_eq!(next_enabled_index(Some(0), &mask, -1, true), Some(2));
+    }
+
+    #[test]
+    fn scroll_top_for_item_handles_visibility_bounds_and_clamping() {
+        // Non-scrollable viewport.
+        assert_eq!(
+            scroll_top_for_item(0.0, 121.0, 121.0, 100.0, 140.0, 88.0, 209.0),
+            None
+        );
+        // Already fully visible.
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 100.0, 140.0, 88.0, 209.0),
+            None
+        );
+        // Below the viewport (the reproduced 390x220 drop-down case).
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, 88.0, 209.0),
+            Some(71)
+        );
+        // Above the viewport.
+        assert_eq!(
+            scroll_top_for_item(100.0, 500.0, 200.0, 40.0, 70.0, 100.0, 300.0),
+            Some(40)
+        );
+        // Taller than the viewport aligns its top to the viewport top.
+        assert_eq!(
+            scroll_top_for_item(10.0, 500.0, 100.0, 80.0, 280.0, 50.0, 150.0),
+            Some(40)
+        );
+        // Clamped to the top and bottom limits.
+        assert_eq!(
+            scroll_top_for_item(20.0, 204.0, 121.0, 10.0, 40.0, 88.0, 209.0),
+            Some(0)
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 500.0, 540.0, 88.0, 209.0),
+            Some(83)
+        );
+        // Target rounds to the current scroll position.
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 100.0, 209.2, 88.0, 209.0),
+            None
+        );
+    }
+
+    #[test]
+    fn scroll_top_for_item_rejects_non_finite_inputs() {
+        assert_eq!(
+            scroll_top_for_item(f64::NAN, 204.0, 121.0, 234.0, 280.0, 88.0, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, f64::INFINITY, 121.0, 234.0, 280.0, 88.0, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, f64::NAN, 234.0, 280.0, 88.0, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, f64::NAN, 280.0, 88.0, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, f64::INFINITY, 88.0, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, f64::NAN, 209.0),
+            None
+        );
+        assert_eq!(
+            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, 88.0, f64::NEG_INFINITY),
+            None
+        );
     }
 
     #[test]
