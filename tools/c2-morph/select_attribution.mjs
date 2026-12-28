@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Controlled read-only Select attribution probe against the preserved 5c61ff0 baseline release.
 // Never modifies --docs-dir; performs in-memory CSS rule A/B via Playwright route interception.
+import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,6 +37,10 @@ function parseArgs(argv) {
     if (!tok.startsWith("--")) throw new Error(`Unexpected argument: ${tok}`);
     const eq = tok.indexOf("=");
     const key = eq === -1 ? tok.slice(2) : tok.slice(2, eq);
+    if (key === "morph-only") {
+      args.morphOnly = true;
+      continue;
+    }
     if (key === "p3-check") {
       args.p3Check = true;
       continue;
@@ -751,6 +756,291 @@ async function runThemeSyncCheck(browser, origin) {
   }
 }
 
+// Compare the unpadded viewBox AND the rendered path to the button. The SVG is
+// deliberately larger by --mpad on all sides. Allow CSS border/rounding error.
+export function outlineFits({ w, h, viewBox, svg, body }) {
+  const parts = viewBox?.trim().split(/[ ,]+/).map(Number);
+  if (parts?.length !== 4 || !parts.every(Number.isFinite)) return false;
+  const [x, y, width, height] = parts;
+  const close = (a, b) => Math.abs(a - b) <= 1.1;
+  return w > 0 && h > 0 && x < 0 && y === x &&
+    close(width + 2 * x, w) && close(height + 2 * y, h) &&
+    close(svg.w, width) && close(svg.h, height) &&
+    close(body.x, 0) && close(body.y, 0) && close(body.w, w) && close(body.h, h);
+}
+
+export function resizedAndRestored(before, mid, after) {
+  return [before, mid, after].every((s) => s.d && outlineFits(s)) &&
+    before.w - mid.w >= 50 && after.w === before.w && after.h === before.h &&
+    before.viewBox === after.viewBox && before.d === after.d && before.d !== mid.d;
+}
+
+function readOutline() {
+  const el = document.getElementById("embed-rhythm-select");
+  const svg = el.querySelector(":scope > svg.v-morph");
+  const body = svg.querySelector("path[data-morph-body]");
+  const host = el.getBoundingClientRect();
+  const box = (node) => {
+    const r = node.getBoundingClientRect();
+    return { x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height };
+  };
+  return {
+    w: host.width, h: host.height, viewBox: svg.getAttribute("viewBox"),
+    svg: box(svg), body: box(body), d: body.getAttribute("d"),
+  };
+}
+
+// Run in a fresh isolated embed for each stimulus. Capture events on the same
+// host throughout, including any accidental pointer entry or layout invalidation.
+async function observeTrigger(el, kind) {
+  await document.fonts.ready;
+  let peer;
+  if (kind.startsWith("edge")) {
+    // Give the Select wrapper two equal rows. Prime the cache with a real
+    // size change BEFORE the trial. Only the blank peer moves during it.
+    Object.assign(el.parentElement.style, {
+      display: "grid", width: "320px", rowGap: "220px", paddingTop: "120px",
+    });
+    peer = document.createElement("div");
+    peer.style.height = el.offsetHeight + "px";
+    el.after(peer);
+  }
+  if (kind === "offscreen" || kind === "hidden") {
+    // Calm Select is static by default. Opt into drift so a visible control
+    // must write a different path when a far pointer wakes the engine.
+    el.dataset.lobes = "3";
+    el.dataset.depth = "0.06";
+    if (kind === "offscreen") document.body.style.minHeight = "300vh";
+  }
+  const frame = () => new Promise(requestAnimationFrame);
+  await frame();
+  await frame();
+  const path = el.querySelector(":scope > svg.v-morph path[data-morph-body]");
+  const events = [];
+  for (const type of ["pointerenter", "pointerdown", "pointercancel", "pointerup", "pointerleave"]) {
+    el.addEventListener(type, (e) => events.push({ type, id: e.pointerId, trusted: e.isTrusted, input: e.pointerType }));
+  }
+  let moves = 0, writes = 0, changes = 0, scrolls = 0, resizes = 0;
+  let lastMove;
+  document.addEventListener("pointermove", (e) => {
+    if (e.isTrusted) {
+      moves++;
+      lastMove = [e.clientX, e.clientY];
+    }
+  }, true);
+  window.addEventListener("scroll", () => scrolls++, true);
+  window.addEventListener("resize", () => resizes++);
+  new ResizeObserver((entries) => { resizes += entries.length; }).observe(el);
+  new MutationObserver((records) => {
+    writes += records.length;
+    if (records.some((record) => record.oldValue !== path.getAttribute("d"))) changes++;
+  }).observe(path, {
+    attributes: true, attributeOldValue: true, attributeFilter: ["d"],
+  });
+  const box = (node) => {
+    const { x, y, width: w, height: h } = node.getBoundingClientRect();
+    return { x, y, w, h };
+  };
+  const initialD = path.getAttribute("d");
+  const read = () => {
+    const current = el.querySelector(":scope > svg.v-morph path[data-morph-body]");
+    if (!el.isConnected || !current?.getAttribute("d") || current.getBBox().width <= 0) {
+      throw new Error("Missing outline");
+    }
+    if (current !== path && kind !== "pointerLeave") throw new Error("Replaced outline");
+    return {
+      host: box(el), peer: peer && box(peer), top: current.getBBox().y,
+      samePath: current === path, initialShape: current.getAttribute("d") === initialD,
+      height: document.documentElement.scrollHeight, scrollX, scrollY, scrolls, resizes,
+      hidden: document.hidden, visibility: document.visibilityState,
+      focused: el === document.activeElement, hover: el.hasAttribute("data-hover"), cssHover: el.matches(":hover"),
+      transform: current.ownerSVGElement.style.transform, open: el.getAttribute("aria-expanded"),
+      events: [...events], moves, lastMove, writes, changes, time: performance.now(),
+    };
+  };
+  window.c3 = {
+    read, swap: () => el.before(peer),
+    // Cover the 250 ms idle refresh threshold even on high-refresh displays.
+    async sample(ms = 0) {
+      const start = performance.now();
+      let count = 0;
+      do {
+        await frame();
+        count++;
+      } while (count < 3 || performance.now() - start < ms);
+      return read();
+    },
+  };
+}
+
+const sample = (page, ms = 0) => page.evaluate((duration) => window.c3.sample(duration), ms);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function probeEdge(page, kind, info) {
+  const settled = info.settled = await sample(page);
+  const before = info.before = await sample(page, 260);
+  if (kind !== "edgeStationary") await page.evaluate(() => window.c3.swap());
+  const moved = info.moved = await sample(page);
+  const target = kind === "edgeOld" ? before.host : moved.host;
+  const point = info.point = [Math.round(target.x + target.w / 2), Math.round(target.y - 5)];
+  await page.mouse.move(...point);
+  const after = info.after = await sample(page, 500);
+  info.rise = moved.top - after.top;
+  return edgeResponded(kind, info);
+}
+
+export function edgeResponded(kind, info) {
+  const { settled, before, moved, point, after } = info;
+  const swapped = kind === "edgeStationary"
+    ? same(before.host, moved.host) && same(before.peer, moved.peer)
+    : same(before.host, moved.peer) && same(before.peer, moved.host);
+  const unchanged = [moved, after].every((s) =>
+    s.height === before.height && s.scrollX === before.scrollX && s.scrollY === before.scrollY &&
+    s.scrolls === before.scrolls && s.resizes === before.resizes && !s.hover && !s.cssHover && !s.events.length);
+  const rise = moved.top - after.top;
+  const target = kind === "edgeOld" ? before.host : moved.host;
+  return point[1] < target.y && target.y - point[1] <= 6 &&
+    Math.abs(point[0] - target.x - target.w / 2) <= 0.5 &&
+    settled.writes === before.writes && same(settled.host, before.host) &&
+    swapped && unchanged && before.peer.y - before.host.y > 200 &&
+    same(moved.host, after.host) && moved.writes === before.writes &&
+    after.moves > moved.moves && same(after.lastMove, point) &&
+    (kind === "edgeOld" ? after.writes === moved.writes && rise === 0 : after.writes > moved.writes && rise > 0.5);
+}
+
+async function probeDrawing(page, kind, info) {
+  // Cross two idle refresh boundaries under identical neutral pointer traffic.
+  const phase = async (name) => {
+    const rows = info[name] = [await sample(page)];
+    for (const x of [20, 30]) {
+      await sample(page, 260);
+      await page.mouse.move(x, 800);
+      rows.push(await sample(page));
+    }
+    return rows;
+  };
+  const initial = await phase("visible");
+  const hidden = kind === "hidden";
+  info.visibilityStimulus = hidden ? "synthetic document visibility" : "window scroll";
+  if (hidden) {
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  } else {
+    await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: "instant" }));
+  }
+  const away = await phase("away");
+  if (hidden) {
+    await page.evaluate(() => {
+      delete document.hidden;
+      delete document.visibilityState;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  } else {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  }
+  const restored = await phase("restored");
+  const visible = (s) => !s.hidden && s.visibility === "visible" && s.host.y >= 0 && s.host.y + s.host.h <= VIEWPORT.height;
+  const drawing = (rows) => rows.every(visible) &&
+    rows[1].changes > rows[0].changes && rows[2].changes > rows[1].changes;
+  const stimulated = (rows) => rows[1].moves > rows[0].moves && rows[2].moves > rows[1].moves;
+  return [initial, away, restored].every(stimulated) && drawing(initial) && drawing(restored) &&
+    away.every((s) => hidden ? s.hidden && s.visibility === "hidden" : !s.hidden && s.host.y + s.host.h < 0) &&
+    away[2].writes === away[0].writes && same(initial[0].host, restored[2].host) && !restored[2].events.length;
+}
+
+async function probePointer(page, kind, info) {
+  const start = info.start = await sample(page);
+  const { x, y, w, h } = start.host;
+  const center = { x: x + w / 2, y: y + h / 2 };
+  if (kind === "pointerCancel") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [center] });
+    await page.waitForFunction(() => window.c3.read().transform.startsWith("scale("), null, { timeout: 2000 });
+    info.pressed = await sample(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await page.waitForFunction(() => {
+      const s = window.c3.read();
+      return !s.transform && s.initialShape;
+    }, null, { timeout: 2000 });
+    const end = info.end = await sample(page);
+    return !start.hover && info.pressed.hover && !!info.pressed.transform && !end.hover && !end.transform && end.initialShape &&
+      end.open === "false" && end.events.every((e) => e.input === "touch" && e.trusted && e.id === end.events[0].id) &&
+      same(end.events.map((e) => e.type), ["pointerenter", "pointerdown", "pointercancel", "pointerleave"]);
+  }
+  await page.mouse.move(center.x, center.y);
+  const entered = info.entered = await sample(page);
+  // Repaint the focused control while the mouse is still over it.
+  await page.locator("#embed-rhythm-select").focus();
+  // aria-busy exercises the same state-only Host::sync path as opening
+  // without a modal shield taking the pointer away from the trigger.
+  await page.locator("#embed-rhythm-select").evaluate((el) => el.setAttribute("aria-busy", "true"));
+  const focused = info.focused = await sample(page);
+  await page.mouse.move(10, 800);
+  const end = info.end = await sample(page);
+  return !start.hover && entered.hover && entered.cssHover && focused.focused && focused.hover && focused.cssHover && focused.samePath &&
+    !end.hover && !end.cssHover && end.events.every((e) => e.input === "mouse" && e.trusted) &&
+    same(end.events.map((e) => e.type), ["pointerenter", "pointerleave"]);
+}
+
+async function checkElementResize(page) {
+  const trigger = page.locator("#embed-rhythm-select");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const before = await readSettledOutline(page);
+  const saved = await trigger.evaluate((el) => {
+    const style = el.parentElement.style;
+    const original = [style.width, style.getPropertyPriority("width")];
+    style.width = Math.round(el.offsetWidth * 0.65) + "px";
+    return original;
+  });
+  const mid = await readSettledOutline(page);
+  await trigger.evaluate((el, [width, priority]) => {
+    el.parentElement.style.setProperty("width", width, priority);
+  }, saved);
+  const after = await readSettledOutline(page);
+  return { before, mid, after, passed: resizedAndRestored(before, mid, after) };
+}
+
+async function readSettledOutline(page) {
+  // Allow the ResizeObserver notification and the next batched draw.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  });
+  const box = await page.evaluate(readOutline);
+  box.d = box.d && crypto.createHash("sha256").update(box.d).digest("hex");
+  return box;
+}
+
+async function runGeometryChecks(browser, origin) {
+  const results = {};
+  for (const kind of ["elementResize", "edgeStationary", "edgeNew", "edgeOld", "offscreen", "hidden", "pointerLeave", "pointerCancel"]) {
+    const context = await browser.newContext({ viewport: VIEWPORT, hasTouch: kind === "pointerCancel" });
+    const info = results[kind] = { passed: false, errors: [] };
+    try {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => info.errors.push(e.message));
+      await page.goto(`${origin}/embed/?name=select&revision=0&compact=false`);
+      await page.waitForSelector("#embed-rhythm-select > svg.v-morph path[data-morph-body][d]", { timeout: 15000 });
+      await page.mouse.move(10, 800);
+      if (kind === "elementResize") {
+        Object.assign(info, await checkElementResize(page));
+        continue;
+      }
+      await page.locator("#embed-rhythm-select").evaluate(observeTrigger, kind);
+      const probe = kind.startsWith("edge") ? probeEdge : kind.startsWith("pointer") ? probePointer : probeDrawing;
+      info.passed = await probe(page, kind, info);
+    } catch (error) {
+      info.errors.push(error.message);
+    } finally {
+      await context.close();
+      if (info.errors.length) info.passed = false;
+    }
+  }
+  return results;
+}
+
 async function runMorphRuntimeChecks(browser, origin) {
   const results = {};
 
@@ -818,24 +1108,11 @@ async function runMorphRuntimeChecks(browser, origin) {
       await page.waitForSelector("#embed-rhythm-select > svg.v-morph path[data-morph-body]", { timeout: 15000 });
       await page.waitForTimeout(250);
 
-      const readBox = () =>
-        page.evaluate(() => {
-          const btn = document.getElementById("embed-rhythm-select");
-          const svg = btn?.querySelector(":scope > svg.v-morph");
-          const r = btn?.getBoundingClientRect();
-          return {
-            viewBox: svg?.getAttribute("viewBox") ?? "",
-            w: r ? Number(r.width.toFixed(1)) : 0,
-            h: r ? Number(r.height.toFixed(1)) : 0,
-          };
-        });
-      const before = await readBox();
-      await page.setViewportSize({ width: 900, height: 700 });
-      await page.waitForTimeout(250);
-      const mid = await readBox();
+      const before = await readSettledOutline(page);
+      await page.setViewportSize({ width: 320, height: 700 });
+      const mid = await readSettledOutline(page);
       await page.setViewportSize(VIEWPORT);
-      await page.waitForTimeout(250);
-      const after = await readBox();
+      const after = await readSettledOutline(page);
 
       const trigger = page.locator("#embed-rhythm-select");
       await trigger.click();
@@ -843,7 +1120,7 @@ async function runMorphRuntimeChecks(browser, origin) {
       await page.keyboard.press("Escape");
       await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "hidden", timeout: 4000 });
       results.viewportResize = {
-        passed: errors.length === 0 && before.viewBox.length > 0 && mid.viewBox.length > 0 && after.viewBox.length > 0,
+        passed: errors.length === 0 && resizedAndRestored(before, mid, after),
         before,
         mid,
         after,
@@ -924,7 +1201,7 @@ async function runMorphRuntimeChecks(browser, origin) {
     }
   }
 
-  return results;
+  return { ...results, ...(await runGeometryChecks(browser, origin)) };
 }
 
 async function main() {
@@ -937,7 +1214,7 @@ async function main() {
   const server = await serveDir(args.docsDir);
   const browser = await launchForGpu(args.gpu);
   try {
-    const runs = [
+    const runs = args.morphOnly && !args.p3Check ? [] : [
       await runVariant(browser, server.origin, {
         label: "isolated-unmodified",
         routePath: "/embed/?name=select&revision=0&compact=false",
@@ -982,6 +1259,8 @@ async function main() {
       ];
       heroTransparency = await runHeroTransparencyCheck(browser, server.origin);
       themeSync = await runThemeSyncCheck(browser, server.origin);
+    }
+    if (args.p3Check || args.morphOnly) {
       morphRuntimeChecks = await runMorphRuntimeChecks(browser, server.origin);
     }
     const result = {
@@ -1053,13 +1332,18 @@ async function main() {
     const md = `${lines.join("\n")}\n`;
     fs.writeFileSync(path.join(outDir, "select-attribution.md"), md);
     console.log(md);
+    if (morphRuntimeChecks && Object.values(morphRuntimeChecks).some((check) => check.passed !== true)) {
+      process.exitCode = 1;
+    }
   } finally {
     await browser.close().catch(() => {});
     await server.close().catch(() => {});
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
