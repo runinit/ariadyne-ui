@@ -22,7 +22,7 @@ static EMBED_CSS: Asset = asset!(
 
 fn main() {
     if let Some(window) = web_sys::window() {
-        let (_, mode) = initial();
+        let (cfg, mode) = initial();
         let stored = window
             .local_storage()
             .ok()
@@ -39,6 +39,7 @@ fn main() {
                 .as_deref()
                 .unwrap_or(if dark { "dark" } else { "light" }),
         );
+        set_widget(cfg.widget.as_deref());
     }
     dioxus::launch(EmbedApp);
 }
@@ -62,6 +63,19 @@ fn set_mode(mode: &str) {
     }
 }
 
+fn set_widget(widget: Option<&str>) {
+    if let Some(root) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+    {
+        if let Some(w) = widget {
+            let _ = root.set_attribute("data-widget", w);
+        } else {
+            let _ = root.remove_attribute("data-widget");
+        }
+    }
+}
+
 #[component]
 fn EmbedApp() -> Element {
     let mut config = use_signal(|| initial().0);
@@ -72,7 +86,8 @@ fn EmbedApp() -> Element {
     });
     let connection = use_hook(|| std::rc::Rc::new(connect(update)));
     use_effect(move || {
-        let _ = config.read();
+        let current = config.read();
+        set_widget(current.widget.as_deref());
         measure();
     });
     let current = config();

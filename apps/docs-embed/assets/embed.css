@@ -1,6 +1,6 @@
 html, body { margin: 0; background: var(--v-canvas); color: var(--v-text); overflow-x: hidden; }
-html:has(#embed-stage[data-widget="hero-assembly"]),
-html:has(#embed-stage[data-widget="hero-assembly"]) body { background: transparent; }
+html[data-widget="hero-assembly"],
+html[data-widget="hero-assembly"] body { background: transparent; }
 #embed-stage { box-sizing: border-box; min-height: 140px; display: grid; align-items: center; padding: 16px; grid-template-columns: minmax(0, 1fr); }
 #embed-stage:is([data-name="bento-grid"], [data-name="bento-builder"]) { padding: 8px; }
 #embed-stage:is([data-name="bento-grid"], [data-name="bento-builder"]) .embed-demo { padding: 0; }
