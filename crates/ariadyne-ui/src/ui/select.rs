@@ -27,9 +27,10 @@ use crate::{
     attributes::{merge, style},
     motion::{
         FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
-        PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, restore_focus,
-        use_closing_wrapper_passthrough, use_flow_appearance, use_flow_group, use_flow_press,
-        use_modal_pointer_shield, use_morph, use_overlay_layer, use_overlay_position,
+        PointerGestureResetGuard, arm_pointer_gesture_reset_for_pointer, focus_no_scroll,
+        restore_focus, use_closing_wrapper_passthrough, use_flow_appearance, use_flow_group,
+        use_flow_press, use_modal_pointer_shield, use_morph, use_overlay_layer,
+        use_overlay_position,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -96,6 +97,7 @@ struct SelectContext {
     set_open: Callback<bool>,
     disabled: ReadSignal<bool>,
     required: bool,
+    has_name: bool,
     dir: ScrollDirection,
     pointer: Signal<bool>,
     trigger_width: Signal<i32>,
@@ -313,16 +315,19 @@ fn register_label(mut labels: Signal<Vec<(String, String)>>, value: &str, label:
     if label.is_empty() {
         return;
     }
-    let mut list = labels.peek().clone();
+    let needs_update = match labels.peek().iter().find(|(k, _)| k == value) {
+        Some((_, existing)) => existing != label,
+        None => true,
+    };
+    if !needs_update {
+        return;
+    }
+    let mut list = labels.write();
     if let Some((_, existing)) = list.iter_mut().find(|(k, _)| k == value) {
-        if existing == label {
-            return;
-        }
         *existing = label.to_string();
     } else {
         list.push((value.to_string(), label.to_string()));
     }
-    labels.set(list);
 }
 
 fn sync_options_from_items(items: &[ItemEntry], mut options: Signal<Vec<OptionMeta>>) {
@@ -435,6 +440,51 @@ fn scroll_item_into_select_viewport(el: &HtmlElement) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn scroll_item_into_select_viewport(_el: &HtmlElement) {}
+
+#[cfg(target_arch = "wasm32")]
+fn focus_initial_select_item(
+    ctx: SelectContext,
+    content_el: Signal<Option<HtmlElement>>,
+    mut auto_focused: CopyValue<bool>,
+) {
+    if auto_focused.try_read().is_ok_and(|v| *v) || !ctx.open.try_read().is_ok_and(|v| *v) {
+        return;
+    }
+    let Ok(mut sorted) = ctx.items.try_read().map(|v| v.clone()) else {
+        return;
+    };
+    if sorted.is_empty() {
+        return;
+    }
+    let _ = auto_focused.try_write().map(|mut v| *v = true);
+    sort_items_by_dom_order(&mut sorted);
+    let current_hl = ctx.highlighted.try_read().ok().and_then(|v| v.clone());
+    let edge = ctx
+        .open_edge
+        .try_read()
+        .map_or(OpenEdge::SelectedOrFirst, |v| *v);
+    let selected_val = ctx.value.try_read().map(|v| v.clone()).unwrap_or_default();
+    let target = current_hl
+        .as_deref()
+        .and_then(|val| sorted.iter().find(|i| !i.disabled && i.value == val))
+        .or_else(|| {
+            if edge == OpenEdge::Last {
+                sorted.iter().rev().find(|i| !i.disabled)
+            } else {
+                sorted
+                    .iter()
+                    .find(|i| !i.disabled && i.value == selected_val)
+                    .or_else(|| sorted.iter().find(|i| !i.disabled))
+            }
+        });
+    if let Some(entry) = target {
+        highlight_and_focus(ctx, entry);
+    } else if let Ok(content) = content_el.try_read()
+        && let Some(content) = content.as_ref()
+    {
+        focus_no_scroll(content);
+    }
+}
 
 fn focus_item_entry(entry: &ItemEntry) {
     if BROWSER && let Some(el) = &entry.el {
@@ -708,6 +758,7 @@ pub fn Select(
         set_value_inner.call(next);
     });
 
+    let has_name = name.is_some();
     let ctx = use_context_provider(|| SelectContext {
         content_id,
         value: current_value,
@@ -716,6 +767,7 @@ pub fn Select(
         set_open,
         disabled,
         required,
+        has_name,
         dir,
         pointer,
         trigger_width,
@@ -952,13 +1004,18 @@ pub fn SelectTrigger(
             state.on_pointer_down(&pointer_type, primary, ctrl, is_disabled, *ctx.open.peek());
         if state.handled_pointer_down != *ctx.handled_pointer_down.peek() {
             ctx.handled_pointer_down.set(state.handled_pointer_down);
+            reset_guard.set(None);
         }
         if let Some(next_open) = next {
+            let pointer_id = event.data().pointer_id();
             reset_guard.set(None);
             let mut handled = ctx.handled_pointer_down;
-            reset_guard.set(Some(arm_pointer_gesture_reset(move || {
-                let _ = handled.try_write().map(|mut v| *v = false);
-            })));
+            reset_guard.set(Some(arm_pointer_gesture_reset_for_pointer(
+                Some(pointer_id),
+                move || {
+                    let _ = handled.try_write().map(|mut v| *v = false);
+                },
+            )));
             if next_open {
                 ctx.open_edge.set(OpenEdge::SelectedOrFirst);
                 ctx.interacted_outside.set(false);
@@ -980,6 +1037,7 @@ pub fn SelectTrigger(
         let next = state.on_click(is_disabled, *ctx.open.peek());
         if state.handled_pointer_down != *ctx.handled_pointer_down.peek() {
             ctx.handled_pointer_down.set(state.handled_pointer_down);
+            reset_guard.set(None);
         }
         let Some(next_open) = next else {
             return;
@@ -998,6 +1056,7 @@ pub fn SelectTrigger(
         ctx.pointer.set(false);
         if *ctx.handled_pointer_down.peek() {
             ctx.handled_pointer_down.set(false);
+            reset_guard.set(None);
         }
         if is_disabled {
             return;
@@ -1363,8 +1422,11 @@ fn SelectContentInner(
     // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).
     let mut auto_focused = use_hook(|| CopyValue::new(false));
     let mut auto_focus_timer = use_hook(|| CopyValue::new(None::<AutoFocusTimerHolder>));
-    // Synchronize the hidden form select's options whenever items register or update.
+    // Synchronize the hidden form select's options only when this Select participates in a form.
     use_effect(move || {
+        if !ctx.has_name {
+            return;
+        }
         let items = (ctx.items)();
         if !items.is_empty() {
             sync_options_from_items(&items, ctx.options);
@@ -1384,47 +1446,10 @@ fn SelectContentInner(
             #[cfg(target_arch = "wasm32")]
             if !*auto_focused.peek() && BROWSER {
                 auto_focus_timer.set(None);
-                let mut auto_focused_copy = auto_focused;
+                let mut auto_focus_timer_cb = auto_focus_timer;
                 let t = timer::after(0.0, move || {
-                    if auto_focused_copy.try_read().is_ok_and(|v| *v)
-                        || !ctx.open.try_read().is_ok_and(|v| *v)
-                    {
-                        return;
-                    }
-                    let Ok(mut sorted) = ctx.items.try_read().map(|v| v.clone()) else {
-                        return;
-                    };
-                    if sorted.is_empty() {
-                        return;
-                    }
-                    let _ = auto_focused_copy.try_write().map(|mut v| *v = true);
-                    sort_items_by_dom_order(&mut sorted);
-                    let current_hl = ctx.highlighted.try_read().ok().and_then(|v| v.clone());
-                    let edge = ctx
-                        .open_edge
-                        .try_read()
-                        .map_or(OpenEdge::SelectedOrFirst, |v| *v);
-                    let selected_val = ctx.value.try_read().map(|v| v.clone()).unwrap_or_default();
-                    let target = current_hl
-                        .as_deref()
-                        .and_then(|val| sorted.iter().find(|i| !i.disabled && i.value == val))
-                        .or_else(|| {
-                            if edge == OpenEdge::Last {
-                                sorted.iter().rev().find(|i| !i.disabled)
-                            } else {
-                                sorted
-                                    .iter()
-                                    .find(|i| !i.disabled && i.value == selected_val)
-                                    .or_else(|| sorted.iter().find(|i| !i.disabled))
-                            }
-                        });
-                    if let Some(entry) = target {
-                        highlight_and_focus(ctx, entry);
-                    } else if let Ok(content) = content_el.try_read()
-                        && let Some(content) = content.as_ref()
-                    {
-                        focus_no_scroll(content);
-                    }
+                    let _ = auto_focus_timer_cb.try_write().map(|mut slot| *slot = None);
+                    focus_initial_select_item(ctx, content_el, auto_focused);
                 });
                 auto_focus_timer.set(Some(AutoFocusTimerHolder(t)));
             }
@@ -1631,6 +1656,10 @@ pub fn SelectItem(
     let explicit_label = text_value.clone();
     use_effect(move || {
         let disabled_now = disabled();
+        let el = item_el();
+        if BROWSER && el.is_none() {
+            return;
+        }
         let dom_label = if BROWSER {
             text_el()
                 .and_then(|el| el.text_content())
@@ -1652,17 +1681,24 @@ pub fn SelectItem(
             value: item_value_for_reg.clone(),
             label,
             disabled: disabled_now,
-            el: item_el(),
+            el,
         };
-        let mut list = ctx.items.peek().clone();
-        if let Some(existing) = list.iter_mut().find(|i| i.value == item_value_for_reg) {
-            if *existing != entry {
+        let needs_update = match ctx
+            .items
+            .peek()
+            .iter()
+            .find(|i| i.value == item_value_for_reg)
+        {
+            Some(existing) => *existing != entry,
+            None => true,
+        };
+        if needs_update {
+            let mut list = ctx.items.write();
+            if let Some(existing) = list.iter_mut().find(|i| i.value == item_value_for_reg) {
                 *existing = entry;
-                ctx.items.set(list);
+            } else {
+                list.push(entry);
             }
-        } else {
-            list.push(entry);
-            ctx.items.set(list);
         }
     });
 

@@ -111,6 +111,14 @@ pub(super) fn tick(time: f64) -> bool {
             ((time - previous) / 1000.0).clamp(0.0, 0.05)
         })
     });
+    let dirty: Vec<_> = live
+        .iter()
+        .filter(|(host, l)| host.el.is_connected() && l.repaint_dirty.replace(false))
+        .map(|(host, l)| (host.clone(), l.clone()))
+        .collect();
+    if !dirty.is_empty() {
+        Live::repaint_batch(dirty);
+    }
     for (host, live) in &live {
         live.measure(host, time);
     }
@@ -422,6 +430,25 @@ fn signature(el: &HtmlElement, auto: Option<&str>, corner: &str) -> String {
     format!("{parts:?}")
 }
 
+/// Structural host inputs excluding state attributes and paint overrides so state-only updates
+/// (e.g. `aria-expanded` / `data-state`) can repaint in place without rebuilding `svg.v-morph`.
+fn structural_signature(el: &HtmlElement, auto: Option<&str>, corner: &str) -> String {
+    let mut parts = vec![Some(corner.to_string())];
+    parts.push(Some(
+        el.class_name()
+            .split_ascii_whitespace()
+            .filter(|c| !MARKERS.contains(c))
+            .collect::<Vec<_>>()
+            .join(" "),
+    ));
+    parts.extend(TUNING.iter().map(|name| el.get_attribute(name)));
+    parts.push(
+        el.get_attribute("data-morph")
+            .filter(|mode| Some(mode.as_str()) != auto),
+    );
+    format!("{parts:?}")
+}
+
 /// Switches off everything that moves by itself.
 fn at_rest(mut cfg: MorphConfig, still: bool) -> MorphConfig {
     if still {
@@ -452,6 +479,8 @@ pub(crate) struct Host {
     /// Kept across rebuilds, so a class change does not restart the motion.
     body: RefCell<Option<Body>>,
     signature: RefCell<String>,
+    /// Structural signature without state attributes or paint overrides for in-place repaints.
+    structural_sig: RefCell<String>,
     /// Last inline style observed by the host observers, ignoring animated properties.
     relevant_style: RefCell<String>,
     /// The fill and stroke last painted, to notice when the component sets its own.
@@ -478,6 +507,7 @@ pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
         live: RefCell::default(),
         body: RefCell::default(),
         signature: RefCell::default(),
+        structural_sig: RefCell::default(),
         relevant_style: RefCell::default(),
         painted: RefCell::default(),
         radius: Cell::default(),
@@ -581,15 +611,6 @@ impl Host {
         });
     }
 
-    fn sign(&self) -> String {
-        let corner = if self.live.borrow().is_some() {
-            self.el.computed("border-top-left-radius")
-        } else {
-            self.corner.borrow().clone()
-        };
-        self.sign_with_corner(&corner)
-    }
-
     fn sign_with_corner(&self, corner: &str) -> String {
         let live = self.live.borrow();
         signature(
@@ -601,14 +622,35 @@ impl Host {
         )
     }
 
-    /// Rebuilds the body if the element looks different, and otherwise only restores the markers.
+    /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
+    /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
-        if self.sign() == *self.signature.borrow() {
-            self.repair()
+        let corner = if self.live.borrow().is_some() {
+            self.el.computed("border-top-left-radius")
         } else {
-            self.rebuild()
+            self.corner.borrow().clone()
+        };
+        if self.sign_with_corner(&corner) == *self.signature.borrow() {
+            self.repair();
+            return;
         }
+        let existing_live = self.live.borrow().clone();
+        if let Some(live) = existing_live {
+            let auto = (!live.resolved.explicit).then_some(live.resolved.mode);
+            let next_structural = structural_signature(&self.el, auto, &corner);
+            let settings = store::settings();
+            let same_motion = settings.motion == self.settings.borrow().motion;
+            let same_resolved =
+                category::resolve(&self.el, self.category, &settings.motion) == Some(live.resolved);
+            if next_structural == *self.structural_sig.borrow() && same_motion && same_resolved {
+                live.repair(self);
+                live.schedule_repaint();
+                self.signature.replace(self.sign_with_corner(&corner));
+                return;
+            }
+        }
+        self.rebuild();
     }
 
     fn repair(self: &Rc<Self>) {
@@ -621,6 +663,14 @@ impl Host {
         let corner = self.attach();
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
+        let auto = self
+            .live
+            .borrow()
+            .as_ref()
+            .filter(|live| !live.resolved.explicit)
+            .map(|live| live.resolved.mode);
+        self.structural_sig
+            .replace(structural_signature(&self.el, auto, &corner));
         self.signature.replace(self.sign_with_corner(&corner));
     }
 
@@ -697,11 +747,17 @@ impl Host {
             self.attach()
         };
         self.relevant_style.replace(relevant_style_text(&self.el));
-        if let Some(corner) = corner {
-            self.signature.replace(self.sign_with_corner(&corner));
-        } else {
-            self.signature.replace(self.sign());
-        }
+        let resolved_corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
+        let auto = self
+            .live
+            .borrow()
+            .as_ref()
+            .filter(|live| !live.resolved.explicit)
+            .map(|live| live.resolved.mode);
+        self.structural_sig
+            .replace(structural_signature(&self.el, auto, &resolved_corner));
+        self.signature
+            .replace(self.sign_with_corner(&resolved_corner));
     }
 }
 
@@ -718,6 +774,20 @@ impl Drop for Host {
             }
         });
     }
+}
+
+struct RepaintPrepared {
+    host: Rc<Host>,
+    live: Rc<Live>,
+    need_fill: bool,
+    transition: Option<(String, String)>,
+}
+
+struct RepaintRead {
+    prepared: RepaintPrepared,
+    corner: String,
+    background: String,
+    sheet: String,
 }
 
 /// The decoration of a host between two rebuilds.
@@ -744,6 +814,7 @@ struct Live {
     rect_fresh: Cell<bool>,
     corner: RefCell<String>,
     corner_fresh: Cell<bool>,
+    repaint_dirty: Cell<bool>,
     dirty: Cell<bool>,
     drawn: RefCell<String>,
     guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
@@ -871,6 +942,7 @@ impl Live {
             rect_fresh: Cell::new(false),
             corner: RefCell::new(initial.corner.clone()),
             corner_fresh: Cell::new(true),
+            repaint_dirty: Cell::new(false),
             dirty: Cell::new(true),
             drawn: RefCell::default(),
             guards: RefCell::default(),
@@ -926,20 +998,20 @@ impl Live {
         let release = with(|live, host| live.release(host));
         let focus = with(|live, host| {
             live.body(host, |body| body.focus = true);
-            live.repaint(host);
+            live.schedule_repaint();
         });
         let blur = with(|live, host| {
             live.body(host, |body| body.focus = false);
             live.release(host);
-            live.repaint(host);
+            live.schedule_repaint();
         });
         let enter = with(|live, host| {
             host.el.attr("data-hover", "");
-            live.repaint(host);
+            live.schedule_repaint();
         });
         let leave = with(|live, host| {
             let _ = host.el.remove_attribute("data-hover");
-            live.repaint(host);
+            live.schedule_repaint();
         });
         let resize = with(|live, _| live.invalidate_size());
         let mut listeners = vec![
@@ -1059,11 +1131,15 @@ impl Live {
         }
     }
 
-    /// Copies the host's own background and border colour onto the outline. An explicit host is
-    /// left to its author's variables, which follow the theme by themselves.
-    fn repaint(&self, host: &Host) {
+    fn schedule_repaint(&self) {
+        self.repaint_dirty.set(true);
+        wake_outlines();
+    }
+
+    fn prepare_repaint(host: &Rc<Host>, live: &Rc<Self>) -> RepaintPrepared {
+        live.repaint_dirty.set(false);
         let el = &host.el;
-        let need_fill = !self.resolved.explicit && self.resolved.mode != "stroke";
+        let need_fill = !live.resolved.explicit && live.resolved.mode != "stroke";
         let transition = if need_fill {
             // The stylesheet hides a host's background while it has a `svg.v-morph`, so take that
             // class off to read it, with transitions off to read where the colour is heading.
@@ -1073,36 +1149,67 @@ impl Live {
                 style.get_property_priority("transition-property"),
             );
             let _ = style.set_property_with_priority("transition-property", "none", "important");
-            let _ = self.svg.class_list().remove_1("v-morph");
+            let _ = live.svg.class_list().remove_1("v-morph");
             Some(saved)
         } else {
             None
         };
-        let style = computed_style(el);
+        RepaintPrepared {
+            host: Rc::clone(host),
+            live: Rc::clone(live),
+            need_fill,
+            transition,
+        }
+    }
+
+    fn read_repaint(prepared: RepaintPrepared) -> RepaintRead {
+        let style = computed_style(&prepared.host.el);
         let corner = property(style.as_ref(), "border-top-left-radius");
-        let background = if need_fill {
+        let background = if prepared.need_fill {
             property(style.as_ref(), "background-color")
         } else {
             String::new()
         };
-        let mut sheet = if need_fill {
+        let sheet = if prepared.need_fill {
             property(style.as_ref(), "--mfill")
         } else {
             String::new()
         };
+        RepaintRead {
+            prepared,
+            corner,
+            background,
+            sheet,
+        }
+    }
+
+    fn finish_repaint(read: RepaintRead) {
+        let RepaintRead {
+            prepared:
+                RepaintPrepared {
+                    host,
+                    live,
+                    need_fill,
+                    transition,
+                },
+            corner,
+            background,
+            mut sheet,
+        } = read;
+        let el = &host.el;
         let pending_state = !host.signature.borrow().is_empty()
             && host.sign_with_corner(&corner) != *host.signature.borrow();
-        self.corner.replace(corner.clone());
-        self.corner_fresh.set(true);
-        self.paint_stroke(el);
+        live.corner.replace(corner.clone());
+        live.corner_fresh.set(true);
+        live.paint_stroke(el);
         if need_fill {
-            let [(_, fill), ..] = &self.original;
+            let [(_, fill), ..] = &live.original;
             if clear(&background) && fill.is_empty() {
                 el.style_to("--mfill", "");
                 sheet = el.computed("--mfill");
             }
-            let next = self.choose_fill(el, background, sheet);
-            let _ = self.svg.class_list().add_1("v-morph");
+            let next = live.choose_fill(el, background, sheet);
+            let _ = live.svg.class_list().add_1("v-morph");
             el.style_to("--mfill", &next);
         }
         if let Some((transition, priority)) = transition {
@@ -1122,6 +1229,25 @@ impl Live {
         if !pending_state {
             host.signature.replace(host.sign_with_corner(&corner));
         }
+    }
+
+    fn repaint_batch(items: Vec<(Rc<Host>, Rc<Self>)>) {
+        let prepared: Vec<_> = items
+            .into_iter()
+            .map(|(h, l)| Self::prepare_repaint(&h, &l))
+            .collect();
+        let reads: Vec<_> = prepared.into_iter().map(Self::read_repaint).collect();
+        for read in reads {
+            Self::finish_repaint(read);
+        }
+    }
+
+    /// Copies the host's own background and border colour onto the outline. An explicit host is
+    /// left to its author's variables, which follow the theme by themselves.
+    fn repaint(self: &Rc<Self>, host: &Rc<Host>) {
+        let prepared = Self::prepare_repaint(host, self);
+        let read = Self::read_repaint(prepared);
+        Self::finish_repaint(read);
     }
 
     /// Measures and draws now, before the browser paints.
