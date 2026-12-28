@@ -13,6 +13,7 @@ use web_sys::{HtmlIFrameElement, MessageEvent, Window};
 
 pub(crate) fn initial_embed_height(
     name: &str,
+    variant: Option<&str>,
     widget: Option<&str>,
     compact: bool,
     overlay: bool,
@@ -22,14 +23,31 @@ pub(crate) fn initial_embed_height(
         Some("hero-assembly") => 520,
         _ if name == "organism-assembly" => {
             if compact {
-                580
+                match variant {
+                    Some("profile") => 602,
+                    Some("side-panel") => 674,
+                    Some("dock") => 508,
+                    Some("chat") => 676,
+                    Some("focus") => 596,
+                    Some("invite") => 686,
+                    _ => 580,
+                }
             } else {
                 574
             }
         }
         _ if name == "organism-composition" => {
             if compact {
-                500
+                match variant {
+                    Some("profile") => 502,
+                    Some("side-panel") => 574,
+                    Some("dock") => 310,
+                    Some("chat") => 576,
+                    Some("focus") => 496,
+                    Some("invite") => 586,
+                    Some("dashboard") => 574,
+                    _ => 500,
+                }
             } else {
                 502
             }
@@ -39,6 +57,73 @@ pub(crate) fn initial_embed_height(
         _ if name.ends_with("chart") => 360,
         _ => 240,
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FocusTransferMode {
+    #[default]
+    None,
+    Explicit,
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    AutoIfStillOwned,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn activation_focus_mode(explicit: bool, slot_owned_focus: bool) -> FocusTransferMode {
+    if explicit {
+        FocusTransferMode::Explicit
+    } else if slot_owned_focus {
+        FocusTransferMode::AutoIfStillOwned
+    } else {
+        FocusTransferMode::None
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn should_transfer_focus_on_mount(
+    mode: FocusTransferMode,
+    active_dropped_to_root: bool,
+    active_inside_slot: bool,
+) -> bool {
+    match mode {
+        FocusTransferMode::None => false,
+        FocusTransferMode::Explicit => true,
+        FocusTransferMode::AutoIfStillOwned => active_dropped_to_root || active_inside_slot,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn element_inside_slot(slot: &web_sys::Element, active: &web_sys::Element) -> bool {
+    let slot_js: &wasm_bindgen::JsValue = slot.as_ref();
+    active
+        .closest(".docs-embed-slot")
+        .ok()
+        .flatten()
+        .is_some_and(|closest| {
+            let closest_js: &wasm_bindgen::JsValue = closest.as_ref();
+            closest_js == slot_js
+        })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn active_dropped_to_root(doc: &web_sys::Document, active: Option<&web_sys::Element>) -> bool {
+    let Some(active) = active else {
+        return true;
+    };
+    let active_js: &wasm_bindgen::JsValue = active.as_ref();
+    if let Some(body) = doc.body() {
+        let body_js: &wasm_bindgen::JsValue = body.as_ref();
+        if active_js == body_js {
+            return true;
+        }
+    }
+    if let Some(root) = doc.document_element() {
+        let root_js: &wasm_bindgen::JsValue = root.as_ref();
+        if active_js == root_js {
+            return true;
+        }
+    }
+    false
 }
 
 fn humanize(value: &str) -> String {
@@ -144,6 +229,7 @@ pub(super) fn EmbedFrame(
     let mut height = use_signal(|| {
         initial_embed_height(
             &request.name,
+            Some(request.variant.as_str()),
             request.widget.as_deref(),
             request.compact,
             overlay,
@@ -153,7 +239,7 @@ pub(super) fn EmbedFrame(
     let mut latest_mode = use_signal(|| mode.clone());
     let mut last_sent = use_signal(|| None::<(String, String)>);
     let mut activated = use_signal(|| hash_match);
-    let mut focus_on_load = use_signal(|| false);
+    let mut focus_on_load = use_signal(|| FocusTransferMode::None);
     let mut mounted_src = use_signal(|| hash_match.then(|| initial_src.clone()));
     let mut slot_el = use_signal(|| None::<web_sys::Element>);
     #[cfg(target_arch = "wasm32")]
@@ -171,9 +257,15 @@ pub(super) fn EmbedFrame(
     };
     let activate = use_callback({
         let prefix = prefix.clone();
-        move |focus: bool| {
-            if focus {
-                focus_on_load.set(true);
+        move |mode: FocusTransferMode| {
+            match mode {
+                FocusTransferMode::Explicit => focus_on_load.set(FocusTransferMode::Explicit),
+                FocusTransferMode::AutoIfStillOwned => {
+                    if *focus_on_load.peek() == FocusTransferMode::None {
+                        focus_on_load.set(FocusTransferMode::AutoIfStillOwned);
+                    }
+                }
+                FocusTransferMode::None => {}
             }
             if mounted_src.peek().is_none() {
                 let query = latest_query.peek().clone();
@@ -261,6 +353,7 @@ pub(super) fn EmbedFrame(
         let Some(target) = slot_el() else {
             return;
         };
+        let slot_target = target.clone();
         let closure =
             Closure::<dyn FnMut(web_sys::js_sys::Array, web_sys::IntersectionObserver)>::new(
                 move |entries: web_sys::js_sys::Array, observer: web_sys::IntersectionObserver| {
@@ -271,7 +364,13 @@ pub(super) fn EmbedFrame(
                     });
                     if intersecting {
                         observer.disconnect();
-                        activate.call(false);
+                        // Check focus ownership synchronously against the captured DOM node before
+                        // activation removes the placeholder button (no raw-closure signal reads).
+                        let slot_owned_focus = web_sys::window()
+                            .and_then(|w| w.document())
+                            .and_then(|doc| doc.active_element())
+                            .is_some_and(|active| element_inside_slot(&slot_target, &active));
+                        activate.call(activation_focus_mode(false, slot_owned_focus));
                     }
                 },
             );
@@ -318,14 +417,37 @@ pub(super) fn EmbedFrame(
                                 .downcast::<web_sys::Element>()
                                 .cloned()
                                 .and_then(|el| el.dyn_into::<HtmlIFrameElement>().ok());
-                            if *focus_on_load.peek() {
-                                if let Some(ref iframe_el) = el {
+                            let mode = *focus_on_load.peek();
+                            focus_on_load.set(FocusTransferMode::None);
+                            #[cfg(target_arch = "wasm32")]
+                            if mode != FocusTransferMode::None {
+                                let (dropped_to_root, inside_slot) = web_sys::window()
+                                    .and_then(|w| w.document())
+                                    .map(|doc| {
+                                        let active = doc.active_element();
+                                        let dropped = active_dropped_to_root(&doc, active.as_ref());
+                                        let inside = active
+                                            .as_ref()
+                                            .zip(slot_el.peek().as_ref())
+                                            .is_some_and(|(active, slot)| {
+                                                element_inside_slot(slot, active)
+                                            });
+                                        (dropped, inside)
+                                    })
+                                    .unwrap_or((false, false));
+                                if should_transfer_focus_on_mount(
+                                    mode,
+                                    dropped_to_root,
+                                    inside_slot,
+                                ) && let Some(ref iframe_el) = el
+                                {
                                     let opts = web_sys::FocusOptions::new();
                                     opts.set_prevent_scroll(true);
                                     let _ = iframe_el.focus_with_options(&opts);
                                 }
-                                focus_on_load.set(false);
                             }
+                            #[cfg(not(target_arch = "wasm32"))]
+                            let _ = mode;
                             frame.set(el);
                             last_sent.set(None);
                             send.call(());
@@ -343,7 +465,7 @@ pub(super) fn EmbedFrame(
                             r#type: "button",
                             class: "docs-embed-activate",
                             aria_label: "Load live {component_label} ({variant_label}) preview",
-                            onclick: move |_| activate.call(true),
+                            onclick: move |_| activate.call(FocusTransferMode::Explicit),
                             "Load preview"
                         }
                     }
@@ -402,4 +524,63 @@ fn listen(frame: Signal<Option<HtmlIFrameElement>>, receive: Callback<String>) -
         .add_event_listener_with_callback("message", handler.as_ref().unchecked_ref())
         .ok()?;
     Some(Listener(window, handler))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activation_focus_mode_tracks_explicit_and_owned_auto_activation() {
+        assert_eq!(
+            activation_focus_mode(true, false),
+            FocusTransferMode::Explicit
+        );
+        assert_eq!(
+            activation_focus_mode(true, true),
+            FocusTransferMode::Explicit
+        );
+        assert_eq!(
+            activation_focus_mode(false, true),
+            FocusTransferMode::AutoIfStillOwned
+        );
+        assert_eq!(activation_focus_mode(false, false), FocusTransferMode::None);
+    }
+
+    #[test]
+    fn should_transfer_focus_on_mount_respects_mode_and_live_focus() {
+        for (dropped, inside) in [(false, false), (true, false), (false, true), (true, true)] {
+            assert!(!should_transfer_focus_on_mount(
+                FocusTransferMode::None,
+                dropped,
+                inside
+            ));
+            assert!(should_transfer_focus_on_mount(
+                FocusTransferMode::Explicit,
+                dropped,
+                inside
+            ));
+        }
+
+        assert!(!should_transfer_focus_on_mount(
+            FocusTransferMode::AutoIfStillOwned,
+            false,
+            false
+        ));
+        assert!(should_transfer_focus_on_mount(
+            FocusTransferMode::AutoIfStillOwned,
+            true,
+            false
+        ));
+        assert!(should_transfer_focus_on_mount(
+            FocusTransferMode::AutoIfStillOwned,
+            false,
+            true
+        ));
+        assert!(should_transfer_focus_on_mount(
+            FocusTransferMode::AutoIfStillOwned,
+            true,
+            true
+        ));
+    }
 }

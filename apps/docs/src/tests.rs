@@ -199,51 +199,94 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
 #[test]
 fn initial_embed_height_reserves_measured_heights() {
     assert_eq!(
-        examples::initial_embed_height("organism-assembly", None, false, false),
+        examples::initial_embed_height("organism-assembly", None, None, false, false),
         574
     );
     assert_eq!(
-        examples::initial_embed_height("organism-assembly", None, true, false),
+        examples::initial_embed_height("organism-assembly", None, None, true, false),
         580
     );
+    for (variant, expected) in [
+        ("profile", 602),
+        ("side-panel", 674),
+        ("dock", 508),
+        ("chat", 676),
+        ("focus", 596),
+        ("invite", 686),
+        ("unknown", 580),
+    ] {
+        assert_eq!(
+            examples::initial_embed_height("organism-assembly", Some(variant), None, true, false),
+            expected,
+            "organism-assembly compact variant `{variant}`"
+        );
+    }
     assert_eq!(
-        examples::initial_embed_height("organism-composition", None, false, false),
+        examples::initial_embed_height("organism-composition", None, None, false, false),
         502
     );
     assert_eq!(
-        examples::initial_embed_height("organism-composition", None, true, false),
+        examples::initial_embed_height("organism-composition", None, None, true, false),
         500
     );
+    for (variant, expected) in [
+        ("profile", 502),
+        ("side-panel", 574),
+        ("dock", 310),
+        ("chat", 576),
+        ("focus", 496),
+        ("invite", 586),
+        ("dashboard", 574),
+        ("unknown", 500),
+    ] {
+        assert_eq!(
+            examples::initial_embed_height(
+                "organism-composition",
+                Some(variant),
+                None,
+                true,
+                false
+            ),
+            expected,
+            "organism-composition compact variant `{variant}`"
+        );
+    }
     assert_eq!(
-        examples::initial_embed_height("dialog", None, false, true),
+        examples::initial_embed_height("dialog", None, None, false, true),
         360
     );
     assert_eq!(
-        examples::initial_embed_height("dialog", None, true, true),
+        examples::initial_embed_height("dialog", None, None, true, true),
         180
     );
     assert_eq!(
-        examples::initial_embed_height("bar-chart", None, false, false),
+        examples::initial_embed_height("bar-chart", None, None, false, false),
         360
     );
     assert_eq!(
-        examples::initial_embed_height("bar-chart", None, true, false),
+        examples::initial_embed_height("bar-chart", None, None, true, false),
         180
     );
     assert_eq!(
-        examples::initial_embed_height("hero-assembly", Some("hero-assembly"), false, false),
+        examples::initial_embed_height("hero-assembly", None, Some("hero-assembly"), false, false),
         520
     );
     assert_eq!(
-        examples::initial_embed_height("shape-playground", Some("shape-playground"), false, false),
+        examples::initial_embed_height(
+            "shape-playground",
+            None,
+            Some("shape-playground"),
+            false,
+            false
+        ),
         760
     );
     assert_eq!(
-        examples::initial_embed_height("button", None, false, false),
+        examples::initial_embed_height("button", None, None, false, false),
         240
     );
     assert_eq!(
-        examples::initial_embed_height("button", None, true, false),
+        examples::initial_embed_height("button", None, None, true, false),
         180
     );
 }
