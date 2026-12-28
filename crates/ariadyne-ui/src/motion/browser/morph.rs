@@ -75,6 +75,7 @@ struct Engine {
 struct Environment {
     _listeners: Vec<Listener>,
     _root: Option<Mutations>,
+    _structure: Option<Mutations>,
 }
 
 thread_local! {
@@ -256,6 +257,20 @@ fn watch_page() -> Option<Environment> {
     if let Some(mutations) = &mutations {
         mutations.attributes(&root, &["data-mode", "data-skin", "style"]);
     }
+    // Reordering equal-size siblings can move a resting host without a resize,
+    // scroll or change in document height. A move removes and inserts nodes in
+    // the same delivery. Invalidate once for the next read pass, without waking
+    // an idle clock or polling every distant host on every pointer move.
+    let structure = Mutations::new(|records| {
+        if records.iter().any(|r| r.removed_nodes().length() != 0)
+            && records.iter().any(|r| r.added_nodes().length() != 0)
+        {
+            ENGINE.with(|engine| engine.layout_epoch.set(engine.layout_epoch.get() + 1));
+        }
+    });
+    if let Some(observer) = &structure {
+        observer.descendant_lists(&root);
+    }
     let point = |at: (f64, f64)| {
         ENGINE.with(|engine| {
             engine.pointer.set(at);
@@ -291,6 +306,7 @@ fn watch_page() -> Option<Environment> {
     Some(Environment {
         _listeners: listeners,
         _root: mutations,
+        _structure: structure,
     })
 }
 

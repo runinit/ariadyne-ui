@@ -253,6 +253,14 @@ impl Mutations {
         let _ = self.observer.observe_with_options(target, &options);
     }
 
+    /// Watches child-list changes without subscribing to style, text or SVG attribute writes.
+    pub fn descendant_lists(&self, target: &Element) {
+        let options = MutationObserverInit::new();
+        options.set_child_list(true);
+        options.set_subtree(true);
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+
     /// Watches both direct children and the named attributes of `target`.
     pub fn attributes_and_children(&self, target: &Element, names: &[&str]) {
         let options = MutationObserverInit::new();
