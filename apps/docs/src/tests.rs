@@ -164,6 +164,15 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             let html = dioxus_ssr::render(&dom);
             if direct {
                 assert!(!html.contains("<iframe"), "{}", entry.name);
+            } else if compact {
+                assert!(
+                    !html.contains("<iframe")
+                        && html.contains(r#"data-embed-state="deferred""#)
+                        && html.contains(&format!(r#"data-embed-name="{}""#, entry.name))
+                        && html.contains("docs-embed-activate"),
+                    "{}",
+                    entry.name
+                );
             } else {
                 assert!(
                     html.contains("<iframe")
@@ -185,6 +194,58 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
     }
     assert_eq!(inline, 47);
     assert_eq!(registered_count, 172);
+}
+
+#[test]
+fn initial_embed_height_reserves_measured_heights() {
+    assert_eq!(
+        examples::initial_embed_height("organism-assembly", None, false, false),
+        574
+    );
+    assert_eq!(
+        examples::initial_embed_height("organism-assembly", None, true, false),
+        580
+    );
+    assert_eq!(
+        examples::initial_embed_height("organism-composition", None, false, false),
+        502
+    );
+    assert_eq!(
+        examples::initial_embed_height("organism-composition", None, true, false),
+        500
+    );
+    assert_eq!(
+        examples::initial_embed_height("dialog", None, false, true),
+        360
+    );
+    assert_eq!(
+        examples::initial_embed_height("dialog", None, true, true),
+        180
+    );
+    assert_eq!(
+        examples::initial_embed_height("bar-chart", None, false, false),
+        360
+    );
+    assert_eq!(
+        examples::initial_embed_height("bar-chart", None, true, false),
+        180
+    );
+    assert_eq!(
+        examples::initial_embed_height("hero-assembly", Some("hero-assembly"), false, false),
+        520
+    );
+    assert_eq!(
+        examples::initial_embed_height("shape-playground", Some("shape-playground"), false, false),
+        760
+    );
+    assert_eq!(
+        examples::initial_embed_height("button", None, false, false),
+        240
+    );
+    assert_eq!(
+        examples::initial_embed_height("button", None, true, false),
+        180
+    );
 }
 
 #[test]

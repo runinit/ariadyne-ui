@@ -353,7 +353,13 @@ try {
     await bentoPrimary.getByRole("button", { name: /Reshape edges/i }).click();
     await page.waitForTimeout(600);
     const b1After = await bentoPrimary.locator("svg.v-bento__paint path").first().getAttribute("d");
-    const bentoVariantsInterlock = page.frameLocator("iframe.docs-embed-frame").nth(2);
+    const bentoVariantsInterlockWrap = page
+      .locator('.docs-specimen[data-compact="true"][data-variant="interlock"]')
+      .first();
+    await bentoVariantsInterlockWrap.scrollIntoViewIfNeeded();
+    await bentoVariantsInterlockWrap.locator("iframe.docs-embed-frame").first().waitFor({ state: "attached", timeout: 10000 });
+    await waitEmbeds(page, { onlyInView: true });
+    const bentoVariantsInterlock = bentoVariantsInterlockWrap.frameLocator("iframe.docs-embed-frame").first();
     const bVar = await bentoVariantsInterlock.locator("svg.v-bento__paint").first().evaluate((svg) => ({
       display: getComputedStyle(svg).display,
       w: svg.getBoundingClientRect().width,
@@ -674,6 +680,9 @@ try {
     const compactInterlock = page
       .locator('.docs-specimen[data-compact="true"][data-variant="interlock"]')
       .first();
+    await compactInterlock.scrollIntoViewIfNeeded();
+    await compactInterlock.locator("iframe.docs-embed-frame").first().waitFor({ state: "attached", timeout: 10000 });
+    await waitEmbeds(page, { onlyInView: true });
     const compactFrame =
       (await compactInterlock.locator("iframe.docs-embed-frame").count()) > 0
         ? compactInterlock.frameLocator("iframe.docs-embed-frame").first()
@@ -944,6 +953,11 @@ try {
     // Tabs Rail 320px: horizontal tablist, story + Save collection fit inside bounds, ArrowRight changes tab
     await untilReady(page, `${base}/docs/tabs`);
     const railHost = page.locator('.docs-specimen[data-variant="rail"]').first();
+    await railHost.scrollIntoViewIfNeeded();
+    if ((await railHost.locator('[data-embed-state]').count()) > 0) {
+      await railHost.locator("iframe.docs-embed-frame").first().waitFor({ state: "attached", timeout: 10000 });
+      await waitEmbeds(page, { onlyInView: true });
+    }
     const railHasIframe = (await railHost.locator("iframe.docs-embed-frame").count()) > 0;
     const railFrameEl = railHasIframe ? railHost.locator("iframe.docs-embed-frame").first() : railHost;
     const railScope = railHasIframe ? railHost.frameLocator("iframe.docs-embed-frame").first() : railHost;

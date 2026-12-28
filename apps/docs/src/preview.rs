@@ -240,6 +240,10 @@ fn Background(value: String) -> Element {
 #[derive(Clone, Copy)]
 pub(crate) struct StageMode(pub Signal<String>);
 
+/// Tracks whether the eager primary preview iframe has finished loading.
+#[derive(Clone, Copy)]
+pub(crate) struct PrimaryEmbedReady(pub Signal<bool>);
+
 #[component]
 pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> Element {
     let mut config = use_signal(|| PreviewConfig::from_guide(guide));
@@ -247,6 +251,13 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let mut viewport = use_signal(|| "full".to_string());
     let mut theme = use_signal(|| "auto".to_string());
     use_context_provider(|| StageMode(theme));
+    let mut primary_ready = use_signal(|| examples::is_inline(&name));
+    use_context_provider(|| PrimaryEmbedReady(primary_ready));
+    let mut last_name = use_signal(|| name.clone());
+    if *last_name.peek() != name {
+        last_name.set(name.clone());
+        primary_ready.set(examples::is_inline(&name));
+    }
     let mut background = use_signal(|| {
         if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
             "plain".to_string()

@@ -18,6 +18,8 @@ use crate::preview::PreviewConfig;
 use ariadyne_ui::ui::{PatternBackground, PatternBackgroundVariant};
 use dioxus::prelude::*;
 mod frame;
+#[cfg(test)]
+pub(crate) use frame::initial_embed_height;
 use frame::{EmbedConfig, EmbedFrame};
 
 /// Extra dropdown axis rendered in the preview workbench strip.
@@ -135,7 +137,7 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
                     compact,
                     widget: None,
                 };
-                rsx! { EmbedFrame { key: "{name}", request } }
+                rsx! { EmbedFrame { key: "{name}", request, defer: compact } }
             } else {
                 rsx! { p { "No live example registered for {name}." } }
             }
