@@ -41,6 +41,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
     if (!tok.startsWith("--")) throw new Error(`Unexpected argument: ${tok}`);
+    if (tok === "--only-500") {
+      args.only500 = true;
+      continue;
+    }
     const eq = tok.indexOf("=");
     const key = eq === -1 ? tok.slice(2) : tok.slice(2, eq);
     const val = eq === -1 ? argv[++i] : tok.slice(eq + 1);
@@ -345,7 +349,7 @@ async function driveCtrl0PointerPath(page, rect, durationMs) {
 }
 
 async function runSweepA(browser, origin, args, tracesDir) {
-  const counts = [10, 100, 500];
+  const counts = args.only500 ? [500] : [10, 100, 500];
   const results = [];
   for (const count of counts) {
     const expectedVisible = Math.min(count, 100);
@@ -643,6 +647,15 @@ async function runSweepC(browser, origin, args) {
       morph: args.mode === "diagnostic" ? (await snapshotMetrics(page))?.morph ?? null : null,
     };
 
+    // The first metrics read itself can install listeners. Keep the original
+    // cold sample, then compare like-for-like snapshots after warming the probe.
+    const listenerSamples = [];
+    const sampleListeners = async (cycles) => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { jsEventListeners } = await getCdpMetricsMap(cdp);
+      listenerSamples.push({ cycles, jsEventListeners });
+    };
+    await sampleListeners(0);
     const t0 = Date.now();
     for (let cycle = 0; cycle < 20; cycle += 1) {
       await page.evaluate(() => document.getElementById("c2-btn-unmount")?.click());
@@ -661,9 +674,10 @@ async function runSweepC(browser, origin, args) {
         count,
         { timeout: 15000 },
       );
+      if (cycle === 0 || cycle === 9) await sampleListeners(cycle + 1);
     }
     const elapsedMs = Date.now() - t0;
-    await cdp.send("HeapProfiler.collectGarbage");
+    await sampleListeners(20);
     const after = {
       cdp: await getCdpMetricsMap(cdp),
       domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
@@ -691,6 +705,7 @@ async function runSweepC(browser, origin, args) {
     return {
       count,
       cycles: 20,
+      listenerSamples,
       elapsedMs,
       before,
       after,
@@ -963,6 +978,9 @@ function renderSummary(data) {
     `- Elapsed: \`${c.elapsedMs} ms\` · Unmount clean: \`${c.unmountClean}\``,
     `- Δ JS Heap (post-GC): \`${c.deltas.jsHeapUsedBytes}\` bytes · Δ DOM nodes: \`${c.deltas.domNodes}\` · Δ morph SVGs: \`${c.deltas.morphSvgs}\` · Δ JS event listeners: \`${c.deltas.jsEventListeners}\``,
     "",
+  );
+  if (!data.sweepD) return lines.join("\n");
+  lines.push(
     "## Sweep D · Busy Composition + Menu Control",
     "",
     "| Control | ET present | ET p50/p95/max (ms) | Usable p50/p95/max (ms) | Diagnostic mean/open |",
@@ -1002,7 +1020,7 @@ async function main() {
     const sweepA = await runSweepA(browser, server.origin, args, tracesDir);
     const sweepB = await runSweepB(browser, server.origin, args, tracesDir);
     const sweepC = await runSweepC(browser, server.origin, args);
-    const sweepD = await runSweepD(browser, server.origin, args);
+    const sweepD = args.only500 ? null : await runSweepD(browser, server.origin, args);
 
     const data = {
       timestampUtc: new Date().toISOString(),

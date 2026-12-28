@@ -517,11 +517,15 @@ export async function runP1Assembly(ctx) {
             throw new Error(readiness.failureReason || "P1 primary control not ready");
           }
 
-          // Keep the real response probe and cold snapshot, without replay or warm input.
-          if (options.preset === "openings") continue;
-
           const scope = readiness.scope;
-          await runAssemblyAssertions(page, scope, { profile, condition, visit, result });
+          const openings = options.preset === "openings";
+          if (openings) {
+            if (!scope || !(await waitForUsablePhase(scope, 10000))) {
+              throw new Error("Assembly never settled before Replay");
+            }
+          } else {
+            await runAssemblyAssertions(page, scope, { profile, condition, visit, result });
+          }
 
           // Host Variant Select timings on docs pages (full-gallery & main-only).
           if (condition !== "isolated" && scope) {
@@ -529,11 +533,19 @@ export async function runP1Assembly(ctx) {
             // Mid-motion open while Replay is running.
             const replayBtn = scope.locator('button[aria-label="Replay assembly"]').first();
             if ((await replayBtn.count().catch(() => 0)) > 0) {
-              await dispatchCheckedClick(page, scope, {
+              const replay = await dispatchCheckedClick(page, scope, {
                 selector: 'button[aria-label="Replay assembly"]',
                 scrollIfNeeded: true,
               });
+              if (openings && !replay.clicked) throw new Error(replay.reason || "Replay click failed");
               await page.waitForTimeout(100);
+            } else if (openings) {
+              throw new Error("Replay button missing");
+            }
+            if (openings) {
+              // Replay scatters immediately, then gathers after 1550 ms.
+              const phase = await scope.locator('[data-slot="organism-assembly"]').first().getAttribute("data-phase");
+              if (phase !== "scattered") throw new Error(`Expected Replay scatter before Variant, observed ${phase}`);
             }
             const midMotionRec = await measureMenuInteraction({
               page,
@@ -556,6 +568,7 @@ export async function runP1Assembly(ctx) {
               traced: false,
             });
             result.interactions.push(midMotionRec);
+            if (openings) continue;
 
             // Wait for settled usable state.
             await waitForUsablePhase(scope, 10000);

@@ -341,7 +341,7 @@ export async function runP3Dropdowns(ctx) {
           condition === "isolated"
             ? `${baseUrl}/embed/?name=menubar&revision=0&compact=false`
             : `${baseUrl}/docs/menubar`;
-        if (runSingleEmbeds && !openings) {
+        dropdown: if (runSingleEmbeds) {
         let dmSession = null;
         try {
           dmSession = await createPageContext(browser, profile, {
@@ -444,6 +444,10 @@ export async function runP3Dropdowns(ctx) {
                 }),
               );
             }
+
+            // End the focused Sort notes pass, close this context in finally,
+            // then measure Select in its own fresh context below.
+            if (openings) break dropdown;
 
             // Pointer sweep & repeated same-item movement (desktop/non-touch).
             if (!profile.hasTouch) {

@@ -42,10 +42,29 @@ test("cannot pool the same run twice or mix different builds, seeds, routes or t
 });
 
 test("repeated openings cannot replace missing first visits", () => {
-  const ctx = { profiles: [{ id: "desktop-1280" }], conditions: ["full-page"], options: { visits: 2 } };
+  const ctx = { profiles: [{ id: "desktop-1280" }], conditions: ["full-page"], options: { visits: 2, warmReps: 1 } };
   const row = { profile: "desktop-1280", condition: "full-page", passed: true };
-  const interactions = [0, 1].flatMap((visit) => [0, 1].map((rep) => ({ ...row, visit, rep })));
+  const interactions = [0, 1].flatMap((visit) => [
+    ...[0, 1].map((rep) => ({ ...row, visit, rep, controlName: "embed-rhythm-select" })),
+    ...["first-input", "warm"].map((phase) => ({ ...row, visit, phase, rep: 0, controlName: "sort-notes-dropdown-menu" })),
+  ]);
   assert.deepEqual(incompleteVisits("p3", { interactions }, ctx), []);
-  interactions[2].rep = 1;
-  assert.deepEqual(incompleteVisits("p3", { interactions }, ctx).map((r) => r.visit), [1]);
+  interactions[4].rep = 1;
+  interactions[2].phase = "warm";
+  assert.deepEqual(incompleteVisits("p3", { interactions }, ctx).map((r) => r.visit), [0, 1]);
+});
+
+test("Assembly requires a cold sample and a first open during motion", () => {
+  const ctx = { profiles: [{ id: "desktop-1280" }], conditions: ["full-gallery"], options: { visits: 1, warmReps: 1 } };
+  const visit = { profile: "desktop-1280", condition: "full-gallery", visit: 0 };
+  const action = { ...visit, controlName: "host-variant-select", phase: "mid-motion", rep: 0, passed: true };
+  const result = { coldLoads: [visit], interactions: [action] };
+  assert.deepEqual(incompleteVisits("p1", result, ctx), []);
+  assert.equal(incompleteVisits("p1", { ...result, coldLoads: [] }, ctx).length, 1);
+  action.phase = "first-input";
+  assert.equal(incompleteVisits("p1", result, ctx).length, 1);
+  result.interactions.push({ ...action, phase: "warm" });
+  assert.deepEqual(incompleteVisits("p2", result, ctx), []);
+  result.interactions[1].traced = true;
+  assert.equal(incompleteVisits("p2", result, ctx).length, 1);
 });

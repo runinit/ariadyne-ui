@@ -69,9 +69,9 @@ Options:
   --gallery-dir=<path>              Optional separate gallery bundle directory
   --preset=quick|standard|full|openings  Run preset (default: standard)
   openings requires DOCS_EXPECTED_HOST_SHA256 and DOCS_EXPECTED_EMBED_SHA256.
-  openings: fresh contexts, no traces. P1 primary startup, P2 initial Profile Variant,
-            P3 Variant (full-gallery/main-only) or Select + Weekly (full-page/isolated).
-            --reps controls Variant repeats only. Does not replace the standard gate.
+  openings: fresh contexts, no traces. P1 startup + replay Variant, P2 initial Profile Variant,
+            P3 Variant (full-gallery/main-only) or Sort notes and Select + Weekly (full-page/isolated).
+            --reps controls settled Variant and Sort notes repeats. Does not replace the standard gate.
   --all-companion-visits            Verify post-scroll companions on every visit (default: true in full, false in quick/standard)
   --workloads=p1,p2,p3              Comma-separated workload IDs
   --conditions=full-gallery,main-only,isolated,full-page
@@ -332,6 +332,9 @@ function parseConfiguration(argv) {
   const knownProfileIds = collectionIds(PROFILES);
   const selectedProfiles = parsed.fullMatrix ? [...FULL_MATRIX_PROFILES] : splitList(profilesRaw);
   if (selectedProfiles.length === 0) throw new Error("--profiles must name at least one profile");
+  if (presetName === "openings" && new Set(selectedProfiles).size !== selectedProfiles.length) {
+    throw new Error("Duplicate profile in openings");
+  }
   const selectedProfileObjects = selectedProfiles.map((id) => {
     const profile = lookupEntry(PROFILES, id);
     if (profile === undefined || profile === null) {
