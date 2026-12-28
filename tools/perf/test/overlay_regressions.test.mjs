@@ -362,4 +362,92 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       }
     }
   });
+
+  test("dropdown-menu outside click releases pointer shield promptly so trigger reopens on first click", async (t) => {
+    if (!docsPublicDir) {
+      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/embed/?name=dropdown-menu`, { waitUntil: "domcontentloaded" });
+      await page.locator(SELECTORS.dropdownTrigger).first().waitFor({ state: "visible", timeout: 10000 });
+
+      const clickTrigger = async () => {
+        const pt = await page.evaluate((sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+        }, SELECTORS.dropdownTrigger);
+        await page.mouse.click(pt.cx, pt.cy);
+      };
+
+      const content = page.locator(SELECTORS.dropdownContentOpen).first();
+      await clickTrigger();
+      await content.waitFor({ state: "visible", timeout: 4000 });
+
+      await page.mouse.click(8, 8);
+      await content.waitFor({ state: "hidden", timeout: 4000 });
+
+      await page.setViewportSize({ width: 1280, height: 340 });
+      await page.waitForTimeout(120);
+
+      const shieldPresent = await page.evaluate(() =>
+        Boolean(document.querySelector("[data-ariadyne-pointer-shield]")),
+      );
+      assert.equal(shieldPresent, false, "Expected pointer shield to be released within 120ms of outside click");
+
+      await clickTrigger();
+      await content.waitFor({ state: "visible", timeout: 4000 });
+      assert.equal(await content.isVisible(), true, "Expected trigger to reopen on first click after outside dismiss");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("closing host-variant-select top-layer wrapper does not swallow touch tap on Stage background", async (t) => {
+    if (!docsPublicDir) {
+      return t.skip("No built docs public bundle found; set DOCS_PUBLIC_DIR");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/docs/organism-composition`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: true, expectedReadyEmbeds: 1 });
+
+      const variant = page.locator(SELECTORS.variantTrigger).first();
+      await variant.waitFor({ state: "visible", timeout: 10000 });
+      await variant.focus();
+      await page.keyboard.press("Enter");
+      const selectContent = page.locator(SELECTORS.selectContentOpen).first();
+      await selectContent.waitFor({ state: "visible", timeout: 4000 });
+
+      await page.keyboard.press("Escape");
+      await selectContent.waitFor({ state: "hidden", timeout: 4000 });
+
+      // Immediately tap Stage background without waiting for select exit animation.
+      const bgPt = await page.evaluate((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      }, SELECTORS.bgTrigger);
+      await page.touchscreen.tap(bgPt.cx, bgPt.cy);
+
+      const bgPopover = page.locator(SELECTORS.bgPopover).first();
+      await bgPopover.waitFor({ state: "visible", timeout: 4000 });
+      assert.equal(
+        await bgPopover.isVisible(),
+        true,
+        "Expected Stage background popover to open on first touch tap while select is closing",
+      );
+    } finally {
+      await context.close();
+    }
+  });
 });
