@@ -15,7 +15,8 @@ import {
   measureMenuInteraction,
   startCdpTrace,
   stopCdpTrace,
-  waitForDocsReady,
+  verifyPostScrollCompanions,
+  waitForPrimaryControlReady,
 } from "./common.mjs";
 
 const CHOICES = ["profile", "side-panel", "dock", "chat", "focus", "invite"];
@@ -25,19 +26,6 @@ function urlForCondition(baseUrl, condition) {
     return `${baseUrl}/embed/?name=organism-assembly&variant=profile&revision=0&compact=false`;
   }
   return `${baseUrl}/docs/organism-assembly`;
-}
-
-function expectedEmbedsForCondition(condition) {
-  if (condition === "full-gallery") return 7;
-  if (condition === "main-only") return 1;
-  return 0;
-}
-
-async function getAssemblyScope(page, condition) {
-  if (condition === "isolated" || condition === "isolated-gallery") {
-    return page.mainFrame();
-  }
-  return getMainEmbedFrame(page);
 }
 
 async function waitForUsablePhase(frame, timeoutMs = 8000) {
@@ -285,6 +273,54 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
   }
 }
 
+async function probeAssemblyResponse(scope) {
+  const initialPhase = await scope
+    .evaluate(() => document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ?? null)
+    .catch(() => null);
+  if (initialPhase === "scattered") {
+    const transportBtn = scope.locator(".v-organism-assembly__transport button").first();
+    await transportBtn.click();
+    const leftScattered = await scope
+      .waitForFunction(
+        () => {
+          const root = document.querySelector('[data-slot="organism-assembly"]');
+          return Boolean(root && root.getAttribute("data-phase") !== "scattered");
+        },
+        undefined,
+        { timeout: 2000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    const reachedUsable = leftScattered ? await waitForUsablePhase(scope, 10000) : false;
+    return {
+      responded: leftScattered && reachedUsable,
+      detail: { initialPhase, leftScattered, reachedUsable },
+      reason: !leftScattered
+        ? "Assembly did not leave scattered phase within 2000ms"
+        : !reachedUsable
+          ? "Assembly did not reach usable phase within 10000ms"
+          : null,
+    };
+  }
+  const sidePanelBtn = scope.locator('[data-assembly-choice="side-panel"]').first();
+  await sidePanelBtn.click();
+  const pressed = await scope
+    .waitForFunction(
+      () =>
+        document.querySelector('[data-assembly-choice="side-panel"]')?.getAttribute("aria-pressed") ===
+        "true",
+      undefined,
+      { timeout: 2000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  return {
+    responded: pressed,
+    detail: { initialPhase, sidePanelPressed: pressed },
+    reason: pressed ? null : "side-panel choice did not become aria-pressed='true' within 2000ms",
+  };
+}
+
 export async function runP1Assembly(ctx) {
   const result = createResultBucket("p1");
   const { browser, baseUrl, basePath, galleryBaseUrl, profiles, conditions, options, installConditionRoute, writeTraceGzip } = ctx;
@@ -309,17 +345,34 @@ export async function runP1Assembly(ctx) {
           const { page, cdp, routeController } = session;
           const navStart = Date.now();
           await page.goto(url, { waitUntil: "domcontentloaded" });
-          await waitForDocsReady(page, {
-            expectedReadyEmbeds: expectedEmbedsForCondition(condition),
-            expectMainEmbed: condition !== "isolated",
+          const readiness = await waitForPrimaryControlReady(page, {
+            workload: "p1",
+            condition,
+            navStartMs: navStart,
+            expectMainEmbed: condition !== "isolated" && condition !== "isolated-gallery",
+            primaryRootSelector: '[data-slot="organism-assembly"]',
+            primaryControlSelector: ".v-organism-assembly__transport button",
+            hostControlSelector:
+              condition !== "isolated" && condition !== "isolated-gallery"
+                ? "#studio-variant"
+                : null,
+            probeResponse: probeAssemblyResponse,
           });
-
-          const scope = await getAssemblyScope(page, condition);
-          let firstUsableControlMs = null;
-          if (scope) {
-            await scope.waitForSelector('[data-slot="organism-assembly"]', { timeout: 10000 }).catch(() => {});
-            firstUsableControlMs = Date.now() - navStart;
-          }
+          result.assertions.push({
+            workload: "p1",
+            profile: profile.id,
+            condition,
+            visit,
+            name: "primary-control-ready",
+            passed: Boolean(readiness.ready && readiness.controlResponded === true),
+            detail: {
+              version: readiness.version,
+              timedOut: readiness.timedOut,
+              primaryControlReadyMs: readiness.primaryControlReadyMs,
+              primaryControlResponseMs: readiness.primaryControlResponseMs,
+              failureReason: readiness.failureReason,
+            },
+          });
 
           const routeStats = typeof routeController?.getStats === "function" ? routeController.getStats() : null;
           const coldLoad = await collectColdLoadMetrics(page, {
@@ -328,11 +381,19 @@ export async function runP1Assembly(ctx) {
             profile: profile.id,
             visit,
             url,
-            firstUsableControlMs,
+            firstUsableControlMs: readiness.primaryControlReadyMs,
             routeStats,
+            primaryReadiness: readiness,
+            preScrollSnapshot: readiness.preScrollSnapshot,
+            preScrollMemory: readiness.preScrollMemory,
           });
           result.coldLoads.push(coldLoad);
 
+          if (!readiness.ready) {
+            throw new Error(readiness.failureReason || "P1 primary control not ready");
+          }
+
+          const scope = readiness.scope;
           await runAssemblyAssertions(page, scope, { profile, condition, visit, result });
 
           // Host Variant Select timings on docs pages (full-gallery & main-only).
@@ -489,6 +550,30 @@ export async function runP1Assembly(ctx) {
             });
             result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
           }
+
+          // Separate post-scroll companion verification AFTER primary measurements and idle trace.
+          if (condition !== "isolated" && condition !== "isolated-gallery") {
+            const comp = await verifyPostScrollCompanions(page, {
+              workload: "p1",
+              profile: profile.id,
+              condition,
+              visit,
+              preScrollSnapshot: readiness.preScrollSnapshot,
+              checkSettingsBeforeLoad: visit === 0 && condition === "full-gallery",
+              checkKeyboardActivate: visit === 0 && condition === "full-gallery",
+              checkReturnVisit: true,
+            });
+            result.companionChecks.push(comp);
+            result.assertions.push({
+              workload: "p1",
+              profile: profile.id,
+              condition,
+              visit,
+              name: "post-scroll-companions-ready",
+              passed: comp.passed,
+              detail: comp,
+            });
+          }
         } catch (err) {
           result.rejectedRuns.push({
             workload: "p1",
@@ -515,11 +600,19 @@ export async function runP1Assembly(ctx) {
             });
             const { page, cdp } = traceSession;
             await page.goto(url, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: expectedEmbedsForCondition(condition),
+            const traceReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p1",
+              condition,
               expectMainEmbed: true,
+              primaryRootSelector: '[data-slot="organism-assembly"]',
+              primaryControlSelector: ".v-organism-assembly__transport button",
+              hostControlSelector: "#studio-variant",
+              probeResponse: null,
             });
-            const scope = await getAssemblyScope(page, condition);
+            if (!traceReadiness.ready) {
+              throw new Error(traceReadiness.failureReason || "P1 traced primary control not ready");
+            }
+            const scope = traceReadiness.scope;
             if (scope) {
               const curPhase = await scope
                 .evaluate(() => document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ?? null)
@@ -642,8 +735,31 @@ export async function runP1Assembly(ctx) {
       const { page } = session;
       const navStart = Date.now();
       await page.goto(url, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector('[data-slot="organism-assembly"]', { timeout: 15000 });
-      const firstUsableControlMs = Date.now() - navStart;
+      const readiness = await waitForPrimaryControlReady(page, {
+        workload: "p1",
+        condition: "isolated-gallery",
+        navStartMs: navStart,
+        expectMainEmbed: false,
+        primaryRootSelector: '[data-slot="organism-assembly"]',
+        primaryControlSelector: ".v-organism-assembly__transport button",
+        hostControlSelector: null,
+        probeResponse: probeAssemblyResponse,
+      });
+      result.assertions.push({
+        workload: "p1",
+        profile: profile.id,
+        condition: "isolated-gallery",
+        visit: 0,
+        name: "primary-control-ready",
+        passed: Boolean(readiness.ready && readiness.controlResponded === true),
+        detail: {
+          version: readiness.version,
+          timedOut: readiness.timedOut,
+          primaryControlReadyMs: readiness.primaryControlReadyMs,
+          primaryControlResponseMs: readiness.primaryControlResponseMs,
+          failureReason: readiness.failureReason,
+        },
+      });
       result.coldLoads.push(
         await collectColdLoadMetrics(page, {
           workload: "p1",
@@ -651,10 +767,16 @@ export async function runP1Assembly(ctx) {
           profile: profile.id,
           visit: 0,
           url,
-          firstUsableControlMs,
+          firstUsableControlMs: readiness.primaryControlReadyMs,
+          primaryReadiness: readiness,
+          preScrollSnapshot: readiness.preScrollSnapshot,
+          preScrollMemory: readiness.preScrollMemory,
         }),
       );
-      await runAssemblyAssertions(page, page.mainFrame(), {
+      if (!readiness.ready) {
+        throw new Error(readiness.failureReason || "P1 isolated-gallery primary control not ready");
+      }
+      await runAssemblyAssertions(page, readiness.scope, {
         profile,
         condition: "isolated-gallery",
         visit: 0,

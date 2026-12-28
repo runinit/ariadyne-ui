@@ -12,6 +12,8 @@ import {
   measureMenuInteraction,
   startCdpTrace,
   stopCdpTrace,
+  verifyPostScrollCompanions,
+  waitForPrimaryControlReady,
 } from "../workloads/common.mjs";
 
 const FIXTURES = {
@@ -173,7 +175,10 @@ const FIXTURES = {
 <html lang="en">
 <head><meta charset="utf-8"><title>Embed fixture</title></head>
 <body>
-  <div id="embed-stage"><span class="loaded-marker">embed loaded</span></div>
+  <div id="embed-stage">
+    <span class="loaded-marker">embed loaded</span>
+    <button id="embed-primary-btn" type="button">Primary</button>
+  </div>
 </body>
 </html>`,
 
@@ -185,6 +190,111 @@ const FIXTURES = {
   <iframe class="companion" src="/embed/?compact=true&id=c1"></iframe>
   <iframe class="companion" src="/embed/?compact=true&id=c2"></iframe>
   <iframe class="companion" src="/embed/?compact=true&id=c3"></iframe>
+</body>
+</html>`,
+
+  "primary-stalled.html": `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Stalled primary demo</title></head>
+<body>
+  <main><div id="loading">Still initializing...</div></main>
+</body>
+</html>`,
+
+  "primary-disabled.html": `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Disabled or unresponsive primary control</title></head>
+<body>
+  <main>
+    <div id="primary-demo">
+      <button id="primary-btn" type="button" disabled>Go</button>
+    </div>
+    <div id="unresponsive-demo">
+      <button id="unresponsive-btn" type="button">Dead button</button>
+    </div>
+  </main>
+</body>
+</html>`,
+
+  "companions-broken.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Broken companion gallery</title>
+  <style>
+    .spacer { height: 1400px; }
+    .docs-specimen-card { min-height: 160px; margin-bottom: 24px; }
+    .docs-embed-frame { width: 320px; height: 140px; border: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="primary-demo" class="docs-preview-stage">
+      <button id="primary-btn" type="button">Ready</button>
+      <iframe id="main-embed" class="docs-embed-frame" src="/embed/?compact=false&id=main"></iframe>
+    </div>
+    <div class="spacer"></div>
+    <section class="docs-gallery">
+      <div class="docs-specimen-card" data-variant="working" data-embed-state="ready">
+        <iframe class="docs-embed-frame" src="/embed/?compact=true&id=c1"></iframe>
+      </div>
+      <div class="docs-specimen-card" data-variant="broken" data-embed-state="ready">
+        <iframe class="docs-embed-frame" src="about:blank"></iframe>
+      </div>
+    </section>
+  </main>
+</body>
+</html>`,
+
+  "companions-deferred.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Deferred companion gallery</title>
+  <style>
+    .spacer { height: 1600px; }
+    .docs-specimen-card { min-height: 180px; margin-bottom: 24px; }
+    .docs-embed-frame { width: 320px; height: 140px; border: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="primary-demo" class="docs-preview-stage">
+      <button id="primary-btn" type="button">Ready</button>
+      <iframe id="main-embed" class="docs-embed-frame" src="/embed/?compact=false&id=main"></iframe>
+    </div>
+    <div class="spacer"></div>
+    <section class="docs-gallery">
+      <div id="deferred-card" class="docs-specimen-card" data-variant="deferred" data-embed-state="deferred">
+        <button class="docs-embed-activate" type="button">Load preview</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const card = document.getElementById("deferred-card");
+    const btn = card.querySelector(".docs-embed-activate");
+    function mountEmbed() {
+      if (card.querySelector("iframe.docs-embed-frame")) return;
+      const frame = document.createElement("iframe");
+      frame.className = "docs-embed-frame";
+      frame.src = "/embed/?compact=true&id=d1";
+      card.setAttribute("data-embed-state", "loading");
+      frame.addEventListener("load", () => {
+        card.setAttribute("data-embed-state", "ready");
+      }, { once: true });
+      card.appendChild(frame);
+    }
+    btn.addEventListener("click", mountEmbed);
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          mountEmbed();
+          observer.disconnect();
+        }
+      }
+    }, { rootMargin: "200px 0px" });
+    observer.observe(card);
+  </script>
 </body>
 </html>`,
 };
@@ -403,6 +513,154 @@ describe("Phase 9.1 live Chromium negative controls", () => {
       assert.deepEqual(frameCounts.companionMarkers, [true, true, true]);
     } finally {
       await fullCtx.close();
+    }
+  });
+
+  test("absent/stalled primary demo fails closed with timedOut and null readiness ms", async () => {
+    const context = await browser.newContext();
+    try {
+      await installPerfObservers(context);
+      const page = await context.newPage();
+      const navStartMs = Date.now();
+      await page.goto(`${server.origin}/primary-stalled.html`, { waitUntil: "load" });
+      const res = await waitForPrimaryControlReady(page, {
+        workload: "neg-stalled",
+        condition: "full-gallery",
+        navStartMs,
+        expectMainEmbed: false,
+        primaryRootSelector: "#primary-demo",
+        primaryControlSelector: "#primary-btn",
+        timeoutMs: 700,
+        throwOnFailure: false,
+      });
+      assert.equal(res.ready, false);
+      assert.equal(res.timedOut, true);
+      assert.equal(res.primaryControlReadyMs, null);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("disabled or unresponsive primary control fails closed", async () => {
+    const context = await browser.newContext();
+    try {
+      await installPerfObservers(context);
+      const page = await context.newPage();
+      const navStartMs = Date.now();
+      await page.goto(`${server.origin}/primary-disabled.html`, { waitUntil: "load" });
+
+      const disabledRes = await waitForPrimaryControlReady(page, {
+        workload: "neg-disabled",
+        condition: "full-gallery",
+        navStartMs,
+        expectMainEmbed: false,
+        primaryRootSelector: "#primary-demo",
+        primaryControlSelector: "#primary-btn",
+        timeoutMs: 700,
+        throwOnFailure: false,
+      });
+      assert.equal(disabledRes.ready, false);
+      assert.equal(disabledRes.controlEnabled, false);
+      assert.equal(disabledRes.primaryControlReadyMs, null);
+
+      const unresponsiveRes = await waitForPrimaryControlReady(page, {
+        workload: "neg-unresponsive",
+        condition: "full-gallery",
+        navStartMs,
+        expectMainEmbed: false,
+        primaryRootSelector: "#unresponsive-demo",
+        primaryControlSelector: "#unresponsive-btn",
+        timeoutMs: 700,
+        throwOnFailure: false,
+        probeResponse: async () => false,
+      });
+      assert.equal(unresponsiveRes.controlResponded, false);
+      assert.equal(unresponsiveRes.ready, false);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("healthy primary with one working and one broken companion fails post-scroll verification", async () => {
+    const context = await browser.newContext();
+    try {
+      await installPerfObservers(context);
+      const page = await context.newPage();
+      const navStartMs = Date.now();
+      await page.goto(`${server.origin}/companions-broken.html`, { waitUntil: "load" });
+
+      const readiness = await waitForPrimaryControlReady(page, {
+        workload: "neg-broken-companion",
+        condition: "full-gallery",
+        navStartMs,
+        expectMainEmbed: true,
+        primaryRootSelector: "#embed-stage",
+        primaryControlSelector: "#embed-primary-btn",
+        hostControlSelector: "#primary-btn",
+        timeoutMs: 2500,
+        throwOnFailure: false,
+      });
+      assert.equal(readiness.ready, true);
+
+      const companions = await verifyPostScrollCompanions(page, {
+        workload: "neg-broken-companion",
+        profile: "desktop-1280",
+        condition: "full-gallery",
+        visit: 1,
+        preScrollSnapshot: readiness.preScrollSnapshot,
+        checkSettingsBeforeLoad: false,
+        checkKeyboardActivate: false,
+        checkReturnVisit: false,
+        perCardTimeoutMs: 800,
+      });
+      assert.equal(companions.passed, false);
+      assert.equal(companions.brokenCompanions.length, 1);
+      assert.equal(companions.postScrollReadyCompanions, 1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("healthy primary with offscreen deferred companion passes pre-scroll and post-scroll checks", async () => {
+    const context = await browser.newContext();
+    try {
+      await installPerfObservers(context);
+      const page = await context.newPage();
+      const navStartMs = Date.now();
+      await page.goto(`${server.origin}/companions-deferred.html`, { waitUntil: "load" });
+
+      const readiness = await waitForPrimaryControlReady(page, {
+        workload: "neg-deferred-companion",
+        condition: "full-gallery",
+        navStartMs,
+        expectMainEmbed: true,
+        primaryRootSelector: "#embed-stage",
+        primaryControlSelector: "#embed-primary-btn",
+        hostControlSelector: "#primary-btn",
+        timeoutMs: 2500,
+        throwOnFailure: false,
+      });
+      assert.equal(readiness.ready, true);
+      assert.equal(readiness.preScrollSnapshot.readyEmbedFrames, 1);
+      assert.equal(readiness.preScrollSnapshot.compactDeferredPlaceholders, 1);
+
+      const companions = await verifyPostScrollCompanions(page, {
+        workload: "neg-deferred-companion",
+        profile: "desktop-1280",
+        condition: "full-gallery",
+        visit: 1,
+        preScrollSnapshot: readiness.preScrollSnapshot,
+        checkSettingsBeforeLoad: false,
+        checkKeyboardActivate: false,
+        checkReturnVisit: true,
+        perCardTimeoutMs: 2500,
+      });
+      assert.equal(companions.passed, true);
+      assert.equal(companions.postScrollReadyCompanions, 1);
+      assert.equal(companions.brokenCompanions.length, 0);
+      assert.equal(companions.returnVisitRetained, true);
+    } finally {
+      await context.close();
     }
   });
 });

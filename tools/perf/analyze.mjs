@@ -1179,11 +1179,19 @@ function collectWorkloadRecords(rawResults) {
   const interactions = [];
   const memorySnapshots = [];
   const assertions = [];
+  const companionChecks = [];
+  const rejectedRuns = [];
   const errors = [];
 
   if (Array.isArray(rawResults?.errors)) {
     for (const e of rawResults.errors) {
       errors.push(typeof e === "string" ? { source: "run", message: e } : { source: "run", ...e });
+    }
+  }
+
+  if (Array.isArray(rawResults?.rejectedRuns)) {
+    for (const r of rawResults.rejectedRuns) {
+      rejectedRuns.push(typeof r === "string" ? { source: "run", message: r } : { source: "run", ...r });
     }
   }
 
@@ -1229,6 +1237,22 @@ function collectWorkloadRecords(rawResults) {
       }
     }
 
+    if (Array.isArray(data.companionChecks)) {
+      for (const cc of data.companionChecks) {
+        companionChecks.push({ workload: cc.workload ?? workloadId, ...cc });
+      }
+    }
+
+    if (Array.isArray(data.rejectedRuns)) {
+      for (const r of data.rejectedRuns) {
+        rejectedRuns.push(
+          typeof r === "string"
+            ? { workload: workloadId, message: r }
+            : { workload: r.workload ?? workloadId, ...r },
+        );
+      }
+    }
+
     if (Array.isArray(data.errors)) {
       for (const e of data.errors) {
         errors.push(
@@ -1240,10 +1264,46 @@ function collectWorkloadRecords(rawResults) {
     }
   }
 
-  return { coldLoads, interactions, memorySnapshots, assertions, errors };
+  return { coldLoads, interactions, memorySnapshots, assertions, companionChecks, rejectedRuns, errors };
 }
 
 function extractColdMetric(sample, field) {
+  if (field === "primaryControlReadyMs") {
+    return (
+      sample.primaryControlReadyMs ??
+      sample.primaryReadiness?.primaryControlReadyMs ??
+      sample.firstUsableControlMs ??
+      null
+    );
+  }
+  if (field === "primaryControlResponseMs") {
+    return (
+      sample.primaryControlResponseMs ??
+      sample.primaryReadiness?.primaryControlResponseMs ??
+      null
+    );
+  }
+  if (field === "preScrollReadyEmbedFrames") {
+    return (
+      sample.preScrollReadyEmbedFrames ??
+      sample.preScrollSnapshot?.readyEmbedFrames ??
+      extractColdMetric(sample, "readyEmbedFrames")
+    );
+  }
+  if (field === "preScrollDeferredPlaceholders") {
+    return (
+      sample.preScrollDeferredPlaceholders ??
+      sample.preScrollSnapshot?.compactDeferredPlaceholders ??
+      null
+    );
+  }
+  if (field === "preScrollTotalWasmBytes") {
+    return (
+      sample.preScrollTotalWasmBytes ??
+      sample.preScrollSnapshot?.totalWasmBytes ??
+      extractColdMetric(sample, "totalWasmBytes")
+    );
+  }
   if (sample[field] !== undefined) return sample[field];
   if (field === "domContentLoadedMs" || field === "loadEventMs") {
     return sample.navigation?.[field] ?? null;
@@ -1302,6 +1362,11 @@ function buildColdLoading(coldLoads) {
     "domContentLoadedMs",
     "loadEventMs",
     "firstUsableControlMs",
+    "primaryControlReadyMs",
+    "primaryControlResponseMs",
+    "preScrollReadyEmbedFrames",
+    "preScrollDeferredPlaceholders",
+    "preScrollTotalWasmBytes",
     "hostWasmBytes",
     "mainEmbedWasmBytes",
     "compactEmbedWasmBytes",
@@ -1318,12 +1383,79 @@ function buildColdLoading(coldLoads) {
       workload: first.workload ?? "",
       profile: first.profile ?? "default",
       condition: first.condition ?? "default",
+      readinessVersion: first.readinessVersion ?? first.primaryReadiness?.version ?? "1.0",
+      galleryMode: first.preScrollSnapshot?.galleryMode ?? first.galleryMode ?? null,
       sampleCount: samples.length,
     };
     for (const m of metrics) {
       row[m] = computeDistribution(withMeta(samples, m));
     }
     out.push(row);
+  }
+  return out;
+}
+
+function aggregateTriState(values) {
+  let hasTrue = false;
+  for (const v of values) {
+    if (v === false) return false;
+    if (v === true) hasTrue = true;
+  }
+  return hasTrue ? true : null;
+}
+
+function buildCompanionChecks(companionChecks) {
+  const groups = groupByKey(
+    companionChecks,
+    (cc) => `${cc.workload ?? ""}|${cc.profile ?? "default"}|${cc.condition ?? "default"}`,
+  );
+
+  const out = [];
+  for (const [key, samples] of groups.entries()) {
+    const first = samples[0];
+    const expectedNums = samples.map((s) => s.expectedCompanionCount).filter(isFiniteNumber);
+    const preReadyNums = samples.map((s) => s.preScrollReadyCompanions).filter(isFiniteNumber);
+    const preDefNums = samples.map((s) => s.preScrollDeferredPlaceholders).filter(isFiniteNumber);
+    const nonSkipped = samples.filter((s) => s.skipped !== true);
+    const postReadyNums = nonSkipped.map((s) => s.postScrollReadyCompanions).filter(isFiniteNumber);
+    const clsNums = samples.map((s) => s.clsAfterScroll).filter(isFiniteNumber);
+
+    const brokenCompanions = [];
+    for (const s of samples) {
+      if (Array.isArray(s.brokenCompanions)) {
+        for (const b of s.brokenCompanions) brokenCompanions.push(b);
+      }
+    }
+
+    let passCount = 0;
+    let failCount = 0;
+    let skippedCount = 0;
+    for (const s of samples) {
+      if (s.skipped === true) skippedCount += 1;
+      else if (s.passed === false) failCount += 1;
+      else if (s.passed === true) passCount += 1;
+    }
+
+    out.push({
+      key,
+      workload: first.workload ?? "",
+      profile: first.profile ?? "default",
+      condition: first.condition ?? "default",
+      sampleCount: samples.length,
+      expectedCompanionCount: expectedNums.length > 0 ? Math.max(...expectedNums) : 0,
+      preScrollReadyCompanions: preReadyNums.length > 0 ? Math.max(...preReadyNums) : 0,
+      preScrollDeferredPlaceholders: preDefNums.length > 0 ? Math.max(...preDefNums) : 0,
+      postScrollReadyCompanions: postReadyNums.length > 0 ? Math.min(...postReadyNums) : null,
+      brokenCompanionCount: brokenCompanions.length,
+      brokenCompanions,
+      settingsBeforeLoadVerified: aggregateTriState(samples.map((s) => s.settingsBeforeLoadVerified)),
+      keyboardActivateVerified: aggregateTriState(samples.map((s) => s.keyboardActivateVerified)),
+      returnVisitRetained: aggregateTriState(samples.map((s) => s.returnVisitRetained)),
+      clsAfterScrollMax: clsNums.length > 0 ? Math.max(...clsNums) : null,
+      passCount,
+      failCount,
+      skippedCount,
+    });
   }
   return out;
 }
@@ -1683,6 +1815,7 @@ function evaluateBudgets({
   manifest,
   coldLoading,
   interactions,
+  companionChecks = [],
   traceAttributions,
   memoryLifetime,
   assertionsSummary,
@@ -1901,32 +2034,67 @@ function evaluateBudgets({
   // 7. resourceScope
   const fullGalleryRows = coldLoading.filter((c) => c.condition === "full-gallery");
   const mainOnlyRows = coldLoading.filter((c) => c.condition === "main-only");
-  if (fullGalleryRows.length === 0 || mainOnlyRows.length === 0) {
+  if (fullGalleryRows.length === 0) {
     budgets.push({
       id: "resourceScope",
       label: "Resource scope",
       threshold: "only primary embed initializes before viewport approach",
-      measured: "missing full-gallery / main-only comparison",
+      measured: "missing full-gallery cold-load data",
       status: "unverified",
-      reason: "Requires paired full-gallery and main-only cold-load runs.",
+      reason: "Requires full-gallery cold-load runs.",
     });
   } else {
     const fullEmbeds = Math.max(
-      ...fullGalleryRows.map((c) => c.readyEmbedFrames.median ?? 0),
+      ...fullGalleryRows.map(
+        (c) => c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median ?? 0,
+      ),
     );
-    const mainEmbeds = Math.max(
-      ...mainOnlyRows.map((c) => c.readyEmbedFrames.median ?? 0),
+    const mainEmbeds =
+      mainOnlyRows.length > 0
+        ? Math.max(
+            ...mainOnlyRows.map(
+              (c) => c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median ?? 0,
+            ),
+          )
+        : null;
+    const fullCompanions = companionChecks.filter(
+      (cc) => cc.condition === "full-gallery" && cc.sampleCount > cc.skippedCount,
     );
-    const eagerlyMountsCompanions = fullEmbeds > 1 && fullEmbeds > mainEmbeds;
+    const failedCompanions = fullCompanions.filter(
+      (cc) => cc.failCount > 0 || cc.brokenCompanionCount > 0,
+    );
+    const measuredParts = [`full-gallery=${fullEmbeds} pre-scroll embed(s)`];
+    if (mainEmbeds !== null) measuredParts.push(`main-only=${mainEmbeds}`);
+    if (fullCompanions.length > 0) {
+      const passTot = fullCompanions.reduce((s, cc) => s + cc.passCount, 0);
+      const failTot = fullCompanions.reduce((s, cc) => s + cc.failCount, 0);
+      const brokenTot = fullCompanions.reduce((s, cc) => s + cc.brokenCompanionCount, 0);
+      measuredParts.push(`companions=${passTot} pass/${failTot} fail/${brokenTot} broken`);
+    }
+
+    let status;
+    let reason;
+    if (fullEmbeds > 1) {
+      status = "fail";
+      reason = "Full gallery eagerly initializes companion embeds before viewport approach";
+    } else if (failedCompanions.length > 0) {
+      status = "fail";
+      reason = "Deferred companion embeds failed post-scroll readiness verification";
+    } else if (mainEmbeds !== null || fullCompanions.some((cc) => cc.passCount > 0)) {
+      status = "pass";
+      reason = "Only primary embed initialized before scroll and post-scroll companion checks passed";
+    } else {
+      status = "unverified";
+      reason = "Requires paired main-only baseline or post-scroll companion verification.";
+    }
+
     budgets.push({
       id: "resourceScope",
       label: "Resource scope",
       threshold: "only primary embed initializes before viewport approach",
-      measured: `full-gallery=${fullEmbeds} embeds vs main-only=${mainEmbeds} embeds`,
-      status: eagerlyMountsCompanions ? "fail" : "pass",
-      reason: eagerlyMountsCompanions
-        ? "Baseline finding: full-gallery eagerly initializes companion embeds beyond the primary preview."
-        : "No extra companion embeds eagerly initialized in full-gallery.",
+      measured: measuredParts.join(", "),
+      status,
+      reason,
     });
   }
 
@@ -2004,10 +2172,18 @@ function evaluateBudgets({
  * memory/idle lifetime verdicts, provisional budget evaluations, and failure lists.
  */
 export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null } = {}) {
-  const { coldLoads, interactions, memorySnapshots, assertions, errors } =
-    collectWorkloadRecords(rawResults);
+  const {
+    coldLoads,
+    interactions,
+    memorySnapshots,
+    assertions,
+    companionChecks,
+    rejectedRuns,
+    errors,
+  } = collectWorkloadRecords(rawResults);
 
   const coldLoading = buildColdLoading(coldLoads);
+  const companionSummary = buildCompanionChecks(companionChecks);
   const interactionGroups = buildInteractions(interactions);
   const comparisons = buildComparisons(coldLoading, interactionGroups);
   const traceAttributions = buildTraceAttributions(manifest, traceLoader);
@@ -2050,6 +2226,59 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     }
   }
 
+  for (const c of coldLoads) {
+    const pr = c.primaryReadiness;
+    if (pr && (pr.ready === false || pr.controlResponded === false)) {
+      failures.push({
+        source: "readiness",
+        workload: c.workload ?? null,
+        controlName: pr.controlSelector ?? c.controlName ?? null,
+        condition: c.condition ?? null,
+        message:
+          pr.failureReason ??
+          (pr.timedOut ? "primary readiness timed out" : "primary readiness failed"),
+        detail: pr,
+      });
+    }
+  }
+
+  for (const cc of companionChecks) {
+    if (cc.passed === false) {
+      const brokenDesc =
+        Array.isArray(cc.brokenCompanions) && cc.brokenCompanions.length > 0
+          ? ` (${cc.brokenCompanions.length} broken)`
+          : "";
+      failures.push({
+        source: "companion",
+        workload: cc.workload ?? null,
+        controlName: null,
+        condition: cc.condition ?? null,
+        message: cc.failureReason ?? `post-scroll companion check failed${brokenDesc}`,
+        detail: cc,
+      });
+    }
+  }
+
+  const existingErrorMessages = new Set(
+    errors.map((e) => String(e.message ?? e).trim()).filter(Boolean),
+  );
+  for (const r of rejectedRuns) {
+    const rawMsg =
+      typeof r === "string"
+        ? r
+        : r?.reason ?? r?.failureReason ?? r?.message ?? "run rejected";
+    const trimmed = String(rawMsg).trim();
+    if (trimmed && existingErrorMessages.has(trimmed)) continue;
+    failures.push({
+      source: "rejected-run",
+      workload: typeof r === "object" && r !== null ? (r.workload ?? null) : null,
+      controlName: typeof r === "object" && r !== null ? (r.controlName ?? null) : null,
+      condition: typeof r === "object" && r !== null ? (r.condition ?? null) : null,
+      message: trimmed || "run rejected",
+      detail: r,
+    });
+  }
+
   for (const e of errors) {
     failures.push({
       source: "error",
@@ -2072,6 +2301,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     manifest,
     coldLoading,
     interactions: interactionGroups,
+    companionChecks: companionSummary,
     traceAttributions,
     memoryLifetime,
     assertionsSummary,
@@ -2080,6 +2310,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
 
   return {
     coldLoading,
+    companionChecks: companionSummary,
     interactions: interactionGroups,
     comparisons,
     traceAttributions,
@@ -2087,6 +2318,187 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     budgets,
     assertionsSummary,
     failures,
+  };
+}
+
+/**
+ * Pair and diff matching cold-loading, interaction, and companion-check rows
+ * across two analyzed benchmark runs (`delta = candidate - baseline`).
+ */
+export function compareRuns({
+  baselineAnalysis = {},
+  candidateAnalysis = {},
+  baselineManifest = {},
+  candidateManifest = {},
+} = {}) {
+  const coldKey = (r) => `${r.workload ?? ""}|${r.profile ?? "default"}|${r.condition ?? "default"}`;
+  const intKey = (r) =>
+    [
+      r.workload ?? "",
+      r.profile ?? "default",
+      r.condition ?? "default",
+      r.controlScope ?? "unknown",
+      r.controlName ?? "unknown",
+      r.phase ?? "warm",
+      r.motionState ?? "normal",
+      r.inputKind ?? "pointer",
+    ].join("|");
+
+  const indexBy = (list, keyFn) => {
+    const map = new Map();
+    for (const item of Array.isArray(list) ? list : []) {
+      map.set(keyFn(item), item);
+    }
+    return map;
+  };
+  const unionKeys = (a, b) => [...new Set([...a.keys(), ...b.keys()])];
+
+  const baseCold = indexBy(baselineAnalysis?.coldLoading, coldKey);
+  const candCold = indexBy(candidateAnalysis?.coldLoading, coldKey);
+  const coldComparisons = unionKeys(baseCold, candCold).map((key) => {
+    const base = baseCold.get(key) ?? null;
+    const cand = candCold.get(key) ?? null;
+    const ref = cand ?? base;
+
+    const basePrimary =
+      base?.primaryControlReadyMs?.median ?? base?.firstUsableControlMs?.median ?? null;
+    const candPrimary =
+      cand?.primaryControlReadyMs?.median ?? cand?.firstUsableControlMs?.median ?? null;
+    const baseEmbeds =
+      base?.preScrollReadyEmbedFrames?.median ?? base?.readyEmbedFrames?.median ?? null;
+    const candEmbeds =
+      cand?.preScrollReadyEmbedFrames?.median ?? cand?.readyEmbedFrames?.median ?? null;
+    const baseWasm =
+      base?.preScrollTotalWasmBytes?.median ?? base?.totalWasmBytes?.median ?? null;
+    const candWasm =
+      cand?.preScrollTotalWasmBytes?.median ?? cand?.totalWasmBytes?.median ?? null;
+    const baseDeferred = base?.preScrollDeferredPlaceholders?.median ?? null;
+    const candDeferred = cand?.preScrollDeferredPlaceholders?.median ?? null;
+    const baseCls = base?.cls?.median ?? null;
+    const candCls = cand?.cls?.median ?? null;
+    const baseLcp = base?.lcpMs?.median ?? null;
+    const candLcp = cand?.lcpMs?.median ?? null;
+
+    return {
+      key,
+      workload: ref.workload ?? "",
+      profile: ref.profile ?? "default",
+      condition: ref.condition ?? "default",
+      paired: Boolean(base && cand),
+      primaryControlReadyMs: {
+        baselineMedian: basePrimary,
+        candidateMedian: candPrimary,
+        deltaMs: deltaOrNull(basePrimary, candPrimary),
+      },
+      preScrollReadyEmbedFrames: {
+        baselineMedian: baseEmbeds,
+        candidateMedian: candEmbeds,
+        delta: deltaOrNull(baseEmbeds, candEmbeds),
+      },
+      preScrollTotalWasmBytes: {
+        baselineMedian: baseWasm,
+        candidateMedian: candWasm,
+        deltaBytes: deltaOrNull(baseWasm, candWasm),
+      },
+      preScrollDeferredPlaceholders: {
+        baselineMedian: baseDeferred,
+        candidateMedian: candDeferred,
+        delta: deltaOrNull(baseDeferred, candDeferred),
+      },
+      cls: {
+        baselineMedian: baseCls,
+        candidateMedian: candCls,
+        delta: deltaOrNull(baseCls, candCls),
+      },
+      lcpMs: {
+        baselineMedian: baseLcp,
+        candidateMedian: candLcp,
+        deltaMs: deltaOrNull(baseLcp, candLcp),
+      },
+    };
+  });
+
+  const baseInts = indexBy(baselineAnalysis?.interactions, intKey);
+  const candInts = indexBy(candidateAnalysis?.interactions, intKey);
+  const interactionComparisons = unionKeys(baseInts, candInts).map((key) => {
+    const base = baseInts.get(key) ?? null;
+    const cand = candInts.get(key) ?? null;
+    const ref = cand ?? base;
+
+    const metricDelta = (metric) => ({
+      baselineMedianMs: base?.[metric]?.median ?? null,
+      candidateMedianMs: cand?.[metric]?.median ?? null,
+      medianDeltaMs: deltaOrNull(base?.[metric]?.median ?? null, cand?.[metric]?.median ?? null),
+      baselineP95Ms: base?.[metric]?.p95 ?? null,
+      candidateP95Ms: cand?.[metric]?.p95 ?? null,
+      p95DeltaMs: deltaOrNull(base?.[metric]?.p95 ?? null, cand?.[metric]?.p95 ?? null),
+    });
+
+    return {
+      key,
+      workload: ref.workload ?? "",
+      profile: ref.profile ?? "default",
+      condition: ref.condition ?? "default",
+      controlScope: ref.controlScope ?? "unknown",
+      controlName: ref.controlName ?? "unknown",
+      phase: ref.phase ?? "warm",
+      motionState: ref.motionState ?? "normal",
+      inputKind: ref.inputKind ?? "pointer",
+      paired: Boolean(base && cand),
+      eventTimingDurationMs: metricDelta("eventTimingDurationMs"),
+      presentationDelayMs: metricDelta("presentationDelayMs"),
+      usableMenuMs: metricDelta("usableMenuMs"),
+      domObservationMs: metricDelta("domObservationMs"),
+    };
+  });
+
+  const baseComp = indexBy(baselineAnalysis?.companionChecks, coldKey);
+  const candComp = indexBy(candidateAnalysis?.companionChecks, coldKey);
+  const companionComparisons = unionKeys(baseComp, candComp).map((key) => {
+    const base = baseComp.get(key) ?? null;
+    const cand = candComp.get(key) ?? null;
+    const ref = cand ?? base;
+    return {
+      key,
+      workload: ref.workload ?? "",
+      profile: ref.profile ?? "default",
+      condition: ref.condition ?? "default",
+      paired: Boolean(base && cand),
+      baselinePassCount: base?.passCount ?? null,
+      candidatePassCount: cand?.passCount ?? null,
+      baselineFailCount: base?.failCount ?? null,
+      candidateFailCount: cand?.failCount ?? null,
+      baselineBrokenCount: base?.brokenCompanionCount ?? null,
+      candidateBrokenCount: cand?.brokenCompanionCount ?? null,
+      brokenCountDelta: deltaOrNull(
+        base?.brokenCompanionCount ?? null,
+        cand?.brokenCompanionCount ?? null,
+      ),
+      baselinePostScrollReady: base?.postScrollReadyCompanions ?? null,
+      candidatePostScrollReady: cand?.postScrollReadyCompanions ?? null,
+      postScrollReadyDelta: deltaOrNull(
+        base?.postScrollReadyCompanions ?? null,
+        cand?.postScrollReadyCompanions ?? null,
+      ),
+    };
+  });
+
+  const baselineFailures = Array.isArray(baselineAnalysis?.failures)
+    ? baselineAnalysis.failures.length
+    : 0;
+  const candidateFailures = Array.isArray(candidateAnalysis?.failures)
+    ? candidateAnalysis.failures.length
+    : 0;
+
+  return {
+    baselineRunId: baselineManifest?.runId ?? null,
+    candidateRunId: candidateManifest?.runId ?? null,
+    baselineFailures,
+    candidateFailures,
+    failureDelta: candidateFailures - baselineFailures,
+    coldComparisons,
+    interactionComparisons,
+    companionComparisons,
   };
 }
 
@@ -2106,14 +2518,30 @@ function fmtBytes(v) {
  * cold loading, interaction distributions/outliers, A/B comparisons, trace attribution,
  * memory/idle lifetime, provisional budgets, and outstanding hardware/browser gaps.
  */
+function fmtTriState(v) {
+  if (v === true) return "yes";
+  if (v === false) return "NO";
+  return "n/a";
+}
+
 export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   const lines = [];
   const env = manifest.environment ?? {};
   const browser = env.browser ?? {};
   const host = env.host ?? env.system ?? {};
   const display = env.display ?? {};
+  const cold = analysis.coldLoading ?? [];
+  const companions = analysis.companionChecks ?? [];
+  const readinessVersion =
+    manifest.readinessVersion ??
+    cold.find((c) => c.readinessVersion)?.readinessVersion ??
+    (manifest.schemaVersion === "2.0" || companions.length > 0 ? "2.0" : "1.0");
 
-  lines.push("# ARIADYNE UI Phase 9.1 Performance Report");
+  lines.push(
+    manifest.schemaVersion === "2.0"
+      ? "# ARIADYNE UI Phase 9.2 Performance Report"
+      : "# ARIADYNE UI Phase 9.1 Performance Report",
+  );
   lines.push("");
 
   // 1. Run Summary & Verified Provenance
@@ -2125,6 +2553,7 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   lines.push(`| Deployment SHA | ${manifest.deploymentSha ?? "unverified"} |`);
   lines.push(`| Deployment Status | ${manifest.deploymentStatus ?? "unverified"} |`);
   lines.push(`| Run ID | ${manifest.runId ?? "unknown"} |`);
+  lines.push(`| Readiness Version | ${readinessVersion} |`);
   lines.push(`| Command | \`${manifest.command ?? "unknown"}\` |`);
   lines.push(`| Seed | ${manifest.seed ?? "none"} |`);
   lines.push(`| Assertions | ${analysis.assertionsSummary?.passed ?? 0}/${analysis.assertionsSummary?.total ?? 0} passed (${analysis.assertionsSummary?.failed ?? 0} failed) |`);
@@ -2177,19 +2606,34 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   // 4. Cold Loading & Resource Scope
   lines.push("## 4. Cold Loading & Resource Scope");
   lines.push("");
-  const cold = analysis.coldLoading ?? [];
   if (cold.length === 0) {
     lines.push("No cold-loading samples recorded.");
   } else {
-    lines.push("| Workload | Profile | Condition | n | LCP med (ms) | CLS med | DCL med (ms) | Load med (ms) | Workload ready (ms) | Embeds ready | Total Wasm |");
-    lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    lines.push("| Workload | Profile | Condition | n | Primary ready (ms) | Pre-scroll embeds | Deferred cards | Pre-scroll Wasm | CLS med | LCP med | DCL med | Load med |");
+    lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |");
     for (const c of cold) {
+      const preEmbeds = c.preScrollReadyEmbedFrames?.median ?? c.readyEmbedFrames?.median;
+      const preWasm = c.preScrollTotalWasmBytes?.median ?? c.totalWasmBytes?.median;
+      const preReady = c.primaryControlReadyMs?.median ?? c.firstUsableControlMs?.median;
       lines.push(
-        `| ${c.workload} | ${c.profile} | ${c.condition} | ${c.sampleCount} | ${fmtMs(c.lcpMs?.median)} | ${isFiniteNumber(c.cls?.median) ? c.cls.median.toFixed(3) : "null"} | ${fmtMs(c.domContentLoadedMs?.median)} | ${fmtMs(c.loadEventMs?.median)} | ${fmtMs(c.firstUsableControlMs?.median)} | ${isFiniteNumber(c.readyEmbedFrames?.median) ? c.readyEmbedFrames.median : "null"} | ${fmtBytes(c.totalWasmBytes?.median)} |`,
+        `| ${c.workload} | ${c.profile} | ${c.condition} | ${c.sampleCount} | ${fmtMs(preReady)} | ${isFiniteNumber(preEmbeds) ? preEmbeds : "null"} | ${isFiniteNumber(c.preScrollDeferredPlaceholders?.median) ? c.preScrollDeferredPlaceholders.median : "null"} | ${fmtBytes(preWasm)} | ${isFiniteNumber(c.cls?.median) ? c.cls.median.toFixed(3) : "null"} | ${fmtMs(c.lcpMs?.median)} | ${fmtMs(c.domContentLoadedMs?.median)} | ${fmtMs(c.loadEventMs?.median)} |`,
       );
     }
   }
   lines.push("");
+
+  if (companions.length > 0) {
+    lines.push("### Post-Scroll Companion Gallery Verification");
+    lines.push("");
+    lines.push("| Workload | Profile | Condition | Expected | Pre-scroll ready / deferred | Post-scroll ready | Broken | Settings before load | Keyboard activate | Return visit retained | CLS after scroll | Pass / Fail / Skip |");
+    lines.push("| --- | --- | --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | --- |");
+    for (const cc of companions) {
+      lines.push(
+        `| ${cc.workload} | ${cc.profile} | ${cc.condition} | ${cc.expectedCompanionCount} | ${cc.preScrollReadyCompanions} / ${cc.preScrollDeferredPlaceholders} | ${isFiniteNumber(cc.postScrollReadyCompanions) ? cc.postScrollReadyCompanions : "null"} | ${cc.brokenCompanionCount} | ${fmtTriState(cc.settingsBeforeLoadVerified)} | ${fmtTriState(cc.keyboardActivateVerified)} | ${fmtTriState(cc.returnVisitRetained)} | ${isFiniteNumber(cc.clsAfterScrollMax) ? cc.clsAfterScrollMax.toFixed(3) : "null"} | ${cc.passCount} / ${cc.failCount} / ${cc.skippedCount} |`,
+      );
+    }
+    lines.push("");
+  }
 
   // 5. P1-P3 Interaction Distributions & Preserved Outliers
   lines.push("## 5. P1–P3 Interaction Distributions & Preserved Outliers");

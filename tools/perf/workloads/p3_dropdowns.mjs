@@ -22,7 +22,7 @@ import {
   measureMenuInteraction,
   startCdpTrace,
   stopCdpTrace,
-  waitForDocsReady,
+  waitForPrimaryControlReady,
 } from "./common.mjs";
 
 const SORT_ITEMS = ["Title", "Last edited", "Created", "Word count"];
@@ -141,10 +141,32 @@ export async function runP3Dropdowns(ctx) {
             });
             const { page } = hostSession;
             await page.goto(`${baseUrl}/docs/organism-assembly`, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: condition === "full-gallery" ? 7 : 1,
+            const hostReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p3",
+              condition,
               expectMainEmbed: true,
+              primaryRootSelector: '[data-slot="organism-assembly"]',
+              primaryControlSelector: ".v-organism-assembly__transport button",
+              hostControlSelector: "#studio-variant",
+              probeResponse: null,
             });
+            pushAssertion(
+              profile,
+              condition,
+              visit,
+              "primary-control-ready",
+              hostReadiness.ready,
+              {
+                stage: "host-pickers",
+                version: hostReadiness.version,
+                timedOut: hostReadiness.timedOut,
+                primaryControlReadyMs: hostReadiness.primaryControlReadyMs,
+                failureReason: hostReadiness.failureReason,
+              },
+            );
+            if (!hostReadiness.ready) {
+              throw new Error(hostReadiness.failureReason || "P3 host-pickers primary control not ready");
+            }
             const hostControls = [
               {
                 controlName: "host-variant-select",
@@ -236,12 +258,30 @@ export async function runP3Dropdowns(ctx) {
           const { page, cdp, routeController } = dmSession;
           const navStart = Date.now();
           await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
-          await waitForDocsReady(page, {
-            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+          const dmReadiness = await waitForPrimaryControlReady(page, {
+            workload: "p3",
+            condition: dmCondition,
+            navStartMs: navStart,
             expectMainEmbed: condition !== "isolated",
+            primaryRootSelector: '[data-slot="dropdown-menu-trigger"]',
+            primaryControlSelector: '[data-slot="dropdown-menu-trigger"]',
+            hostControlSelector: null,
+            probeResponse: null,
           });
-          const firstUsableControlMs = Date.now() - navStart;
-          const scope = await getScope(page, condition);
+          pushAssertion(
+            profile,
+            dmCondition,
+            visit,
+            "primary-control-ready",
+            dmReadiness.ready,
+            {
+              stage: "dropdown-menu",
+              version: dmReadiness.version,
+              timedOut: dmReadiness.timedOut,
+              primaryControlReadyMs: dmReadiness.primaryControlReadyMs,
+              failureReason: dmReadiness.failureReason,
+            },
+          );
           const routeStats = typeof routeController?.getStats === "function" ? routeController.getStats() : null;
           result.coldLoads.push(
             await collectColdLoadMetrics(page, {
@@ -250,10 +290,17 @@ export async function runP3Dropdowns(ctx) {
               profile: profile.id,
               visit,
               url: dmUrl,
-              firstUsableControlMs,
+              firstUsableControlMs: dmReadiness.primaryControlReadyMs,
               routeStats,
+              primaryReadiness: dmReadiness,
+              preScrollSnapshot: dmReadiness.preScrollSnapshot,
+              preScrollMemory: dmReadiness.preScrollMemory,
             }),
           );
+          if (!dmReadiness.ready) {
+            throw new Error(dmReadiness.failureReason || "P3 dropdown-menu primary control not ready");
+          }
+          const scope = dmReadiness.scope;
 
           if (!scope) {
             pushAssertion(profile, dmCondition, visit, "dropdown-menu-scope-present", false);
@@ -509,11 +556,33 @@ export async function runP3Dropdowns(ctx) {
           });
           const { page } = selSession;
           await page.goto(selUrl, { waitUntil: "domcontentloaded" });
-          await waitForDocsReady(page, {
-            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+          const selReadiness = await waitForPrimaryControlReady(page, {
+            workload: "p3",
+            condition: dmCondition,
             expectMainEmbed: condition !== "isolated",
+            primaryRootSelector: "#embed-rhythm-select",
+            primaryControlSelector: "#embed-rhythm-select",
+            hostControlSelector: null,
+            probeResponse: null,
           });
-          const scope = await getScope(page, condition);
+          pushAssertion(
+            profile,
+            dmCondition,
+            visit,
+            "primary-control-ready",
+            selReadiness.ready,
+            {
+              stage: "select",
+              version: selReadiness.version,
+              timedOut: selReadiness.timedOut,
+              primaryControlReadyMs: selReadiness.primaryControlReadyMs,
+              failureReason: selReadiness.failureReason,
+            },
+          );
+          if (!selReadiness.ready) {
+            throw new Error(selReadiness.failureReason || "P3 select primary control not ready");
+          }
+          const scope = selReadiness.scope;
           if (scope) {
             result.interactions.push(
               await measureMenuInteraction({
@@ -620,11 +689,33 @@ export async function runP3Dropdowns(ctx) {
           });
           const { page } = mbSession;
           await page.goto(mbUrl, { waitUntil: "domcontentloaded" });
-          await waitForDocsReady(page, {
-            expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+          const mbReadiness = await waitForPrimaryControlReady(page, {
+            workload: "p3",
+            condition: dmCondition,
             expectMainEmbed: condition !== "isolated",
+            primaryRootSelector: '[data-slot="menubar-trigger"]',
+            primaryControlSelector: '[data-slot="menubar-trigger"]',
+            hostControlSelector: null,
+            probeResponse: null,
           });
-          const scope = await getScope(page, condition);
+          pushAssertion(
+            profile,
+            dmCondition,
+            visit,
+            "primary-control-ready",
+            mbReadiness.ready,
+            {
+              stage: "menubar",
+              version: mbReadiness.version,
+              timedOut: mbReadiness.timedOut,
+              primaryControlReadyMs: mbReadiness.primaryControlReadyMs,
+              failureReason: mbReadiness.failureReason,
+            },
+          );
+          if (!mbReadiness.ready) {
+            throw new Error(mbReadiness.failureReason || "P3 menubar primary control not ready");
+          }
+          const scope = mbReadiness.scope;
           if (scope) {
             const fileTrigger = scope
               .locator('[data-slot="menubar-trigger"]')
@@ -707,10 +798,18 @@ export async function runP3Dropdowns(ctx) {
 
             if (condition !== "isolated") {
               await page.goto(`${baseUrl}/docs/organism-assembly`, { waitUntil: "domcontentloaded" });
-              await waitForDocsReady(page, {
-                expectedReadyEmbeds: condition === "full-gallery" ? 7 : 1,
+              const hostTraceReadiness = await waitForPrimaryControlReady(page, {
+                workload: "p3",
+                condition,
                 expectMainEmbed: true,
+                primaryRootSelector: '[data-slot="organism-assembly"]',
+                primaryControlSelector: ".v-organism-assembly__transport button",
+                hostControlSelector: "#studio-variant",
+                probeResponse: null,
               });
+              if (!hostTraceReadiness.ready) {
+                throw new Error(hostTraceReadiness.failureReason || "P3 trace host-pickers not ready");
+              }
               marks.push(`p3-trace-${profile.id}-${condition}-variant`);
               result.interactions.push(
                 await measureMenuInteraction({
@@ -759,11 +858,19 @@ export async function runP3Dropdowns(ctx) {
 
             // Sort notes DropdownMenu trace.
             await page.goto(dmUrl, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            const dmTraceReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p3",
+              condition: dmCondition,
               expectMainEmbed: condition !== "isolated",
+              primaryRootSelector: '[data-slot="dropdown-menu-trigger"]',
+              primaryControlSelector: '[data-slot="dropdown-menu-trigger"]',
+              hostControlSelector: null,
+              probeResponse: null,
             });
-            const dmScope = await getScope(page, condition);
+            if (!dmTraceReadiness.ready) {
+              throw new Error(dmTraceReadiness.failureReason || "P3 trace dropdown-menu not ready");
+            }
+            const dmScope = dmTraceReadiness.scope;
             if (dmScope) {
               marks.push(`p3-trace-${profile.id}-${condition}-sort-open`);
               result.interactions.push(
@@ -797,11 +904,19 @@ export async function runP3Dropdowns(ctx) {
 
             // Embedded Select trace.
             await page.goto(selUrl, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            const selTraceReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p3",
+              condition: dmCondition,
               expectMainEmbed: condition !== "isolated",
+              primaryRootSelector: "#embed-rhythm-select",
+              primaryControlSelector: "#embed-rhythm-select",
+              hostControlSelector: null,
+              probeResponse: null,
             });
-            const selScope = await getScope(page, condition);
+            if (!selTraceReadiness.ready) {
+              throw new Error(selTraceReadiness.failureReason || "P3 trace select not ready");
+            }
+            const selScope = selTraceReadiness.scope;
             if (selScope) {
               marks.push(`p3-trace-${profile.id}-${condition}-select`);
               result.interactions.push(
@@ -829,11 +944,19 @@ export async function runP3Dropdowns(ctx) {
 
             // Embedded Menubar trace.
             await page.goto(mbUrl, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: condition === "isolated" ? 0 : 1,
+            const mbTraceReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p3",
+              condition: dmCondition,
               expectMainEmbed: condition !== "isolated",
+              primaryRootSelector: '[data-slot="menubar-trigger"]',
+              primaryControlSelector: '[data-slot="menubar-trigger"]',
+              hostControlSelector: null,
+              probeResponse: null,
             });
-            const mbScope = await getScope(page, condition);
+            if (!mbTraceReadiness.ready) {
+              throw new Error(mbTraceReadiness.failureReason || "P3 trace menubar not ready");
+            }
+            const mbScope = mbTraceReadiness.scope;
             if (mbScope) {
               marks.push(`p3-trace-${profile.id}-${condition}-menubar`);
               result.interactions.push(

@@ -15,7 +15,8 @@ import {
   measureMenuInteraction,
   startCdpTrace,
   stopCdpTrace,
-  waitForDocsReady,
+  verifyPostScrollCompanions,
+  waitForPrimaryControlReady,
 } from "./common.mjs";
 
 const VARIANT_LABELS = {
@@ -35,21 +36,53 @@ function urlForCondition(baseUrl, condition, variant = "profile") {
   return `${baseUrl}/docs/organism-composition`;
 }
 
-function expectedEmbedsForCondition(condition) {
-  if (condition === "full-gallery") return 8;
-  if (condition === "main-only") return 1;
-  return 0;
-}
-
-async function getCompositionScope(page, condition) {
-  if (condition === "isolated") return page.mainFrame();
-  return getMainEmbedFrame(page);
+async function probeCompositionResponse(scope) {
+  const btn = scope.locator('[data-slot="organism-composition"] button[aria-pressed]').first();
+  const before = await btn.getAttribute("aria-pressed").catch(() => null);
+  await btn.click();
+  const flipped = await scope
+    .waitForFunction(
+      (prev) => {
+        const el = document.querySelector('[data-slot="organism-composition"] button[aria-pressed]');
+        return Boolean(el && el.getAttribute("aria-pressed") !== prev);
+      },
+      before,
+      { timeout: 2000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  const after = flipped ? await btn.getAttribute("aria-pressed").catch(() => null) : before;
+  if (flipped) {
+    await btn.click().catch(() => {});
+    await scope
+      .waitForFunction(
+        (orig) => {
+          const el = document.querySelector('[data-slot="organism-composition"] button[aria-pressed]');
+          return Boolean(el && el.getAttribute("aria-pressed") === orig);
+        },
+        before,
+        { timeout: 2000 },
+      )
+      .catch(() => {});
+  }
+  return {
+    responded: flipped,
+    detail: { before, after, flipped },
+    reason: flipped ? null : "Composition button[aria-pressed] did not flip within 2000ms",
+  };
 }
 
 async function switchVariant(page, baseUrl, condition, variant) {
   if (condition === "isolated") {
     await page.goto(urlForCondition(baseUrl, "isolated", variant), { waitUntil: "domcontentloaded" });
-    await waitForDocsReady(page, { expectedReadyEmbeds: 0, expectMainEmbed: false });
+    await page.waitForFunction(
+      () => {
+        const stage = document.getElementById("embed-stage");
+        return Boolean(document.readyState === "complete" && stage && stage.childElementCount > 0);
+      },
+      undefined,
+      { timeout: 20000 },
+    );
     return page.mainFrame();
   }
   const trigger = page.locator("#studio-variant").first();
@@ -59,7 +92,23 @@ async function switchVariant(page, baseUrl, condition, variant) {
   const label = VARIANT_LABELS[variant] ?? variant;
   await content.locator('[data-slot="select-item"]').filter({ hasText: label }).first().click();
   await page.waitForTimeout(250);
-  await waitForDocsReady(page, { expectMainEmbed: true });
+  await page.waitForFunction(
+    () => {
+      const mainIframe = document.querySelector(".docs-preview-stage iframe.docs-embed-frame");
+      if (!mainIframe) return false;
+      let doc = null;
+      try {
+        doc = mainIframe.contentDocument;
+      } catch {
+        return false;
+      }
+      if (!doc || doc.readyState !== "complete") return false;
+      const stage = doc.getElementById("embed-stage");
+      return Boolean(stage && stage.childElementCount > 0);
+    },
+    undefined,
+    { timeout: 20000 },
+  );
   return getMainEmbedFrame(page);
 }
 
@@ -142,11 +191,27 @@ export async function runP2Composition(ctx) {
           const { page, cdp, routeController } = session;
           const navStart = Date.now();
           await page.goto(url, { waitUntil: "domcontentloaded" });
-          await waitForDocsReady(page, {
-            expectedReadyEmbeds: expectedEmbedsForCondition(condition),
+          const readiness = await waitForPrimaryControlReady(page, {
+            workload: "p2",
+            condition,
+            navStartMs: navStart,
             expectMainEmbed: condition !== "isolated",
+            primaryRootSelector: '[data-slot="organism-composition"]',
+            primaryControlSelector: '[data-slot="organism-composition"] button[aria-pressed]',
+            hostControlSelector: condition !== "isolated" ? "#studio-variant" : null,
+            probeResponse: probeCompositionResponse,
           });
-          const firstUsableControlMs = Date.now() - navStart;
+          pushAssertion(
+            "primary-control-ready",
+            readiness.ready && readiness.controlResponded === true,
+            {
+              version: readiness.version,
+              timedOut: readiness.timedOut,
+              primaryControlReadyMs: readiness.primaryControlReadyMs,
+              primaryControlResponseMs: readiness.primaryControlResponseMs,
+              failureReason: readiness.failureReason,
+            },
+          );
 
           const routeStats = typeof routeController?.getStats === "function" ? routeController.getStats() : null;
           result.coldLoads.push(
@@ -156,13 +221,20 @@ export async function runP2Composition(ctx) {
               profile: profile.id,
               visit,
               url,
-              firstUsableControlMs,
+              firstUsableControlMs: readiness.primaryControlReadyMs,
               routeStats,
+              primaryReadiness: readiness,
+              preScrollSnapshot: readiness.preScrollSnapshot,
+              preScrollMemory: readiness.preScrollMemory,
             }),
           );
 
+          if (!readiness.ready) {
+            throw new Error(readiness.failureReason || "P2 primary control not ready");
+          }
+
           // 1. Initial `profile` variant present and visible.
-          let scope = await getCompositionScope(page, condition);
+          let scope = readiness.scope;
           const profileVisible = scope
             ? await scope
                 .locator('[data-slot="organism-composition"]')
@@ -382,6 +454,22 @@ export async function runP2Composition(ctx) {
             });
             result.traces.push({ name: traceName, ...traceMeta, path: saved?.path ?? saved ?? null });
           }
+
+          // Separate post-scroll companion verification AFTER primary checks and idle trace.
+          if (condition !== "isolated") {
+            const comp = await verifyPostScrollCompanions(page, {
+              workload: "p2",
+              profile: profile.id,
+              condition,
+              visit,
+              preScrollSnapshot: readiness.preScrollSnapshot,
+              checkSettingsBeforeLoad: false,
+              checkKeyboardActivate: false,
+              checkReturnVisit: true,
+            });
+            result.companionChecks.push(comp);
+            pushAssertion("post-scroll-companions-ready", comp.passed, comp);
+          }
         } catch (err) {
           result.rejectedRuns.push({
             workload: "p2",
@@ -407,10 +495,18 @@ export async function runP2Composition(ctx) {
             });
             const { page, cdp } = traceSession;
             await page.goto(url, { waitUntil: "domcontentloaded" });
-            await waitForDocsReady(page, {
-              expectedReadyEmbeds: expectedEmbedsForCondition(condition),
+            const traceReadiness = await waitForPrimaryControlReady(page, {
+              workload: "p2",
+              condition,
               expectMainEmbed: true,
+              primaryRootSelector: '[data-slot="organism-composition"]',
+              primaryControlSelector: '[data-slot="organism-composition"] button[aria-pressed]',
+              hostControlSelector: "#studio-variant",
+              probeResponse: null,
             });
+            if (!traceReadiness.ready) {
+              throw new Error(traceReadiness.failureReason || "P2 traced primary control not ready");
+            }
 
             const inputKind = profile.hasTouch ? "touch" : "pointer";
             await startCdpTrace(cdp);

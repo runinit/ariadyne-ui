@@ -5,6 +5,7 @@ import {
   analyzeIdleTrace,
   analyzeRun,
   analyzeTraceWindow,
+  compareRuns,
   computeDistribution,
   parseTrace,
   renderMarkdownReport,
@@ -523,4 +524,471 @@ test("functional fidelity accounts for failed interactions even with passing sta
   assert.equal(verdict(analyze({ assertions: [{ passed: false }] })).status, "fail");
   assert.equal(verdict(analyze({ errors: ["browser closed"] })).status, "fail");
   assert.equal(verdict(analyze({})).status, "unverified");
+});
+
+test("analyzeRun supports readinessVersion 2.0 cold metrics, companionChecks aggregation, and v1.0 backward compatibility", () => {
+  const v2Raw = {
+    workloads: {
+      p3: {
+        coldLoads: [
+          {
+            profile: "desktop-1280",
+            condition: "full-gallery",
+            visit: 1,
+            readinessVersion: "2.0",
+            firstUsableControlMs: 420,
+            lcpMs: 650,
+            cls: 0.01,
+            primaryReadiness: {
+              version: "2.0",
+              ready: true,
+              timedOut: false,
+              controlSelector: "#primary-btn",
+              controlResponded: true,
+              primaryControlReadyMs: 420,
+              primaryControlResponseMs: 38,
+              failureReason: null,
+            },
+            preScrollSnapshot: {
+              readyEmbedFrames: 1,
+              mainEmbedReady: true,
+              compactTotalCards: 6,
+              compactMountedIframes: 0,
+              compactReadyEmbeds: 0,
+              compactDeferredPlaceholders: 6,
+              compactInterceptedEmbeds: 0,
+              galleryMode: "deferred",
+              totalWasmBytes: 4_200_000,
+              totalDomNodes: 300,
+            },
+          },
+          {
+            profile: "desktop-1280",
+            condition: "full-gallery",
+            visit: 2,
+            readinessVersion: "2.0",
+            firstUsableControlMs: 500,
+            lcpMs: 710,
+            cls: 0.02,
+            primaryReadiness: {
+              version: "2.0",
+              ready: true,
+              timedOut: false,
+              controlSelector: "#primary-btn",
+              controlResponded: true,
+              primaryControlReadyMs: 500,
+              primaryControlResponseMs: 42,
+              failureReason: null,
+            },
+            preScrollSnapshot: {
+              readyEmbedFrames: 1,
+              compactDeferredPlaceholders: 6,
+              galleryMode: "deferred",
+              totalWasmBytes: 4_600_000,
+            },
+          },
+        ],
+        companionChecks: [
+          {
+            profile: "desktop-1280",
+            condition: "full-gallery",
+            visit: 1,
+            expectedCompanionCount: 6,
+            preScrollReadyCompanions: 0,
+            preScrollDeferredPlaceholders: 6,
+            postScrollReadyCompanions: 6,
+            brokenCompanions: [],
+            settingsBeforeLoadVerified: true,
+            keyboardActivateVerified: true,
+            returnVisitRetained: null,
+            clsAfterScroll: 0.015,
+            passed: true,
+            skipped: false,
+            failureReason: null,
+          },
+          {
+            profile: "desktop-1280",
+            condition: "full-gallery",
+            visit: 2,
+            expectedCompanionCount: 6,
+            preScrollReadyCompanions: 0,
+            preScrollDeferredPlaceholders: 6,
+            postScrollReadyCompanions: 5,
+            brokenCompanions: [{ index: 3, variant: "outline", reason: "timeout" }],
+            settingsBeforeLoadVerified: true,
+            keyboardActivateVerified: false,
+            returnVisitRetained: null,
+            clsAfterScroll: 0.04,
+            passed: false,
+            skipped: false,
+            failureReason: "1 companion timed out",
+          },
+          {
+            profile: "desktop-1280",
+            condition: "full-gallery",
+            visit: 3,
+            expectedCompanionCount: 6,
+            preScrollReadyCompanions: 0,
+            preScrollDeferredPlaceholders: 6,
+            postScrollReadyCompanions: 0,
+            brokenCompanions: [],
+            settingsBeforeLoadVerified: null,
+            keyboardActivateVerified: null,
+            returnVisitRetained: null,
+            clsAfterScroll: null,
+            passed: true,
+            skipped: true,
+            failureReason: null,
+          },
+        ],
+      },
+    },
+  };
+
+  const v2Manifest = { schemaVersion: "2.0", runId: "run-v2-01" };
+  const v2Analysis = analyzeRun({ manifest: v2Manifest, rawResults: v2Raw });
+  assert.equal(v2Analysis.coldLoading.length, 1);
+  const cold = v2Analysis.coldLoading[0];
+  assert.equal(cold.readinessVersion, "2.0");
+  assert.equal(cold.galleryMode, "deferred");
+  assert.equal(cold.primaryControlReadyMs.median, 460);
+  assert.equal(cold.primaryControlResponseMs.median, 40);
+  assert.equal(cold.preScrollReadyEmbedFrames.median, 1);
+  assert.equal(cold.preScrollDeferredPlaceholders.median, 6);
+  assert.equal(cold.preScrollTotalWasmBytes.median, 4_400_000);
+
+  assert.equal(v2Analysis.companionChecks.length, 1);
+  const cc = v2Analysis.companionChecks[0];
+  assert.equal(cc.sampleCount, 3);
+  assert.equal(cc.expectedCompanionCount, 6);
+  assert.equal(cc.preScrollReadyCompanions, 0);
+  assert.equal(cc.preScrollDeferredPlaceholders, 6);
+  assert.equal(cc.postScrollReadyCompanions, 5);
+  assert.equal(cc.brokenCompanionCount, 1);
+  assert.equal(cc.brokenCompanions.length, 1);
+  assert.equal(cc.settingsBeforeLoadVerified, true);
+  assert.equal(cc.keyboardActivateVerified, false);
+  assert.equal(cc.returnVisitRetained, null);
+  assert.equal(cc.clsAfterScrollMax, 0.04);
+  assert.equal(cc.passCount, 1);
+  assert.equal(cc.failCount, 1);
+  assert.equal(cc.skippedCount, 1);
+
+  const md = renderMarkdownReport({ manifest: v2Manifest, analysis: v2Analysis });
+  assert.match(md, /Phase 9\.2 Performance Report/);
+  assert.match(md, /Readiness Version \| 2\.0/);
+  assert.match(md, /Primary ready \(ms\)/);
+  assert.match(md, /Deferred cards/);
+  assert.match(md, /Post-Scroll Companion Gallery Verification/);
+
+  // Legacy v1.0 compatibility
+  const v1Raw = {
+    workloads: {
+      p3: {
+        coldLoads: [
+          {
+            condition: "full-gallery",
+            firstUsableControlMs: 900,
+            readyEmbedFrames: 7,
+            totalWasmBytes: 18_000_000,
+          },
+        ],
+      },
+    },
+  };
+  const v1Analysis = analyzeRun({ rawResults: v1Raw });
+  const v1Cold = v1Analysis.coldLoading[0];
+  assert.equal(v1Cold.readinessVersion, "1.0");
+  assert.equal(v1Cold.galleryMode, null);
+  assert.equal(v1Cold.primaryControlReadyMs.median, 900);
+  assert.equal(v1Cold.preScrollReadyEmbedFrames.median, 7);
+  assert.equal(v1Cold.preScrollTotalWasmBytes.median, 18_000_000);
+  assert.equal(v1Cold.preScrollDeferredPlaceholders.median, null);
+  assert.deepEqual(v1Analysis.companionChecks, []);
+});
+
+test("resourceScope fails on eager embeds or broken post-scroll companions and passes when deferred checks pass", () => {
+  const verdict = (rawResults) =>
+    analyzeRun({ rawResults }).budgets.find((b) => b.id === "resourceScope");
+
+  // 1. Eager 7 embeds fails even without main-only.
+  const eager = verdict({
+    workloads: {
+      p3: {
+        coldLoads: [
+          {
+            condition: "full-gallery",
+            preScrollSnapshot: { readyEmbedFrames: 7, compactDeferredPlaceholders: 0 },
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(eager.status, "fail");
+  assert.match(eager.reason, /eagerly initializes/i);
+
+  // 2. Deferred 1 embed with a broken post-scroll companion fails.
+  const brokenCompanion = verdict({
+    workloads: {
+      p3: {
+        coldLoads: [
+          {
+            condition: "full-gallery",
+            preScrollSnapshot: { readyEmbedFrames: 1, compactDeferredPlaceholders: 6 },
+          },
+        ],
+        companionChecks: [
+          {
+            condition: "full-gallery",
+            expectedCompanionCount: 6,
+            postScrollReadyCompanions: 5,
+            brokenCompanions: [{ index: 2, variant: "ghost", reason: "empty frame" }],
+            passed: false,
+            skipped: false,
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(brokenCompanion.status, "fail");
+  assert.match(brokenCompanion.reason, /post-scroll/i);
+
+  // 3. Deferred 1 embed with passing post-scroll companion checks passes.
+  const passingDeferred = verdict({
+    workloads: {
+      p3: {
+        coldLoads: [
+          {
+            condition: "full-gallery",
+            preScrollSnapshot: { readyEmbedFrames: 1, compactDeferredPlaceholders: 6 },
+          },
+        ],
+        companionChecks: [
+          {
+            condition: "full-gallery",
+            expectedCompanionCount: 6,
+            postScrollReadyCompanions: 6,
+            brokenCompanions: [],
+            passed: true,
+            skipped: false,
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(passingDeferred.status, "pass");
+
+  // 4. No full-gallery rows -> unverified.
+  assert.equal(verdict({ workloads: { p3: { coldLoads: [] } } }).status, "unverified");
+});
+
+test("functionalFidelity fails closed on primaryReadiness failure, timeout, rejectedRuns, and failed companionCheck", () => {
+  const passingAssertion = [{ name: "shell rendered", passed: true }];
+  const analyze = (p3, topLevel = {}) =>
+    analyzeRun({
+      rawResults: {
+        ...topLevel,
+        workloads: { p3: { assertions: passingAssertion, ...p3 } },
+      },
+    });
+  const fidelity = (res) => res.budgets.find((b) => b.id === "functionalFidelity");
+
+  const notReady = analyze({
+    coldLoads: [
+      {
+        condition: "full-gallery",
+        primaryReadiness: { version: "2.0", ready: false, timedOut: false, failureReason: "disabled" },
+      },
+    ],
+  });
+  assert.equal(notReady.assertionsSummary.passed, 1);
+  assert.equal(notReady.failures.some((f) => f.source === "readiness"), true);
+  assert.equal(fidelity(notReady).status, "fail");
+
+  const timedOut = analyze({
+    coldLoads: [
+      {
+        condition: "full-gallery",
+        primaryReadiness: { version: "2.0", ready: false, timedOut: true, controlSelector: "#go" },
+      },
+    ],
+  });
+  assert.equal(timedOut.failures[0].source, "readiness");
+  assert.match(timedOut.failures[0].message, /timed out/i);
+  assert.equal(fidelity(timedOut).status, "fail");
+
+  const unresponsive = analyze({
+    coldLoads: [
+      {
+        condition: "full-gallery",
+        primaryReadiness: { version: "2.0", ready: true, controlResponded: false, failureReason: "no response" },
+      },
+    ],
+  });
+  assert.equal(unresponsive.failures[0].source, "readiness");
+  assert.equal(fidelity(unresponsive).status, "fail");
+
+  const rejected = analyze(
+    { rejectedRuns: [{ condition: "full-gallery", reason: "frame crashed" }] },
+    { rejectedRuns: [{ reason: "global abort" }] },
+  );
+  assert.equal(rejected.failures.filter((f) => f.source === "rejected-run").length, 2);
+  assert.equal(fidelity(rejected).status, "fail");
+
+  // Duplicate message already in errors is not double-pushed as rejected-run.
+  const deduped = analyze(
+    { rejectedRuns: [{ reason: "duplicate boom" }] },
+    { errors: ["duplicate boom"] },
+  );
+  assert.equal(deduped.failures.length, 1);
+  assert.equal(deduped.failures[0].source, "error");
+
+  const failedCompanion = analyze({
+    companionChecks: [
+      {
+        condition: "full-gallery",
+        brokenCompanions: [{ index: 0, variant: "default", reason: "timeout" }],
+        passed: false,
+        skipped: false,
+      },
+    ],
+  });
+  assert.equal(failedCompanion.failures.some((f) => f.source === "companion"), true);
+  assert.equal(fidelity(failedCompanion).status, "fail");
+});
+
+test("compareRuns computes exact paired cross-run deltas for cold loading, interactions, companions, and failures", () => {
+  const baselineAnalysis = analyzeRun({
+    rawResults: {
+      workloads: {
+        p3: {
+          coldLoads: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              primaryControlReadyMs: 1200,
+              preScrollReadyEmbedFrames: 7,
+              preScrollTotalWasmBytes: 18_000_000,
+              preScrollDeferredPlaceholders: 0,
+              cls: 0.12,
+              lcpMs: 1400,
+            },
+          ],
+          interactions: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              controlScope: "host",
+              controlName: "variant",
+              phase: "warm",
+              motionState: "settled",
+              inputKind: "pointer",
+              eventTimingDurationMs: 160,
+              presentationDelayMs: 90,
+              usableMenuMs: 210,
+              domObservationMs: 65,
+              passed: false,
+              failureReason: "slow menu",
+            },
+          ],
+          companionChecks: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              postScrollReadyCompanions: 5,
+              brokenCompanions: [{ index: 1, variant: "outline", reason: "blank" }],
+              passed: false,
+              skipped: false,
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  const candidateAnalysis = analyzeRun({
+    rawResults: {
+      workloads: {
+        p3: {
+          coldLoads: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              primaryControlReadyMs: 400,
+              preScrollReadyEmbedFrames: 1,
+              preScrollTotalWasmBytes: 4_000_000,
+              preScrollDeferredPlaceholders: 6,
+              cls: 0.02,
+              lcpMs: 600,
+            },
+          ],
+          interactions: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              controlScope: "host",
+              controlName: "variant",
+              phase: "warm",
+              motionState: "settled",
+              inputKind: "pointer",
+              eventTimingDurationMs: 40,
+              presentationDelayMs: null,
+              usableMenuMs: 55,
+              domObservationMs: 15,
+              passed: true,
+            },
+          ],
+          companionChecks: [
+            {
+              profile: "desktop-1280",
+              condition: "full-gallery",
+              postScrollReadyCompanions: 6,
+              brokenCompanions: [],
+              passed: true,
+              skipped: false,
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  const diff = compareRuns({
+    baselineAnalysis,
+    candidateAnalysis,
+    baselineManifest: { runId: "base-01" },
+    candidateManifest: { runId: "cand-01" },
+  });
+
+  assert.equal(diff.baselineRunId, "base-01");
+  assert.equal(diff.candidateRunId, "cand-01");
+  assert.equal(diff.baselineFailures, 2);
+  assert.equal(diff.candidateFailures, 0);
+  assert.equal(diff.failureDelta, -2);
+
+  assert.equal(diff.coldComparisons.length, 1);
+  const cold = diff.coldComparisons[0];
+  assert.equal(cold.paired, true);
+  assert.equal(cold.primaryControlReadyMs.deltaMs, -800);
+  assert.equal(cold.preScrollReadyEmbedFrames.delta, -6);
+  assert.equal(cold.preScrollTotalWasmBytes.deltaBytes, -14_000_000);
+  assert.equal(cold.preScrollDeferredPlaceholders.delta, 6);
+  assert.ok(Math.abs(cold.cls.delta - -0.1) < 1e-9);
+  assert.equal(cold.lcpMs.deltaMs, -800);
+
+  assert.equal(diff.interactionComparisons.length, 1);
+  const int = diff.interactionComparisons[0];
+  assert.equal(int.paired, true);
+  assert.equal(int.eventTimingDurationMs.medianDeltaMs, -120);
+  assert.equal(int.eventTimingDurationMs.p95DeltaMs, -120);
+  assert.equal(int.presentationDelayMs.medianDeltaMs, null);
+  assert.equal(int.presentationDelayMs.p95DeltaMs, null);
+  assert.equal(int.usableMenuMs.medianDeltaMs, -155);
+  assert.equal(int.domObservationMs.medianDeltaMs, -50);
+
+  assert.equal(diff.companionComparisons.length, 1);
+  const comp = diff.companionComparisons[0];
+  assert.equal(comp.paired, true);
+  assert.equal(comp.brokenCountDelta, -1);
+  assert.equal(comp.postScrollReadyDelta, 1);
 });

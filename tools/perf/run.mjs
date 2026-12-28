@@ -614,7 +614,7 @@ async function main(argv) {
     }
     const provenance = environment.provenance ?? {};
     const manifest = {
-      schemaVersion: "1.0",
+      schemaVersion: "2.0",
       runId: runDirInfo.runId,
       command: process.argv.join(" "),
       args: parsedArgs,

@@ -400,6 +400,744 @@ export async function waitForDocsReady(
 }
 
 /**
+ * Inspect `.docs-specimen-gallery` and `.docs-specimen-card` on the host
+ * document without scrolling or triggering lazy loading.
+ */
+export async function inspectCompanionGallery(page) {
+  return page.evaluate(() => {
+    const cardsEls = [...document.querySelectorAll(".docs-specimen-card")];
+    if (cardsEls.length === 0) {
+      return {
+        compactTotalCards: 0,
+        compactMountedIframes: 0,
+        compactReadyEmbeds: 0,
+        compactDeferredPlaceholders: 0,
+        compactInterceptedEmbeds: 0,
+        galleryMode: "none",
+        cards: [],
+      };
+    }
+
+    let compactMountedIframes = 0;
+    let compactReadyEmbeds = 0;
+    let compactDeferredPlaceholders = 0;
+    let compactInterceptedEmbeds = 0;
+
+    const cards = cardsEls.map((card, index) => {
+      const rect = card.getBoundingClientRect();
+      const slot = card.querySelector("[data-embed-state]");
+      const embedState =
+        card.getAttribute("data-embed-state") || slot?.getAttribute("data-embed-state") || null;
+      const placeholder = card.querySelector(".docs-embed-placeholder");
+      const deferred = embedState === "deferred" || Boolean(placeholder);
+      if (deferred) compactDeferredPlaceholders += 1;
+
+      const iframe = card.querySelector("iframe.docs-embed-frame");
+      const mounted = Boolean(iframe);
+      let ready = false;
+      let intercepted = false;
+      if (mounted) {
+        compactMountedIframes += 1;
+        let doc = null;
+        try {
+          doc = iframe.contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && doc.readyState === "complete") {
+          const stage = doc.getElementById("embed-stage");
+          if (stage && stage.childElementCount > 0) {
+            ready = true;
+            compactReadyEmbeds += 1;
+          } else if (!stage && (doc.body?.childElementCount ?? 0) === 0) {
+            intercepted = true;
+            compactInterceptedEmbeds += 1;
+          }
+        }
+      }
+
+      const variant =
+        card.getAttribute("data-embed-variant") ||
+        card.getAttribute("data-variant") ||
+        card.querySelector("[data-embed-variant]")?.getAttribute("data-embed-variant") ||
+        card.querySelector("[data-variant]")?.getAttribute("data-variant") ||
+        null;
+
+      return {
+        index,
+        variant,
+        embedState,
+        deferred,
+        mounted,
+        ready,
+        intercepted,
+        hasActivateButton: Boolean(card.querySelector(".docs-embed-activate")),
+        top: rect.top,
+        bottom: rect.bottom,
+        height: rect.height,
+      };
+    });
+
+    const compactTotalCards = cards.length;
+    let galleryMode = "none";
+    if (compactInterceptedEmbeds > 0 && compactReadyEmbeds === 0) {
+      galleryMode = "main-only-intercepted";
+    } else if (compactDeferredPlaceholders > 0) {
+      galleryMode = "deferred";
+    } else if (compactTotalCards > 0 && compactMountedIframes > 0) {
+      galleryMode = "eager";
+    }
+
+    return {
+      compactTotalCards,
+      compactMountedIframes,
+      compactReadyEmbeds,
+      compactDeferredPlaceholders,
+      compactInterceptedEmbeds,
+      galleryMode,
+      cards,
+    };
+  });
+}
+
+function isTimeoutError(err) {
+  const msg = err?.message ?? String(err);
+  return err?.name === "TimeoutError" || /timeout|timed out/i.test(msg);
+}
+
+async function diagnosePrimaryControl(scope, primaryRootSelector, primaryControlSelector) {
+  if (!scope) {
+    return {
+      controlPresent: false,
+      controlVisible: false,
+      controlEnabled: false,
+      controlActionable: false,
+    };
+  }
+  try {
+    return await scope.evaluate(
+      ({ rootSel, ctrlSel }) => {
+        const root = document.querySelector(rootSel);
+        const el = document.querySelector(ctrlSel);
+        if (!el) {
+          return {
+            controlPresent: false,
+            controlVisible: false,
+            controlEnabled: false,
+            controlActionable: false,
+          };
+        }
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const rootOk = Boolean(root) && (() => {
+          const rr = root.getBoundingClientRect();
+          const rs = getComputedStyle(root);
+          return rr.width > 0 && rr.height > 0 && rs.display !== "none" && rs.visibility !== "hidden";
+        })();
+        const controlVisible =
+          rootOk &&
+          rect.width > 0 &&
+          rect.height > 0 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden";
+        const controlEnabled =
+          !el.disabled &&
+          el.getAttribute("aria-disabled") !== "true" &&
+          !el.closest("[inert]");
+        const hasHiddenAncestor = Boolean(el.closest("[hidden], [inert]"));
+        let controlActionable = style.pointerEvents !== "none" && !hasHiddenAncestor;
+        if (controlActionable && controlVisible) {
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          if (cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight) {
+            const hit = document.elementFromPoint(cx, cy);
+            controlActionable = Boolean(
+              hit && (hit === el || el.contains(hit) || hit.contains(el)),
+            );
+          }
+        }
+        return {
+          controlPresent: true,
+          controlVisible,
+          controlEnabled,
+          controlActionable,
+        };
+      },
+      { rootSel: primaryRootSelector, ctrlSel: primaryControlSelector },
+    );
+  } catch {
+    return {
+      controlPresent: false,
+      controlVisible: false,
+      controlEnabled: false,
+      controlActionable: false,
+    };
+  }
+}
+
+/**
+ * Wait for the primary interactive control (and optional host control / main
+ * embed) WITHOUT waiting for companion gallery (`compact=true`) iframes.
+ * Implements `readinessVersion: "2.0"`.
+ */
+export async function waitForPrimaryControlReady(
+  page,
+  {
+    workload = null,
+    condition = null,
+    navStartMs = Date.now(),
+    expectMainEmbed = false,
+    primaryRootSelector,
+    primaryControlSelector,
+    hostControlSelector = null,
+    probeResponse = null,
+    timeoutMs = 20000,
+    throwOnFailure = false,
+  } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  const remainingMs = () => Math.max(250, deadline - Date.now());
+  let scope = null;
+
+  const failClosed = async (failureReason, timedOut) => {
+    const diag = await diagnosePrimaryControl(scope, primaryRootSelector, primaryControlSelector);
+    const failedResult = {
+      version: "2.0",
+      ready: false,
+      timedOut: Boolean(timedOut),
+      workload,
+      condition,
+      controlSelector: primaryControlSelector,
+      hostControlSelector,
+      controlPresent: diag.controlPresent,
+      controlVisible: diag.controlVisible,
+      controlEnabled: diag.controlEnabled,
+      controlActionable: diag.controlActionable,
+      controlResponded: typeof probeResponse === "function" ? false : null,
+      primaryControlReadyMs: null,
+      primaryControlResponseMs: null,
+      responseDetail: null,
+      failureReason,
+      scope: null,
+      preScrollMemory: null,
+      preScrollSnapshot: null,
+    };
+    if (throwOnFailure) {
+      const err = new Error(failureReason);
+      err.readiness = failedResult;
+      throw err;
+    }
+    return failedResult;
+  };
+
+  try {
+    // 1. Wait for host shell and fonts.
+    await page.waitForFunction(
+      () =>
+        Boolean(
+          document.querySelector(".docs-preview-stage .docs-specimen, #embed-stage, main"),
+        ),
+      undefined,
+      { timeout: remainingMs() },
+    );
+    await page.evaluate(() => document.fonts.ready);
+
+    // 2. If hostControlSelector is provided, wait for it to be visible and enabled.
+    if (hostControlSelector) {
+      await page.waitForFunction(
+        (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return false;
+          const style = getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          if (
+            rect.width <= 0 ||
+            rect.height <= 0 ||
+            style.display === "none" ||
+            style.visibility === "hidden"
+          ) {
+            return false;
+          }
+          if (el.disabled || el.getAttribute("aria-disabled") === "true" || el.closest("[inert]")) {
+            return false;
+          }
+          return true;
+        },
+        hostControlSelector,
+        { timeout: remainingMs() },
+      );
+    }
+
+    // 3. Wait for main embed iframe (never companion iframes!) when expected.
+    if (expectMainEmbed) {
+      await page.waitForFunction(
+        () => {
+          const mainIframe = document.querySelector(".docs-preview-stage iframe.docs-embed-frame");
+          if (!mainIframe) return false;
+          let doc = null;
+          try {
+            doc = mainIframe.contentDocument;
+          } catch {
+            return false;
+          }
+          if (!doc || doc.readyState !== "complete") return false;
+          const stage = doc.getElementById("embed-stage");
+          return Boolean(stage && stage.childElementCount > 0);
+        },
+        undefined,
+        { timeout: remainingMs() },
+      );
+      scope = await getMainEmbedFrame(page);
+      if (!scope) {
+        return await failClosed("Main embed frame could not be resolved", true);
+      }
+    } else {
+      scope = page.mainFrame();
+    }
+
+    // 4. Inside scope, poll until primary root is mounted & visible and primary
+    //    control is present, visible, enabled, and actionable (without scrolling).
+    await scope.waitForFunction(
+      ({ rootSel, ctrlSel }) => {
+        const root = document.querySelector(rootSel);
+        if (!root) return false;
+        const rr = root.getBoundingClientRect();
+        const rs = getComputedStyle(root);
+        if (rr.width <= 0 || rr.height <= 0 || rs.display === "none" || rs.visibility === "hidden") {
+          return false;
+        }
+        const el = document.querySelector(ctrlSel);
+        if (!el) return false;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        if (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          style.display === "none" ||
+          style.visibility === "hidden"
+        ) {
+          return false;
+        }
+        if (el.disabled || el.getAttribute("aria-disabled") === "true" || el.closest("[inert]")) {
+          return false;
+        }
+        if (style.pointerEvents === "none" || el.closest("[hidden]")) {
+          return false;
+        }
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        if (cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight) {
+          const hit = document.elementFromPoint(cx, cy);
+          if (!hit || !(hit === el || el.contains(hit) || hit.contains(el))) {
+            return false;
+          }
+        }
+        return true;
+      },
+      { rootSel: primaryRootSelector, ctrlSel: primaryControlSelector },
+      { timeout: remainingMs() },
+    );
+
+    // 5. Record readiness time immediately.
+    const primaryControlReadyMs = Date.now() - navStartMs;
+
+    // 6. Capture consistent PRE-SCROLL state before any scrolling or response clicks.
+    const preScrollMemory = await collectMemorySnapshot(page);
+    const preScrollCompanions = await inspectCompanionGallery(page);
+    const preScrollSnapshot = {
+      readyEmbedFrames: preScrollMemory.totals.readyEmbedFrames,
+      mainEmbedReady: expectMainEmbed ? Boolean(scope) : true,
+      ...preScrollCompanions,
+      totalWasmBytes: preScrollMemory.totals.totalWasmBytes,
+      hostWasmBytes: preScrollMemory.totals.hostWasmBytes,
+      mainEmbedWasmBytes: preScrollMemory.totals.mainEmbedWasmBytes,
+      compactEmbedWasmBytes: preScrollMemory.totals.compactEmbedWasmBytes,
+      totalJsHeapBytes: preScrollMemory.totals.totalJsHeapBytes,
+      totalDomNodes: preScrollMemory.totals.totalDomNodes,
+    };
+
+    // 7-8. Optional response probe.
+    let controlResponded = null;
+    let primaryControlResponseMs = null;
+    let responseDetail = null;
+    let ready = true;
+    let failureReason = null;
+
+    if (typeof probeResponse === "function") {
+      const respStart = Date.now();
+      const resp = await probeResponse(scope, page);
+      primaryControlResponseMs = Date.now() - respStart;
+      controlResponded = typeof resp === "boolean" ? resp : Boolean(resp?.responded);
+      responseDetail = typeof resp === "object" && resp !== null ? (resp.detail ?? null) : null;
+      if (!controlResponded) {
+        ready = false;
+        failureReason =
+          (typeof resp === "object" && resp?.reason) ||
+          "Primary control did not respond to probe";
+      }
+    }
+
+    const result = {
+      version: "2.0",
+      ready,
+      timedOut: false,
+      workload,
+      condition,
+      controlSelector: primaryControlSelector,
+      hostControlSelector,
+      controlPresent: true,
+      controlVisible: true,
+      controlEnabled: true,
+      controlActionable: true,
+      controlResponded,
+      primaryControlReadyMs,
+      primaryControlResponseMs,
+      responseDetail,
+      failureReason,
+      scope,
+      preScrollMemory,
+      preScrollSnapshot,
+    };
+
+    if (!ready && throwOnFailure) {
+      const err = new Error(failureReason);
+      err.readiness = result;
+      throw err;
+    }
+    return result;
+  } catch (err) {
+    if (err?.readiness) throw err;
+    const timedOut = isTimeoutError(err);
+    return await failClosed(err?.message ?? String(err), timedOut);
+  }
+}
+
+/**
+ * Verify companion gallery cards AFTER primary measurements and scrolling.
+ * Never masks broken IntersectionObserver auto-activation by clicking `.docs-embed-activate`
+ * during the scroll loop.
+ */
+export async function verifyPostScrollCompanions(
+  page,
+  {
+    workload = null,
+    profile = null,
+    condition = null,
+    visit = 0,
+    preScrollSnapshot = null,
+    checkSettingsBeforeLoad = false,
+    checkKeyboardActivate = false,
+    checkReturnVisit = true,
+    perCardTimeoutMs = 12000,
+  } = {},
+) {
+  const currentCompanions = await inspectCompanionGallery(page);
+  const initial = preScrollSnapshot ?? currentCompanions;
+  const expectedCompanionCount = initial.compactTotalCards ?? currentCompanions.compactTotalCards;
+  const preScrollReadyCompanions = initial.compactReadyEmbeds ?? 0;
+  const preScrollDeferredPlaceholders = initial.compactDeferredPlaceholders ?? 0;
+
+  if (currentCompanions.compactTotalCards === 0 && expectedCompanionCount === 0) {
+    return {
+      workload,
+      profile,
+      condition,
+      visit,
+      expectedCompanionCount: 0,
+      preScrollReadyCompanions: 0,
+      preScrollDeferredPlaceholders: 0,
+      postScrollReadyCompanions: 0,
+      brokenCompanions: [],
+      settingsBeforeLoadVerified: null,
+      keyboardActivateVerified: null,
+      returnVisitRetained: null,
+      clsAfterScroll: null,
+      postScrollMemory: null,
+      passed: true,
+      skipped: true,
+      failureReason: null,
+    };
+  }
+
+  if (condition === "main-only") {
+    const postScrollMemory = await collectMemorySnapshot(page);
+    const passed = preScrollReadyCompanions === 0 && currentCompanions.compactReadyEmbeds === 0;
+    return {
+      workload,
+      profile,
+      condition,
+      visit,
+      expectedCompanionCount,
+      preScrollReadyCompanions,
+      preScrollDeferredPlaceholders,
+      postScrollReadyCompanions: currentCompanions.compactReadyEmbeds,
+      brokenCompanions: [],
+      settingsBeforeLoadVerified: null,
+      keyboardActivateVerified: null,
+      returnVisitRetained: null,
+      clsAfterScroll: null,
+      postScrollMemory,
+      passed,
+      skipped: false,
+      failureReason: passed ? null : "main-only had ready companion embeds before scroll",
+    };
+  }
+
+  let settingsBeforeLoadVerified = null;
+  let keyboardActivateVerified = null;
+  let returnVisitRetained = null;
+  const brokenCompanions = [];
+
+  // Optional: toggle host theme BEFORE scrolling deferred cards into view.
+  let targetMode = null;
+  const themeBtn = page.locator('button[aria-label^="Preview theme:"]').first();
+  if (checkSettingsBeforeLoad && preScrollDeferredPlaceholders > 0) {
+    if ((await themeBtn.count().catch(() => 0)) > 0) {
+      await themeBtn.click().catch(() => {});
+      await page.waitForTimeout(80);
+      const labelAfter = (await themeBtn.getAttribute("aria-label").catch(() => "")) || "";
+      if (/dark/i.test(labelAfter)) targetMode = "dark";
+      else if (/light/i.test(labelAfter)) targetMode = "light";
+      else settingsBeforeLoadVerified = false;
+    } else {
+      settingsBeforeLoadVerified = false;
+    }
+  }
+
+  // Optional: keyboard-activate the first deferred card.
+  let keyboardActivatedIndex = -1;
+  if (checkKeyboardActivate && preScrollDeferredPlaceholders > 0) {
+    const firstActivate = page.locator(".docs-specimen-card .docs-embed-activate").first();
+    if ((await firstActivate.count().catch(() => 0)) > 0) {
+      const cardIdx = await page
+        .evaluate(() => {
+          const btn = document.querySelector(".docs-specimen-card .docs-embed-activate");
+          if (!btn) return -1;
+          btn.focus({ preventScroll: true });
+          const card = btn.closest(".docs-specimen-card");
+          if (!card) return -1;
+          return [...document.querySelectorAll(".docs-specimen-card")].indexOf(card);
+        })
+        .catch(() => -1);
+      if (cardIdx >= 0) {
+        await page.keyboard.press("Enter").catch(() => {});
+      }
+
+      const bootOk =
+        cardIdx >= 0
+          ? await page
+              .waitForFunction(
+                (idx) => {
+                  const card = document.querySelectorAll(".docs-specimen-card")[idx];
+                  if (!card) return false;
+                  const slot = card.matches("[data-embed-state]")
+                    ? card
+                    : card.querySelector("[data-embed-state]");
+                  if (!slot || slot.getAttribute("data-embed-state") !== "active") return false;
+                  const iframe = card.querySelector("iframe.docs-embed-frame");
+                  if (!iframe) return false;
+                  const doc = iframe.contentDocument;
+                  if (!doc || doc.readyState !== "complete") return false;
+                  const stage = doc.getElementById("embed-stage");
+                  return Boolean(stage && stage.childElementCount > 0);
+                },
+                cardIdx,
+                { timeout: perCardTimeoutMs },
+              )
+              .then(() => true)
+              .catch(() => false)
+          : false;
+
+      const focusKept = await page
+        .evaluate(() => document.activeElement !== document.body)
+        .catch(() => false);
+      keyboardActivateVerified = Boolean(bootOk && focusKept);
+      if (bootOk) keyboardActivatedIndex = cardIdx;
+    } else {
+      keyboardActivateVerified = false;
+    }
+  }
+
+  // Scroll every companion card into view and verify boot (no activate clicks).
+  for (let i = 0; i < expectedCompanionCount; i++) {
+    const cardMeta = await page
+      .evaluate((idx) => {
+        const card = document.querySelectorAll(".docs-specimen-card")[idx];
+        if (!card) return { exists: false, variant: null };
+        card.scrollIntoView({ block: "center", behavior: "instant" });
+        const variant =
+          card.getAttribute("data-embed-variant") ||
+          card.getAttribute("data-variant") ||
+          card.querySelector("[data-embed-variant]")?.getAttribute("data-embed-variant") ||
+          card.querySelector("[data-variant]")?.getAttribute("data-variant") ||
+          null;
+        return { exists: true, variant };
+      }, i)
+      .catch(() => ({ exists: false, variant: null }));
+
+    if (!cardMeta.exists) {
+      brokenCompanions.push({ index: i, variant: null, reason: "card missing" });
+      continue;
+    }
+
+    const booted = await page
+      .waitForFunction(
+        (idx) => {
+          const card = document.querySelectorAll(".docs-specimen-card")[idx];
+          if (!card) return false;
+          const iframe = card.querySelector("iframe.docs-embed-frame");
+          if (!iframe) return false;
+          const doc = iframe.contentDocument;
+          if (!doc || doc.readyState !== "complete") return false;
+          const stage = doc.getElementById("embed-stage");
+          return Boolean(stage && stage.childElementCount > 0);
+        },
+        i,
+        { timeout: Math.min(perCardTimeoutMs, 2000) },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+    if (!booted) {
+      const stillHasActivate = await page
+        .evaluate((idx) => {
+          const card = document.querySelectorAll(".docs-specimen-card")[idx];
+          return Boolean(card && card.querySelector(".docs-embed-activate"));
+        }, i)
+        .catch(() => false);
+      if (stillHasActivate) {
+        brokenCompanions.push({
+          index: i,
+          variant: cardMeta.variant,
+          reason: "deferred placeholder did not auto-activate via IntersectionObserver within 2000ms",
+        });
+        continue;
+      }
+      const bootedLate = await page
+        .waitForFunction(
+          (idx) => {
+            const card = document.querySelectorAll(".docs-specimen-card")[idx];
+            if (!card) return false;
+            const iframe = card.querySelector("iframe.docs-embed-frame");
+            if (!iframe) return false;
+            const doc = iframe.contentDocument;
+            if (!doc || doc.readyState !== "complete") return false;
+            const stage = doc.getElementById("embed-stage");
+            return Boolean(stage && stage.childElementCount > 0);
+          },
+          i,
+          { timeout: Math.max(500, perCardTimeoutMs - 2000) },
+        )
+        .then(() => true)
+        .catch(() => false);
+      if (!bootedLate) {
+        brokenCompanions.push({
+          index: i,
+          variant: cardMeta.variant,
+          reason: `companion iframe did not finish booting within ${perCardTimeoutMs}ms`,
+        });
+      }
+    }
+  }
+
+  // Verify pre-load theme change propagated into newly booted companion iframe(s).
+  if (checkSettingsBeforeLoad && preScrollDeferredPlaceholders > 0 && targetMode) {
+    const checkIndex =
+      expectedCompanionCount >= 2 && keyboardActivatedIndex === 0
+        ? expectedCompanionCount - 1
+        : expectedCompanionCount - 1;
+    const actualMode = await page
+      .evaluate((idx) => {
+        const card = document.querySelectorAll(".docs-specimen-card")[idx];
+        const iframe = card?.querySelector("iframe.docs-embed-frame");
+        return iframe?.contentDocument?.documentElement?.getAttribute("data-mode") ?? null;
+      }, checkIndex)
+      .catch(() => null);
+    settingsBeforeLoadVerified = actualMode === targetMode;
+
+    // Restore host theme back to "auto".
+    for (let c = 0; c < 3; c++) {
+      const label = (await themeBtn.getAttribute("aria-label").catch(() => "")) || "";
+      if (/auto/i.test(label)) break;
+      await themeBtn.click().catch(() => {});
+      await page.waitForTimeout(60);
+    }
+  }
+
+  // Return-visit retention check.
+  if (checkReturnVisit) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })).catch(() => {});
+    await page.waitForTimeout(120);
+    await page
+      .evaluate(() => {
+        const cards = document.querySelectorAll(".docs-specimen-card");
+        const last = cards[cards.length - 1];
+        if (last) last.scrollIntoView({ block: "center", behavior: "instant" });
+      })
+      .catch(() => {});
+    await page.waitForTimeout(120);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })).catch(() => {});
+    const afterReturn = await inspectCompanionGallery(page);
+    returnVisitRetained = afterReturn.compactReadyEmbeds === expectedCompanionCount;
+  }
+
+  const finalGallery = await inspectCompanionGallery(page);
+  const postScrollReadyCompanions = finalGallery.compactReadyEmbeds;
+  const postScrollMemory = await collectMemorySnapshot(page);
+  const clsAfterScroll = await page
+    .evaluate(() =>
+      typeof window.__perfEvents?.cls === "number" ? window.__perfEvents.cls : null,
+    )
+    .catch(() => null);
+
+  const passed =
+    brokenCompanions.length === 0 &&
+    postScrollReadyCompanions === expectedCompanionCount &&
+    settingsBeforeLoadVerified !== false &&
+    keyboardActivateVerified !== false &&
+    returnVisitRetained !== false;
+
+  const reasons = [];
+  if (brokenCompanions.length > 0) {
+    reasons.push(`${brokenCompanions.length} broken companion card(s)`);
+  }
+  if (postScrollReadyCompanions !== expectedCompanionCount) {
+    reasons.push(
+      `expected ${expectedCompanionCount} ready companion embeds, got ${postScrollReadyCompanions}`,
+    );
+  }
+  if (settingsBeforeLoadVerified === false) {
+    reasons.push("settings-before-load theme did not propagate to deferred companion embed");
+  }
+  if (keyboardActivateVerified === false) {
+    reasons.push("keyboard Enter activation failed or lost focus");
+  }
+  if (returnVisitRetained === false) {
+    reasons.push("return-visit scroll did not retain all ready companion embeds");
+  }
+
+  return {
+    workload,
+    profile,
+    condition,
+    visit,
+    expectedCompanionCount,
+    preScrollReadyCompanions,
+    preScrollDeferredPlaceholders,
+    postScrollReadyCompanions,
+    brokenCompanions,
+    settingsBeforeLoadVerified,
+    keyboardActivateVerified,
+    returnVisitRetained,
+    clsAfterScroll,
+    postScrollMemory,
+    passed,
+    skipped: false,
+    failureReason: reasons.length > 0 ? reasons.join("; ") : null,
+  };
+}
+
+/**
  * Find the Playwright Frame for the primary `.docs-preview-stage iframe.docs-embed-frame`.
  */
 export async function getMainEmbedFrame(page) {
@@ -592,7 +1330,18 @@ export async function collectMemorySnapshot(page) {
  */
 export async function collectColdLoadMetrics(
   page,
-  { workload, condition, profile, visit, url, firstUsableControlMs, routeStats = null },
+  {
+    workload,
+    condition,
+    profile,
+    visit,
+    url,
+    firstUsableControlMs,
+    routeStats = null,
+    primaryReadiness = null,
+    preScrollSnapshot = null,
+    preScrollMemory = null,
+  },
 ) {
   const mainMetrics = await page.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0] || null;
@@ -695,7 +1444,11 @@ export async function collectColdLoadMetrics(
     }
   }
 
-  const memorySnapshot = await collectMemorySnapshot(page);
+  const memorySnapshot = preScrollMemory ?? (await collectMemorySnapshot(page));
+  const serializableReadiness = primaryReadiness
+    ? { ...primaryReadiness, scope: undefined }
+    : null;
+  if (serializableReadiness) delete serializableReadiness.scope;
 
   return {
     workload,
@@ -703,7 +1456,10 @@ export async function collectColdLoadMetrics(
     profile,
     visit,
     url,
-    firstUsableControlMs: firstUsableControlMs ?? null,
+    readinessVersion: "2.0",
+    firstUsableControlMs: primaryReadiness?.primaryControlReadyMs ?? firstUsableControlMs ?? null,
+    primaryReadiness: serializableReadiness,
+    preScrollSnapshot: preScrollSnapshot ?? primaryReadiness?.preScrollSnapshot ?? null,
     routeStats,
     ...mainMetrics,
     embedWasmInstantiations,
@@ -896,6 +1652,9 @@ export async function measureMenuInteraction({
       viewportHeight: null,
       scrollYBefore: null,
       scrollYAfter: null,
+      hostScrollYBefore: null,
+      hostScrollYAfter: null,
+      iframeRectInHost: null,
       clientWidthBefore: null,
       clientWidthAfter: null,
     },
@@ -1078,6 +1837,29 @@ export async function measureMenuInteraction({
     record.geometry.viewportHeight = setup.viewportHeight;
     record.geometry.scrollYBefore = setup.scrollYBefore;
     record.geometry.clientWidthBefore = setup.clientWidthBefore;
+    record.geometry.hostScrollYBefore = await page
+      .evaluate(() => window.scrollY)
+      .catch(() => null);
+    if (frame !== page.mainFrame()) {
+      const frameEl = await frame.frameElement().catch(() => null);
+      if (frameEl) {
+        record.geometry.iframeRectInHost = await frameEl
+          .evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              x: r.x,
+              y: r.y,
+              width: r.width,
+              height: r.height,
+              top: r.top,
+              right: r.right,
+              bottom: r.bottom,
+              left: r.left,
+            };
+          })
+          .catch(() => null);
+      }
+    }
 
     // Trigger real Playwright input.
     if (inputKind === "touch") {
@@ -1273,6 +2055,9 @@ export async function measureMenuInteraction({
     record.geometry.contentRect = postOpen.contentRect;
     record.geometry.scrollYAfter = postOpen.scrollYAfter;
     record.geometry.clientWidthAfter = postOpen.clientWidthAfter;
+    record.geometry.hostScrollYAfter = await page
+      .evaluate(() => window.scrollY)
+      .catch(() => null);
 
     if (checkScrollStability) {
       record.assertions.scrollStable =
@@ -1499,6 +2284,7 @@ export function createResultBucket(workloadId) {
     traces: [],
     assertions: [],
     rejectedRuns: [],
+    companionChecks: [],
     errors: [],
     notes: [],
   };
