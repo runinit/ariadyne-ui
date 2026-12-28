@@ -21,6 +21,7 @@ import { analyzeIdleTrace, parseTrace } from "../analyze.mjs";
 import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
 import {
   captureIdleTrace,
+  findNeutralPointerPoint,
   getMainEmbedFrame,
   waitForDocsReady,
 } from "../workloads/common.mjs";
@@ -239,7 +240,75 @@ describe("Phase 9.2B-1 overlay regressions", () => {
     }
   });
 
-  test("Idle stillness: zero FireAnimationFrame callbacks after pointerleave", async (t) => {
+  test("Idle stillness (pointer-neutral): zero FireAnimationFrame callbacks without synthetic pointerleave", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+
+    const targets = [
+      { route: "/docs/dropdown-menu", expectMainEmbed: true, neutralWaitMs: 1500 },
+      { route: "/embed/?name=dropdown-menu", expectMainEmbed: false, neutralWaitMs: 1500 },
+      { route: "/embed/?name=organism-assembly", expectMainEmbed: false, neutralWaitMs: 1500, assemble: true },
+    ];
+
+    for (const target of targets) {
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        hasTouch: false,
+        isMobile: false,
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${server.origin}${target.route}`, { waitUntil: "domcontentloaded" });
+        await waitForDocsReady(page, {
+          expectMainEmbed: target.expectMainEmbed,
+          expectedReadyEmbeds: target.expectMainEmbed ? 1 : 0,
+        });
+
+        if (target.assemble) {
+          const initialPhase = await page
+            .evaluate(
+              () =>
+                document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ??
+                null,
+            )
+            .catch(() => null);
+          if (initialPhase === "scattered") {
+            const transport = page.locator(".v-organism-assembly__transport button").first();
+            await transport.click();
+          }
+          await page.waitForFunction(
+            () => {
+              const el = document.querySelector('[data-slot="organism-assembly"]');
+              return el?.getAttribute("data-phase") === "usable";
+            },
+            undefined,
+            { timeout: 10000 },
+          );
+        }
+
+        const neutralLocation = await findNeutralPointerPoint(page);
+        assert.equal(
+          neutralLocation.neutralVerified,
+          true,
+          `${target.route}: expected verified neutral pointer point, got ${JSON.stringify(neutralLocation)}`,
+        );
+        await page.waitForTimeout(target.neutralWaitMs);
+
+        const cdp = await context.newCDPSession(page);
+        const rawTrace = await captureIdleTrace(cdp, 1000);
+        const verdict = analyzeIdleTrace(parseTrace(rawTrace));
+
+        assert.equal(
+          verdict.fireAnimationFrameCount,
+          0,
+          `${target.route} [pointer-neutral @${neutralLocation.x},${neutralLocation.y}]: expected idle FireAnimationFrame count === 0, got fireAnimationFrameCount=${verdict.fireAnimationFrameCount}, updateLayoutTreeCount=${verdict.updateLayoutTreeCount}, perSecondRafRate=${verdict.perSecondRafRate.toFixed(2)}`,
+        );
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  test("Idle stillness (pointer-outside-synthetic): zero FireAnimationFrame callbacks after pointerleave", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
     const targets = [
