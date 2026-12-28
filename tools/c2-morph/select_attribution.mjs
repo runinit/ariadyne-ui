@@ -468,30 +468,32 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
   let firstOpenTrace = null;
   let traceFile = null;
 
-  for (let visit = 0; visit < 3; visit += 1) {
+  const runOneVisit = async (visit, traced) => {
     const context = await browser.newContext({ viewport: VIEWPORT });
     const page = await context.newPage();
-    const cdp = visit === 0 ? await context.newCDPSession(page) : null;
-    await page.addInitScript(() => {
-      window.__et = [];
-      try {
-        new PerformanceObserver((list) => {
-          for (const e of list.getEntries()) {
-            if (e.name === "pointerdown") {
-              window.__et.push({
-                duration: e.duration,
-                inputDelay: e.processingStart - e.startTime,
-                processingDuration: e.processingEnd - e.processingStart,
-                presentationDelay: e.duration - (e.processingEnd - e.startTime),
-                startTime: e.startTime,
-              });
+    const cdp = traced ? await context.newCDPSession(page) : null;
+    if (!traced) {
+      await page.addInitScript(() => {
+        window.__et = [];
+        try {
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) {
+              if (e.name === "pointerdown") {
+                window.__et.push({
+                  duration: e.duration,
+                  inputDelay: e.processingStart - e.startTime,
+                  processingDuration: e.processingEnd - e.processingStart,
+                  presentationDelay: e.duration - (e.processingEnd - e.startTime),
+                  startTime: e.startTime,
+                });
+              }
             }
-          }
-        }).observe({ type: "event", buffered: false, durationThreshold: 0 });
-      } catch {
-        // Unsupported.
-      }
-    });
+          }).observe({ type: "event", buffered: false, durationThreshold: 0 });
+        } catch {
+          // Unsupported.
+        }
+      });
+    }
     try {
       await page.goto(`${origin}${routePath}`, { waitUntil: "domcontentloaded" });
       const scope = isDocs
@@ -525,7 +527,7 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
       const cx = trigBox.x + trigBox.width / 2;
       const cy = trigBox.y + trigBox.height / 2;
 
-      const measureOne = async (traced) => {
+      const measureOne = async (captureTrace) => {
         await scope.evaluate(() => {
           if (window.__et) window.__et.length = 0;
           window.__usStart = null;
@@ -538,8 +540,8 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
           );
         });
         let streamPromise = null;
-        const markName = `p3-first-open-${label}-v${visit}`;
-        if (traced && cdp) {
+        const markName = `p3-first-open-${label}-trace`;
+        if (captureTrace && cdp) {
           await cdp.send("Tracing.start", { categories: TRACE_CATEGORIES.join(","), transferMode: "ReturnAsStream" });
           streamPromise = new Promise((resolve) => {
             cdp.once("Tracing.tracingComplete", (ev) => resolve(ev.stream));
@@ -562,14 +564,14 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
             check();
           });
         });
-        await page.waitForTimeout(traced ? 450 : 140);
-        const et = await scope.evaluate(() => window.__et?.[0] ?? null);
+        await page.waitForTimeout(captureTrace ? 450 : 140);
+        const et = captureTrace ? null : await scope.evaluate(() => window.__et?.[0] ?? null);
         const kept = await scope.evaluate(() => {
           const btn = document.getElementById("embed-rhythm-select");
           const cur = btn?.querySelector(":scope > svg.v-morph") ?? null;
           return Boolean(window.__morphSvgRef && cur && cur === window.__morphSvgRef);
         });
-        if (traced && cdp && streamPromise) {
+        if (captureTrace && cdp && streamPromise) {
           await cdp.send("Tracing.end");
           const stream = await streamPromise;
           const chunks = [];
@@ -587,7 +589,9 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
         return { et, usable, kept };
       };
 
-      const r0 = await measureOne(visit === 0);
+      const r0 = await measureOne(traced);
+      if (traced) return;
+
       rep0Et.push(r0.et ? r0.et.duration : null);
       rep0Inp.push(r0.et ? Number(r0.et.inputDelay.toFixed(3)) : null);
       rep0Proc.push(r0.et ? Number(r0.et.processingDuration.toFixed(3)) : null);
@@ -609,7 +613,13 @@ async function runP3FirstSecondCheck(browser, origin, { label, routePath, traces
     } finally {
       await context.close().catch(() => {});
     }
+  };
+
+  // Three strictly untraced fresh visits for latency stats, then a separate 4th traced visit.
+  for (let visit = 0; visit < 3; visit += 1) {
+    await runOneVisit(visit, false);
   }
+  await runOneVisit(3, true);
 
   return {
     label,
@@ -741,6 +751,182 @@ async function runThemeSyncCheck(browser, origin) {
   }
 }
 
+async function runMorphRuntimeChecks(browser, origin) {
+  const results = {};
+
+  // 1. Scroll-into-view wakeup: scroll a morphed host button into view on /docs/select and hover it.
+  {
+    const context = await browser.newContext({ viewport: VIEWPORT });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    try {
+      await page.goto(`${origin}/docs/select`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".v-morph-host.v-morph-live > svg.v-morph path[data-morph-body]", { timeout: 15000 });
+      await page.waitForTimeout(300);
+      const targetInfo = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll("button.v-morph-host.v-morph-live")].filter((el) => {
+          const p = el.querySelector(":scope > svg.v-morph path[data-morph-body]");
+          return p && (p.getAttribute("d") ?? "").length > 0 && el.getBoundingClientRect().width > 20;
+        });
+        const chosen = nodes[nodes.length - 1];
+        if (!chosen) return null;
+        chosen.scrollIntoView({ block: "center", behavior: "instant" });
+        chosen.setAttribute("data-c2-scroll-target", "1");
+        return {
+          beforeD: chosen.querySelector(":scope > svg.v-morph path[data-morph-body]")?.getAttribute("d") ?? "",
+          text: (chosen.textContent ?? "").trim().slice(0, 40),
+        };
+      });
+      if (!targetInfo) {
+        results.scrollWakeup = { passed: false, reason: "no morphed button found on /docs/select" };
+      } else {
+        await page.waitForTimeout(120);
+        const btn = page.locator('[data-c2-scroll-target="1"]').first();
+        const box = await btn.boundingBox();
+        if (!box) {
+          results.scrollWakeup = { passed: false, reason: "scroll target missing bounding box" };
+        } else {
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.waitForTimeout(250);
+          const after = await btn.evaluate((el) => ({
+            afterD: el.querySelector(":scope > svg.v-morph path[data-morph-body]")?.getAttribute("d") ?? "",
+            hasHover: el.hasAttribute("data-hover"),
+          }));
+          results.scrollWakeup = {
+            passed: errors.length === 0 && after.afterD.length > 0 && after.afterD !== targetInfo.beforeD,
+            changedPath: after.afterD !== targetInfo.beforeD,
+            hasHover: after.hasHover,
+            text: targetInfo.text,
+            errors,
+          };
+        }
+      }
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+
+  // 2. Viewport resize & visibility re-entry on isolated Select.
+  {
+    const context = await browser.newContext({ viewport: VIEWPORT });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    try {
+      await page.goto(`${origin}/embed/?name=select&revision=0&compact=false`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#embed-rhythm-select > svg.v-morph path[data-morph-body]", { timeout: 15000 });
+      await page.waitForTimeout(250);
+
+      const readBox = () =>
+        page.evaluate(() => {
+          const btn = document.getElementById("embed-rhythm-select");
+          const svg = btn?.querySelector(":scope > svg.v-morph");
+          const r = btn?.getBoundingClientRect();
+          return {
+            viewBox: svg?.getAttribute("viewBox") ?? "",
+            w: r ? Number(r.width.toFixed(1)) : 0,
+            h: r ? Number(r.height.toFixed(1)) : 0,
+          };
+        });
+      const before = await readBox();
+      await page.setViewportSize({ width: 900, height: 700 });
+      await page.waitForTimeout(250);
+      const mid = await readBox();
+      await page.setViewportSize(VIEWPORT);
+      await page.waitForTimeout(250);
+      const after = await readBox();
+
+      const trigger = page.locator("#embed-rhythm-select");
+      await trigger.click();
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "visible", timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "hidden", timeout: 4000 });
+      results.viewportResize = {
+        passed: errors.length === 0 && before.viewBox.length > 0 && mid.viewBox.length > 0 && after.viewBox.length > 0,
+        before,
+        mid,
+        after,
+        errors,
+      };
+
+      // Visibility re-entry: simulate hidden -> visible transitions via visibilitychange and verify Select stays live.
+      await page.evaluate(() => {
+        const origState = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+        const origHidden = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        setTimeout(() => {
+          if (origState) Object.defineProperty(document, "visibilityState", origState);
+          else delete document.visibilityState;
+          if (origHidden) Object.defineProperty(document, "hidden", origHidden);
+          else delete document.hidden;
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, 60);
+      });
+      await page.waitForTimeout(220);
+      await trigger.click();
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "visible", timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "hidden", timeout: 4000 });
+      results.visibilityReentry = { passed: errors.length === 0, errors };
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+
+  // 3. Reduced motion: resting path renders, Select opens/closes, and 1 s idle trace has 0 FireAnimationFrame.
+  {
+    const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    try {
+      await page.goto(`${origin}/embed/?name=select&revision=0&compact=false`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#embed-rhythm-select > svg.v-morph path[data-morph-body]", { timeout: 15000 });
+      await page.waitForTimeout(400);
+      const restingD = await page.evaluate(
+        () => document.querySelector("#embed-rhythm-select > svg.v-morph path[data-morph-body]")?.getAttribute("d") ?? "",
+      );
+      const trigger = page.locator("#embed-rhythm-select");
+      await trigger.click();
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "visible", timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await page.locator('[data-slot="select-content"][data-state="open"]').waitFor({ state: "hidden", timeout: 4000 });
+      await page.waitForTimeout(300);
+
+      await cdp.send("Tracing.start", { categories: "devtools.timeline", transferMode: "ReturnAsStream" });
+      const streamPromise = new Promise((resolve) => {
+        cdp.once("Tracing.tracingComplete", (ev) => resolve(ev.stream));
+      });
+      await page.waitForTimeout(1000);
+      await cdp.send("Tracing.end");
+      const stream = await streamPromise;
+      const chunks = [];
+      while (true) {
+        const r = await cdp.send("IO.read", { handle: stream, size: 1024 * 1024 });
+        chunks.push(r.data);
+        if (r.eof) break;
+      }
+      await cdp.send("IO.close", { handle: stream });
+      const traceData = JSON.parse(chunks.join(""));
+      const fireAfCount = (traceData.traceEvents ?? []).filter((e) => e.name === "FireAnimationFrame").length;
+      results.reducedMotion = {
+        passed: errors.length === 0 && restingD.length > 0 && fireAfCount === 0,
+        restingPathLength: restingD.length,
+        idleFireAnimationFrameCount: fireAfCount,
+        errors,
+      };
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+
+  return results;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const outDir = path.resolve(args.outDir);
@@ -780,6 +966,7 @@ async function main() {
     let p3Checks = null;
     let heroTransparency = null;
     let themeSync = null;
+    let morphRuntimeChecks = null;
     if (args.p3Check) {
       p3Checks = [
         await runP3FirstSecondCheck(browser, server.origin, {
@@ -795,6 +982,7 @@ async function main() {
       ];
       heroTransparency = await runHeroTransparencyCheck(browser, server.origin);
       themeSync = await runThemeSyncCheck(browser, server.origin);
+      morphRuntimeChecks = await runMorphRuntimeChecks(browser, server.origin);
     }
     const result = {
       timestampUtc: new Date().toISOString(),
@@ -805,6 +993,7 @@ async function main() {
       p3Checks,
       heroTransparency,
       themeSync,
+      morphRuntimeChecks,
     };
     fs.writeFileSync(path.join(outDir, "select-attribution.json"), JSON.stringify(result, null, 2));
 
@@ -853,6 +1042,12 @@ async function main() {
       lines.push(`- passed=${themeSync.passed}`);
       for (const [idx, s] of themeSync.steps.entries()) {
         lines.push(`  - step ${idx}: host=\`${s.hostMode}\`, iframe=\`${s.iframeMode}\`, fill=\`${s.pathFill}\`, stroke=\`${s.pathStroke}\`, --mfill=\`${s.computedMfill}\`, --mstroke=\`${s.computedMstroke}\``);
+      }
+    }
+    if (morphRuntimeChecks) {
+      lines.push("", "## Morph Runtime Contract Checks", "");
+      for (const [name, info] of Object.entries(morphRuntimeChecks)) {
+        lines.push(`- \`${name}\`: passed=${info.passed} ${JSON.stringify(info)}`);
       }
     }
     const md = `${lines.join("\n")}\n`;
