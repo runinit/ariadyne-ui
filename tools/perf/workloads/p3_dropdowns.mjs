@@ -18,6 +18,7 @@ import {
   createPageContext,
   createResultBucket,
   deterministicVisitOrder,
+  dispatchCheckedClick,
   getMainEmbedFrame,
   measureMenuInteraction,
   startCdpTrace,
@@ -33,10 +34,41 @@ async function getScope(page, condition) {
 }
 
 async function performSameItemSweep(page, scope, { markName = "same-item-sweep" } = {}) {
-  const trigger = scope.locator('[data-slot="dropdown-menu-trigger"]').first();
-  await trigger.click();
+  const openClick = await dispatchCheckedClick(page, scope, {
+    selector: '[data-slot="dropdown-menu-trigger"]',
+    scrollIfNeeded: true,
+  });
   const content = scope.locator('[data-slot="dropdown-menu-content"][data-state="open"]').first();
-  await content.waitFor({ state: "visible", timeout: 4000 });
+  if (!openClick.clicked) {
+    return {
+      opened: false,
+      closed: false,
+      sweptItems: 0,
+      sameItemMoves: 0,
+      openFailure: openClick.reason,
+      openTarget: {
+        hostHitDescriptor: openClick.target?.hostHitDescriptor ?? null,
+        frameHitDescriptor: openClick.target?.frameHitDescriptor ?? null,
+      },
+    };
+  }
+  const opened = await content
+    .waitFor({ state: "visible", timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!opened) {
+    return {
+      opened: false,
+      closed: false,
+      sweptItems: 0,
+      sameItemMoves: 0,
+      openFailure: "DropdownMenu content did not become visible within 4000ms after checked click",
+      openTarget: {
+        hostHitDescriptor: openClick.target?.hostHitDescriptor ?? null,
+        frameHitDescriptor: openClick.target?.frameHitDescriptor ?? null,
+      },
+    };
+  }
 
   await scope.evaluate((mName) => {
     try {
@@ -74,15 +106,41 @@ async function performSameItemSweep(page, scope, { markName = "same-item-sweep" 
   }
 
   await page.keyboard.press("Escape");
-  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
-  return { sweptItems: SORT_ITEMS.length, sameItemMoves: moves };
+  const closed = await content
+    .waitFor({ state: "hidden", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  return {
+    opened: true,
+    closed,
+    sweptItems: SORT_ITEMS.length,
+    sameItemMoves: moves,
+    openFailure: null,
+    closeFailure: closed ? null : "DropdownMenu did not close within 3000ms after Escape",
+  };
 }
 
 async function performRapidReopen(page, scope, { markName = "rapid-reopen" } = {}) {
-  const trigger = scope.locator('[data-slot="dropdown-menu-trigger"]').first();
   const content = scope.locator('[data-slot="dropdown-menu-content"][data-state="open"]').first();
-  await trigger.click();
-  await content.waitFor({ state: "visible", timeout: 4000 });
+  const firstClick = await dispatchCheckedClick(page, scope, {
+    selector: '[data-slot="dropdown-menu-trigger"]',
+    scrollIfNeeded: true,
+  });
+  const firstOpened = firstClick.clicked
+    ? await content
+        .waitFor({ state: "visible", timeout: 4000 })
+        .then(() => true)
+        .catch(() => false)
+    : false;
+  if (!firstOpened) {
+    return {
+      firstOpened: false,
+      reopened: false,
+      closed: false,
+      itemCount: 0,
+      failure: firstClick.reason ?? "Initial rapid-reopen click did not open menu within 4000ms",
+    };
+  }
   await scope.evaluate((mName) => {
     try {
       performance.mark(mName);
@@ -92,17 +150,37 @@ async function performRapidReopen(page, scope, { markName = "rapid-reopen" } = {
   }, markName);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(40);
-  await trigger.click();
-  const reopened = await content
-    .waitFor({ state: "visible", timeout: 4000 })
-    .then(() => true)
-    .catch(() => false);
+  const secondClick = await dispatchCheckedClick(page, scope, {
+    selector: '[data-slot="dropdown-menu-trigger"]',
+    scrollIfNeeded: false,
+  });
+  const reopened = secondClick.clicked
+    ? await content
+        .waitFor({ state: "visible", timeout: 4000 })
+        .then(() => true)
+        .catch(() => false)
+    : false;
   const itemCount = reopened
     ? await content.locator('[data-slot="dropdown-menu-item"]').count().catch(() => 0)
     : 0;
   await page.keyboard.press("Escape");
-  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
-  return { reopened, itemCount };
+  const closed = await content
+    .waitFor({ state: "hidden", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  return {
+    firstOpened,
+    reopened,
+    closed,
+    itemCount,
+    failure: !secondClick.clicked
+      ? secondClick.reason
+      : !reopened
+        ? "Menu did not reopen within 4000ms"
+        : !closed
+          ? "Menu did not close after rapid reopen within 3000ms"
+          : null,
+  };
 }
 
 export async function runP3Dropdowns(ctx) {
@@ -118,7 +196,7 @@ export async function runP3Dropdowns(ctx) {
       condition,
       visit,
       name,
-      passed: Boolean(passed),
+      passed: passed === null || passed === undefined ? null : Boolean(passed),
       detail,
     });
   };
@@ -374,7 +452,7 @@ export async function runP3Dropdowns(ctx) {
                 dmCondition,
                 visit,
                 "sort-notes-same-item-sweep",
-                sweepDiag.sameItemMoves === 10,
+                sweepDiag.opened && sweepDiag.sameItemMoves === 10 && sweepDiag.closed,
                 sweepDiag,
               );
             }
@@ -404,7 +482,10 @@ export async function runP3Dropdowns(ctx) {
                 })
                 .catch(() => null);
               await page.keyboard.press("Enter");
-              await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+              const kbClosed = await content
+                .waitFor({ state: "hidden", timeout: 3000 })
+                .then(() => true)
+                .catch(() => false);
               const outputText = await scope
                 .locator("output.embed-status")
                 .first()
@@ -415,8 +496,8 @@ export async function runP3Dropdowns(ctx) {
                 dmCondition,
                 visit,
                 "sort-notes-keyboard-typeahead-select",
-                outputText.includes("Sorted by Word count"),
-                { highlightedText, outputText: outputText.trim() },
+                outputText.includes("Sorted by Word count") && kbClosed,
+                { highlightedText, outputText: outputText.trim(), closed: kbClosed },
               );
             } else {
               pushAssertion(profile, dmCondition, visit, "sort-notes-keyboard-typeahead-select", false, "Menu did not open on Enter");
@@ -505,11 +586,12 @@ export async function runP3Dropdowns(ctx) {
               dmCondition,
               visit,
               "sort-notes-rapid-reopen",
-              rapidDiag.reopened && rapidDiag.itemCount >= 4,
+              rapidDiag.firstOpened && rapidDiag.reopened && rapidDiag.itemCount >= 4 && rapidDiag.closed,
               rapidDiag,
             );
 
             // Memory lifetime check: 20 open/close cycles on visit 0 desktop-1280.
+            // Every single cycle open and close is verified (no swallowed timeouts).
             if (visit === 0 && profile.id === "desktop-1280") {
               if (options.skipMemoryCycles !== true) {
                 const beforeMem = await collectMemorySnapshot(page);
@@ -521,12 +603,55 @@ export async function runP3Dropdowns(ctx) {
                   stage: "pre-20-cycles",
                   ...beforeMem,
                 });
-                for (let c = 0; c < 20; c++) {
-                  await trig.click();
-                  await content.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+                const totalCycles = 20;
+                let openedCycles = 0;
+                let closedCycles = 0;
+                const cycleFailures = [];
+                for (let c = 0; c < totalCycles; c++) {
+                  const openClick = await dispatchCheckedClick(page, scope, {
+                    selector: '[data-slot="dropdown-menu-trigger"]',
+                    scrollIfNeeded: true,
+                  });
+                  const cycOpened = openClick.clicked
+                    ? await content
+                        .waitFor({ state: "visible", timeout: 3000 })
+                        .then(() => true)
+                        .catch(() => false)
+                    : false;
+                  if (cycOpened) {
+                    openedCycles += 1;
+                  } else {
+                    cycleFailures.push({
+                      cycle: c,
+                      step: "open",
+                      reason: openClick.reason ?? "Content did not become visible within 3000ms",
+                    });
+                  }
                   await page.keyboard.press("Escape");
-                  await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+                  const cycClosed = await content
+                    .waitFor({ state: "hidden", timeout: 3000 })
+                    .then(() => true)
+                    .catch(() => false);
+                  if (cycClosed) {
+                    closedCycles += 1;
+                  } else {
+                    cycleFailures.push({
+                      cycle: c,
+                      step: "close",
+                      reason: "Content did not become hidden within 3000ms after Escape",
+                    });
+                  }
                 }
+                pushAssertion(
+                  profile,
+                  dmCondition,
+                  visit,
+                  "sort-notes-20-cycle-open-close",
+                  openedCycles === totalCycles &&
+                    closedCycles === totalCycles &&
+                    cycleFailures.length === 0,
+                  { totalCycles, openedCycles, closedCycles, cycleFailures },
+                );
                 const afterMem = await collectMemorySnapshot(page);
                 result.memorySnapshots.push({
                   workload: "p3",
@@ -677,16 +802,20 @@ export async function runP3Dropdowns(ctx) {
               if (activeText.includes("Monthly")) seenDisabled.push(activeText);
             }
             await page.keyboard.press("Escape");
-            await content.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+            const selClosed = await content
+              .waitFor({ state: "hidden", timeout: 3000 })
+              .then(() => true)
+              .catch(() => false);
 
             pushAssertion(
               profile,
               dmCondition,
               visit,
               "embed-select-skips-disabled-and-selects-weekly",
-              seenDisabled.length === 0 && selRec.assertions.selectionVerified === true,
+              seenDisabled.length === 0 && selRec.assertions.selectionVerified === true && selClosed,
               {
                 seenDisabled,
+                closed: selClosed,
                 outputText: selRec.outputText,
                 selectedItemHitTest: selRec.geometry?.selectedItemHitTest ?? null,
               },
@@ -745,25 +874,37 @@ export async function runP3Dropdowns(ctx) {
           }
           const scope = mbReadiness.scope;
           if (scope) {
-            const fileTrigger = scope
-              .locator('[data-slot="menubar-trigger"]')
-              .filter({ hasText: "File" })
-              .first();
-            await fileTrigger.click();
+            const fileClick = await dispatchCheckedClick(page, scope, {
+              selector: '[data-slot="menubar-trigger"]',
+              textIncludes: "File",
+              scrollIfNeeded: true,
+            });
             const mbContent = scope
               .locator('[data-slot="menubar-content"][data-state="open"]')
               .first();
-            await mbContent.waitFor({ state: "visible", timeout: 4000 });
-            await page.keyboard.press("ArrowRight");
-            await page.waitForTimeout(80);
-            const editVisible = await mbContent
-              .locator('[data-slot="menubar-item"]')
-              .filter({ hasText: "Undo" })
-              .first()
-              .isVisible()
-              .catch(() => false);
-            await page.keyboard.press("Escape");
-            await mbContent.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+            const fileOpened = fileClick.clicked
+              ? await mbContent
+                  .waitFor({ state: "visible", timeout: 4000 })
+                  .then(() => true)
+                  .catch(() => false)
+              : false;
+            let editVisible = false;
+            let mbClosed = false;
+            if (fileOpened) {
+              await page.keyboard.press("ArrowRight");
+              await page.waitForTimeout(80);
+              editVisible = await mbContent
+                .locator('[data-slot="menubar-item"]')
+                .filter({ hasText: "Undo" })
+                .first()
+                .isVisible()
+                .catch(() => false);
+              await page.keyboard.press("Escape");
+              mbClosed = await mbContent
+                .waitFor({ state: "hidden", timeout: 3000 })
+                .then(() => true)
+                .catch(() => false);
+            }
 
             const saveRec = await measureMenuInteraction({
               page,
@@ -792,8 +933,14 @@ export async function runP3Dropdowns(ctx) {
               dmCondition,
               visit,
               "embed-menubar-file-edit-save",
-              editVisible && saveRec.assertions.selectionVerified === true,
-              { editVisible, outputText: saveRec.outputText },
+              fileOpened && editVisible && mbClosed && saveRec.assertions.selectionVerified === true,
+              {
+                fileOpened,
+                fileClickReason: fileClick.reason,
+                editVisible,
+                closed: mbClosed,
+                outputText: saveRec.outputText,
+              },
             );
           }
         } catch (err) {
@@ -1124,7 +1271,7 @@ export async function runP3Dropdowns(ctx) {
     }
   } else {
     result.notes.push("Skipped isolated gallery DropdownMenu submenu check: galleryBaseUrl is null.");
-    pushAssertion(subProfile, "isolated-gallery", 0, "gallery-submenu-nested-escape-focus", true, {
+    pushAssertion(subProfile, "isolated-gallery", 0, "gallery-submenu-nested-escape-focus", null, {
       skipped: true,
       reason: "galleryBaseUrl is null",
     });

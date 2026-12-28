@@ -11,6 +11,7 @@ import {
   createPageContext,
   createResultBucket,
   deterministicVisitOrder,
+  dispatchCheckedClick,
   getMainEmbedFrame,
   measureMenuInteraction,
   startCdpTrace,
@@ -82,15 +83,21 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
   let initialGatherMs = null;
   if (initialPhase === "scattered") {
     const tGather0 = await scope.evaluate(() => performance.now()).catch(() => 0);
-    const assembleBtn = scope.locator(".v-organism-assembly__transport button").first();
-    if ((await assembleBtn.count().catch(() => 0)) > 0) {
-      await assembleBtn.click();
-    }
-    const gathered = await waitForUsablePhase(scope, 10000);
+    const gatherClick = await dispatchCheckedClick(page, scope, {
+      selector: ".v-organism-assembly__transport button",
+      scrollIfNeeded: true,
+    });
+    const gathered = gatherClick.clicked ? await waitForUsablePhase(scope, 10000) : false;
     const tGather1 = await scope.evaluate(() => performance.now()).catch(() => 0);
     initialGatherMs = Math.max(0, tGather1 - tGather0);
     if (!gathered) {
-      pushAssertion("initial-gather-usable", false, { initialPhase, initialGatherMs, reason: "did not reach usable" });
+      pushAssertion("initial-gather-usable", false, {
+        initialPhase,
+        initialGatherMs,
+        click: gatherClick.clicked,
+        clickReason: gatherClick.reason,
+        reason: gatherClick.clicked ? "did not reach usable" : "gather click not actionable",
+      });
     }
   }
   const initialUsable = await waitForUsablePhase(scope, 10000);
@@ -123,21 +130,28 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
   const replayBtn = scope.locator('button[aria-label="Replay assembly"]').first();
   if ((await replayBtn.count().catch(() => 0)) > 0) {
     const t0 = await scope.evaluate(() => performance.now());
-    await replayBtn.click();
-    const sawNonUsable = await scope
-      .waitForFunction(
-        () => {
-          const root = document.querySelector('[data-slot="organism-assembly"]');
-          return Boolean(root && root.getAttribute("data-phase") !== "usable");
-        },
-        undefined,
-        { timeout: 1500 },
-      )
-      .then(() => true)
-      .catch(() => false);
-    const returnedUsable = await waitForUsablePhase(scope, 10000);
+    const replayClick = await dispatchCheckedClick(page, scope, {
+      selector: 'button[aria-label="Replay assembly"]',
+      scrollIfNeeded: true,
+    });
+    const sawNonUsable = replayClick.clicked
+      ? await scope
+          .waitForFunction(
+            () => {
+              const root = document.querySelector('[data-slot="organism-assembly"]');
+              return Boolean(root && root.getAttribute("data-phase") !== "usable");
+            },
+            undefined,
+            { timeout: 1500 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
+    const returnedUsable = replayClick.clicked ? await waitForUsablePhase(scope, 10000) : false;
     const t1 = await scope.evaluate(() => performance.now());
-    pushAssertion("replay-assembly", returnedUsable, {
+    pushAssertion("replay-assembly", replayClick.clicked && returnedUsable, {
+      clicked: replayClick.clicked,
+      clickReason: replayClick.reason,
       sawNonUsable,
       replayDurationMs: Math.max(0, t1 - t0),
     });
@@ -145,44 +159,102 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
     pushAssertion("replay-assembly", false, "Replay button not found");
   }
 
-  // 3. Scatter / Assemble transport toggle.
+  // 3. Scatter / Assemble transport toggle (checked dual-document clicks, no smooth-scroll drift).
   const transportBtn = scope.locator(".v-organism-assembly__transport button").first();
   if ((await transportBtn.count().catch(() => 0)) > 0) {
-    await transportBtn.click();
-    const scattered = await scope
-      .waitForFunction(
-        () => {
+    const readAssemblyState = () =>
+      scope
+        .evaluate(() => {
           const root = document.querySelector('[data-slot="organism-assembly"]');
           const comp = document.querySelector('[data-slot="organism-composition"]');
-          return (
-            root?.getAttribute("data-phase") === "scattered" &&
-            comp?.getAttribute("data-assembled") === "false"
-          );
-        },
-        undefined,
-        { timeout: 5000 },
-      )
-      .then(() => true)
-      .catch(() => false);
-    await transportBtn.click();
-    const reassembled = await scope
-      .waitForFunction(
-        () => {
-          const root = document.querySelector('[data-slot="organism-assembly"]');
-          const comp = document.querySelector('[data-slot="organism-composition"]');
-          return (
-            root?.getAttribute("data-phase") === "usable" &&
-            comp?.getAttribute("data-assembled") === "true"
-          );
-        },
-        undefined,
-        { timeout: 10000 },
-      )
-      .then(() => true)
-      .catch(() => false);
+          const btn = document.querySelector(".v-organism-assembly__transport button");
+          return {
+            phase: root?.getAttribute("data-phase") ?? null,
+            assembled: comp?.getAttribute("data-assembled") ?? null,
+            buttonText: btn?.textContent?.trim() ?? null,
+          };
+        })
+        .catch(() => null);
+    const readHostScroll = () =>
+      page
+        .evaluate(() => {
+          const f = document.querySelector("iframe");
+          const r = f?.getBoundingClientRect();
+          return {
+            scrollY: window.scrollY,
+            iframeTop: r ? r.top : null,
+            iframeBottom: r ? r.bottom : null,
+          };
+        })
+        .catch(() => null);
+
+    const preScatterState = await readAssemblyState();
+    const scatterClick = await dispatchCheckedClick(page, scope, {
+      selector: ".v-organism-assembly__transport button",
+      scrollIfNeeded: true,
+    });
+    const scattered = scatterClick.clicked
+      ? await scope
+          .waitForFunction(
+            () => {
+              const root = document.querySelector('[data-slot="organism-assembly"]');
+              const comp = document.querySelector('[data-slot="organism-composition"]');
+              return (
+                root?.getAttribute("data-phase") === "scattered" &&
+                comp?.getAttribute("data-assembled") === "false"
+              );
+            },
+            undefined,
+            { timeout: 5000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
+    const preAssembleState = await readAssemblyState();
+    const assembleClick = scattered
+      ? await dispatchCheckedClick(page, scope, {
+          selector: ".v-organism-assembly__transport button",
+          scrollIfNeeded: true,
+        })
+      : { clicked: false, target: null, reason: "scatter step did not complete" };
+    const reassembled = assembleClick.clicked
+      ? await scope
+          .waitForFunction(
+            () => {
+              const root = document.querySelector('[data-slot="organism-assembly"]');
+              const comp = document.querySelector('[data-slot="organism-composition"]');
+              return (
+                root?.getAttribute("data-phase") === "usable" &&
+                comp?.getAttribute("data-assembled") === "true"
+              );
+            },
+            undefined,
+            { timeout: 10000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
+    const finalState = await readAssemblyState();
+    const hostPos = await readHostScroll();
     pushAssertion("scatter-assemble-toggle", scattered && reassembled, {
       scattered,
       reassembled,
+      preScatterState,
+      scatterClick: {
+        clicked: scatterClick.clicked,
+        reason: scatterClick.reason,
+        hostHitDescriptor: scatterClick.target?.hostHitDescriptor ?? null,
+        frameHitDescriptor: scatterClick.target?.frameHitDescriptor ?? null,
+      },
+      preAssembleState,
+      assembleClick: {
+        clicked: assembleClick.clicked,
+        reason: assembleClick.reason,
+        hostHitDescriptor: assembleClick.target?.hostHitDescriptor ?? null,
+        frameHitDescriptor: assembleClick.target?.frameHitDescriptor ?? null,
+      },
+      finalState,
+      hostPos,
     });
   } else {
     pushAssertion("scatter-assemble-toggle", false, "Transport button not found");
@@ -192,23 +264,29 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
   const choiceResults = {};
   let allChoicesOk = true;
   for (const choice of CHOICES) {
-    const btn = scope.locator(`[data-assembly-choice="${choice}"]`).first();
+    const sel = `[data-assembly-choice="${choice}"]`;
+    const btn = scope.locator(sel).first();
     if ((await btn.count().catch(() => 0)) === 0) {
       choiceResults[choice] = false;
       allChoicesOk = false;
       continue;
     }
-    await btn.click();
-    const pressed = await scope
-      .waitForFunction(
-        (c) =>
-          document.querySelector(`[data-assembly-choice="${c}"]`)?.getAttribute("aria-pressed") ===
-          "true",
-        choice,
-        { timeout: 4000 },
-      )
-      .then(() => true)
-      .catch(() => false);
+    const clickRes = await dispatchCheckedClick(page, scope, {
+      selector: sel,
+      scrollIfNeeded: true,
+    });
+    const pressed = clickRes.clicked
+      ? await scope
+          .waitForFunction(
+            (c) =>
+              document.querySelector(`[data-assembly-choice="${c}"]`)?.getAttribute("aria-pressed") ===
+              "true",
+            choice,
+            { timeout: 4000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
     choiceResults[choice] = pressed;
     if (!pressed) allChoicesOk = false;
   }
@@ -216,22 +294,42 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
 
   // 5. Mid-motion interrupt: Replay -> 120ms -> focus -> 120ms -> chat -> stays chat.
   if ((await replayBtn.count().catch(() => 0)) > 0) {
-    await replayBtn.click();
+    const rClick = await dispatchCheckedClick(page, scope, {
+      selector: 'button[aria-label="Replay assembly"]',
+      scrollIfNeeded: true,
+    });
     await page.waitForTimeout(120);
-    await scope.locator('[data-assembly-choice="focus"]').first().click();
+    const fClick = rClick.clicked
+      ? await dispatchCheckedClick(page, scope, {
+          selector: '[data-assembly-choice="focus"]',
+          scrollIfNeeded: true,
+        })
+      : { clicked: false, reason: rClick.reason };
     await page.waitForTimeout(120);
-    await scope.locator('[data-assembly-choice="chat"]').first().click();
-    const settled = await waitForUsablePhase(scope, 10000);
+    const cClick = fClick.clicked
+      ? await dispatchCheckedClick(page, scope, {
+          selector: '[data-assembly-choice="chat"]',
+          scrollIfNeeded: true,
+        })
+      : { clicked: false, reason: fClick.reason };
+    const settled = cClick.clicked ? await waitForUsablePhase(scope, 10000) : false;
     await page.waitForTimeout(150);
     const chatPressed = await scope
       .locator('[data-assembly-choice="chat"]')
       .first()
       .getAttribute("aria-pressed")
       .catch(() => null);
-    pushAssertion("mid-motion-interrupt-chat-wins", settled && chatPressed === "true", {
-      settled,
-      chatPressed,
-    });
+    pushAssertion(
+      "mid-motion-interrupt-chat-wins",
+      rClick.clicked && fClick.clicked && cClick.clicked && settled && chatPressed === "true",
+      {
+        replayClicked: rClick.clicked,
+        focusClicked: fClick.clicked,
+        chatClicked: cClick.clicked,
+        settled,
+        chatPressed,
+      },
+    );
   }
 
   // 6. Particle canvas count across all frames.
@@ -239,16 +337,25 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
   pushAssertion("particle-canvas-count", canvasCount >= 0, { canvasCount });
 
   // 7. Keyboard roving on chooser (reset to first choice first since roving starts from selected choice).
-  const firstChoice = scope.locator(`[data-assembly-choice="${CHOICES[0]}"]`).first();
+  const firstChoiceSel = `[data-assembly-choice="${CHOICES[0]}"]`;
+  const firstChoice = scope.locator(firstChoiceSel).first();
   if ((await firstChoice.count().catch(() => 0)) > 0) {
-    await firstChoice.click();
-    await scope
-      .waitForFunction(
-        (c) => document.querySelector(`[data-assembly-choice="${c}"]`)?.getAttribute("aria-pressed") === "true",
-        CHOICES[0],
-        { timeout: 3000 },
-      )
-      .catch(() => {});
+    const resetClick = await dispatchCheckedClick(page, scope, {
+      selector: firstChoiceSel,
+      scrollIfNeeded: true,
+    });
+    const resetPressed = resetClick.clicked
+      ? await scope
+          .waitForFunction(
+            (c) =>
+              document.querySelector(`[data-assembly-choice="${c}"]`)?.getAttribute("aria-pressed") ===
+              "true",
+            CHOICES[0],
+            { timeout: 3000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
     await firstChoice.focus();
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(80);
@@ -267,57 +374,74 @@ async function runAssemblyAssertions(page, scope, { profile, condition, visit, r
       .catch(() => null);
     pushAssertion(
       "chooser-keyboard-roving",
-      afterRight === CHOICES[1] && afterEnd === CHOICES[CHOICES.length - 1] && afterHome === CHOICES[0],
-      { afterRight, afterEnd, afterHome },
+      resetPressed &&
+        afterRight === CHOICES[1] &&
+        afterEnd === CHOICES[CHOICES.length - 1] &&
+        afterHome === CHOICES[0],
+      { resetPressed, afterRight, afterEnd, afterHome },
     );
   }
 }
 
-async function probeAssemblyResponse(scope) {
+async function probeAssemblyResponse(page, scope) {
   const initialPhase = await scope
     .evaluate(() => document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ?? null)
     .catch(() => null);
   if (initialPhase === "scattered") {
-    const transportBtn = scope.locator(".v-organism-assembly__transport button").first();
-    await transportBtn.click();
-    const leftScattered = await scope
-      .waitForFunction(
-        () => {
-          const root = document.querySelector('[data-slot="organism-assembly"]');
-          return Boolean(root && root.getAttribute("data-phase") !== "scattered");
-        },
-        undefined,
-        { timeout: 2000 },
-      )
-      .then(() => true)
-      .catch(() => false);
+    const clickRes = await dispatchCheckedClick(page, scope, {
+      selector: ".v-organism-assembly__transport button",
+      scrollIfNeeded: true,
+    });
+    const leftScattered = clickRes.clicked
+      ? await scope
+          .waitForFunction(
+            () => {
+              const root = document.querySelector('[data-slot="organism-assembly"]');
+              return Boolean(root && root.getAttribute("data-phase") !== "scattered");
+            },
+            undefined,
+            { timeout: 2000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
     const reachedUsable = leftScattered ? await waitForUsablePhase(scope, 10000) : false;
     return {
-      responded: leftScattered && reachedUsable,
-      detail: { initialPhase, leftScattered, reachedUsable },
-      reason: !leftScattered
-        ? "Assembly did not leave scattered phase within 2000ms"
-        : !reachedUsable
-          ? "Assembly did not reach usable phase within 10000ms"
-          : null,
+      responded: clickRes.clicked && leftScattered && reachedUsable,
+      detail: { initialPhase, clicked: clickRes.clicked, clickReason: clickRes.reason, leftScattered, reachedUsable },
+      reason: !clickRes.clicked
+        ? clickRes.reason
+        : !leftScattered
+          ? "Assembly did not leave scattered phase within 2000ms"
+          : !reachedUsable
+            ? "Assembly did not reach usable phase within 10000ms"
+            : null,
     };
   }
-  const sidePanelBtn = scope.locator('[data-assembly-choice="side-panel"]').first();
-  await sidePanelBtn.click();
-  const pressed = await scope
-    .waitForFunction(
-      () =>
-        document.querySelector('[data-assembly-choice="side-panel"]')?.getAttribute("aria-pressed") ===
-        "true",
-      undefined,
-      { timeout: 2000 },
-    )
-    .then(() => true)
-    .catch(() => false);
+  const sideClick = await dispatchCheckedClick(page, scope, {
+    selector: '[data-assembly-choice="side-panel"]',
+    scrollIfNeeded: true,
+  });
+  const pressed = sideClick.clicked
+    ? await scope
+        .waitForFunction(
+          () =>
+            document.querySelector('[data-assembly-choice="side-panel"]')?.getAttribute("aria-pressed") ===
+            "true",
+          undefined,
+          { timeout: 2000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+    : false;
   return {
-    responded: pressed,
-    detail: { initialPhase, sidePanelPressed: pressed },
-    reason: pressed ? null : "side-panel choice did not become aria-pressed='true' within 2000ms",
+    responded: sideClick.clicked && pressed,
+    detail: { initialPhase, clicked: sideClick.clicked, clickReason: sideClick.reason, sidePanelPressed: pressed },
+    reason: !sideClick.clicked
+      ? sideClick.reason
+      : pressed
+        ? null
+        : "side-panel choice did not become aria-pressed='true' within 2000ms",
   };
 }
 
@@ -356,7 +480,7 @@ export async function runP1Assembly(ctx) {
               condition !== "isolated" && condition !== "isolated-gallery"
                 ? "#studio-variant"
                 : null,
-            probeResponse: probeAssemblyResponse,
+            probeResponse: (scope) => probeAssemblyResponse(page, scope),
           });
           result.assertions.push({
             workload: "p1",
@@ -402,7 +526,10 @@ export async function runP1Assembly(ctx) {
             // Mid-motion open while Replay is running.
             const replayBtn = scope.locator('button[aria-label="Replay assembly"]').first();
             if ((await replayBtn.count().catch(() => 0)) > 0) {
-              await replayBtn.click();
+              await dispatchCheckedClick(page, scope, {
+                selector: 'button[aria-label="Replay assembly"]',
+                scrollIfNeeded: true,
+              });
               await page.waitForTimeout(100);
             }
             const midMotionRec = await measureMenuInteraction({
@@ -518,7 +645,10 @@ export async function runP1Assembly(ctx) {
                 .evaluate(() => document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ?? null)
                 .catch(() => null);
               if (curPhase === "scattered") {
-                await scope.locator(".v-organism-assembly__transport button").first().click().catch(() => {});
+                await dispatchCheckedClick(page, scope, {
+                  selector: ".v-organism-assembly__transport button",
+                  scrollIfNeeded: true,
+                }).catch(() => {});
               }
               await waitForUsablePhase(scope, 10000);
             }
@@ -616,7 +746,10 @@ export async function runP1Assembly(ctx) {
                 .evaluate(() => document.querySelector('[data-slot="organism-assembly"]')?.getAttribute("data-phase") ?? null)
                 .catch(() => null);
               if (curPhase === "scattered") {
-                await scope.locator(".v-organism-assembly__transport button").first().click().catch(() => {});
+                await dispatchCheckedClick(page, scope, {
+                  selector: ".v-organism-assembly__transport button",
+                  scrollIfNeeded: true,
+                }).catch(() => {});
               }
               await waitForUsablePhase(scope, 10000);
             }
@@ -624,7 +757,10 @@ export async function runP1Assembly(ctx) {
             await startCdpTrace(cdp);
             const inputKind = profile.hasTouch ? "touch" : "pointer";
             if (scope) {
-              await scope.locator('button[aria-label="Replay assembly"]').first().click().catch(() => {});
+              await dispatchCheckedClick(page, scope, {
+                selector: 'button[aria-label="Replay assembly"]',
+                scrollIfNeeded: true,
+              }).catch(() => {});
               await page.waitForTimeout(100);
             }
             const midTraced = await measureMenuInteraction({
@@ -674,9 +810,15 @@ export async function runP1Assembly(ctx) {
 
             if (scope) {
               await scope.evaluate(() => performance.mark("p1-trace-replay-and-choice"));
-              await scope.locator('button[aria-label="Replay assembly"]').first().click().catch(() => {});
+              await dispatchCheckedClick(page, scope, {
+                selector: 'button[aria-label="Replay assembly"]',
+                scrollIfNeeded: true,
+              }).catch(() => {});
               await page.waitForTimeout(120);
-              await scope.locator('[data-assembly-choice="focus"]').first().click().catch(() => {});
+              await dispatchCheckedClick(page, scope, {
+                selector: '[data-assembly-choice="focus"]',
+                scrollIfNeeded: true,
+              }).catch(() => {});
               await page.waitForTimeout(300);
             }
 
@@ -741,7 +883,7 @@ export async function runP1Assembly(ctx) {
         primaryRootSelector: '[data-slot="organism-assembly"]',
         primaryControlSelector: ".v-organism-assembly__transport button",
         hostControlSelector: null,
-        probeResponse: probeAssemblyResponse,
+        probeResponse: (scope) => probeAssemblyResponse(page, scope),
       });
       result.assertions.push({
         workload: "p1",
