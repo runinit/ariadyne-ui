@@ -28,7 +28,7 @@ import {
   isReleaseValidationRequired,
   resolveDocsBundle,
 } from "../bundle_provenance.mjs";
-import { getMainEmbedFrame, waitForDocsReady } from "../workloads/common.mjs";
+import { dispatchCheckedClick, getMainEmbedFrame, waitForDocsReady } from "../workloads/common.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
@@ -604,9 +604,30 @@ describe("Phase 9.2 re-review product regressions", () => {
           const targetVariant = await secondDeferred.evaluate((el) =>
             el.closest(".docs-embed-slot")?.getAttribute("data-embed-variant"),
           );
-          await secondDeferred.click();
+          const slotSelector = `.docs-embed-slot[data-embed-variant="${targetVariant}"]`;
+          const btnSelector = `${slotSelector} ${SELECTORS.deferredBtn}`;
+          await page.locator(slotSelector).evaluate((el) => {
+            el.scrollIntoView({ block: "center", behavior: "instant" });
+          });
+          if ((await page.locator(btnSelector).count()) > 0) {
+            const clickRes = await dispatchCheckedClick(page, page.mainFrame(), {
+              selector: btnSelector,
+              inputKind: vp.hasTouch ? "touch" : "pointer",
+              scrollIfNeeded: false,
+            });
+            if (!clickRes.clicked) {
+              const slotState = await page.locator(slotSelector).getAttribute("data-embed-state");
+              if (slotState !== "active") {
+                assert.equal(
+                  clickRes.clicked,
+                  true,
+                  `${vp.name}: failed to click ${btnSelector} while state=${slotState}: ${clickRes.reason}`,
+                );
+              }
+            }
+          }
           await page
-            .locator(`.docs-embed-slot[data-embed-variant="${targetVariant}"][data-embed-state="active"] iframe`)
+            .locator(`${slotSelector}[data-embed-state="active"] iframe`)
             .waitFor({ state: "attached", timeout: 8000 });
         }
       } finally {
