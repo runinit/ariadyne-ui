@@ -47,8 +47,6 @@ pub(crate) struct Frame {
     pub points: Vec<(f64, f64)>,
     pub press: f64,
     pub active: bool,
-    #[cfg(feature = "morph-metrics")]
-    pub throttled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -133,6 +131,7 @@ impl Body {
 
     /// Advances by `dt` seconds and draws. `time` is in seconds. `throttle` lets a resting body
     /// reuse its last frame for up to 250ms.
+    #[cfg(test)]
     pub fn step(
         &mut self,
         pointer: (f64, f64),
@@ -142,6 +141,41 @@ impl Body {
         still: bool,
         throttle: bool,
     ) -> Frame {
+        let reused = self.step_in_place(pointer, dt, time, cfg, still, throttle, false);
+        let Some(frame) = self.last_frame() else {
+            return Frame::default();
+        };
+        if reused {
+            Frame {
+                active: false,
+                ..frame.clone()
+            }
+        } else {
+            frame.clone()
+        }
+    }
+
+    /// Returns the most recently computed or reused frame.
+    pub fn last_frame(&self) -> Option<&Frame> {
+        self.drawn.as_ref().map(|(_, frame)| frame)
+    }
+
+    /// Advances by `dt` seconds and stores the frame in place without cloning. Returns `true`
+    /// when the cached frame was reused without recomputing geometry.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors Body::step with offscreen reuse context"
+    )]
+    pub fn step_in_place(
+        &mut self,
+        pointer: (f64, f64),
+        dt: f64,
+        time: f64,
+        cfg: &MorphConfig,
+        still: bool,
+        throttle: bool,
+        offscreen: bool,
+    ) -> bool {
         let (tier, base) = (&self.tier, &self.base);
         let per = base.perimeter;
         let m = self.w.min(self.h);
@@ -223,18 +257,24 @@ impl Body {
             || self.merge_time > 0.0;
         let drifting =
             tier.depth != 0.0 && tier.lobes != 0.0 && cfg.drift != 0.0 && (near || inside);
-        if throttle
+        let reuse = throttle
             && !active
             && !drifting
-            && let Some((at, frame)) = &self.drawn
-            && time * 1000.0 - at < 250.0
-        {
-            return Frame {
-                active: false,
-                #[cfg(feature = "morph-metrics")]
-                throttled: true,
-                ..frame.clone()
-            };
+            && self.drawn.as_ref().is_some_and(|(at, frame)| {
+                let time_dependent = !still
+                    && ((cfg.rest && tier.amp != 0.0)
+                        || (tier.depth != 0.0 && tier.lobes != 0.0 && cfg.drift != 0.0));
+                let springs_settled = self.lobe.x.abs() <= 1e-4
+                    && self.lobe.v.abs() <= 1e-4
+                    && (self.hold.x - self.hold.to).abs() <= 1e-4
+                    && self.hold.v.abs() <= 1e-4
+                    && self.press.x.abs() <= 1e-4
+                    && self.press.v.abs() <= 1e-4;
+                (!frame.active && springs_settled && (!time_dependent || offscreen))
+                    || time * 1000.0 - *at < 250.0
+            });
+        if reuse {
+            return true;
         }
         if self.jiggle > 0.0 {
             self.jiggle = (self.jiggle - dt * cfg.jiggle_decay).max(0.0);
@@ -340,11 +380,9 @@ impl Body {
             points,
             press,
             active,
-            #[cfg(feature = "morph-metrics")]
-            throttled: false,
         };
-        self.drawn = Some((time * 1000.0, frame.clone()));
-        frame
+        self.drawn = Some((time * 1000.0, frame));
+        false
     }
 }
 
@@ -495,5 +533,76 @@ mod tests {
         }
         assert!(!returned.active, "blurred body never settled");
         assert!(body.hold.x <= 0.02);
+    }
+
+    fn test_body(profile: &MorphProfile) -> Body {
+        let mut body = Body::new(*profile.tier(TierName::Pill), TierName::Pill, 0.0);
+        (body.w, body.h) = (120.0, 40.0);
+        body.base = rim(120.0, 40.0, 20.0, profile.cfg.quality);
+        body.bounds = Bounds {
+            left: 100.0,
+            top: 100.0,
+            width: 120.0,
+            height: 40.0,
+        };
+        body
+    }
+
+    #[test]
+    fn resting_time_invariant_body_reuses_frame_past_250ms() {
+        let profile = MorphProfile::default();
+        assert!(!profile.cfg.rest);
+        let mut body = test_body(&profile);
+        let reused = body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, false);
+        assert!(!reused);
+        assert!(!body.last_frame().is_some_and(|frame| frame.active));
+
+        for t in [0.5, 5.0] {
+            let reused = body.step_in_place(AWAY, 0.016, t, &profile.cfg, false, true, false);
+            assert!(reused, "expected cached reuse at t={t}");
+            assert!(!body.last_frame().is_some_and(|frame| frame.active));
+        }
+
+        let reused =
+            body.step_in_place((90.0, 120.0), 0.016, 5.1, &profile.cfg, false, true, false);
+        assert!(!reused);
+        assert!(body.last_frame().is_some_and(|frame| frame.active));
+
+        let mut body = test_body(&profile);
+        let _ = body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, false);
+        body.focus = true;
+        let reused = body.step_in_place(AWAY, 0.016, 5.0, &profile.cfg, false, true, false);
+        assert!(!reused);
+        assert!(body.last_frame().is_some_and(|frame| frame.active));
+
+        let mut body = test_body(&profile);
+        let _ = body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, false);
+        body.press.to = 1.0;
+        let reused = body.step_in_place(AWAY, 0.016, 5.0, &profile.cfg, false, true, false);
+        assert!(!reused);
+        assert!(body.last_frame().is_some_and(|frame| frame.active));
+    }
+
+    #[test]
+    fn breathing_visible_body_still_recomputes_after_250ms() {
+        let mut profile = MorphProfile::default();
+        profile.cfg.rest = true;
+        profile.tier_mut(TierName::Pill).amp = 0.008;
+        let mut body = test_body(&profile);
+
+        assert!(!body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, false));
+        assert!(body.step_in_place(AWAY, 0.016, 0.1, &profile.cfg, false, true, false));
+        assert!(!body.step_in_place(AWAY, 0.016, 0.3, &profile.cfg, false, true, false));
+    }
+
+    #[test]
+    fn breathing_offscreen_body_reuses_past_250ms() {
+        let mut profile = MorphProfile::default();
+        profile.cfg.rest = true;
+        profile.tier_mut(TierName::Pill).amp = 0.008;
+        let mut body = test_body(&profile);
+
+        assert!(!body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, true));
+        assert!(body.step_in_place(AWAY, 0.016, 0.3, &profile.cfg, false, true, true));
     }
 }
