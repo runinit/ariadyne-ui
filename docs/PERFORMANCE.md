@@ -442,6 +442,132 @@ Keep each fix reversible. Recheck the failing cases before and after with the sa
 
 For 9.2C, start with 10, 100 and 500 mounted controls at a fixed active count, then vary active count independently. Measure visits, geometry reads, path writes, allocation and frame cost. Review the existing C and D experiments below before changing scheduling. Keep reduced motion, visibility re-entry, touch and ordinary motion intact.
 
+## Phase 9.2 corrections · 2026-12-28
+
+**Scope & revisions** — Addresses the five blocking items from [Review of 7d84ae3](#review-of-7d84ae3) on local branch `phase-9-1-performance-baseline` (base checkpoint `f56638c`). No push, no merge to `main`, no deployment, no Phase 9.3 work, and no broader 9.2C–D scheduling/graphics rewrite. Each step sits in an independently reversible commit:
+
+| Commit | Purpose | Rollback parent |
+| --- | --- | --- |
+| `d95559f` | Cherry-pick of `3db61ed` from local branch `phase-9-2-evidence` (paired idle checks, touch hit-testing, Tab focus verification, bundle provenance, `just perf-test-release`) | `f56638c` |
+| `d124965` | Harness fixes: stop top-layer clip walk at `popover="manual"` / `position: fixed`, include `iframe` in `Tab` focus walk, exclude historical `InteractiveTime` markers from idle `minTs`, `neutralWaitMs = 1500` post-settle | `d95559f` |
+| `e10e1d3` | New product browser regression suite [phase92_corrections.test.mjs](../tools/perf/test/phase92_corrections.test.mjs) (8 tests, including Menubar closing-`Edit`-wrapper passthrough) | `d124965` |
+| `8e8696b` | Menus & gestures: nearest-viewport scroll on keyboard focus (`DropdownMenu`, `Menubar`, `ContextMenu`, submenus, Home/End/typeahead/Escape return), `use_closing_wrapper_passthrough` on `MenubarContentInner` / `MenubarSubContentInner`, and `PointerGestureResetGuard` releasing both `pointerup`/`pointercancel` capture listeners and timers safely | `e10e1d3` |
+| `0ee72ed` | Gallery focus & height reservation: `FocusTransferMode` (`Explicit` / `AutoIfStillOwned`) preserving focus without stealing moved focus, variant-aware compact heights in `initial_embed_height`, no height transition on `.docs-embed-frame`, `box-sizing: border-box` on `.docs-embed-placeholder` | `8e8696b` |
+| `5ea8b4a` | Mobile iframe geometry: pure `intersect_iframe_viewport` + `same_origin_ancestors` listener fold in [position.rs](../crates/ariadyne-ui/src/position.rs) / [browser/position.rs](../crates/ariadyne-ui/src/motion/browser/position.rs), Select embed top alignment, and `@media (max-width: 640px)` docs preview compaction | `0ee72ed` |
+| `3eb92e7` | Select & morph repaint batching: batch non-theme `Live::repaint` into `tick()` (keeping `watch_page` `refresh()` synchronous for theme transitions), guard form option sync / `has_name` in [select.rs](../crates/ariadyne-ui/src/ui/select.rs), and scope gesture reset | `5ea8b4a` |
+
+### Preserved artifacts & asset hashes (`dx 0.7.12`, no `wasm-opt`)
+
+All prior `target/perf/candidate-92b-menu3-{hwgpu,touch,cpu4x}` artifacts and the intact pre-fix release copy under `target/perf/pre-fix-f56638c/` are preserved untouched.
+
+| Build | Asset | File | Raw bytes | Runner gz-9 (CLI gz-9) | SHA-256 |
+| --- | --- | --- | ---: | ---: | --- |
+| Pre-fix (`f56638c`, `baseline-92-corr-pre-*`) | `host.wasm` | `docs_bg-dxh8a3e7ccf58d4c9a5.wasm` | 4,377,560 | 1,589,437 (1,590,482) | `2879e9e456fa5efac982a0c5f943f03398e2f69a3f4812176871cd3e6ba130d2` |
+| Pre-fix (`f56638c`, `baseline-92-corr-pre-*`) | `embed.wasm` | `docs-embed_bg-dxha6120b528e1d8f.wasm` | 6,076,348 | 2,166,675 (2,172,599) | `4e903bd59cf3007db3198dbac5559998f246b7c5b5c487addb3258180d398582` |
+| Reverted sync-focus (`candidate-92-corr-post-*`) | `host.wasm` | `docs_bg-dxh87415a6c78ca5063.wasm` | 4,389,240 | 1,594,320 | `d4c6ed378a23431eb9b43fe33ef96d99f0817c7fb1c54ca700f3bc73a696807d` |
+| Reverted sync-focus (`candidate-92-corr-post-*`) | `embed.wasm` | `docs-embed_bg-dxh58f50dd3ad4f77d.wasm` | 6,085,222 | 2,170,672 | `5576deecb65410a1e417c78a44ff353c11b1d24a65db1172f1c762924bb1776d` |
+| Final `post2` (`3eb92e7`, `candidate-92-corr-post2-*`) | `host.wasm` | `docs_bg-dxhb3201d5423eff6f0.wasm` | 4,388,755 | 1,594,150 (1,595,841) | `38e277d59bebe81cf2fe581d7a74d5a857f0972ef990779a87ad2282b6eecaa0` |
+| Final `post2` (`3eb92e7`, `candidate-92-corr-post2-*`) | `embed.wasm` | `docs-embed_bg-dxhfdc26f4457f93.wasm` | 6,084,753 | 2,170,158 (2,175,513) | `9b26f9f68bd6bbcee0476b46825db8205ad07c1464c93fa8fc2c26a582763a9e` |
+
+Built CSS assets inspected on `pre-fix-f56638c`: `docs` ships tiered stylesheets (`ariadyne-primitives` 383 KiB, `ariadyne-overlays` 111 KiB, `ariadyne-organisms` 93 KiB, `ariadyne-effects` 52 KiB), whereas `docs-embed` ships a monolithic `ariadyne-dxhde58564b2a8dba6.css` (668 KiB; source `crates/ariadyne-ui/assets/ariadyne.css` is 816,176 bytes / 797 KiB raw).
+
+### Verification gates on final `post2` (`3eb92e7`)
+
+- `just mirror just check` — **exit 0** (fmt, CSS, inventory, icons, native + wasm32 clippy `-D warnings`, 444 `ariadyne-ui` lib tests, integration tests, `docs` 9/9, `docs-embed` 5/5, zero-warning rustdoc `--all-features`).
+- `just mirror just check-features` — **exit 0** (7/7 Cargo tiers native + wasm32).
+- `node tools/docs-smoke.mjs --dir="$POST_DOCS"` — **40/40 PASS**, 0 console/page errors.
+- Failing-before vs passing-after [phase92_corrections.test.mjs](../tools/perf/test/phase92_corrections.test.mjs) (`DOCS_REQUIRED=1`): **1 pass / 7 fail** on `target/perf/pre-fix-f56638c/` (reproducing all 7 defects, including Menubar closing-`Edit`-wrapper occlusion; note this pre-fix check ran before reverting only the `select.rs` synchronous-focus experiment) → **8/8 PASS** on `post2`.
+- `just perf-test-release` (explicit `DOCS_PUBLIC_DIR`, `GALLERY_PUBLIC_DIR`, `DOCS_EXPECTED_HOST_SHA256`, `DOCS_EXPECTED_EMBED_SHA256` on `post2`) — **49/49 PASS, 0 failed, 0 skipped**.
+- Targeted parity: `select`, `dropdown-menu`, `menubar`, `context-menu`, `popover`, `button`, `multi-select`, and `combobox` checked on `post` with zero regressions (`popover` 32/32 exact, `combobox` 44/44 at 0 px, `menubar` unchanged on the same 3 `submenu-close` states); `select` re-verified on `post2` with exact match (`rest light 390: 60d/1868px`, `rest dark 390: 60d/1842px`, `open light 390: 87d/383px`, 0 regressions).
+
+### Paired `standard` benchmarks (`baseline-92-corr-pre-*` vs `candidate-92-corr-post2-*`)
+
+Serialized on an idle host (AMD Ryzen 9 8945HS w/ Radeon 780M Graphics, 16 logical CPUs, 30.6 GiB RAM, `ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x00001900)), radv)`, Chromium `159.0.8154.58`, DPR `1`, `59.9 Hz`, `--preset=standard --seed=20261227`), using the identical corrected harness and workloads on both pre-fix and `post2` releases. No quick runs or old `candidate-92b-menu3-*` runs are mixed into these pairs.
+
+| Run ID | Loadavg (1m/5m/15m) | Assertions | Failure records | `resourceScope` | `restAndLifetime` (paired) | `firstVisibleResponseDesktop` | `menuUsableDesktop` |
+| --- | --- | ---: | ---: | --- | --- | --- | --- |
+| `baseline-92-corr-pre-hwgpu` | `1.3 / 2.75 / 2.81` | 182/190 | 15 (`Tab` drop, 6× `embed-menubar`, 1 `scatter-assemble-toggle`) | `fail` (`kb=false`) | `pass` (8/8 neutral, 8/8 outside) | `fail` (`69.6 ms`) | `pass` (`47.1 ms`) |
+| `candidate-92-corr-post2-hwgpu` | `1.25 / 2.05 / 2.18` | **189/190** | 1 (pre-existing `p1 main-only scatter-assemble-toggle` visit 1) | **`pass`** (`kb=true`, 2/2) | `pass` (8/8 neutral, 8/8 outside) | `fail` (`64.0 ms`) | `pass` (`44.1 ms`) |
+| `baseline-92-corr-pre-touch` | `2.24 / 1.77 / 2.06` | 339/359 | 40 (2× `Tab`, 6× mobile Select `"Weekly"`, 12× `embed-menubar`) | `fail` (`kb=false`) | `pass` (12/12 neutral, 12/12 outside) | `fail` (`120.0 ms`) | `pass` (`47.7 ms`) |
+| `candidate-92-corr-post2-touch` | `1.89 / 1.75 / 1.97` | **359/359** | **0** | **`pass`** (`kb=true`, 4/4) | `pass` (12/12 neutral, 12/12 outside) | `fail` (`96.0 ms`) | `pass` (`45.4 ms`) |
+| `baseline-92-corr-pre-cpu4x` | `1.65 / 1.58 / 1.71` | 142/143 | 2 (`Tab` drop) | `fail` (`kb=false`) | `pass` (3/3 neutral, 3/3 outside) | `unverified` (`268.0 ms`) | `unverified` (`188.5 ms`) |
+| `candidate-92-corr-post2-cpu4x` | `1.6 / 1.39 / 1.61` | **139/139** | 1 (`rejected-run`: `p3 full-page visit 2 sort-notes` 4 s timeout) | **`pass`** (`kb=true`, 1/1) | `pass` (3/3 neutral, 3/3 outside) | `unverified` (`240.8 ms`) | `unverified` (`176.6 ms`) |
+
+- **Pre-existing flake & stress timeout recorded openly:** `p1 main-only scatter-assemble-toggle` (`{scattered: true, reassembled: false}`) appeared identically in `baseline-92-corr-pre-hwgpu`, `candidate-92-corr-post-hwgpu`, and `candidate-92-corr-post2-hwgpu`. Under 4× CPU throttle, `p3 full-page visit 2 sort-notes-dropdown-menu` timed out waiting 4 s for `[data-slot="dropdown-menu-content"][data-state="open"]` (logged in `analysis.failures` as `source: "rejected-run"`).
+
+#### Post-scroll companion CLS (`accumulatedLayoutShift` vs `sessionWindowCls`, reported separately)
+
+| Profile / workload | Pre-fix `accumulated` / `sessionWindow` | Post2 `accumulated` / `sessionWindow` | `keyboardActivate` |
+| --- | --- | --- | --- |
+| `desktop-1280` P1 `full-gallery` | `1.014` / `1.007` | `1.003` / `1.003` | `false → true` |
+| `desktop-1280` P2 `full-gallery` | `1.007` / `1.003` | `1.007` / `1.007` | `null` |
+| `desktop-cpu4x` P1 `full-gallery` | `1.014` / `1.007` | `1.007` / `1.007` | `false → true` |
+| `mobile-390-touch` P1 `full-gallery` | `0.196` / `0.196` | **`0.000` / `0.000`** | `false → true` |
+| `mobile-320-touch` P1 `full-gallery` | `0.191` / `0.191` | **`0.000` / `0.000`** | `false → true` |
+| `mobile-390-touch` P2 `full-gallery` | `0.346` / `0.346` | **`0.000` / `0.000`** | `null` |
+| `mobile-320-touch` P2 `full-gallery` | `0.339` / `0.339` | **`0.000` / `0.000`** | `null` |
+
+#### Warm pointer Event Timing (`med / p95 / max ms`) and `usableMenuMs` p95
+
+| Profile | Control | Pre-fix ET (usable p95) | Post2 ET (usable p95) | Reverted sync-focus `post` p95 (usable p95) |
+| --- | --- | --- | --- | --- |
+| `hwgpu` | `p1\|full-gallery\|host-variant-select` | `24.0 / 32.0 / 40.0` (`8.1`) | `24.0 / 32.0 / 40.0` (`8.2`) | `32.0` (`12.3`) |
+| `hwgpu` | `p1\|main-only\|host-variant-select` | `24.0 / 32.0 / 40.0` (`8.5`) | `24.0 / 32.0 / 40.0` (`7.9`) | `32.0` (`16.3`) |
+| `hwgpu` | `p2\|full-gallery\|host-variant-select` | `24.0 / 32.0 / 72.0` (`10.0`) | `24.0 / 32.0 / 56.0` (`9.4`) | `48.0` (`15.9`) |
+| `hwgpu` | `p3\|full-gallery\|host-variant-select` | `24.0 / 40.0 / 104.0` (`8.9`) | `24.0 / 40.0 / 88.0` (`9.3`) | `56.0` (`14.1`) |
+| `hwgpu` | `p3\|full-gallery\|host-background-picker` | `24.0 / 24.0 / 48.0` (`8.7`) | `24.0 / 24.0 / 48.0` (`8.5`) | `24.0` (`8.3`) |
+| `hwgpu` | `p3\|full-page\|sort-notes-dropdown-menu` | `24.0 / 32.0 / 56.0` (`13.6`) | `24.0 / 32.0 / 72.0` (`13.7`) | `26.8` (`13.9`) |
+| `hwgpu` | `p3\|isolated\|sort-notes-dropdown-menu` | `24.0 / 32.0 / 56.0` (`15.3`) | `24.0 / 24.0 / 56.0` (`14.7`) | `26.8` (`14.2`) |
+| `hwgpu` | `p3\|full-page\|embed-rhythm-select` | `56.0 / 67.2 / 72.0` (`47.1`) | **`56.0 / 64.0 / 64.0`** (`44.1`, `pres=24.3`) | `80.8` (`49.1`) |
+| `hwgpu` | `p3\|isolated\|embed-rhythm-select` | `56.0 / 69.6 / 72.0` (`46.1`) | **`56.0 / 64.0 / 64.0`** (`43.5`, `pres=25.2`) | `77.6` (`47.3`) |
+| `hwgpu` | `p3\|full-page\|embed-menubar` | `28.0 / 38.8 / 40.0` (`23.8`) | `28.0 / 32.0 / 32.0` (`20.6`) | `38.8` (`19.4`) |
+| `hwgpu` | `p3\|isolated\|embed-menubar` | `24.0 / 30.8 / 32.0` (`22.9`) | `20.0 / 30.8 / 32.0` (`22.9`) | `30.8` (`22.4`) |
+| `cpu4x` | `p1\|full-gallery\|host-variant-select` | `104.0 / 152.0 / 184.0` (`112.9`) | `104.0 / 132.0 / 160.0` (`93.2`) | `119.2` (`89.2`) |
+| `cpu4x` | `p3\|full-page\|embed-rhythm-select` | `224.0 / 268.0 / 280.0` (`188.5`) | **`216.0 / 240.8 / 248.0`** (`175.7`) | `340.0` (`209.7`) |
+| `cpu4x` | `p3\|isolated\|embed-rhythm-select` | `224.0 / 248.8 / 256.0` (`184.9`) | **`208.0 / 232.8 / 240.0`** (`176.6`) | `302.4` (`198.1`) |
+| `cpu4x` | `p3\|full-page\|sort-notes-dropdown-menu` | `64.0 / 104.0 / 232.0` (`72.5`) | `72.0 / 123.2 / 224.0` (`88.2`) | `118.4` (`77.5`) |
+| `cpu4x` | `p3\|full-page\|embed-menubar` | `76.0 / 120.8 / 128.0` (`84.5`) | `80.0 / 120.8 / 128.0` (`87.3`) | `133.2` (`97.0`) |
+
+**Why synchronous `Select` initial focus was reverted:** Subscribing `SelectContentInner`'s auto-focus effect synchronously cut total 400 ms `ULT` and `FunctionCall` work, but pulled `focus()` + `focusout` + `UpdateLayoutTree` straight into `pointerdown` (`FC max` jumped `25.2 → 36.2 ms` on `p3-isolated-select` and `24.3 → 38.2 ms` on `p3-full-gallery-variant`), regressing warm ET (`64.0 → 80.8 ms` `hwgpu`, `240.8 → 340.0 ms` `cpu4x`) and `host-variant-select` usable p95 (`7.9–9.4 → 12.3–16.3 ms`). Reverting only that effect trigger back to `timer::after(0.0)` while keeping `morph.rs` repaint batching and `has_name`/in-place registration improved ET, usable p95, and total 400 ms work together.
+
+#### Trace 400 ms windows (`hwgpu`, `count / totalMs (maxMs)`)
+
+| Mark | Pre-fix ULT / Lay / FC | Post2 ULT / Lay / FC | Sync-focus `post` ULT / Lay / FC |
+| --- | --- | --- | --- |
+| `p3-isolated-sort-open` | `42/59.0 (6.1)` / `30/3.1 (1.0)` / `141/116.2 (36.8)` | `42/58.5 (6.3)` / `30/3.0 (1.0)` / `140/115.4 (36.9)` | `43/57.9 (6.0)` / `31/3.1 (1.0)` / `141/112.9 (36.4)` |
+| `p3-isolated-select` | `64/137.6 (7.0)` / `37/7.9 (1.4)` / `206/186.2 (26.2)` | **`63/126.4 (7.0)` / `35/7.7 (1.3)` / `206/168.3 (25.2)`** | `56/102.8 (6.9)` / `32/7.1 (1.3)` / `202/146.8 (36.2)` |
+| `p3-full-gallery-variant` | `86/161.4 (7.2)` / `39/8.0 (0.8)` / `397/212.6 (25.2)` | `83/157.1 (7.4)` / `36/7.4 (0.9)` / `395/204.6 (24.3)` | `66/117.9 (6.8)` / `30/7.3 (1.0)` / `347/181.6 (38.2)` |
+| `p1-full-gallery-variant-settled` | `99/133.5 (7.2)` / `88/47.5 (4.9)` / `343/273.3 (21.0)` | **`100/114.1 (7.2)`** / `90/56.4 (5.1)` / `365/268.8 (21.0)` | `85/108.1 (6.5)` / `70/37.6 (5.0)` / `327/230.2 (27.3)` |
+| `p2-full-gallery-variant` | `88/141.1 (9.7)` / `54/14.4 (1.0)` / `387/250.5 (28.5)` | **`87/120.0 (9.4)` / `52/13.3 (0.9)` / `391/202.8 (26.4)`** | `78/115.2 (8.2)` / `48/12.9 (0.9)` / `382/198.2 (37.3)` |
+| `p3-main-only-select` | `53/256.9 (67.7)` / `27/12.1 (6.7)` / `381/548.3 (323.7)` | `48/216.1 (67.5)` / `22/15.8 (6.4)` / `370/492.0 (321.1)` | `47/196.1 (68.4)` / `24/10.5 (6.9)` / `372/479.1 (325.0)` |
+
+Raw `TimerFire` inside `p3-isolated-select` (400 ms window): `7 / 27.2 ms (max 24.8 ms)` pre-fix → `6 / 19.1 ms (max 8.8 ms)` `post2` (reverted `post` was `7 / 2.7 ms (max 0.9 ms)`).
+
+### Idle stillness (both modes reported separately) & parked-pointer attribution
+
+Every paired idle check used `neutralWaitMs = 1500` with zero synthetic `pointerleave` in the `pointer-neutral` arm (`@1278,2` / verified far from morph hosts) and diagnostic synthetic `pointerleave` in the separate `pointer-outside` arm:
+
+- `hwgpu` (`pre` and `post2`): `8/8` complete pairs — **`pointer-neutral`: 8/8 clean (0 rAFs)**, **`pointer-outside` (synthetic): 8/8 clean (0 rAFs)**.
+- `touch` (`pre` and `post2`): `12/12` complete pairs — **`pointer-neutral`: 12/12 clean (0 rAFs)**, **`pointer-outside` (synthetic): 12/12 clean (0 rAFs)**.
+- `cpu4x` (`pre` and `post2`): `3/3` complete pairs — **`pointer-neutral`: 3/3 clean (0 rAFs)**, **`pointer-outside` (synthetic): 3/3 clean (0 rAFs)**.
+
+**Why the old parked-pointer runs showed callbacks (no persistent leak remained):**
+1. The old `(1, 1)` coordinate parked `16 px` from `ASIDE.v-sidebar.v-morph-host`, inside morph `tier.range`.
+2. The old `neutralWaitMs = 300` caught the intentional finite `~1.15 s` morph `jiggle` (`741 ms`) + `hold` spring settling tail on focused triggers (and a `400 ms` icon pulse on `p2`), which settles naturally to `0` rAFs by `~1.2 s` without synthetic `pointerleave`.
+3. `analyzeIdleTrace` previously included Chromium's historical `InteractiveTime` (`loading,rail`) marker from `4.5 s` earlier in `minTs`, misclassifying `p2`'s `100 ms` settling tail as `"persistent"`; fixed in `d124965`.
+
+### Unmet budgets, delivery-size reduction plan & next gate
+
+- **`firstVisibleResponseDesktop` (`fail`, `64.0 ms` vs `<= 50 ms`)**: Driven solely by `embed-rhythm-select` (`64.0 ms` full-page and isolated, down from `67.2–69.6 ms`; `usableMenuMs` p95 is `43.5–44.1 ms`, passing `<= 100 ms`). Remaining cost comes from forced `UpdateLayoutTree` passes (`~4–6 ms` each) against monolithic `ariadyne.css` containing `:root ... :has(> svg.v-morph)` selectors (`Affected by :has()` invalidations on `HTML` during `SelectContent` mount/open) plus `~24–25 ms` Chromium `presentationDelay`. Deferred to Phase 9.2C CSS-scoping / selector work.
+- **`deliverySize` (`fail`, `host 1.52 MiB / embed 2.07 MiB` local un-`wasm-opt` gz-9 vs `1.5 / 2.0 MiB` thresholds)**:
+  1. Track minimal `core`, `full`, docs host, and docs embed separately so consumer payloads are never conflated with docs totals.
+  2. Install and run `wasm-opt -Oz` locally and profile Wasm sections with `twiggy` before introducing any crate or bundle splits.
+  3. Audit icon/example data tables and evaluate splitting optional `webgl` studios out of the common embed only if transfer + first-use delay show a net gain.
+  4. Apply the same tiered stylesheet model already used by `docs` (`primitives`/`overlays`/`organisms`/`effects`) to `docs-embed` instead of shipping the 668 KiB monolithic `ariadyne.css`.
+  5. Keep the minimal `core` tier free of optional charts, WebGL, and docs data.
+- **Keep Phase 9.1 external validation open** (actual user browser/profile/extensions/network/refresh rate, physical lower-end mobile, second browser engine, `PipelineReporter` presented-frame tracks, local `wasm-opt`).
+- **Checkpoint:** Ready for review before broader Phase 9.2C–D scheduling/graphics work (10/100/500 mounted morph scaling first). Phase 9.3 stays gated.
+
 ## 9.2 · Optimization experiments in priority order
 
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.
