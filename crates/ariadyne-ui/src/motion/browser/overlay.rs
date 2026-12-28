@@ -422,10 +422,17 @@ pub fn capture_active_element() -> Option<HtmlElement> {
         .ok()
 }
 
+/// Focuses `el` without scrolling any viewport, matching Radix's overlay focus handling.
+pub(crate) fn focus_no_scroll(el: &HtmlElement) {
+    let options = web_sys::FocusOptions::new();
+    options.set_prevent_scroll(true);
+    let _ = el.focus_with_options(&options);
+}
+
 /// Restores keyboard focus to `el` when still connected to the document.
 pub fn restore_focus(el: &HtmlElement) {
     if el.is_connected() {
-        let _ = el.focus();
+        focus_no_scroll(el);
     }
 }
 
@@ -467,9 +474,9 @@ pub fn focus_first_or_self(content: &HtmlElement) {
         return;
     }
     if let Some(first) = candidates.first() {
-        let _ = first.focus();
+        focus_no_scroll(first);
     } else {
-        let _ = content.focus();
+        focus_no_scroll(content);
     }
 }
 
@@ -486,7 +493,7 @@ pub fn focus_selector_or_first(content: &HtmlElement, selector: &str) {
         && el.get_attribute("disabled").is_none()
         && el.get_attribute("aria-disabled").as_deref() != Some("true")
     {
-        let _ = el.focus();
+        focus_no_scroll(&el);
         return;
     }
     focus_first_or_self(content);

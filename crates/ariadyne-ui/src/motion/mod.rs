@@ -18,8 +18,9 @@ pub mod theme_transition;
 #[cfg(feature = "overlays")]
 pub(crate) use hooks::use_overlay_position_with_anchor_attrs;
 pub(crate) use hooks::{
-    BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
-    use_live_behaviour, use_loop, use_motion_visibility,
+    BROWSER, Channels, PointerGestureResetGuard, Surface, arm_pointer_gesture_reset,
+    focus_no_scroll, use_behaviour, use_choreography, use_disclosure_height, use_live_behaviour,
+    use_loop, use_motion_visibility,
 };
 pub use hooks::{
     Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,

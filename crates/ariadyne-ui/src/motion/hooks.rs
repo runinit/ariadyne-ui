@@ -322,6 +322,78 @@ fn use_overlay_position_anchor_inner(
     });
 }
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn focus_no_scroll(el: &HtmlElement) {
+    overlay::focus_no_scroll(el);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn focus_no_scroll(_el: &HtmlElement) {}
+
+/// Keeps a pointerdown suppression flag true until the trailing click of the current pointer
+/// gesture has been dispatched, then clears it even when that click is swallowed.
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct PointerGestureResetGuard {
+    _up: Option<dom::Listener>,
+    _cancel: Option<dom::Listener>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct PointerGestureResetGuard;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn arm_pointer_gesture_reset(clear: impl FnMut() + 'static) -> PointerGestureResetGuard {
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+    let clear = Rc::new(RefCell::new(clear));
+    let armed = Rc::new(Cell::new(true));
+    let timer_slot: Rc<RefCell<Option<super::browser::timer::Timer>>> = Rc::new(RefCell::new(None));
+    let schedule: Rc<dyn Fn()> = {
+        let clear = Rc::clone(&clear);
+        let armed = Rc::clone(&armed);
+        let timer_slot = Rc::clone(&timer_slot);
+        Rc::new(move || {
+            if !armed.replace(false) {
+                return;
+            }
+            let clear = Rc::clone(&clear);
+            let slot = Rc::clone(&timer_slot);
+            *slot.borrow_mut() = Some(super::browser::timer::after(0.0, move || {
+                let mut clear = clear.borrow_mut();
+                clear();
+            }));
+        })
+    };
+    let Some(document) = dom::document() else {
+        return PointerGestureResetGuard {
+            _up: None,
+            _cancel: None,
+        };
+    };
+    let target: web_sys::EventTarget = document.into();
+    let up_schedule = Rc::clone(&schedule);
+    let up = dom::capture(&target, "pointerup", move |_: web_sys::Event| {
+        up_schedule();
+    });
+    let cancel_schedule = Rc::clone(&schedule);
+    let cancel = dom::capture(&target, "pointercancel", move |_: web_sys::Event| {
+        cancel_schedule();
+    });
+    PointerGestureResetGuard {
+        _up: Some(up),
+        _cancel: Some(cancel),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn arm_pointer_gesture_reset(
+    _clear: impl FnMut() + 'static,
+) -> PointerGestureResetGuard {
+    PointerGestureResetGuard
+}
+
 /// Registers an open overlay layer on the shared LIFO stack for single-layer `Escape` dismissal,
 /// modal `Tab` trapping, and outside pointer-down handling.
 pub fn use_overlay_layer(

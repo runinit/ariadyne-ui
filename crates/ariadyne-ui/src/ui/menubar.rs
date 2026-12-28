@@ -40,12 +40,13 @@ use super::{
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        BROWSER, MorphCategory,
+        BROWSER, MorphCategory, PointerGestureResetGuard, arm_pointer_gesture_reset,
         browser::{
             dom::{self, Listener},
             timer::{self, Timer},
         },
-        restore_focus, use_behaviour, use_morph, use_overlay_layer, use_overlay_position,
+        focus_no_scroll, restore_focus, use_behaviour, use_morph, use_overlay_layer,
+        use_overlay_position,
     },
     position::PositionOptions,
 };
@@ -137,6 +138,8 @@ struct MenubarContext {
     open_panels: Signal<Vec<(usize, Option<usize>, HtmlElement)>>,
     sub_portals: Signal<Vec<SubPortalEntry>>,
     interacted_outside: Signal<bool>,
+    handled_pointer_down: Signal<bool>,
+    pointer_reset_guard: CopyValue<Option<PointerGestureResetGuard>>,
     trigger_map: Signal<Vec<(String, HtmlElement)>>,
     switch_menu: Callback<(String, isize)>,
     open_menu_with_focus: Callback<(String, MenuOpenFocus)>,
@@ -240,6 +243,43 @@ fn classify_sub_outside_pointer(
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct TriggerGestureState {
+    handled_pointer_down: bool,
+}
+
+impl TriggerGestureState {
+    fn on_pointer_down(
+        &mut self,
+        pointer_type: &str,
+        primary: bool,
+        ctrl: bool,
+        disabled: bool,
+        open: bool,
+    ) -> Option<bool> {
+        if pointer_type != "mouse" {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled || !primary || ctrl {
+            return None;
+        }
+        self.handled_pointer_down = true;
+        Some(!open)
+    }
+
+    fn on_click(&mut self, disabled: bool, open: bool) -> Option<bool> {
+        if self.handled_pointer_down {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled {
+            return None;
+        }
+        Some(!open)
+    }
+}
+
 fn owned_triggers(root: &HtmlElement) -> Vec<HtmlElement> {
     direct_owned_elements(root, TRIGGER_SELECTOR, r#"[data-slot="menubar"]"#, false)
 }
@@ -289,16 +329,16 @@ fn focus_panel_item(panel: &HtmlElement, focus_mode: MenuOpenFocus) {
     let enabled: Vec<HtmlElement> = items.into_iter().filter(|el| !is_el_disabled(el)).collect();
     let target = match focus_mode {
         MenuOpenFocus::Container => {
-            let _ = panel.focus();
+            focus_no_scroll(panel);
             return;
         }
         MenuOpenFocus::First => enabled.first(),
         MenuOpenFocus::Last => enabled.last(),
     };
     if let Some(el) = target {
-        let _ = el.focus();
+        focus_no_scroll(el);
     } else {
-        let _ = panel.focus();
+        focus_no_scroll(panel);
     }
 }
 
@@ -308,6 +348,10 @@ fn handle_panel_keydown(
     mut bar_ctx: MenubarContext,
     sub_ctx: Option<MenubarSubContext>,
 ) {
+    if *bar_ctx.handled_pointer_down.peek() {
+        let mut handled = bar_ctx.handled_pointer_down;
+        handled.set(false);
+    }
     if is_key_default_prevented(event) {
         return;
     }
@@ -345,7 +389,7 @@ fn handle_panel_keydown(
         {
             event.prevent_default();
             event.stop_propagation();
-            let _ = target.focus();
+            focus_no_scroll(target);
         }
         return;
     }
@@ -407,7 +451,7 @@ fn handle_panel_keydown(
         {
             event.prevent_default();
             event.stop_propagation();
-            let _ = target.focus();
+            focus_no_scroll(target);
         }
     }
 }
@@ -445,6 +489,8 @@ pub fn Menubar(
     let open_panels = use_signal(Vec::<(usize, Option<usize>, HtmlElement)>::new);
     let sub_portals = use_signal(Vec::<SubPortalEntry>::new);
     let mut interacted_outside = use_signal(|| false);
+    let handled_pointer_down = use_signal(|| false);
+    let mut pointer_reset_guard = use_hook(|| CopyValue::new(None::<PointerGestureResetGuard>));
     let trigger_map = use_signal(Vec::<(String, HtmlElement)>::new);
 
     let set_open_value = use_callback(move |next: String| {
@@ -488,6 +534,10 @@ pub fn Menubar(
     });
 
     let close_all_menus = use_callback(move |restore: bool| {
+        if *handled_pointer_down.peek() {
+            let mut handled = handled_pointer_down;
+            handled.set(false);
+        }
         let menu_to_focus = last_open_menu.peek().clone();
         set_open_value.call(String::new());
         if restore
@@ -522,6 +572,8 @@ pub fn Menubar(
         open_panels,
         sub_portals,
         interacted_outside,
+        handled_pointer_down,
+        pointer_reset_guard,
         trigger_map,
         switch_menu,
         open_menu_with_focus,
@@ -550,7 +602,7 @@ pub fn Menubar(
                 triggers.iter().find(|t| t.is_same_node(Some(target)))
             });
             if let Some(target) = stop.or_else(|| triggers.first()) {
-                let _ = target.focus();
+                focus_no_scroll(target);
             }
         });
         let blur_root = el.clone();
@@ -568,6 +620,7 @@ pub fn Menubar(
 
     use_drop(move || {
         let _ = root_el.try_write().map(|mut slot| *slot = None);
+        pointer_reset_guard.set(None);
     });
 
     let base = attributes!(div {
@@ -763,10 +816,33 @@ pub fn MenubarTrigger(
             if let Some(handler) = onpointerdown {
                 handler.call(event.clone());
             }
-            if *disabled.peek() || event.trigger_button() != Some(MouseButton::Primary) || event.modifiers().ctrl() {
+            let pointer_type = event.data().pointer_type();
+            let primary = event.trigger_button() == Some(MouseButton::Primary);
+            let ctrl = event.modifiers().ctrl();
+            let mut state = TriggerGestureState {
+                handled_pointer_down: *bar_ctx.handled_pointer_down.peek(),
+            };
+            let next = state.on_pointer_down(
+                &pointer_type,
+                primary,
+                ctrl,
+                *disabled.peek(),
+                *menu_ctx.is_open.peek(),
+            );
+            if state.handled_pointer_down != *bar_ctx.handled_pointer_down.peek() {
+                let mut handled = bar_ctx.handled_pointer_down;
+                handled.set(state.handled_pointer_down);
+            }
+            if next.is_none() {
                 return;
             }
             event.prevent_default();
+            let mut guard = bar_ctx.pointer_reset_guard;
+            guard.set(None);
+            let mut handled = bar_ctx.handled_pointer_down;
+            guard.set(Some(arm_pointer_gesture_reset(move || {
+                let _ = handled.try_write().map(|mut v| *v = false);
+            })));
             if *menu_ctx.is_open.peek() {
                 bar_ctx.set_open_value.call(String::new());
             } else {
@@ -784,18 +860,23 @@ pub fn MenubarTrigger(
             if let Some(handler) = onclick {
                 handler.call(event.clone());
             }
-            if is_mouse_default_prevented(&event) || *disabled.peek() {
+            let mut state = TriggerGestureState {
+                handled_pointer_down: *bar_ctx.handled_pointer_down.peek(),
+            };
+            let next = state.on_click(*disabled.peek(), *menu_ctx.is_open.peek());
+            if state.handled_pointer_down != *bar_ctx.handled_pointer_down.peek() {
+                let mut handled = bar_ctx.handled_pointer_down;
+                handled.set(state.handled_pointer_down);
+            }
+            if is_mouse_default_prevented(&event) || next.is_none() {
                 return;
             }
-            // Programmatic `.click()` (no pointerdown) still toggles the menu.
-            if event.coordinates().client().x == 0.0 && event.coordinates().client().y == 0.0 {
-                if *menu_ctx.is_open.peek() {
-                    bar_ctx.set_open_value.call(String::new());
-                } else {
-                    bar_ctx
-                        .open_menu_with_focus
-                        .call((click_value.clone(), MenuOpenFocus::Container));
-                }
+            if *menu_ctx.is_open.peek() {
+                bar_ctx.set_open_value.call(String::new());
+            } else {
+                bar_ctx
+                    .open_menu_with_focus
+                    .call((click_value.clone(), MenuOpenFocus::Container));
             }
         },
         onfocus: move |event: FocusEvent| {
@@ -818,6 +899,10 @@ pub fn MenubarTrigger(
         onkeydown: move |event: KeyboardEvent| {
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
+            }
+            if *bar_ctx.handled_pointer_down.peek() {
+                let mut handled = bar_ctx.handled_pointer_down;
+                handled.set(false);
             }
             if is_key_default_prevented(&event) || *disabled.peek() {
                 return;
@@ -867,7 +952,7 @@ pub fn MenubarTrigger(
                 && let Some(target) = triggers.get(idx)
             {
                 event.prevent_default();
-                let _ = target.focus();
+                focus_no_scroll(target);
             }
         },
     });
@@ -1047,6 +1132,10 @@ fn MenubarContentInner(
     // Register on shared LIFO overlay stack. `active` drops immediately when closing starts so a
     // retained exiting menu never intercepts Escape or outside clicks for the next menu.
     let on_escape = use_callback(move |()| {
+        if *bar_ctx.handled_pointer_down.peek() {
+            let mut handled = bar_ctx.handled_pointer_down;
+            handled.set(false);
+        }
         bar_ctx.interacted_outside.set(false);
         bar_ctx.set_open_value.call(String::new());
         if BROWSER && let Some(trigger) = menu_ctx.trigger_el.peek().as_ref() {
@@ -1054,6 +1143,10 @@ fn MenubarContentInner(
         }
     });
     let on_outside_pointer = use_callback(move |_: bool| {
+        if *bar_ctx.handled_pointer_down.peek() {
+            let mut handled = bar_ctx.handled_pointer_down;
+            handled.set(false);
+        }
         let target = bar_ctx.last_pointer_target.peek().borrow().clone();
         if let Some(node) = target.as_ref()
             && is_in_enabled_menubar_trigger(bar_ctx.root_el.peek().as_ref(), node)
@@ -1269,7 +1362,7 @@ pub fn MenubarSubTrigger(
             }
             if *panel_ctx.highlighted_id.peek() != Some(item_id) {
                 if let Some(el) = sub_ctx.trigger_el.peek().as_ref() {
-                    let _ = el.focus();
+                    focus_no_scroll(el);
                 }
                 panel_ctx.highlighted_id.set(Some(item_id));
             }
@@ -1312,6 +1405,10 @@ pub fn MenubarSubTrigger(
         onkeydown: move |event: KeyboardEvent| {
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
+            }
+            if *bar_ctx.handled_pointer_down.peek() {
+                let mut handled = bar_ctx.handled_pointer_down;
+                handled.set(false);
             }
             if is_key_default_prevented(&event) || *disabled.peek() {
                 return;
@@ -1594,12 +1691,20 @@ fn MenubarSubContentInner(
     // - Outside pointer inside an ancestor menu content closes ONLY this submenu.
     // - Outside pointer outside the entire menu tree closes the root menu too (matching Radix).
     let on_escape = use_callback(move |()| {
+        if *bar_ctx.handled_pointer_down.peek() {
+            let mut handled = bar_ctx.handled_pointer_down;
+            handled.set(false);
+        }
         sub_ctx.set_open.call(false);
         if BROWSER && let Some(trigger) = sub_ctx.trigger_el.peek().as_ref() {
             restore_focus(trigger);
         }
     });
     let on_outside_pointer = use_callback(move |_: bool| {
+        if *bar_ctx.handled_pointer_down.peek() {
+            let mut handled = bar_ctx.handled_pointer_down;
+            handled.set(false);
+        }
         let target = bar_ctx.last_pointer_target.peek().borrow().clone();
         let in_ancestor = target
             .as_ref()
@@ -1761,7 +1866,7 @@ fn MenubarItemShell(
             }
             if *panel_ctx.highlighted_id.peek() != Some(item_id) {
                 if let Some(el) = item_el.peek().as_ref() {
-                    let _ = el.focus();
+                    focus_no_scroll(el);
                 }
                 panel_ctx.highlighted_id.set(Some(item_id));
             }
@@ -1783,7 +1888,7 @@ fn MenubarItemShell(
             if *panel_ctx.highlighted_id.peek() == Some(item_id) {
                 panel_ctx.highlighted_id.set(None);
                 if *panel_ctx.is_open.peek() && let Some(panel) = panel_ctx.content_el.peek().as_ref() {
-                    let _ = panel.focus();
+                    focus_no_scroll(panel);
                 }
             }
         },
@@ -2216,5 +2321,88 @@ mod tests {
             checked_state_str(CheckboxState::Indeterminate),
             "indeterminate"
         );
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_touch_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        assert!(state.handled_pointer_down);
+
+        state.handled_pointer_down = false;
+        open = false;
+        assert!(!state.handled_pointer_down);
+
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_programmatic_click_opens() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        state.handled_pointer_down = false;
+        open = false;
+
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_close_trailing_click_does_not_reopen() {
+        let mut state = TriggerGestureState::default();
+        let mut open = true;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(false)
+        );
+        open = false;
+        assert!(state.handled_pointer_down);
+
+        assert_eq!(state.on_click(false, open), None);
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_touch_pointerdown_then_click_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert_eq!(state.on_click(false, open), Some(false));
+        open = false;
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
     }
 }

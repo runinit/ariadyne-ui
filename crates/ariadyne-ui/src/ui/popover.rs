@@ -13,7 +13,7 @@
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        FlowAppearanceKind, MorphCategory, OverlayLayerConfig, focus_first_or_self,
+        FlowAppearanceKind, MorphCategory, OverlayLayerConfig, focus_first_or_self, restore_focus,
         use_flow_appearance, use_morph, use_overlay_layer, use_overlay_position_with_anchor_attrs,
     },
     position::PositionOptions,
@@ -495,6 +495,6 @@ fn return_focus_if_allowed(mut ctx: PopoverContext) {
         && let Ok(trigger) = ctx.trigger.try_read()
         && let Some(trigger) = trigger.as_ref()
     {
-        let _ = trigger.focus();
+        restore_focus(trigger);
     }
 }

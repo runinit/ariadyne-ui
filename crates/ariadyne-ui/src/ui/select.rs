@@ -27,6 +27,7 @@ use crate::{
     attributes::{merge, style},
     motion::{
         FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
+        PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, restore_focus,
         use_body_pointer_events_none, use_flow_appearance, use_flow_group, use_flow_press,
         use_morph, use_overlay_layer, use_overlay_position,
     },
@@ -368,9 +369,77 @@ fn sorted_items(items_sig: Signal<Vec<ItemEntry>>) -> Vec<ItemEntry> {
     list
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct TriggerGestureState {
+    handled_pointer_down: bool,
+}
+
+impl TriggerGestureState {
+    fn on_pointer_down(
+        &mut self,
+        pointer_type: &str,
+        primary: bool,
+        ctrl: bool,
+        disabled: bool,
+        open: bool,
+    ) -> Option<bool> {
+        if pointer_type != "mouse" {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled || !primary || ctrl {
+            return None;
+        }
+        self.handled_pointer_down = true;
+        Some(!open)
+    }
+
+    fn on_click(&mut self, disabled: bool, open: bool) -> Option<bool> {
+        if self.handled_pointer_down {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled {
+            return None;
+        }
+        Some(!open)
+    }
+
+    fn clear(&mut self) {
+        self.handled_pointer_down = false;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn scroll_item_into_select_viewport(el: &HtmlElement) {
+    let Ok(Some(vp_node)) = el.closest("[data-radix-select-viewport],.v-scroll__viewport") else {
+        return;
+    };
+    let Ok(vp) = vp_node.dyn_into::<HtmlElement>() else {
+        return;
+    };
+    if vp.scroll_height() <= vp.client_height() {
+        return;
+    }
+    let el_rect = el.get_bounding_client_rect();
+    let vp_rect = vp.get_bounding_client_rect();
+    let delta = if el_rect.top() < vp_rect.top() {
+        el_rect.top() - vp_rect.top()
+    } else if el_rect.bottom() > vp_rect.bottom() {
+        el_rect.bottom() - vp_rect.bottom()
+    } else {
+        return;
+    };
+    vp.set_scroll_top((vp.scroll_top() as f64 + delta).round() as i32);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn scroll_item_into_select_viewport(_el: &HtmlElement) {}
+
 fn focus_item_entry(entry: &ItemEntry) {
     if BROWSER && let Some(el) = &entry.el {
-        let _ = el.focus();
+        focus_no_scroll(el);
+        scroll_item_into_select_viewport(el);
     }
 }
 
@@ -387,7 +456,7 @@ fn return_focus_if_allowed(mut ctx: SelectContext) {
         && let Ok(trigger) = ctx.trigger_el.try_read()
         && let Some(trigger) = trigger.as_ref()
     {
-        let _ = trigger.focus();
+        restore_focus(trigger);
     }
 }
 
@@ -458,6 +527,7 @@ fn select_value_and_close(mut ctx: SelectContext, next: String) {
     if !*ctx.resetting.peek() && next != *ctx.value.peek() {
         ctx.set_value.call(next);
     }
+    ctx.handled_pointer_down.set(false);
     ctx.interacted_outside.set(false);
     ctx.set_open.call(false);
 }
@@ -817,6 +887,10 @@ pub fn SelectTrigger(
     let morph_mount = use_morph(MorphCategory::Buttons);
     let press_mount = use_flow_press();
     let mut resize_guard = use_hook(|| CopyValue::new(None::<WidthGuardHolder>));
+    let mut reset_guard = use_hook(|| CopyValue::new(None::<PointerGestureResetGuard>));
+    use_drop(move || {
+        reset_guard.set(None);
+    });
 
     let mount = use_callback(move |event: MountedEvent| {
         morph_mount.call(event.clone());
@@ -854,29 +928,45 @@ pub fn SelectTrigger(
         if let Some(handler) = on_pointer_down {
             handler.call(event.clone());
         }
+        let pointer_type = event.pointer_type();
+        let mut state = TriggerGestureState {
+            handled_pointer_down: *ctx.handled_pointer_down.peek(),
+        };
+        if pointer_type != "mouse" {
+            state.clear();
+            if *ctx.handled_pointer_down.peek() {
+                ctx.handled_pointer_down.set(false);
+            }
+        }
         if !event.propagates() {
             return;
         }
-        let is_primary_mouse = event
+        let primary = event
             .trigger_button()
-            .is_some_and(|b| b == dioxus::html::input_data::MouseButton::Primary)
-            && !event.modifiers().ctrl();
-        if is_primary_mouse {
-            if !*ctx.pointer.peek() {
-                ctx.pointer.set(true);
+            .is_some_and(|b| b == dioxus::html::input_data::MouseButton::Primary);
+        let ctrl = event.modifiers().ctrl();
+        if primary && !ctrl && !*ctx.pointer.peek() {
+            ctx.pointer.set(true);
+        }
+        let next =
+            state.on_pointer_down(&pointer_type, primary, ctrl, is_disabled, *ctx.open.peek());
+        if state.handled_pointer_down != *ctx.handled_pointer_down.peek() {
+            ctx.handled_pointer_down.set(state.handled_pointer_down);
+        }
+        if let Some(next_open) = next {
+            reset_guard.set(None);
+            let mut handled = ctx.handled_pointer_down;
+            reset_guard.set(Some(arm_pointer_gesture_reset(move || {
+                let _ = handled.try_write().map(|mut v| *v = false);
+            })));
+            if next_open {
+                ctx.open_edge.set(OpenEdge::SelectedOrFirst);
+                ctx.interacted_outside.set(false);
             }
-            if !is_disabled && event.pointer_type() == "mouse" {
-                let next = !*ctx.open.peek();
-                ctx.handled_pointer_down.set(true);
-                if next {
-                    ctx.open_edge.set(OpenEdge::SelectedOrFirst);
-                    ctx.interacted_outside.set(false);
-                }
-                if BROWSER && let Some(trigger) = ctx.trigger_el.peek().as_ref() {
-                    let _ = trigger.focus();
-                }
-                ctx.set_open.call(next);
+            if BROWSER && let Some(trigger) = ctx.trigger_el.peek().as_ref() {
+                focus_no_scroll(trigger);
             }
+            ctx.set_open.call(next_open);
         }
     });
 
@@ -884,19 +974,21 @@ pub fn SelectTrigger(
         if let Some(handler) = on_click {
             handler.call(event.clone());
         }
-        if *ctx.handled_pointer_down.peek() {
-            ctx.handled_pointer_down.set(false);
-            return;
+        let mut state = TriggerGestureState {
+            handled_pointer_down: *ctx.handled_pointer_down.peek(),
+        };
+        let next = state.on_click(is_disabled, *ctx.open.peek());
+        if state.handled_pointer_down != *ctx.handled_pointer_down.peek() {
+            ctx.handled_pointer_down.set(state.handled_pointer_down);
         }
-        if is_disabled {
+        let Some(next_open) = next else {
             return;
-        }
-        let next = !*ctx.open.peek();
-        if next {
+        };
+        if next_open {
             ctx.open_edge.set(OpenEdge::SelectedOrFirst);
             ctx.interacted_outside.set(false);
         }
-        ctx.set_open.call(next);
+        ctx.set_open.call(next_open);
     });
 
     let handle_key_down = use_callback(move |event: KeyboardEvent| {
@@ -904,6 +996,9 @@ pub fn SelectTrigger(
             handler.call(event.clone());
         }
         ctx.pointer.set(false);
+        if *ctx.handled_pointer_down.peek() {
+            ctx.handled_pointer_down.set(false);
+        }
         if is_disabled {
             return;
         }
@@ -1326,7 +1421,7 @@ fn SelectContentInner(
                     } else if let Ok(content) = content_el.try_read()
                         && let Some(content) = content.as_ref()
                     {
-                        let _ = content.focus();
+                        focus_no_scroll(content);
                     }
                 });
                 auto_focus_timer.set(Some(AutoFocusTimerHolder(t)));
@@ -1350,10 +1445,12 @@ fn SelectContentInner(
     });
 
     let on_escape = use_callback(move |()| {
+        ctx.handled_pointer_down.set(false);
         ctx.interacted_outside.set(false);
         ctx.set_open.call(false);
     });
     let on_outside_pointer = use_callback(move |_is_right_click: bool| {
+        ctx.handled_pointer_down.set(false);
         ctx.interacted_outside.set(true);
         ctx.set_open.call(false);
     });
@@ -1601,7 +1698,7 @@ pub fn SelectItem(
         if ctx.highlighted.peek().as_deref() != Some(value_for_move.as_str()) {
             ctx.highlighted.set(Some(value_for_move.clone()));
             if BROWSER && let Some(el) = item_el.peek().as_ref() {
-                let _ = el.focus();
+                focus_no_scroll(el);
             }
         }
     });
@@ -1971,5 +2068,94 @@ mod tests {
         assert_eq!(find_typeahead_match(&items, "a", Some(0)), Some(2));
         assert_eq!(find_typeahead_match(&items, "av", Some(0)), Some(2));
         assert_eq!(find_typeahead_match(&items, "   ", None), None);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_touch_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        // Mouse pointerdown opens while setting the suppression flag; modal body swallows click.
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        assert!(state.handled_pointer_down);
+
+        // Escape clears the suppression flag.
+        state.clear();
+        open = false;
+        assert!(!state.handled_pointer_down);
+
+        // First touch tap: non-mouse pointerdown clears, then click opens on the first try.
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_programmatic_click_opens() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        state.clear();
+        open = false;
+
+        // Programmatic `.click()` after Escape is not consumed.
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_close_trailing_click_does_not_reopen() {
+        let mut state = TriggerGestureState::default();
+        let mut open = true;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(false)
+        );
+        open = false;
+        assert!(state.handled_pointer_down);
+
+        // Trailing click in the same event turn is consumed and must not reopen.
+        assert_eq!(state.on_click(false, open), None);
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_touch_pointerdown_then_click_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        // A second click toggles closed as usual (not stuck).
+        assert_eq!(state.on_click(false, open), Some(false));
+        open = false;
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
     }
 }
