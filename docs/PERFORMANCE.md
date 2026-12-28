@@ -231,6 +231,60 @@ The recorded baseline is useful for finding costs, even where it fails the produ
 - Defer only offscreen comparison demos. Exercise scroll, keyboard reachability, settings updates before load, return visits, focused inputs, draft retention, reserved layout and teardown. Verify all variants eventually work and no extra Wasm instances initialize before approach. Roll back any lost action, layout regression or new failure.
 - Evaluate menu latency separately in 9.2B. Warm P3 Variant p95 was 104 ms in both gallery conditions. Preserve the touch and desktop failures as explicit regression cases. A resource win alone cannot close the menu issue. Keep [device validation](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) open until paired evidence is available.
 
+## Phase 9.2A · Matched readiness baseline, failure triage and deferred companion gallery · 2026-12-27
+
+**Scope & revisions** — Phase 9.2A ran on `phase-9-1-performance-baseline` in two independently reversible commits, leaving `crates/` untouched and keeping the original 9.1 snapshot/baselines at `d8d0a46` and `2ab804e` intact:
+
+- `6cb0322` — **Readiness & analyzer v2.0** (`tools/perf/` only, zero product edits): shared `waitForPrimaryControlReady` barrier across `full-gallery`, `main-only`, `isolated`, and `isolated-gallery` (never waits for `compact=true` companion iframes; verifies enabled/actionable/responding; fails closed on timeout), consistent pre-scroll memory/frame snapshot, separate `verifyPostScrollCompanions` post-scroll verification (`settingsBeforeLoad`, `keyboardActivate`, `returnVisitRetained`, `clsAfterScroll`), `compareRuns`, and 4 new live Chromium negative/positive controls (`just perf-test`: **23/23 passing**).
+- `79a6f61` — **9.2A deferred companion gallery** (`apps/docs/` + scroll-into-view updates in `tools/docs-smoke.mjs`; **rollback revision: `6cb0322`**): pure Rust/Dioxus + `web-sys` `IntersectionObserver` (`rootMargin: 80px 0px`, `threshold: 0.01`) gated on `PrimaryEmbedReady`, deferring only `compact == true` comparison cards while keeping the primary preview eager, reserving measured heights, coalescing/replaying latest `(query, mode)` on ready, retaining mounted iframes across return visits, and providing keyboard-focusable `.docs-embed-activate` fallback buttons and hash activation. Verified `docs-smoke.mjs` **40/40 PASS** (0 errors), `cargo test -p docs` **7/7**, `just perf-test` **23/23**, and `just mirror just check` exit 0.
+
+### Empirical triage of the 4 baseline functional failures (unchanged product code)
+
+All 4 failures were reproduced directly in Chromium before editing product code; none were hidden or suppressed in 9.2A and all remain open for Phase 9.2B:
+
+1. **`host-background-picker` `scrollY` shift** (desktop & mobile; U1: 26/26 failure records, C1: 24/24, U2: 38, C2: 45): opening `.docs-bg-popover` calls `focus_first_or_self(&content)` in [popover.rs](../crates/ariadyne-ui/src/ui/popover.rs) / [overlay.rs](../crates/ariadyne-ui/src/motion/browser/overlay.rs) without `preventScroll: true`. Combined with `html { scroll-behavior: smooth }` in [docs.css](../apps/docs/assets/docs.css), focusing the popover smoothly scrolls the page across frames (`0 -> 2 -> 12 -> 35 -> 86 -> 165 -> 224 -> 262 -> 288 -> 369` desktop; `0 -> 151 -> 426` mobile) during and after dismissal.
+2. **Narrow touch P2 `host-variant-select` `first-input` miss** (`0/3` per arm in U2 & C2; warm `30/30` pass): in [select.rs](../crates/ariadyne-ui/src/ui/select.rs), `SelectTrigger`'s mouse `pointerdown` sets `handled_pointer_down = true` and opens the menu under `body { pointer-events: none }`, which swallows the trailing `click` event and leaves `handled_pointer_down` stuck `true`. The very next touch `tap()` returns early without opening and clears the flag.
+3. **Narrow touch P3 `full-page` `embed-rhythm-select` `"Weekly"` outside viewport** (`12/12` in U2 & C2; passes `isolated`): mobile iframe geometry places `iframeRect` at `y = 707.6..1067.6 px` at `hostScrollY = 0` inside the `844 px` host viewport; the `"Weekly"` option sits at `894.5..938.5 px` in host coordinates where the child iframe's `position: fixed` listbox cannot scroll the host document.
+4. **Narrow touch P3 `full-page` `sort-notes` `collision` at `340 px` height** (`12/12` in U2 & C2; passes `isolated`): in [dropdown_menu.rs](../crates/ariadyne-ui/src/ui/dropdown_menu.rs), `DropdownMenuTrigger`'s `on_pointer_down` does not filter `pointer_type == "mouse"`, so touch `pointerdown` opens the menu immediately under the finger (`1972 -> 1998 ms`) and the synthetic `click` 7 ms later (`2005 ms`) hits `dropdown-menu-item` and closes it. On 2/6 `320 px` attempts in U2, `hostScrollY` shifted `712 -> 564` leaving `iframeRectInHost.top = -32.2 px` and focus outside the iframe so `Escape` missed, causing 2 downstream `rejected-run` timeouts (`0` rejected runs in C2).
+
+### Matched environment and local release asset hashes
+
+- Host: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics (16 logical CPUs), 30.6 GiB RAM, `ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x00001900)), radv)`, `hardwareAccelerated: true`, DPR `1`, `59.9 Hz`, `1x` CPU, Chromium `159.0.8154.58`, `dx 0.7.12`, no `wasm-opt`.
+- Serialized runs with `--strict-idle`, identical seed (`20261227`), zero competing build processes.
+- Artifact paths under `target/perf/`: `baseline-92-unchanged-hwgpu` (U1, 5×20, 16 traces, 19m00s), `baseline-92-unchanged-touch` (U2, 3×10, 12 idle traces, 18m50s), `candidate-92a-deferred-hwgpu` (C1, 5×20, 16 traces, 18m52s), `candidate-92a-deferred-touch` (C2, 3×10, 12 idle traces, 17m46s).
+
+| Revision | Asset | File | Raw bytes | Gzip -9 bytes | SHA-256 |
+| --- | --- | --- | ---: | ---: | --- |
+| Unchanged (`6cb0322`) | `host.wasm` | `docs_bg-dxh38f621188395665d.wasm` | 4,320,513 | 1,568,478 | `887405714503048e10a649f71d717a89777d51ecb4b4670260c486a60c48a0f3` |
+| Unchanged (`6cb0322`) | `embed.wasm` | `docs-embed_bg-dxhbf5323d3335ff6b.wasm` | 6,033,816 | 2,150,215 | `747a66455062a2e960fe24a39b885950e640dbcb72ab5ecc5204cc41d1f265fd` |
+| Deferred 9.2A (`79a6f61`) | `host.wasm` | `docs_bg-dxh9e78521321add226.wasm` | 4,338,855 | 1,575,368 | `d5090a19ec01c446a53275108596d0f0f4eea778211b2d1ca9e551da41ef0c4f` |
+| Deferred 9.2A (`79a6f61`) | `embed.wasm` | `docs-embed_bg-dxhbf5323d3335ff6b.wasm` | 6,033,816 | 2,150,215 | `747a66455062a2e960fe24a39b885950e640dbcb72ab5ecc5204cc41d1f265fd` |
+
+Host delta: `+18,342` raw bytes (`+6,890` gzip-9 bytes); embed delta: `0` bytes. Both remain above the provisional 1.5 / 2.0 MiB delivery thresholds (tracked separately from concurrency).
+
+### Paired results: unchanged eager (U1/U2) vs deferred 9.2A (C1/C2) vs diagnostic `main-only`
+
+| Workload / Profile | Condition | Primary ready U → C (ms) | Pre-scroll embeds U → C | Deferred cards U → C | Pre-scroll Wasm U → C (Δ) | Pre-scroll CLS U → C | Post-scroll CLS (C) | Companion check (C) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 `desktop-1280` | `full-gallery` | 2,651.0 → **1,012.0** (`-1,639`) | 7 → **1** | 0 → 6 | 23.94 → **8.63 MiB** (`-15.31 MiB`) | 1.016 → 1.003 (`-0.013`) | 1.015 | 6/6, settings=yes, kb=yes, return=yes |
+| P1 `desktop-1280` | `main-only` | 1,037.0 → 1,003.0 (`-34`) | 1 → 1 | 0 → 6 | 8.50 → 8.56 MiB (`+64 KiB`) | 1.011 → 1.004 | — | 0/6 (intercepted) |
+| P2 `desktop-1280` | `full-gallery` | 2,838.0 → **2,059.0** (`-779`) | 8 → **1** | 0 → 7 | 25.19 → **8.50 MiB** (`-16.69 MiB`) | 1.014 → 1.005 (`-0.009`) | 1.008 | 7/7, return=yes |
+| P2 `desktop-1280` | `main-only` | 2,107.0 → 2,076.0 (`-31`) | 1 → 1 | 0 → 7 | 8.38 → 8.50 MiB (`+128 KiB`) | 1.009 → 1.003 | — | 0/7 (intercepted) |
+| P1 `mobile-390-touch` | `full-gallery` | 2,532.0 → **884.0** (`-1,648`) | 7 → **1** | 0 → 6 | 23.94 → **8.56 MiB** (`-15.38 MiB`) | 0.000 → 0.000 | **0.176** | 6/6, settings=yes, kb=yes, return=yes |
+| P1 `mobile-320-touch` | `full-gallery` | 2,486.0 → **868.0** (`-1,618`) | 7 → **1** | 0 → 6 | 23.88 → **8.56 MiB** (`-15.32 MiB`) | 0.000 → 0.000 | **0.180** | 6/6, settings=yes, kb=yes, return=yes |
+| P2 `mobile-390-touch` | `full-gallery` | 2,764.0 → **2,156.0** (`-608`) | 8 → **1** | 0 → 7 | 25.25 → **8.44 MiB** (`-16.81 MiB`) | 0.000 → 0.000 | **0.324** | 7/7, return=yes |
+| P2 `mobile-320-touch` | `full-gallery` | 2,705.0 → **918.0** (`-1,787`) | 8 → **1** | 0 → 7 | 25.25 → **8.44 MiB** (`-16.81 MiB`) | 0.000 → 0.000 | **0.329** | 7/7, return=yes |
+
+- **`Resource scope` flipped `fail` → `pass`** in both C1 (10/10 companion checks, 0 broken) and C2 (12/12, 0 broken). Primary control readiness on `full-gallery` now matches diagnostic `main-only` (`1,012` vs `1,003 ms` P1 desktop; `2,059` vs `2,076 ms` P2 desktop; `2,156` vs `2,157 ms` P2 390px, where `OrganismComposition`'s Follow reveal introduces a bimodal ~1.2 s step across both arms).
+- **Disclosed post-scroll CLS trade-off (narrow touch):** pre-scroll CLS stayed `0.000` on touch and improved `-0.009` to `-0.013` on desktop, but **post-scroll** CLS on mobile touch rose from `0.000` (eagerly resized before scroll) to `0.176–0.180` (P1) and `0.324–0.329` (P2) when compact placeholders resized to narrower wrapped embed heights after mounting (`ariadyne-embed-height`). Tightening per-variant/viewport height reservation can remove that shift in a follow-up.
+- **Unchanged non-gallery metrics (Phase 9.2B targets):**
+  - Warm Event Timing p95 still fails the 50 ms budget on desktop (`C1`: `94.8 ms` on `embed-rhythm-select`, `48–56 ms` on `host-variant-select`, `120.0 ms` max outliers on P2 Variant; `C2`: `96.0 ms`).
+  - Trace initiators in C1 remain unchanged (`__wbg_setProperty`: 399 host / `725.6 ms` + 323 embed / `648.6 ms`; `__wbg_removeProperty`: 148 embed / `498.4 ms` + 163 host / `210.5 ms`; `appendChildren`: `260.9 ms`; `__wbg_getBoundingClientRect`: 183 embed / `163.9 ms` style + `21.6 ms` layout; `__wbg_prepend` `:has()`: 36 / `114.0 ms`).
+  - Post-settle idle `FireAnimationFrame` loops remain (`C1`: `0/9` clean — 60/s host, 51/s isolated P3, 33/s isolated P1, 14 in isolated P2; `C2`: `1/12` clean).
+  - Functional fidelity remains `fail` strictly due to the 4 triaged baseline bugs (`C1`: `369/369` assertions, `24` failure records, `0` errors/rejected runs; `C2`: `391/415` assertions, `105` failure records, `0` errors/rejected runs — vs U1 `26` and U2 `99` with `2` rejected runs).
+  - All [9.1 external validation gaps](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) (real user browser/network, physical lower-end mobile, second browser engine, `PipelineReporter` tracks, local `wasm-opt`) remain open.
+- **Verdict:** **Keep `79a6f61`** (2.5–2.8× faster primary readiness on P1/P2 touch & desktop, `-15.3` to `-16.8 MiB` pre-scroll Wasm capacity, zero lost actions or broken companions, zero new functional failures; rollback SHA `6cb0322`). Proceed to Phase 9.2B for menu latency, idle rAF, and the 4 triaged overlay bugs.
+
 ## 9.2 · Optimization experiments in priority order
 
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.

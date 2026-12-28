@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — The [9.1 lab baseline](PERFORMANCE.md#phase-91-reproducible-baseline--2026-12-27) is recorded. Start 9.2 with measurement corrections and a reversible docs gallery experiment. User-environment, device, second-engine and presented-frame verification remain open and required before performance acceptance.
+**Status** — Phase 9.2A (readiness v2.0 + deferred companion gallery) is verified and kept (`6cb0322`, `79a6f61`): `resourceScope` flips to `pass`, saving `15.3–16.8 MiB` pre-scroll Wasm and `0.6–1.8 s` primary-control readiness with zero broken companions. Proceed to **9.2B** for warm menu latency, idle rAF loops, and the 4 empirically triaged overlay bugs. User-environment, device, second-engine and presented-frame verification remain open and required before performance acceptance.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -12,7 +12,7 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | --- | --- | --- | --- |
 | 9.1 lab | Reproduce the published composition and menu stalls. | Runner and tests at `cce4a3e`, results at `d8d0a46`. Desktop GPU, software rendering, CPU stress, touch emulation and local release. | Baseline captured with [known measurement limits](PERFORMANCE.md#baseline-review-and-next-experiment) |
 | 9.1 validation | Reproduce the original setup and collect device evidence against the unchanged baseline and the candidate. | Actual user browser and network, lower-end physical phone, second browser engine and presented-frame evidence. Keep toolchain differences explicit. | Open, required for sign-off |
-| 9.2 | Fix measurement gaps, test gallery deferral, then isolate menu and morph work. | [Responsiveness criteria](PERFORMANCE.md#provisional-acceptance-criteria), matched comparisons, no new functional failures and verified touch behaviour. | Starting with [9.2A](PERFORMANCE.md#baseline-review-and-next-experiment) |
+| 9.2 | Fix measurement gaps, test gallery deferral, then isolate menu and morph work. | [Responsiveness criteria](PERFORMANCE.md#provisional-acceptance-criteria), matched comparisons, no new functional failures and verified touch behaviour. | 9.2A kept (`6cb0322`, `79a6f61`; rollback `6cb0322`); 9.2B next |
 | 9.3 | Establish a small dashboard with a populated table, a login form, a partially completed order and a multi-step form using existing controls. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Planned |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
