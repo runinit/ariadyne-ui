@@ -63,6 +63,144 @@ Two Sort notes windows had 61 and 63 style updates. A third had no layout events
 | P5 | Button hover/press/release, selected group radius change, Tabs, rapid ShapeMorph retarget and theme slider during motion. | Compare gallery specimen vs docs, quiet vs full. Sample start/intermediate/end contours. Prevent invisible stale fills or dropped input. |
 | P6 | Scroll offscreen, hide tab, return and navigate away/back 20 times. Include a shader and sculpture as resource controls. | Track retained documents, listener/observer counts, canvas backing stores, GL contexts, Wasm pages and post-settle work. Verify working resume and no long catch-up step. |
 
+## Phase 9.1 reproducible baseline · 2026-12-27
+
+**Scope** — Measurement, attribution, validation tests and baseline evidence only. Zero runtime optimizations or product/Rust/CSS changes landed here; all fixes stay in 9.2. **Wave 9.1 remains open** until physical lower-end mobile, user-setup and second-browser-engine evidence are captured.
+
+### Tooling, validation and artifact locations
+
+- Developer-only runner under `tools/perf/` (`run.mjs`, `server.mjs`, `env.mjs`, `artifacts.mjs`, `analyze.mjs`, `workloads/{common,p1_assembly,p2_composition,p3_dropdowns,index}.mjs`), reusing `tools/browser.mjs` with real browser clocks (`performance.now()` + `performance.timeOrigin` per frame). Kept separate from frozen-clock `tools/parity/` and `tools/docs-smoke.mjs`.
+- Validation suite (`just perf-test` / `node --test tools/perf/test/*.test.mjs`): **14/14 passing** — 7 pure-Node analyzer tests (R-7 quantiles, missing Event Timing kept `null`, rAF proxy vs Event Timing separation, gzipped trace parsing + initiator attribution + host/embed split, idle rAF detection, budget gating on SwiftShader/throttling/single engine, report rendering) and 7 live headless Chromium negative controls (missing control, broken open, broken Escape, broken focus return, injected `deliberateStyleStorm()` style/layout thrash attribution, recurring idle rAF leak vs static page, and symmetric A/B route interception).
+- Stable git-ignored artifact paths under `target/perf/`:
+  - `target/perf/published-snapshot/` — verbatim loopback replay cache of `https://runinit.github.io/ariadyne-ui/` + `snapshot-meta.json`
+  - `target/perf/baseline-published-hwgpu-f942c42/` — primary hardware-accelerated desktop baseline (`desktop-1280`, P1–P3, 5 visits × 20 warm reps, 16 traces, 19m25s)
+  - `target/perf/baseline-published-desktop-f942c42/` — default headless SwiftShader baseline (`desktop-1280`, P1–P3, 5×20, 16 traces, 19m25s)
+  - `target/perf/baseline-published-cpu4x-f942c42/` — calibrated 4× CPU throttle stress (`desktop-cpu4x`, P1+P3, 5×20, 8 traces, 35m58s)
+  - `target/perf/baseline-published-touch-f942c42/` — narrow touch viewports (`mobile-390-touch,mobile-320-touch`, P1–P3, 3×10, `--no-traces`, 12 idle traces still captured, 17m15s)
+  - `target/perf/baseline-local-release/` — local mirror release build verification (`desktop-1280`, P1–P3, 3×10, 16 traces, 9m48s)
+  - `target/perf/latest` and `target/perf/latest.json` — pointer to the most recent run
+
+### Verified deployment provenance and asset hashes
+
+Published URL: `https://runinit.github.io/ariadyne-ui/`. Runs 1–3 reported provenance **`verified`** via GitHub Deployments API (`deployment.id = 8889257276`, commit `f942c4293c7e5b20e9d2948632be71255d9e0c19`, `pages.yml` run `52177538570`, built with `dx 0.7.10` + `wasm-opt -Oz --all-features`). Run 4 (`touch`) conservatively reported `unknown` due to a 2 s CDN edge header mismatch (`last-modified` `22:03:52` vs `22:03:50 GMT`, `etag` `W/"6b318b48-2a1"` vs `W/"6b318b46-2a1"`) while pointing to the same deployment SHA `f942c42`.
+
+| Source | Asset | File | Raw bytes | Gzip -9 bytes | SHA-256 |
+| --- | --- | --- | ---: | ---: | --- |
+| Published `f942c42` (CI `-Oz`) | `host.wasm` | `docs_bg-dxhc0bb5e138c8fcd31.wasm` | 4,145,934 | 1,571,598 (1.50 MiB) | `a5b2f48aa18c54df242c0b94a2f7582b5202a4b958e824fc51515104330db44a` |
+| Published `f942c42` (CI `-Oz`) | `embed.wasm` | `docs-embed_bg-dxh82b3cd708098a5c0.wasm` | 5,775,725 | 2,151,184 (2.05 MiB) | `ca4c980d57cc66a856f711fcfde684ca3bec0b58d591b6126f4a8acaa5f26a07` |
+| Local release (`9ccc483`, no `wasm-opt`) | `host.wasm` | `docs_bg-dxh38f621188395665d.wasm` | 4,320,513 | 1,568,478 (1.50 MiB) | `887405714503048e10a649f71d717a89777d51ecb4b4670260c486a60c48a0f3` |
+| Local release (`9ccc483`, no `wasm-opt`) | `embed.wasm` | `docs-embed_bg-dxhbf5323d3335ff6b.wasm` | 6,033,816 | 2,150,215 (2.05 MiB) | `747a66455062a2e960fe24a39b885950e640dbcb72ab5ecc5204cc41d1f265fd` |
+
+Note: the local machine has `dx 0.7.12` (emitting a version mismatch warning against `dioxus 0.7.10` in `Cargo.lock`) and no `wasm-opt` binary; `[profile.wasm-release]` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`) produced near-identical gzip-9 sizes.
+
+### Environment and conditions tested
+
+- Host: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics (8 cores / 16 logical CPUs), 30.6 GiB RAM (`31,365.8 MiB`), Linux `7.4.0-6-cachyos`, `loadavg` `0.47–1.46` (desktop/cpu4x) and `3.03` (touch).
+- Browser: Chromium `159.0.8154.58`, clean profile, 0 extensions, DPR `1`, measured refresh `59.9 Hz`, serialized runs with `--strict-idle` (zero competing build processes).
+- GPU backends compared: hardware-accelerated `ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x00001900)), radv)` (`--gpu=hardware`, `hardwareAccelerated: true`) vs default headless SwiftShader (`hardwareAccelerated: false`).
+
+### Cold loading and resource scope (`full-gallery` vs `main-only` vs `isolated`)
+
+| Workload | Condition | Ready embeds | Total Wasm (`hwgpu` 1×) | First usable (`hwgpu` 1×) | First usable (`cpu4x` 4×) | LCP / CLS (`hwgpu` 1×) |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| P1 Assembly | `full-gallery` | 7 | 23.56 MiB | 3,189 ms | **11,832 ms** | 600 ms / 1.017 |
+| P1 Assembly | `main-only` | 1 | 8.44 MiB (`-15.13 MiB`) | 1,238 ms | 4,699 ms | 588 ms / 1.016 |
+| P1 Assembly | `isolated` | 0 extra | 2.56 MiB | 389 ms | 1,426 ms | 328 ms / 0.003 |
+| P2 Composition | `full-gallery` | 8 | 24.75 MiB | 2,615 ms | — | 580 ms / 1.015 |
+| P2 Composition | `main-only` | 1 | 8.31 MiB (`-16.44 MiB`) | 827 ms | — | 572 ms / 1.008 |
+| P2 Composition | `isolated` | 0 extra | 2.38 MiB | 324 ms | — | null / 0.057 |
+| P3 Dropdown Menu | `full-page` | 1 | 7.56 MiB | 682.5 ms | 2,736.5 ms | 510 ms / 1.009 |
+| P3 Dropdown Menu | `isolated` | 0 extra | 1.81 MiB | 141 ms | 494 ms | null / 0.000 |
+
+- Desktop docs host routes show CLS `1.003–1.017` (SPA mount + dynamic `ariadyne-embed-height` resize) versus `0.000–0.003` on isolated Assembly/DropdownMenu (`0.000` on narrow touch).
+- Local release build (`baseline-local-release`) closely reproduces the published snapshot: P1 `23.88` vs `8.50` vs `2.63 MiB`, P2 `25.19` vs `8.38` vs `2.44 MiB`.
+- `OrganismAssembly` intentionally defaults to `default_assembled: false` / `auto_assemble: false` (starts `scattered`); the runner measures initial gather by clicking **Assemble** and runs the P1 idle trace after reaching `usable`.
+
+### P1–P3 interaction distributions, miss rates, spread and outliers
+
+> **Measurement separation** — `eventTimingDurationMs` and `presentationDelayMs` come strictly from matched `PerformanceEventTiming` entries (`null` when omitted, never `0`; 41 entries missed on P3 `main-only` under 4× throttle). `rafCallbackProxyMs` (pointerdown → 2nd rAF after DOM observation) is tracked separately and never represents presented pixels.
+
+| Workload | Condition | Control (scope) | Phase / motion | `hwgpu` 1× ET med / p95 / max (ms) | `hwgpu` >50 ms / >100 ms | `hwgpu` spread (Δ) | `hwgpu` usable p95 (ms) | `cpu4x` 4× ET med / p95 / max (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 | `full-gallery` | Variant Select (`host`) | mid-motion | 116.0 / 180.0 / 192.0 | — | 104–192 (Δ88) | 113.4 | 476.0 / 562.0 / 584.0 |
+| P1 | `main-only` | Variant Select (`host`) | mid-motion | 136.0 / 166.0 / 168.0 | — | 112–168 (Δ56) | 101.4 | 448.0 / 576.0 / 616.0 |
+| P1 | `full-gallery` | Variant Select (`host`) | first-input | 72.0 / 78.4 / 80.0 | — | 72–80 (Δ8) | 56.6 | 320.0 / 334.4 / 336.0 |
+| P1 | `full-gallery` | Variant Select (`host`) | warm settled | 48.0 / 80.0 / 120.0 | 25.7% / 2.0% | 48–56 (Δ8) | 58.3 | 272.0 / 312.0 / 368.0 |
+| P1 | `main-only` | Variant Select (`host`) | warm settled | 56.0 / 88.0 / 128.0 | 57.4% / 3.0% | 40–72 (Δ32) | 60.6 | 264.0 / 288.0 / 368.0 |
+| P2 | `full-gallery` | Variant Select (`host`) | warm settled | 48.0 / 64.0 / 112.0 | 34.7% / 1.0% | 48–56 (Δ8) | 46.0 | — |
+| P2 | `main-only` | Variant Select (`host`) | warm settled | 48.0 / 88.0 / 176.0 | — | 48–80 (Δ32) | 60.8 | — |
+| P2/P3 | `full-gallery` / `main-only` | Background Picker (`host`) | warm settled | 24.0–32.0 / 32.0–48.0 / 72.0 | — | 24–48 | 17.4–22.9 | 104.0 / 168.0–208.0 / 272.0 |
+| P3 | `full-gallery` | Variant Select (`host`) | first-input | 120.0 / 128.0 / 128.0 | — | — | 65.4 | 376.0 / 689.6 / 760.0 |
+| P3 | `full-gallery` | Variant Select (`host`) | warm settled | 48.0 / **104.0** / 128.0 | 25.7% / 8.9% | — | 80.6 | 304.0 / **608.0** / 672.0 |
+| P3 | `main-only` | Variant Select (`host`) | warm settled | 48.0 / **104.0** / 120.0 | — | 48–72 (Δ24) | 83.1 | 304.0 / 597.6 / **2,064.0** |
+| P3 | `full-page` | Sort notes DropdownMenu (`embed`) | first-input | 56.0 / 68.4 / 72.0 | — | — | 49.4 | 212.0 / 256.0 / 256.0 |
+| P3 | `full-page` | Sort notes DropdownMenu (`embed`) | warm settled | 40.0 / 56.0 / 80.0 | 10.4% / 0.0% | — | 37.3 | 140.0 / 220.0 / 376.0 |
+| P3 | `isolated` | Sort notes DropdownMenu (`isolated`) | warm settled | 32.0 / 40.0 / 72.0 | 0.9% / 0.0% | — | 26.4 | 128.0 / 166.0 / 384.0 |
+| P3 | `full-page` | `Review rhythm` Select (`embed`) | warm settled | 72.0 / 96.0 / 104.0 | 54.5% / 4.5% | — | 70.9 | 280.0 / 398.8 / 512.0 |
+| P3 | `isolated` | `Review rhythm` Select (`isolated`) | warm settled | 72.0 / 88.0 / 96.0 | — | — | 64.1 | 280.0 / 468.0 / 544.0 |
+| P3 | `full-page` | Menubar (`embed`) | warm settled | 24.0 / 43.6 / 48.0 | 0.0% / 0.0% | — | 32.4 | 112.0 / 183.2 / 192.0 |
+
+- **Preserved outliers** — P1 `main-only` mid-motion Variant Select `232.0 ms` ET / `202.8 ms` rAF proxy (SwiftShader run); P2 `main-only` warm Variant Select `129.9 ms` usable / `129.7 ms` DOM obs (`hwgpu`); P3 `main-only` warm Variant Select **`2,064.0 ms`** ET max (`cpu4x`).
+- **Local release verification** (`baseline-local-release`, `hwgpu`, 3×10) reproduced the same profile: desktop first visible response `90.8 ms` p95 (`fail`), menu usable `62.2 ms` p95 (`pass`).
+- **P2 gallery scroll** (`hwgpu`, 240 frame deltas): `p50 = 16.7 ms`, `p95 = 16.7 ms`, `max = 33.3 ms`, `0` stalls `>50 ms` (`37` frames `>16.7 ms`).
+- **Key A/B takeaway** — Suppressing companion embeds (`main-only`) reclaims **15.1–16.4 MiB** Wasm capacity and cuts cold readiness by **2.6×–3.2×** (`11.83 s -> 4.70 s` at 4× CPU), **but does not bring settled menu opens below 50 ms**. Phase 9.2 must address both gallery concurrency (9.2A) and menu/morph style-recalculation churn (9.2B/C).
+
+### Trace analysis, style-recalculation initiators and host/child split
+
+400 ms windows after `blink.user_timing` marks on `baseline-published-hwgpu-f942c42` (reproduced identically in `baseline-local-release`):
+
+- **Host Variant Select open**: `89–120` `UpdateLayoutTree` events (**`178.7–220.2 ms`**, up to `253.6 ms` on P2), `38–61` `Layout` events (`5.6–24.7 ms`), predominantly on host (`80–106` host vs `0–37` embed, `0` unattributed).
+- **Embedded `Sort notes` open**: `70–88` `UpdateLayoutTree` (`69.6–74.7 ms`), rising to `101–142` (`130.9–132.3 ms`) on 10 same-item pointer moves and `87–147` (`81.2–106.8 ms`) on rapid reopen; in `full-page`, **`18–65`** style updates bled onto the host document while driving only the iframe.
+- **Embedded `Select` (`Review rhythm`)**: `75–78` `UpdateLayoutTree` (`177.7–200.8 ms`); **Embedded `Menubar`**: `21–29` (`24.9–33.7 ms`).
+
+Top attributed `wasm-bindgen` call-stack initiators across `hwgpu` attribution traces (`cpu4x` confirms the same top culprits):
+
+| Initiator | Side | Reason / target | Count | Style (ms) | Layout (ms) |
+| --- | --- | --- | ---: | ---: | ---: |
+| `__wbg_setProperty_7aa282a8694fc8fb` | host / embed | Inline CSS style mutated (`DIV.v-listbox.v-menu.v-glide`, `DIV.v-assembly-part`, `HTML`) | 388 / 282 | 805.6 / 537.0 | 0.0 |
+| `__wbg_removeProperty_6f4bb7cb64ab039a` | embed / host | Inline CSS style mutated (`BUTTON#studio-variant.v-morph-host`, `BUTTON.v-ibtn.v-morph-host`) | 120 / 155 | 421.5 / 241.8 | 0.0 |
+| `__wbg_getBoundingClientRect_ae727aef4c0bb590` | embed | Forced read interleaved with writes (host Variant single open: 38 calls / 57.7 ms) | 209 | 179.5 | 23.1 |
+| `__wbg_removeAttribute_ccfe4280b03351c5` | host | Attribute mutation | 13 | 112.3 | 0.0 |
+| `__wbg_setAttribute_5fe717852975bc3c` | embed / host | SVG `path d` + state attributes | 487 / 121 | 83.3 / 100.7 | 87.2 / 0.0 |
+| `__wbg_prepend_44cd400d41dcfa29` | embed | `Affected by :has()` on `HTML`/morph host when prepending `svg.v-morph` (`cpu4x`: 16 / 255.0 ms) | 31 | 96.1 | 0.0 |
+
+Additional single-window forced reads: `__wbg_getPropertyValue_0ae5a48121a1aea9` (`23` host / `44.6 ms` on Variant, `24` host / `122.9 ms` on Background Picker after `HTML` style mutation), `__wbg_focus_47bc399552d77bfa` (`6` host / `48.7 ms` across `1,349` elements), `__wbg_getTotalLength_855d581e349eac6c` (`11` host / `12.5 ms`). `FunctionCall` outliers (`344.2–348.8 ms` in host JS callback `u` on `bg-picker`/`select`; `210.6–232.8 ms` on `cpu4x`) reflect minified wasm-bindgen callback frames on the host/embed main thread.
+
+### Memory lifetime, post-settle idle RAF and functional findings
+
+- **20 open/close cycles (P3)**: `isolated` Sort notes stayed flat (`2.16 -> 2.23 MiB` Wasm, `5.60 -> 5.51 MiB` JS heap, `93 -> 93` DOM, `1 -> 1` morph SVG); `full-page` grew host Wasm `6.75 -> 7.47 MiB` and JS heap `21.86 -> 27.95 MiB` while DOM (`1,301`) and morph SVGs (`12`) stayed constant (monitor allocation retention over longer cycles in 9.2).
+- **Post-settle idle `FireAnimationFrame`**: `p2-isolated` recorded **`0` callbacks** over `5.57 s` (`hwgpu`) and `5.29 s` (`320px`), confirming stillness detection works. Host docs pages (`p1`/`p2` `main-only` and `full-gallery`) kept firing `60/s` mutating `<path d>` while idle (pointer at `(1, 1)`), `p3-isolated` fired `51/s` mutating `<path d>` after 20 cycles, and `p1-isolated` recorded `33` callbacks in the 1 s tail after reaching `usable` (`canvas.v-assembly-particles`, `section.v-organism`).
+- **Desktop functional checks**: `263/263` assertions passed (`0` failures) in both SwiftShader and `hwgpu` runs, including gallery submenu nested Escape/focus return, Replay, Scatter/Assemble, all 6 choices, mid-motion interrupt, chat draft retention across scroll, and typeahead. Only desktop interaction failure: `host-background-picker` shifted `window.scrollY` on open (`23/404` SwiftShader, `28/404` `hwgpu`, `10/124` local).
+- **Narrow touch findings (`390×844` and `320×844`, `hwgpu`)**: `265/289` assertions passed (`24` failed) — embedded `Select` (`Review rhythm`) `"Weekly"` option positioned outside the viewport (`12/12` `full-page`; passes `isolated`), `sort-notes` `collision` at `340px` height failed to open (`12/12` `full-page`; passes `isolated`), P2 `host-variant-select` `first-input` touch tap missed open (`0/3` per arm; warm `30/30` passed), and `host-background-picker` shifted `window.scrollY`.
+
+### Reproduction commands
+
+```bash
+# Unit + live Chromium negative controls (14 tests)
+just perf-test
+
+# Build local release bundles in short Btrfs mirror (avoids 256-byte ConstStr limit)
+just mirror just docs-build
+just mirror dx build --package gallery --web --release
+
+# Primary hardware-accelerated baseline against cached/verified published snapshot
+MIRROR=$(tools/mirror.sh --path)
+just docs-perf --source=published --published-url=https://runinit.github.io/ariadyne-ui/ \
+  --snapshot-dir=target/perf/published-snapshot \
+  --gallery-dir="$MIRROR/target/dx/gallery/release/web/public" \
+  --workloads=p1,p2,p3 --conditions=full-gallery,main-only,isolated \
+  --profiles=desktop-1280 --visits=5 --reps=20 --gpu=hardware --strict-idle \
+  --run-id=baseline-published-hwgpu-f942c42
+```
+
+### Outstanding hardware and browser gaps (Wave 9.1 stays open)
+
+- Actual user browser profile, extensions, display refresh rate, GPU path and live network/cache on GitHub Pages.
+- Physical lower-end mobile browser (CPU throttling cannot emulate phone GPU, memory pressure or thermal throttling).
+- Second browser engine (Firefox/Gecko or WebKit/Safari; only Chromium `159.0.8154.58` is wired in Playwright here).
+- `PipelineReporter` presented-pixel frame tracks for the active-motion work budget.
+- Local `wasm-opt` binary absent (`dx 0.7.12` local vs CI `dx 0.7.10` + `wasm-opt -Oz`).
+
 ## Provisional acceptance criteria
 
 These are proposed product targets. Record failures openly and revise thresholds only with a measured reason. Use controlled lab checks for regression detection and real devices for acceptance.
