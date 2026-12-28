@@ -4,6 +4,8 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
+**Latest local checkpoint** — [9.2C3 validation and decisions](#92c3-validation).
+
 ## Initial evidence · 2026-12-27
 
 Source inspection used `f942c42`. For the following experiment we fetched the public Pages assets and replayed them unchanged on loopback under `/ariadyne-ui/` with the project's [Chromium launcher and static server](../tools/browser.mjs). The deployed commit was not verified. Use the hashes to identify the actual snapshot.
@@ -567,6 +569,191 @@ Every paired idle check used `neutralWaitMs = 1500` with zero synthetic `pointer
   5. Keep the minimal `core` tier free of optional charts, WebGL, and docs data.
 - **Keep Phase 9.1 external validation open** (actual user browser/profile/extensions/network/refresh rate, physical lower-end mobile, second browser engine, `PipelineReporter` presented-frame tracks, local `wasm-opt`).
 - **Checkpoint:** Ready for review before broader Phase 9.2C–D scheduling/graphics work (10/100/500 mounted morph scaling first). Phase 9.3 stays gated.
+
+## 9.2C3 validation
+
+**2026-12-28 · Review requested.** Keep the regression tests and geometry fix. Withhold performance acceptance. Composition, Select and Sort notes met the original desktop warm goals on repeat, but Assembly's first reopen is slower and the 100-active fixture still misses cadence. The 20 ms visible-response objective is unverified. See [the measurements](#repeated-real-pages), [the timing limits](#can-visible-feedback-reach-20-ms-or-10-ms) and [the decision](#c3-review-decision).
+
+### What changed
+
+- `01124db` added opt-in morph counters, the C2 gallery fixture and standalone probes. `750b8da..e8c1ee8` brought the C1 hit checks, guarded clicks, 20-cycle assertions, separate hardware classes and two idle modes into this branch. `8cb8488` fixed the smooth-scroll test race.
+- `b6402b9` preserves live morph identity through repaints. `ae7b1d1` reuses resting and offscreen bodies, skips unnecessary geometry and transform work and handles visibility changes. `a6f9b1f` mirrors the embedded widget on the root, removing the broad hero-background selector. `bac24dc` and `de79e92` separated Select tracing and added runtime controls.
+- `24ab0f5` redacts cycles on the current recursion path and keeps repeated snapshots. `62ae097` excludes traced durations from ordinary summaries and budgets while retaining traced errors and rejected runs. The tests include a slow trace, a failing trace, missing values and diagnostic-only groups. A lost historical snapshot can be read from the same visit's primary readiness result. Without equivalent evidence the field stays unknown.
+- `3cf780a` added adversarial browser checks. `ff6510b` added digest-checked fresh contexts, an analysis-only replay command and pooling with distinct visit numbers.
+
+### Audit of the six preserved runs
+
+All artifact names below are relative to local `target/perf/`. The original `phase92c-{pre,post}-{hwgpu,touch,cpu4x}` directories remain intact. Each arm's full host and embed hashes matched all three manifests and the files on disk. Seed `20261227`, hardware-accelerated Chromium 159 on a Radeon 780M, Ryzen 8945HS, local release builds with dx 0.7.12 and Dioxus 0.7.10. No local wasm-opt pass. Corrected reports are under `phase92c3/replay/{pre,post}-{hwgpu,touch,cpu4x}`. Counts are per arm.
+
+| Profile | Assertions | Ordinary / traced actions | Paired idle checks | Ordinary responses ≥200 ms, pre → post | Diagnostic responses ≥200 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 192/192 | 450 / 18 | 8/8 | 0 → 0 | 0 → 0 |
+| Emulated touch | 359/359 | 900 / 0 | 12/12 | 0 → 0 | 0 → 0 |
+| Desktop 4× CPU | 143/143 | 306 / 14 | 3/3 | 15 → 6 | 8 → 4 |
+
+No skipped assertions, rejected visits, incomplete interactions or failed actions. Both the real neutral pointer and synthetic outside traces were clean in every pair. Desktop visit 0 verified 20 opens and 20 closes in each Sort notes scope. In full-page 4× CPU visit 2, Sort notes first input measured 184 → 152 ms. Both builds completed all 10 warm opens, the pointer sweep, keyboard typeahead, outside dismissal, collision and rapid reopening. The saved standard desktop **warm repeat** budget changed from 40 to 48 ms worst group p95, with menu usability 14.3 → 11.3 ms. First opens are separate. In particular the first Select press uses Escape and the second selects Weekly, even though both rows say warm. Assembly Replay precedes the settled input and Composition's standard setup already used Variant.
+
+#### All ≥200 ms responses
+
+The `responses-200ms.json` file beside each replay contains every qualifying action, including visit, phase, condition, trace flag and timing breakdown. All 33 were 4× CPU pointerdowns on first opens. Ranges below are milliseconds across actions, rounded independently. The components come from Event Timing, whose duration is quantized. Usability comes from the separate control probe.
+
+| Build and sample | Route | n | Duration | Input delay | Processing | Presentation delay | Usable |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pre ordinary | Assembly Variant | 8 | 208–312 | 10–56 | 106–132 | 57–125 | 104–129 |
+| Pre ordinary | Sort notes | 1 | 208 | 10 | 163 | 36 | 158 |
+| Pre ordinary | Select | 6 | 216–312 | 6–11 | 162–259 | 41–51 | 157–253 |
+| Post ordinary | Assembly Variant | 6 | 200–280 | 12–54 | 96–179 | 56–83 | 94–175 |
+| Pre diagnostic | Assembly Variant | 4 | 208–376 | 10–109 | 149–156 | 46–115 | 146–153 |
+| Pre diagnostic | Sort notes | 2 | 232–240 | 10–12 | 188–205 | 17–40 | 184–199 |
+| Pre diagnostic | Select | 2 | 240–248 | 8–10 | 183 | 49–55 | 180–181 |
+| Post diagnostic | Assembly Variant | 4 | 240–304 | 44–65 | 134–160 | 62–92 | 132–156 |
+
+Processing was the largest component in each slow input. Five of the six remaining ordinary stalls were mid-Replay, one was settled main-only. Both main-only and full-gallery remained expensive. The two candidate Replay trace windows contain 155–162 ms of UpdateLayoutTree and 16–17 ms of Layout over 400 ms. These windows include motion after the press and cannot assign that cost to a particular ordinary input. Keep the 4× CPU stress issue open. It does not establish device latency.
+
+### Browser regression and correction
+
+In `phase92c3/{pre-initial,post-initial,fix1-geometry}`, an equal-height peer moves before the resting Select. Its top changes from 157 to 417 px. Document height stays 900 px. There is no scroll, resize, pointer entry or CSS hover. Moving to 5 px above the new top raises the stationary control's outline by 2.92 px. The baseline also raised the moved outline by 2.92 px. The original candidate produced zero at the new location. The cache could stay stale indefinitely when the pointer was far from the old bounds.
+
+`45531ca` adds one page-level child-list observer. A delivery with removals and insertions invalidates the shared layout epoch. The next engine pass reads fresh positions. It does not schedule a frame, observe SVG or style attributes, or change the spring, renderer or tab behavior. This covers same-delivery reorders. CSS-only positioning and moves split across separate mutation deliveries are outside this control.
+
+- The corrected build produced 2.92 px at the new edge and zero at the old one. All 12 checks passed including real element width 400 → 260 → 400 px with fitted outline, viewport resize, scroll wakeup, offscreen suppression and return, simulated visibility change and return, reduced motion, leave and touch cancellation. Hero transparency passed in light and dark and the live embed followed light → dark → light.
+- Earlier `c2-morph/pre-vs-post-parity.json` found 72/72 pixel matches and ten DOM differences. On the ten MultiSelect and Organism Composition states, the baseline lost `data-hover` while CSS hover remained active in all ten mouse cases. All ten touch cancels passed there. Both later builds passed all 20 cases with correct leave/cancel behavior. See `phase92c3/{pre-hover-gate,post-hover,fix1-hover-gate}.json`. In `parity-post-fix1-gate.json` all 72 original desktop comparisons against the corrected build matched in DOM and pixels.
+- Exact local releases pre, post and fix1 each passed 68/68 `just perf-test-release` tests with zero skips and 40/40 `just docs-smoke --skip-build` checks. See `phase92c3/{pre,post,fix1}-gate`. The first Replay pilot rejected the action because it expected gathering at 100 ms. The source schedules gathering at 1550 ms. `6cc172e` verifies the transition from usable to scattered at the original 100 ms before measuring Variant. Retained `pilot/fix1-expanded-pages` records the rejection. The corrected pilots are `pilot/fix1-scatter-*`.
+
+### Exact artifacts
+
+SHA-256 values below identify the Wasm referenced by the active page. The gallery directories can contain stale, unreferenced files. Sizes are raw / local gzip -9 bytes, including the gzip filename. The published path, actual content encoding, caching and optimizer output remain open.
+
+| Build | Payload | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `baseline-92c-5c61ff0` | Host | 4,388,755 / 1,595,841 | `38e277d59bebe81cf2fe581d7a74d5a857f0972ef990779a87ad2282b6eecaa0` |
+| Pre | Embed | 6,084,753 / 2,175,513 | `9b26f9f68bd6bbcee0476b46825db8205ad07c1464c93fa8fc2c26a582763a9e` |
+| Pre | Gallery | 8,341,052 / 2,879,099 | `a93ee67f864e745c506c723eab51d128f7cc76c570e2f6ef9f923cfa9a9dbe14` |
+| `c2-builds/post-exp3-*` | Host | 4,389,692 / 1,595,737 | `7940fc21da12e1bc979c427f58bfaba564f868897511091fbe6e9725fcbaef0c` |
+| Post | Embed | 6,086,033 / 2,176,402 | `0fb236a4c79d0b90c0ef53992ada634f9d0eda65dad84280938f48e88e018e5e` |
+| Post | Gallery | 8,342,167 / 2,879,418 | `511af35d600f51f04c167b4175580cc9b7088eac403afe7c9d420f831dd4b0f0` |
+| `phase92c3/fix1-*` | Host | 4,390,414 / 1,596,021 | `f14891d6631a41045d790a507bb19c9e5aa8e34e19237f0c1acba58ef7dbff01` |
+| Fix1 | Embed | 6,086,818 / 2,176,740 | `ca2e4bde58ab64539fa24bd0e770246cb90a40251596ba4f71e8e504fcf91972` |
+| Fix1 | Gallery | 8,342,918 / 2,879,360 | `0f0ebdb6220a470f5a2aba8ea450a4a896d0d8efc6a137fec1a739ac9529fd0f` |
+
+The embed stylesheet shrank from 3,904 / 1,156 to 3,853 / 1,149 bytes. The host remains over the 1.5 MiB investigation line and the embed remains over 2 MiB compressed. Keep the delivery gate open.
+
+### Repeated real pages
+
+Each arm used three batches of ten fresh visits per condition. The order was baseline then candidate, candidate then baseline, baseline then candidate. The GPU, browser, seed, endpoints, verified Wasm and idle preflight were fixed within each arm. No traces contributed to these samples. Under `phase92c3/`, `c3-{pre,post}-select-{1,2,3}` is the original-build Select comparison. Its full-page first-open p95 was 64 → 40 ms and isolated was 64 → 48 ms. The table uses the separate corrected-build comparison `b-{pre,fix1}-{select,pages,touch}-{1,2,3}`. A terminated command left `b-pre-touch-3` empty before saving results. Both arms of that pair ran under fresh IDs `b2-{pre,fix1}-touch-3`. Pooled directories omit the batch suffix. Visits are zero-based with offsets 0, 10, 20.
+
+We checked each of the 18 completed raw files against its live report after reload. The cold-load and interaction summaries matched, including all 240 cold samples. The shared pre-scroll snapshots matched the original readiness snapshots. All 3,240 resource entries agreed with their per-role counts. The 2,100 actions included one baseline failure. On `b-pre-pages-1` visit 8 Composition opened, dismissed and restored focus but scrollY moved 440 → 423 px. Its duration stays in the sample and its pooled report fails. All 1,050 corrected actions passed. Neither arm had a ≥200 ms response.
+
+**Event Timing** in ms, shown as median / p95 / maximum (visit of maximum). The source reports also identify the worst visit by median. ET means Event Timing. Each cell has 30 observations except the two touch repeats per arm with 300 each and the corrected isolated Sort notes repeat with 28/30. Missing entries stay missing.
+
+| Real route and condition | Pre first | Fix1 first | Pre repeat | Fix1 repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Composition Profile Variant, full gallery | 48/52.4/56 (4) | 40/44.4/48 (16) | 24/32/32 (1) | 24/32/32 (1) |
+| Select, full page | 56/56/56 (0) | 40/44.4/48 (11) | 24/32/32 (6) | 24/28.4/32 (6) |
+| Select, isolated | 56/64/64 (3) | 40/48/48 (7) | 24/48/48 (0) | 32/48/48 (4) |
+| Sort notes, full page | 48/48/48 (0) | 40/48/48 (11) | 24/32/40 (11) | 24/40/48 (22) |
+| Sort notes, isolated | 40/48/48 (8) | 32/40/40 (7) | 24/40/40 (3) | 24/48/48 (0) |
+| Assembly Replay, full gallery | 56/60.4/64 (0) | 48/72/72 (4) | — | — |
+| Assembly Variant, full gallery | 88/88/88 (1) | 88/88/88 (2) | 40/40/40 (0) | 48/68.4/72 (1) |
+| Assembly main only, touch 390 | 152/164.4/168 (9) | 144/160/184 (3) | 56/96/136 (4) | 56/120/136 (28) |
+| Assembly main only, touch 320 | 152/160/168 (15) | 144/160/168 (23) | 56/96/136 (20) | 56/120/136 (25) |
+
+Cold full-gallery readiness, independently measured before the menu timings, improved in every batch. Across 30 visits Assembly was 980/1049.2/1070 (10) → 954/1029/1036 (0) ms. Composition was 993.5/1021.3/1030 (5) → 916.5/942/960 (16) ms. The earlier Assembly median increase did not recur.
+
+### Can visible feedback reach 20 ms or 10 ms?
+
+Keep the original budgets and measure an additional objective of ≤20 ms p95 input to visible response, with 10 ms as a stretch. Aim for processing ≤10 ms and a usable menu within 20 ms on first open and 10 ms on repeat. [Event Timing](https://www.w3.org/TR/event-timing/) rounds duration to 8 ms and clamps the observer threshold to at least 16 ms. The separate first-input event can be reported below that threshold. The harness requests zero but cannot see every short event. Missing observations cannot be counted as fast, and an interpolated p95 between buckets is not sub-millisecond precision. A 60 Hz refresh takes about 16.7 ms. Neither a callback nor a DOM change proves pixels were displayed.
+
+**Fix1 component p95s** in ms, first / repeat. Delay and processing use pointerdown. Presentation is the nonnegative residual after subtracting delay and processing from the rounded duration. Each column is a separate percentile. DOM observation and usable hit target are high-resolution proxies from the capture listener, excluding queuing before dispatch. The two-frame proxy measures elapsed time until a second animation callback after the DOM observation. On touch, Select opens on click, so pointerdown processing excludes the later opening handler.
+
+| Full-page workload | Input delay | Processing | Presentation estimate | DOM | Usable | Two rAFs | Observed ET ≤20 ms, first / repeat |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Composition Variant | 2.5/8.9 | 26.9/6.9 | 13.8/17.5 | 26.2/6.7 | 26.4/6.8 | 40.0/31.7 | 0/30 · 3/30 |
+| Select | 3.4/2.7 | 31.5/5.8 | 10.9/19.9 | 30.4/5.6 | 30.6/5.6 | 38.3/32.9 | 0/30 · 10/30 |
+| Sort notes | 2.7/0.9 | 30.1/5.9 | 17.9/34.2 | 28.9/5.6 | 29.0/5.6 | 44.6/29.3 | 0/30 · 3/30 |
+| Assembly Replay | 13.3 | 23.8 | 35.6 | 23.2 | 23.3 | 57.2 | 0/30 |
+| Assembly Variant | 9.1/12.7 | 26.2/6.4 | 62.9/51.3 | 25.7/6.2 | 25.8/6.4 | 55.1/42.4 | 0/30 · 0/30 |
+| Main only, touch 390 | 74.1/62.4 | 1.1/0.4 | 94.6/55.2 | 38.6/11.8 | 38.7/11.9 | 68.5/42.8 | 0/30 · 0/300 |
+| Main only, touch 320 | 66.9/63.1 | 1.0/0.4 | 95.2/55.8 | 33.4/12.3 | 33.6/12.4 | 60.8/42.8 | 0/30 · 0/300 |
+
+Desktop repeat processing and menu usability met the 10 ms objective. First opens exceeded 20 ms before presentation. Full-page Select first-open processing fell from 41.1 to 31.5 ms and presentation from 17.7 to 10.9 ms. The corresponding repeat changed from 13.1 to 5.8 ms processing and 19.6 to 19.9 ms presentation. The fastest full-page repeat p95 was 28.4 ms. No tested route established 20 ms p95 visible feedback, and this measurement cannot verify a 10 ms visible tail.
+
+The saved untraced full-gallery keyboard samples are limited to three repeat actions per route. Assembly Variant ET p95 was 24 → 24 ms, processing 8.8 → 8.8 ms and usable 8.6 → 8.5 ms. Composition Variant was 31.2 → 24 ms, 12.0 → 7.2 ms and 11.6 → 6.9 ms respectively. They do not establish a first-key or device tail.
+
+### Immediate reopen investigation
+
+The 390 px diagnostic used the same ten repeats on each of 30 fresh visits per arm. `phase92c3/t-{pre,fixengine,post,fix1}-{1,2,3}` records discrete input timestamps and click costs with `ablation/events.patch`. The engine-only arm uses the identical pre-embed-change host code from the post release and an embed built from `ae7b1d1` (SHA-256 `2bd4cdd7fda7e4f194e48bcb67b915d9450c3fcea6f39a938a0c0e786b9f5cf2`). `a6f9b1f` changed only embed files. All 1,320 actions passed. No ≥200 ms event appeared.
+
+| Build | All 300 repeats ET median/p95 | First repeat ET median/p95 | First repeat input delay / presentation p95 | First repeat click processing p95 | Next 270 ET median/p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pre | 56/96 | 96/120 | 64.0/56.8 | 8.7 | 56/72 |
+| Engine only | 56/120 | 120/136 | 77.4/57.9 | 5.7 | 56/72 |
+| Post | 56/120 | 120/128.8 | 72.3/57.3 | 5.7 | 56/72 |
+| Fix1 | 56/120 | 120/136 | 77.8/57.5 | 5.6 | 56/72 |
+
+The regression was present with the engine changes alone. Neither the embed selector nor the new observer is necessary to reproduce it. The click itself got faster. A separate desktop diagnostic `r1-{pre,fixengine,post,fix1}-1` used 10 fresh visits per arm and three repeats, with immediate repeat p95 of 40/72/64/72 ms respectively. These are diagnostic samples. The main comparison above keeps all 30 first opens per arm.
+
+The default harness reopens as soon as it has collected timing and checked dismissal and focus. Different input cadence could bias the result. A separate 12-visit control per arm (`tc1-*`, `rc1-*`) targeted the second action at 320 ms after the first capture, preserving the real dispatch and hit checks. The actual median pointerdown spacing was 387 → 385 ms on touch and 337 → 338 ms on desktop. Immediate reopen ET was still 88 → 120 ms median on touch and 40 → 48 ms on desktop. No production delay was added.
+
+Two quick controls narrow the question without replacing the larger pairs. In `tmix-*`, changing only the host or only the iframe gave a 96 ms immediate-reopen median, the same as changing both in that nine-visit diagnostic. The original pair was 88 ms. The smaller run did not reproduce the full difference or isolate one document. In `texp-*`, the identity-only engine at `b6402b9` (host/embed SHA-256 prefixes `ae2cccfde9ff/c38dcea6c553`) gave 88/96 ms median/p95 on the immediate reopen versus 88/96 pre, 92/127.2 with the rest-work changes and 120/136 on fix1. The identity-only build's actual first-to-second input spacing extended to 425 ms p95, compared with 306 ms pre and 322 ms on fix1. A slower start to the next action can make its isolated duration look better.
+
+At matched cadence (`tc2-*`, 12 visits per arm), median spacing was 385 and 388 ms on the two earlier engine builds. Immediate reopen p95 was 127.2 ms on **both**. These controls implicate the busy Assembly path but do not isolate a single safe rollback. The paired tail remains a release concern. The next check should separate the queued input and presentation intervals on this path without delaying the first response, weakening hit tests or moving menu initialization into startup.
+
+**Bounded compositor experiment** — The positioning code already sets `will-change: transform` on high-DPR wrappers. The large presentation residual justified trying that hint at DPR 1. We injected only a stylesheet, with an empty-style control, no menu preload and no change to motion, focus, input timing or component code. Three alternating two-visit pairs per route are screening data. We verified computed `auto` versus `transform` in the measured document. See `qhint-{assembly,composition}-{0,1}` and `qinside-menus-{0,1}` with patches under their respective `*-trial` directories. The earlier `qhint-menus` and `qembed-menus` attempts left the child frame at `auto` in both arms and were excluded. All verified actions passed. First / repeat ET p95 changed from 88/56 → 88/56 ms on Assembly, 46/30 → 40/36 on Composition, 40/24 → 40/38 on Select and 40/30 → 46/32 on Sort notes. Reject the hint. It did not consistently reduce presentation cost and the trial gives no evidence of a 20 ms visible tail.
+
+### C2 fixture, separate from real pages
+
+The immutable `c2-builds/{baseline,post-exp2}-{uninst,diag}` fixtures use Wasm prefixes `497d54ef/551cb38f` and `121383b0/d917be7c` respectively. The fixture isolates the engine through `ae7b1d1`, before the docs embed change and the geometry correction. At 1280 × 900 with 500 hosts, 100 visible and 400 offscreen, compare the uninstrumented traced animation callbacks separately from the untraced intervals and diagnostic per-tick counts. Callback duration does not prove presented frames.
+
+The original `c2-morph/{baseline,post-exp2}-uninst` **synthetic** busy Composition controls had ten Event Timing entries each. Select ET p95 was 28.4 → 32 ms and its fixture usability p95 was 24.2 → 50.1 ms. Dropdown ET p95 was 32 → 32 and fixture usability was 14.4 → 18.5 ms. These short mixed first/repeat samples have a different probe and cannot substitute for the full-page workloads above.
+
+Three serial paired repeats used `--only-500`, the same seed and verified original digests. See `phase92c3/sweep-{baseline,post-exp2}-{uninst,diag}-{1,2,3}`. Each value below is one run's p95 in ms. The counter builds confirmed the requested active and visible counts. The idle case and every post-interaction idle trace recorded zero animation callbacks.
+
+| Control | Baseline | Engine through Exp 2 |
+| --- | --- | --- |
+| One pointer-active, callback | 32.231 / 32.160 / 32.032 | 0.953 / 1.155 / 0.846 |
+| One keyboard pulse, callback | 31.484 / 31.720 / 31.814 | 1.474 / 1.488 / 1.502 |
+| Ten simultaneous, callback | 33.177 / 33.761 / 33.728 | 4.198 / 4.334 / 5.511 |
+| 100 simultaneous, callback | 54.362 / 48.899 / 51.519 | 30.466 / 33.110 / 30.499 |
+| 100 simultaneous, untraced callback interval | 64.11 / 50 / 50 | 33.4 / 33.4 / 33.4 |
+
+- **Sparse activity.** Each pointer tick still visits 500 hosts. Computed bodies fell from 35.414 to 1 and rect reads from 34.540–34.552 to 0.118. The measured sparse callback is below the new 5 ms application goal. This is only one part of a frame.
+- **Dense activity.** The 100-active case misses the existing 10 ms and tighter 5 ms objectives. Across the three untraced engine runs, 119/161 callback intervals exceeded 16.7 ms, with one above 50 ms. Actual missed presentations remain unknown. `phase92c3/fix1-profile/profile.patch` added diagnostic timers only in a short mirror. Build `8d1c3ef21fb6` averaged 0.934 ms generating points, 5.188 ms serializing paths and 2.844 ms writing the body SVG `d` attributes per tick across 59 dense ticks. The corresponding one-pointer means were 0.016, 0.084 and 0.101 ms. Timer overhead is included. The separate uninstrumented Exp 2 traces independently showed 379–411 ms UpdateLayoutTree, 42–45 ms Layout, 27–29 ms PrePaint and 94–104 ms Paint per 1.54–1.63 second marked interval. `trace-summary.py` merges overlapping complete events of each type on the marker thread and clips them to the marked window. Categories can overlap. Do not add them to each other or to the diagnostic Wasm timings.
+- **Lifetime.** Each of the 12 runs completed 20 mount/unmount cycles in 14.48–15.01 seconds. Mounted DOM and SVG counts returned to baseline. Final unmount removed all morph SVGs. The uninstrumented listener count was 8,031 at cycles 0/1/10/20. The initial diagnostic read added 13, then stayed at 8,044 at all four checkpoints. After GC the uninstrumented heap grew 115–153 kB and the diagnostic heap 748–795 kB. These short endpoints cannot establish sustained heap growth or long-term stability.
+
+### Reproducing the checks
+
+Use `DOCS_PUBLIC_DIR`, `GALLERY_PUBLIC_DIR`, `DOCS_EXPECTED_HOST_SHA256` and `DOCS_EXPECTED_EMBED_SHA256` from the same row group above. Run from the branch root with the existing development tools. Substitute fresh output names each time. `--preset=openings` deliberately omits unrelated state sweeps and tracing. Retain a failed run and use a different ID for a follow-up. A pooled report exits unsuccessfully if a constituent failed.
+
+```sh
+just mirror just check
+just perf-test-release
+just docs-smoke --skip-build --dir="$DOCS_PUBLIC_DIR"
+node --test tools/c2-morph/*.test.mjs
+node tools/c2-morph/select_attribution.mjs --label="$BUILD_LABEL" --p3-check --gpu=hardware \
+  --docs-dir="$DOCS_PUBLIC_DIR" --expected-host-sha256="$DOCS_EXPECTED_HOST_SHA256" \
+  --expected-embed-sha256="$DOCS_EXPECTED_EMBED_SHA256" --out-dir="$NEW_GEOMETRY"
+node tools/c2-morph/hover.mjs "$GALLERY_PUBLIC_DIR" "$NEW_HOVER_JSON"
+node tools/perf/run.mjs --preset=openings --dir="$DOCS_PUBLIC_DIR" --gpu=hardware \
+  --strict-idle --no-traces --seed=20261227 --visits=10 --out-dir="$NEW_ROOT" \
+  --workloads=p3 --conditions=full-page,isolated --run-id="$FRESH_ID"
+node tools/perf/reanalyze.mjs "$NEW_REPLAY" "$SAVED_RUN"
+node tools/perf/reanalyze.mjs "$NEW_POOL" "$BATCH_ONE" "$BATCH_TWO" "$BATCH_THREE"
+node tools/c2-morph/run.mjs --only-500 --gpu=hardware --seed=20261227 \
+  --dir="$C2_GALLERY" --mode="$C2_MODE" --out-dir="$NEW_SWEEP"
+```
+
+For the real pages substitute `--workloads=p1,p2,p3 --conditions=full-gallery`. For touch use `--workloads=p3 --conditions=main-only --profiles=mobile-390-touch,mobile-320-touch --reps=10`. C2 mode is `diagnostic` or `uninstrumented` on its matching build. All cited runs live outside Git.
+
+### C3 review decision
+
+The short mirror passed `just check` before every commit and `just check-features` across all seven native and Wasm tiers. With `morph-metrics` enabled, all 450 library tests and both native and Wasm Clippy passed. The focused Node tests passed 34/34.
+
+The corrected release's focused `fix1-behavior` check used one desktop visit with three warm reps, the standard assertion path and 23 diagnostic traces. It passed 74/74 assertions, 84/84 actions, 8/8 neutral/outside pairs and 20/20 Sort notes cycles in both scopes. Full-gallery keyboard Variant took 24 ms in each of Assembly and Composition. This checks behavior only.
+
+**Upstream parity remains open.** The same upstream rest comparison of nine specimens in light and dark at 390 and 1280 px passed 12/36 on each release. Button, Select, MultiSelect, Combobox, Organism Assembly and Organism Composition differed in all four conditions. The sorted differences, counts and 24 failing gallery images matched across pre, post and fix1. See `phase92c3/parity-{pre,post,fix1}-rest`. The local comparison established no new mismatch in this set. It cannot establish full upstream equivalence.
+
+**Keep the acceptance gate open.** Retain the tested C3 measurement and invalidation changes locally for review. A wholesale rollback would lose the verified hover correction and the sparse-activity gains. Do not advance to graphics work while the immediate Assembly reopen is unresolved. Test a narrower change against matched input cadence before accepting or reverting the engine work. Keep the active-frame and delivery budgets open. Startup improved and the initial load stayed within the primary embed scope, and the short lifetime checks found no per-cycle listener accumulation. The local runs do not verify optimized delivery, the current published site, power use, a physical low-end device, another engine or actual presented frames. The dashboard remains gated.
 
 ## 9.2 · Optimization experiments in priority order
 
