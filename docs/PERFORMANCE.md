@@ -755,6 +755,59 @@ The corrected release's focused `fix1-behavior` check used one desktop visit wit
 
 **Keep the acceptance gate open.** Retain the tested C3 measurement and invalidation changes locally for review. A wholesale rollback would lose the verified hover correction and the sparse-activity gains. Do not advance to graphics work while the immediate Assembly reopen is unresolved. Test a narrower change against matched input cadence before accepting or reverting the engine work. Keep the active-frame and delivery budgets open. Startup improved and the initial load stayed within the primary embed scope, and the short lifetime checks found no per-cycle listener accumulation. The local runs do not verify optimized delivery, the current published site, power use, a physical low-end device, another engine or actual presented frames. The dashboard remains gated.
 
+## 9.2C4 immediate Assembly reopen
+
+**2026-12-28 · Review requested (experimental `cand1` reverted; C3 `fix1` retained).** Scope was limited strictly to the first immediate reopen (`rep0`) of Assembly's host Variant Select (`#studio-variant`) on desktop `1280 × 900` (`full-gallery`) and `390 × 844` emulated touch (`main-only`), reusing the digest-verified C3 `pre` (`5c61ff0`) and `fix1` (`85acee9`) builds as references. All C3 artifacts under `target/perf/phase92c3/` were left untouched.
+
+### Per-visit correlation and CDP trace attribution
+
+Inspecting C3 per-visit raw results (`r1-pre-1`, `r1-fix1-1`, `tc1-pre`, `tc1-fix1`, `tc2-fixexp1`) showed a 1:1 per-visit split in `first-input` `dismissMs`:
+
+- On desktop `r1-fix1-1`, all 4 visits with `first-input` `dismissMs` of `23.3–29.6 ms` reopened at `rep0` ET `40 ms` (`inputDelay ≤ 0.9 ms`, `presentationDelay 33.3–33.9 ms`); 5 of 6 visits with `dismissMs` of `52.2–67.0 ms` slipped to `rep0` ET `64–72 ms` (`inputDelay 12.3–13.8 ms`, `presentationDelay 45.5–53.6 ms`).
+- On matched-cadence touch `tc1-fix1`, visits with `dismissMs` of `23.1–25.3 ms` reopened at `88 ms` (`click proc 5.0–5.5 ms`, `SelectContent` still mounted); visits with `dismissMs` of `51.4–65.5 ms` slipped to `120–136 ms` (`inputDelay 60.2–75.5 ms`, `presentationDelay 52.6–61.0 ms`, `click proc 14.0–15.0 ms` after `SelectContent` unmounted). The same `dismissMs` jump (`24.9 → 40.0–65.6 ms`) already appeared in `b6402b9` alone (`tc2-fixexp1`).
+
+Paired CDP traces (`target/perf/phase92c4/diag-traces/{pre,fix1}-{desktop1280,touch390}.trace.json.gz` and `.recs.json`) covering `first-input → Escape → rep0 → Escape → rep1` separated the main-thread work on the shared renderer process:
+
+1. **Iframe Assembly auto-assemble (`~6.8 ms`/frame):** During `first-input` and `rep0`, the main embed iframe (`organism-assembly`) runs its initial gather animation (`~3.5 ms` `FireAnimationFrame` + `~3.3 ms` `UpdateLayoutTree` on 74 `.v-assembly-part` elements every frame). It settles between `rep0` and `rep1`, which is why `rep1..9` drop back to `24–32 ms` desktop and `56–72 ms` touch.
+2. **Host `SelectContent` animation (`~5.0 ms`/frame):** Simultaneously, the host document runs `use_flow_appearance` / `use_flow_group` on `DIV#cojeev-select-1` (`~1.1–1.5 ms` `FireAnimationFrame` + `~3.7–4.0 ms` `UpdateLayoutTree` on `114` elements every frame during enter and exit).
+3. **Saturated `16.7 ms` frame cliff + deferred morph repaint:** Host + iframe already consume `13.5–16.0 ms` per `BeginMainFrame` in both `pre` and `fix1`. In `fix1`, `b6402b9`'s deferred `Live::repaint_batch()` inside `morph::tick` (after `lane::tick`) also forced a `3.7 ms` `UpdateLayoutTree` (`els=117`, `:has(> svg.v-morph)` invalidation) inside `FireAnimationFrame`.
+
+### Tested hypothesis (`cand1`) and screening comparison
+
+**Hypothesis.** Completing `Host::sync()` in-place repaints synchronously during the MutationObserver microtask (reusing the already-fetched `CssStyleDeclaration` without toggling `.v-morph` when `background-color` is opaque, as on `SelectContent`) and flushing remaining morph repaints before `lane::tick` in `frame.rs` would keep `Live::repaint_batch()` out of the busy `BeginMainFrame` and restore `pre`'s `rep0` latency while keeping C3's sparse morph, geometry and hover gains.
+
+**Artifacts.** All 9.2C4 artifacts live under `target/perf/phase92c4/`. `cand1-docs` was built serially in the short mirror with the same local release toolchain (no `wasm-opt`):
+
+| Build | Payload | Bytes (raw / gzip -9) | SHA-256 |
+| --- | --- | ---: | --- |
+| `phase92c4/cand1-docs` | Host | 4,391,674 / 1,596,539 | `82e4442d86a105617bb947169fd1ac00f0358b59dfdaca8b0e79fb53096edfa9` |
+| `cand1` | Embed | 6,088,104 / 2,176,565 | `7641492948847a820c165e8ca2bc369749245291a14fe4f5b6df78ee55a84ee8` |
+
+**Focused screening (`phase92c4/screen1/`).** Six fresh visits per arm across `pre`, `fix1` and `cand1` in interleaved order on the idle Radeon 780M host, hardware GPU, seed `20261227`, zero traces, verifying exact host and embed SHA-256 digests. All 72 assertions passed (6/6 per run), 0 rejected runs, 0 responses ≥200 ms. Immediate cadence used `phase92c3/ablation/perf/run.mjs` (`--reps=3`); 320 ms matched cadence used `phase92c3/tc1-cadence/perf/run.mjs` (`--reps=1`). Values below are `median / p95` in ms for `host-variant-select` `rep0` (plus `first-input` `dismissMs`, actual `first→rep0` dispatch spacing and subsequent `rep1+` ET). Processing (`proc`) is `pointerdown` on desktop and `click` on touch; `usable` is `usableMenuMs` from capture dispatch (excluding pre-dispatch queueing).
+
+| Condition | Arm | First `dism` | Actual spacing | `rep0` ET | `rep0` delay | `rep0` proc | `rep0` pres | `rep0` usable | `rep1+` ET |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop `full-gallery`, immediate (`desk-imm`) | `pre` | 33.7/38.3 | 217.9/226.4 | 40.0/40.0 | 0.8/1.0 | 8.3/9.9 | 30.9/31.1 | 8.3/9.7 | 24.0/40.0 |
+| Desktop `full-gallery`, immediate (`desk-imm`) | `fix1` | 31.0/58.8 | 219.7/267.0 | 40.0/52.0 | 0.7/1.0 | 5.9/6.5 | 33.6/44.6 | 5.8/6.4 | 24.0/32.0 |
+| Desktop `full-gallery`, immediate (`desk-imm`) | `cand1` | 37.2/58.6 | 233.0/271.0 | 40.0/52.0 | 0.8/1.2 | 7.5/8.6 | 32.3/43.9 | 7.3/8.4 | 24.0/27.6 |
+| Desktop `full-gallery`, 320 ms cadence (`desk-cad`) | `pre` | 28.1/40.1 | 336.5/337.6 | 36.0/40.0 | 0.8/1.0 | 8.4/10.3 | 26.7/31.2 | 8.3/10.0 | — |
+| Desktop `full-gallery`, 320 ms cadence (`desk-cad`) | `fix1` | 25.3/38.4 | 336.1/351.8 | 32.0/46.0 | 0.9/10.0 | 6.0/6.8 | 25.3/31.9 | 6.0/6.7 | — |
+| Desktop `full-gallery`, 320 ms cadence (`desk-cad`) | `cand1` | 25.6/37.2 | 336.6/347.1 | 40.0/48.0 | 1.1/12.4 | 7.1/7.9 | 30.1/32.0 | 7.0/7.8 | — |
+| Touch 390 `main-only`, immediate (`touch-imm`) | `pre` | 24.6/54.9 | 269.9/294.3 | 96.0/114.0 | 53.0/61.1 | 7.5/8.1 | 42.5/52.9 | 10.0/13.5 | 56.0/59.6 |
+| Touch 390 `main-only`, immediate (`touch-imm`) | `fix1` | 51.9/53.7 | 303.2/319.5 | 120.0/132.0 | 63.0/74.4 | 5.4/5.5 | 56.7/57.6 | 11.9/12.9 | 56.0/88.0 |
+| Touch 390 `main-only`, immediate (`touch-imm`) | `cand1` | 48.9/52.4 | 302.6/315.1 | 108.0/132.0 | 58.0/74.9 | 6.1/6.6 | 49.4/56.9 | 11.0/13.1 | 56.0/79.2 |
+| Touch 390 `main-only`, 320 ms cadence (`touch-cad`) | `pre` | 31.5/64.5 | 377.4/401.2 | 88.0/132.0 | 46.8/77.3 | 7.8/15.0 | 40.8/55.7 | 10.4/18.8 | — |
+| Touch 390 `main-only`, 320 ms cadence (`touch-cad`) | `fix1` | 49.1/53.7 | 385.2/390.3 | 96.0/120.0 | 49.4/67.2 | 10.2/16.8 | 44.2/55.6 | 15.1/30.6 | — |
+| Touch 390 `main-only`, 320 ms cadence (`touch-cad`) | `cand1` | 47.0/61.2 | 385.2/390.5 | 104.0/120.0 | 53.0/66.9 | 11.3/15.5 | 46.6/58.9 | 14.1/23.0 | — |
+
+### C4 decision, blocker and smallest next step
+
+- **Decision: Revert `cand1`, keep C3 `fix1`, hold 9.2D pending review.** `cand1` failed to recover `rep0` ET p95 on desktop (`desk-imm 52.0 ms`, `desk-cad 48.0 ms`) or touch (`touch-imm 132.0 ms`, `touch-cad 120.0 ms`), left the bimodal `first-input` `dismissMs` jump intact (`48.9–58.6 ms`), and gave back `+0.7–1.6 ms` of `rep0` processing speed (`5.9 → 7.5 ms` desktop, `5.4 → 6.1 ms` touch click). Only the experimental Rust edits in `morph.rs` and `frame.rs` were reverted; no acceptance sweep was run on an ineffective candidate.
+- **Why the blocker persists.** Moving morph repaint timing alone cannot remove the `13.5–16.0 ms` per-frame load shared between the auto-assembling `organism-assembly` iframe (`~6.8 ms`/frame) and the host `SelectContent` enter/exit animation (`~5.0 ms`/frame, `114`-element `UpdateLayoutTree`). At matched cadence on touch (`touch-cad`), `pre` itself hit `132.0 ms` p95 (`max 136.0 ms`) while `fix1` hit `120.0 ms`, matching C3's `tc2` finding (`127.2 ms` on both earlier engine builds). Both `pre` and `fix1` keep desktop `rep0` processing and usable menu well under the `10 ms` aim (`fix1` `5.9/6.5 ms` proc, `5.8/6.4 ms` usable), while Event Timing remains quantized around `16.7 ms` VSync boundaries and the `20 ms` visible-feedback aim stays unverified.
+- **Smallest next decision (pick one without rolling back C3):**
+  1. **Host menu style-recalc follow-up (menu/motion scope):** Reduce the host `SelectContent` `3.7–4.0 ms` per-frame `114`-element `UpdateLayoutTree` during open/close (e.g., stop mutating inherited `--glide-*`/`--hov-*`/`--trail-*` CSS custom properties on `DIV#cojeev-select-1` when animating the three layer children) to move busy Assembly frames cleanly below `16.7 ms`.
+  2. **Defer to 9.2D frame-priority coordination:** Keep `fix1` as the C3/C4 baseline (retaining sparse morph, geometry, hover and faster click processing) and address the shared-thread `organism-assembly` iframe contention directly in 9.2D.
+
 ## 9.2 · Optimization experiments in priority order
 
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.
