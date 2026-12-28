@@ -285,6 +285,145 @@ Host delta: `+18,342` raw bytes (`+6,890` gzip-9 bytes); embed delta: `0` bytes.
   - All [9.1 external validation gaps](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) (real user browser/network, physical lower-end mobile, second browser engine, `PipelineReporter` tracks, local `wasm-opt`) remain open.
 - **Verdict:** **Keep `79a6f61`** (2.5–2.8× faster primary readiness on P1/P2 touch & desktop, `-15.3` to `-16.8 MiB` pre-scroll Wasm capacity, zero lost actions or broken companions, zero new functional failures; rollback SHA `6cb0322`). Proceed to Phase 9.2B for menu latency, idle rAF, and the 4 triaged overlay bugs.
 
+## Independent docs-embed startup fix (D14 static head stylesheet) · 2026-12-27
+
+**Scope & revisions** — Isolated docs-only startup change kept separate from Phase 9.2B overlay/menu/idle work:
+
+- `7771c89` — **docs-embed static `<head>` stylesheet per D14** (**rollback SHA: `afae41d`**): switched `EMBED_CSS` in [apps/docs-embed/src/main.rs](../apps/docs-embed/src/main.rs) to `with_static_head(true)` (removing dynamic runtime `<link>` injection) and added [tools/order_embed_css.py](../tools/order_embed_css.py) to `justfile` (`just docs-build`) and `.github/workflows/pages.yml` so generated `/embed/index.html` links `ariadyne-*.css` strictly before `embed-*.css` with zero duplicate links.
+- `a18a6ff` — **Embed startup & Follow stability check** (`tools/perf/test/embed_startup.test.mjs`): verifies static `<head>` stylesheet order, single link, zero `Follow` re-disable or width jump across initial mount, base-path safety, motion, focus, and reduced motion.
+
+### Asset hashes (local release, `dx 0.7.12`, no `wasm-opt`)
+
+| Revision | Asset | Raw bytes | Gzip -9 bytes | SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| Before (`afae41d`, `baseline-92-embed-css-before-*`) | `host.wasm` | 4,347,668 | 1,578,105 | `ef7cc1f9142665f8ea1dd220e3ad384006f03b0a5207354eb66872fc93d54b8a` |
+| Before (`afae41d`, `baseline-92-embed-css-before-*`) | `embed.wasm` | 6,046,254 | 2,154,226 | `372756218a60e752549435d4c5257c6262eac9482121f843f607c43b6b13f383` |
+| After (`7771c89`, `candidate-92-embed-css-after-*`) | `host.wasm` | 4,347,668 | 1,578,105 | `ef7cc1f9142665f8ea1dd220e3ad384006f03b0a5207354eb66872fc93d54b8a` |
+| After (`7771c89`, `candidate-92-embed-css-after-*`) | `embed.wasm` | 6,046,011 (`-243`) | 2,154,156 (`-70`) | `84a8c8f6d69ea9f7ab33552e1f6b20977722e1e696b810445574090e313255e1` |
+
+### Paired P2 Organism Composition primary readiness
+
+| Profile | Condition | Primary ready before → after (ms) | Δ (ms) | Post-scroll CLS before → after |
+| --- | --- | --- | ---: | --- |
+| `desktop-1280` | `full-gallery` | 2,107.0 → **1,049.0** | `-1,058.0` | 1.012 → 1.012 |
+| `desktop-1280` | `isolated` | 1,439.0 → **335.0** | `-1,104.0` | — |
+| `mobile-390-touch` | `full-gallery` | 2,154.0 → **894.0** | `-1,260.0` | 0.322 → 0.356 (`+0.034`) |
+| `mobile-390-touch` | `isolated` | 1,722.0 → **333.0** | `-1,389.0` | — |
+| `mobile-320-touch` | `full-gallery` | 943.0 → **868.0** | `-75.0` | 0.303 → 0.351 (`+0.047`) |
+| `mobile-320-touch` | `isolated` | 1,570.0 → **336.0** | `-1,234.0` | — |
+
+The mobile post-scroll CLS delta (`+0.034` / `+0.047`) is disclosed and remains separate from height-reservation work.
+
+- **Verdict:** **Keep `7771c89`** (eliminates late embed width shift and the ~1.1–1.3 s `Follow` re-disable gap; cuts P2 primary readiness by `1.06–1.39 s` on desktop/`390px` and isolated views; rollback SHA `afae41d`).
+
+## Phase 9.2B · Overlay bug fixes, menu style-recalc elimination and idle stillness · 2026-12-28
+
+**Scope & independently reversible revisions** (runtime commits separated from tooling/tests; kept separate from D14 embed startup fix above):
+
+- `0ce93f0` + `afae41d` (**rollback SHA: `f712cf7`**) — **Overlay focus-scroll & touch triggers**: `focus_no_scroll` (`FocusOptions::prevent_scroll(true)`), viewport-only Select item scrolling (`scroll_item_into_select_viewport`), gesture-scoped `TriggerGestureState` + `arm_pointer_gesture_reset` across [select.rs](../crates/ariadyne-ui/src/ui/select.rs), [dropdown_menu.rs](../crates/ariadyne-ui/src/ui/dropdown_menu.rs), and [menubar.rs](../crates/ariadyne-ui/src/ui/menubar.rs) (+12 unit tests), and live Chromium suite [tools/perf/test/overlay_regressions.test.mjs](../tools/perf/test/overlay_regressions.test.mjs).
+- `d6ea259` + `fc606ea` (**rollback SHA: `a18a6ff`**) — **Menu style-recalc churn & idle stillness**: `use_modal_pointer_shield` ref-counted transparent shield replacing whole-document `body { pointer-events: none }`, skip-unchanged writes in [dom.rs](../crates/ariadyne-ui/src/motion/browser/dom.rs), selector-first [category.rs](../crates/ariadyne-ui/src/motion/browser/category.rs), single-snapshot initial style / filtered inline style tracking / `same_class_set_except_markers` / `invalidate_rect` vs `invalidate_size` / `Resizes::tracked` / throttled `measure` in [morph.rs](../crates/ariadyne-ui/src/motion/browser/morph.rs), batched [position.rs](../crates/ariadyne-ui/src/motion/browser/position.rs) and [flow_group.rs](../crates/ariadyne-ui/src/motion/browser/flow_group.rs), cached draw-line lengths in [icon/motion.rs](../crates/ariadyne-ui/src/ui/icon/motion.rs), and DPR-guarded canvas resize in [organism_composition.rs](../crates/ariadyne-ui/src/ui/organism_composition.rs). Added secondary `-idle-outside` (`pointerleave` + 700 ms settle + 1,000 ms trace) stillness traces and `pointer-outside` vs `pointer-near` budget reporting in [tools/perf/analyze.mjs](../tools/perf/analyze.mjs).
+- `dc30a09` + `d2be9c8` (**rollback SHA: `fc606ea`**) — **Forced-recalc elimination, scaled-mount morph fix & benchmark presets**: read-before-write batching and conditional `needs_remeasure_pass` in [position.rs](../crates/ariadyne-ui/src/motion/browser/position.rs), cached `document.fonts.ready` settlement in [dom.rs](../crates/ariadyne-ui/src/motion/browser/dom.rs) / [flow_group.rs](../crates/ariadyne-ui/src/motion/browser/flow_group.rs), skipped redundant mount `scrollTop` read when `ResizeObserver` is active in [select.rs](../crates/ariadyne-ui/src/ui/select.rs), and untransformed `resolve_morph_size` in [morph.rs](../crates/ariadyne-ui/src/motion/browser/morph.rs) (fixing `multi-select opening` scaled-mount `43×43` lock). Tooling commit `d2be9c8` replaced Playwright retryable `locator.click()`/`tap()` (whose `_retryPointerAction` triggered synthetic `scrollIntoView` on `<Button>` press-spring rebound) with real viewport-checked coordinate dispatch in [common.mjs](../tools/perf/workloads/common.mjs), added `--preset=quick|standard|full` (`just docs-perf-quick`), gated companion checks to visit 0 (`--all-companion-visits` restores legacy), and deduplicated P3 `"full-page"` single-embed sub-sessions per `(profile, visit)`.
+- `4f73f12` + `d775c21` (**rollback SHA: `d2be9c8`**) — **Closing-overlay passthrough & shield release**: `use_closing_wrapper_passthrough` sets `pointer-events: none` on closing top-layer `wrapper_el` across `select`, `dropdown_menu`, `context_menu`, and `popover` (plus closing `style` on `PopoverContentInner`), eliminating swallowed taps on `Stage background:` during `Select` exit animation; `DropdownMenuContentInner` releases its outside-click pointer shield via `arm_pointer_gesture_reset` once the outside click gesture ends instead of holding until unmount (~250 ms). Added 2 live Chromium regression tests in [overlay_regressions.test.mjs](../tools/perf/test/overlay_regressions.test.mjs).
+
+### Verification & parity gates (final `4f73f12` / `d775c21`)
+
+- `just mirror just check-features`: **7/7 tiers native + wasm32 PASS**.
+- `just mirror just check`: **PASS** (fmt, CSS, clippy native + wasm32, tests, zero-warning rustdoc).
+- `node tools/docs-smoke.mjs --dir="$DOCS"`: **40/40 PASS**.
+- `DOCS_PUBLIC_DIR="$DOCS" just perf-test`: **34/34 PASS (0 failed, 0 skipped)**, including both new live Chromium regression tests.
+- Parity: `popover` **32/32 exact (0 diffs, 0 px)**; `multi-select opening` `43×43` / `585 px` regression fixed (now `44×44`, matching `open`; remaining 176 px light / 1–111 px dark are breathing-phase drift); `select`, `dropdown-menu`, `combobox`, and `button` show zero regressions beyond documented baselines and the intentional `use_modal_pointer_shield` / `resolve_morph_size` divergences in [PLAN.md](PLAN.md#intentional-divergences-from-upstream-defects).
+- Embed `<head>` CSS order verified in generated `/embed/index.html`: `ariadyne-dxhde58564b2a8dba6.css` followed by `embed-dxh7291e224cedda9da.css`.
+
+### Asset hashes (local release, `dx 0.7.12`, no `wasm-opt`)
+
+| Revision | Asset | File | Raw bytes | Gzip -9 bytes | SHA-256 |
+| --- | --- | --- | ---: | ---: | --- |
+| `d6ea259` (`candidate-92b-menu-*`) | `host.wasm` | — | 4,372,818 | 1,587,554 | `4123488eeb835c780e1a4f41c5551501406341bd87f798d6eb8b0368d18b88b6` |
+| `d6ea259` (`candidate-92b-menu-*`) | `embed.wasm` | — | 6,071,506 | 2,164,206 | `c7e0da36563287d070fde7f69a28149d084468a2e4417499975b785382a4d415` |
+| `4f73f12` (final `quick-92b-menu3`, `candidate-92b-menu3-*`) | `host.wasm` | `docs_bg-dxh8a3e7ccf58d4c9a5.wasm` | 4,377,560 | 1,589,437 (cli: 1,590,482) | `2879e9e456fa5efac982a0c5f943f03398e2f69a3f4812176871cd3e6ba130d2` |
+| `4f73f12` (final `quick-92b-menu3`, `candidate-92b-menu3-*`) | `embed.wasm` | `docs-embed_bg-dxha6120b528e1d8f.wasm` | 6,076,348 | 2,166,675 (cli: 2,172,599) | `4e903bd59cf3007db3198dbac5559998f246b7c5b5c487addb3258180d398582` |
+
+### Final uncontended benchmark suite (`--strict-idle --seed=20261227`)
+
+Host: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics (16 logical CPUs), 30.6 GiB RAM, `ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x00001900)), radv)` (`hardwareAccelerated: true`), Chromium `159.0.8154.58`, DPR `1`, `59.9 Hz`, host load `0.86–1.79` (no competing builds or browsers). Note: the earlier `candidate-92b-menu-*` (C3/C4) runs encountered mid-run host contention from an unrelated build (which aborted C5 with exit `2`); all `candidate-92b-menu3-*` runs below were fully uncontended.
+
+| Run ID (under `target/perf/`) | Preset | Wall time | Exit | Assertions | `scrollStable === false` | `pointer-outside` idle | `resourceScope` | `menuUsableDesktop` |
+| --- | --- | ---: | ---: | --- | ---: | --- | --- | --- |
+| `quick-92b-menu3` | `quick` | 58.9 s | `0` | **26/26** | 0/45 | 3/3 all-zero | `pass` | `pass` (`39.9 ms`) |
+| `candidate-92b-menu3-hwgpu` (C3c) | `standard` | 7m 19s | `0` | **190/190** | 0/468 | 8/8 all-zero | `pass` | `pass` (`46.2 ms`) |
+| `candidate-92b-menu3-touch` (C4c, `--no-traces`) | `standard` | 11m 07s | `1` | **353/359** | 0/900 | 12/12 all-zero | `pass` | `pass` (`45.9 ms`) |
+| `candidate-92b-menu3-cpu4x` (C5c, `p1,p3`) | `standard` | 11m 07s | `0` | **143/143** | 0/320 | 3/3 all-zero | `pass` | `unverified` (`206.5 ms`, 4× throttle) |
+
+Targeted regression checks in final runs: `isolated:sort-notes-dropdown-menu collision` passed **3/3** (C3c), **6/6** (C4c), and **3/3** (C5c); `host-background-picker` passed **12/12 first-input & 130/130 warm** (C3c), **24/24 first-input & 252/252 warm** (C4c), and **6/6 first-input & 62/62 warm** (C5c); every `pointer-outside` idle trace (26/26 total) recorded `raf=0, ult=0, layout=0, paint=0, fn=0`.
+
+### Paired comparisons (`baseline-92-unchanged-hwgpu` U1 → C3c, and `baseline-published-cpu4x-f942c42` → C5c)
+
+| Pair | Metric / control | Baseline med / p95 (ms) | Candidate med / p95 (ms) | Δ med / p95 |
+| --- | --- | --- | --- | --- |
+| U1 → C3c | Functional failure records | 26 | **0** | `-26` |
+| U1 → C3c | P1 `full-gallery` primary ready / pre-scroll Wasm | 2,651.0 | **987.0** | `-1,664.0 ms` / `-16.12 MiB` |
+| U1 → C3c | P2 `full-gallery` primary ready / pre-scroll Wasm | 2,838.0 | **997.0** | `-1,841.0 ms` / `-17.56 MiB` |
+| U1 → C3c | P2 `isolated` primary ready | 1,441.0 | **324.0** | `-1,117.0 ms` |
+| U1 → C3c | P1 `full-gallery` `host-variant-select` ET (warm) | 48.0 / 48.0 | **24.0 / 32.0** | `-24.0 / -16.0` (usable `-22.7 / -24.6`) |
+| U1 → C3c | P2 `full-gallery` `host-variant-select` ET (warm) | 48.0 / 56.0 | **24.0 / 32.0** | `-24.0 / -24.0` |
+| U1 → C3c | P2 `main-only` `host-variant-select` ET (warm) | 48.0 / 56.0 | **24.0 / 40.0** | `-24.0 / -16.0` (usable `-23.8 / -26.1`) |
+| U1 → C3c | P3 `full-gallery` `host-variant-select` ET (warm) | 48.0 / 48.0 | **24.0 / 40.0** | `-24.0 / -8.0` (proc `8.1/9.1`, usable `-23.0 / -24.0`) |
+| U1 → C3c | P3 `full-gallery` `host-background-picker` ET (warm) | 24.0 / 24.0 | 24.0 / 32.0 | `0.0 / +8.0` (proc `0.5/0.6`, usable `7.7/8.3`, `-6.0 / -6.7`) |
+| U1 → C3c | P3 `full-page` `sort-notes` ET (warm) | 40.0 / 40.0 | **24.0 / 32.0** | `-16.0 / -8.0` (proc `11.8/16.3`, usable `-10.2 / -8.3`) |
+| U1 → C3c | P3 `full-page` `embed-rhythm-select` ET (warm) | 72.0 / 87.2 | **56.0 / 67.2** | `-16.0 / -20.0` (usable `-9.8 / -15.8`) |
+| U1 → C3c | P3 `isolated` `embed-rhythm-select` ET (warm) | 72.0 / 84.0 | **56.0 / 61.6** | `-16.0 / -22.4` |
+| U1 → C3c | P3 `full-page` `embed-menubar` ET (warm) | 24.0 / 43.6 | **24.0 / 37.6** | `0.0 / -6.0` |
+| 9.1 `cpu4x` → C5c | Functional failure records | 42 | **0** | `-42` |
+| 9.1 `cpu4x` → C5c | P1 `full-gallery` primary ready / pre-scroll Wasm | 11,832.0 | **4,086.0** | `-7,746.0 ms` / `-15.93 MiB` |
+| 9.1 `cpu4x` → C5c | P1 `full-gallery` `host-variant-select` ET (warm) | 272.0 / 312.0 | **104.0 / 132.0** | `-168.0 / -180.0` |
+| 9.1 `cpu4x` → C5c | P3 `full-gallery` `host-variant-select` ET (warm) | 304.0 / **608.0** | **128.0 / 136.0** | `-176.0 / -472.0` (4.5× p95; usable p95 `-366.3`) |
+| 9.1 `cpu4x` → C5c | P3 `full-page` `sort-notes` ET (warm) | 140.0 / 220.0 | **64.0 / 117.6** | `-76.0 / -102.4` |
+| 9.1 `cpu4x` → C5c | P3 `full-page` `embed-rhythm-select` ET (warm) | 280.0 / 398.8 | **224.0 / 263.2** | `-56.0 / -135.6` |
+| 9.1 `cpu4x` → C5c | P3 `full-page` `embed-menubar` ET (warm) | 112.0 / 183.2 | **76.0 / 127.6** | `-36.0 / -55.6` |
+
+Also verified vs `candidate-92-embed-css-after-hwgpu`: failures `12 → 0`, P2 `full-gallery` primary `1,049 → 997 ms` (`-52 ms`), `host-variant-select` ET `48/88 → 24/32 ms` (usable `-24.5 / -49.9 ms`). Vs `candidate-92-embed-css-after-touch`: P2 `390px` `894 → 851 ms` (`-43 ms`), `320px` `868 → 811 ms` (`-57 ms`). Vs `candidate-92b-menu-touch`: failures `84 → 12` (`-72`).
+
+### Raw trace `UpdateLayoutTree` progression (`C3` → `C3c`, 400 ms windows)
+
+| Mark | C3 (`d6ea259`) | C3c (`4f73f12`) |
+| --- | --- | --- |
+| `p3-isolated-sort-open` | 42 / 89.5 ms (max 8.3, 1,057 el) | 42 / **59.5 ms** (max **6.1**, 874 el) |
+| `p3-isolated-select` | 66 / 161.2 ms (max 7.2, 3,036 el) | 66 / **139.6 ms** (max 7.0, 2,581 el) |
+| `p3-full-gallery-variant` | 81 / 174.7 ms (max 7.4, 4,399 el) | 84 / **157.6 ms** (max 7.2, 3,976 el) |
+| `p1-full-gallery-variant-settled` | 99 / 133.2 ms (max 7.6) | 96 / **130.5 ms** (max 8.1) |
+| `p2-full-gallery-variant` | 87 / 127.8 ms (max 9.7) | 80 / **122.9 ms** (max 9.6) |
+| `p3-main-only-select` | 52 / 228.9 ms (max 64.0, 1,156 el) | 53 / 229.3 ms (max 67.7, 1,156 el) |
+
+Peak single recalc dropped `-69%` to `-79%` versus the 9.1 baseline across host Variant and isolated Select; `p3-main-only-select` still shows one `67.7 ms (1,156 el)` host-page recalc to investigate if pursuing further Select gains.
+
+### Reproduction commands (presets)
+
+```bash
+export PATH="$HOME/.cargo/bin:$PATH"
+MIRROR=$(just mirror --path)
+DOCS="$MIRROR/target/dx/docs/release/web/public"
+GALLERY="$MIRROR/target/dx/gallery/release/web/public"
+
+# Unit + live Chromium negative controls and overlay/embed regressions (34 tests)
+DOCS_PUBLIC_DIR="$DOCS" just perf-test
+
+# Fast dev check (~1 min, 1x5, desktop full-gallery, no traces)
+just docs-perf-quick --source=local --dir="$DOCS" --gallery-dir="$GALLERY" --gpu=hardware --strict-idle --seed=20261227 --run-id=quick-check
+
+# Standard gate preset (~7-11 min per profile, 3x10, visit-0 companions, P3 full-page dedup)
+just docs-perf --preset=standard --source=local --dir="$DOCS" --gallery-dir="$GALLERY" --workloads=p1,p2,p3 --conditions=full-gallery,main-only,isolated --profiles=desktop-1280 --gpu=hardware --strict-idle --seed=20261227 --run-id=desktop-std
+
+# Legacy full matrix (5x20, all companion visits)
+just docs-perf --preset=full --source=local --dir="$DOCS" --gallery-dir="$GALLERY" ...
+```
+
+### Open Phase 9.2 items and external 9.1 validation gaps
+
+- **`firstVisibleResponseDesktop`**: `67.2 ms` p95 (`fail` vs `<= 50 ms`) driven solely by embedded `embed-rhythm-select` (`67.2 ms` full-page / `61.6 ms` isolated); every other desktop control is `<= 40–48 ms`.
+- **`deliverySize`**: `host 1.52 MiB / embed 2.07 MiB` local un-`wasm-opt` gzip-9 (above provisional `1.5 / 2.0 MiB` thresholds).
+- **Bug #4 (narrow mobile `/docs/select` iframe fold)**: `0/6` on `390`/`320` `full-page` (`embed-rhythm-select` sits at `y = 707.6..1067.6 px` near the bottom fold where the child iframe's `position: fixed` listbox cannot scroll the host document; passes `isolated`).
+- **External 9.1 validation remains open**: actual user browser/profile/extensions/network/refresh rate, physical lower-end mobile hardware, second browser engine (Firefox/Gecko or WebKit/Safari), `PipelineReporter` presented-frame tracks, and local `wasm-opt`.
+
 ## 9.2 · Optimization experiments in priority order
 
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.
