@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2C3 validation and decisions](#92c3-validation).
+**Latest local checkpoint** — [9.2C4 Assembly reopen](#92c4-immediate-assembly-reopen). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
 
 ## Initial evidence · 2026-12-27
 
@@ -761,14 +761,14 @@ The corrected release's focused `fix1-behavior` check used one desktop visit wit
 
 ### Per-visit correlation and CDP trace attribution
 
-Inspecting C3 per-visit raw results (`r1-pre-1`, `r1-fix1-1`, `tc1-pre`, `tc1-fix1`, `tc2-fixexp1`) showed a 1:1 per-visit split in `first-input` `dismissMs`:
+Inspecting C3 per-visit raw results (`r1-pre-1`, `r1-fix1-1`, `tc1-pre`, `tc1-fix1`, `tc2-fixexp1`) showed a correlation between first-reopen latency and `first-input` `dismissMs`:
 
 - On desktop `r1-fix1-1`, all 4 visits with `first-input` `dismissMs` of `23.3–29.6 ms` reopened at `rep0` ET `40 ms` (`inputDelay ≤ 0.9 ms`, `presentationDelay 33.3–33.9 ms`); 5 of 6 visits with `dismissMs` of `52.2–67.0 ms` slipped to `rep0` ET `64–72 ms` (`inputDelay 12.3–13.8 ms`, `presentationDelay 45.5–53.6 ms`).
 - On matched-cadence touch `tc1-fix1`, visits with `dismissMs` of `23.1–25.3 ms` reopened at `88 ms` (`click proc 5.0–5.5 ms`, `SelectContent` still mounted); visits with `dismissMs` of `51.4–65.5 ms` slipped to `120–136 ms` (`inputDelay 60.2–75.5 ms`, `presentationDelay 52.6–61.0 ms`, `click proc 14.0–15.0 ms` after `SelectContent` unmounted). The same `dismissMs` jump (`24.9 → 40.0–65.6 ms`) already appeared in `b6402b9` alone (`tc2-fixexp1`).
 
 Paired CDP traces (`target/perf/phase92c4/diag-traces/{pre,fix1}-{desktop1280,touch390}.trace.json.gz` and `.recs.json`) covering `first-input → Escape → rep0 → Escape → rep1` separated the main-thread work on the shared renderer process:
 
-1. **Iframe Assembly auto-assemble (`~6.8 ms`/frame):** During `first-input` and `rep0`, the main embed iframe (`organism-assembly`) runs its initial gather animation (`~3.5 ms` `FireAnimationFrame` + `~3.3 ms` `UpdateLayoutTree` on 74 `.v-assembly-part` elements every frame). It settles between `rep0` and `rep1`, which is why `rep1..9` drop back to `24–32 ms` desktop and `56–72 ms` touch.
+1. **Iframe Assembly auto-assemble (`~6.8 ms`/frame):** During `first-input` and `rep0`, the main embed iframe (`organism-assembly`) runs its initial gather animation (`~3.5 ms` `FireAnimationFrame` + `~3.3 ms` `UpdateLayoutTree` on 74 `.v-assembly-part` elements every frame). It settles between `rep0` and `rep1`, as `rep1..9` drop back to `24–32 ms` desktop and `56–72 ms` touch.
 2. **Host `SelectContent` animation (`~5.0 ms`/frame):** Simultaneously, the host document runs `use_flow_appearance` / `use_flow_group` on `DIV#cojeev-select-1` (`~1.1–1.5 ms` `FireAnimationFrame` + `~3.7–4.0 ms` `UpdateLayoutTree` on `114` elements every frame during enter and exit).
 3. **Saturated `16.7 ms` frame cliff + deferred morph repaint:** Host + iframe already consume `13.5–16.0 ms` per `BeginMainFrame` in both `pre` and `fix1`. In `fix1`, `b6402b9`'s deferred `Live::repaint_batch()` inside `morph::tick` (after `lane::tick`) also forced a `3.7 ms` `UpdateLayoutTree` (`els=117`, `:has(> svg.v-morph)` invalidation) inside `FireAnimationFrame`.
 
@@ -807,6 +807,12 @@ Paired CDP traces (`target/perf/phase92c4/diag-traces/{pre,fix1}-{desktop1280,to
 - **Smallest next decision (pick one without rolling back C3):**
   1. **Host menu style-recalc follow-up (menu/motion scope):** Reduce the host `SelectContent` `3.7–4.0 ms` per-frame `114`-element `UpdateLayoutTree` during open/close (e.g., stop mutating inherited `--glide-*`/`--hov-*`/`--trail-*` CSS custom properties on `DIV#cojeev-select-1` when animating the three layer children) to move busy Assembly frames cleanly below `16.7 ms`.
   2. **Defer to 9.2D frame-priority coordination:** Keep `fix1` as the C3/C4 baseline (retaining sparse morph, geometry, hover and faster click processing) and address the shared-thread `organism-assembly` iframe contention directly in 9.2D.
+
+### 9.2C4 review decision
+
+Take the host menu follow-up first in [9.2D1](PHASE_9.md#92d1--menu-style-recalculation). Keep `fix1` as the runtime reference. The six-visit screen rules out adopting `cand1` on this evidence. It does not establish an acceptance percentile or identify the cause of the regression.
+
+Across the complete `fix1` diagnostic traces, the 31 desktop `UpdateLayoutTree` events with 114 elements had a median duration of 3.75 ms. The 26 touch events with 111 elements had a median of 3.84 ms. These groups describe individual events, not every frame. Counts alone cannot attribute them to a given CSS property. Confirm ownership and scope before changing the shared motion driver.
 
 ## 9.2 · Optimization experiments in priority order
 
