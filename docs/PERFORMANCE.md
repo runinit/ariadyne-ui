@@ -65,12 +65,12 @@ Two Sort notes windows had 61 and 63 style updates. A third had no layout events
 
 ## Phase 9.1 reproducible baseline · 2026-12-27
 
-**Scope** — Measurement, attribution, validation tests and baseline evidence only. Zero runtime optimizations or product/Rust/CSS changes landed here; all fixes stay in 9.2. **Wave 9.1 remains open** until physical lower-end mobile, user-setup and second-browser-engine evidence are captured.
+**Scope** — Measurement, attribution, validation tests and baseline evidence only. Zero runtime optimizations or product/Rust/CSS changes landed here; all fixes stay in 9.2. The lab results support [9.2 experiments](#baseline-review-and-next-experiment). Validation on real devices remains open.
 
 ### Tooling, validation and artifact locations
 
 - Developer-only runner under `tools/perf/` (`run.mjs`, `server.mjs`, `env.mjs`, `artifacts.mjs`, `analyze.mjs`, `workloads/{common,p1_assembly,p2_composition,p3_dropdowns,index}.mjs`), reusing `tools/browser.mjs` with real browser clocks (`performance.now()` + `performance.timeOrigin` per frame). Kept separate from frozen-clock `tools/parity/` and `tools/docs-smoke.mjs`.
-- Validation suite (`just perf-test` / `node --test tools/perf/test/*.test.mjs`): **14/14 passing** — 7 pure-Node analyzer tests (R-7 quantiles, missing Event Timing kept `null`, rAF proxy vs Event Timing separation, gzipped trace parsing + initiator attribution + host/embed split, idle rAF detection, budget gating on SwiftShader/throttling/single engine, report rendering) and 7 live headless Chromium negative controls (missing control, broken open, broken Escape, broken focus return, injected `deliberateStyleStorm()` style/layout thrash attribution, recurring idle rAF leak vs static page, and symmetric A/B route interception).
+- Validation suite (`just perf-test` / `node --test tools/perf/test/*.test.mjs`): **15/15 passing** — 8 pure-Node analyzer tests (functional failure accounting, R-7 quantiles, missing Event Timing kept `null`, rAF proxy vs Event Timing separation, gzipped trace parsing + initiator attribution + host/embed split, idle rAF detection, budget gating on SwiftShader/throttling/single engine, report rendering) and 7 live headless Chromium negative controls (missing control, broken open, broken Escape, broken focus return, injected `deliberateStyleStorm()` style/layout thrash attribution, recurring idle rAF leak vs static page, and symmetric A/B route interception).
 - Stable git-ignored artifact paths under `target/perf/`:
   - `target/perf/published-snapshot/` — verbatim loopback replay cache of `https://runinit.github.io/ariadyne-ui/` + `snapshot-meta.json`
   - `target/perf/baseline-published-hwgpu-f942c42/` — primary hardware-accelerated desktop baseline (`desktop-1280`, P1–P3, 5 visits × 20 warm reps, 16 traces, 19m25s)
@@ -101,7 +101,7 @@ Note: the local machine has `dx 0.7.12` (emitting a version mismatch warning aga
 
 ### Cold loading and resource scope (`full-gallery` vs `main-only` vs `isolated`)
 
-| Workload | Condition | Ready embeds | Total Wasm (`hwgpu` 1×) | First usable (`hwgpu` 1×) | First usable (`cpu4x` 4×) | LCP / CLS (`hwgpu` 1×) |
+| Workload | Condition | Ready embeds | Total Wasm (`hwgpu` 1×) | Workload ready (`hwgpu` 1×) | Workload ready (`cpu4x` 4×) | LCP / CLS (`hwgpu` 1×) |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | P1 Assembly | `full-gallery` | 7 | 23.56 MiB | 3,189 ms | **11,832 ms** | 600 ms / 1.017 |
 | P1 Assembly | `main-only` | 1 | 8.44 MiB (`-15.13 MiB`) | 1,238 ms | 4,699 ms | 588 ms / 1.016 |
@@ -143,7 +143,7 @@ Note: the local machine has `dx 0.7.12` (emitting a version mismatch warning aga
 - **Preserved outliers** — P1 `main-only` mid-motion Variant Select `232.0 ms` ET / `202.8 ms` rAF proxy (SwiftShader run); P2 `main-only` warm Variant Select `129.9 ms` usable / `129.7 ms` DOM obs (`hwgpu`); P3 `main-only` warm Variant Select **`2,064.0 ms`** ET max (`cpu4x`).
 - **Local release verification** (`baseline-local-release`, `hwgpu`, 3×10) reproduced the same profile: desktop first visible response `90.8 ms` p95 (`fail`), menu usable `62.2 ms` p95 (`pass`).
 - **P2 gallery scroll** (`hwgpu`, 240 frame deltas): `p50 = 16.7 ms`, `p95 = 16.7 ms`, `max = 33.3 ms`, `0` stalls `>50 ms` (`37` frames `>16.7 ms`).
-- **Key A/B takeaway** — Suppressing companion embeds (`main-only`) reclaims **15.1–16.4 MiB** Wasm capacity and cuts cold readiness by **2.6×–3.2×** (`11.83 s -> 4.70 s` at 4× CPU), **but does not bring settled menu opens below 50 ms**. Phase 9.2 must address both gallery concurrency (9.2A) and menu/morph style-recalculation churn (9.2B/C).
+- **Key A/B takeaway** — The main-only diagnostic used **15.1–16.4 MiB less aggregate Wasm linear memory capacity**. This measures capacity across frames. Resident memory and time saved before the first usable input remain unknown because the arms [waited for different numbers of frames](#baseline-review-and-next-experiment). The settled Variant menu still exceeded 50 ms at p95 in both arms. Test gallery concurrency (9.2A) and menu/morph work (9.2B/C) separately.
 
 ### Trace analysis, style-recalculation initiators and host/child split
 
@@ -170,13 +170,13 @@ Additional single-window forced reads: `__wbg_getPropertyValue_0ae5a48121a1aea9`
 
 - **20 open/close cycles (P3)**: `isolated` Sort notes stayed flat (`2.16 -> 2.23 MiB` Wasm, `5.60 -> 5.51 MiB` JS heap, `93 -> 93` DOM, `1 -> 1` morph SVG); `full-page` grew host Wasm `6.75 -> 7.47 MiB` and JS heap `21.86 -> 27.95 MiB` while DOM (`1,301`) and morph SVGs (`12`) stayed constant (monitor allocation retention over longer cycles in 9.2).
 - **Post-settle idle `FireAnimationFrame`**: `p2-isolated` recorded **`0` callbacks** over `5.57 s` (`hwgpu`) and `5.29 s` (`320px`), confirming stillness detection works. Host docs pages (`p1`/`p2` `main-only` and `full-gallery`) kept firing `60/s` mutating `<path d>` while idle (pointer at `(1, 1)`), `p3-isolated` fired `51/s` mutating `<path d>` after 20 cycles, and `p1-isolated` recorded `33` callbacks in the 1 s tail after reaching `usable` (`canvas.v-assembly-particles`, `section.v-organism`).
-- **Desktop functional checks**: `263/263` assertions passed (`0` failures) in both SwiftShader and `hwgpu` runs, including gallery submenu nested Escape/focus return, Replay, Scatter/Assemble, all 6 choices, mid-motion interrupt, chat draft retention across scroll, and typeahead. Only desktop interaction failure: `host-background-picker` shifted `window.scrollY` on open (`23/404` SwiftShader, `28/404` `hwgpu`, `10/124` local).
+- **Desktop functional checks failed.** Both SwiftShader and `hwgpu` passed `263/263` standalone assertions, including gallery submenu nested Escape/focus return, Replay, Scatter/Assemble, all 6 choices, mid-motion interrupt, chat draft retention across scroll, and typeahead. Separate interaction checks recorded viewport shifts opening `host-background-picker` (`23/404` SwiftShader, `28/404` `hwgpu`, `10/124` local).
 - **Narrow touch findings (`390×844` and `320×844`, `hwgpu`)**: `265/289` assertions passed (`24` failed) — embedded `Select` (`Review rhythm`) `"Weekly"` option positioned outside the viewport (`12/12` `full-page`; passes `isolated`), `sort-notes` `collision` at `340px` height failed to open (`12/12` `full-page`; passes `isolated`), P2 `host-variant-select` `first-input` touch tap missed open (`0/3` per arm; warm `30/30` passed), and `host-background-picker` shifted `window.scrollY`.
 
 ### Reproduction commands
 
 ```bash
-# Unit + live Chromium negative controls (14 tests)
+# Unit + live Chromium negative controls (15 tests)
 just perf-test
 
 # Build local release bundles in short Btrfs mirror (avoids 256-byte ConstStr limit)
@@ -193,7 +193,7 @@ just docs-perf --source=published --published-url=https://runinit.github.io/aria
   --run-id=baseline-published-hwgpu-f942c42
 ```
 
-### Outstanding hardware and browser gaps (Wave 9.1 stays open)
+### Outstanding hardware and browser gaps (9.1 validation stays open)
 
 - Actual user browser profile, extensions, display refresh rate, GPU path and live network/cache on GitHub Pages.
 - Physical lower-end mobile browser (CPU throttling cannot emulate phone GPU, memory pressure or thermal throttling).
@@ -216,6 +216,20 @@ These are proposed product targets. Record failures openly and revise thresholds
 | Fidelity | Existing corrected parity, focus, scrolling, contrast, touch and reduced motion continue to pass. Retain all actions and final states. No performance pass by hiding an exercised example or disabling ordinary motion. |
 
 Use the [browser rendering budget](https://web.dev/articles/rendering-performance) as context. Establish variance before making noisy timing checks blocking on hosted CI. Start CI with deterministic counts, absence of leaks, readiness, functional checks and bundle deltas.
+
+## Baseline review and next experiment
+
+The recorded baseline is useful for finding costs, even where it fails the product budgets. Keep the original raw data and reproducer at `d8d0a46`. Two corrections matter for interpreting results.
+
+1. **Functional failures.** The old report could show a passing budget when standalone assertions passed but interactions failed. The CLI already returned failure. Reanalysis of the stored raw results counts both sources. All five runs fail functional fidelity. The hardware desktop recorded 28 failed background-picker interactions alongside 263 passing assertions. SwiftShader recorded 23 failed interactions, 4× CPU recorded 42 and local release recorded 10. Touch recorded 24 failed assertions and 79 failed interactions. These records can refer to the same action. Triage scroll shifts, first taps, collision and option visibility with the input sequence and viewport geometry before assigning a product defect.
+2. **Readiness.** In the original runner, `firstUsableControlMs` waits for the requested embed count. P1 and P2 wait for seven and eight frames respectively in the full gallery and one in main-only. The table measures different readiness barriers. The memory difference is actionable. Remeasure the primary control directly before claiming an improvement to first interaction.
+
+### 9.2A entry and exit
+
+- First add a versioned primary-control measurement shared by all arms. Verify the correct live control is enabled and actionable, then confirm its response. Fail closed on timeout. Record initialized frames and memory at a consistent point before scrolling. Keep all-examples-ready as a separate post-scroll check. Retain negative controls for an absent main demo and a broken companion. Update P1, P2 and P3 readiness callers together.
+- Run the corrected harness on unchanged source and the candidate with identical toolchain, release flags, hardware, browser, viewport and load. Keep the eager control, intercepted main-only diagnostic and real deferred candidate distinct. Use new run IDs. Save traces and compare first input, startup, memory and frame counts separately. Keep previous failures visible.
+- Defer only offscreen comparison demos. Exercise scroll, keyboard reachability, settings updates before load, return visits, focused inputs, draft retention, reserved layout and teardown. Verify all variants eventually work and no extra Wasm instances initialize before approach. Roll back any lost action, layout regression or new failure.
+- Evaluate menu latency separately in 9.2B. Warm P3 Variant p95 was 104 ms in both gallery conditions. Preserve the touch and desktop failures as explicit regression cases. A resource win alone cannot close the menu issue. Keep [device validation](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) open until paired evidence is available.
 
 ## 9.2 · Optimization experiments in priority order
 
@@ -251,6 +265,6 @@ Take the smallest change supported by the traces. For each row compare against t
 
 ## Handoff for the first implementation
 
-Land the P1–P3 measurement runner first. Store the raw baseline and an analysis of the slowest normal and worst openings. Try one docs-only deferred-gallery change and one independently measured menu change in separate revisions. Re-run each alone and together. Keep the host/iframe boundary and visual expectations identical except for deliberate deferred startup.
+Use the P1–P3 runner with the corrections above. Preserve the original raw baseline and review the slowest normal and worst openings. Try one docs-only deferred-gallery change and one independently measured menu change in separate revisions. Re-run each alone and together. Keep the host/iframe boundary and visual expectations identical except for deliberate deferred startup.
 
 For every result record revision, deployment hashes, browser/device/load, scenario, sample count, before and after distributions, resources, trace location, functional checks, regression risk and rollback revision. Run the [Phase 9 gates](PHASE_9.md#generation-and-release-checks) before accepting a change. Leave unexplained device-specific symptoms open.

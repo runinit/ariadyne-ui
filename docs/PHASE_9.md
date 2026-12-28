@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — Wave 9.1 lab baseline and attribution complete (2026-12-27, `9ccc483` / verified published `f942c42`), **open** pending physical lower-end mobile, user-setup and second-browser-engine evidence. No runtime changes or performance acceptance yet. See [PERFORMANCE.md](PERFORMANCE.md#phase-91-reproducible-baseline--2026-12-27).
+**Status** — The [9.1 lab baseline](PERFORMANCE.md#phase-91-reproducible-baseline--2026-12-27) is recorded. Start 9.2 with measurement corrections and a reversible docs gallery experiment. User-environment, device, second-engine and presented-frame verification remain open and required before performance acceptance.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -10,14 +10,15 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 
 | Wave | Work and dependency | Exit evidence | Status |
 | --- | --- | --- | --- |
-| 9.1 | Reproduce published composition and menu stalls. Compare one active example with the full page. | Versioned workloads, trace and baseline on the reported setup and a constrained reference. Separate input delay, processing, presentation, animation and resource growth. | In progress — lab baseline & attribution complete (`f942c42` / `9ccc483`: hwgpu, SwiftShader, 4× CPU, 390/320 touch, local release); user-setup, physical lower-end device, `PipelineReporter` tracks & second browser engine open |
-| 9.2 | Address measured costs in docs, controls and rendering in that order when supported by 9.1. | [Responsiveness criteria](PERFORMANCE.md#provisional-acceptance-criteria) with unchanged interaction, accessibility and default visuals. Stop each optimization that fails its comparison. | Planned |
+| 9.1 lab | Reproduce the published composition and menu stalls. | Runner and tests at `cce4a3e`, results at `d8d0a46`. Desktop GPU, software rendering, CPU stress, touch emulation and local release. | Baseline captured with [known measurement limits](PERFORMANCE.md#baseline-review-and-next-experiment) |
+| 9.1 validation | Reproduce the original setup and collect device evidence against the unchanged baseline and the candidate. | Actual user browser and network, lower-end physical phone, second browser engine and presented-frame evidence. Keep toolchain differences explicit. | Open, required for sign-off |
+| 9.2 | Fix measurement gaps, test gallery deferral, then isolate menu and morph work. | [Responsiveness criteria](PERFORMANCE.md#provisional-acceptance-criteria), matched comparisons, no new functional failures and verified touch behaviour. | Starting with [9.2A](PERFORMANCE.md#baseline-review-and-next-experiment) |
 | 9.3 | Establish a small dashboard with a populated table, a login form, a partially completed order and a multi-step form using existing controls. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Planned |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
 | 9.6 | Extract reusable blocks from the four 9.3 examples. Finish docs, generation checks and migration notes. | Copyable compiling Rust examples, scoped switching during edits, minimum-feature consumers, performance and accessibility evidence. | Planned |
 
-Work in wave order. Each change should be independently reversible. Keep measurement tooling separate from runtime fixes. Update this table with a revision, the conditions tested and outstanding gaps when a wave is reviewed. A synthetic run alone cannot close a device-specific report.
+The lab evidence permits reversible 9.2 experiments while 9.1 validation remains open. Preserve the unchanged baseline for paired runs. Do not declare the reported issue fixed or advance to 9.3 until both gates are reviewed. Each change should be independently reversible. Keep measurement tooling separate from runtime fixes. Update this table with a revision, the conditions tested and outstanding gaps when a wave is reviewed. A synthetic run alone cannot close a device-specific report.
 
 ## How the parts fit
 

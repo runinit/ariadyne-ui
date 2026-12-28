@@ -97,7 +97,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion. **Done.** |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
-| 9 Independent development | [Responsive foundations and application blocks](PHASE_9.md) | | Published-site responsiveness, runtime themes, consistent surfaces and four working application blocks. **Planned.** |
+| 9 Independent development | [Responsive foundations and application blocks](PHASE_9.md) | | Published-site responsiveness, runtime themes, consistent surfaces and four working application blocks. **In progress.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 

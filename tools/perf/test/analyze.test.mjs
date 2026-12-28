@@ -506,3 +506,21 @@ test("renderMarkdownReport includes provenance, hashes, distributions, outliers,
   assert.match(md, /unverified/);
   assert.match(md, /Outstanding Hardware & Browser Gaps/);
 });
+
+test("functional fidelity accounts for failed interactions even with passing standalone assertions", () => {
+  const workload = {
+    assertions: [{ name: "gallery present", passed: true }],
+    interactions: [{ controlName: "host-background-picker", passed: false, failureReason: "scroll moved" }],
+  };
+  const analyze = (p2) => analyzeRun({ rawResults: { workloads: { p2 } } });
+  const verdict = (result) => result.budgets.find((budget) => budget.id === "functionalFidelity");
+  const result = analyze(workload);
+  assert.equal(result.assertionsSummary.passed, 1);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].source, "interaction");
+  assert.equal(verdict(result).status, "fail");
+  assert.equal(verdict(analyze({ ...workload, interactions: [{ passed: true }] })).status, "pass");
+  assert.equal(verdict(analyze({ assertions: [{ passed: false }] })).status, "fail");
+  assert.equal(verdict(analyze({ errors: ["browser closed"] })).status, "fail");
+  assert.equal(verdict(analyze({})).status, "unverified");
+});

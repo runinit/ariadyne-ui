@@ -1686,7 +1686,7 @@ function evaluateBudgets({
   traceAttributions,
   memoryLifetime,
   assertionsSummary,
-  errors,
+  failures,
 }) {
   const env = manifest?.environment ?? {};
   const browser = env.browser ?? {};
@@ -1981,16 +1981,19 @@ function evaluateBudgets({
   });
 
   // 10. functionalFidelity
-  const fidelityPass = assertionsSummary.failed === 0 && errors.length === 0;
+  // The CLI also rejects failed interactions, which are separate from standalone assertions.
+  const fidelity = failures.length ? "fail" : assertionsSummary.passed ? "pass" : "unverified";
   budgets.push({
     id: "functionalFidelity",
     label: "Functional fidelity",
-    threshold: "0 assertion failures, 0 errors",
-    measured: `${assertionsSummary.passed}/${assertionsSummary.total} passed, ${assertionsSummary.failed} failed, ${errors.length} error(s)`,
-    status: fidelityPass ? "pass" : "fail",
-    reason: fidelityPass
-      ? "All assertions passed with zero errors."
-      : "One or more functional assertions or runtime errors occurred.",
+    threshold: "0 failed assertions, failed interactions or runtime errors",
+    measured: `${assertionsSummary.passed}/${assertionsSummary.total} assertions passed, ${failures.length} failure records`,
+    status: fidelity,
+    reason: {
+      fail: "See the recorded assertion, interaction and runtime failures.",
+      pass: "Functional checks passed with no recorded failures.",
+      unverified: "No functional checks completed.",
+    }[fidelity],
   });
 
   return budgets;
@@ -2072,7 +2075,7 @@ export function analyzeRun({ manifest = {}, rawResults = {}, traceLoader = null 
     traceAttributions,
     memoryLifetime,
     assertionsSummary,
-    errors,
+    failures,
   });
 
   return {
@@ -2178,7 +2181,7 @@ export function renderMarkdownReport({ manifest = {}, analysis = {} } = {}) {
   if (cold.length === 0) {
     lines.push("No cold-loading samples recorded.");
   } else {
-    lines.push("| Workload | Profile | Condition | n | LCP med (ms) | CLS med | DCL med (ms) | Load med (ms) | First usable (ms) | Embeds ready | Total Wasm |");
+    lines.push("| Workload | Profile | Condition | n | LCP med (ms) | CLS med | DCL med (ms) | Load med (ms) | Workload ready (ms) | Embeds ready | Total Wasm |");
     lines.push("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
     for (const c of cold) {
       lines.push(
