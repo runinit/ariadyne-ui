@@ -56,20 +56,27 @@ export function writeTraceGzip({ tracesDir, name, traceEvents, metadata = {} } =
 }
 
 export function redactSensitive(value) {
-  const seen = new WeakSet();
+  // Track only the active ancestor chain: repeated references are expanded so
+  // shared snapshots survive a JSON round trip, while genuine cycles keep the
+  // historical "[Circular]" marker.
+  const ancestors = new WeakSet();
   const walk = (current) => {
     if (current === null || typeof current !== "object") return current;
-    if (seen.has(current)) return "[Circular]";
-    seen.add(current);
-    if (Array.isArray(current)) return current.map((item) => walk(item));
-    if (Object.prototype.toString.call(current) === "[object Object]") {
+    const isArray = Array.isArray(current);
+    const isPlainObject = !isArray && Object.prototype.toString.call(current) === "[object Object]";
+    if (!isArray && !isPlainObject) return current;
+    if (ancestors.has(current)) return "[Circular]";
+    ancestors.add(current);
+    try {
+      if (isArray) return current.map((item) => walk(item));
       const result = {};
       for (const [key, item] of Object.entries(current)) {
         result[key] = SENSITIVE_KEY_PATTERN.test(key) ? "[REDACTED]" : walk(item);
       }
       return result;
+    } finally {
+      ancestors.delete(current);
     }
-    return current;
   };
   return walk(value);
 }
