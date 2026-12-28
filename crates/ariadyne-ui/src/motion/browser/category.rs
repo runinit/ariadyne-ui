@@ -114,11 +114,32 @@ pub(crate) struct Resolved {
     pub explicit: bool,
 }
 
+/// Filters out an engine-written automatic `data-morph` value so resolution sees only explicit
+/// caller overrides.
+fn filter_requested_morph<'a>(
+    requested: Option<&'a str>,
+    auto_mode: Option<&str>,
+) -> Option<&'a str> {
+    requested.filter(|mode| Some(*mode) != auto_mode)
+}
+
 /// The category is a request. Text, layout and scrolling elements never get an outline.
 pub(crate) fn resolve(
     el: &HtmlElement,
     category: MorphCategory,
     settings: &MotionSettings,
+) -> Option<Resolved> {
+    resolve_with_context(el, category, settings, None, None)
+}
+
+/// Like [`resolve`], ignoring an engine-written automatic `data-morph` mode and optionally
+/// reusing an already-fetched computed style declaration.
+pub(crate) fn resolve_with_context(
+    el: &HtmlElement,
+    category: MorphCategory,
+    settings: &MotionSettings,
+    auto_mode: Option<&str>,
+    style: Option<&web_sys::CssStyleDeclaration>,
 ) -> Option<Resolved> {
     if VOID.contains(&el.tag_name().as_str())
         || el
@@ -139,21 +160,30 @@ pub(crate) fn resolve(
         return None;
     }
     let tier = data("tier").as_deref().and_then(TierName::parse);
-    let requested = data("morph");
-    if requested.as_deref() == Some("none") {
+    let requested_owned = data("morph");
+    let requested = filter_requested_morph(requested_owned.as_deref(), auto_mode);
+    if requested == Some("none") {
         return None;
     }
     let explicit_mode = ["fill", "stroke", "both"]
         .into_iter()
-        .find(|m| requested.as_deref() == Some(m));
+        .find(|m| requested == Some(*m));
     let (selector, fallback) = members(category);
     if explicit_mode.is_none()
         && (settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector))
     {
         return None;
     }
-    if let Some(style) = super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten())
-    {
+    let owned_style;
+    let style = match style {
+        Some(style) => Some(style),
+        None => {
+            owned_style =
+                super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten());
+            owned_style.as_ref()
+        }
+    };
+    if let Some(style) = style {
         let ox = style.get_property_value("overflow-x").unwrap_or_default();
         let oy = style.get_property_value("overflow-y").unwrap_or_default();
         if ox.contains("auto")
@@ -227,4 +257,24 @@ pub(crate) fn tier(el: &HtmlElement, name: TierName, profile: &MorphProfile) -> 
     set(&mut tier.asym, factory.asym, "asym");
     set(&mut tier.spread, factory.spread, "spread");
     tier
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_requested_morph_ignores_only_matching_auto_mode() {
+        assert_eq!(filter_requested_morph(Some("both"), Some("both")), None);
+        assert_eq!(
+            filter_requested_morph(Some("none"), Some("both")),
+            Some("none")
+        );
+        assert_eq!(
+            filter_requested_morph(Some("stroke"), Some("fill")),
+            Some("stroke")
+        );
+        assert_eq!(filter_requested_morph(Some("both"), None), Some("both"));
+        assert_eq!(filter_requested_morph(None, Some("both")), None);
+    }
 }

@@ -680,12 +680,12 @@ impl Host {
     /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
-        let corner = if self.live.borrow().is_some() {
-            #[cfg(feature = "morph-metrics")]
-            crate::motion::metrics::record_style_or_box_read();
-            self.el.computed("border-top-left-radius")
+        let (corner, style) = if self.live.borrow().is_some() {
+            let style = computed_style(&self.el);
+            let corner = property(style.as_ref(), "border-top-left-radius");
+            (corner, style)
         } else {
-            self.corner.borrow().clone()
+            (self.corner.borrow().clone(), None)
         };
         if self.sign_with_corner(&corner) == *self.signature.borrow() {
             self.repair();
@@ -697,9 +697,16 @@ impl Host {
             let next_structural = structural_signature(&self.el, auto, &corner);
             let settings = store::settings();
             let same_motion = settings.motion == self.settings.borrow().motion;
-            let same_resolved =
-                category::resolve(&self.el, self.category, &settings.motion) == Some(live.resolved);
-            if next_structural == *self.structural_sig.borrow() && same_motion && same_resolved {
+            if next_structural == *self.structural_sig.borrow()
+                && same_motion
+                && category::resolve_with_context(
+                    &self.el,
+                    self.category,
+                    &settings.motion,
+                    auto,
+                    style.as_ref(),
+                ) == Some(live.resolved)
+            {
                 live.repair(self);
                 live.schedule_repaint();
                 #[cfg(feature = "morph-metrics")]
