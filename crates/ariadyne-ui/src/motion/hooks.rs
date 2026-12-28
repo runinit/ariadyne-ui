@@ -481,6 +481,25 @@ pub(crate) fn use_modal_pointer_shield(
     });
 }
 
+/// Disables hit-testing on a closing popper wrapper so top-layer exit animations do not
+/// swallow clicks or taps aimed at controls underneath.
+#[cfg(feature = "overlays")]
+pub(crate) fn use_closing_wrapper_passthrough(
+    open: ReadSignal<bool>,
+    wrapper_el: ReadSignal<Option<HtmlElement>>,
+) {
+    use_effect(move || {
+        let is_open = open();
+        let Some(wrapper) = wrapper_el() else {
+            return;
+        };
+        if BROWSER {
+            use dom::StyleExt;
+            wrapper.style_to("pointer-events", if is_open { "" } else { "none" });
+        }
+    });
+}
+
 /// Presents `el` in the browser top layer (`popover="manual"`) while `active` is `true`.
 pub fn use_top_layer(el: ReadSignal<Option<HtmlElement>>, active: ReadSignal<bool>) {
     let mut guard = use_hook(|| CopyValue::new(None::<overlay::TopLayerGuard>));

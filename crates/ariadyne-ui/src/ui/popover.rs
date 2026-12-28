@@ -14,7 +14,8 @@ use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
         FlowAppearanceKind, MorphCategory, OverlayLayerConfig, focus_first_or_self, restore_focus,
-        use_flow_appearance, use_morph, use_overlay_layer, use_overlay_position_with_anchor_attrs,
+        use_closing_wrapper_passthrough, use_flow_appearance, use_morph, use_overlay_layer,
+        use_overlay_position_with_anchor_attrs,
     },
     position::PositionOptions,
 };
@@ -368,6 +369,7 @@ fn PopoverContentInner(
         hide_when_detached,
         write_anchor_attrs.into(),
     );
+    use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
     let morph_mount = use_morph(MorphCategory::Surfaces);
     let flow_mount = use_flow_appearance(
@@ -466,6 +468,7 @@ fn PopoverContentInner(
         "data-state": state_str(is_open),
         "data-side": side.as_str(),
         "data-align": align.as_str(),
+        style: (!is_open).then_some("pointer-events: none;"),
         onmounted: on_content_mount,
     });
     let merged = merge(vec![base, attributes]);

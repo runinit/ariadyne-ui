@@ -47,8 +47,9 @@ use crate::{
     motion::{
         BROWSER, MorphCategory, PointerGestureResetGuard, arm_pointer_gesture_reset,
         browser::{dom, timer},
-        focus_first_or_self, focus_no_scroll, restore_focus, use_modal_pointer_shield, use_morph,
-        use_overlay_layer, use_overlay_position, use_scroll_lock,
+        focus_first_or_self, focus_no_scroll, restore_focus, use_closing_wrapper_passthrough,
+        use_modal_pointer_shield, use_morph, use_overlay_layer, use_overlay_position,
+        use_scroll_lock,
     },
     position::PositionOptions,
 };
@@ -851,11 +852,13 @@ fn DropdownMenuContentInner(
     let scroll_lock_active = use_memo(move || root_ctx.modal && (root_ctx.open)());
     use_scroll_lock(scroll_lock_active.into());
     let defer_focus_return = use_signal(|| false);
+    let mut outside_shield_guard = use_hook(|| CopyValue::new(None::<PointerGestureResetGuard>));
     // Keep body `pointer-events: none` until unmount when animated-closing after a primary outside
     // click so its subsequent `mousedown` does not blur the trigger before focus settles.
     let body_pe_active =
         use_memo(move || root_ctx.modal && ((root_ctx.open)() || defer_focus_return()));
     use_modal_pointer_shield(body_pe_active.into(), portal, content_el.into());
+    use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
     let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
@@ -901,11 +904,18 @@ fn DropdownMenuContentInner(
     use_effect(move || {
         let open = (root_ctx.open)();
         let prev = was_open.replace(open);
-        if prev && !open && BROWSER && !*defer_focus_return.peek() {
+        if open {
+            outside_shield_guard.set(None);
+            if *defer_focus_return.peek() {
+                let mut d = defer_focus_return;
+                d.set(false);
+            }
+        } else if prev && BROWSER && !*defer_focus_return.peek() {
             return_root_focus(root_ctx);
         }
     });
     use_drop(move || {
+        let _ = outside_shield_guard.try_write().map(|mut g| *g = None);
         let was = was_open.try_read().is_ok_and(|v| *v);
         let deferred = defer_focus_return.try_read().is_ok_and(|v| *v);
         if (was || deferred) && BROWSER {
@@ -914,6 +924,7 @@ fn DropdownMenuContentInner(
     });
 
     let on_escape = use_callback(move |()| {
+        outside_shield_guard.set(None);
         let mut d = defer_focus_return;
         d.set(false);
         if *root_ctx.handled_pointer_down.peek() {
@@ -934,6 +945,16 @@ fn DropdownMenuContentInner(
             if !is_right_click && !force_mount {
                 let mut d = defer_focus_return;
                 d.set(true);
+                let mut defer_for_reset = defer_focus_return;
+                let guard = arm_pointer_gesture_reset(move || {
+                    if defer_for_reset.try_read().is_ok_and(|v| *v) {
+                        let _ = defer_for_reset.try_write().map(|mut v| *v = false);
+                        if BROWSER {
+                            return_root_focus(root_ctx);
+                        }
+                    }
+                });
+                outside_shield_guard.set(Some(guard));
             }
         } else {
             root_ctx.interacted_outside.set(true);

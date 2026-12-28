@@ -51,8 +51,8 @@ use crate::{
             dom,
             timer::{self, Timer},
         },
-        capture_active_element, restore_focus, use_modal_pointer_shield, use_overlay_layer,
-        use_overlay_position_anchor,
+        capture_active_element, restore_focus, use_closing_wrapper_passthrough,
+        use_modal_pointer_shield, use_overlay_layer, use_overlay_position_anchor,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -715,6 +715,7 @@ fn ContextMenuContentInner(
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     use_modal_pointer_shield(modal_open.into(), portal, content_el.into());
+    use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
     let open_sub_id = use_signal(|| None::<usize>);
     let search = use_signal(String::new);
     let search_timer = use_hook(|| CopyValue::new(None::<Timer>));

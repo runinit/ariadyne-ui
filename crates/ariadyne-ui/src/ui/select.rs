@@ -28,8 +28,8 @@ use crate::{
     motion::{
         FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig,
         PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, restore_focus,
-        use_flow_appearance, use_flow_group, use_flow_press, use_modal_pointer_shield, use_morph,
-        use_overlay_layer, use_overlay_position,
+        use_closing_wrapper_passthrough, use_flow_appearance, use_flow_group, use_flow_press,
+        use_modal_pointer_shield, use_morph, use_overlay_layer, use_overlay_position,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -1357,6 +1357,7 @@ fn SelectContentInner(
 
     // Shield background pointer events while the modal listbox is open, matching Radix Select.
     use_modal_pointer_shield(ctx.open.into(), true, content_el.into());
+    use_closing_wrapper_passthrough(ctx.open.into(), wrapper_el.into());
 
     // Highlight and focus the selected enabled item (or first/last edge) once all mounted
     // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).

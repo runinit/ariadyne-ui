@@ -28,7 +28,8 @@ pub use hooks::{
 };
 #[cfg(feature = "overlays")]
 pub(crate) use hooks::{
-    PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll, use_modal_pointer_shield,
+    PointerGestureResetGuard, arm_pointer_gesture_reset, focus_no_scroll,
+    use_closing_wrapper_passthrough, use_modal_pointer_shield,
     use_overlay_position_with_anchor_attrs,
 };
 #[cfg(feature = "effects")]
