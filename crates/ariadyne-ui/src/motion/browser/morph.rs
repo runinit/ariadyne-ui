@@ -945,6 +945,8 @@ struct Live {
     original: [(&'static str, String); 4],
     last_html_transform: RefCell<String>,
     last_svg_transform: RefCell<String>,
+    last_fill: RefCell<String>,
+    fast_shape_rendering: Cell<bool>,
     echo_visible: Cell<bool>,
     dots_visible: Cell<bool>,
     measured: Cell<Option<f64>>,
@@ -961,6 +963,42 @@ struct Live {
     echo_points: RefCell<Vec<(f64, f64)>>,
     echo_d: RefCell<String>,
     guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
+}
+
+/// Keeps subpixel outline precision while settled, and lets the browser choose the faster
+/// renderer while an outline is actively deforming.
+fn desired_shape_rendering(still: bool, active: bool) -> &'static str {
+    if !still && active {
+        "auto"
+    } else {
+        "geometricPrecision"
+    }
+}
+
+/// Still hosts ignore pointer proximity and active motion, so only structural layout changes,
+/// presses or a cleared measurement can force a box read.
+fn should_remeasure(
+    already_measured: bool,
+    elapsed_ms: f64,
+    still: bool,
+    pressing: bool,
+    near: bool,
+    active: bool,
+    layout_changed: bool,
+) -> bool {
+    if !already_measured || pressing || layout_changed {
+        return true;
+    }
+    if still {
+        return false;
+    }
+    if near {
+        elapsed_ms >= 120.0
+    } else if active {
+        elapsed_ms >= 250.0
+    } else {
+        false
+    }
 }
 
 /// Uses the element's untransformed CSS border-box size when available so morph SVGs inside
@@ -1083,6 +1121,8 @@ impl Live {
             original,
             last_html_transform,
             last_svg_transform: RefCell::new(String::new()),
+            last_fill: RefCell::default(),
+            fast_shape_rendering: Cell::new(false),
             echo_visible: Cell::new(false),
             dots_visible: Cell::new(false),
             measured: Cell::new(None),
@@ -1539,23 +1579,22 @@ impl Live {
     fn measure(&self, host: &Host, time: f64, pointer: (f64, f64), layout_epoch: u64) {
         self.rect_fresh.set(false);
         self.body(host, |body| {
-            let near = pointer.0 > -1e3 && body.bounds.near(pointer, body.tier.range + 40.0);
+            let near = !self.still
+                && pointer.0 > -1e3
+                && body.bounds.near(pointer, body.tier.range + 40.0);
             let active = body.lobe.x > 0.02 || body.jiggle > 0.0 || body.ripple > 0.0 || body.focus;
             let layout_changed = layout_epoch != self.layout_epoch.get();
-            let read = match self.measured.get() {
-                None => true,
-                Some(at) => {
-                    if body.press.to != 0.0 || layout_changed {
-                        true
-                    } else if near {
-                        time - at >= 120.0
-                    } else if active {
-                        time - at >= 250.0
-                    } else {
-                        false
-                    }
-                }
-            };
+            let already = self.measured.get();
+            let elapsed = already.map_or(0.0, |at| time - at);
+            let read = should_remeasure(
+                already.is_some(),
+                elapsed,
+                self.still,
+                body.press.to != 0.0,
+                near,
+                active,
+                layout_changed,
+            );
             if read {
                 #[cfg(feature = "morph-metrics")]
                 crate::motion::metrics::record_rect_read();
@@ -1754,13 +1793,25 @@ impl Live {
         } else {
             (0.0, false)
         };
+        let fast = !self.still && out_active;
+        if self.fast_shape_rendering.replace(fast) != fast {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_aux_write();
+            self.svg.attr(
+                "shape-rendering",
+                desired_shape_rendering(self.still, out_active),
+            );
+        }
         if !self.colors.is_empty() && !self.still {
             let fill = morph_paint::cycle(&self.colors, seconds);
-            #[cfg(feature = "morph-metrics")]
-            if self.path.get_attribute("fill").as_deref() != Some(fill.as_str()) {
+            let mut last = self.last_fill.borrow_mut();
+            if *last != fill {
+                #[cfg(feature = "morph-metrics")]
                 crate::motion::metrics::record_aux_write();
+                self.path.attr("fill", &fill);
+                last.clear();
+                last.push_str(&fill);
             }
-            self.path.attr("fill", &fill);
         }
         if spins {
             let turn = if self.still {
@@ -1941,6 +1992,67 @@ mod tests {
         assert!(!same_class_set_except_markers(
             Some("v-btn"),
             Some("v-select")
+        ));
+    }
+
+    #[test]
+    fn shape_rendering_uses_precision_at_rest_and_auto_while_active() {
+        assert_eq!(desired_shape_rendering(false, false), "geometricPrecision");
+        assert_eq!(desired_shape_rendering(false, true), "auto");
+        assert_eq!(desired_shape_rendering(true, false), "geometricPrecision");
+        assert_eq!(desired_shape_rendering(true, true), "geometricPrecision");
+    }
+
+    #[test]
+    fn should_remeasure_initial_press_and_layout_changes() {
+        assert!(should_remeasure(
+            false, 0.0, false, false, false, false, false
+        ));
+        assert!(should_remeasure(
+            false, 0.0, true, false, false, false, false
+        ));
+        assert!(should_remeasure(
+            true, 1.0, false, true, false, false, false
+        ));
+        assert!(should_remeasure(
+            true, 1.0, false, false, false, false, true
+        ));
+        assert!(should_remeasure(true, 1.0, true, false, false, false, true));
+    }
+
+    #[test]
+    fn should_remeasure_still_host_skips_polling() {
+        assert!(!should_remeasure(
+            true, 200.0, true, false, true, false, false
+        ));
+        assert!(!should_remeasure(
+            true, 200.0, true, false, false, true, false
+        ));
+        assert!(!should_remeasure(
+            true, 2000.0, true, false, true, true, false
+        ));
+    }
+
+    #[test]
+    fn should_remeasure_polls_near_at_120ms_and_active_at_250ms() {
+        assert!(!should_remeasure(
+            true, 100.0, false, false, true, false, false
+        ));
+        assert!(should_remeasure(
+            true, 120.0, false, false, true, false, false
+        ));
+        assert!(!should_remeasure(
+            true, 200.0, false, false, false, true, false
+        ));
+        assert!(should_remeasure(
+            true, 250.0, false, false, false, true, false
+        ));
+    }
+
+    #[test]
+    fn should_remeasure_resting_host_does_not_poll() {
+        assert!(!should_remeasure(
+            true, 1000.0, false, false, false, false, false
         ));
     }
 
