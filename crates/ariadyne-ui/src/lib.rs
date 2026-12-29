@@ -25,13 +25,15 @@ pub mod prelude {
     pub use crate::styles::AriadyneStyles;
     pub use crate::surface::{
         ContentClearance, ControlRadius, Corner, CornerSpec, PhysicalCorners, PhysicalCuts,
-        SurfaceStyle, SurfaceTreatment,
+        SurfaceRole, SurfaceStyle, SurfaceTreatment, resolve_surface,
     };
     pub use crate::theme::{
-        ChartRole, ColorParseError, Density, MotionPolicy, PresentationPreset,
-        ResolvedPresentation, ResolvedTheme, Rgb, Rgba, RoleOverrides, ThemeAccents, ThemeContext,
-        ThemeError, ThemeId, ThemeMode, ThemePreferences, ThemeScope, ThemeScopePresentation,
-        ThemeSpec, ThemeStorage, ThemeSurfaces, ThemeVariant, use_theme,
+        ChartRole, ColorParseError, Density, ExecutionTone, MarketRole, MotionPolicy,
+        PresentationPreset, ResolvedPresentation, ResolvedTheme, Rgb, Rgba, RoleOverrides,
+        ThemeAccents, ThemeContext, ThemeError, ThemeId, ThemeMode, ThemePreferences, ThemeScope,
+        ThemeScopePresentation, ThemeSpec, ThemeStorage, ThemeSurfaces, ThemeVariant, use_theme,
         use_theme_scope_presentation,
     };
+    #[cfg(feature = "primitives")]
+    pub use crate::ui::{ChangeDirection, ChangeIndicator, NumericAlign, NumericText, NumericTone};
 }

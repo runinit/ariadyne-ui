@@ -5,7 +5,8 @@
 //! surfaces draw their rigid visual face on a non-interactive child layer.
 
 use crate::attributes::style;
-use dioxus::prelude::Attribute;
+use dioxus::prelude::*;
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::fmt::Write;
 
 /// Uniform corner preset inherited by controls through `--v-control-radius`.
@@ -506,6 +507,204 @@ impl From<ControlRadius> for SurfaceStyle {
     }
 }
 
+/// Semantic component role used when adapting an inherited [`SurfaceStyle`] from a scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SurfaceRole {
+    /// Interactive buttons, segmented items, and tab triggers.
+    Action,
+    /// Single-line and multiline form input surfaces.
+    Field,
+    /// Compact status labels, tags, and counters.
+    Badge,
+    /// Cards and content containers.
+    Panel,
+    /// Floating dialogs, popovers, and dropdown menus.
+    Overlay,
+}
+
+impl SurfaceRole {
+    /// Returns the stable `data-surface-role` attribute value for this role.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Action => "action",
+            Self::Field => "field",
+            Self::Badge => "badge",
+            Self::Panel => "panel",
+            Self::Overlay => "overlay",
+        }
+    }
+}
+
+const fn clamp_corner_for_role(corner: Corner, max_cut: f32, max_round: Option<f32>) -> Corner {
+    match corner {
+        Corner::Square => Corner::Square,
+        Corner::Cut(px) => Corner::cut(if px > max_cut { max_cut } else { px }),
+        Corner::Rounded(px) => match max_round {
+            Some(limit) if px > limit => Corner::rounded(limit),
+            _ => Corner::rounded(px),
+        },
+    }
+}
+
+const fn adapt_corners_for_role(corners: CornerSpec, role: SurfaceRole) -> CornerSpec {
+    let (max_cut, max_round) = match role {
+        SurfaceRole::Action => return corners,
+        SurfaceRole::Field => (12.0, None),
+        SurfaceRole::Badge => (8.0, None),
+        SurfaceRole::Panel => (24.0, Some(24.0)),
+        SurfaceRole::Overlay => (20.0, Some(24.0)),
+    };
+    CornerSpec {
+        start_start: clamp_corner_for_role(corners.start_start, max_cut, max_round),
+        start_end: clamp_corner_for_role(corners.start_end, max_cut, max_round),
+        end_end: clamp_corner_for_role(corners.end_end, max_cut, max_round),
+        end_start: clamp_corner_for_role(corners.end_start, max_cut, max_round),
+    }
+}
+
+/// Resolves an effective [`SurfaceStyle`] from an explicit component override and an optional
+/// enclosing scope surface, clamping scope-inherited corners safely for `role`.
+#[must_use]
+pub fn resolve_surface(
+    explicit: Option<SurfaceStyle>,
+    scope: Option<SurfaceStyle>,
+    role: SurfaceRole,
+) -> Option<SurfaceStyle> {
+    if let Some(surface) = explicit {
+        return Some(surface);
+    }
+    scope.map(|surface| SurfaceStyle {
+        corners: adapt_corners_for_role(surface.corners, role),
+        treatment: surface.treatment,
+    })
+}
+
+/// Bridges an origin scope's reactive [`SurfaceStyle`] across portaled overlay containers such
+/// as `ToastViewport`.
+#[derive(Clone, Copy)]
+pub(crate) struct BridgedSurfaceContext(pub dioxus::prelude::ReadSignal<Option<SurfaceStyle>>);
+
+/// Keep a native editor's parent stable when its scope switches surface geometry.
+pub(crate) fn use_field_surface_wrapper(explicit: Option<SurfaceStyle>) -> bool {
+    let wrapped = use_hook(|| {
+        crate::theme::use_theme().is_some()
+            || try_consume_context::<BridgedSurfaceContext>().is_some()
+            || explicit.is_some()
+    });
+    wrapped || explicit.is_some()
+}
+
+/// Resolves a component's effective [`SurfaceStyle`] using explicit props, radius fallback,
+/// bridged portal surface context, and the nearest [`ThemeScope`](crate::theme::ThemeScope).
+///
+/// Calls context lookup hooks unconditionally so hook order stays constant across renders.
+pub(crate) fn use_resolved_surface(
+    explicit: Option<SurfaceStyle>,
+    radius: Option<ControlRadius>,
+    role: SurfaceRole,
+) -> Option<SurfaceStyle> {
+    let bridged = try_consume_context::<BridgedSurfaceContext>();
+    let theme = crate::theme::use_theme();
+    if let Some(local) = explicit.or_else(|| radius.map(SurfaceStyle::from)) {
+        return resolve_surface(Some(local), None, role);
+    }
+    let scope_surface = match bridged {
+        Some(bridged) => (bridged.0)(),
+        None => theme.and_then(|ctx| (ctx.surface)()),
+    };
+    resolve_surface(None, scope_surface, role)
+}
+
+/// Preserve the original radius-only markup, including the button's square flow marker.
+pub(crate) fn use_control_surface(
+    explicit: Option<SurfaceStyle>,
+    radius: Option<ControlRadius>,
+    role: SurfaceRole,
+) -> (Vec<Attribute>, bool) {
+    let surface = use_resolved_surface(explicit, radius, role);
+    if let (None, Some(radius)) = (explicit, radius) {
+        let mut attrs = vec![radius.style()];
+        if role == SurfaceRole::Action && radius == ControlRadius::Square {
+            attrs.push(Attribute::new(
+                "data-surface-corners",
+                "square",
+                None,
+                false,
+            ));
+        }
+        return (attrs, false);
+    }
+    (
+        surface_attributes(surface, role),
+        surface.is_some_and(SurfaceStyle::uses_polygon_face),
+    )
+}
+
+/// Emits shared surface geometry attributes (`data-surface-role`, corner markers, morph opt-out,
+/// and inline CSS custom properties). Returns an empty vector when `surface` is `None`.
+pub(crate) fn surface_attributes(
+    surface: Option<SurfaceStyle>,
+    role: SurfaceRole,
+) -> Vec<Attribute> {
+    let Some(s) = surface else {
+        return Vec::new();
+    };
+    let mut attrs = vec![Attribute::new(
+        "data-surface-role",
+        role.as_str(),
+        None,
+        false,
+    )];
+    if s.uses_polygon_face() {
+        attrs.extend(attributes!(div {
+            "data-surface-corners": "cut",
+            "data-surface-cut": "true",
+            "data-morph": "none",
+            "data-stable-hit": "",
+            style: s.inline_style(),
+        }));
+    } else if s.corners.is_asymmetric() {
+        attrs.extend(attributes!(div {
+            "data-surface-corners": "asymmetric",
+            "data-morph": "none",
+            "data-stable-hit": "",
+            style: s.inline_style(),
+        }));
+    } else {
+        if s.corners.is_uniform_square() {
+            attrs.push(Attribute::new(
+                "data-surface-corners",
+                "square",
+                None,
+                false,
+            ));
+        }
+        if s.disables_morph() {
+            attrs.push(Attribute::new("data-morph", "none", None, false));
+            attrs.push(Attribute::new("data-stable-hit", "", None, false));
+        }
+        attrs.push(Attribute::new("style", s.inline_style(), None, false));
+    }
+    attrs
+}
+
+/// Renders the non-interactive clipped polygon face layer for cut surfaces.
+pub(crate) fn render_surface_face(has_cut: bool) -> Element {
+    if !has_cut {
+        return rsx! {};
+    }
+    rsx! {
+        span {
+            class: "v-surface-face",
+            "data-slot": "surface-face",
+            aria_hidden: "true",
+            span { class: "v-surface-face__fill" }
+            span { class: "v-surface-face__stroke" }
+        }
+    }
+}
+
 /// Formats a non-negative finite pixel value cleanly without trailing `.0` or `-0`.
 fn format_px(px: f32) -> String {
     if !px.is_finite() || px <= 0.0 {
@@ -680,5 +879,71 @@ mod tests {
             asym.inline_style(),
             "border-start-start-radius:16px;border-start-end-radius:0px;border-end-end-radius:16px;border-end-start-radius:4.5px;"
         );
+    }
+
+    #[test]
+    fn resolve_surface_preserves_explicit_and_clamps_scope_by_role() {
+        assert_eq!(resolve_surface(None, None, SurfaceRole::Action), None);
+
+        let large_cut = SurfaceStyle::cut_diagonal(32.0);
+        let explicit_pill = SurfaceStyle::pill();
+        assert_eq!(
+            resolve_surface(Some(explicit_pill), Some(large_cut), SurfaceRole::Panel),
+            Some(explicit_pill)
+        );
+        assert_eq!(
+            resolve_surface(None, Some(large_cut), SurfaceRole::Action),
+            Some(large_cut)
+        );
+        assert_eq!(
+            resolve_surface(None, Some(large_cut), SurfaceRole::Field),
+            Some(SurfaceStyle::cut_diagonal(12.0))
+        );
+        assert_eq!(
+            resolve_surface(None, Some(large_cut), SurfaceRole::Badge),
+            Some(SurfaceStyle::cut_diagonal(8.0))
+        );
+        assert_eq!(
+            resolve_surface(None, Some(large_cut), SurfaceRole::Panel),
+            Some(SurfaceStyle::cut_diagonal(24.0))
+        );
+        assert_eq!(
+            resolve_surface(None, Some(large_cut), SurfaceRole::Overlay),
+            Some(SurfaceStyle::cut_diagonal(20.0))
+        );
+
+        let pill = SurfaceStyle::pill();
+        assert_eq!(
+            resolve_surface(None, Some(pill), SurfaceRole::Action),
+            Some(pill)
+        );
+        assert_eq!(
+            resolve_surface(None, Some(pill), SurfaceRole::Field),
+            Some(pill)
+        );
+        assert_eq!(
+            resolve_surface(None, Some(pill), SurfaceRole::Badge),
+            Some(pill)
+        );
+        assert_eq!(
+            resolve_surface(None, Some(pill), SurfaceRole::Panel),
+            Some(SurfaceStyle::new(CornerSpec::rounded(24.0)))
+        );
+        assert_eq!(
+            resolve_surface(None, Some(pill), SurfaceRole::Overlay),
+            Some(SurfaceStyle::new(CornerSpec::rounded(24.0)))
+        );
+
+        let rigid_pill = SurfaceStyle::pill().rigid();
+        assert_eq!(
+            resolve_surface(None, Some(rigid_pill), SurfaceRole::Panel),
+            Some(SurfaceStyle::new(CornerSpec::rounded(24.0)).rigid())
+        );
+
+        assert_eq!(SurfaceRole::Action.as_str(), "action");
+        assert_eq!(SurfaceRole::Field.as_str(), "field");
+        assert_eq!(SurfaceRole::Badge.as_str(), "badge");
+        assert_eq!(SurfaceRole::Panel.as_str(), "panel");
+        assert_eq!(SurfaceRole::Overlay.as_str(), "overlay");
     }
 }

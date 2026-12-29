@@ -131,6 +131,14 @@ fn plain_dialog_omits_morph_and_appearance_attributes() {
             }
         }
     });
+    assert_lacks(
+        &html,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
     assert_has(
         &html,
         &[
@@ -224,4 +232,45 @@ fn force_mount_keeps_overlay_and_content_mounted_when_closed() {
             "aria-labelledby=",
         ],
     );
+}
+
+#[test]
+fn dialog_cut_replaces_appearance_morph_without_losing_panel_styles() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Dialog { default_open: true,
+                    DialogContent { appearance: DialogAppearance::Confirmation, style: "margin:auto",
+                        DialogTitle { "Continue?" }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-surface-role="overlay""#,
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
+            r#"data-morph="none""#,
+            "--v-cut-se:20px",
+            r#"data-appearance="confirmation""#,
+            "pointer-events:auto",
+            "margin:auto",
+        ],
+    );
+    assert_eq!(html.matches("data-morph=").count(), 1);
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Dialog { default_open: true,
+                    DialogContent { surface: SurfaceStyle::soft(), DialogTitle { "Continue?" } }
+                }
+            }
+        }
+    });
+    assert_has(&local, &["--v-control-radius:8px"]);
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }

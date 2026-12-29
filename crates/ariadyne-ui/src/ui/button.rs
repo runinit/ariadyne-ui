@@ -3,10 +3,10 @@
 
 use super::{MotionPresence, MotionSurface, PresencePreset, Spinner};
 pub use crate::surface::ControlRadius;
-use crate::surface::SurfaceStyle;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{MorphCategory, use_flow_press, use_morph},
+    surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -106,6 +106,7 @@ pub fn Button(
 ) -> Element {
     let morph = use_morph(MorphCategory::Buttons);
     let press = use_flow_press();
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Action);
     let is_disabled = disabled();
     let busy = loading();
     let blocked = is_disabled || busy;
@@ -148,42 +149,6 @@ pub fn Button(
             press.call(event);
         },
     });
-    let effective_surface = surface.or_else(|| radius.map(SurfaceStyle::from));
-    let has_cut_face = effective_surface.is_some_and(SurfaceStyle::uses_polygon_face);
-    if let Some(s) = effective_surface {
-        let surface_style = s.inline_style();
-        if s.uses_polygon_face() {
-            base.extend(attributes!(button {
-                "data-surface-corners": "cut",
-                "data-surface-cut": "true",
-                "data-morph": "none",
-                "data-stable-hit": "",
-                style: surface_style,
-            }));
-        } else if s.corners.is_asymmetric() {
-            base.extend(attributes!(button {
-                "data-surface-corners": "asymmetric",
-                "data-morph": "none",
-                "data-stable-hit": "",
-                style: surface_style,
-            }));
-        } else {
-            if s.corners.is_uniform_square() {
-                base.extend(attributes!(button {
-                    "data-surface-corners": "square",
-                }));
-            }
-            if s.disables_morph() {
-                base.extend(attributes!(button {
-                    "data-morph": "none",
-                    "data-stable-hit": "",
-                }));
-            }
-            base.extend(attributes!(button {
-                style: surface_style,
-            }));
-        }
-    }
     if blocked || onclick.is_some() {
         base.extend(attributes!(button {
             onclick: move |event: MouseEvent| {
@@ -207,15 +172,7 @@ pub fn Button(
     }
 
     let children = rsx! {
-        if has_cut_face {
-            span {
-                class: "v-surface-face",
-                "data-slot": "surface-face",
-                aria_hidden: "true",
-                span { class: "v-surface-face__fill" }
-                span { class: "v-surface-face__stroke" }
-            }
-        }
+        {render_surface_face(has_cut_face)}
         MotionPresence { present: loading,
             MotionSurface {
                 preset: PresencePreset::Scale,
@@ -228,7 +185,7 @@ pub fn Button(
         }
         {children}
     };
-    let attributes = merge(vec![base, attributes]);
+    let attributes = merge(vec![base, surface_attrs, attributes]);
     match r#as {
         Some(render) => render.call(Slot {
             attributes,

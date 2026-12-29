@@ -1,7 +1,7 @@
 //! Scoped Dioxus theme presentation (`ThemeScope`) and portal context bridging.
 
 use super::{
-    presentation::{Density, MotionPolicy, PresentationPreset},
+    presentation::{Density, MotionPolicy, PresentationPreset, ResolvedPresentation},
     presets::{builtin_themes, find_theme, find_variant_in, paper_theme},
     resolve::{ResolvedTheme, ThemeError, resolve_theme, resolve_variant},
     spec::ThemeSpec,
@@ -190,11 +190,6 @@ pub fn ThemeScope(
     // renders would resolve this `ThemeScope`'s own provided `ThemeContext` and self-borrow.
     let parent = use_hook(use_theme);
     let mut local_override = use_signal(|| None::<ThemePreferences>);
-    let mut local_prefs = use_signal(move || {
-        parent
-            .map(|ctx| ctx.preferences.peek().clone())
-            .unwrap_or_default()
-    });
     let mut storage_loaded = use_hook(|| CopyValue::new(false));
     let storage_for_effect = storage.clone();
     use_effect(move || {
@@ -203,8 +198,7 @@ pub fn ThemeScope(
         }
         storage_loaded.set(true);
         if let Some(loaded) = load_browser_preferences(&storage_for_effect) {
-            local_override.set(Some(loaded.clone()));
-            local_prefs.set(loaded);
+            local_override.set(Some(loaded));
         }
     });
 
@@ -237,92 +231,58 @@ pub fn ThemeScope(
             .unwrap_or(ThemeMode::Light)
     });
 
+    let axes = use_memo(move || {
+        let local_pref = preferences().or_else(&*local_override);
+        let parent_axes = parent.map(|ctx| ResolvedPresentation {
+            density: (ctx.density)(),
+            motion: (ctx.motion)(),
+            surface: (ctx.surface)(),
+        });
+        ResolvedPresentation::resolve_presentation_axes(
+            density(),
+            motion(),
+            surface(),
+            preset(),
+            local_pref.as_ref(),
+            parent_axes,
+        )
+    });
+    let effective_density = use_memo(move || axes().density);
+    let effective_motion = use_memo(move || axes().motion);
+    let effective_surface = use_memo(move || axes().surface);
+
     let effective_prefs = use_memo(move || {
         if let Some(controlled) = preferences() {
-            controlled
-        } else if let Some(saved) = local_override() {
-            let mut next = saved;
-            if let Some(c) = contrast() {
-                next.contrast = c;
-            }
-            if let Some(m) = mode() {
-                next.mode = Some(m);
-            }
-            next
-        } else if let Some(explicit) = theme() {
-            let base = parent
-                .map(|ctx| (ctx.preferences)())
-                .unwrap_or_else(&*local_prefs);
-            let c = contrast().unwrap_or(base.contrast);
-            ThemePreferences {
-                version: base.version,
-                light_variant: explicit.light.id.clone(),
-                dark_variant: explicit.dark.id.clone(),
-                contrast: c,
-                mode: mode().or(base.mode),
-                density: base.density,
-                motion: base.motion,
-            }
-        } else if let Some(id) = theme_id() {
-            let base = parent
-                .map(|ctx| (ctx.preferences)())
-                .unwrap_or_else(&*local_prefs);
-            let c = contrast().unwrap_or(base.contrast);
-            let available = effective_themes();
-            if let Some(spec) = find_theme(&available, &id) {
-                ThemePreferences {
-                    version: base.version,
-                    light_variant: spec.light.id.clone(),
-                    dark_variant: spec.dark.id.clone(),
-                    contrast: c,
-                    mode: mode().or(base.mode),
-                    density: base.density,
-                    motion: base.motion,
-                }
-            } else {
-                let mut next = ThemePreferences::for_theme(&id, c);
-                next.mode = mode().or(base.mode);
-                next
-            }
-        } else if let Some(parent_ctx) = parent {
-            let mut inherited = (parent_ctx.preferences)();
-            if let Some(c) = contrast() {
-                inherited.contrast = c;
-            }
-            if let Some(m) = mode() {
-                inherited.mode = Some(m);
-            }
-            inherited
-        } else {
-            let mut next = local_prefs();
-            if let Some(c) = contrast() {
-                next.contrast = c;
-            }
-            if let Some(m) = mode() {
-                next.mode = Some(m);
-            }
-            next
+            return controlled;
         }
-    });
-
-    let effective_density = use_memo(move || {
-        density()
-            .or_else(|| preset().and_then(|p| p.density))
-            .or_else(|| parent.map(|ctx| (ctx.density)()))
-            .unwrap_or(Density::Standard)
-    });
-
-    let effective_motion = use_memo(move || {
-        motion()
-            .or_else(|| preset().and_then(|p| p.motion))
-            .or_else(|| parent.map(|ctx| (ctx.motion)()))
-            .unwrap_or(MotionPolicy::Inherit)
-    });
-
-    let effective_surface = use_memo(move || {
-        surface()
-            .or_else(|| preset().and_then(|p| p.surface))
-            .or_else(|| parent.and_then(|ctx| (ctx.surface)()))
+        let saved = local_override();
+        let inherited = saved.is_none();
+        let mut next = saved
+            .or_else(|| parent.map(|ctx| (ctx.preferences)()))
+            .unwrap_or_default();
+        next.contrast = contrast().unwrap_or(next.contrast);
+        next.mode = mode().or(next.mode);
+        if inherited {
+            if let Some(explicit) = theme() {
+                next.light_variant = explicit.light.id;
+                next.dark_variant = explicit.dark.id;
+            } else if let Some(id) = theme_id() {
+                if let Some(spec) = find_theme(&effective_themes(), &id) {
+                    next.light_variant.clone_from(&spec.light.id);
+                    next.dark_variant.clone_from(&spec.dark.id);
+                } else {
+                    next = ThemePreferences {
+                        mode: next.mode,
+                        ..ThemePreferences::for_theme(&id, next.contrast)
+                    };
+                }
+            }
+            if let Some(ctx) = parent {
+                next.density = (ctx.density)();
+                next.motion = (ctx.motion)();
+            }
+        }
+        next
     });
 
     let resolution = use_memo(move || {
@@ -393,8 +353,7 @@ pub fn ThemeScope(
     let storage_for_save = storage;
     let update_preferences = use_callback(move |next: ThemePreferences| {
         crate::theme::storage::save_browser_preferences(&storage_for_save, &next);
-        local_override.set(Some(next.clone()));
-        local_prefs.set(next);
+        local_override.set(Some(next));
     });
 
     use_context_provider(|| ThemeContext {

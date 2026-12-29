@@ -18,6 +18,7 @@ use super::{
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{FlowAppearanceKind, MorphCategory, use_flow_appearance, use_morph},
+    surface::BridgedSurfaceContext,
     theme::{ThemeScopePresentation, use_theme_scope_presentation},
 };
 use dioxus::prelude::*;
@@ -812,6 +813,13 @@ fn ToastPortalSlot(state: ToastSlotState) -> Element {
 fn ToastImpl(state: ToastSlotState) -> Element {
     let mut provider = use_context::<ToastProviderCtx>();
     let viewport_scope = use_theme_scope_presentation();
+    let surface = state
+        .scope_presentation
+        .as_ref()
+        .or(viewport_scope.as_ref())
+        .and_then(|s| s.surface);
+    let bridged_surface = use_memo(use_reactive(&surface, |surface| surface));
+    use_context_provider(|| BridgedSurfaceContext(bridged_surface.into()));
     let mut toast_el = use_signal(|| None::<HtmlElement>);
     let is_open_val = state.is_open;
     let open_sig = use_memo(use_reactive(&is_open_val, |is_open| is_open));
@@ -1158,36 +1166,21 @@ fn ToastImpl(state: ToastSlotState) -> Element {
     if let Some(ref origin_scope) = state.scope_presentation
         && viewport_scope.as_ref() != Some(origin_scope)
     {
-        base.push(Attribute::new(
-            "data-theme",
-            origin_scope.theme_id.clone(),
-            None,
-            false,
-        ));
-        base.push(Attribute::new(
-            "data-variant",
-            origin_scope.variant_id.clone(),
-            None,
-            false,
-        ));
-        base.push(Attribute::new(
-            "data-mode",
-            origin_scope.mode.as_str(),
-            None,
-            false,
-        ));
-        base.push(Attribute::new(
-            "data-contrast",
-            origin_scope.contrast.to_string(),
-            None,
-            false,
-        ));
-        base.push(Attribute::new(
-            "style",
-            origin_scope.inline_style.clone(),
-            None,
-            false,
-        ));
+        let mut inline_style = origin_scope.inline_style.clone();
+        if let Some(surface) = origin_scope.surface {
+            inline_style.push_str(&surface.inline_style());
+        }
+        base.extend(attributes!(li {
+            "data-theme": origin_scope.theme_id.clone(),
+            "data-variant": origin_scope.variant_id.clone(),
+            "data-mode": origin_scope.mode.as_str(),
+            "data-contrast": origin_scope.contrast.to_string(),
+            "data-density": origin_scope.density.as_str(),
+            "data-motion-policy": origin_scope.motion.as_str(),
+            "data-flow": origin_scope.motion.data_flow_attr(),
+            "data-motion": origin_scope.motion.data_motion_attr(),
+            style: inline_style,
+        }));
     }
     base.push(style("user-select", "none"));
     base.push(style("touch-action", "none"));

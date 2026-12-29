@@ -5,14 +5,14 @@ mod common;
 use ariadyne_ui::{
     surface::SurfaceStyle,
     theme::{
-        Density, MotionPolicy, PresentationPreset, ThemeMode, ThemeScope, paper_theme,
-        rose_pine_theme, tide_theme,
+        Density, MotionPolicy, PresentationPreset, ThemeMode, ThemePreferences, ThemeScope,
+        paper_theme, rose_pine_theme, tide_theme,
     },
 };
 #[cfg(feature = "overlays")]
 use ariadyne_ui::{
     theme::{ThemeStorage, use_theme},
-    ui::AppearanceProvider,
+    ui::{AppearanceProvider, Button, Toast, ToastProvider, ToastViewport},
 };
 use dioxus::prelude::*;
 
@@ -36,6 +36,140 @@ fn extract_start_tag_by_id<'a>(html: &'a str, id: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing '>' after {needle}"))
         + pos;
     &html[start..=end]
+}
+
+#[test]
+fn theme_scope_resolves_props_preset_preferences_parent_and_defaults_in_order() {
+    let html = common::render(|| {
+        let preferences = ThemePreferences {
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
+            ..ThemePreferences::default()
+        };
+        let preset = PresentationPreset::default()
+            .with_density(Density::Standard)
+            .with_motion(MotionPolicy::Subtle);
+        rsx! {
+            ThemeScope {
+                id: "defaults",
+                ThemeScope {
+                    id: "preferred",
+                    preferences: Some(preferences.clone()),
+                    ThemeScope { id: "inherited", mode: Some(ThemeMode::Dark), "Inherited" }
+                    ThemeScope {
+                        id: "reset",
+                        preferences: Some(ThemePreferences::default()),
+                        "Local defaults"
+                    }
+                    ThemeScope {
+                        id: "preset",
+                        preferences: Some(preferences.clone()),
+                        preset: Some(preset),
+                        "Preset"
+                    }
+                    ThemeScope {
+                        id: "explicit",
+                        preferences: Some(preferences),
+                        preset: Some(preset),
+                        density: Some(Density::Compact),
+                        motion: Some(MotionPolicy::Full),
+                        "Explicit"
+                    }
+                }
+            }
+        }
+    });
+    for (id, density, motion) in [
+        ("defaults", "standard", "inherit"),
+        ("preferred", "compact", "reduced"),
+        ("inherited", "compact", "reduced"),
+        ("reset", "standard", "inherit"),
+        ("preset", "standard", "subtle"),
+        ("explicit", "compact", "full"),
+    ] {
+        let tag = extract_start_tag_by_id(&html, id);
+        assert_eq!(extract_tag_attr(tag, "data-density"), Some(density), "{id}");
+        assert_eq!(
+            extract_tag_attr(tag, "data-motion-policy"),
+            Some(motion),
+            "{id}"
+        );
+    }
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn portaled_toast_carries_origin_axes_and_surface_into_an_unscoped_viewport() {
+    let html = common::render(|| {
+        rsx! {
+            ToastProvider {
+                ThemeScope {
+                    mode: Some(ThemeMode::Dark),
+                    density: Some(Density::Compact),
+                    motion: Some(MotionPolicy::Reduced),
+                    surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                    Toast {
+                        id: "portaled",
+                        default_open: true,
+                        Button { id: "toast-button", "Undo" }
+                    }
+                }
+                ToastViewport {}
+            }
+        }
+    });
+    let toast = extract_start_tag_by_id(&html, "portaled");
+    assert!(toast.starts_with("<li "));
+    let (_, viewport) = html
+        .split_once(r#"data-slot="toast-viewport""#)
+        .expect("missing viewport");
+    assert!(viewport.contains(toast));
+    for (name, value) in [
+        ("data-slot", "toast"),
+        ("data-theme", "paper"),
+        ("data-variant", "paper-dark"),
+        ("data-mode", "dark"),
+        ("data-contrast", "60"),
+        ("data-density", "compact"),
+        ("data-motion-policy", "reduced"),
+        ("data-flow", "off"),
+        ("data-motion", "off"),
+    ] {
+        assert_eq!(extract_tag_attr(toast, name), Some(value), "{name}");
+    }
+    let button = extract_start_tag_by_id(&html, "toast-button");
+    for tag in [toast, button] {
+        assert!(
+            extract_tag_attr(tag, "style").is_some_and(|style| style.contains("--v-cut-se:8px;")),
+            "{tag}"
+        );
+    }
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn unscoped_toast_uses_the_viewport_surface_without_a_theme_override() {
+    let html = common::render(|| {
+        rsx! {
+            ToastProvider {
+                Toast {
+                    id: "unscoped",
+                    default_open: true,
+                    Button { id: "viewport-button", "Undo" }
+                }
+                ThemeScope {
+                    surface: Some(SurfaceStyle::cut_diagonal(6.0)),
+                    ToastViewport {}
+                }
+            }
+        }
+    });
+    let toast = extract_start_tag_by_id(&html, "unscoped");
+    assert_eq!(extract_tag_attr(toast, "data-theme"), None);
+    let button = extract_start_tag_by_id(&html, "viewport-button");
+    assert!(
+        extract_tag_attr(button, "style").is_some_and(|style| style.contains("--v-cut-se:6px;"))
+    );
 }
 
 #[test]
@@ -187,6 +321,32 @@ fn ContextProbe() -> Element {
             "ok"
         }
     }
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn appearance_provider_preset_overrides_preferences_below_explicit_props() {
+    let html = common::render(|| {
+        rsx! {
+            AppearanceProvider {
+                storage: ThemeStorage::None,
+                preferences: Some(ThemePreferences::default()),
+                preset: Some(PresentationPreset::default()
+                    .with_density(Density::Compact)
+                    .with_motion(MotionPolicy::Subtle)
+                    .with_surface(SurfaceStyle::square())),
+                motion: Some(MotionPolicy::Reduced),
+                ContextProbe {}
+            }
+        }
+    });
+    let probe = extract_start_tag_by_id(&html, "context-probe");
+    assert_eq!(extract_tag_attr(probe, "data-density"), Some("compact"));
+    assert_eq!(
+        extract_tag_attr(probe, "data-motion-policy"),
+        Some("reduced")
+    );
+    assert_eq!(extract_tag_attr(probe, "data-surface"), Some("some"));
 }
 
 #[cfg(feature = "overlays")]

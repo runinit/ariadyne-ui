@@ -18,6 +18,9 @@ use crate::{
         use_overlay_position_with_anchor_attrs,
     },
     position::PositionOptions,
+    surface::{
+        SurfaceRole, SurfaceStyle, render_surface_face, surface_attributes, use_resolved_surface,
+    },
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
@@ -240,6 +243,9 @@ pub fn PopoverClose(
 /// appearance motion.
 #[component]
 pub fn PopoverContent(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Preferred side relative to the anchor.
     #[props(default = Side::Bottom)]
     side: Side,
@@ -290,6 +296,7 @@ pub fn PopoverContent(
 
     rsx! {
         PopoverContentInner {
+            surface,
             side,
             side_offset,
             align,
@@ -313,6 +320,7 @@ pub fn PopoverContent(
 
 #[component]
 fn PopoverContentInner(
+    surface: Option<SurfaceStyle>,
     side: Side,
     side_offset: f64,
     align: Align,
@@ -327,6 +335,8 @@ fn PopoverContentInner(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Overlay);
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let mut ctx = use_context::<PopoverContext>();
     let is_open = (ctx.open)();
     let open_signal: ReadSignal<bool> = ctx.open.into();
@@ -471,7 +481,11 @@ fn PopoverContentInner(
         style: (!is_open).then_some("pointer-events: none;"),
         onmounted: on_content_mount,
     });
-    let merged = merge(vec![base, attributes]);
+    let merged = merge(vec![
+        base,
+        surface_attributes(surface, SurfaceRole::Overlay),
+        attributes,
+    ]);
 
     rsx! {
         div {
@@ -480,6 +494,7 @@ fn PopoverContentInner(
             onmounted: on_wrapper_mount,
             div {
                 ..merged,
+                {render_surface_face(has_cut_face)}
                 {children}
             }
         }

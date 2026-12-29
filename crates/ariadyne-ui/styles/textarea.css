@@ -1,4 +1,4 @@
-/* deviates: prevent dark-mode textarea surface/focus rules from overriding composer-owned inner textareas, and inherit composer corner radius so corners never double. */
+/* deviates: include scoped textarea wrappers in scrollbar rules, prevent dark-mode textarea surface/focus rules from overriding composer-owned inner textareas, and inherit composer corner radius so corners never double. */
 [data-slot="textarea"],
 [data-slot="textarea-composer"] {
   transition:
@@ -77,5 +77,7 @@
 }
 
 .v-textarea-scroll { position:relative; min-width:0; width:100%; }
-.v-textarea-scroll > textarea { display:block; padding-inline-end:var(--s-8); }
-.v-textarea-scroll > textarea::-webkit-resizer { display:block; }
+.v-textarea-scroll > textarea,
+.v-textarea-scroll > [data-slot="textarea-surface"] > textarea { display:block; padding-inline-end:var(--s-8); }
+.v-textarea-scroll > textarea::-webkit-resizer,
+.v-textarea-scroll > [data-slot="textarea-surface"] > textarea::-webkit-resizer { display:block; }

@@ -1,4 +1,4 @@
-/* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -46,7 +46,7 @@
 }
 :where(
   [data-flow-owned].v-glide
-    > *:not([data-assembly-part]):not(.v-glide__pill):not(.v-glide__hover):not(
+    > *:not([data-assembly-part]):not([data-slot="surface-face"]):not(.v-glide__pill):not(.v-glide__hover):not(
       .v-glide__trail
     )
 ),
@@ -112,12 +112,12 @@
 }
 /* Unselected pill tabs use a translucent tint matching --v-beige so the z-index:0 travelling
    pill remains visible as it glides across middle tabs instead of vanishing behind opaque faces. */
-.v-tabs[data-flow-owned].v-glide.-pills > .v-tab:not([data-glide-active]) {
+.v-tabs[data-flow-owned].v-glide.-pills > .v-tab:not([data-glide-active]):where(:not([data-surface-cut="true"])) {
   background: color-mix(in oklab, var(--v-ink) 7%, transparent);
 }
 :root[data-mode="dark"]
   .v-tabs[data-flow-owned].v-glide.-pills
-  > .v-tab:not([data-glide-active]) {
+  > .v-tab:not([data-glide-active]):where(:not([data-surface-cut="true"])) {
   background: color-mix(in oklab, var(--v-text) 10%, transparent);
 }
 /* Delay the active label's contrast flip slightly so destination text does not disappear against
@@ -1179,4 +1179,59 @@
   [data-flow-presence][data-state="closed"] {
     animation: none;
   }
+}
+
+/* The travelling layers share the trigger polygon, including its per-box cut cap. */
+:is(.v-tabs, .v-seg)[data-surface-cut="true"] > :is(.v-glide__pill, .v-glide__hover, .v-glide__trail) {
+  container-type: size;
+}
+:is(.v-tabs, .v-seg)[data-surface-cut="true"] > :is(.v-glide__pill, .v-glide__hover, .v-glide__trail) > i {
+  border-radius: var(--v-rad-tl) var(--v-rad-tr) var(--v-rad-br) var(--v-rad-bl);
+  box-shadow: none;
+}
+.v-tabs[data-surface-cut="true"]:is(.-lenses, .-notebook) > .v-glide__pill > i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+:is([data-slot="tabs-trigger"], [data-slot="button-group-item"])[data-surface-cut="true"][data-glide-active]:not([data-local-cut]) > [data-slot="surface-face"] {
+  opacity: 0;
+}
+/* A sibling pill can follow a measured radius, but a different polygon belongs to its item. */
+.v-seg[data-surface-cut="true"]:has(> [data-glide-active]:not([data-surface-cut])) > :is(.v-glide__pill, .v-glide__trail) > i {
+  clip-path: none;
+  border-radius: inherit;
+}
+.v-seg:has(> [data-glide-active][data-local-cut]) > :is(.v-glide__pill, .v-glide__trail) {
+  visibility: hidden;
+}
+.v-tabs[data-flow-owned].v-glide.-pills > .v-tab[data-surface-cut="true"]:not([data-glide-active]) {
+  --v-surface-bg: color-mix(in oklab, var(--v-ink) 7%, transparent);
+}
+:root[data-mode="dark"] .v-tabs[data-flow-owned].v-glide.-pills > .v-tab[data-surface-cut="true"]:not([data-glide-active]) {
+  --v-surface-bg: color-mix(in oklab, var(--v-text) 10%, transparent);
+}
+
+/* Preserve the segmented selection's paired ink even when flow is off. */
+.v-seg [data-slot="button-group-item"][data-surface-cut="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+.v-seg [data-slot="button-group-item"][data-surface-cut="true"]:not(:disabled):not([aria-disabled="true"]) {
+  --v-surface-bg: transparent;
+  --v-surface-edge: transparent;
+  color: var(--v-text-2);
+}
+.v-seg:not(.v-glide) [data-slot="button-group-item"][data-surface-cut="true"]:not(:disabled):not([aria-pressed="true"]):hover {
+  --v-surface-bg: color-mix(in oklab, var(--card) 84%, var(--v-ink));
+  color: var(--v-text);
+}
+.v-seg [data-slot="button-group-item"][data-surface-cut="true"][aria-pressed="true"]:not(:disabled) {
+  --v-surface-bg: var(--v-ink);
+  color: var(--v-on-ink);
+}
+.v-seg.-pink [data-slot="button-group-item"][data-surface-cut="true"][aria-pressed="true"]:not(:disabled),
+:root[data-mode="dark"] .v-seg [data-slot="button-group-item"][data-surface-cut="true"][aria-pressed="true"]:not(:disabled) {
+  --v-surface-bg: var(--v-pink);
+  color: var(--v-on-accent);
 }

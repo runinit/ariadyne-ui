@@ -3,8 +3,8 @@
 mod common;
 
 use ariadyne_ui::ui::{
-    Tabs, TabsActivationMode, TabsContent, TabsDir, TabsList, TabsOrientation, TabsTrigger,
-    TabsVariant,
+    SurfaceStyle, Tabs, TabsActivationMode, TabsContent, TabsDir, TabsList, TabsOrientation,
+    TabsTrigger, TabsVariant, ThemeScope,
 };
 use common::*;
 use dioxus::prelude::*;
@@ -30,6 +30,14 @@ fn renders_roles_aria_links_and_state_attributes() {
         }
     });
 
+    assert_lacks(
+        &html,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
     assert_has(
         &html,
         &[
@@ -240,7 +248,7 @@ fn rail_ssr_preserves_orientation_and_stylesheet_stacks_at_480px() {
 
     let css = include_str!("../assets/ariadyne.css");
     assert!(
-        css.contains("@media (max-width: 480px) {\n  .v-tabs-root[data-tabs-appearance=\"rail\"] {\n    grid-template-columns: minmax(0, 1fr);\n    gap: var(--s-4);\n  }"),
+        css.contains("@media (max-width: 480px) {@scope (:root, [data-slot=\"theme-scope\"], [data-slot=\"toast\"]) {\n.v-tabs-root[data-tabs-appearance=\"rail\"] {\n    grid-template-columns: minmax(0, 1fr);\n    gap: var(--s-4);\n  }"),
         "tabs stylesheet must stack rail layout to one column at <=480px"
     );
     assert!(
@@ -250,5 +258,69 @@ fn rail_ssr_preserves_orientation_and_stylesheet_stacks_at_480px() {
     assert!(
         css.contains(".v-tabs-root[data-tabs-appearance=\"rail\"] .v-tabs__story [data-slot=\"button\"] {\n    max-width: 100%;\n    white-space: normal;\n    text-align: center;\n  }"),
         "tabs stylesheet must allow wrapped rail story buttons at <=480px"
+    );
+}
+
+#[test]
+fn list_and_trigger_share_action_geometry_but_only_the_trigger_paints() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Tabs { default_value: "a".to_string(), dir: TabsDir::Rtl,
+                    TabsList { TabsTrigger { value: "a", "A" } }
+                }
+            }
+        }
+    });
+    let (_, tabs) = html.split_once('>').unwrap();
+    let (list, trigger) = tabs.split_once("<button").unwrap();
+    for host in [list, trigger] {
+        assert_has(
+            host,
+            &[
+                r#"data-surface-role="action""#,
+                r#"data-surface-cut="true""#,
+                r#"data-morph="none""#,
+                "--v-cut-se:32px",
+            ],
+        );
+    }
+    assert_lacks(list, &["surface-face"]);
+    assert_has(
+        trigger,
+        &[r#"data-slot="surface-face""#, r#"aria-selected="true""#],
+    );
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Tabs { surface: SurfaceStyle::soft(),
+                    TabsList { TabsTrigger { value: "a", "A" } }
+                }
+            }
+        }
+    });
+    assert_eq!(local.matches("--v-control-radius:8px").count(), 2);
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
+}
+
+#[test]
+fn underline_keeps_its_bar_even_when_only_the_list_overrides_the_variant() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                Tabs { variant: TabsVariant::Underline,
+                    TabsList { TabsTrigger { value: "a", "A" } }
+                }
+                Tabs { variant: TabsVariant::Pills,
+                    TabsList { variant: TabsVariant::Underline, TabsTrigger { value: "b", "B" } }
+                }
+            }
+        }
+    });
+    assert_eq!(html.matches("v-tabs -underline").count(), 2);
+    assert_lacks(
+        &html,
+        &["data-surface-cut", "data-surface-role", "surface-face"],
     );
 }

@@ -139,4 +139,99 @@ fn textarea_composer_bar_and_count_render_contract_and_overrides() {
             "5",
         ],
     );
+    assert_lacks(&html, &["data-surface-role", "data-surface-corners"]);
+}
+
+#[test]
+fn textarea_scopes_keep_a_stable_parent_and_composers_own_one_face() {
+    let plain = render(|| rsx! { Textarea {} TextareaComposer { Textarea {} } });
+    assert_lacks(
+        &plain,
+        &[
+            "textarea-surface",
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
+
+    let neutral = render(|| rsx! { ThemeScope { Textarea {} } });
+    let wrapper = neutral.split('>').nth(1).unwrap();
+    assert_has(
+        wrapper,
+        &[
+            r#"class="v-field-surface v-field-surface--textarea""#,
+            r#"data-slot="textarea-surface""#,
+        ],
+    );
+    assert_lacks(wrapper, &["style="]);
+    assert_lacks(
+        &neutral,
+        &["data-surface-cut", "data-surface-role", "surface-face"],
+    );
+
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                TextareaScrollArea { Textarea { id: "draft", name: "body", "Keep this" } }
+            }
+        }
+    });
+    let (wrapper, native) = html.split_once("<textarea").unwrap();
+    assert_has(
+        wrapper,
+        &[
+            r#"data-slot="textarea-surface""#,
+            r#"data-surface-role="field""#,
+            r#"data-surface-cut="true""#,
+            r#"data-morph="none""#,
+            "--v-cut-se:12px",
+        ],
+    );
+    assert_has(
+        native,
+        &[
+            r#"id="draft""#,
+            r#"name="body""#,
+            "Keep this</textarea>",
+            r#"data-slot="surface-face""#,
+            r#"data-slot="element-scrollbar""#,
+        ],
+    );
+
+    let composer = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                TextareaComposer {
+                    TextareaScrollArea { Textarea { surface: SurfaceStyle::cut(4.0) } }
+                }
+                InputGroup { InputGroupTextarea {} }
+            }
+        }
+    });
+    assert_has(
+        &composer,
+        &[
+            r#"data-slot="textarea-composer""#,
+            r#"data-slot="input-group-textarea""#,
+            "--v-cut-se:12px",
+            "<textarea",
+        ],
+    );
+    assert_lacks(&composer, &["textarea-surface", "--v-cut-se:4px"]);
+    assert_eq!(composer.matches(r#"data-slot="surface-face""#).count(), 1);
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Textarea { surface: SurfaceStyle::soft() }
+                TextareaComposer { surface: SurfaceStyle::round(), Textarea {} }
+            }
+        }
+    });
+    assert_has(
+        &local,
+        &["--v-control-radius:8px", "--v-control-radius:20px"],
+    );
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }

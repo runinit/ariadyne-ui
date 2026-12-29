@@ -63,11 +63,122 @@ TIER_STEMS = {
 }
 
 
-SCOPED_DARK = re.compile(r':root\[data-mode="dark"\]')
+BASE_SCOPE = '@scope (:root, [data-slot="theme-scope"], [data-slot="toast"])'
+DARK_SCOPE = (
+    '@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], '
+    '[data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], '
+    '[data-slot="toast"][data-mode="light"])'
+)
+DARK_PREFIX = re.compile(r'(:root)?\[data-mode="dark"\](?=[\s>+~]|$)')
+GLOBAL_ROOT_SELECTOR = re.compile(r'(?<![-\w])html(?![-\w])|::view-transition')
+SCOPE_ROOT_PREFIX = re.compile(r':root(?=(?:\[(?:data-mode|data-flow="off")\])?[\s>+~])')
+GROUP_RULE = re.compile(r"@(?:media|supports|container|layer|starting-style)\b", re.I)
+TRIVIA = re.compile(r"(?:\s|/\*.*?\*/)*", re.S)
+CSS_TOKEN = re.compile(r"""/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|[()\[\]{},;]""", re.S)
+
+
+def css_delimiters(text):
+    """Yield structural punctuation outside comments, strings, functions and attributes."""
+    depth = 0
+    for match in CSS_TOKEN.finditer(text):
+        token = match[0]
+        if token in ("(", "["):
+            depth += 1
+        elif token in (")", "]"):
+            depth -= 1
+        elif not depth and token in ("{", "}", ",", ";"):
+            yield match.start(), token
+
+
+def scope_rule_chunks(header, block, commas):
+    start = TRIVIA.match(header).end()
+    if header.startswith("@", start):
+        if GROUP_RULE.match(header, start):
+            return [("raw", header + "{" + scope_block(block[1:-1]) + "}")]
+        return [("raw", header + block)]
+
+    raw_sels, base_sels, dark_sels = [], [], []
+    offset = start
+    for end in [*commas, len(header)]:
+        selector = header[offset:end].strip()
+        offset = end + 1
+        sel_start = TRIVIA.match(selector).end()
+        prefix = DARK_PREFIX.match(selector, sel_start)
+        if prefix:
+            # Preserve the original specificity of both root-qualified and bare selectors.
+            root = ':scope[data-mode="dark"]' if prefix[1] else ':scope'
+            dark_sels.append(selector[:prefix.start()] + root + selector[prefix.end():])
+        elif GLOBAL_ROOT_SELECTOR.search(selector):
+            raw_sels.append(selector)
+        elif ":root" in selector:
+            root_prefix = SCOPE_ROOT_PREFIX.match(selector, sel_start)
+            if root_prefix and ":root" not in selector[root_prefix.end():]:
+                base_sels.append(selector[:root_prefix.start()] + ":scope" + selector[root_prefix.end():])
+            else:
+                raw_sels.append(selector)
+        else:
+            base_sels.append(selector)
+
+    lead = header[:start]
+    chunks = []
+    for kind, sels in (("raw", raw_sels), ("base", base_sels), ("dark", dark_sels)):
+        if sels:
+            chunks.append((kind, lead + ", ".join(sels) + " " + block))
+            lead = "\n"
+    return chunks
+
+
+def emit_scoped_chunks(chunks):
+    merged = []
+    for kind, body in chunks:
+        if merged and merged[-1][0] == kind:
+            merged[-1] = (kind, merged[-1][1] + body)
+        else:
+            merged.append((kind, body))
+    output = []
+    for kind, body in merged:
+        if kind == "raw":
+            output.append(body)
+        elif kind == "base":
+            output.append(f"{BASE_SCOPE} {{\n{body.strip()}\n}}\n")
+        else:
+            output.append(f"{DARK_SCOPE} {{\n{body.strip()}\n}}\n")
+    return "".join(output)
+
+
+def scope_block(text):
+    """Wrap normal and dark rules in sibling @scope blocks to equalize proximity."""
+    chunks = []
+    start = depth = 0
+    commas = []
+    for pos, token in css_delimiters(text):
+        if token == "{":
+            if depth == 0:
+                opening = pos
+            depth += 1
+        elif token == "}":
+            depth -= 1
+            if depth == 0:
+                chunks.extend(scope_rule_chunks(text[start:opening], text[opening:pos + 1], commas))
+                start = pos + 1
+                commas = []
+        elif depth == 0:
+            if token == ",":
+                commas.append(pos - start)
+            else:  # Statement at-rule, e.g. @layer or @import.
+                chunks.append(("raw", text[start:pos + 1]))
+                start = pos + 1
+                commas = []
+    if start < len(text):
+        chunks.append(("raw", text[start:]))
+    return emit_scoped_chunks(chunks)
 
 
 def scope_dark_selectors(text):
-    return SCOPED_DARK.sub(':is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"])', text)
+    """Confine dark component rules to their nearest light boundary, including portals."""
+    if '[data-mode="dark"]' not in text:
+        return text
+    return scope_block(text)
 
 
 def layer(name, files):

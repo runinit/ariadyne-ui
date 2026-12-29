@@ -168,3 +168,90 @@ fn input_merges_caller_style_and_class_without_losing_radius() {
         ],
     );
 }
+
+#[test]
+fn input_keeps_native_attributes_and_only_scoped_fields_need_a_stable_parent() {
+    let plain = render(|| {
+        rsx! {
+            Input {}
+            InputWrapper { InputControl {} }
+            InputWrapper { radius: ControlRadius::Square, InputControl {} }
+        }
+    });
+    assert_has(&plain, &["--v-control-radius:0px"]);
+    assert_lacks(
+        &plain,
+        &[
+            "input-surface",
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
+
+    let neutral = render(|| rsx! { ThemeScope { Input {} } });
+    let wrapper = neutral.split('>').nth(1).unwrap();
+    assert_has(
+        wrapper,
+        &[r#"class="v-field-surface""#, r#"data-slot="input-surface""#],
+    );
+    assert_lacks(wrapper, &["style="]);
+    assert_lacks(
+        &neutral,
+        &["data-surface-cut", "data-surface-role", "surface-face"],
+    );
+
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Input { id: "price", "data-testid": "draft", class: "custom",
+                    default_value: "123.", aria_invalid: "true", disabled: true }
+                InputWrapper { r#as: InputWrapperAs::Label, InputControl {} }
+            }
+        }
+    });
+    let (wrapper, rest) = html.split_once("<input").unwrap();
+    let (native, rest) = rest.split_once('>').unwrap();
+    assert_has(
+        wrapper,
+        &[
+            r#"data-slot="input-surface""#,
+            r#"data-surface-role="field""#,
+            r#"data-surface-cut="true""#,
+            r#"data-morph="none""#,
+            "--v-cut-se:12px",
+        ],
+    );
+    assert_has(
+        native,
+        &[
+            r#"id="price""#,
+            r#"data-testid="draft""#,
+            r#"class="v-input custom""#,
+            r#"value="123.""#,
+            r#"aria-invalid="true""#,
+            r#"data-state="disabled""#,
+            "disabled",
+        ],
+    );
+    assert_lacks(native, &["data-surface-", "--v-cut-"]);
+    assert_has(
+        rest,
+        &["<label", "--v-cut-se:12px", r#"data-slot="input-control""#],
+    );
+    assert_eq!(rest.matches(r#"data-slot="surface-face""#).count(), 2);
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Input { surface: SurfaceStyle::soft() }
+                InputWrapper { surface: SurfaceStyle::round(), InputControl {} }
+            }
+        }
+    });
+    assert_has(
+        &local,
+        &["--v-control-radius:8px", "--v-control-radius:20px"],
+    );
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
+}

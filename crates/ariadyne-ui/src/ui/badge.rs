@@ -2,6 +2,7 @@ use super::ControlRadius;
 use crate::{
     attributes::{merge, style},
     motion::{MorphCategory, use_morph},
+    surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -132,9 +133,13 @@ pub fn Badge(
     appearance: Option<BadgeAppearance>,
     /// Corner radius override.
     radius: Option<ControlRadius>,
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Badge);
     let morph = use_morph(MorphCategory::Pills);
     let class = [
         "v-badge",
@@ -161,16 +166,15 @@ pub fn Badge(
         "data-dash": (appearance == Some(BadgeAppearance::Stamp)).then_some("2 3"),
         onmounted: morph,
     });
-    if appearance.is_some() {
+    if appearance.is_some() || has_cut_face {
         base.push(style("--badge-face", variant.face()));
     }
-    let merged = merge(vec![base, attributes]);
-    let merged = match radius {
-        Some(radius) => merge(vec![merged, vec![radius.style()]]),
-        None => merged,
-    };
+    let merged = merge(vec![base, surface_attrs, attributes]);
     rsx! {
-        span { ..merged, {children} }
+        span { ..merged,
+            {render_surface_face(has_cut_face)}
+            {children}
+        }
     }
 }
 

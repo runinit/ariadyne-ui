@@ -25,6 +25,14 @@ fn renders_all_nine_exports_with_upstream_slots_and_parts() {
             }
         }
     });
+    assert_lacks(
+        &html,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
     assert_has(
         &html,
         &[
@@ -142,4 +150,47 @@ fn subcomponent_caller_overrides_win_and_merge_styles() {
             "margin-left:auto",
         ],
     );
+}
+
+#[test]
+fn panel_clamps_inherited_cuts_and_keeps_action_geometry_independent() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Card { variant: CardVariant::Featured,
+                    CardAction { surface: SurfaceStyle::cut_diagonal(6.0), "Open" }
+                }
+            }
+        }
+    });
+    let (panel, action) = html.split_once("<button").unwrap();
+    assert_has(
+        panel,
+        &[
+            r#"data-surface-role="panel""#,
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
+            r#"data-morph="none""#,
+            "--v-cut-se:24px",
+        ],
+    );
+    assert_has(
+        action,
+        &[
+            r#"data-surface-role="action""#,
+            "--v-cut-se:6px",
+            "--v-surface-bg:var(--v-canvas)",
+        ],
+    );
+    assert_lacks(action, &["background:var(--v-canvas)"]);
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Card { surface: SurfaceStyle::round(), "Detail" }
+            }
+        }
+    });
+    assert_has(&local, &["--v-control-radius:20px"]);
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }

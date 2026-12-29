@@ -24,6 +24,9 @@ use crate::{
         browser::dom::{self, Listener},
         use_behaviour, use_flow_group, use_morph,
     },
+    surface::{
+        SurfaceRole, SurfaceStyle, render_surface_face, surface_attributes, use_resolved_surface,
+    },
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
@@ -128,7 +131,8 @@ impl TabsDir {
 #[derive(Clone, Copy)]
 struct TabsContext {
     base_id: Memo<String>,
-    variant: TabsVariant,
+    variant: Memo<TabsVariant>,
+    surface: Memo<Option<SurfaceStyle>>,
     value: Memo<String>,
     set_value: Callback<String>,
     orientation: Memo<TabsOrientation>,
@@ -138,6 +142,7 @@ struct TabsContext {
 
 #[derive(Clone, Copy)]
 struct TabsListContext {
+    surface: Memo<Option<SurfaceStyle>>,
     roving_loop: bool,
     list_el: Signal<Option<HtmlElement>>,
     trigger_els: Signal<Vec<(usize, HtmlElement)>>,
@@ -268,6 +273,9 @@ fn key_name(key: &Key) -> Option<&'static str> {
 /// Coordinates a [`TabsList`], its [`TabsTrigger`] buttons, and matching [`TabsContent`] panels.
 #[component]
 pub fn Tabs(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Controlled value of the active tab.
     #[props(default)]
     value: ReadSignal<Option<String>>,
@@ -335,9 +343,13 @@ pub fn Tabs(
         move |(variant, orientation)| resolve_tabs_orientation(variant, orientation, narrow_rail()),
     ));
 
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Action);
+    let surface = use_memo(use_reactive(&surface, |surface| surface));
+    let root_variant = use_memo(use_reactive(&variant, |variant| variant));
     use_context_provider(|| TabsContext {
+        surface,
         base_id,
-        variant,
+        variant: root_variant,
         value: selected,
         set_value,
         orientation: effective_orientation,
@@ -378,7 +390,11 @@ pub fn TabsList(
     children: Element,
 ) -> Element {
     let ctx = use_context::<TabsContext>();
-    let resolved = variant.unwrap_or(ctx.variant);
+    let resolved = variant.unwrap_or_else(|| (ctx.variant)());
+    // A list can override the root variant. Its underline and triggers share one decision.
+    let surface = use_memo(use_reactive(&resolved, move |variant| {
+        (ctx.surface)().filter(|_| variant != TabsVariant::Underline)
+    }));
 
     let mut list_el = use_signal(|| None::<HtmlElement>);
     let trigger_els = use_signal(Vec::<(usize, HtmlElement)>::new);
@@ -388,6 +404,7 @@ pub fn TabsList(
     let mut is_click_focus = use_signal(|| false);
 
     use_context_provider(|| TabsListContext {
+        surface,
         roving_loop,
         list_el,
         trigger_els,
@@ -506,6 +523,7 @@ pub fn TabsList(
         },
     });
     base.push(style("outline", "none"));
+    base.extend(surface_attributes(surface(), SurfaceRole::Action));
 
     rsx! {
         div { ..merge(vec![base, attributes]), {children} }
@@ -588,6 +606,8 @@ pub fn TabsTrigger(
         }
     });
 
+    let surface = (list_ctx.surface)();
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let is_disabled = disabled();
     let is_selected = (ctx.value)() == value;
     let is_tab_stop = !is_disabled && (list_ctx.current_tab_stop)() == Some(item_id);
@@ -718,7 +738,10 @@ pub fn TabsTrigger(
     });
 
     rsx! {
-        button { ..merge(vec![base, attributes]), {children} }
+        button { ..merge(vec![base, surface_attributes(surface, SurfaceRole::Action), attributes]),
+            {render_surface_face(has_cut_face)}
+            {children}
+        }
     }
 }
 

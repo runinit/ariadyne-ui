@@ -53,6 +53,14 @@ fn open_popover_renders_wrapper_dialog_close_and_alignment() {
             }
         }
     });
+    assert_lacks(
+        &html,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
     assert_has(
         &html,
         &[
@@ -141,4 +149,41 @@ fn caller_overrides_win_on_content() {
             r#"data-side="left""#,
         ],
     );
+}
+
+#[test]
+fn popover_applies_overlay_geometry_to_the_panel_and_accepts_an_override() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Popover { default_open: true,
+                    PopoverContent { "Details" }
+                }
+            }
+        }
+    });
+    let (wrapper, panel) = html.split_once(r#"class="v-popover""#).unwrap();
+    assert_lacks(wrapper, &["data-surface-role", "data-surface-cut"]);
+    assert_has(
+        panel,
+        &[
+            r#"data-surface-role="overlay""#,
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
+            r#"data-morph="none""#,
+            "--v-cut-se:20px",
+        ],
+    );
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Popover { default_open: true,
+                    PopoverContent { surface: SurfaceStyle::soft(), "Details" }
+                }
+            }
+        }
+    });
+    assert_has(&local, &["--v-control-radius:8px"]);
+    assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }

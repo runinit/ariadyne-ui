@@ -13,13 +13,14 @@ use super::{
 use crate::{
     attributes::{AsChild, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
-    surface::SurfaceStyle,
+    surface::{SurfaceRole, SurfaceStyle, surface_attributes, use_resolved_surface},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 #[derive(Clone, Copy)]
 struct ButtonGroupContext {
+    surface: Memo<Option<SurfaceStyle>>,
     value: Memo<Option<String>>,
     change: Callback<String>,
 }
@@ -27,6 +28,9 @@ struct ButtonGroupContext {
 /// Groups related buttons and tracks one selected value.
 #[component]
 pub fn ButtonGroup(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Controlled selected item value.
     #[props(default)]
     value: ReadSignal<Option<String>>,
@@ -39,6 +43,8 @@ pub fn ButtonGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Action);
+    let group_surface = use_memo(use_reactive(&surface, |surface| surface));
     let mut local = use_signal(move || default_value.clone());
     let current = use_memo(move || value().or_else(|| local.read().clone()));
     let change = use_callback(move |next: String| {
@@ -51,6 +57,7 @@ pub fn ButtonGroup(
     });
 
     use_context_provider(|| ButtonGroupContext {
+        surface: group_surface,
         value: current,
         change,
     });
@@ -70,7 +77,7 @@ pub fn ButtonGroup(
     });
 
     rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
+        div { ..merge(vec![base, surface_attributes(surface, SurfaceRole::Action), attributes]), {children} }
     }
 }
 
@@ -109,10 +116,19 @@ pub fn ButtonGroupItem(
 ) -> Element {
     let group = try_use_context::<ButtonGroupContext>();
     let pressed = group.is_some_and(|group| group.value.read().as_deref() == Some(value.as_str()));
+    let group_surface = group.and_then(|group| (group.surface)());
+    let local_cut =
+        surface.is_some_and(SurfaceStyle::uses_polygon_face) && surface != group_surface;
+    let surface = if radius.is_some() {
+        surface
+    } else {
+        surface.or(group_surface)
+    };
     let item_value = value.clone();
     let base = attributes!(button {
         "data-slot": "button-group-item",
         "data-part": "item",
+        "data-local-cut": local_cut.then_some(""),
         aria_pressed: if pressed { "true" } else { "false" },
         "data-state": if pressed { "on" } else { "off" },
     });

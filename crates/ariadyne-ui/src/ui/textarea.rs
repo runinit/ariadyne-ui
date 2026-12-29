@@ -1,16 +1,23 @@
 //! Multiline text input with optional owned scrollbar, composer frame, and character counter.
 //!
 //! [`TextareaScrollArea`] registers its inner [`Textarea`] through context rather than cloning a
-//! child element, preserving a flat DOM without extra wrappers.
+//! child element, keeping the scrollbar attached to the native editor across surface changes.
 //!
 //! [`TextareaCount`] measures JavaScript UTF-16 code units (`str::encode_utf16().count()`), matching
 //! upstream `value.length`, where characters outside the BMP count as 2.
 
 use super::{ControlRadius, ElementScrollBar, FieldAppearance};
-use crate::{attributes::merge, motion::use_behaviour};
+use crate::{
+    attributes::merge,
+    motion::use_behaviour,
+    surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
+};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::HtmlElement;
+
+#[derive(Clone, Copy)]
+struct TextareaComposerOwned;
 
 #[derive(Clone, Copy)]
 struct TextareaScrollCtx {
@@ -46,6 +53,9 @@ pub fn Textarea(
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
     radius: Option<ControlRadius>,
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Controlled text value. Omit for an uncontrolled `<textarea>`.
     #[props(default)]
     value: ReadSignal<Option<String>>,
@@ -56,6 +66,9 @@ pub fn Textarea(
     #[props(extends = GlobalAttributes, extends = textarea)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
+    let composer_owned = try_use_context::<TextareaComposerOwned>();
+    let wrap_surface = crate::surface::use_field_surface_wrapper(surface);
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Field);
     let scroll_ctx = try_use_context::<TextareaScrollCtx>();
     let mount = use_behaviour(move |el: HtmlElement| {
         if let Some(mut ctx) = scroll_ctx
@@ -110,7 +123,6 @@ pub fn Textarea(
     if let Some(onchange) = onchange {
         base.extend(attributes!(textarea { onchange }));
     }
-    base.extend(radius.map(ControlRadius::style));
 
     // Mirror controlled `value` into the text node when no children are supplied so SSR markup and
     // DOM `textContent` match React's controlled `<textarea>` representation.
@@ -122,9 +134,26 @@ pub fn Textarea(
         },
     };
 
+    // InputGroupTextarea delegates its native editor here, but its group owns the frame.
+    let group_owned = attributes.iter().any(|attr| {
+        attr.name == "data-slot"
+            && matches!(&attr.value, dioxus::core::AttributeValue::Text(slot) if slot == "input-group-textarea")
+    });
+    if composer_owned.is_some() || group_owned || !wrap_surface {
+        base.extend(radius.map(ControlRadius::style));
+        return rsx! { textarea { ..merge(vec![base, attributes]), {content} } };
+    }
+
+    let wrapper = attributes!(span {
+        class: "v-field-surface v-field-surface--textarea",
+        "data-slot": "textarea-surface",
+    });
+    let wrapper_attrs = merge(vec![wrapper, surface_attrs]);
+    let merged = merge(vec![base, attributes]);
     rsx! {
-        textarea { ..merge(vec![base, attributes]),
-            {content}
+        span { ..wrapper_attrs,
+            textarea { ..merged, {content} }
+            {render_surface_face(has_cut_face)}
         }
     }
 }
@@ -163,19 +192,24 @@ pub fn TextareaComposer(
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
     radius: Option<ControlRadius>,
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut base = attributes!(div {
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Field);
+    use_context_provider(|| TextareaComposerOwned);
+    let base = attributes!(div {
         class: "v-composer",
         "data-slot": "textarea-composer",
         "data-appearance": appearance.map(FieldAppearance::name),
         "data-part": "root",
     });
-    base.extend(radius.map(ControlRadius::style));
-
+    let merged = merge(vec![base, surface_attrs, attributes]);
     rsx! {
-        div { ..merge(vec![base, attributes]),
+        div { ..merged,
+            {render_surface_face(has_cut_face)}
             {children}
         }
     }

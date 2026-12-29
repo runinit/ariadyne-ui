@@ -3,6 +3,7 @@
 //! Colour themes, density, motion policy, and surface geometry change independently so
 //! overriding one axis never resets the others.
 
+use super::ThemePreferences;
 use crate::surface::SurfaceStyle;
 
 /// Layout density tightening spacing and control rhythm without changing colour or motion.
@@ -111,6 +112,30 @@ pub struct ResolvedPresentation {
     pub surface: Option<SurfaceStyle>,
 }
 
+impl ResolvedPresentation {
+    /// Resolves each axis from explicit props, preset, local preferences, parent, then defaults.
+    pub(crate) fn resolve_presentation_axes(
+        explicit_density: Option<Density>,
+        explicit_motion: Option<MotionPolicy>,
+        explicit_surface: Option<SurfaceStyle>,
+        preset: Option<PresentationPreset>,
+        local_prefs: Option<&ThemePreferences>,
+        parent: Option<Self>,
+    ) -> Self {
+        let mut inherited = parent.unwrap_or_default();
+        if let Some(prefs) = local_prefs {
+            inherited.density = prefs.density;
+            inherited.motion = prefs.motion;
+        }
+        let explicit = PresentationPreset {
+            density: explicit_density,
+            motion: explicit_motion,
+            surface: explicit_surface,
+        };
+        explicit.resolve(preset.unwrap_or_default().resolve(inherited))
+    }
+}
+
 /// A partial presentation preset whose unset axes inherit from the enclosing presentation.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PresentationPreset {
@@ -159,6 +184,87 @@ impl PresentationPreset {
 mod tests {
     use super::*;
     use crate::surface::CornerSpec;
+
+    #[test]
+    fn absent_preferences_inherit_but_local_defaults_reset_density_and_motion() {
+        let parent = ResolvedPresentation {
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
+            surface: Some(SurfaceStyle::square()),
+        };
+        let resolve = |local, parent| {
+            ResolvedPresentation::resolve_presentation_axes(None, None, None, None, local, parent)
+        };
+        assert_eq!(resolve(None, None), ResolvedPresentation::default());
+        assert_eq!(resolve(None, Some(parent)), parent);
+        assert_eq!(
+            resolve(Some(&ThemePreferences::default()), Some(parent)),
+            ResolvedPresentation {
+                density: Density::Standard,
+                motion: MotionPolicy::Inherit,
+                surface: parent.surface,
+            }
+        );
+    }
+
+    #[test]
+    fn explicit_and_preset_axes_override_only_their_own_preferences_or_surface() {
+        let local = ThemePreferences {
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
+            ..ThemePreferences::default()
+        };
+        let parent = ResolvedPresentation {
+            motion: MotionPolicy::Full,
+            surface: Some(SurfaceStyle::square()),
+            ..ResolvedPresentation::default()
+        };
+        let resolve = |density, motion, surface, preset| {
+            ResolvedPresentation::resolve_presentation_axes(
+                density,
+                motion,
+                surface,
+                Some(preset),
+                Some(&local),
+                Some(parent),
+            )
+        };
+        let preset = PresentationPreset::default().with_surface(SurfaceStyle::soft());
+        let preferred = ResolvedPresentation {
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
+            surface: preset.surface,
+        };
+        assert_eq!(resolve(None, None, None, preset), preferred);
+        let preset = preset.with_motion(MotionPolicy::Subtle);
+        let subtle = ResolvedPresentation {
+            motion: MotionPolicy::Subtle,
+            ..preferred
+        };
+        assert_eq!(resolve(None, None, None, preset), subtle);
+        let preset = preset.with_density(Density::Standard);
+        let standard = ResolvedPresentation {
+            density: Density::Standard,
+            ..subtle
+        };
+        assert_eq!(resolve(None, None, None, preset), standard);
+        assert_eq!(resolve(Some(Density::Compact), None, None, preset), subtle);
+        assert_eq!(
+            resolve(None, Some(MotionPolicy::Inherit), None, preset),
+            ResolvedPresentation {
+                motion: MotionPolicy::Inherit,
+                ..standard
+            }
+        );
+        let cut = Some(SurfaceStyle::cut_diagonal(8.0));
+        assert_eq!(
+            resolve(None, None, cut, preset),
+            ResolvedPresentation {
+                surface: cut,
+                ..standard
+            }
+        );
+    }
 
     #[test]
     fn density_and_motion_names_round_trip() {

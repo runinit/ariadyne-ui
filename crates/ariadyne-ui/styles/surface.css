@@ -2,6 +2,8 @@
    and unclipped focus rings while `[data-slot="surface-face"]` paints the clipped polygon face. */
 
 [data-surface-cut="true"] {
+  --v-surface-bg: transparent;
+  --v-surface-edge: transparent;
   --v-cut-tl: var(--v-cut-ss, 0px);
   --v-cut-tr: var(--v-cut-se, 0px);
   --v-cut-br: var(--v-cut-ee, 0px);
@@ -12,8 +14,9 @@
   --v-rad-bl: var(--v-corner-es, 0px);
 }
 
-[dir="rtl"] [data-surface-cut="true"],
-[data-surface-cut="true"][dir="rtl"] {
+/* Avoid dx lightningcss rewriting :dir(rtl) to :lang(...) when dir="rtl" is set without lang. */
+[data-surface-cut="true"][dir="rtl"],
+[dir="rtl"] [data-surface-cut="true"]:not([dir="ltr"]) {
   --v-cut-tl: var(--v-cut-se, 0px);
   --v-cut-tr: var(--v-cut-ss, 0px);
   --v-cut-br: var(--v-cut-es, 0px);
@@ -22,18 +25,6 @@
   --v-rad-tr: var(--v-corner-ss, 0px);
   --v-rad-br: var(--v-corner-es, 0px);
   --v-rad-bl: var(--v-corner-ee, 0px);
-}
-
-[dir="rtl"] [dir="ltr"] [data-surface-cut="true"],
-[dir="rtl"] [data-surface-cut="true"][dir="ltr"] {
-  --v-cut-tl: var(--v-cut-ss, 0px);
-  --v-cut-tr: var(--v-cut-se, 0px);
-  --v-cut-br: var(--v-cut-ee, 0px);
-  --v-cut-bl: var(--v-cut-es, 0px);
-  --v-rad-tl: var(--v-corner-ss, 0px);
-  --v-rad-tr: var(--v-corner-se, 0px);
-  --v-rad-br: var(--v-corner-ee, 0px);
-  --v-rad-bl: var(--v-corner-es, 0px);
 }
 
 :root .v-btn[data-slot][data-surface-cut="true"] {
@@ -78,13 +69,6 @@
   --v-surface-edge: transparent;
   background: transparent;
   color: var(--v-on-accent);
-}
-
-[data-slot="theme-scope"][data-mode="light"] .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])) {
-  --v-surface-bg: var(--primary);
-  --v-surface-edge: transparent;
-  background: transparent;
-  color: var(--primary-foreground);
 }
 
 :root .v-btn[data-slot][data-surface-cut="true"].-accent {
@@ -168,21 +152,15 @@
   transition: transform var(--t-micro) var(--enter);
 }
 
-[data-slot="surface-face"].v-surface-face > .v-surface-face__fill,
-[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+/* Resolve the same vertices against each face or travelling layer's own box. */
+.v-surface-face > :is(.v-surface-face__fill, .v-surface-face__stroke),
+:is(.v-tabs, .v-seg)[data-surface-cut="true"] > :is(.v-glide__pill, .v-glide__hover, .v-glide__trail) > i {
   --cut-cap: min(50cqw, 50cqh);
   --ctl: clamp(0px, var(--v-cut-tl, 0px), var(--cut-cap));
   --ctr: clamp(0px, var(--v-cut-tr, 0px), var(--cut-cap));
   --cbr: clamp(0px, var(--v-cut-br, 0px), var(--cut-cap));
   --cbl: clamp(0px, var(--v-cut-bl, 0px), var(--cut-cap));
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-[data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
-  background: var(--v-surface-bg, transparent);
-  clip-path: polygon(
+  --v-surface-points:
     var(--ctl) 0,
     calc(100% - var(--ctr)) 0,
     100% var(--ctr),
@@ -190,12 +168,21 @@
     calc(100% - var(--cbr)) 100%,
     var(--cbl) 100%,
     0 calc(100% - var(--cbl)),
-    0 var(--ctl)
-  );
+    0 var(--ctl);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--v-rad-tl) var(--v-rad-tr) var(--v-rad-br) var(--v-rad-bl);
+  clip-path: polygon(var(--v-surface-points));
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+  background: var(--v-surface-bg, transparent);
   transition: background var(--t-micro) var(--enter);
 }
 
-[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke,
+.v-tabs[data-surface-cut="true"]:is(.-lenses, .-notebook) > .v-glide__pill > i::before {
   --itl: max(1px, calc(var(--ctl) + 0.414px));
   --itr: max(1px, calc(var(--ctr) + 0.414px));
   --ibr: max(1px, calc(var(--cbr) + 0.414px));
@@ -203,14 +190,7 @@
   background: var(--v-surface-edge, transparent);
   clip-path: polygon(
     evenodd,
-    var(--ctl) 0,
-    calc(100% - var(--ctr)) 0,
-    100% var(--ctr),
-    100% calc(100% - var(--cbr)),
-    calc(100% - var(--cbr)) 100%,
-    var(--cbl) 100%,
-    0 calc(100% - var(--cbl)),
-    0 var(--ctl),
+    var(--v-surface-points),
     var(--ctl) 0,
     var(--itl) 1px,
     1px var(--itl),
@@ -250,4 +230,257 @@
   :root .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"] {
     transform: none;
   }
+}
+
+/* Keep the hit box and focus ring intact. Only the child face clips its paint. */
+:root [data-surface-role][data-surface-cut="true"]:is(
+  .v-card[data-slot="card"], .v-badge[data-slot="badge"], .v-dialog[data-slot="dialog-content"],
+  .v-popover[data-slot="popover-content"], .v-menu[data-slot], .v-tab[data-slot="tabs-trigger"],
+  .v-input[data-slot="input"][data-stable-hit], .v-composer[data-slot="textarea-composer"]
+) {
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:is(.v-badge, .v-input, .v-composer, .v-popover, .v-menu, .v-tab)[data-surface-cut="true"] {
+  position: relative;
+}
+
+.v-card[data-slot="card"][data-surface-role="panel"]:not([data-surface-cut="true"]):not([data-surface-corners="asymmetric"]) {
+  border-radius: var(--v-control-radius, var(--r-card));
+}
+
+.v-card[data-slot="card"][data-surface-cut="true"] {
+  --v-surface-bg: var(--card);
+  --surface-inset: var(--card-pad);
+  padding-inline-start: max(var(--surface-inset), calc(var(--v-surface-pad-start, 0px) + var(--s-3)));
+  padding-inline-end: max(var(--surface-inset), calc(var(--v-surface-pad-end, 0px) + var(--s-3)));
+}
+
+/* Card's content stacking and pointer parallax must leave the face anchored. */
+.v-card[data-slot="card"][data-surface-cut="true"] > [data-slot="surface-face"] {
+  position: absolute;
+  z-index: -1;
+  translate: none;
+}
+.v-card[data-surface-cut="true"].-sm { --surface-inset: var(--s-4); }
+.v-card[data-surface-cut="true"][data-appearance] { --v-surface-edge: var(--v-border); }
+.v-card[data-surface-cut="true"].-pink { --v-surface-bg: var(--v-pink); }
+.v-card[data-surface-cut="true"].-yellow { --v-surface-bg: var(--v-yellow); }
+.v-card[data-surface-cut="true"].-olive { --v-surface-bg: var(--v-olive); }
+.v-card[data-surface-cut="true"].-blue { --v-surface-bg: var(--v-blue); }
+.v-card[data-surface-cut="true"].-ink { --v-surface-bg: var(--v-ink); }
+.v-card[data-surface-cut="true"].-cream { --v-surface-bg: var(--card-2); }
+.v-card[data-surface-cut="true"].-featured {
+  --v-surface-bg: var(--v-canvas);
+  --v-surface-edge: var(--v-pink);
+}
+
+.v-badge[data-slot="badge"][data-surface-role="badge"]:not([data-surface-cut="true"]):not([data-surface-corners="asymmetric"]) {
+  border-radius: var(--v-control-radius, var(--r-pill));
+}
+
+/* BadgeVariant::face supplies the same status and accent tokens as the morph painter. */
+.v-badge[data-slot="badge"][data-surface-cut="true"] {
+  --v-surface-bg: var(--badge-face);
+  --surface-inset: var(--s-3);
+  padding-inline-start: max(var(--surface-inset), var(--v-surface-pad-start, 0px));
+  padding-inline-end: max(var(--surface-inset), var(--v-surface-pad-end, 0px));
+}
+.v-badge[data-surface-cut="true"].-lg { --surface-inset: var(--s-4); }
+.v-badge[data-surface-cut="true"]:is(.-sm, .-count) { --surface-inset: var(--s-2); }
+.v-badge[data-surface-cut="true"]:is(.-dashed, .-live) { --v-surface-edge: var(--v-edge); }
+.v-badge[data-surface-cut="true"].-test { --v-surface-edge: var(--v-ink); }
+.v-badge[data-surface-cut="true"]:is(.-dashed, [data-appearance="stamp"]) > .v-surface-face > .v-surface-face__stroke {
+  mask-image: repeating-linear-gradient(22.5deg, currentColor 0 2px, transparent 2px 4px);
+}
+.v-badge[data-surface-cut="true"][data-appearance] { --v-surface-edge: currentColor; }
+:root[data-mode="dark"] .v-badge[data-surface-cut="true"]:is(.-pink-soft, .-yellow-soft, .-olive-soft, .-blue-soft) {
+  --v-surface-bg: color-mix(in oklab, var(--badge-tint) 20%, var(--v-canvas));
+}
+:root[data-mode="dark"] .v-badge[data-surface-cut="true"]:is(.-dashed, .-test, .-live) {
+  --v-surface-bg: var(--v-beige-2);
+}
+
+/* The editor's formatting context must remain stable through live scope changes. */
+.v-field-surface {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+.v-field-surface > :is(input, textarea) { min-width: 0; }
+.v-block-password-row > [data-slot="input-surface"] { flex: 1 1 auto; min-width: 0; }
+.v-field-surface:has(> .v-block-search) { width: min(100%, 280px); }
+@media (max-width: 600px) {
+  .v-field-surface:has(> .v-block-search) { width: 100%; }
+}
+.v-field-surface[data-surface-corners="asymmetric"] > :is(input, textarea) {
+  border-radius: inherit;
+}
+
+[data-surface-role="field"][data-surface-cut="true"] {
+  --v-surface-bg: var(--input);
+  --v-surface-edge: var(--v-edge);
+}
+[data-surface-role="field"][data-surface-cut="true"]:where(:hover:not(:focus-within)) {
+  --v-surface-bg: color-mix(in oklab, var(--input) 92%, var(--v-canvas));
+}
+[data-surface-role="field"][data-surface-cut="true"]:focus-within {
+  --v-surface-bg: var(--v-pink-soft);
+  --v-surface-edge: var(--v-brand);
+}
+[data-surface-role="field"][data-surface-cut="true"]:is(.-cream, :has(> .-cream), [data-appearance="contour"], :has(> [data-appearance="contour"])) {
+  --v-surface-bg: var(--v-canvas);
+}
+[data-surface-role="field"][data-surface-cut="true"]:is(.-cream, :has(> .-cream)):not(:focus-within) {
+  --v-surface-edge: var(--v-border);
+}
+[data-surface-role="field"][data-surface-cut="true"]:is(.-ink, :has(> .-ink)) {
+  --v-surface-bg: var(--v-ink);
+  --v-surface-edge: color-mix(in oklab, var(--v-on-ink) 22%, transparent);
+}
+[data-surface-role="field"][data-surface-cut="true"]:is(.-ink, :has(> .-ink)):focus-within {
+  --v-surface-bg: var(--v-ink-soft);
+  --v-surface-edge: var(--v-pink);
+}
+:root[data-mode="dark"] [data-surface-role="field"][data-surface-cut="true"] {
+  --v-surface-bg: var(--v-beige);
+  --v-surface-edge: var(--v-border);
+}
+:root[data-mode="dark"] [data-surface-role="field"][data-surface-cut="true"]:where(:hover:not(:focus-within)) {
+  --v-surface-bg: color-mix(in oklab, var(--v-beige) 92%, var(--v-canvas));
+}
+:root[data-mode="dark"] [data-surface-role="field"][data-surface-cut="true"]:focus-within {
+  --v-surface-bg: color-mix(in oklab, var(--v-pink) 14%, var(--v-canvas));
+  --v-surface-edge: var(--v-pink);
+}
+:root[data-mode="dark"] [data-surface-role="field"][data-surface-cut="true"]:is(.-cream, :has(> .-cream)) {
+  --v-surface-bg: var(--v-canvas);
+}
+:root[data-mode="dark"] [data-surface-role="field"][data-surface-cut="true"]:is(.-ink, :has(> .-ink)) {
+  --v-surface-bg: var(--v-beige-2);
+}
+:root [data-slot][data-surface-role="field"][data-surface-cut="true"][data-stable-hit]:is(.-error, [aria-invalid="true"], :has(> .-error, > [aria-invalid="true"])) {
+  --v-surface-bg: var(--v-danger-soft);
+  --v-surface-edge: var(--v-danger-fill);
+}
+:root [data-slot][data-surface-role="field"][data-surface-cut="true"]:is(:disabled, :has(> :is(input, textarea):disabled, > .v-textarea-scroll > textarea:disabled)) {
+  --v-surface-bg: var(--v-disabled-face);
+  --v-surface-edge: var(--v-disabled-edge);
+}
+
+:root .v-field-surface[data-surface-role="field"][data-surface-cut="true"] > :is(input.v-input, textarea.v-textarea)[data-slot],
+:root .v-composer[data-slot="textarea-composer"][data-surface-cut="true"] .v-textarea[data-slot] {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+:root .v-field-surface[data-surface-role="field"][data-surface-cut="true"] > :is(input, textarea),
+:root .v-input[data-slot="input"][data-surface-role="field"][data-surface-cut="true"],
+:root .v-composer[data-slot="textarea-composer"][data-surface-cut="true"] .v-textarea[data-slot] {
+  padding-inline-start: max(var(--s-4), var(--v-surface-pad-start, 0px));
+  padding-inline-end: max(var(--s-4), var(--v-surface-pad-end, 0px));
+}
+:root .v-textarea-scroll > [data-slot="textarea-surface"][data-surface-cut="true"] > textarea.v-textarea,
+:root .v-composer[data-slot="textarea-composer"][data-surface-cut="true"] .v-textarea-scroll > textarea.v-textarea {
+  padding-inline-end: max(var(--s-8), var(--v-surface-pad-end, 0px));
+}
+.v-composer[data-slot="textarea-composer"][data-surface-cut="true"] [data-slot="textarea-composer-bar"] {
+  padding-inline-start: max(var(--s-4), var(--v-surface-pad-start, 0px));
+  padding-inline-end: max(var(--s-2), var(--v-surface-pad-end, 0px));
+}
+:root [data-slot][data-surface-role="field"][data-surface-cut="true"][data-stable-hit]:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+  overflow: visible;
+}
+
+/* Top-layer dialogs keep their fixed positioning. Poppers use the positioned wrapper. */
+[data-surface-role="overlay"]:not([data-surface-cut="true"]):not([data-surface-corners="asymmetric"]) {
+  border-radius: var(--v-control-radius, var(--r-card));
+}
+[data-surface-role="overlay"][data-surface-cut="true"] {
+  --surface-inset: var(--s-5);
+  --v-surface-bg: var(--popover);
+  --v-surface-edge: var(--v-border);
+  padding-inline-start: max(var(--surface-inset), var(--v-surface-pad-start, 0px));
+  padding-inline-end: max(var(--surface-inset), var(--v-surface-pad-end, 0px));
+}
+.v-dialog[data-slot="dialog-content"][data-surface-cut="true"] {
+  --surface-inset: var(--s-8);
+  --dialog-close-inset: max(var(--s-3), var(--v-cut-se, 0px));
+  --v-surface-bg: var(--v-canvas);
+}
+.v-dialog[data-surface-cut="true"][data-appearance] { --surface-inset: var(--s-7); }
+.v-dialog[data-surface-cut="true"][data-appearance="confirmation"] { --v-surface-bg: var(--v-yellow-soft); }
+@media (max-width: 640px) {
+  .v-dialog[data-slot="dialog-content"][data-surface-cut="true"] { --surface-inset: var(--s-6); }
+}
+:is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"])[data-surface-cut="true"] {
+  --surface-inset: var(--s-2);
+}
+[data-surface-role="overlay"][data-surface-cut="true"] > [data-slot="surface-face"] {
+  filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--v-scrim) 36%, transparent));
+}
+:root[data-mode="dark"] [data-surface-role="overlay"][data-surface-cut="true"] > [data-slot="surface-face"] {
+  filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--v-scrim) 72%, transparent));
+}
+[data-surface-role="overlay"][data-surface-cut="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:root .v-dialog[data-slot="dialog-content"] > .v-btn.v-dialog__close[data-surface-cut="true"] {
+  position: absolute;
+  padding: 0;
+}
+.v-dialog[data-surface-cut="true"] > .v-dialog__close {
+  right: auto;
+  inset-inline-end: var(--dialog-close-inset);
+}
+:root .v-input > .v-btn[data-slot="input-clear"][data-surface-cut="true"] { padding: 0; }
+
+/* The list supplies geometry to flow. Only its triggers paint stationary faces. */
+:is(.v-btn, .v-tab)[data-surface-role="action"]:not([data-surface-cut="true"]):not([data-surface-corners="asymmetric"]) {
+  border-radius: var(--v-control-radius, var(--r-pill));
+}
+.v-tabs [data-slot="tabs-trigger"][data-surface-cut="true"] {
+  padding-inline-start: max(var(--s-3), var(--v-surface-pad-start, 0px));
+  padding-inline-end: max(var(--s-3), var(--v-surface-pad-end, 0px));
+}
+.v-tabs.-pills [data-slot="tabs-trigger"][data-surface-cut="true"] {
+  --v-surface-bg: var(--v-beige);
+  --v-surface-edge: var(--v-edge);
+}
+.v-tabs.-pills [data-slot="tabs-trigger"][data-surface-cut="true"]:not([aria-selected="true"]):enabled:hover {
+  --v-surface-bg: var(--v-beige-2);
+}
+.v-tabs:is(.-notebook, .-rail) [data-slot="tabs-trigger"][data-surface-cut="true"]:not([aria-selected="true"]):enabled:hover {
+  --v-surface-bg: color-mix(in oklab, var(--v-ink) 5%, transparent);
+}
+.v-tabs.-pills [data-slot="tabs-trigger"][data-surface-cut="true"][aria-selected="true"] {
+  --v-surface-bg: var(--v-ink);
+  --v-surface-edge: transparent;
+}
+.v-tabs:is(.-lenses, .-rail, .-notebook) [data-slot="tabs-trigger"][data-surface-cut="true"][aria-selected="true"] {
+  --v-surface-bg: var(--glide-bg);
+}
+.v-tabs:is(.-lenses, .-notebook)[data-surface-cut="true"],
+.v-tabs:is(.-lenses, .-notebook) [data-slot="tabs-trigger"][data-surface-cut="true"][aria-selected="true"] {
+  --v-surface-edge: var(--v-edge);
+}
+:root[data-mode="dark"] .v-tabs.-lenses[data-surface-cut="true"] { --v-surface-edge: transparent; }
+:root[data-mode="dark"] .v-tabs:is(.-pills, .-lenses) [data-slot="tabs-trigger"][data-surface-cut="true"][aria-selected="true"] {
+  --v-surface-bg: var(--v-pink);
+  --v-surface-edge: transparent;
+  color: var(--v-on-accent);
 }

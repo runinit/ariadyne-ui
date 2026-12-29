@@ -4,6 +4,9 @@ use super::{Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlR
 use crate::{
     attributes::{AsChild, merge, style},
     motion::{MorphCategory, use_depth, use_morph},
+    surface::{
+        SurfaceRole, SurfaceStyle, render_surface_face, surface_attributes, use_resolved_surface,
+    },
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -85,6 +88,9 @@ impl CardAppearance {
 /// Surface container grouping related content, metadata, and actions.
 #[component]
 pub fn Card(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     #[props(default)] variant: CardVariant,
     #[props(default)] size: CardSize,
     /// Enables opt-in hover lift and pointer-relative tilt, lift, and specular light.
@@ -95,6 +101,8 @@ pub fn Card(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Panel);
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let morph = use_morph(MorphCategory::Cards);
     let depth_enabled = lift || variant == CardVariant::Lift;
     let depth = use_depth(depth_enabled);
@@ -130,7 +138,10 @@ pub fn Card(
         },
     });
     rsx! {
-        div { ..merge(vec![base, attributes]), {children} }
+        div { ..merge(vec![base, surface_attributes(surface, SurfaceRole::Panel), attributes]),
+            {render_surface_face(has_cut_face)}
+            {children}
+        }
     }
 }
 
@@ -240,6 +251,9 @@ pub fn CardCover(
 /// Explicit action button inside a [`Card`], keeping stable hit geometry separate from the card.
 #[component]
 pub fn CardAction(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     #[props(default = ButtonVariant::Outline)] variant: ButtonVariant,
     #[props(default = ButtonSize::Default)] size: ButtonSize,
     shape: Option<ButtonShape>,
@@ -264,11 +278,20 @@ pub fn CardAction(
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let effective_surface = use_resolved_surface(surface, radius, SurfaceRole::Action);
+    let has_cut_face = effective_surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let mut base = attributes!(button {
         class: "v-card__action"
     });
     base.push(style("min-height", "44px"));
-    base.push(style("background", "var(--v-canvas)"));
+    base.push(style(
+        if has_cut_face {
+            "--v-surface-bg"
+        } else {
+            "background"
+        },
+        "var(--v-canvas)",
+    ));
     base.push(style("color", "var(--v-text)"));
     rsx! {
         Button {
@@ -276,6 +299,7 @@ pub fn CardAction(
             size,
             shape,
             radius,
+            surface,
             full_width,
             loading,
             loading_indicator,

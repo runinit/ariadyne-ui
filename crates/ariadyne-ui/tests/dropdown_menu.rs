@@ -108,6 +108,14 @@ fn open_menu_renders_roles_aria_states_adornments_and_submenu() {
         }
     }
     let html = common::render(app);
+    common::assert_lacks(
+        &html,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
     common::assert_has(
         &html,
         &[
@@ -211,4 +219,60 @@ fn menu_item_silhouette_override_and_as_child_slot() {
     );
     // Silhouette override hides the icon layer.
     common::assert_lacks(&html, &[r#"data-icon-name="save""#]);
+}
+
+#[test]
+fn root_and_submenu_paint_outside_the_scroll_area_and_override_independently() {
+    let html = common::render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                DropdownMenu { default_open: true,
+                    DropdownMenuContent {
+                        DropdownMenuSub { default_open: true,
+                            DropdownMenuSubTrigger { "Share" }
+                            DropdownMenuSubContent { DropdownMenuItem { "Copy" } }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    let panels: Vec<_> = html.split(r#"class="v-menu""#).skip(1).collect();
+    assert_eq!(panels.len(), 2);
+    for panel in panels {
+        let (shell, list) = panel.split_once("v-list-scroll").unwrap();
+        common::assert_has(
+            shell,
+            &[
+                r#"data-surface-role="overlay""#,
+                r#"data-surface-cut="true""#,
+                r#"data-slot="surface-face""#,
+                r#"data-morph="none""#,
+                "--v-cut-se:20px",
+            ],
+        );
+        common::assert_lacks(list, &[r#"data-slot="surface-face""#]);
+    }
+
+    let local = common::render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                DropdownMenu { default_open: true,
+                    DropdownMenuContent { surface: SurfaceStyle::soft(),
+                        DropdownMenuSub { default_open: true,
+                            DropdownMenuSubTrigger { "Share" }
+                            DropdownMenuSubContent { surface: SurfaceStyle::round(),
+                                DropdownMenuItem { "Copy" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    common::assert_has(
+        &local,
+        &["--v-control-radius:8px", "--v-control-radius:20px"],
+    );
+    common::assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }

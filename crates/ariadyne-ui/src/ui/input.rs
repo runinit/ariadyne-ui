@@ -10,6 +10,7 @@ use super::{Button, ButtonType, ButtonVariant, ControlRadius, FieldAppearance, I
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
+    surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -136,6 +137,9 @@ pub fn Input(
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
     radius: Option<ControlRadius>,
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Disables editing and marks `data-state="disabled"`.
     #[props(default)]
     disabled: ReadSignal<bool>,
@@ -157,6 +161,8 @@ pub fn Input(
     onkeydown: Option<EventHandler<KeyboardEvent>>,
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>,
 ) -> Element {
+    let wrap_surface = crate::surface::use_field_surface_wrapper(surface);
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Field);
     let disabled = disabled();
     let is_disabled = disabled || attr_is_true(&attributes, "disabled");
     let is_invalid = attr_is_true(&attributes, "aria-invalid");
@@ -189,10 +195,18 @@ pub fn Input(
             onkeydown,
         },
     );
-    base.extend(radius.map(ControlRadius::style));
+    if !wrap_surface {
+        return rsx! { input { ..merge(vec![base, surface_attrs, attributes]) } };
+    }
 
+    let wrapper = attributes!(span { class: "v-field-surface", "data-slot": "input-surface" });
+    let wrapper_attrs = merge(vec![wrapper, surface_attrs]);
+    let merged = merge(vec![base, attributes]);
     rsx! {
-        input { ..merge(vec![base, attributes]) }
+        span { ..wrapper_attrs,
+            input { ..merged }
+            {render_surface_face(has_cut_face)}
+        }
     }
 }
 
@@ -209,6 +223,9 @@ pub fn InputWrapper(
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
     radius: Option<ControlRadius>,
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Host element (`div` or `label`).
     #[props(default)]
     r#as: InputWrapperAs,
@@ -218,6 +235,7 @@ pub fn InputWrapper(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let (surface_attrs, has_cut_face) = use_control_surface(surface, radius, SurfaceRole::Field);
     let morph = use_morph(MorphCategory::Inputs);
     let mut base = attributes!(div {
         class: input_class(variant, size),
@@ -233,8 +251,8 @@ pub fn InputWrapper(
     {
         base.push(Attribute::new("for", target, None, false));
     }
-    base.extend(radius.map(ControlRadius::style));
-    let merged = merge(vec![base, attributes]);
+    let merged = merge(vec![base, surface_attrs, attributes]);
+    let children = rsx! { {render_surface_face(has_cut_face)} {children} };
 
     match r#as {
         InputWrapperAs::Div => rsx! { div { ..merged, {children} } },

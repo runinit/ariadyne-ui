@@ -1,3 +1,4 @@
+/* deviates: preserve the scrollbar gutter when a scoped textarea owns a surface wrapper. */
 /* One inherited corner contract, with a readable cap for multiline/native fields. */
 :is(.v-input,.v-igroup,.v-select,.v-native,.v-number-input,.v-btn) {
   border-radius: var(--v-control-radius, var(--r-pill));
@@ -78,7 +79,8 @@
 :root .v-composer[data-appearance="inset"] { background:var(--v-beige); box-shadow:inset 0 1px 2px color-mix(in oklab,var(--v-text) 12%,transparent); }
 :root .v-composer[data-appearance="editorial"] { border-radius:0; background:transparent; box-shadow:inset 0 -1px 0 var(--v-edge); }
 :root .v-composer[data-appearance] .v-textarea:is(:focus,:hover,:not(:focus)) { background:transparent; box-shadow:none; outline:0; border-radius:0; resize:vertical; }
-:root .v-composer[data-appearance] .v-textarea-scroll > textarea { padding-inline-end:var(--s-8); }
+:root .v-composer[data-appearance] .v-textarea-scroll > textarea,
+:root .v-composer[data-appearance] .v-textarea-scroll > [data-slot="textarea-surface"] > textarea { padding-inline-end:var(--s-8); }
 :root [data-slot="field"][data-appearance] [data-slot="input-group"] .v-textarea { background:transparent; box-shadow:none; outline:0; border:0; border-radius:0; }
 :root .v-composer[data-appearance]:focus-within { outline:2px solid var(--v-brand); outline-offset:3px; }
 :root [data-slot="field"][data-appearance="inset"] .v-composer[data-appearance] { background:transparent; box-shadow:none; outline:0; }

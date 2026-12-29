@@ -36,10 +36,11 @@ use super::{
         arm_pointer_gesture_reset_for_pointer, checkbox_state_from_bool, checked_state_str,
         direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key, item_variant_class,
         menu_overlay_layer_config, mounted_html_element, next_prefixed_id, next_uid,
-        render_menu_group, render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
-        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
-        resolve_item_identity, roving_index, state_str, sub_preferred_side, use_menu_open_focus,
-        use_menu_presence, use_menu_surface_motion, use_window_pointerdown_capture,
+        render_menu_group, render_menu_item_indicator, render_menu_label,
+        render_menu_popper_shell_with_surface, render_menu_separator, render_menu_shortcut,
+        render_slot_div, resolve_force_mount, resolve_item_identity, roving_index, state_str,
+        sub_preferred_side, use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
+        use_window_pointerdown_capture,
     },
 };
 use crate::{
@@ -52,6 +53,7 @@ use crate::{
         use_scroll_lock,
     },
     position::PositionOptions,
+    surface::{SurfaceRole, SurfaceStyle, surface_attributes, use_resolved_surface},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
@@ -123,6 +125,7 @@ struct SubContext {
 
 #[derive(Clone, PartialEq)]
 struct SubPortalEntry {
+    surface: Option<SurfaceStyle>,
     portal_id: usize,
     root_ctx: RootContext,
     sub_ctx: SubContext,
@@ -541,6 +544,7 @@ fn SubPortalItem(entry: SubPortalEntry) -> Element {
     use_context_provider(|| entry.sub_ctx);
     rsx! {
         SubContentInner {
+            surface: entry.surface,
             portal_id: entry.portal_id,
             side: entry.side,
             side_offset: entry.side_offset,
@@ -725,6 +729,9 @@ pub fn DropdownMenuPortal(
 /// Floating root menu panel anchored to [`DropdownMenuTrigger`].
 #[component]
 pub fn DropdownMenuContent(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Preferred side relative to the trigger.
     #[props(default = Side::Bottom)]
     side: Side,
@@ -768,6 +775,7 @@ pub fn DropdownMenuContent(
 
     rsx! {
         DropdownMenuContentInner {
+            surface,
             side,
             side_offset,
             align,
@@ -787,6 +795,7 @@ pub fn DropdownMenuContent(
 
 #[component]
 fn DropdownMenuContentInner(
+    surface: Option<SurfaceStyle>,
     side: Side,
     side_offset: f64,
     align: Align,
@@ -801,6 +810,8 @@ fn DropdownMenuContentInner(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Overlay);
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let mut root_ctx = use_context::<RootContext>();
     let is_open = (root_ctx.open)();
     let open_signal: ReadSignal<bool> = root_ctx.open.into();
@@ -1011,18 +1022,25 @@ fn DropdownMenuContentInner(
         onkeydown: on_key_down,
         onblur: on_blur,
     });
-    base.push(style("outline", "none"));
+    if !has_cut_face {
+        base.push(style("outline", "none"));
+    }
     base.push(style(
         "pointer-events",
         if is_open { "auto" } else { "none" },
     ));
-    let merged = merge(vec![base, attributes]);
+    let merged = merge(vec![
+        base,
+        surface_attributes(surface, SurfaceRole::Overlay),
+        attributes,
+    ]);
 
-    render_menu_popper_shell(
+    render_menu_popper_shell_with_surface(
         &(root_ctx.dir)(),
         portal,
         on_wrapper_mount,
         merged,
+        has_cut_face,
         children,
     )
 }
@@ -1288,6 +1306,9 @@ pub fn DropdownMenuSubTrigger(
 /// On non-wasm targets (SSR) or when `portal = false`, it renders inline.
 #[component]
 pub fn DropdownMenuSubContent(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Preferred side relative to the submenu trigger. Defaults to `Right` (`Left` in RTL).
     side: Option<Side>,
     /// Distance in pixels from the submenu trigger along the main axis.
@@ -1330,7 +1351,10 @@ pub fn DropdownMenuSubContent(
     let should_mount = presence.should_mount;
     let on_exit_complete = presence.on_exit_complete;
 
+    // The browser portal host can sit outside a submenu's own ThemeScope.
+    let portal_surface = use_resolved_surface(surface, None, SurfaceRole::Overlay);
     let entry = should_mount.then(|| SubPortalEntry {
+        surface: portal_surface,
         portal_id,
         root_ctx,
         sub_ctx,
@@ -1398,6 +1422,7 @@ pub fn DropdownMenuSubContent(
 
     rsx! {
         SubContentInner {
+            surface,
             portal_id,
             side: resolved_side,
             side_offset,
@@ -1418,6 +1443,7 @@ pub fn DropdownMenuSubContent(
 
 #[component]
 fn SubContentInner(
+    surface: Option<SurfaceStyle>,
     portal_id: usize,
     side: Side,
     side_offset: f64,
@@ -1433,6 +1459,8 @@ fn SubContentInner(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Overlay);
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let mut root_ctx = use_context::<RootContext>();
     let mut sub_ctx = use_context::<SubContext>();
     let is_open = (sub_ctx.open)();
@@ -1640,18 +1668,25 @@ fn SubContentInner(
         onkeydown: on_key_down,
         onblur: on_blur,
     });
-    base.push(style("outline", "none"));
+    if !has_cut_face {
+        base.push(style("outline", "none"));
+    }
     base.push(style(
         "pointer-events",
         if is_open { "auto" } else { "none" },
     ));
-    let merged = merge(vec![base, attributes]);
+    let merged = merge(vec![
+        base,
+        surface_attributes(surface, SurfaceRole::Overlay),
+        attributes,
+    ]);
 
-    render_menu_popper_shell(
+    render_menu_popper_shell_with_surface(
         &(root_ctx.dir)(),
         portal,
         on_wrapper_mount,
         merged,
+        has_cut_face,
         children,
     )
 }

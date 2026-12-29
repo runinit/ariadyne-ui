@@ -151,3 +151,71 @@ fn asymmetric_and_square_surfaces_emit_expected_attributes() {
     );
     assert_lacks(&sq, &["data-surface-cut", "surface-face", "data-morph"]);
 }
+
+#[test]
+fn action_surfaces_follow_the_scope_unclamped_and_allow_local_overrides() {
+    let plain = render(|| {
+        rsx! {
+            Button { "Save" }
+            Button { radius: ControlRadius::Soft, "Round" }
+            ButtonGroup { ButtonGroupItem { value: "day", radius: ControlRadius::Square, "Day" } }
+        }
+    });
+    assert_has(
+        &plain,
+        &["--v-control-radius:8px", r#"data-surface-corners="square""#],
+    );
+    assert_lacks(
+        &plain,
+        &[
+            "data-surface-cut",
+            "data-surface-role",
+            r#"data-slot="surface-face""#,
+        ],
+    );
+
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Button { "Save" }
+                ButtonGroup { default_value: Some("day".to_string()),
+                    ButtonGroupItem { value: "day", "Day" }
+                }
+            }
+        }
+    });
+    let (_, controls) = html.split_once('>').unwrap();
+    for marker in [
+        r#"data-surface-role="action""#,
+        r#"data-surface-cut="true""#,
+        r#"data-morph="none""#,
+        "--v-cut-se:32px",
+    ] {
+        assert_eq!(controls.matches(marker).count(), 3, "{controls}");
+    }
+    assert_has(controls, &[r#"aria-pressed="true""#]);
+    assert_eq!(controls.matches(r#"data-slot="surface-face""#).count(), 2);
+
+    let local = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
+                Button { surface: SurfaceStyle::soft(), "Save" }
+                ButtonGroup { surface: SurfaceStyle::cut_diagonal(6.0),
+                    ButtonGroupItem { value: "a", "A" }
+                    ButtonGroupItem { value: "b", surface: SurfaceStyle::square(), "B" }
+                    ButtonGroupItem { value: "c", surface: SurfaceStyle::cut(3.0), "C" }
+                }
+            }
+        }
+    });
+    let (_, controls) = local.split_once('>').unwrap();
+    assert_has(
+        controls,
+        &["--v-control-radius:8px", r#"data-surface-corners="square""#],
+    );
+    assert_lacks(controls, &["--v-cut-se:32px"]);
+    assert_eq!(controls.matches("--v-cut-se:6px").count(), 2);
+    assert_eq!(controls.matches(r#"data-slot="surface-face""#).count(), 2);
+    assert_eq!(controls.matches("data-local-cut").count(), 1);
+    assert_has(controls, &["--v-cut-se:3px"]);
+}

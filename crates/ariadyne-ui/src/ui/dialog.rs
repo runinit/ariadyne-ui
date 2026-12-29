@@ -26,6 +26,9 @@ use crate::{
     motion::{
         BROWSER, FlowAppearanceKind, capture_active_element, use_flow_appearance, use_top_layer,
     },
+    surface::{
+        SurfaceRole, SurfaceStyle, render_surface_face, surface_attributes, use_resolved_surface,
+    },
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
@@ -303,6 +306,9 @@ fn DialogOverlayInner(
 /// body scroll locking, morph outline, and enter/exit flow motion.
 #[component]
 pub fn DialogContent(
+    /// Override the enclosing scope's surface geometry.
+    #[props(default)]
+    surface: Option<SurfaceStyle>,
     /// Renders an icon-only close button in the top-right corner.
     #[props(default)]
     show_close_button: bool,
@@ -333,6 +339,7 @@ pub fn DialogContent(
 
     rsx! {
         DialogContentInner {
+            surface,
             show_close_button,
             appearance,
             force_mount,
@@ -350,6 +357,7 @@ pub fn DialogContent(
 
 #[component]
 fn DialogContentInner(
+    surface: Option<SurfaceStyle>,
     show_close_button: bool,
     appearance: Option<DialogAppearance>,
     force_mount: bool,
@@ -358,6 +366,8 @@ fn DialogContentInner(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let surface = use_resolved_surface(surface, None, SurfaceRole::Overlay);
+    let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let ctx = use_context::<DialogContext>();
     let is_open = (ctx.open)();
     let lifecycle = use_modal_lifecycle(ModalLifecycleConfig {
@@ -394,7 +404,11 @@ fn DialogContentInner(
         onmounted: lifecycle.on_content_mount,
     });
     base.push(style("pointer-events", "auto"));
-    let merged = merge(vec![base, attributes]);
+    let merged = merge(vec![
+        base,
+        surface_attributes(surface, SurfaceRole::Overlay),
+        attributes,
+    ]);
 
     rsx! {
         DialogOverlayInner {
@@ -406,6 +420,7 @@ fn DialogContentInner(
         }
         div {
             ..merged,
+            {render_surface_face(has_cut_face)}
             {children}
             if show_close_button {
                 DialogClose {

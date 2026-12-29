@@ -17,6 +17,7 @@ use crate::{
         PointerGestureResetGuard, browser::dom, use_flow_appearance, use_flow_group, use_morph,
     },
     position::Side,
+    surface::render_surface_face,
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -683,11 +684,31 @@ pub(crate) fn render_menu_item_indicator(
     }
 }
 
+/// Renders a standard popper for menus without a custom surface.
 pub(crate) fn render_menu_popper_shell(
     dir: &str,
     portal: bool,
     on_wrapper_mount: Callback<MountedEvent>,
     content_attrs: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    render_menu_popper_shell_with_surface(
+        dir,
+        portal,
+        on_wrapper_mount,
+        content_attrs,
+        false,
+        children,
+    )
+}
+
+/// Keeps the optional panel face outside the scrolling menu viewport.
+pub(crate) fn render_menu_popper_shell_with_surface(
+    dir: &str,
+    portal: bool,
+    on_wrapper_mount: Callback<MountedEvent>,
+    content_attrs: Vec<Attribute>,
+    has_cut_face: bool,
     children: Element,
 ) -> Element {
     rsx! {
@@ -697,6 +718,7 @@ pub(crate) fn render_menu_popper_shell(
             popover: portal.then_some("manual"),
             onmounted: move |event| on_wrapper_mount.call(event),
             div { ..content_attrs,
+                {render_surface_face(has_cut_face)}
                 ScrollAreaList { {children} }
             }
         }
