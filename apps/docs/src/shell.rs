@@ -2,7 +2,9 @@
 
 use crate::{
     brand::BrandMark,
-    inventory::{ComponentStatus, display_title, done_count, grouped_entries, total_count},
+    inventory::{
+        ComponentStatus, InventoryEntry, display_title, done_count, grouped_entries, total_count,
+    },
     motion_panel::DocsMotionPanel,
     route::{Route, route_href, route_slot},
     search::use_docs_search,
@@ -50,101 +52,164 @@ fn save_nav_expanded(_expanded: bool) {
     }
 }
 
-/// Shared layout wrapping `/docs` and `/docs/:name`.
 #[component]
-pub(crate) fn DocsLayout() -> Element {
-    let mut expanded = use_signal(read_nav_expanded);
-    let mut mobile_open = use_signal(|| false);
-    let search = use_docs_search();
+fn NavigationEntry(
+    entry: &'static InventoryEntry,
+    is_active: bool,
+    expanded: bool,
+    on_select: Option<Callback<()>>,
+) -> Element {
+    let title = display_title(entry.name);
+    let done = entry.status == ComponentStatus::Done;
+    let link = use_callback(move |slot: Slot| {
+        route_slot(
+            Route::Component {
+                name: entry.name.into(),
+            },
+            slot,
+            on_select,
+        )
+    });
+    rsx! {
+        SidebarMenuButton {
+            is_active,
+            label: (!expanded).then(|| title.clone()),
+            class: "docs-nav-item",
+            "data-status": if done { "done" } else { "upcoming" },
+            r#as: link,
+            SidebarMenuLabel { "{title}" }
+            if !done {
+                SidebarMenuBadge { class: "docs-nav-phase", "P{entry.phase}" }
+            }
+        }
+    }
+}
+
+// Keep the route subscription here. Unchanged keyed entries retain their button and slot.
+#[component]
+fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
     let current = use_route::<Route>();
     let live_count = done_count();
     let total = total_count();
-    let groups = use_hook(grouped_entries);
+    let groups = use_hook(|| std::rc::Rc::new(grouped_entries()));
 
     let active_slug = match &current {
-        Route::Component { name } => Some(name.clone()),
+        Route::Component { name } => Some(name.as_str()),
         _ => None,
     };
 
-    let render_nav_tree = |on_select: Option<Callback<()>>| {
-        let is_catalog = matches!(current, Route::Catalog {});
-        let is_home = matches!(current, Route::Landing {});
-        let is_gs = matches!(current, Route::GettingStarted {});
-        let count_badge = format!("{live_count}/{total}");
-        rsx! {
-            SidebarContent { aria_label: "Component documentation", class: "docs-navigation",
-                div { class: "docs-overview-links",
-                    SidebarMenuButton {
-                        is_active: is_home,
-                        label: (!expanded()).then_some("Home".to_string()),
-                        class: "docs-nav-item",
-                        r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
-                        SidebarMenuLabel { "Home" }
-                    }
-                    SidebarMenuButton {
-                        is_active: is_gs,
-                        label: (!expanded()).then_some("Getting started".to_string()),
-                        class: "docs-nav-item",
-                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
-                        SidebarMenuLabel { "Getting started" }
-                    }
-                    SidebarMenuButton {
-                        is_active: is_catalog,
-                        label: (!expanded()).then_some("All components".to_string()),
-                        class: "docs-nav-item",
-                        r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
-                        SidebarMenuLabel { "All components" }
-                        SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
-                    }
+    let is_catalog = matches!(current, Route::Catalog {});
+    let is_home = matches!(current, Route::Landing {});
+    let is_gs = matches!(current, Route::GettingStarted {});
+    let count_badge = format!("{live_count}/{total}");
+    rsx! {
+        SidebarContent { aria_label: "Component documentation", class: "docs-navigation",
+            div { class: "docs-overview-links",
+                SidebarMenuButton {
+                    is_active: is_home,
+                    label: (!expanded).then_some("Home".to_string()),
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
+                    SidebarMenuLabel { "Home" }
                 }
-                for (group_name, entries) in groups.iter() {
-                    Collapsible {
-                        key: "{group_name}",
-                        default_open: true,
-                        class: "docs-library-group",
-                        CollapsibleTrigger {
-                            class: "docs-library-trigger",
-                            span { "{group_name}" }
-                            Badge {
-                                variant: BadgeVariant::Cream,
-                                size: BadgeSize::Sm,
-                                "aria-hidden": "true",
-                                "{entries.len()}"
-                            }
-                            span { class: "sr-only", ", {entries.len()} components" }
+                SidebarMenuButton {
+                    is_active: is_gs,
+                    label: (!expanded).then_some("Getting started".to_string()),
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
+                    SidebarMenuLabel { "Getting started" }
+                }
+                SidebarMenuButton {
+                    is_active: is_catalog,
+                    label: (!expanded).then_some("All components".to_string()),
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
+                    SidebarMenuLabel { "All components" }
+                    SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
+                }
+            }
+            for (group_name, entries) in groups.iter() {
+                Collapsible {
+                    key: "{group_name}",
+                    default_open: true,
+                    class: "docs-library-group",
+                    CollapsibleTrigger {
+                        class: "docs-library-trigger",
+                        span { "{group_name}" }
+                        Badge {
+                            variant: BadgeVariant::Cream,
+                            size: BadgeSize::Sm,
+                            "aria-hidden": "true",
+                            "{entries.len()}"
                         }
-                        CollapsibleContent { class: "docs-library-items",
-                            for entry in entries.iter() {
-                                {
-                                    let slug = entry.name.to_string();
-                                    let title = display_title(entry.name);
-                                    let is_active = active_slug.as_deref() == Some(entry.name);
-                                    let is_done = entry.status == ComponentStatus::Done;
-                                    let target = Route::Component { name: slug.clone() };
-                                    let phase_tag = format!("P{}", entry.phase);
-                                    rsx! {
-                                        SidebarMenuButton {
-                                            key: "{slug}",
-                                            is_active,
-                                            label: (!expanded()).then(|| title.clone()),
-                                            class: "docs-nav-item",
-                                            "data-status": if is_done { "done" } else { "upcoming" },
-                                            r#as: move |slot: Slot| route_slot(target.clone(), slot, on_select),
-                                            SidebarMenuLabel { "{title}" }
-                                            if !is_done {
-                                                SidebarMenuBadge { class: "docs-nav-phase", "{phase_tag}" }
-                                            }
-                                        }
-                                    }
-                                }
+                        span { class: "sr-only", ", {entries.len()} components" }
+                    }
+                    CollapsibleContent { class: "docs-library-items",
+                        for entry in entries.iter() {
+                            NavigationEntry {
+                                key: "{entry.name}",
+                                entry: *entry,
+                                is_active: active_slug == Some(entry.name),
+                                expanded,
+                                on_select,
                             }
                         }
                     }
                 }
             }
         }
-    };
+    }
+}
 
+#[component]
+fn MobileSidebar(expanded: bool, close: Callback<()>) -> Element {
+    let live_count = done_count();
+    let total = total_count();
+    rsx! {
+        Sidebar {
+            layout: SidebarLayout::Container,
+            appearance: SidebarAppearance::Drawer,
+            open: Some(true),
+            class: "docs-mobile-sidebar",
+            div { class: "docs-rail-settings",
+                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
+                    "{live_count} / {total} live"
+                }
+                AppearanceMenu { compact:true }
+                DocsMotionPanel { label: "Motion" }
+            }
+            ScrollArea {
+                class: "docs-mobile-drawer-scroll",
+                r#type: ScrollAreaType::Auto,
+                variant: ScrollAreaVariant::Plain,
+                NavigationTree { expanded, on_select: close }
+            }
+            SidebarFooter {
+                Button {
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Sm,
+                    full_width: true,
+                    r#as: move |slot: Slot| {
+                        route_slot(
+                            Route::GettingStarted {},
+                            slot,
+                            Some(close),
+                        )
+                    },
+                    "Getting started guide"
+                }
+            }
+        }
+    }
+}
+
+/// Shared layout wrapping `/docs` and `/docs/:name`.
+#[component]
+pub(crate) fn DocsLayout() -> Element {
+    let mut expanded = use_signal(read_nav_expanded);
+    let mut mobile_open = use_signal(|| false);
+    let search = use_docs_search();
+    let close = use_callback(move |()| mobile_open.set(false));
     let desktop_home_href = route_href(&Route::Landing {});
     let mobile_home_href = desktop_home_href.clone();
     rsx! {
@@ -221,7 +286,7 @@ pub(crate) fn DocsLayout() -> Element {
                         class: "docs-navigation-scroll",
                         r#type: ScrollAreaType::Auto,
                         variant: ScrollAreaVariant::Plain,
-                        {render_nav_tree(None)}
+                        NavigationTree { expanded: expanded() }
                     }
                 }
                 SidebarFooter {
@@ -272,40 +337,7 @@ pub(crate) fn DocsLayout() -> Element {
                                 "Browse"
                             }
                         },
-                        Sidebar {
-                            layout: SidebarLayout::Container,
-                            appearance: SidebarAppearance::Drawer,
-                            open: Some(true),
-                            class: "docs-mobile-sidebar",
-                            div { class: "docs-rail-settings",
-                                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                                    "{live_count} / {total} live"
-                                }
-                                AppearanceMenu { compact:true }
-                                DocsMotionPanel { label: "Motion" }
-                            }
-                            ScrollArea {
-                                class: "docs-mobile-drawer-scroll",
-                                r#type: ScrollAreaType::Auto,
-                                variant: ScrollAreaVariant::Plain,
-                                {render_nav_tree(Some(Callback::new(move |()| mobile_open.set(false))))}
-                            }
-                            SidebarFooter {
-                                Button {
-                                    variant: ButtonVariant::Ghost,
-                                    size: ButtonSize::Sm,
-                                    full_width: true,
-                                    r#as: move |slot: Slot| {
-                                        route_slot(
-                                            Route::GettingStarted {},
-                                            slot,
-                                            Some(Callback::new(move |()| mobile_open.set(false))),
-                                        )
-                                    },
-                                    "Getting started guide"
-                                }
-                            }
-                        }
+                        MobileSidebar { expanded: expanded(), close }
                     }
                 }
             }
