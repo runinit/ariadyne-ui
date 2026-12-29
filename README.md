@@ -8,9 +8,11 @@ All 172 of 172 components ported (Phases 0–8 done), plus data-driven themes (`
 
 ```toml
 [dependencies]
-ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", tag = "v0.1.0" }
+ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", branch = "main" }
 dioxus = { version = "=0.7.10", default-features = false, features = ["web"] }
 ```
+
+> **Version note:** Track `branch = "main"` (or pin a commit `rev`) to include `ariadyne_ui::theme`, `ariadyne_ui::surface`, and `ariadyne_ui::blocks`. The `v0.1.0` tag (`6cf8ec5`) is the initial Phase 8 port snapshot predating those modules.
 
 ```rust
 use ariadyne_ui::{

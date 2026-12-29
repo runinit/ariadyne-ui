@@ -12,22 +12,13 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
-import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
+import { requireOrSkipBundle, resolveDocsBundle } from "../bundle_provenance.mjs";
 import { attachErrorCollectors, getMainEmbedFrame, waitForDocsReady } from "../workloads/common.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
 const PRESENTATION_PREFIX = "ariadyne-embed-presentation:";
-
-function requireOrSkipBundle(t, bundle) {
-  if (bundle) return false;
-  if (isReleaseValidationRequired()) {
-    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
-  }
-  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
-  return true;
-}
 
 describe("Slice 2A theme scope hydration and typed preview presentation", () => {
   let docsBundle = null;

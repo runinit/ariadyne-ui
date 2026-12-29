@@ -18,7 +18,7 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
 import { analyzeIdleTrace, parseTrace } from "../analyze.mjs";
-import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
+import { requireOrSkipBundle, resolveDocsBundle } from "../bundle_provenance.mjs";
 import {
   captureIdleTrace,
   findNeutralPointerPoint,
@@ -45,15 +45,6 @@ const SELECTORS = {
   dropdownContentOpen: '[data-slot="dropdown-menu-content"][data-state="open"]',
   embedStatus: "output.embed-status",
 };
-
-function requireOrSkipBundle(t, bundle) {
-  if (bundle) return false;
-  if (isReleaseValidationRequired()) {
-    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
-  }
-  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
-  return true;
-}
 
 describe("Phase 9.2B-1 overlay regressions", () => {
   let docsBundle = null;

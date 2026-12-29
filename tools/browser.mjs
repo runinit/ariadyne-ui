@@ -46,27 +46,61 @@ export async function launchBrowser(options = {}) {
   });
 }
 
-/** Serve a built directory on 127.0.0.1 with clean shutdown helper. */
-export async function serveDir(dir) {
+/** Serve a built directory on 127.0.0.1 with optional base-path prefix and clean shutdown. */
+export async function serveDir(dir, { basePath = "" } = {}) {
   const root = path.resolve(dir);
+  const rawPrefix = String(basePath ?? "").trim().replace(/\/+$/, "");
+  const prefix = rawPrefix && !rawPrefix.startsWith("/") ? `/${rawPrefix}` : rawPrefix;
+
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, "http://127.0.0.1").pathname;
-    const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    if (
+      pathname === "/favicon.ico" &&
+      !fs.statSync(path.join(root, "favicon.ico"), { throwIfNoEntry: false })?.isFile()
+    ) {
+      res.writeHead(204).end();
+      return;
+    }
+
+    let mappedPath = pathname;
+    if (prefix) {
+      if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+        mappedPath = pathname.slice(prefix.length) || "/";
+      } else {
+        res.writeHead(404).end();
+        return;
+      }
+    }
+
+    const rel = mappedPath === "/" ? "index.html" : mappedPath.replace(/^\/+/, "");
     const candidate = path.resolve(root, rel);
     if (!candidate.startsWith(root + path.sep) && candidate !== root) {
       res.writeHead(403).end();
       return;
     }
+
     const index = fs.statSync(candidate, { throwIfNoEntry: false })?.isDirectory()
       ? path.join(candidate, "index.html")
       : candidate;
-    const file = fs.statSync(index, { throwIfNoEntry: false })?.isFile()
-      ? index
-      : path.join(root, "index.html");
-    if (!fs.existsSync(file)) {
+
+    let file = null;
+    if (fs.statSync(index, { throwIfNoEntry: false })?.isFile()) {
+      file = index;
+    } else if (path.extname(mappedPath)) {
+      res.writeHead(404).end();
+      return;
+    } else {
+      const fallback = path.join(root, "index.html");
+      if (fs.statSync(fallback, { throwIfNoEntry: false })?.isFile()) {
+        file = fallback;
+      }
+    }
+
+    if (!file) {
       res.writeHead(404).end();
       return;
     }
+
     const type = MIME_TYPES[path.extname(file)] ?? "application/octet-stream";
     res.writeHead(200, { "content-type": type });
     fs.createReadStream(file).pipe(res);

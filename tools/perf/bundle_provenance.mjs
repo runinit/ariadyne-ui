@@ -9,6 +9,7 @@
 //   rejects missing/malformed bundles, and enforces optional expected SHA-256
 //   digests (`DOCS_EXPECTED_HOST_SHA256`, `DOCS_EXPECTED_EMBED_SHA256`).
 
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +25,19 @@ function isTruthyFlag(value) {
 
 export function isReleaseValidationRequired(env = process.env) {
   return isTruthyFlag(env?.DOCS_REQUIRED);
+}
+
+/**
+ * Skip the current test when no docs bundle is available in unit-only mode,
+ * or fail immediately when explicit release validation is required.
+ */
+export function requireOrSkipBundle(t, bundle, env = process.env) {
+  if (bundle) return false;
+  if (isReleaseValidationRequired(env)) {
+    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
+  }
+  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
+  return true;
 }
 
 function isFile(filePath) {

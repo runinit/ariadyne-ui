@@ -23,7 +23,7 @@ use ariadyne_ui::{
 use dioxus::prelude::*;
 
 const CARGO_TOML: &str = r#"[dependencies]
-ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", tag = "v0.1.0" }
+ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", branch = "main" }
 dioxus = { version = "=0.7.10", default-features = false, features = [
     "minimal", "lib", "devtools", "logger", "web",
 ] }"#;
@@ -179,6 +179,23 @@ pub(crate) fn GettingStarted() -> Element {
                             "ariadyne-ui ships its plain CSS bundle, variable fonts (DM Sans and Bricolage Grotesque), icons, and motion engine inside a single crate. No Node.js, Tailwind, or PostCSS setup is required."
                         }
                         CodePanel { label: "Cargo.toml", code: CARGO_TOML }
+                        p {
+                            "Track "
+                            code { "branch = \"main\"" }
+                            " (or a pinned commit "
+                            code { "rev" }
+                            ") for "
+                            code { "ariadyne_ui::theme" }
+                            ", "
+                            code { "ariadyne_ui::surface" }
+                            ", and "
+                            code { "ariadyne_ui::blocks" }
+                            "; the "
+                            code { "v0.1.0" }
+                            " tag ("
+                            code { "6cf8ec5" }
+                            ") is the initial Phase 8 port snapshot predating those modules."
+                        }
                     }
                     Separator { decorative: true, class: "docs-section-sep" }
                     section {

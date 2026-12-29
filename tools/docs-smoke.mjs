@@ -16,8 +16,16 @@ import { launchBrowser, serveDir } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
-  const hit = args.find((a) => a.startsWith(`--${name}=`));
-  return hit ? hit.slice(name.length + 3) : fallback;
+  const prefix = `--${name}=`;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a.startsWith(prefix)) return a.slice(prefix.length);
+    if (a === `--${name}`) {
+      const next = args[i + 1];
+      return next !== undefined && !next.startsWith("--") ? next : fallback;
+    }
+  }
+  return fallback;
 };
 
 const dir = path.resolve(flag("dir", "target/dx/docs/release/web/public"));
@@ -29,7 +37,7 @@ if (!fs.existsSync(path.join(dir, "index.html"))) {
   process.exit(1);
 }
 
-const server = await serveDir(dir);
+const server = await serveDir(dir, { basePath });
 const base = `${server.origin}${basePath}`;
 const browser = await launchBrowser();
 const failures = [];

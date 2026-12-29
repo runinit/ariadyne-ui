@@ -24,21 +24,12 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
-import { isReleaseValidationRequired, resolveDocsBundle } from "../bundle_provenance.mjs";
+import { requireOrSkipBundle, resolveDocsBundle } from "../bundle_provenance.mjs";
 import { attachErrorCollectors, waitForDocsReady } from "../workloads/common.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
-
-function requireOrSkipBundle(t, bundle) {
-  if (bundle) return false;
-  if (isReleaseValidationRequired()) {
-    assert.fail("DOCS_REQUIRED is set, so missing docs bundle cannot be skipped");
-  }
-  t.skip("No checkout docs bundle found; set DOCS_PUBLIC_DIR");
-  return true;
-}
 
 async function openWorkflows(browser, origin, label, errors, options = {}) {
   const context = await browser.newContext({
@@ -422,6 +413,17 @@ describe("Slice 3A reference workflows (/workflows)", () => {
       await page.locator('[data-testid="order-review-btn"]').click();
       await page.locator('[data-testid="order-submit-btn"]').click();
       await page.locator('[data-testid="order-receipt"]').waitFor({ state: "visible" });
+      const receiptIdBefore = (
+        await page.locator('[data-testid="order-receipt-id"]').textContent()
+      )?.trim();
+      const chargedTotalBefore = (
+        await page.locator('[data-testid="order-charged-total"]').textContent()
+      )?.trim();
+      const tickBadgeBefore = (
+        await page.locator('[data-testid="order-tick-badge"]').textContent()
+      )?.trim();
+      const tickNumBefore = Number.parseInt(tickBadgeBefore?.match(/\d+/)?.[0] ?? "0", 10);
+      assert.equal(chargedTotalBefore, "$66.84");
       assert.equal(
         (await page.locator('[data-testid="order-idempotency-key"]').textContent())?.trim(),
         "ord-3a-0001",
@@ -429,6 +431,26 @@ describe("Slice 3A reference workflows (/workflows)", () => {
       assert.match(
         (await page.locator('[data-testid="order-submit-count"]').textContent()) ?? "",
         /\b1\b/,
+      );
+
+      // Post-submit market ticks must never alter the snapshotted receipt or charged total.
+      await page.locator('[data-testid="order-price-tick"]').click();
+      await page.locator('[data-testid="order-price-tick"]').click();
+      await page.waitForFunction(
+        (expected) =>
+          document.querySelector('[data-testid="order-tick-badge"]')?.textContent?.trim() ===
+          expected,
+        `Quote tick ${tickNumBefore + 2}`,
+      );
+      assert.equal(
+        (await page.locator('[data-testid="order-charged-total"]').textContent())?.trim(),
+        "$66.84",
+        "post-submit price tick mutated the displayed charged total",
+      );
+      assert.equal(
+        (await page.locator('[data-testid="order-receipt-id"]').textContent())?.trim(),
+        receiptIdBefore,
+        "post-submit price tick mutated the receipt id",
       );
 
       await page.locator('[data-testid="order-duplicate-submit-btn"]').click();
@@ -456,6 +478,14 @@ describe("Slice 3A reference workflows (/workflows)", () => {
     try {
       await page.locator('[data-testid="wf-tab-login"]').click();
       await page.locator('[data-testid="login-email"]').waitFor({ state: "visible" });
+      const formMethod = await page
+        .locator('[data-testid="login-workflow"] form')
+        .getAttribute("method");
+      assert.equal(
+        formMethod?.toLowerCase(),
+        "post",
+        "login form must explicitly submit via POST",
+      );
 
       // Empty submit focuses the first invalid field.
       await page.locator('[data-testid="login-submit"]').click();
@@ -507,6 +537,65 @@ describe("Slice 3A reference workflows (/workflows)", () => {
         return ls.includes(pw) || ss.includes(pw) || window.location.href.includes(pw);
       }, secret);
       assert.equal(leaked, false, "password must never be persisted to storage or URL");
+    } finally {
+      await context.close();
+    }
+    assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
+  });
+
+  test("multi-step form advances StepIndicator progress and clears confirmation on edit-back", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const errors = [];
+    const { context, page } = await openWorkflows(
+      browser,
+      server.origin,
+      "wf-multi-step-progress",
+      errors,
+    );
+    try {
+      await page.locator('[data-testid="wf-tab-multi-step"]').click();
+      await page.locator('[data-testid="msf-name"]').waitFor({ state: "visible" });
+
+      const progressBar = page.locator('[role="progressbar"][aria-label="Step progress"]');
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "33");
+
+      await page.locator('[data-testid="msf-name"]').fill("Ada Lovelace");
+      await page.locator('[data-testid="msf-email"]').fill("ada@example.com");
+      await page.locator('[data-testid="msf-next"]').click();
+      await page.locator('[data-testid="msf-street"]').waitFor({ state: "visible" });
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "67");
+
+      await page.locator('[data-testid="msf-street"]').fill("1450 Market St");
+      await page.locator('[data-testid="msf-city"]').fill("San Francisco");
+      await page.locator('[data-testid="msf-next"]').click();
+      await page.locator('[data-testid="msf-review-summary"]').waitFor({ state: "visible" });
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "100");
+
+      const confirm = page.locator('[data-testid="msf-confirm-checkbox"]');
+      await confirm.click();
+      assert.equal(await confirm.getAttribute("aria-checked"), "true");
+
+      // Navigating back from Review to edit clears confirmation while keeping draft fields.
+      await page.locator('[data-testid="msf-jump-step-0"]').click();
+      await page.locator('[data-testid="msf-name"]').waitFor({ state: "visible" });
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "33");
+      assert.equal(await page.locator('[data-testid="msf-name"]').inputValue(), "Ada Lovelace");
+      assert.equal(await page.locator('[data-testid="msf-email"]').inputValue(), "ada@example.com");
+
+      await page.locator('[data-testid="msf-next"]').click();
+      await page.locator('[data-testid="msf-street"]').waitFor({ state: "visible" });
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "67");
+      assert.equal(await page.locator('[data-testid="msf-street"]').inputValue(), "1450 Market St");
+
+      await page.locator('[data-testid="msf-next"]').click();
+      await page.locator('[data-testid="msf-review-summary"]').waitFor({ state: "visible" });
+      assert.equal(await progressBar.getAttribute("aria-valuenow"), "100");
+      assert.equal(await confirm.getAttribute("aria-checked"), "false");
+      assert.equal(await confirm.getAttribute("data-state"), "unchecked");
+
+      // Submitting without re-confirming must be blocked with the error summary.
+      await page.locator('[data-testid="msf-submit"]').click();
+      await page.locator('[data-testid="msf-error-summary"]').waitFor({ state: "visible" });
     } finally {
       await context.close();
     }

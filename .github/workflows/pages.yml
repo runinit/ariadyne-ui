@@ -126,6 +126,24 @@ jobs:
           test -f "$public_dir/404.html"
           test -f "$public_dir/.nojekyll"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - name: Install tool dependencies
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Smoke-check optimized Pages artifact
+        run: |
+          if [ -n "$BASE_PATH" ]; then
+            node tools/docs-smoke.mjs --dir=target/dx/docs/release/web/public --base-path="$BASE_PATH"
+          else
+            node tools/docs-smoke.mjs --dir=target/dx/docs/release/web/public
+          fi
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
