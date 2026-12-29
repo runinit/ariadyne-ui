@@ -84,7 +84,7 @@ jobs:
           public=target/dx/docs/release/web/public
           mkdir -p "$public/embed"
           cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
-          python3 tools/order_embed_css.py "$public/embed/index.html"
+          python3 tools/order_embed_css.py --share-fonts "$public/embed/index.html"
 
       - name: Optimize both Pages bundles
         run: |

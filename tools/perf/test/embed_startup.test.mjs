@@ -1,7 +1,7 @@
 // Regression suite for Phase 9.2 docs-embed D14 static-head stylesheet startup fix.
 // Verifies:
 //   1. Built embed/index.html links exactly one ariadyne-*.css and one embed-*.css in order.
-//   2. Live DOM has no duplicate embed.css link and keeps ariadyne-*.css before embed-*.css.
+//   2. Live DOM has no duplicate full or embed CSS link and keeps ariadyne-*.css before embed-*.css.
 //   3. /docs/organism-composition (desktop 1280x900 & mobile 390x844 touch) does not shrink
 //      width or re-disable Follow after first render due to late-loading embed.css.
 //   4. Fonts (DM Sans, Bricolage Grotesque), dynamic variants, keyboard focus, and
@@ -219,6 +219,11 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
       1,
       `Expected exactly 1 embed-*.css link in embed/index.html <head>, got ${JSON.stringify(hrefs)}`,
     );
+    assert.equal(
+      ariadyneMatches[0].split("/assets/")[0],
+      embedMatches[0].split("/assets/")[0].replace(/\/embed$/, ""),
+      "The full stylesheet should resolve fonts under the docs asset directory",
+    );
     const embedIdx = hrefs.indexOf(embedMatches[0]);
     assert.ok(
       ariadyneIdx < embedIdx,
@@ -249,6 +254,10 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         sheets: [...document.styleSheets].map((s) => s.href || ""),
       }));
 
+      for (const list of [cssInfo.links, cssInfo.sheets]) {
+        const full = list.filter((href) => /\/assets\/ariadyne-[^/]+\.css(?:\?|$)/.test(href));
+        assert.equal(full.length, 1, `Duplicate or missing full stylesheet: ${JSON.stringify(list)}`);
+      }
       const embedLinks = cssInfo.links.filter((h) => /\/assets\/embed-[^/]+\.css(?:\?|$)/.test(h));
       const firstAriadyneIdx = cssInfo.links.findIndex((h) =>
         /\/assets\/ariadyne-[^/]+\.css(?:\?|$)/.test(h),

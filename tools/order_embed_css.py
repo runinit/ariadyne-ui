@@ -5,6 +5,8 @@ dx 0.7 emits `with_static_head(true)` CSS links in crate/path order, which puts
 `apps/docs-embed/assets/embed.css` ahead of `crates/ariadyne-ui/assets/ariadyne.css`.
 This build-time step verifies exactly one of each stylesheet link exists in `<head>`
 and swaps their positions when needed while preserving hashes, base paths, and markup.
+With --share-fonts, also serve the full stylesheet from the host assets directory
+so relative font URLs reuse the same responses as the docs shell.
 """
 
 from __future__ import annotations
@@ -65,6 +67,41 @@ def order_embed_css(html: str) -> tuple[str, bool]:
     return new_html, True
 
 
+def share_fonts(html_path: Path, html: str) -> str:
+    """Serve the unchanged embed stylesheet beside the identical host fonts."""
+    embed = html_path.parent
+    assets = embed.parent / "assets"
+    head = HEAD_RE.search(html)
+    if embed.name != "embed" or not head:
+        raise ValueError("Expected the assembled site's embed/index.html")
+    hrefs = [href for href in HREF_RE.findall(head.group()) if ARIADYNE_RE.search(href)]
+    if len(hrefs) != 1:
+        raise ValueError("Expected a single full stylesheet in the static head")
+    href = hrefs[0]
+    prefix, _, name = href.rpartition("/assets/")
+    if not re.fullmatch(r"ariadyne-[\w.-]+\.css", name):
+        raise ValueError(f"Unexpected stylesheet name: {name}")
+    source = embed / "assets" / name
+    css = source.read_bytes()
+    fonts = {"bricolage-grotesque-variable.woff2", "dm-sans-variable.woff2"}
+    urls = re.findall(r"""url\(\s*['"]?([^'")\s]+)""", css.decode(), re.IGNORECASE)
+    if {url for url in urls if not url.startswith("data:")} != fonts:
+        raise ValueError("Check relative asset dependencies before relocating the embed stylesheet")
+    for font in fonts:
+        if (source.parent / font).read_bytes() != (assets / font).read_bytes():
+            raise ValueError(f"Host and embed font differ: {font}")
+    target = assets / name
+    if target.exists() and target.read_bytes() != css:
+        raise ValueError(f"Conflicting host asset: {target}")
+    if not prefix.endswith("/embed"):
+        if target.exists():
+            return html
+        raise ValueError(f"Expected an embed asset URL: {href}")
+    target.write_bytes(css)
+    shared = f"{prefix.removesuffix('/embed')}/assets/{name}"
+    return html[:head.start()] + head.group().replace(href, shared, 1) + html[head.end():]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html_path", type=Path, help="Path to generated embed/index.html")
@@ -73,7 +110,13 @@ def main() -> int:
         action="store_true",
         help="Fail instead of rewriting if stylesheet links are out of order",
     )
+    parser.add_argument(
+        "--share-fonts", action="store_true",
+        help="Use the host asset directory for the full stylesheet in an assembled site",
+    )
     args = parser.parse_args()
+    if args.check and args.share_fonts:
+        parser.error("--check cannot change packaging")
 
     html = args.html_path.read_text(encoding="utf-8")
     ordered_html, changed = order_embed_css(html)
@@ -85,9 +128,13 @@ def main() -> int:
         )
         return 1
 
+    if args.share_fonts:
+        ordered_html = share_fonts(args.html_path, ordered_html)
+        changed = ordered_html != html
+
     if changed:
         args.html_path.write_text(ordered_html, encoding="utf-8")
-        print(f"reordered static head stylesheets in {args.html_path}")
+        print(f"prepared static head stylesheets in {args.html_path}")
     else:
         print(f"static head stylesheets already ordered in {args.html_path}")
     return 0

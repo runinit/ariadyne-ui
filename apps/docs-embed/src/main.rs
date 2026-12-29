@@ -109,6 +109,19 @@ fn set_widget(widget: Option<&str>) {
 
 #[component]
 fn EmbedApp() -> Element {
+    // dx already linked the full bundle in the static head. Rendering the
+    // stylesheet again after startup would append it after the embed layout
+    // and resolve its fonts under /embed/. Keep the fallback for custom hosts.
+    let static_bundle = use_hook(|| {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|doc| {
+                doc.query_selector(r#"link[rel="stylesheet"][href*="/assets/ariadyne-"]"#)
+                    .ok()
+                    .flatten()
+            })
+            .is_some()
+    });
     let mut request = use_signal(|| initial_request_from(initial().0));
     let update = use_callback(move |(id, route, config, mode): config::Request| {
         let accepted = {
@@ -142,7 +155,7 @@ fn EmbedApp() -> Element {
     let current = request.read();
     let key = specimen_key(&current);
     rsx! {
-        AriadyneStyles {}
+        if !static_bundle { AriadyneStyles {} }
         AppearanceProvider {
             TooltipProvider {
                 ScrollbarProvider { scrollbar_size: 4.0,
