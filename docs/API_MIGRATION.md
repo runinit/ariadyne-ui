@@ -1,6 +1,34 @@
 # ARIADYNE UI API Migration Guide
 
-This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+
+## Phase 10 Wave 10B-2 API changes
+
+### 1. Attempt-token `SubmitGuard` (`ariadyne_ui::blocks::order`)
+
+`SubmitGuard` now encapsulates its state behind private fields and requires an active `SubmitAttempt` token returned by `begin()` so `commit()` cannot succeed before a submission starts, after an `abort()`, or from a stale retry:
+
+- Use read-only accessors `idempotency_key()`, `is_in_flight()`, `committed_receipt()`, `submit_count()`, and `blocked_duplicates()`.
+- `Clone` was removed from `SubmitGuard` so active attempt tokens cannot be duplicated across guards.
+- `try_begin()` / `abort_in_flight()` were replaced with `begin() -> Result<SubmitAttempt, SubmitOutcome>`, `commit(attempt, receipt) -> SubmitOutcome`, and `abort(attempt) -> bool` (plus `SubmitOutcome::RejectedStaleAttempt`).
+
+```rust
+// Before
+if guard.try_begin() == SubmitOutcome::Accepted {
+    guard.commit("rcpt-1");
+}
+
+// After
+if let Ok(attempt) = guard.begin() {
+    guard.commit(attempt, "rcpt-1");
+}
+```
+
+### 2. Reactive `disabled: ReadSignal<bool>` on `DatePicker`
+
+`DatePicker::disabled` now accepts `ReadSignal<bool>` (existing `bool` literal callers remain source-compatible). Disabling an open picker immediately closes its popover and guards selection/clear callbacks.
+
+---
 
 ## Slice 3B API changes (D17)
 
