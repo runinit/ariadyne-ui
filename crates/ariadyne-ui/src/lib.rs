@@ -1,8 +1,11 @@
 //! Ariadyne UI for Dioxus — a Rust/Dioxus port of [Cojeev UI](https://github.com/luv-jeri/cojeev-ui).
 //!
-//! Render [`AriadyneStyles`] once near the root, then use any component from [`ui`].
+//! Render [`AriadyneStyles`] once near the root, import common types from [`prelude`], use any
+//! component from [`ui`], or compose minimal-feature workflow shells from [`blocks`].
 
 mod attributes;
+#[cfg(feature = "primitives")]
+pub mod blocks;
 pub mod motion;
 pub mod position;
 mod styles;
@@ -13,9 +16,11 @@ pub mod ui;
 pub use attributes::{AsChild, Slot};
 pub use styles::AriadyneStyles;
 
-/// Common crate-level types and stylesheet component for quick imports.
+/// Common crate-level types, theme helpers, block module, and stylesheet component for quick imports.
 pub mod prelude {
     pub use crate::attributes::{AsChild, Slot};
+    #[cfg(feature = "primitives")]
+    pub use crate::blocks;
     pub use crate::position::{Align, Padding, Side, Sticky};
     pub use crate::styles::AriadyneStyles;
     pub use crate::surface::{
@@ -23,8 +28,10 @@ pub mod prelude {
         SurfaceStyle, SurfaceTreatment,
     };
     pub use crate::theme::{
-        ChartRole, Density, MotionPolicy, PresentationPreset, ResolvedPresentation, ResolvedTheme,
-        Rgb, Rgba, ThemeContext, ThemeError, ThemePreferences, ThemeScope, ThemeSpec, ThemeStorage,
-        ThemeVariant, use_theme,
+        ChartRole, ColorParseError, Density, MotionPolicy, PresentationPreset,
+        ResolvedPresentation, ResolvedTheme, Rgb, Rgba, RoleOverrides, ThemeAccents, ThemeContext,
+        ThemeError, ThemeId, ThemeMode, ThemePreferences, ThemeScope, ThemeScopePresentation,
+        ThemeSpec, ThemeStorage, ThemeSurfaces, ThemeVariant, use_theme,
+        use_theme_scope_presentation,
     };
 }

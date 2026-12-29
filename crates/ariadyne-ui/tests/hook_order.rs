@@ -223,11 +223,19 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn all_ui_components_call_hooks_unconditionally() {
-    let ui_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    collect_rs_files(&ui_dir, &mut files);
+    for rel in ["src/ui", "src/blocks"] {
+        let dir = manifest_dir.join(rel);
+        if dir.exists() {
+            collect_rs_files(&dir, &mut files);
+        }
+    }
     files.sort();
-    assert!(!files.is_empty(), "expected UI source files under src/ui");
+    assert!(
+        !files.is_empty(),
+        "expected component source files under src/ui and src/blocks"
+    );
 
     let mut failures = Vec::new();
     for path in files {

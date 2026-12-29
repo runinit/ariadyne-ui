@@ -13825,6 +13825,298 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+/* deviates: Slice 3B reusable block layout primitives; not present in upstream cojeev-ui. */
+.v-block-stack {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.v-block-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+
+.v-block-row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+
+.v-block-card {
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.v-block-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+
+.v-block-status-line {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--v-text-2);
+}
+
+.v-block-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.v-block-inline-error {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--v-danger-ink);
+}
+
+.v-block-error-summary {
+  outline: none;
+}
+
+.v-block-error-summary:focus,
+.v-block-error-summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.v-block-error-links {
+  margin: var(--s-2) 0 0;
+  padding-inline-start: var(--s-4);
+  display: grid;
+  gap: var(--s-1);
+}
+
+.v-block-error-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-align: start;
+  cursor: pointer;
+}
+
+.v-block-login {
+  max-width: 460px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.v-block-password-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.v-block-password-row > input,
+.v-block-password-row > [data-slot="input"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.v-block-stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.v-block-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-pill);
+  background: var(--v-paper);
+  color: var(--v-text-2);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+
+.v-block-step-pill[aria-current="step"] {
+  border-color: var(--v-ink);
+  background: var(--v-ink);
+  color: var(--v-on-ink);
+}
+
+.v-block-step-pill[data-complete="true"] {
+  border-color: var(--v-edge);
+  color: var(--v-text);
+}
+
+.v-block-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.v-block-review-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--s-2) var(--s-4);
+}
+
+.v-block-review-list dt {
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+}
+
+.v-block-review-list dd {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  color: var(--v-text);
+  overflow-wrap: anywhere;
+}
+
+.v-block-order-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.v-block-order-line {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  background: var(--v-paper);
+  min-width: 0;
+}
+
+.v-block-order-line-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.v-block-totals-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.v-block-totals-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--fs-small);
+  color: var(--v-text-2);
+}
+
+.v-block-totals-row strong {
+  color: var(--v-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.v-block-totals-row--grand {
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--v-border);
+  font-size: var(--fs-lead);
+  color: var(--v-text);
+}
+
+.v-block-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.v-block-metric-value {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--v-text);
+  margin: 0;
+}
+
+.v-block-metric-label {
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+  margin: 0;
+}
+
+.v-block-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  font-size: var(--fs-meta);
+  color: var(--v-text-2);
+}
+
+.v-block-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.v-block-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+}
+
+.v-block-search {
+  min-width: 0;
+  width: min(100%, 280px);
+}
+
+.v-block-chart-shell {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  background: var(--v-paper);
+  padding: var(--s-2);
+  box-sizing: border-box;
+}
+
+@media (max-width: 820px) {
+  .v-block-order-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .v-block-search {
+    width: 100%;
+  }
+}
 }
 @layer cojeev-flow {
 /* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */

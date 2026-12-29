@@ -148,3 +148,4 @@ control-appearance
 theme-scope
 surface
 density
+blocks
