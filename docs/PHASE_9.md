@@ -1,6 +1,6 @@
 # Phase 9 · Performance, Foundations & Blocks
 
-**Status (2026-12-29)** — Both the 9.2A–9.2F performance foundation (`9b30d74`) and **Slice 1 · Active motion & rendering** (`aae92dc`, `abb0a1b`) are shipped on `main`. Next up is **Slice 2A · Themes & scope** (`track-2a-themes`).
+**Status (2026-12-29)** — The 9.2A–9.2F performance foundation (`9b30d74`), **Slice 1 · Active motion & rendering** (`abb0a1b`), and **Slice 2A · Themes, colour resolver & scope** (`569d607`) are shipped on `main`. Next up is **Slice 2B · Surfaces, density & Rust exports** (`track-2b-surfaces`), followed by **Slice 2C · Composition & Assembly smoothness** before Slices 3A–3B.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev provides the visual and behavioural baseline while we evolve toward idiomatic Rust APIs, fast runtime rendering, extensible theming, and clean geometry. Preserve attribution, familiar defaults, and full-fidelity motion.
 
@@ -15,19 +15,25 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev provides the vi
   - Fast `mul_add`-exact 2-digit SVG path serializer (`write_path` / `push_fixed2` in [geometry.rs](../crates/ariadyne-ui/src/motion/geometry.rs)), verified bit-identical across 60,003 swept float edge cases.
   - Zero-allocation per-frame scratch buffer reuse (`Frame`, `Live::drawn`, echo path) and dead `sin()`/`exp()` skip in [body.rs](../crates/ariadyne-ui/src/motion/body.rs) and [morph.rs](../crates/ariadyne-ui/src/motion/browser/morph.rs).
   - Scoped `FlowGroup` CSS custom properties (`--glide-*`, `--hov-*`, `--trail-*`) directly onto their own `.v-glide__pill` / `.v-glide__hover` / `.v-glide__trail` spans with cached thousandths in [flow_group.rs](../crates/ariadyne-ui/src/motion/browser/flow_group.rs) (eliminating per-frame 114+ descendant style recalcs and CSSOM reads), plus cached style writes in [flow_presence.rs](../crates/ariadyne-ui/src/motion/browser/flow_presence.rs).
+- **Slice 2A · Themes, colour resolver & scope (`c50992c..569d607`):**
+  - Replaced `appearance_tokens.rs` with `ariadyne_ui::theme` (`Rgb`/`Rgba` checked parsing, data-driven `ThemeSpec`/`ThemeVariant`, WCAG 2.2 contrast diagnostics & saturation reporting, built-in Paper/Tide/etc. + Rosé Pine Dawn/main/Moon, `ThemeScope` nested subtree provider, portaled `Toast` style joining, and versioned `ThemePreferences` persistence).
+  - Migrated all chart consumers off decorative accents onto dedicated `ChartRole` / `--chart-*` tokens (`4324b04`).
+  - Added typed host↔embed `PreviewPresentation` messaging, Rosé Pine & custom theme showcase, and removed duplicated `docs.css` stage tokens (`35b510c`).
+  - Added permanent 79-token `tokens.css` drift guard (`tests/theme_tokens_drift.rs`, `tools/tokens.py --check`) and real browser SSR hydration + nested scope test suite (`theme_scope_hydration.test.mjs`, 31/31 `perf-test` + 40/40 `docs-smoke` green) (`569d607`).
 
 ---
 
-## Five-slice execution & orchestration plan
+## Six-slice execution & orchestration plan
 
-Merge each slice to `main` on completion. Use **core-first + disjoint parallel fan-out** with **no nested orchestrators**: one coordinator lands the shared Rust types/contracts first, then fans out disjoint file ownership to parallel workers only once the core compiles cleanly.
+Merge each slice to `main` on completion. Use **core-first + disjoint parallel fan-out** with **no nested orchestrators**: one coordinator lands the shared Rust types/contracts first, then fans out disjoint file ownership across **native Flash workers**, **Pi DeepSeek V4.1 Flash (high)**, and **Codex Astra Medium** once the core compiles cleanly. Each wave thread reports completion back to the coordinator thread (`notifyOnCompletion: true` + `t3_thread_send`) so the next wave merges, pushes, and launches automatically.
 
 | Slice | Branch | Orchestration | Scope | Status |
 | --- | --- | --- | --- | --- |
 | **1 · Active motion** | `track-1-active-motion` | Solo | Fast `push_fixed2` serializer, zero-alloc `Body`/`Live` scratch, layer-scoped `FlowGroup`/`FlowPresence` | **Shipped (`abb0a1b`)** |
-| **2A · Themes & scope** | `track-2a-themes` | Core first → 2–3 parallel workers | Idiomatic Rust `Rgb`/`ThemeSpec`/`ThemeScope`/resolver, contrast feasibility & WCAG 2.2 checks, Rosé Pine + custom themes, chart role migration, typed host↔embed presentation message, `tokens.css` drift guard, `docs.css` dedup, browser SSR hydration test | **Next** |
-| **2B · Surfaces, density & Rust exports** | `track-2b-surfaces` | Core first → 2 parallel workers | `CornerSpec`/`SurfaceStyle` contract, `flow_group` square-radius & style-update fixes, cut-corner `Button`, `ShapeMorph` `BlendedPath` scratch reuse, Bento layout validation, Rust/RSX exporters replacing React JSX in Bento & ShapeArtwork, independent density & motion presets | Planned |
-| **3A · Reference workflows** | `track-3a-blocks` | Up to 4 parallel workers (disjoint) | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | Planned |
+| **2A · Themes & scope** | `track-2a-themes` | Core first → 3 parallel workers | `ariadyne_ui::theme`, `ThemeScope`, Rosé Pine + custom themes, `ChartRole`/`--chart-*`, typed `PreviewPresentation`, `tokens.py` drift guard, browser SSR hydration | **Shipped (`569d607`)** |
+| **2B · Surfaces, density & Rust exports** | `track-2b-surfaces` | Core first → mixed parallel workers | `CornerSpec`/`SurfaceStyle` contract, `flow_group` square-radius & style-update fixes, cut-corner `Button`, `ShapeMorph` `BlendedPath` scratch reuse, Bento layout validation, Rust/RSX exporters replacing React JSX in Bento & ShapeArtwork, independent density & motion presets | **Next** |
+| **2C · Composition & Assembly smoothness** | `track-2c-composition-smoothness` | Core first → targeted parallel checks | Eliminate per-frame `AssemblyPart` layout reflows (GPU-composited `transform` travel), batch Canvas 2D particle rendering + shared numeric part poses, assess Gecko `shape-rendering` during combined motion | Planned |
+| **3A · Reference workflows** | `track-3a-blocks` | Up to 4 mixed parallel workers (disjoint) | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | Planned |
 | **3B · Blocks, API audit & release** | `track-3b-release` | Solo + targeted polish | Reusable preset blocks, idiomatic Rust/Dioxus 0.7 API audit across core controls, compile-checked RSX doc snippets, minimal-consumer Wasm budget check (~292 KiB gzip), D1/publishing decision | Planned |
 | **Docs (Parallel)** | — | Independent | Docs-site delivery and UX polish (`apps/docs`, `apps/docs-embed`); never blocks library slices | Ongoing |
 
@@ -76,6 +82,17 @@ Keep three geometric concerns separate, landing final idiomatic Rust types (`Cor
 ### Parallel fan-out
 - **Worker A — Bento validation & Rust/RSX exporters:** Validate Bento layouts before geometry allocation with unconditional hook order, and replace the legacy React JSX code generators in [bento_grid.rs](../crates/ariadyne-ui/src/ui/bento_grid.rs) (`BentoBuilder` Copy layout) and [shape_artwork.rs](../crates/ariadyne-ui/src/ui/shape_artwork.rs) with idiomatic Rust/Dioxus RSX exporters sharing the normalized data model.
 - **Worker B — Independent density & motion presets:** Compose colour theme, density (standard/compact), surface geometry, typography, and motion independently—changing one preserves the others and never resets drafts, focus, touch targets, or navigation history.
+
+---
+
+## Slice 2C · Composition & Assembly smoothness
+
+Follow-up real-device performance pass based on Firefox Android (Galaxy S24 Ultra) feedback showing residual stutter during `OrganismComposition` and `OrganismAssembly` animations:
+
+1. **Eliminate per-frame Layout reflows in `AssemblyPart` & stage height:** Replace per-frame `left`/`top`/`width`/`height` layout animations during scatter/gather travel with GPU-composited `transform: translate3d(...) scale(...) rotate(...)` (snapping to final layout boxes on settle), attacking the ~223 ms Layout cost measured in earlier Assembly Replay traces.
+2. **Batch Canvas 2D particles & share numeric part poses:** Replace `ParticleRuntimeInner::read_frames()`'s per-frame 45 CSSOM string parses + `BTreeMap<String, _>` allocation with a small flat numeric pose buffer updated directly by part lanes, and batch particle arcs by colour/alpha instead of issuing 720 individual Canvas 2D calls per frame.
+3. **Evaluate Gecko SVG rasterization under combined motion:** Once layout reflows and Canvas thrash are removed, verify whether `shape-rendering="geometricPrecision"` on actively deforming `svg.v-morph` outlines contributes remaining stutter on Firefox Android.
+4. **Verify simply:** `just check`, `just check-features`, `just docs-build` + `just docs-smoke`, `just perf-test`, `just parity organism-composition organism-assembly`, and real device testing on Firefox Android.
 
 ---
 
