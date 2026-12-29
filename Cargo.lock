@@ -1058,6 +1058,7 @@ dependencies = [
  "dioxus-core-types",
  "dioxus-devtools",
  "dioxus-document",
+ "dioxus-fullstack-core",
  "dioxus-history",
  "dioxus-html",
  "dioxus-interpreter-js",
@@ -1305,6 +1306,9 @@ version = "0.1.0"
 dependencies = [
  "ariadyne-ui",
  "dioxus",
+ "dioxus-fullstack-core",
+ "dioxus-ssr",
+ "dioxus-web",
  "web-sys",
 ]
 

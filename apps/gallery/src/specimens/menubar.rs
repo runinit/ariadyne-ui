@@ -4,24 +4,9 @@ use dioxus::prelude::*;
 #[component]
 pub fn Specimen() -> Element {
     let mut status = use_signal(|| "Ready".to_owned());
-    let mut compact = use_signal(|| true);
-    let mut sidebar = use_signal(|| false);
-    let mut density = use_signal(|| "comfortable".to_owned());
-
-    let compact_state = use_memo(move || {
-        Some(if compact() {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        })
-    });
-    let sidebar_state = use_memo(move || {
-        Some(if sidebar() {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        })
-    });
+    let mut compact = use_signal(|| CheckboxState::Checked);
+    let mut sidebar = use_signal(|| CheckboxState::Unchecked);
+    let mut density = use_signal(|| Some("comfortable".to_owned()));
 
     rsx! {
         div { style: "display:grid;gap:16px;justify-items:start",
@@ -103,22 +88,22 @@ pub fn Specimen() -> Element {
                     MenubarContent { id: "content-view",
                         MenubarCheckboxItem {
                             id: "item-compact",
-                            checked: compact_state,
+                            checked: compact,
                             text_value: "Compact view",
                             on_checked_change: move |next| {
                                 let on = next == CheckboxState::Checked;
-                                compact.set(on);
+                                compact.set(next);
                                 status.set(if on { "Compact on" } else { "Compact off" }.to_owned());
                             },
                             "Compact view"
                         }
                         MenubarCheckboxItem {
                             id: "item-sidebar",
-                            checked: sidebar_state,
+                            checked: sidebar,
                             text_value: "Show sidebar",
                             on_checked_change: move |next| {
                                 let on = next == CheckboxState::Checked;
-                                sidebar.set(on);
+                                sidebar.set(next);
                                 status.set(if on { "Sidebar on" } else { "Sidebar off" }.to_owned());
                             },
                             "Show sidebar"
@@ -126,9 +111,9 @@ pub fn Specimen() -> Element {
                         MenubarSeparator {}
                         MenubarLabel { "Density" }
                         MenubarRadioGroup {
-                            value: Some(density()),
-                            on_value_change: move |next: String| {
-                                status.set(format!("Density: {next}"));
+                            value: density,
+                            on_value_change: move |next: Option<String>| {
+                                status.set(format!("Density: {}", next.as_deref().unwrap_or("none")));
                                 density.set(next);
                             },
                             MenubarRadioItem {

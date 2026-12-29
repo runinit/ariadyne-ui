@@ -9,6 +9,7 @@ pub fn Specimen() -> Element {
 
     rsx! {
         ToastProvider {
+            lifetime: ToastLifetime::Persistent,
             div { class: "v-toast-demo",
                 div { style: "display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center;",
                     Button {
@@ -38,7 +39,6 @@ pub fn Specimen() -> Element {
                     id: "toast-compact",
                     appearance: ToastAppearance::Compact,
                     variant: ToastVariant::Cream,
-                    durable: true,
                     ToastIndicator {}
                     ToastTitle { "Note kept" }
                     ToastClose { id: "toast-compact-close", "aria-label": "Dismiss notification" }
@@ -46,8 +46,7 @@ pub fn Specimen() -> Element {
                 Toast {
                     id: "toast-actionable",
                     appearance: ToastAppearance::Actionable,
-                    durable: true,
-                    open: Some(actionable_open()),
+                    open: actionable_open,
                     on_open_change: move |next| actionable_open.set(next),
                     ToastIndicator {}
                     ToastTitle { "Note saved" }
@@ -66,7 +65,6 @@ pub fn Specimen() -> Element {
                     id: "toast-receipt",
                     appearance: ToastAppearance::Receipt,
                     variant: ToastVariant::Danger,
-                    durable: true,
                     ToastIndicator {}
                     ToastTitle { "Sync interrupted" }
                     ToastDescription { "Field notes.md" }
@@ -84,8 +82,7 @@ pub fn Specimen() -> Element {
                 }
                 Toast {
                     id: "toast-plain",
-                    durable: true,
-                    open: Some(plain_open()),
+                    open: plain_open,
                     on_open_change: move |next| plain_open.set(next),
                     ToastTitle { "Saved" }
                     ToastDescription { "Default bar layout." }

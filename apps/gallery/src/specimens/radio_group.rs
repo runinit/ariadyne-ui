@@ -3,19 +3,20 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut rhythm = use_signal(|| "daily".to_string());
-    let mut focus = use_signal(|| "learn".to_string());
+    let mut rhythm = use_signal(|| Some("daily".to_string()));
+    let mut focus = use_signal(|| Some("learn".to_string()));
     let section = "display:grid;gap:14px;width:100%;max-width:460px";
 
-    rsx! {
+    let groups = rsx! {
         div { style: section,
             div { style: "display:grid;gap:6px",
                 RadioGroup {
                     id: "rhythm",
+                    name: "rhythm",
                     aria_label: "Digest rhythm",
                     orientation: RadioGroupOrientation::Horizontal,
                     style: "display:flex;flex-wrap:wrap;gap:16px",
-                    value: Some(rhythm()),
+                    value: rhythm,
                     on_value_change: move |next| rhythm.set(next),
                     RadioGroupItem { id: "rhythm-daily", value: "daily", "Daily" }
                     RadioGroupItem { id: "rhythm-weekly", value: "weekly", "Weekly" }
@@ -25,7 +26,7 @@ pub fn Specimen() -> Element {
                     id: "rhythm-status",
                     role: "status",
                     style: "margin:0;color:var(--v-text-2);font-size:var(--fs-small)",
-                    "Selected: {rhythm()}"
+                    "Selected: {rhythm().unwrap_or_default()}"
                 }
             }
             RadioGroup {
@@ -33,7 +34,7 @@ pub fn Specimen() -> Element {
                 aria_label: "Focus mode",
                 pictographic: true,
                 shape: SelectorShape::Pebble,
-                value: Some(focus()),
+                value: focus,
                 on_value_change: move |next| focus.set(next),
                 RadioGroupItem { id: "focus-learn", value: "learn", tone: SelectorTone::Blue,
                     Icon { icon: icons::LEAF }
@@ -70,6 +71,7 @@ pub fn Specimen() -> Element {
             div { style: "display:grid;gap:10px",
                 RadioGroup {
                     id: "card-group",
+                    name: "layout",
                     aria_label: "Card layout",
                     appearance: RadioGroupAppearance::Card,
                     shape: SelectorShape::Rounded,
@@ -106,5 +108,10 @@ pub fn Specimen() -> Element {
                 }
             }
         }
+    };
+    if crate::parity::query("fixture").as_deref() == Some("radio-form") {
+        rsx! { form { id: "radio-form", {groups} } }
+    } else {
+        groups
     }
 }

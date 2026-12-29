@@ -7,7 +7,7 @@ pub fn Specimen() -> Element {
     rsx! {
         div { style: "display:grid;gap:16px;width:100%;min-width:0;grid-template-columns:minmax(0,1fr)",
             SculptureOrbit {
-                disabled: disabled(),
+                disabled,
                 render: move |state: SculptureOrbitState| {
                     let SculptureOrbitState { turn, pitch, zoom, .. } = state;
                     let degrees = |angle: f64| (angle + 0.5).floor() as i32;

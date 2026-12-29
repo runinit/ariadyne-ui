@@ -3,8 +3,8 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut pinned = use_signal(|| true);
-    let mut density = use_signal(|| "cozy".to_string());
+    let mut pinned = use_signal(|| CheckboxState::Checked);
+    let mut density = use_signal(|| Some("cozy".to_string()));
     let mut status = use_signal(|| "Ready".to_string());
 
     let row = "display:flex;flex-wrap:wrap;gap:16px;align-items:center";
@@ -38,10 +38,14 @@ pub fn Specimen() -> Element {
                             }
                             DropdownMenuCheckboxItem {
                                 id: "chk-pin",
-                                checked: Some(pinned()),
+                                checked: pinned,
                                 on_checked_change: move |next| {
                                     pinned.set(next);
-                                    status.set(if next { "Pinned" } else { "Unpinned" }.to_string());
+                                    status.set(if next == CheckboxState::Checked {
+                                        "Pinned".to_string()
+                                    } else {
+                                        "Unpinned".to_string()
+                                    });
                                 },
                                 adornment_id: "Pin note",
                                 text_value: "Pin note",
@@ -49,9 +53,9 @@ pub fn Specimen() -> Element {
                             }
                             DropdownMenuSeparator {}
                             DropdownMenuRadioGroup {
-                                value: Some(density()),
-                                on_value_change: move |next: String| {
-                                    status.set(format!("Density: {next}"));
+                                value: density,
+                                on_value_change: move |next: Option<String>| {
+                                    status.set(format!("Density: {}", next.as_deref().unwrap_or("none")));
                                     density.set(next);
                                 },
                                 DropdownMenuRadioItem {

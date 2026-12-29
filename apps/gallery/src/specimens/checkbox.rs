@@ -9,7 +9,7 @@ pub fn Specimen() -> Element {
         div { style: row,
             Checkbox {
                 id: "toggle",
-                checked: Some(controlled()),
+                checked: controlled,
                 on_checked_change: move |next| controlled.set(next),
                 "Unchecked"
             }

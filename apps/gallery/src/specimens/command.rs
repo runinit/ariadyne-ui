@@ -77,7 +77,7 @@ pub fn Specimen() -> Element {
                 }
             }
             CommandDialog {
-                open: dialog_open(),
+                open: dialog_open,
                 on_open_change: move |open| dialog_open.set(open),
                 CommandInput { placeholder: "Jump to a command…" }
                 CommandList {

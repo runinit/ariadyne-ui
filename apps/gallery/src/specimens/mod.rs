@@ -3,21 +3,23 @@
 
 use dioxus::prelude::*;
 
+#[cfg(feature = "all-specimens")]
 pub(crate) mod reference_studies;
+#[cfg(feature = "all-specimens")]
 pub(crate) mod subtle_background;
 
 macro_rules! specimens {
-    ($($name:literal => $module:ident,)*) => {
-        $(mod $module;)*
+    ($($(#[$attr:meta])* $name:literal => $module:ident,)*) => {
+        $( $(#[$attr])* pub(crate) mod $module; )*
 
         /// Names in display order.
-        pub const NAMES: &[&str] = &[$($name),*];
+        pub const NAMES: &[&str] = &[$( $(#[$attr])* $name, )*];
 
         /// Every variant, size and state of one component.
         #[component]
         pub fn Specimen(name: String) -> Element {
             match name.as_str() {
-                $($name => rsx! { $module::Specimen {} },)*
+                $( $(#[$attr])* $name => rsx! { $module::Specimen {} },)*
                 _ => rsx! {
                     p { "No specimen named {name}. " a { href: "/", "Back to gallery" } }
                 },
@@ -26,6 +28,19 @@ macro_rules! specimens {
     };
 }
 
+#[cfg(not(feature = "all-specimens"))]
+specimens! {
+    #[cfg(feature = "specimen-button")]
+    "button" => button,
+    #[cfg(feature = "specimen-input")]
+    "input" => input,
+    #[cfg(feature = "specimen-login-block")]
+    "login-block" => login_block,
+    #[cfg(feature = "specimen-select")]
+    "select" => select,
+}
+
+#[cfg(feature = "all-specimens")]
 specimens! {
     "accordion" => accordion,
     "accordion-gallery" => accordion_gallery,
@@ -117,6 +132,7 @@ specimens! {
     "line-chart" => line_chart,
     "linear-modal" => linear_modal,
     "living-link" => living_link,
+    "login-block" => login_block,
     "magic-rings" => magic_rings,
     "marker" => marker,
     "marquee" => marquee,

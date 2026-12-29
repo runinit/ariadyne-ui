@@ -43,7 +43,7 @@ pub fn Specimen() -> Element {
                 }
 
                 Drawer {
-                    open: open_close_btn(),
+                    open: open_close_btn,
                     on_open_change: move |value| open_close_btn.set(value),
                     DrawerTrigger {
                         id: "open-close-btn",

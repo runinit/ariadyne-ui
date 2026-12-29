@@ -87,7 +87,7 @@ pub fn Specimen() -> Element {
                     AvatarEdit {
                         id: "avatar-edit",
                         aria_label: "Change artwork",
-                        disabled: edit_disabled(),
+                        disabled: edit_disabled,
                         onclick: move |_| {
                             art.set(art() + 1);
                             mode.set(ImageMode::Artwork);

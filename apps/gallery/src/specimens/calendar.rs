@@ -9,14 +9,12 @@ fn d(year: i32, month: u8, day: u8) -> CalendarDate {
 #[component]
 pub fn Specimen() -> Element {
     let mut active_mode = use_signal(|| CalendarMode::Single);
-    let mut single = use_signal(|| Some(d(2026, 9, 12)));
-    let mut range = use_signal(|| {
-        Some(DateRange::new(
-            Some(d(2026, 9, 22)),
-            Some(d(2026, 9, 25)),
-        ))
+    let mut single = use_signal(|| CalendarSelection::from(d(2026, 9, 12)));
+    let initial_range = DateRange::new(Some(d(2026, 9, 22)), Some(d(2026, 9, 25)));
+    let mut range = use_signal(|| CalendarSelection::from(initial_range));
+    let mut multiple = use_signal(|| {
+        CalendarSelection::Multiple(vec![d(2026, 9, 8), d(2026, 9, 15), d(2026, 9, 24)])
     });
-    let mut multiple = use_signal(|| vec![d(2026, 9, 8), d(2026, 9, 15), d(2026, 9, 24)]);
 
     let mut marks = BTreeMap::new();
     marks.insert("2026-09-08".to_string(), CalendarMark::Pink);
@@ -75,12 +73,11 @@ pub fn Specimen() -> Element {
                             Calendar {
                                 key: "{mode_key}",
                                 id: "cal-main",
-                                mode: CalendarMode::Single,
                                 default_month: month,
                                 today,
-                                selected: Some(single.into()),
-                                on_select: move |next| single.set(next),
-                                disabled: unavailable.clone(),
+                                selection: single,
+                                on_selection_change: move |next| single.set(next),
+                                disabled_dates: unavailable.clone(),
                                 marks: marks.clone(),
                                 show_week_number: true,
                             }
@@ -89,12 +86,11 @@ pub fn Specimen() -> Element {
                             Calendar {
                                 key: "{mode_key}",
                                 id: "cal-main",
-                                mode: CalendarMode::Range,
                                 default_month: month,
                                 today,
-                                selected_range: Some(range.into()),
-                                on_select_range: move |next| range.set(next),
-                                disabled: unavailable.clone(),
+                                selection: range,
+                                on_selection_change: move |next| range.set(next),
+                                disabled_dates: unavailable.clone(),
                                 min: 1,
                                 max: 14,
                                 exclude_disabled: true,
@@ -106,12 +102,11 @@ pub fn Specimen() -> Element {
                             Calendar {
                                 key: "{mode_key}",
                                 id: "cal-main",
-                                mode: CalendarMode::Multiple,
                                 default_month: month,
                                 today,
-                                selected_dates: Some(multiple.into()),
-                                on_select_dates: move |next| multiple.set(next),
-                                disabled: unavailable.clone(),
+                                selection: multiple,
+                                on_selection_change: move |next| multiple.set(next),
+                                disabled_dates: unavailable.clone(),
                                 max: 5,
                                 show_week_number: true,
                             }
@@ -120,11 +115,10 @@ pub fn Specimen() -> Element {
                 }
                 Calendar {
                     id: "cal-range",
-                    mode: CalendarMode::Range,
                     default_month: month,
                     today,
-                    default_selected_range: DateRange::new(Some(d(2026, 9, 22)), Some(d(2026, 9, 25))),
-                    disabled: unavailable,
+                    default_selection: CalendarSelection::from(initial_range),
+                    disabled_dates: unavailable,
                     min: 1,
                     max: 14,
                     exclude_disabled: true,

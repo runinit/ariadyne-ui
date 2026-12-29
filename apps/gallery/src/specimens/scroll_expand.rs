@@ -1,4 +1,6 @@
-use ariadyne_ui::ui::{Button, ButtonVariant, Label, ScrollExpand, Slider, SliderThumbLabel};
+use ariadyne_ui::ui::{
+    Button, ButtonVariant, Label, ScrollExpand, Slider, SliderRange, SliderThumbLabel,
+};
 use dioxus::prelude::*;
 
 #[component]
@@ -24,11 +26,9 @@ pub fn Specimen() -> Element {
             Slider {
                 id: "expansion",
                 thumb_label: SliderThumbLabel::text("Expansion progress"),
-                min: 0.0,
-                max: 1.0,
-                step: 0.01,
+                range: SliderRange::new(0.0, 1.0).with_step(0.01),
                 value: vec![progress()],
-                disabled: native(),
+                disabled: native,
                 on_value_change: move |values: Vec<f64>| progress.set(values[0]),
             }
             Button {

@@ -31,7 +31,7 @@ pub fn Specimen() -> Element {
                             span { "Daily reflection" }
                             Switch {
                                 id: "sheet-switch",
-                                checked: checked(),
+                                checked,
                                 on_checked_change: move |value| checked.set(value),
                                 "aria-label": "Daily reflection",
                             }
@@ -109,7 +109,7 @@ pub fn Specimen() -> Element {
                     }
                 }
 
-                DirectionProvider { dir: TextDirection::Rtl,
+                DirectionProvider { dir: Direction::Rtl,
                     Sheet {
                         SheetTrigger {
                             r#as: |slot: Slot| {
@@ -150,7 +150,7 @@ pub fn Specimen() -> Element {
                         }
                         SheetContent {
                             side: SheetSide::End,
-                            dir: TextDirection::Ltr,
+                            dir: Direction::Ltr,
                             SheetHeader {
                                 SheetTitle { "Explicit direction" }
                             }

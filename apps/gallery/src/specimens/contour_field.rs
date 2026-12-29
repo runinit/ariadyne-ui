@@ -4,8 +4,8 @@ use ariadyne_ui::{
     AsChild, Slot,
     ui::{
         BodySecondary, Button, ButtonSize, ButtonVariant, Card, ContourField, Label, LabelSize,
-        Meta, SectionTitle, Slider, SliderOutput, ToggleGroup, ToggleGroupItem, ToggleGroupMode,
-        living_shader::FieldTone,
+        Meta, SectionTitle, Slider, SliderOutput, SliderRange, ToggleGroup, ToggleGroupItem,
+        ToggleGroupMode, living_shader::FieldTone,
     },
 };
 use dioxus::prelude::*;
@@ -18,7 +18,7 @@ pub fn Specimen() -> Element {
     let mut saved = use_signal(|| false);
 
     let tone_value = use_memo(move || Some(tone().as_str().to_string()));
-    let speed_value = use_memo(move || Some(vec![speed()]));
+    let speed_value = use_memo(move || vec![speed()]);
     let status_text = if saved() {
         "Your thought is saved in this demo."
     } else {
@@ -80,10 +80,10 @@ pub fn Specimen() -> Element {
                         mode: ToggleGroupMode::Single,
                         value: tone_value,
                         "aria-labelledby": "contour-field-tone",
-                        on_value_change: move |value: String| match value.as_str() {
-                            "balanced" => tone.set(FieldTone::Balanced),
-                            "warm" => tone.set(FieldTone::Warm),
-                            "cool" => tone.set(FieldTone::Cool),
+                        on_value_change: move |value: Option<String>| match value.as_deref() {
+                            Some("balanced") => tone.set(FieldTone::Balanced),
+                            Some("warm") => tone.set(FieldTone::Warm),
+                            Some("cool") => tone.set(FieldTone::Cool),
                             _ => {}
                         },
                         ToggleGroupItem { value: "balanced", "Balanced" }
@@ -99,9 +99,7 @@ pub fn Specimen() -> Element {
                         "Pace"
                     }
                     Slider {
-                        min: 0.0,
-                        max: 3.0,
-                        step: 0.25,
+                        range: SliderRange::new(0.0, 3.0).with_step(0.25),
                         value: speed_value,
                         on_value_change: move |values: Vec<f64>| {
                             speed.set(values.first().copied().unwrap_or(0.0));

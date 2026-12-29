@@ -54,14 +54,14 @@ pub fn Specimen() -> Element {
                     rows: 3,
                     maxlength: 240,
                     style: "min-height:76px;height:76px",
-                    value: draft(),
+                    value: draft,
                     oninput: move |e: FormEvent| draft.set(e.value()),
                 }
                 TextareaComposerBar {
                     style: "justify-content:space-between",
                     TextareaCount {
                         id: "composer-count",
-                        value: draft(),
+                        value: draft,
                         max_length: 240,
                     }
                     Button {

@@ -3,10 +3,10 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut tone = use_signal(|| "balanced".to_string());
+    let mut tone = use_signal(|| Some("balanced".to_string()));
     let mut shape = use_signal(|| "daisy".to_string());
     let mut formats = use_signal(|| vec!["bold".to_string()]);
-    let mut accent = use_signal(|| "one".to_string());
+    let mut accent = use_signal(|| Some("one".to_string()));
 
     let stack = "display:grid;gap:16px";
     let row = "display:flex;flex-wrap:wrap;gap:12px;align-items:center";
@@ -21,11 +21,7 @@ pub fn Specimen() -> Element {
         if italic { "italic" } else { "normal" },
         if underline { "underline" } else { "none" },
     );
-    let tone_label = if tone().is_empty() {
-        "none".to_string()
-    } else {
-        tone()
-    };
+    let tone_label = tone().unwrap_or_else(|| "none".to_string());
 
     rsx! {
         div { style: stack,
@@ -33,7 +29,7 @@ pub fn Specimen() -> Element {
                 ToggleGroup {
                     id: "tone-group",
                     mode: ToggleGroupMode::Single,
-                    value: Some(tone()),
+                    value: tone,
                     on_value_change: move |next| tone.set(next),
                     aria_label: "Tone",
                     ToggleGroupItem { id: "tone-balanced", value: "balanced", "Balanced" }
@@ -48,8 +44,8 @@ pub fn Specimen() -> Element {
                     class: "v-seg",
                     mode: ToggleGroupMode::Single,
                     value: Some(shape()),
-                    on_value_change: move |next: String| {
-                        if !next.is_empty() {
+                    on_value_change: move |next| {
+                        if let Some(next) = next {
                             shape.set(next);
                         }
                     },
@@ -64,7 +60,7 @@ pub fn Specimen() -> Element {
                 ToggleGroup {
                     id: "fmt-group",
                     mode: ToggleGroupMode::Multiple,
-                    values: Some(formats()),
+                    values: formats,
                     on_values_change: move |next| formats.set(next),
                     aria_label: "Text formatting",
                     ToggleGroupItem { id: "fmt-bold", value: "bold", aria_label: "Bold", "B" }
@@ -78,7 +74,7 @@ pub fn Specimen() -> Element {
                     id: "variant-group",
                     mode: ToggleGroupMode::Single,
                     variant: ToggleVariant::Pink,
-                    value: Some(accent()),
+                    value: accent,
                     on_value_change: move |next| accent.set(next),
                     aria_label: "Accent choices",
                     ToggleGroupItem { id: "accent-one", value: "one", "Pink" }

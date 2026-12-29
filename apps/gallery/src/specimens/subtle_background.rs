@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ariadyne_ui::ui::{
     BodySecondary, Button, ButtonSize, Icon, IconSize, Label, Meta, Slider, SliderOutput,
-    SliderRow, SliderWrapper, Title, icons,
+    SliderRange, SliderRow, SliderWrapper, Title, icons,
 };
 use dioxus::prelude::*;
 
@@ -68,9 +68,7 @@ pub fn SubtleBackgroundDemo(
                     Slider {
                         aria_labelledby: "{spacing_id}",
                         value: vec![spacing()],
-                        min: 8.0,
-                        max: 80.0,
-                        step: 4.0,
+                        range: SliderRange::new(8.0, 80.0).with_step(4.0),
                         on_value_change: move |v: Vec<f64>| {
                             if let Some(&x) = v.first() {
                                 spacing.set(x);
@@ -90,9 +88,7 @@ pub fn SubtleBackgroundDemo(
                     Slider {
                         aria_labelledby: "{strength_id}",
                         value: vec![strength()],
-                        min: 0.0,
-                        max: 40.0,
-                        step: 1.0,
+                        range: SliderRange::new(0.0, 40.0),
                         on_value_change: move |v: Vec<f64>| {
                             if let Some(&x) = v.first() {
                                 strength.set(x);

@@ -29,7 +29,7 @@ pub fn Specimen() -> Element {
                 InputGroupInput {
                     id: "address-input",
                     aria_label: "Workspace address",
-                    value: address(),
+                    value: address,
                     oninput: move |event: FormEvent| {
                         address.set(event.value());
                         sent.set(false);
@@ -97,7 +97,7 @@ pub fn Specimen() -> Element {
                     aria_label: "Instruction",
                     rows: 3,
                     placeholder: "Describe what to watch for...",
-                    value: note(),
+                    value: note,
                     oninput: move |event: FormEvent| {
                         note.set(event.value());
                         sent.set(false);

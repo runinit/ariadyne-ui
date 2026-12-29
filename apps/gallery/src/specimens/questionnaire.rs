@@ -5,8 +5,7 @@ use dioxus::prelude::*;
 pub fn Specimen() -> Element {
     let mut rhythm = use_signal(|| Some("daily".to_string()));
     let mut wed = use_signal(|| false);
-    let answered =
-        f64::from(u8::from(rhythm().is_some())) + f64::from(u8::from(wed()));
+    let answered = f64::from(u8::from(rhythm().is_some())) + f64::from(u8::from(wed()));
 
     rsx! {
         form {
@@ -20,8 +19,8 @@ pub fn Specimen() -> Element {
                         id: "rhythm-group",
                         name: Some("rhythm".to_string()),
                         aria_label: "Working rhythm",
-                        value: rhythm(),
-                        on_value_change: move |next| rhythm.set(Some(next)),
+                        value: rhythm,
+                        on_value_change: move |next| rhythm.set(next),
                         QuestionnaireOption {
                             id: "opt-daily",
                             value: "daily",

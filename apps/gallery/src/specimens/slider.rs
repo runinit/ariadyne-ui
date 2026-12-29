@@ -51,7 +51,7 @@ pub fn Specimen() -> Element {
                 }
                 Slider {
                     id: "s-organic",
-                    value: organic(),
+                    value: organic,
                     on_value_change: move |v| organic.set(v),
                     thumb_label: SliderThumbLabel::text("Organic"),
                 }
@@ -65,7 +65,7 @@ pub fn Specimen() -> Element {
                     id: "s-line",
                     variant: SliderVariant::Pink,
                     appearance: SliderAppearance::Line,
-                    value: line(),
+                    value: line,
                     on_value_change: move |v| line.set(v),
                     thumb_label: SliderThumbLabel::text("Pink line"),
                 }
@@ -78,8 +78,8 @@ pub fn Specimen() -> Element {
                 Slider {
                     id: "s-segmented",
                     appearance: SliderAppearance::Segmented,
-                    step: 25.0,
-                    value: segmented(),
+                    range: SliderRange::default().with_step(25.0),
+                    value: segmented,
                     on_value_change: move |v| segmented.set(v),
                     thumb_label: SliderThumbLabel::text("Segmented"),
                 }
@@ -92,7 +92,7 @@ pub fn Specimen() -> Element {
                 Slider {
                     id: "s-rubber",
                     appearance: SliderAppearance::Rubber,
-                    value: rubber(),
+                    value: rubber,
                     on_value_change: move |v| rubber.set(v),
                     thumb_label: SliderThumbLabel::text("Rubber"),
                 }
@@ -105,7 +105,7 @@ pub fn Specimen() -> Element {
                 Slider {
                     id: "s-range",
                     min_steps_between_thumbs: 5.0,
-                    value: range(),
+                    value: range,
                     on_value_change: move |v| range.set(v),
                     thumb_label: SliderThumbLabel::by_index(|i| {
                         if i == 0 {
@@ -123,8 +123,8 @@ pub fn Specimen() -> Element {
                 }
                 Slider {
                     id: "s-rtl",
-                    dir: SliderDir::Rtl,
-                    value: rtl(),
+                    dir: Direction::Rtl,
+                    value: rtl,
                     on_value_change: move |v| rtl.set(v),
                     thumb_label: SliderThumbLabel::text("RTL"),
                 }
@@ -145,7 +145,7 @@ pub fn Specimen() -> Element {
                 Slider {
                     id: "s-vertical",
                     orientation: SliderOrientation::Vertical,
-                    value: vertical(),
+                    value: vertical,
                     on_value_change: move |v| vertical.set(v),
                     thumb_label: SliderThumbLabel::text("Voice mix"),
                     style: "--h:120px",

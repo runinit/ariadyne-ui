@@ -18,10 +18,8 @@ pub fn Specimen() -> Element {
                 value: Some(selected_minutes.clone()),
                 aria_label: "Session duration",
                 style: "justify-content:center",
-                on_value_change: move |value: String| {
-                    if value.is_empty() {
-                        return;
-                    }
+                on_value_change: move |value: Option<String>| {
+                    let Some(value) = value else { return };
                     receipt.set(format!("A fresh {value}-minute session is ready."));
                     minutes.set(value);
                 },

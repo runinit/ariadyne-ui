@@ -49,7 +49,7 @@ pub fn Fixture(
     let mut metrics_json = use_signal(String::new);
     let mut seq = use_signal(|| 0_usize);
     let mut reset_seq = use_signal(|| 0_usize);
-    let mut schedule = use_signal(|| "Daily".to_owned());
+    let mut schedule = use_signal(|| Some("Daily".to_owned()));
     let mut sort = use_signal(|| "Title");
 
     let is_mounted = mounted();
@@ -144,13 +144,13 @@ pub fn Fixture(
                             Label { r#for: "c2-comp-select", "Review rhythm" }
                             Select {
                                 key: "{cycle_val}-select",
-                                value: Some(schedule()),
+                                value: schedule,
                                 on_value_change: move |next| schedule.set(next),
                                 SelectTrigger {
                                     id: "c2-comp-select",
                                     aria_label: "Review rhythm",
                                     style: "width:100%;",
-                                    SelectValue { "{schedule}" }
+                                    SelectValue { {schedule()} }
                                 }
                                 SelectContent {
                                     SelectGroup {

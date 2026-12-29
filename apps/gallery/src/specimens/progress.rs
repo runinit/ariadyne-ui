@@ -16,7 +16,7 @@ pub fn Specimen() -> Element {
             Progress { value, appearance: ProgressAppearance::Line, style: "--c:var(--v-blue)", aria_label: "Line" }
             Progress { value, appearance: ProgressAppearance::Segmented, segments: 8, style: "--c:var(--v-olive)", aria_label: "Segmented" }
             Progress { aria_label: "Unavailable" }
-            Progress { value: 65.0, aria_label: "Custom",
+            Progress { value: Some(65.0), aria_label: "Custom",
                 ProgressIndicator { style: "--p:65%;--c:var(--v-pink)" }
             }
         }

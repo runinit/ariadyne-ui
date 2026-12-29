@@ -1,0 +1,154 @@
+// Hold the Wasm response while the user edits the actual server-rendered controls.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { bundlePaths, verifyAppBundle } from "../../build-provenance.mjs";
+import { exerciseButton, exerciseSelect, submitLogin } from "../../dev-specimen.mjs";
+import { attachErrors } from "../../smoke/helpers.mjs";
+
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const app = "dev-specimen";
+const desktop = { width: 1280, height: 900 };
+const contexts = {
+  desktop: { viewport: desktop },
+  "mobile-touch": { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  "reduced-motion": { viewport: desktop, reducedMotion: "reduce" },
+};
+
+function resolveBundle() {
+  const verify = (dir, expectedProfile) => verifyAppBundle(dir, {
+    repoRoot, app, expectedBasePath: "", expectedProfile,
+    features: ["hydration-fixture"], specimens: ["hydration"],
+  });
+  const dir = process.env.HYDRATION_PUBLIC_DIR?.trim();
+  if (dir) return verify(dir);
+  if (process.env.HYDRATION_REQUIRED === "1" || process.env.HYDRATION_PUBLIC_DIR !== undefined) {
+    throw new Error("HYDRATION_PUBLIC_DIR must name a verified hydration bundle");
+  }
+  const mirror = execFileSync("bash", ["tools/mirror.sh", "--path"], { cwd: repoRoot, encoding: "utf8" }).trim();
+  for (const profile of ["release", "release-fast", "dev-web"]) {
+    const { publicDir } = bundlePaths(mirror, { kind: "app", app, profile, slug: "hydration" });
+    if (fs.existsSync(publicDir)) return verify(publicDir, profile);
+  }
+}
+
+const selectors = {
+  root: "#hydration-root", input: "#hydrate-input", button: "#action", selectTrigger: "#sel-main",
+  loginForm: '#hydrate-login-section form[method="post"]', loginEmail: '[data-testid="hydrate-login-email"]',
+  loginPassword: '[data-testid="hydrate-login-password"]', loginSubmit: '[data-testid="hydrate-login-submit"]',
+};
+
+function snapshot() {
+  const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+  if (new Set(ids).size !== ids.length) throw new Error("Duplicate element ID");
+  const references = ["for", "aria-controls", "aria-labelledby", "aria-describedby"];
+  const keys = [...references, "aria-expanded", "aria-label", "aria-pressed", "aria-required", "aria-autocomplete"];
+  const aria = [...document.querySelectorAll(keys.map((key) => `[${key}]`).join(","))].map((node) => {
+    for (const key of references) {
+      if (!node.hasAttribute(key)) continue;
+      for (const id of node.getAttribute(key).trim().split(/\s+/)) {
+        if (!document.getElementById(id)) throw new Error(`Unresolved ${key}="${id}"`);
+      }
+    }
+    return [node.tagName, node.id, ...keys.map((key) => node.getAttribute(key))];
+  });
+  return { ids, aria };
+}
+
+async function inspect(page, touch) {
+  await page.locator('#hydration-root[data-hydrated="false"]').waitFor();
+  await page.locator('[data-testid="hydrate-login-submit"][disabled][aria-disabled="true"]').waitFor();
+  const before = await page.evaluate(snapshot);
+  await page.evaluate((selectors) => {
+    const nodes = window.__ssrNodes = {};
+    for (const [key, selector] of Object.entries(selectors)) {
+      nodes[key] = document.querySelector(selector);
+      if (!nodes[key]) throw new Error(`Missing SSR node: ${selector}`);
+    }
+    if (nodes.input.value !== "draft-0") throw new Error("Missing SSR draft");
+    nodes.input.focus();
+    nodes.input.value = "hello world";
+    nodes.input.setSelectionRange(2, 7);
+    // Native input events without moving focus away from the draft selection.
+    for (const [field, value] of [[nodes.loginEmail, "ada@example.com"], [nodes.loginPassword, "correct-horse-8"]]) {
+      field.value = value;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+    }
+  }, selectors);
+  await assertDraft(page);
+  if (touch) await assertFits(page);
+  return before;
+}
+
+async function assertDraft(page) {
+  assert.deepEqual(await page.evaluate((selectors) => {
+    const nodes = window.__ssrNodes;
+    for (const [key, selector] of Object.entries(selectors)) {
+      if (nodes[key] !== document.querySelector(selector)) throw new Error(`Hydration replaced ${key}`);
+    }
+    const { input } = nodes;
+    return [document.activeElement === input, input.value, input.selectionStart, input.selectionEnd];
+  }, selectors), [true, "hello world", 2, 7]);
+}
+
+async function assertFits(page) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true,
+    "Horizontal overflow on mobile");
+}
+
+async function checkHydration(browser, origin, name, options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  const errors = [];
+  attachErrors(page, name, errors);
+  const { promise, resolve: release } = Promise.withResolvers();
+  try {
+    await page.route("**/*.wasm", async (route) => {
+      await promise;
+      await route.continue();
+    });
+    await Promise.all([page.waitForRequest("**/*.wasm"), page.goto(origin, { waitUntil: "commit" })]);
+    const before = await inspect(page, options.hasTouch);
+    release();
+    await page.locator('#hydration-root[data-hydrated="true"]').waitFor();
+    await page.locator('[data-testid="hydrate-login-submit"]:enabled:not([aria-disabled="true"])').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await assertDraft(page);
+    assert.deepEqual(await page.evaluate(snapshot), before);
+    if (options.hasTouch) await assertFits(page);
+    await exerciseButton(page, options.hasTouch);
+    await exerciseSelect(page);
+    await submitLogin(page, options.hasTouch);
+    assert.equal(await page.evaluate(() => window.__ssrNodes.root === document.querySelector("#hydration-root")), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    release();
+    await context.close();
+  }
+}
+
+test("SSR markup hydrates in place", async (t) => {
+  const bundle = resolveBundle();
+  if (!bundle) return t.skip("No checkout hydration bundle found. Set HYDRATION_PUBLIC_DIR to run.");
+  const { launchBrowser, serveDir } = await import("../../browser.mjs");
+  const server = await serveDir(bundle.dir);
+  t.after(() => server.close());
+  const get = async () => {
+    const response = await fetch(server.origin);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const html = await get();
+  assert.equal(createHash("sha256").update(html).digest("hex"), bundle.manifest.indexSha256, "Stale SSR HTML");
+  assert.match(html, /data-node-hydration=/);
+  assert.equal(await get(), html);
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  for (const [name, options] of Object.entries(contexts)) {
+    await t.test(name, () => checkHydration(browser, server.origin, name, options));
+  }
+});

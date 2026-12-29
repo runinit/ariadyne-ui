@@ -251,9 +251,9 @@ pub fn Specimen() -> Element {
                                     title: "Choose a format",
                                     options: demo_options(),
                                     value: selected_option,
-                                    on_value_change: move |next: String| {
-                                        selected_option.set(Some(next.clone()));
-                                        log.set(format!("Selected: {next}"));
+                                    on_value_change: move |next: Option<String>| {
+                                        log.set(format!("Selected: {}", next.as_deref().unwrap_or("none")));
+                                        selected_option.set(next);
                                     },
                                     on_confirm: move |confirmed: String| {
                                         log.set(format!("Confirmed: {confirmed}"));

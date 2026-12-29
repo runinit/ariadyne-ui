@@ -53,7 +53,7 @@ pub fn Specimen() -> Element {
                 }
 
                 Dialog {
-                    open: confirm_open(),
+                    open: confirm_open,
                     on_open_change: move |value| confirm_open.set(value),
                     DialogTrigger {
                         r#as: |slot: Slot| {
@@ -106,7 +106,7 @@ pub fn Specimen() -> Element {
                 }
 
                 Dialog {
-                    open: editor_open(),
+                    open: editor_open,
                     on_open_change: move |value| {
                         editor_open.set(value);
                         if value {
@@ -147,7 +147,7 @@ pub fn Specimen() -> Element {
                                 Label { r#for: "dialog-note-name", "Note name" }
                                 Input {
                                     id: "dialog-note-name",
-                                    value: draft(),
+                                    value: draft,
                                     oninput: move |event: FormEvent| draft.set(event.value()),
                                     appearance: FieldAppearance::Editorial,
                                     autocomplete: "off",

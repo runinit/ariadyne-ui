@@ -46,8 +46,10 @@ fn ArtworkDemo(outline: bool) -> Element {
             ToggleGroup {
                 class: "v-seg", mode: ToggleGroupMode::Single,
                 value: Some(name().name().to_string()), aria_label: "Artwork shape",
-                on_value_change: move |value: String| {
-                    if let Some(&next) = SignatureShape::ALL.iter().find(|s| s.name() == value) {
+                on_value_change: move |value: Option<String>| {
+                    if let Some(value) = value
+                        && let Some(&next) = SignatureShape::ALL.iter().find(|s| s.name() == value)
+                    {
                         name.set(next);
                     }
                 },
@@ -64,7 +66,7 @@ fn ArtworkDemo(outline: bool) -> Element {
                 Slider {
                     aria_labelledby: "artwork-rotation",
                     thumb_label: SliderThumbLabel::text("Artwork rotation"),
-                    min: -180.0, max: 180.0, value: vec![rotation()],
+                    range: SliderRange::new(-180.0, 180.0), value: vec![rotation()],
                     on_value_change: move |v: Vec<f64>| {
                         if let Some(&angle) = v.first() {
                             rotation.set(angle);
@@ -75,11 +77,11 @@ fn ArtworkDemo(outline: bool) -> Element {
             div { style: "display:flex;flex-wrap:wrap;gap:24px",
                 Label { r#for: "artwork-shadow", size: LabelSize::Sm, style: row,
                     "Cast shadow"
-                    Switch { id: "artwork-shadow", checked: Some(shadow()), on_checked_change: move |v| shadow.set(v) }
+                    Switch { id: "artwork-shadow", checked: shadow, on_checked_change: move |v| shadow.set(v) }
                 }
                 Label { r#for: "artwork-echo", size: LabelSize::Sm, style: row,
                     "Rear outline"
-                    Switch { id: "artwork-echo", checked: Some(echo()), on_checked_change: move |v| echo.set(v) }
+                    Switch { id: "artwork-echo", checked: echo, on_checked_change: move |v| echo.set(v) }
                 }
             }
             Meta { "All three layers share one morphing contour. This preview changes local artwork settings only." }

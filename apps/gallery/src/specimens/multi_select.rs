@@ -69,7 +69,7 @@ pub fn Specimen() -> Element {
                 presentation,
                 appearance: FieldAppearance::Contour,
                 options: sample_options(),
-                value: Some(selected()),
+                value: selected,
                 on_value_change: move |next| selected.set(next),
                 description: "Choose any number. Archive is locked.",
                 error: "Review unavailable selections.",

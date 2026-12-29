@@ -13,9 +13,9 @@ fn DirectionBadge(id: &'static str) -> Element {
 pub fn Specimen() -> Element {
     let mut rtl = use_signal(|| true);
     let current = if rtl() {
-        TextDirection::Rtl
+        Direction::Rtl
     } else {
-        TextDirection::Ltr
+        Direction::Ltr
     };
 
     rsx! {
@@ -61,10 +61,10 @@ pub fn Specimen() -> Element {
                     }
                 }
             }
-            DirectionProvider { dir: TextDirection::Rtl,
+            DirectionProvider { dir: Direction::Rtl,
                 div { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center",
                     span { class: "v-meta", "Provider: " DirectionBadge { id: "ctx-outer" } }
-                    DirectionProvider { dir: TextDirection::Ltr,
+                    DirectionProvider { dir: Direction::Ltr,
                         span { class: "v-meta", "Nested: " DirectionBadge { id: "ctx-nested" } }
                     }
                 }

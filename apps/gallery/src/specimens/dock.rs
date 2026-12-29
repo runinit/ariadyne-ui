@@ -58,11 +58,9 @@ fn dock_items(on_receipt: Callback<String>) -> Vec<DockItem> {
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut active = use_signal(|| Some("focus".to_string()));
+    let mut active = use_signal(|| "focus".to_string());
     let mut receipt = use_signal(|| "Focus is open.".to_string());
-    let on_value_change = use_callback(move |next: String| {
-        active.set(Some(next));
-    });
+    let on_value_change = use_callback(move |next| active.set(next));
     let on_receipt = use_callback(move |next: String| {
         receipt.set(next);
     });

@@ -16,21 +16,21 @@ pub fn Specimen() -> Element {
             ToggleWell {
                 Toggle {
                     id: "controlled-toggle",
-                    pressed: Some(pressed()),
+                    pressed,
                     on_pressed_change: move |next| pressed.set(next),
                     "Default"
                 }
                 Toggle {
                     id: "pink-toggle",
                     variant: ToggleVariant::Pink,
-                    pressed: Some(pressed()),
+                    pressed,
                     on_pressed_change: move |next| pressed.set(next),
                     "Pink"
                 }
                 Toggle {
                     id: "circle-toggle",
                     variant: ToggleVariant::Circle,
-                    pressed: Some(pressed()),
+                    pressed,
                     on_pressed_change: move |next| pressed.set(next),
                     aria_label: "Pin note",
                     Icon { icon: icons::PIN }
@@ -58,7 +58,7 @@ pub fn Specimen() -> Element {
                 id: "tool-toggle",
                 appearance: ToggleAppearance::Tool,
                 radius: ControlRadius::Soft,
-                pressed: Some(tool()),
+                pressed: tool,
                 on_pressed_change: move |next| tool.set(next),
                 Icon { icon: if tool() { icons::CHECK } else { icons::PIN } }
                 strong { style: "font-weight:var(--fw-medium)", "Pin note" }
@@ -69,7 +69,7 @@ pub fn Specimen() -> Element {
             Toggle {
                 id: "bookmark-toggle",
                 appearance: ToggleAppearance::Bookmark,
-                pressed: Some(bookmark()),
+                pressed: bookmark,
                 on_pressed_change: move |next| bookmark.set(next),
                 Icon { icon: if bookmark() { icons::CHECK } else { icons::PIN } }
                 strong { style: "font-weight:var(--fw-medium)", "Field note" }
@@ -79,7 +79,7 @@ pub fn Specimen() -> Element {
             Toggle {
                 id: "preference-toggle",
                 appearance: ToggleAppearance::Preference,
-                pressed: Some(pref()),
+                pressed: pref,
                 on_pressed_change: move |next| pref.set(next),
                 span {
                     style: "width:40px;height:40px;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center",

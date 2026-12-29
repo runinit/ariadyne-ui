@@ -5,6 +5,8 @@
 
 #[cfg(feature = "c2-fixture")]
 mod c2_fixture;
+#[cfg(feature = "hydration-fixture")]
+mod hydration_app;
 mod parity;
 mod specimens;
 
@@ -13,6 +15,19 @@ use dioxus::prelude::*;
 use specimens::Specimen;
 
 fn main() {
+    #[cfg(feature = "hydration-fixture")]
+    if web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|doc| doc.get_element_by_id("main"))
+        .is_some_and(|root| root.has_attribute("data-ariadyne-hydrate"))
+    {
+        dioxus_web::launch::launch_cfg(
+            hydration_app::HydrationApp,
+            dioxus_web::Config::new().hydrate(true),
+        );
+        return;
+    }
+
     // Before the first render, or everything would start with a transition out of the light theme.
     parity::set_mode(starts_dark());
     if parity::query("only").is_none() {

@@ -4,9 +4,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn Specimen() -> Element {
     let mut range = use_signal(|| Some("week".to_string()));
-    let on_range_change = use_callback(move |next: String| {
-        range.set(Some(next));
-    });
+    let on_range_change = use_callback(move |next| range.set(next));
     let current = range().unwrap_or_default();
     let label = match current.as_str() {
         "day" => "Day view",

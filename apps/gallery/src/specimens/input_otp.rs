@@ -12,8 +12,8 @@ pub fn Specimen() -> Element {
                 id: "otp",
                 max_length: 6,
                 "aria-label": "Verification code",
-                value: Some(code()),
-                on_change: move |next: String| {
+                value: code,
+                on_value_change: move |next: String| {
                     if next.len() < 6 {
                         completed.set(false);
                     }

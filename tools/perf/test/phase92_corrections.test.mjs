@@ -209,6 +209,65 @@ describe("Phase 9.2 re-review product regressions", () => {
     await docsServer?.close();
   });
 
+  for (const [group, preceding, selected, next] of [
+    ["radio-group", "rhythm-daily", "focus-make", "focus-rest"],
+    ["toggle-group", "tone-balanced", "shape-clover", "shape-seed"],
+  ]) {
+    test(`${group}: Tab returns to the selected item after a child click`, async (t) => {
+      if (!galleryServer) return t.skip("GALLERY_PUBLIC_DIR unset");
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await page.goto(`${galleryServer.origin}/?only=${group}`);
+      for (const alreadyFocused of [false, true]) {
+        const item = page.locator(`#${selected}`);
+        if (alreadyFocused) await item.focus();
+        await item.click();
+        await page.locator(`#${selected}[aria-checked=true]`).waitFor();
+        await page.locator(`#${preceding}`).focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.id), selected, `already focused: ${alreadyFocused}`);
+        await page.keyboard.press("ArrowRight");
+        await page.locator(`#${next}:focus`).waitFor({ timeout: 3000 });
+      }
+    });
+  }
+
+  test("radio-group: form reset respects controlled, uncontrolled and cancelled selections", async (t) => {
+    if (!galleryServer) return t.skip("GALLERY_PUBLIC_DIR unset");
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=radio-group&fixture=radio-form`);
+    const form = page.locator("#radio-form");
+    const check = async (rhythm, layout) => {
+      const state = await form.evaluate((form) => {
+        const values = (selector) => [...form.querySelectorAll(selector)].map((el) => el.value);
+        return {
+          aria: values('#rhythm [aria-checked="true"], #card-group [aria-checked="true"]'),
+          native: values('input[name]:checked'),
+          data: [...new FormData(form)],
+        };
+      });
+      assert.deepEqual(state, {
+        aria: [rhythm, layout], native: [rhythm, layout], data: [["rhythm", rhythm], ["layout", layout]],
+      });
+    };
+    await form.locator('input[name="layout"]:checked').waitFor({ state: "attached" });
+    await check("daily", "sketch");
+    await page.locator("#rhythm-weekly").click();
+    await page.locator('#card-group [role="radio"][value="bare"]').click();
+    await check("weekly", "bare");
+    await form.evaluate(async (form) => {
+      form.addEventListener("reset", (event) => event.preventDefault(), { once: true });
+      form.reset();
+      // The component checks cancellation after dispatch, then Dioxus commits on a frame.
+      await new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0));
+    });
+    await check("weekly", "bare");
+    await form.evaluate((form) => form.reset());
+    await page.locator('#card-group [value="sketch"][aria-checked="true"]').waitFor({ timeout: 3000 });
+    await check("weekly", "sketch");
+  });
+
   test("Menu keyboard visibility: standalone DropdownMenu scrolls nearest menu viewport only at 390x220 and 390x160", async (t) => {
     if (!docsServer) return t.skip("DOCS_PUBLIC_DIR unset");
 

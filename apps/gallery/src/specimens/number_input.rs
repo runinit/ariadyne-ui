@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut amount = use_signal(|| Some(24.5));
+    let mut amount = use_signal(|| Some(24.5_f64));
     let usd = NumberFormatOptions {
         style: Some(NumberFormatStyle::Currency),
         currency: Some("USD".into()),
@@ -48,7 +48,7 @@ pub fn Specimen() -> Element {
                 NumberInput {
                     id: "stepper",
                     appearance: FieldAppearance::Contour,
-                    value: Some(amount()),
+                    value: amount,
                     on_value_change: move |next| amount.set(next),
                     min: 0.0,
                     max: 500.0,
@@ -75,7 +75,7 @@ pub fn Specimen() -> Element {
                     id: "scrub",
                     presentation: NumberInputPresentation::Scrub,
                     appearance: FieldAppearance::Contour,
-                    value: Some(amount()),
+                    value: amount,
                     on_value_change: move |next| amount.set(next),
                     min: 0.0,
                     max: 500.0,
@@ -98,7 +98,7 @@ pub fn Specimen() -> Element {
                 label { style: lbl, r#for: "disabled-input", "Disabled" }
                 NumberInput {
                     id: "disabled-input",
-                    value: Some(Some(0.2)),
+                    value: Some(0.2),
                     disabled: true,
                 }
             }
@@ -106,7 +106,7 @@ pub fn Specimen() -> Element {
                 label { style: lbl, r#for: "readonly-input", "Readonly" }
                 NumberInput {
                     id: "readonly-input",
-                    value: Some(Some(8.0)),
+                    value: Some(8.0),
                     readonly: true,
                 }
             }

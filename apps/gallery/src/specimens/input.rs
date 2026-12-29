@@ -66,7 +66,7 @@ pub fn Specimen() -> Element {
                 InputControl {
                     id: "clear-control",
                     placeholder: "Type to search",
-                    value: query(),
+                    value: query,
                     oninput: move |event: FormEvent| query.set(event.value()),
                 }
                 InputClear {

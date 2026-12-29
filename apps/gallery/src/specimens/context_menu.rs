@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 pub fn Specimen() -> Element {
     let mut status = use_signal(|| "Ready".to_string());
     let mut pinned = use_signal(|| CheckboxState::Checked);
-    let mut density = use_signal(|| "comfortable".to_string());
+    let mut density = use_signal(|| Some("comfortable".to_string()));
 
     let zone_style = "display:grid;gap:4px;max-width:340px;width:100%;padding:28px 24px;border:1px dashed var(--v-border);border-radius:var(--r-card);background:var(--v-surface);color:var(--v-text);cursor:context-menu;user-select:none";
     let disabled_style = "display:grid;gap:4px;max-width:220px;width:100%;padding:20px 18px;border:1px dashed var(--v-border);border-radius:var(--r-card);background:var(--v-surface);color:var(--v-text-2);opacity:0.65;cursor:not-allowed;user-select:none";
@@ -71,7 +71,7 @@ pub fn Specimen() -> Element {
                             }
                             ContextMenuSeparator {}
                             ContextMenuCheckboxItem {
-                                checked: Some(pinned()),
+                                checked: pinned,
                                 on_checked_change: move |next| {
                                     pinned.set(next);
                                     status.set(if next == CheckboxState::Checked {
@@ -86,9 +86,9 @@ pub fn Specimen() -> Element {
                             ContextMenuSeparator {}
                             ContextMenuLabel { "Density" }
                             ContextMenuRadioGroup {
-                                value: Some(density()),
-                                on_value_change: move |next: String| {
-                                    status.set(format!("Density: {next}"));
+                                value: density,
+                                on_value_change: move |next: Option<String>| {
+                                    status.set(format!("Density: {}", next.as_deref().unwrap_or("none")));
                                     density.set(next);
                                 },
                                 ContextMenuRadioItem {

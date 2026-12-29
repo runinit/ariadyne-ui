@@ -24,7 +24,7 @@ pub fn Specimen() -> Element {
     let mut pinned = use_signal(|| false);
     let mut notifications = use_signal(|| false);
     let mut stack_open = use_signal(|| false);
-    let mut stack_tab = use_signal(|| "0".to_string());
+    let mut stack_tab = use_signal(|| Some("0".to_string()));
     let mut stack_legacy_open = use_signal(|| false);
     let mut bottom_open = use_signal(|| false);
     let mut layout = use_signal(|| "Notebook");
@@ -41,9 +41,9 @@ pub fn Specimen() -> Element {
         CHAPTERS[selected_chapter()].0,
         if pinned() { "pinned" } else { "unpinned" },
         layout(),
-        match stack_tab().as_str() {
-            "1" => "Shapes",
-            "2" => "Archive",
+        match stack_tab().as_deref() {
+            Some("1") => "Shapes",
+            Some("2") => "Archive",
             _ => "Overview",
         }
     );
@@ -89,7 +89,9 @@ pub fn Specimen() -> Element {
                 }
             },
         )
-        .with_icon(rsx! { Icon { icon: icons::BOOK_OPEN, size: IconSize::Sm, "aria-hidden": "true" } }),
+        .with_icon(
+            rsx! { Icon { icon: icons::BOOK_OPEN, size: IconSize::Sm, "aria-hidden": "true" } },
+        ),
         MotionDrawerPanel::new(
             "2",
             "Archive",
@@ -103,7 +105,7 @@ pub fn Specimen() -> Element {
             div { style: row,
                 MotionDrawer {
                     id: "drawer-default",
-                    open: Some(default_open()),
+                    open: default_open,
                     on_open_change: move |next| default_open.set(next),
                     variant: MotionDrawerVariant::Default,
                     title: "Chapters",
@@ -129,7 +131,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-floating",
-                    open: Some(floating_open()),
+                    open: floating_open,
                     on_open_change: move |next| floating_open.set(next),
                     variant: MotionDrawerVariant::Floating,
                     width: 360.0,
@@ -164,7 +166,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-stack",
-                    open: Some(stack_open()),
+                    open: stack_open,
                     on_open_change: move |next| stack_open.set(next),
                     variant: MotionDrawerVariant::Stack,
                     width: 540.0,
@@ -172,7 +174,7 @@ pub fn Specimen() -> Element {
                     description: "Each chapter has its own card. Choose one to bring it forward.",
                     trigger_label: "Choose a chapter",
                     button_opening_variants: ButtonOpeningVariant::Push,
-                    value: Some(stack_tab()),
+                    value: stack_tab,
                     on_value_change: move |next| stack_tab.set(next),
                     panels: Some(panels),
                     ""
@@ -180,7 +182,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-stack-legacy",
-                    open: Some(stack_legacy_open()),
+                    open: stack_legacy_open,
                     on_open_change: move |next| stack_legacy_open.set(next),
                     variant: MotionDrawerVariant::Stack,
                     width: 480.0,
@@ -195,7 +197,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-bottom",
-                    open: Some(bottom_open()),
+                    open: bottom_open,
                     on_open_change: move |next| bottom_open.set(next),
                     variant: MotionDrawerVariant::Bottom,
                     width: 640.0,
@@ -220,10 +222,10 @@ pub fn Specimen() -> Element {
                     }
                 }
 
-                DirectionProvider { dir: TextDirection::Rtl,
+                DirectionProvider { dir: Direction::Rtl,
                     MotionDrawer {
                         id: "drawer-rtl",
-                        open: Some(rtl_open()),
+                        open: rtl_open,
                         on_open_change: move |next| rtl_open.set(next),
                         side: MotionDrawerSide::Start,
                         title: "القائمة",
@@ -235,7 +237,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-plain",
-                    open: Some(plain_open()),
+                    open: plain_open,
                     on_open_change: move |next| plain_open.set(next),
                     variant: MotionDrawerVariant::Default,
                     title: "Chapters",
@@ -251,7 +253,7 @@ pub fn Specimen() -> Element {
 
                 MotionDrawer {
                     id: "drawer-nested",
-                    open: Some(outer_open()),
+                    open: outer_open,
                     on_open_change: move |next| outer_open.set(next),
                     title: "Outer drawer",
                     description: "Press Escape inside the inner drawer to close only one layer.",
@@ -263,7 +265,7 @@ pub fn Specimen() -> Element {
                         }
                         MotionDrawer {
                             id: "drawer-nested-inner",
-                            open: Some(inner_open()),
+                            open: inner_open,
                             on_open_change: move |next| inner_open.set(next),
                             variant: MotionDrawerVariant::Floating,
                             side: MotionDrawerSide::End,

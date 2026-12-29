@@ -2293,7 +2293,9 @@ export default {
           () => document.querySelector('#tabs-pills [role="tab"]:nth-of-type(1)')?.getAttribute("aria-selected") === "true",
         );
         await page.focus('#tabs-rail [role="tab"]:nth-of-type(1)');
-        await page.keyboard.press("ArrowDown");
+        // The gallery stacks the rail horizontally at 480px and below.
+        const rail = page.locator('#tabs-rail [role="tablist"]');
+        await page.keyboard.press((await rail.getAttribute("aria-orientation")) === "horizontal" ? "ArrowRight" : "ArrowDown");
         await page.waitForFunction(
           () => document.querySelector('#tabs-rail [role="tab"]:nth-of-type(2)')?.getAttribute("aria-selected") === "true",
         );

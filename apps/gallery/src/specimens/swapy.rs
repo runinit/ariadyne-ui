@@ -77,10 +77,10 @@ pub fn Specimen() -> Element {
             Swapy {
                 id: "swapy-main",
                 items,
-                order: Some(order()),
+                order,
                 on_order_change: move |next| order.set(next),
                 variant: variant(),
-                disabled: disabled(),
+                disabled,
             }
         }
     }
