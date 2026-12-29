@@ -2,6 +2,88 @@
 
 This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
 
+## Phase 10 Wave 10D API migration
+
+### Choose who owns the state
+
+[`Controlled<T>`](../crates/ariadyne-ui/src/controlled.rs) is available from `ariadyne_ui` and its prelude. **Remove explicit `None` props that used to mean uncontrolled.** For example, to start a `Select` at “daily” and let the user change it, set `default_value: "daily"` and omit `value`.
+
+| Ownership | What to pass in RSX |
+| --- | --- |
+| Component | Omit the prop or pass `Controlled::Uncontrolled`. The corresponding `default_*` prop seeds local state. |
+| Caller, reactive | Pass a signal, memo or read signal directly, or use `Controlled::Signal(read_signal)`. Replace `open: Some(open())` with `open: open` for a boolean signal. |
+| Caller, current render | Pass the value directly or use `Controlled::Value(value)`. An explicit `value: None::<String>` keeps a `Select` empty even with a default. Likewise, `false`, `""` and empty vectors are controlled values. |
+
+For caller-owned state, apply requested changes in the callback. With a mutable `Signal<Option<String>>` named `choice`, use `value: choice, on_value_change: move |next| choice.set(next)`. Handle `None` as a cleared selection.
+
+### Primitives, organisms and Sidebar
+
+Remove the outer `Some(...)` that previously indicated caller ownership. Keep the inner option where clearing a selection or number has meaning. The [compiling examples](../crates/ariadyne-ui/tests/doc_snippets.rs) exercise these cases at each feature tier.
+
+| Prop | New type | How to update it |
+| --- | --- | --- |
+| `Input`, `InputControl`, `InputGroupInput`, `InputGroupTextarea`, `Textarea` · `value` | `Controlled<String>` | Use `oninput` and `event.value()`. Omit `value` for native editing, or pass `""` to hold the field empty. |
+| `InputOTP`, `Tabs`, `Dock` · `value` | `Controlled<String>` | Use `on_value_change` with a string. |
+| `NumberInput`, `Progress` · `value` | `Controlled<Option<f64>>` | Handle an empty number in `NumberInput.on_value_change`. `Progress` displays an unavailable reading for `None`. |
+| `Accordion` and `ToggleGroup` in single mode, `RadioGroup`, `ButtonGroup`, `AgentChatOptions`, `QuestionnaireOptions` · `value` | `Controlled<Option<String>>` | Accept both selection and clearing in `on_value_change: Callback<Option<String>>`. |
+| `Accordion.values`, `ToggleGroup.values` in multiple mode, `Swapy.order` | `Controlled<Vec<String>>` | Use `on_values_change` for selected IDs and `on_order_change` for reordered IDs. |
+| `Checkbox.checked` | `Controlled<CheckboxState>` | Use `on_checked_change` with `Checked`, `Unchecked` or `Indeterminate`. |
+| `Switch.checked`, `Toggle.pressed`, `Collapsible.open`, `SidebarProvider.open`, `Sidebar.open` | `Controlled<bool>` | Use `on_checked_change`, `on_pressed_change` or `on_open_change` respectively. |
+| `Pagination.page`, `DataTable.page`, `DataTablePagination.page` | `Controlled<usize>` | Use `on_page_change` with a one-based page. |
+| `OrganismAssembly.value` | `Controlled<OrganismKind>` | Handle the selected kind in `on_value_change`. |
+
+To share one rail state, put `open` and `on_open_change` on `SidebarProvider` and omit both on nested `Sidebar` components. Giving a rail its own controlled `open` or callback creates a separate provider. Set `default_open` on the owning provider for an initially collapsed rail.
+
+| Earlier spelling | Replacement |
+| --- | --- |
+| `InputOTP.on_change`, `BentoBuilder.on_change` | `on_value_change`, carrying a string or `BentoBuilderValue` respectively |
+| `ResizableHandle.on_keydown`, `on_focus`, `on_blur`, `on_double_click` | `onkeydown`, `onfocus`, `onblur`, `ondoubleclick` |
+| Internal `Pagination` jump control's `on_change` | `on_page_change`, matching the public pagination callback |
+| `RadioGroupDirection`, `TabsDir`, `ToggleGroupDirection`, `ScrollDirection` | `Direction`. Omit `dir: Option<Direction>` on `RadioGroup`, `Tabs`, `ToggleGroup`, `Accordion`, `ScrollArea` or `ScrollAreaList` to inherit the reading direction. |
+
+Pass a boolean, signal or memo directly to interactive controls' `disabled: ReadSignal<bool>`. This includes `Textarea`, `NativeSelect`, `InputGroupTextarea`, `SidebarTrigger`, `Swapy`, `DataTableFilterButton`, `QuestionnaireOption` and `AgentChatOptions`. Pass the signal itself to keep the control subscribed. On `Textarea` and `NativeSelect`, native `disabled` also sets `data-disabled="true"` and `data-state="disabled"` for styling. Enabling the control removes `data-disabled` and restores `data-state="rest"`.
+
+Supply `name`, `value`, `form` and `required` on `Checkbox` for native submission. `Switch` and `InputOTP` also accept an external `form` ID. Use `onclick` and `onkeydown` on `Checkbox`, `onclick` on `CollapsibleTrigger` and `onmousedown` on `RadioGroupItem`. Call `event.prevent_default()` synchronously to veto the corresponding component action.
+
+The 30 instance-ID hooks migrated in the primitives and organisms pass share the [per-`VirtualDom` sequence](../crates/ariadyne-ui/src/id.rs). Mount the same controls in the same initial order on both sides of hydration. Use explicit IDs for references that must survive a different tree order.
+
+### Overlays, menus and selection
+
+| Components | Props |
+| --- | --- |
+| `AlertDialog`, `Combobox`, `CommandDialog`, `ContextMenu`, `ContextMenuSub`, `DatePicker`, `Dialog`, `Drawer`, `DropdownMenu`, `DropdownMenuSub`, `HoverCard`, `LinearModal`, `MenubarSub`, `MotionDrawer`, `Popover`, `Select`, `Sheet`, `Toast`, `Tooltip` | `open: Controlled<bool>`, `default_open: bool`, `on_open_change: Callback<bool>` |
+| `Select`, `Combobox`, `DropdownMenuRadioGroup`, `ContextMenuRadioGroup`, `MenubarRadioGroup`, `Menubar`, `NavigationMenu`, `Command`, `MotionDrawer` (stack panel) | `value: Controlled<Option<String>>`, `default_value: Option<String>`, `on_value_change: Callback<Option<String>>` |
+| `MultiSelect` | `value: Controlled<Vec<String>>`, `default_value: Vec<String>`, `on_value_change: Callback<Vec<String>>` |
+| `CommandInput` (search text) | `value: Controlled<String>`, `on_value_change: Callback<String>` |
+| `ContextMenuCheckboxItem`, `DropdownMenuCheckboxItem`, `MenubarCheckboxItem` | `checked: Controlled<CheckboxState>`, `default_checked: CheckboxState`, `on_checked_change: Callback<CheckboxState>`. Replace the separate `indeterminate` prop with `CheckboxState::Indeterminate`. |
+
+Use native spellings such as `onkeydown` in place of `on_key_down`. On enabled controls your handler runs first. Call `event.prevent_default()` to cancel the component action for that event.
+
+| Component | Native handlers |
+| --- | --- |
+| `SelectTrigger` | `onpointerdown`, `onkeydown`, `onclick` |
+| `SelectContent` | `onkeydown`, `onpointermove` |
+| `SelectItem` | `onpointermove`, `onpointerup`, `onclick` |
+| `ContextMenuTrigger` | `oncontextmenu`, `onkeydown` |
+
+Rename `PreviewBackgroundPicker::on_change` to `on_value_change`. Pass a signal or a literal boolean to `disabled: ReadSignal<bool>` on `Combobox`, `ComboboxItem`, `CommandItem`, `ContextMenuTrigger`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuSubTrigger`, `NavigationMenuTrigger`, `ChartDatasetSelect`, `PreviewBackgroundPicker` and `SculptureOrbit`.
+
+### Direction, sliders, dates and toasts
+
+- Replace `TextDirection` and component-specific direction enums with `Direction::Ltr` or `Direction::Rtl`. The [`Direction`](../crates/ariadyne-ui/src/ui/direction.rs) component takes `DirectionProps` and defaults to RTL. `DirectionProvider` supplies context without adding a DOM node. On `DropdownMenu`, `ContextMenu`, `Menubar`, `NavigationMenu`, `Select` and `DialogBody`, omit `dir: Option<Direction>` to inherit the nearest provider (LTR outside a provider), or override with `dir: Direction::Rtl`.
+- On `Slider`, combine `min`, `max` and `step` into `range: SliderRange::new(0.0, 10.0).with_step(0.5)`. For unit steps, use `range: 0.0..=10.0`. Thumb values use `value: Controlled<Vec<f64>>`.
+- On `Calendar` and `DatePicker`, replace `mode` and the per-mode props with `selection: Controlled<CalendarSelection>`, `default_selection: CalendarSelection` and `on_selection_change: Callback<CalendarSelection>`. The variant retains the mode even when empty. Use `Single(None)`, `Range(None)` or `Multiple(vec![])`, e.g. `default_selection: CalendarSelection::Range(None)` for an initially empty, editable range. Control the displayed month with `month: Controlled<CalendarDate>` on `Calendar` or `DatePickerCalendarProps`.
+- Move date restrictions to `disabled_dates: Vec<DateMatcher>` on `Calendar` or `DatePickerCalendarProps`, e.g. `vec![DateMatcher::DaysOfWeek(vec![0, 6])]` for weekends. Use `disabled: ReadSignal<bool>` on the component to disable the whole control.
+- Replace `durable: true` with `lifetime: ToastLifetime::Persistent` and numeric `duration` with `ToastLifetime::from_millis(2500)` or `ToastLifetime::AutoDismiss(std::time::Duration::from_secs(3))`. Zero schedules immediate dismissal. Omit `Toast::lifetime` to inherit the `ToastProvider` lifetime, which defaults to five seconds.
+
+### Forms, hydration and styles
+
+- [`form.rs`](../crates/ariadyne-ui/src/form.rs) associates resettable controls with the nearest form unless an explicit `form` ID is supplied. An unresolved ID has no fallback. After an uncancelled reset, uncontrolled values return to their initial defaults and notify the change callback. Callers reset their own controlled values.
+- Set `DatePicker`'s `name` to submit hidden ISO dates (`YYYY-MM-DD`). For `name: "stay"`, single mode submits `stay`, range submits `stay-from` and `stay-to`, and multiple repeats `stay` once per date in selection order. Missing single dates and range endpoints submit empty strings. Disabled or unnamed pickers submit nothing.
+- [`id.rs`](../crates/ariadyne-ui/src/id.rs) allocates stable mount IDs in render order starting at zero per `VirtualDom`. Keep the initial server and client trees in the same order. Avoid relying on generated suffixes across roots.
+- During hydration, [`LoginBlock`](../crates/ariadyne-ui/src/blocks/login.rs) adopts nonempty DOM values for the identifier and its `PasswordField` while their signals are empty. Give each login its own `identifier_id`, `password_id` and `error_summary_id`. Omit a standalone `PasswordField`'s `value: Controlled<String>` to leave the browser in control.
+- For library styles, assign each `styles/order.txt` entry to exactly one `TIER_STEMS` tier in [`tools/css.py`](../tools/css.py). Match the module's Cargo feature. Replace `:dir(rtl)` with `[dir="rtl"]` selectors on the element or ancestor, respecting local `[dir="ltr"]` overrides.
+
 ## Phase 10 Wave 10C API additions & behavioural updates
 
 - **Role-based `SurfaceStyle` inheritance:** Added `SurfaceRole` (`Action`, `Field`, `Badge`, `Panel`, `Overlay`) and `resolve_surface(explicit, scope, role)` in `ariadyne_ui::surface` (re-exported in `prelude`). Expanded `surface: Option<SurfaceStyle>` (inheriting from `ThemeScope` by role) across `Button`, `ButtonGroup`, `ButtonGroupItem`, `Card`, `CardAction`, `Badge`, `Input`, `Textarea`, `DialogContent`, `PopoverContent`, `DropdownMenuContent`, `DropdownMenuSubContent`, and `Tabs`.
@@ -75,7 +157,7 @@ String props on commonly composed controls now use `#[props(into)]` so callers c
 - `Select` (`default_value: Option<String>`)
 - Chart components: `BarChart` (`caption`, `description`, `empty_message`), `Chart` (`caption`), `ChartLine` (`caption`), `ChartRing` (`caption`, `unit`), `ChartDataTable` (`caption`), and `ChartDatasetSelect` (`label`)
 
-Controlled optional signals now declare explicit `#[props(default)]` so uncontrolled callers can omit them cleanly:
+Slice 3B allowed callers to omit these optional signals for local state. Wave 10D preserves omission through `Controlled<T>`.
 
 - `Tabs::value`
 - `Select::value`

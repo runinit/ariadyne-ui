@@ -1,15 +1,15 @@
 # Developer workflow
 
-This is the standing delivery plan for [Phase 10](PHASE_10.md) and later work. The 10C-2 branch introduces the commands in the first table. The numbered changes below are follow-up work. Keep the full release checks while reducing the time from a source edit to useful feedback.
+This is the standing workflow for [Phase 10](PHASE_10.md) and later work. Use focused checks while editing and keep the full release checks for integration.
 
 ## Working on a feature
 
 | When | Owner | Evidence |
 | --- | --- | --- |
-| Editing | Implementer | Run `just quick <name>` for the minimum-tier native tests and Wasm check. Use `--no-wasm` for a native-only iteration and record that limitation. |
+| Editing | Implementer | Run `just quick <name>` for the minimum-tier native tests and Wasm check. Use `--no-wasm` for a native-only iteration and record that limitation. Try `just dev <name>` for registered specimens. |
 | Feature ready | Implementer | Run `just smoke <selector...>` on verified inputs. Inspect `--list` first. Exercise affected consumers and batch upstream comparisons with `just parity <names...>`. Give original additions their own fixtures under [D17](PLAN.md#decisions). |
 | Integration | Wave owner | Run `just check` before every commit. Run `just check-features` and `just check-snippets` on the integrated candidate. Include shared control, theme, CSS and application consumers when they change. |
-| Release candidate | Wave owner and CI | Run `just verify` for root smoke, gallery-backed regressions and Pages-path smoke. Preserve both optimized site checks in CI, including the Composition menu clipping regression and zero unexpected skips. Record tool versions, optimization and bundle sizes. |
+| Release candidate | Wave owner and CI | Run `just verify` locally for root smoke, hydration, gallery-backed regressions and Pages-path smoke. Keep both optimized site checks in CI, the Composition menu clipping regression and zero skips. Record tool versions, optimization and bundle sizes. |
 
 Use `just mirror just …` for long worktree paths. A smoke selector identifies checks to execute. It does not narrow the build by itself. `--skip-build` is valid only for verified inputs. Keep `dev-web` for iteration and `release-fast` for intermediate checks. Local `release` can lack `wasm-opt`. Only report optimized release evidence when the tested artifact actually received `-Oz`.
 
@@ -23,31 +23,140 @@ Both docs binaries compile `apps/docs-embed/src/config.rs` and `routing.rs`. Cha
 
 ### 2. Shorten the component loop alongside 10D
 
-The 10D fixture owner will reuse the [gallery specimens](../apps/gallery/src/specimens/mod.rs) for a proposed `just dev <name>` mode. Compile only the requested specimens and their minimum features. The existing `?only=` filter selects at runtime. Start with Button and Select. Confirm an unrelated chart or WebGL edit leaves that build reusable, while shared motion, CSS or control changes reach the rendered result.
+`just dev <name>` builds and serves only the selected [gallery specimens](../apps/gallery/src/specimens/mod.rs) with their minimum features under `dev-web`. The full gallery's `?only=` filter selects at runtime. Use `just dev --list` to see valid names. Combine `button`, `input` and `login-block` (primitives) with `select` (overlays) as needed. Empty or unknown selections fail. Use `just dev button select --smoke` for Chromium interactions, `--build-only` to stop after packaging or `--skip-build` to require an existing verified selection.
 
-Use the same interaction cases for 10D's real SSR-to-browser hydration fixture. Prove the original DOM nodes survive hydration and retain focus, selection and an edited value. Keep the real host, iframe and gallery tests for integration. Check desktop keyboard, touch, narrow width, reduced motion and console errors. Reject unknown or empty selections.
+Run `just dev hydration --smoke` separately. The [hydration test](../tools/perf/test/ssr_hydration.test.mjs) delays Wasm while editing server-rendered controls, then checks node identity, IDs, ARIA references, focus, value and selection. Desktop, 390px touch and reduced-motion cases cover Button, Select keyboard navigation, login submission and browser errors. Keep the host, iframe and full gallery checks for integration.
 
-The build owner will compare normalized compiler dependency records with the existing input list before narrowing it. Preserve build scripts, inventory, assets, generated styles, feature choices and toolchain inputs. A missing record, changed configuration, new dependency or ambiguous mapping must cause a conservative rebuild. Test a shared Button change, embed-only BarChart and ShapeScene changes, the two shared host imports and a newly added module. Revert to broad hashing if any stale output survives.
+[Bundle provenance](../tools/build-provenance.mjs) uses Cargo `.d` dep-info to narrow Rust source hashing per app. Missing, stale, incomplete or ambiguous records fall back to broad hashing. A `.d` may predate its sibling `.wasm` by up to 10,000 ms. An explicit `minMtimeMs` remains strict. Keep manifests, lockfile, build scripts, host inventory, shared imports, assets and applicable generated CSS in scope. If the feature or tier mapping is unclear, hash all styles.
+
+The docs builder rechecks current dependency lists. Isolated specimens and downloaded bundles recheck the files listed in `provenance.json` without needing local Cargo output. After BarChart or ShapeScene source edits, check that the host and isolated Button remain reusable while the embed rebuilds. Check invalidation for shared Button, motion, CSS, host imports and a newly registered module. Confirm changes reach the rendered result.
 
 ### 3. Resume interrupted verification alongside 10D
 
-The verification owner will extend the existing runner and provenance checks. Record each completed stage atomically outside the public bundle. Include the exact command and inputs, worktree, tool versions, profile, features, base path, test definitions, required environment settings and artifact hashes. Keep secrets out of logs and records. A resume must explain each reused and rerun stage.
+`just verify` resumes by default (`--resume`). It builds the root site, gallery, Pages site and hydration fixture, then runs root smoke, hydration, release regressions and Pages smoke. Defaults are `release` and `/ariadyne-ui`. Use `--fast` for `release-fast` or `--base-path=<path>` to change the Pages path. `dev-web` is rejected.
 
-Interrupt after root smoke, then resume. Reuse only verified successes for the same candidate. Mutate a test, asset, feature, tool version and base path separately. Each must rerun its dependants. Reject partial records, missing outputs, wrong worktrees and skipped or failed suites. Preserve the required pre-commit `just check` and the independent full CI run. A clean rerun remains available.
+The [runner](../tools/verify-run.mjs) atomically records each stage in `target/bundles/verify/<profile>/state.json` and logs each reuse or rerun reason. Only successes with zero skips qualify. The worktree, command, tool versions, profile, features, base path, required settings and test definitions must match. The runner rechecks bundle inputs and compares hashes of the manifest and all public files. Keep secrets out of records and logs.
+
+To exercise recovery, run `just verify --fresh --stop-after=smoke-root`, then `just verify --resume`. With unchanged inputs, the next stage is `smoke-hydration`. [Resume tests](../tools/perf/test/verify_resume.test.mjs) cover changed inputs, invalid records and missing outputs. `--fresh` and `--no-resume` ignore prior stage results and rerun every stage. Builders can still reuse verified bundles. Pre-commit `just check` and independent CI remain required.
 
 ### 4. Make additions independently testable from the first expansion
 
 Each new interactive component or block ships with minimum-tier tests, a reusable specimen, a named browser scenario and at least one assertion about user-visible behaviour. An original feature gets an explicit contract and examples. Keep the generated Cojeev inventory for pinned upstream entries. Add selectors to existing components as they change.
 
-Use the first expansion to test the pattern. Then the tooling owner will add a proposed `just new <component>` command to create conventional source, test, specimen and scenario files and prepare registrations. Reject invalid names and collisions without overwriting work. Test the command in a temporary checkout. Leave behaviour and assertions to the author. Do not create passing placeholder tests, edit generated assets by hand or mark components done.
+**Deferred until after the first expansion.** `just new <component>` is a proposal only. Start tooling once the first integrated expansion demonstrates the minimum-tier tests, reusable specimens and named smoke scenarios above. Use that pattern to scaffold source, test, specimen and scenario files and prepare registrations. Test in a temporary checkout, rejecting invalid names and collisions without overwriting work. Leave behaviour and assertions to the author. Do not create passing placeholders, hand-edit generated assets or mark components done.
 
 ### 5. Remove duplicate CI and cache work
 
-The CI owner will start root and Pages smoke as each verified artifact becomes available. Only suites needing gallery should wait for it. On trusted main builds, deploy the exact validated Pages artifact for the matching revision and base path. Keep custom dispatch paths, optimized checks, the SPA fallback, hidden files and private manifests outside the public site. Never deploy a pull request artifact. Compare job duration and total runner minutes, then verify the served revision and asset hashes before retiring the old path.
+In [CI](../.github/workflows/ci.yml), root and Pages smoke each wait only for their own optimized release build. Root runs the docs regressions. Only `perf-gallery` waits for both root and gallery to run `phase92_corrections.test.mjs`. SSR hydration builds and tests independently. Each regression suite requires zero skips.
+
+Only a push to `main` uploads `pages-validated-<sha>` after Pages smoke. [Pages](../.github/workflows/pages.yml) accepts it only from a successful CI push in the same repository on `main` with automatic base path `/ariadyne-ui`. It checks the run ID, revision, base path, release profile, `-Oz` status, source inputs and Wasm hashes. Missing or invalid artifacts stop deployment. Pull request artifacts are ineligible.
+
+Manual dispatch (including custom paths) and other automatic base paths build and smoke a separate optimized site. Only `public/` is uploaded to Pages, including `404.html` and `.nojekyll`. Keep `provenance.json` and `deploy-meta.json` private. Compare hosted job times and total runner minutes, then verify the served revision and asset hashes after deployment.
 
 Measure retained disk, warm dependency reuse and clean-checkout cost across two successive waves. Keep caches bounded, isolate writers and never reuse another worktree's app bundle. Compare cold and warm runs before changing eviction defaults. Revert changes that cost more than they save or weaken validation.
 
 ## Measurements and handoff
+
+### Wave 10D Stage 3 · local results
+
+Measured on 2026-12-29 with the uncommitted 10D changes over `f0e1c04` on a Ryzen 9 8945HS (16 logical CPUs, 30 GiB RAM). The one-minute load average was 2.04 at the start of the specimen runs and 5.99 before release verification. One build or browser suite ran at a time in a new short mirror. Rust 1.98.0, Dioxus 0.7.10, Node 26.15.1 and Chromium 159.0.8154.58 were installed. The 0.7.12 Dioxus CLI reported a version mismatch and completed the builds. No local `wasm-opt` was available.
+
+#### Isolated development and hydration
+
+Each row is one `just mirror just dev <selection> --smoke --json` sample unless marked build-only. The inner timer includes input verification, any build and the requested Chromium interactions. Wall time also includes mirror sync and launch. The first Button run started with no `dev-web` target. The first Select run had no Select bundle and shared the existing Cargo dependencies. Warm runs followed each first run immediately.
+
+| Selection and change | Bundle | Inner ms | Wall ms | Library sources in dep-info |
+| --- | --- | ---: | ---: | ---: |
+| Button, first | Built | 50,745 | 51,014 | 122 / 269 |
+| Button, unchanged | Reused | 683 | 945 | 122 / 269 |
+| Select, first | Built | 36,873 | 37,127 | 145 / 269 |
+| Select, unchanged | Reused | 1,003 | 1,275 | 145 / 269 |
+| Button + Select | Built | 7,315 | 7,574 | 145 / 269 |
+| Input | Built | 5,124 | 5,384 | 122 / 269 |
+| LoginBlock | Built | 5,269 | 5,526 | 122 / 269 |
+| Button, unrelated edit, build-only | Reused | 64 | 313 | 122 / 269 |
+| Select, unrelated edit, build-only | Reused | 67 | 322 | 145 / 269 |
+| Button, shared edit | Rebuilt | 10,282 | 10,539 | 122 / 269 |
+
+All requested interactions passed. Both manifests used `inputs.mode = "dep-info"`. A temporary comment in both BarChart and ShapeScene preserved both bundles. A comment in Button invalidated the saved Button digest. This warm edit met the 15 s focused Chromium goal. The two first builds exceeded it. These comment edits test invalidation, not the time to see a changed design.
+
+| Hydration profile | Build + smoke ms | Wall ms | Node test duration ms | Passed / skipped |
+| --- | ---: | ---: | ---: | ---: |
+| `dev-web` | 121,622 | 121,880 | 2,472.723958 | 4 / 0 |
+| `release` | 108,155 | 108,416 | 2,399.485428 | 4 / 0 |
+
+Each count includes the parent test and desktop, 390px touch and reduced-motion cases. Chromium retained the original DOM nodes, focus, draft value and selection, IDs and ARIA references. LoginBlock used POST, blocked submission before hydration and submitted the credentials typed before Wasm loaded. The browser error collector stayed empty.
+
+#### Docs dependency coverage
+
+Both app manifests used real Cargo `.d` files. The first `just mirror just docs-build-dev --json` took 175,101 ms including mirror sync and site assembly. A temporary BarChart edit took 41,379 ms. The host passed validation and the embed digest changed. The probes were removed after each measurement.
+
+| App | Tracked / available library sources | First build/link + pack | BarChart edit |
+| --- | ---: | ---: | --- |
+| `docs` | 224 / 269 | 85.01 + 0.06 s | Reused in 0.05 s |
+| `docs-embed` | 261 / 269 | 89.43 + 0.06 s | Rebuilt in 40.64 + 0.07 s |
+| Combined site | Both app digests | 0.23 s | Repacked in 0.22 s |
+
+#### Release interruption and resume
+
+`just mirror just verify --profile=release --fresh --stop-after=smoke-root` finished in **996,493 ms**. The immediately following `just mirror just verify --profile=release` finished in **205,759 ms**. It validated all five earlier successes and reached the first unfinished stage in 644 ms. Stage times below run from the runner's rerun line until the next stage or exit. Total wall time also includes process startup and shutdown.
+
+| Stage | First run ms | Resume | Result |
+| --- | ---: | ---: | --- |
+| `build-root` | 334,709 | Reused | Root site |
+| `build-gallery` | 205,494 | Reused | Full gallery |
+| `build-pages` | 313,748 | Reused | `/ariadyne-ui` site |
+| `build-hydration` | 93,801 | Reused | SSR and client |
+| `smoke-root` | 48,410 | Reused | 42/42 in 48,208 ms |
+| `smoke-hydration` | — | 2,438 ms | 4/4 |
+| `perf-release` | — | 154,136 ms | 110/110, one test file at a time |
+| `smoke-pages` | — | 48,515 ms | 42/42 in 48,304 ms |
+
+All eight stages finished with zero skips. The 11,463-byte state file was outside `public/`. Only the expected fields and environment keys were present. A scan found no credentials. Both smoke runs reported zero console or page errors. Composition's last option stayed above the scroll arrow at 1280 × 578 and 390 × 620.
+
+The [gallery regressions](../tools/perf/test/phase92_corrections.test.mjs) reproduced Tab stopping at the RadioGroup and ToggleGroup wrappers after an item click. With the root mouse handler restricted to its own target, Tab entered the selected item and ArrowRight reached its neighbour, including after clicking an already-focused item. In the radio form, ARIA, native checked inputs and `FormData` agreed on `daily/sketch` initially, `weekly/bare` after edits and a cancelled reset, then `weekly/sketch` after reset. The controlled value stayed selected and the uncontrolled group returned to its default.
+
+#### Minimal consumer release sizes
+
+`just mirror just wasm-budget --json` took 206,783 ms. Each package built separately using its own feature selection. Sizes are bytes, with each file compressed at gzip level 9. All three reported `wasmOptApplied: false`, so no `-Oz` sizes are available. The consumers render different controls. Their size difference does not isolate the cost of a feature tier. CI only runs the dry run for these consumers.
+
+| Consumer | Wasm | Wasm gzip -9 | CSS | CSS gzip -9 |
+| --- | ---: | ---: | ---: | ---: |
+| `primitives-minimal` | 749,385 | 322,467 | 453,387 | 64,923 |
+| `core-minimal` | 742,641 | 320,426 | 551,521 | 80,563 |
+| `primitives-blocks-login` | 900,617 | 379,894 | 453,387 | 64,923 |
+
+#### Parity regression check
+
+The 12-component `just mirror just parity` run took 913,341 ms and exited 1. It covered light and dark modes at 390px and 1280px with one worker and sequential rendering. The first run included two 390px Tabs keyboard timeouts. The [keyboard scenario](../tools/parity/states.mjs) now follows the tablist's orientation, so the stacked rail receives ArrowRight and the vertical rail receives ArrowDown. The 55,779 ms Tabs rerun reached the expected selection in both layouts. The strict comparator still reported the layout and styling differences.
+
+| Component | Exact matches | Differences |
+| --- | ---: | ---: |
+| Button | 0 | 84 |
+| Select | 0 | 28 |
+| Slider | 32 | 0 |
+| Tabs | 0 | 32 |
+| Checkbox | 16 | 8 |
+| Switch | 36 | 0 |
+| Calendar | 0 | 28 |
+| Toast | 14 | 26 |
+| RadioGroup | 20 | 16 |
+| ToggleGroup | 0 | 40 |
+| Input | 20 | 0 |
+| Textarea | 0 | 16 |
+| **Total** | **138** | **278** |
+
+The same tests on an isolated export of `f0e1c04` took 735,119 ms for the nine affected components. All 278 failing frames reproduced, with identical pixel counts against pinned React. Of the 278 saved gallery screenshots, 277 were byte-identical. The 480 ms Select opening frame in dark mode at 390px varied by 19 pixels and matched the earlier commit on both reruns. Only Textarea's attribute counts changed. Seven `data-state` attributes and one `data-disabled` attribute per frame reflect the [reactive disabled contract](API_MIGRATION.md#primitives-organisms-and-sidebar). All 16 Textarea screenshots were identical across revisions. The comparison rules and tolerances stayed unchanged.
+
+#### Mirror retention
+
+After restoring the source and refreshing the development bundles, all 18 app and site manifests validated. `tools/mirror.sh --status` reported one idle mirror with a 50G target. `du -shx "$(tools/mirror.sh --path)"` also reported 50G for the whole mirror (52,153,692 KiB). The separate baseline build target was reclaimed after comparison. The default 32 GiB and seven-day retention limits apply to eviction candidates. The active mirror, locked mirrors and mirrors idle for less than 3,600 seconds are protected, so a single verification run can exceed the size limit.
+
+The post-fix gates took 149,483 ms for `just check`, 190,628 ms for all seven native and Wasm feature tiers and 86,102 ms for the five snippet configurations. Automatic eviction failed while deleting another checkout's changing cache before the first feature check started. The retry and remaining checks used `ARIADYNE_MIRROR_DISABLE_GC=1` for those commands only.
+
+The mirror grew to 70,901,308 KiB during the gates. Removing only this mirror's native debug and wasm32 Clippy incremental directories under its exclusive lock brought it to **27G (27,416,764 KiB)**. All 18 bundles still validated, including both release sites and hydration. The `dev-web` incremental cache, compiled dependencies and verification state remained available. A later native or Clippy source edit will have to rebuild its incremental data.
+
+### Earlier measurements and targets
 
 The 10C-2 candidate based on `006f316` recorded a 239.64 s cold dev build, 0.38–0.41 s unchanged reuse, a 22.43 s host edit and an 86.51 s shared Button edit. Button smoke on a prepared bundle took 7.52 s. Grouped workspace tests fell from 78.67 s to 52.71 s, while isolated `quick button` rose from 14.00 s to 17.50 s. These local samples predate the host cache correction. The selector lists matched all 172 upstream names for `quick` and 28 for `smoke`. Names measure direct selection, not total coverage.
 

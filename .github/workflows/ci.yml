@@ -37,8 +37,21 @@ jobs:
       - name: Check tool syntax and bundle provenance
         shell: bash
         run: |
-          git ls-files -z 'tools/*.mjs' | xargs -0 -n1 node --check
-          node --test tools/perf/test/build_provenance.test.mjs
+          git ls-files -z 'tools/*.mjs' 'tools/**/*.mjs' | sort -zu | xargs -0 -n1 node --check
+          node --test tools/perf/test/build_provenance.test.mjs tools/perf/test/verify_resume.test.mjs
+          node tools/wasm-budget.mjs --dry-run
+      - name: Validate workflows without YAML anchors or aliases
+        run: |
+          python3 -c 'import yaml' || python3 -m pip install PyYAML
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          for path in sorted(Path(".github/workflows").glob("*.yml")):
+              text = path.read_text()
+              assert isinstance(yaml.safe_load(text), dict), f"{path}: expected mapping"
+              for event in yaml.parse(text):
+                  assert getattr(event, "anchor", None) is None, f"{path}: anchor or alias at {event.start_mark}"
+          PY
       - name: Check mirror eviction in an isolated cache
         shell: bash
         run: |
@@ -243,11 +256,110 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  browser-checks:
-    needs: [build-docs-root, build-docs-pages, build-gallery]
+  smoke-docs-root:
+    needs: [build-docs-root]
+    runs-on: ubuntu-latest
+    env:
+      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
+      DOCS_REQUIRED: "1"
+      DOCS_ALLOWED_PROFILES: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-bundle-root
+          path: target/bundles/sites/docs/release/root
+      - name: Install Playwright tools
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+      - name: Smoke root site
+        run: node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR" --profile=release
+      - name: Run docs regressions without skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          tests=()
+          for file in tools/perf/test/*.test.mjs; do
+            case "${file##*/}" in
+              phase92_corrections.test.mjs|ssr_hydration.test.mjs) continue ;;
+            esac
+            tests+=("$file")
+          done
+          (( ${#tests[@]} > 0 ))
+          node --test --test-concurrency=2 "${tests[@]}" | tee "$report"
+          skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
+          if [[ "$skipped" != 0 ]]; then
+            echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
+            exit 1
+          fi
+
+  smoke-docs-pages:
+    needs: [build-docs-pages]
     runs-on: ubuntu-latest
     env:
       PAGES_BUNDLE: ${{ needs.build-docs-pages.outputs.bundle_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-bundle-pages
+          path: ${{ env.PAGES_BUNDLE }}
+      - name: Install Playwright tools
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+      - name: Verify and smoke optimized Pages site
+        run: |
+          test -f "${PAGES_BUNDLE:?}/public/index.html"
+          test -f "$PAGES_BUNDLE/public/404.html"
+          test -f "$PAGES_BUNDLE/public/.nojekyll"
+          test ! -e "$PAGES_BUNDLE/public/provenance.json"
+          test ! -e "$PAGES_BUNDLE/public/deploy-meta.json"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { verifySiteBundle } from "./tools/build-provenance.mjs";
+          const bundle = verifySiteBundle(process.env.PAGES_BUNDLE + "/public", {
+            expectedProfile: "release", expectedBasePath: "/ariadyne-ui",
+          });
+          assert.equal(bundle.wasmOptApplied, true);
+          NODE
+          node tools/docs-smoke.mjs --dir="${PAGES_BUNDLE}/public" --profile=release --base-path="/ariadyne-ui"
+      - name: Record trusted Pages validation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          writeFileSync(process.env.PAGES_BUNDLE + "/deploy-meta.json", JSON.stringify({
+            headSha: process.env.GITHUB_SHA, basePath: "/ariadyne-ui", profile: "release",
+            wasmOptApplied: true, validatedRunId: process.env.GITHUB_RUN_ID,
+          }));
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: pages-validated-${{ github.sha }}
+          path: ${{ env.PAGES_BUNDLE }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  perf-gallery:
+    needs: [build-docs-root, build-gallery]
+    runs-on: ubuntu-latest
+    env:
+      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
+      DOCS_REQUIRED: "1"
+      DOCS_ALLOWED_PROFILES: release
+      GALLERY_PUBLIC_DIR: target/bundles/apps/gallery/release/root/public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -261,29 +373,59 @@ jobs:
           path: target/bundles/sites/docs/release/root
       - uses: actions/download-artifact@v4
         with:
-          name: docs-bundle-pages
-          path: ${{ env.PAGES_BUNDLE }}
-      - uses: actions/download-artifact@v4
-        with:
           name: gallery-bundle
           path: target/bundles/apps/gallery/release/root
       - name: Install Playwright tools
         run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-      - name: Smoke both sites and run every browser regression with no skips
+      - name: Run gallery regressions without skips
         shell: bash
         run: |
           set -euo pipefail
-          root_public=target/bundles/sites/docs/release/root/public
-          gallery_public=target/bundles/apps/gallery/release/root/public
-          pages_public="${PAGES_BUNDLE:?}/public"
-          node tools/docs-smoke.mjs --dir="$root_public" --profile=release
           report=$(mktemp)
           trap 'rm -f "$report"' EXIT
-          DOCS_PUBLIC_DIR="$root_public" GALLERY_PUBLIC_DIR="$gallery_public" DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES=release \
-            node --test --test-concurrency=2 tools/perf/test/*.test.mjs | tee "$report"
+          node --test --test-concurrency=2 tools/perf/test/phase92_corrections.test.mjs | tee "$report"
           skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
           if [[ "$skipped" != 0 ]]; then
             echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
             exit 1
           fi
-          node tools/docs-smoke.mjs --dir="$pages_public" --profile=release --base-path="/ariadyne-ui"
+
+  ssr-hydration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - uses: ./.github/actions/setup-dx
+      - name: Install Playwright tools
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+      - name: Build release hydration specimen
+        run: |
+          node tools/dev-specimen.mjs hydration --build-only --profile=release
+          shopt -s nullglob
+          dirs=(target/bundles/apps/dev-specimen/release/*/public)
+          if (( ${#dirs[@]} != 1 )); then
+            echo "Expected one hydration public directory, found ${#dirs[@]}" >&2
+            exit 1
+          fi
+          echo "HYDRATION_PUBLIC_DIR=${dirs[0]}" >> "$GITHUB_ENV"
+      - name: Run hydration regressions without skips
+        env:
+          HYDRATION_REQUIRED: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          node --test tools/perf/test/ssr_hydration.test.mjs | tee "$report"
+          skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
+          if [[ "$skipped" != 0 ]]; then
+            echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
+            exit 1
+          fi

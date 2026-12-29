@@ -33,6 +33,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `just check-features` | Clippy across all 7 Cargo feature tiers on native and wasm32 |
 | `just doc` | Zero-warning rustdoc across the workspace (`--all-features`) |
 | `just quick <component>` | Fast native minimum-tier tests + minimum-tier `wasm32` check for one component/area (prints what ran; fails closed on empty/unknown/0-test selection) |
+| `just dev <name>` | Build and serve minimum-tier gallery specimens (`dev-web`). See `just dev --list`. Combine `button`, `input`, `select` and `login-block`, or run `hydration` alone. Use `--build-only` to package or `--smoke` to test interactions |
 | `just smoke <component>` | Fast focused Playwright/Chromium smoke reusing verified `dev-web` bundles (`--fast`, `--release`, `--skip-build`; prints what ran; fails closed on empty/unknown selection or invalid/stale bundle) |
 | `just css` | Rebuild the stylesheet after touching `styles/` |
 | `just tw button` | Show the CSS behind a component's Tailwind classes |
@@ -44,12 +45,13 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 | `just docs-build [base_path]` | Full release build with fat-LTO `[profile.release]` (`opt-level = "z"`, `wasm-opt -Oz` when installed, raw + `gzip -9` reporting) for CI/Pages and final release verification |
 | `just docs-smoke` | Full headless Chromium desktop + touch-mobile docs-site smoke (`--dev`, `--fast`, `--skip-build`, `--base-path=<bp>`, `--only=<selector>`) |
 | `just perf-test-release` | Release perf suite; requires `DOCS_PUBLIC_DIR`, enforces `DOCS_REQUIRED=1` and `DOCS_ALLOWED_PROFILES` (`release,release-fast` by default), fails closed on skipped tests |
-| `just verify` | Coordinated integration gate reusing one verified root `/` bundle, one `gallery` bundle, and one `/ariadyne-ui` bundle across root `docs-smoke`, `perf-test-release` (`DOCS_REQUIRED=1`, `0` skipped tests including Composition menu clipping), and `/ariadyne-ui` `docs-smoke` (`--profile=release\|release-fast`; rejects `dev-web`) |
+| `just verify` | Root and `/ariadyne-ui` smoke, SSR hydration and gallery-backed release regressions including Composition menu clipping. Requires zero skips. Defaults to `release` and `--resume` (`--profile=release\|release-fast`, rejects `dev-web`). `--fresh` or `--no-resume` reruns all stages while allowing verified bundle reuse |
+| `just wasm-budget` | Build minimal primitives, core and LoginBlock consumers separately. Report raw and gzip -9 release sizes for Wasm and CSS, plus Wasm after `-Oz` when available. Use `--require-wasm-opt` to require optimization, `--json` for data or `--dry-run` to list builds without measuring |
 | `just parity button` | Compare with upstream in a browser. `--state=hover` runs one state, `--skip-build` reuses the last build |
 | `just integrate <sha>...` | Cherry-pick component commits, auto-regenerating generated-only conflicts |
 | `just mirror <cmd>` | Run a command in a short Btrfs mirror with bounded LRU cache retention and per-mirror locking (`--status`, `--no-sync`, `--prune-target`, `--clean`) |
 
-**Bundles & reuse:** Output bundles are isolated per profile and base path under `target/bundles/{apps,sites}/.../<profile>/<baseSlug>/public/` with a sibling `provenance.json` manifest outside `public/` (so Pages never publishes local metadata). Unchanged inputs reuse immediately with 0 repackaging; host-only edits rebuild only `docs`; embed-only edits rebuild only `docs-embed`; `gallery` is never rebuilt unless requested. Consumers fail closed on missing/corrupt manifest or files, stale source/asset digests, wrong profile, wrong base path, or cross-worktree artifacts.
+**Bundles and reuse.** Bundles live under `target/bundles/{apps,sites}/.../<profile>/<slug>/public/` by base path or specimen selection. Keep the sibling `provenance.json` private. Valid Cargo `.d` dep-info narrows the Rust sources hashed per app. Missing, stale, incomplete or ambiguous records fall back to broad source hashing. Local consumers reject invalid manifests, stale inputs, missing indexes, mismatched Wasm hashes and wrong profiles, paths or worktrees. Unchanged sites need no repackaging. Host-only or embed-only edits rebuild the affected app and site. The gallery builds separately on request.
 
 ## Rules
 
@@ -59,7 +61,7 @@ Read before you start: [docs/PLAN.md](docs/PLAN.md) for decisions and phases, [d
 4. **Never edit generated files:** `assets/ariadyne*.css`, `docs/INVENTORY.md`, generated icons. The only hand-edited field in `docs/inventory.json` is `note`.
 5. **Look up Dioxus APIs before using them.** This is 0.7.10. Much online material covers 0.5, 0.6 or 0.8 pre-releases.
 6. **Do not mark a component done** until every point below holds. Say what you did not verify.
-7. **Worker vs. coordinator verification.** Follow [docs/DEVELOPER_WORKFLOW.md](docs/DEVELOPER_WORKFLOW.md): workers iterate with focused checks (`just quick <component>`, `just smoke <component>`, or targeted `node --test`) and never run concurrent builds or benchmarks; the coordinator owns shared builds, serial benchmarks, and full pre-commit/release gates (`just check`, `just check-features`, `just check-snippets`, `just verify`).
+7. **Worker vs. coordinator verification.** Follow [docs/DEVELOPER_WORKFLOW.md](docs/DEVELOPER_WORKFLOW.md). Workers iterate with focused checks (`just quick <component>`, `just dev <name> --smoke`, `just smoke <component>`, or targeted `node --test`) and never run concurrent builds or benchmarks. The coordinator owns shared builds, serial benchmarks, `just wasm-budget` and full pre-commit/release gates (`just check`, `just check-features`, `just check-snippets`, `just verify`).
 
 ## Done
 

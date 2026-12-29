@@ -1,7 +1,9 @@
 name: Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -12,6 +14,7 @@ on:
         default: ""
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -24,12 +27,92 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
+  prepare-from-ci:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      reused: ${{ steps.base.outputs.reused }}
+    env:
+      BUNDLE: target/bundles/sites/docs/release/validated
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      CI_RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Resolve automatic Pages base path
+        id: base
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          base_path="/$REPO_NAME"
+          if [[ "${REPO_NAME,,}" == "${REPO_OWNER,,}.github.io" ]]; then
+            base_path=""
+          fi
+          echo "BASE_PATH=$base_path" >> "$GITHUB_ENV"
+          if [[ "$base_path" == /ariadyne-ui ]]; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.base.outputs.reused == 'true'
+        with:
+          name: pages-validated-${{ github.event.workflow_run.head_sha }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ env.BUNDLE }}
+      - name: Verify validated release against the tested revision
+        if: steps.base.outputs.reused == 'true'
+        run: |
+          test -f "$BUNDLE/public/index.html"
+          test -f "$BUNDLE/public/404.html"
+          test -f "$BUNDLE/public/.nojekyll"
+          test ! -e "$BUNDLE/public/provenance.json"
+          test ! -e "$BUNDLE/public/deploy-meta.json"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { verifySiteBundle } from "./tools/build-provenance.mjs";
+          const { BUNDLE, BASE_PATH, HEAD_SHA, CI_RUN_ID } = process.env;
+          const meta = JSON.parse(readFileSync(BUNDLE + "/deploy-meta.json", "utf8"));
+          assert.deepEqual(meta, {
+            headSha: HEAD_SHA, basePath: BASE_PATH, profile: "release",
+            wasmOptApplied: true, validatedRunId: CI_RUN_ID,
+          });
+          const { manifest } = verifySiteBundle(BUNDLE + "/public", {
+            expectedProfile: "release", expectedBasePath: BASE_PATH,
+            checkInputs: true, checkWorktree: false,
+          });
+          assert.equal(manifest.wasmOptApplied, true);
+          NODE
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.base.outputs.reused == 'true'
+        with:
+          path: ${{ env.BUNDLE }}/public
+          include-hidden-files: true
+
+  build-manual:
+    needs: [prepare-from-ci]
+    if: >-
+      always() && (github.event_name == 'workflow_dispatch' ||
+      (needs.prepare-from-ci.result == 'success' && needs.prepare-from-ci.outputs.reused == 'false'))
     name: Build docs site
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -114,16 +197,21 @@ jobs:
           test -f "$PUBLIC_DIR/404.html"
           test -f "$PUBLIC_DIR/.nojekyll"
           test ! -e "$PUBLIC_DIR/provenance.json"
+          test ! -e "$PUBLIC_DIR/deploy-meta.json"
           node tools/docs-smoke.mjs --dir="$PUBLIC_DIR" --profile=release --base-path="$BASE_PATH"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ env.PUBLIC_DIR }}
+          include-hidden-files: true
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: build
+    needs: [prepare-from-ci, build-manual]
+    if: >-
+      always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      (needs.prepare-from-ci.outputs.reused == 'true' || needs.build-manual.result == 'success')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
