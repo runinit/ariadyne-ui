@@ -5,7 +5,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 ## Current status
 
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9 in progress.** The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains the C3 runtime. [9.2E](PHASE_9.md#92e--menu-latency-and-rendering-costs) starts with published dropdown responsiveness. Track checkpoints and acceptance gaps in the [execution table](PHASE_9.md#execution-order).
+- **Phase 9 in progress.** [9.2E0](PERFORMANCE.md#92e0-published-comparison) reproduced slow published dropdowns. [9.2E1](PERFORMANCE.md#92e1-overlay-lifecycle) fixes a clipped Select option and leaves the menu latency gate open. Track checkpoints and acceptance gaps in the [execution table](PHASE_9.md#execution-order).
 - The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 

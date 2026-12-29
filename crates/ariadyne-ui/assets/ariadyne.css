@@ -2636,6 +2636,13 @@ div[data-slot="field-group"] {
   display: flex;
   justify-content: center;
 }
+
+/* The ScrollArea root shrinks between the arrows. Bound the actual scrolling
+   viewport too, so focusing the last option cannot put it under an arrow. */
+[data-slot="select-content"]:has(> [data-slot^="select-scroll-"])
+  > .v-list-scroll > [data-radix-select-viewport] {
+  --h: min(320px, calc(var(--radix-select-content-available-height, 60dvh) - 2 * (var(--s-2) + var(--icon-sm) + 2px)));
+}
 .v-sep {
   border: 0;
   height: 1px;

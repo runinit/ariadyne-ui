@@ -77,6 +77,61 @@ describe("Phase 9.2B-1 overlay regressions", () => {
     await server?.close();
   });
 
+  for (const [width, height, touch] of [[1280, 578, false], [390, 620, true]]) {
+    test(`Composition Variant: End stays above the scroll arrow at ${width}x${height}`, async (t) => {
+      if (requireOrSkipBundle(t, docsBundle)) return;
+      const context = await browser.newContext({
+        viewport: { width, height },
+        hasTouch: touch,
+        isMobile: touch,
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${server.origin}/docs/organism-composition`);
+        await waitForDocsReady(page, { expectMainEmbed: true, expectedReadyEmbeds: 1 });
+        const trigger = page.locator(SELECTORS.variantTrigger);
+        const content = page.locator('[data-slot="select-content"]');
+        await trigger.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        const before = await page.evaluate(() => scrollY);
+        for (const reducedMotion of ["no-preference", "reduce"]) {
+          await page.emulateMedia({ reducedMotion });
+          if (touch) await trigger.tap();
+          else await trigger.press("Enter");
+          await content.locator("[data-highlighted]").first().waitFor({ state: "visible" });
+          await page.keyboard.press("End");
+          const last = content.locator('[data-slot="select-item"]').last();
+          await last.and(page.locator(":focus")).waitFor({ state: "visible", timeout: 2000 });
+          // Check the actual clip and hit after opening motion. Comparing the item
+          // only with the inner scroll viewport misses clipping by its shorter parent.
+          await page.waitForTimeout(320);
+          const state = await last.evaluate((el) => {
+            const viewport = el.closest("[data-radix-select-viewport]");
+            const clip = viewport.parentElement.getBoundingClientRect();
+            const rect = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            return {
+              focused: el === document.activeElement,
+              hit: el.contains(hit),
+              withinClip: rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1,
+              scrollTop: viewport.scrollTop,
+              scrollbar: getComputedStyle(viewport).scrollbarWidth,
+              scrollY,
+            };
+          });
+          assert.ok(state.focused && state.hit && state.withinClip, JSON.stringify(state));
+          assert.ok(state.scrollTop > 0);
+          assert.equal(state.scrollbar, "none");
+          assert.equal(state.scrollY, before);
+          await page.keyboard.press("Escape");
+          await content.waitFor({ state: "detached", timeout: 2000 });
+          assert.ok(await trigger.evaluate((el) => el === document.activeElement));
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
   test("Bug #1: host-background-picker does not shift scrollY and restores focus on Escape", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
