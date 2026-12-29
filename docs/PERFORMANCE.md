@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2E1 overlay lifecycle](#92e1-overlay-lifecycle) after the [published comparison](#92e0-published-comparison). Performance acceptance remains open.
+**Latest local checkpoint** — [9.2E5 device evidence and review](#92e5-device-evidence-and-review). Retain the E1 Select correction and E2 resting scroll reuse. Performance acceptance remains open.
 
 ## Initial evidence · 2026-12-27
 
@@ -1061,7 +1061,7 @@ Tested the real release host (`fd13a139118c`, unchanged C3 embed) with both per-
 
 The [regression](../tools/perf/test/overlay_regressions.test.mjs) tests the parent clip, actual center hit, focus, scrolling, Escape, removal and reopening with reduced motion. Both cases failed on C3 and passed with the generated overlay CSS substituted alone. A separate typeahead check selected Dock on both viewport sizes. See `clip-negative.log`, `clip-positive.log`, `compare.log` and `generated-hit.log`.
 
-**Retained release.** `just mirror just docs-build` at root with `/embed/`, dx 0.7.12 warning against Dioxus 0.7.10, no wasm-opt. `retained/` and `SHA256SUMS` preserve the host `c074b3ed4704` and child `12c1df9bd14f`. Wasm raw / gzip -9 with filename was 4,390,410 / 1,595,999 and 6,086,820 / 2,176,697 bytes respectively. Host overlays CSS 113,598 / 15,154 → 113,818 / 15,230 bytes, embed full CSS 683,801 / 101,577 → 684,021 / 101,659 (gzip -9 -n).
+**Retained release.** `just mirror just docs-build` at root with `/embed/`, dx 0.7.12 warning against Dioxus 0.7.10, no wasm-opt. `retained/` and `SHA256SUMS` preserve the host `c074b3ed4704` and child `12c1df9bd14f`. Wasm raw / GNU gzip -9 -n was 4,390,410 / 1,595,999 and 6,086,820 / 2,176,697 bytes respectively. Host overlays CSS 113,598 / 15,154 → 113,818 / 15,230 bytes, embed full CSS 683,801 / 101,577 → 684,021 / 101,659 (gzip -9 -n).
 
 One fresh normal-probe visit per arm and case under E0 conditions, C3 then correction (`quick.log`). All 32 opens, dismissals and checks passed, including two reversals and a true remount per visit. Composition pointer ready 1,078 → 1,063 ms, processing 26.3 / 5.4 / 5.9 / 16.4 → 25.9 / 5.5 / 6.4 / 16.4 ms and first usable 28.3 → 27.6 ms. Sort notes pointer ET 40 / 32 / 16 / 24 ms both. Touch Composition ET 40 / 56 / 56 / 56 → 48 / 64 / 56 / 56. Scattered main-only Assembly 152 / 120 / 56 / 64 → 152 / 136 / 88 / 64. First reopen split 70.2 / 5.5 / 44.3 → 85.7 / 5.6 / 44.7 ms before click / processing / residual with actual spacing 215.8 → 220.0 ms.
 
@@ -1126,6 +1126,45 @@ On that last Replay every changed sample with a previous gathering callback (860
 **Cost.** The initial probe in `current-cost/` failed validation by including reads from later lane work in the next sample. Keep that failure and the intermediate `cost-trial/`. The final [counter](../tools/perf/e3-cost.mjs) scopes each bracket to one callback, from first left getter through entry to particle clear. In `by-callback/cost.json`, 225 callbacks × 9 parts × 5 distinct fields, 10,125 verified reads. Of these, 118 gathering callbacks took 0.2 ms median, 0.3 ms nearest-rank p95 and 1.2 ms maximum including Wasm crossings, parsing, map creation, wrappers and validation bookkeeping before clear. Timer granularity about 0.1 ms. After settling, five batches of 100 iterations of the native JS getters on those nine parts took 0.7 ms median per batch vs 0.0 for the empty loop.
 
 Separately, `parser.py`, `cost.rs` and `wasm.mjs` replay nine captured D3 moving-part tuples in isolated optimized Wasm. Ten 12,000-iteration batches per mode after warmup, alternating order. Median µs per nine parts were 0.033 control, 1.217 parse, 0.425 map with cloned keys, 1.604 combined. These isolated controls exclude DOM crossings and cannot be subtracted from the instrumented bracket to estimate unobserved runtime.
+
+## 9.2E4 rendering efficiency
+
+**Decision.** Keep the current SVG path and independent graphics owners. E2 reports 0.041–0.062 ms per tick in serialization for one active control and 4.958–5.290 ms for 100. That warrants revisiting the isolated [D2 formatter](#92d2-dense-svg-motion). There is no new explanation for its touch regression or evidence that a backend change would remove the bottleneck.
+
+Rechecked the preserved experiment, without reintroducing its code into E2. Both D2 path comparisons passed (29,500 paths each). Path cost fell from 6.887 to 1.252 ms in the dense diagnostic. Across three uninstrumented release pairs, sparse callback p95 stayed under 1.6 ms, dense median callback p95 fell 30.514 → 26.036 ms, and all six dense interval p95s stayed at 33.4 ms. D2's style work and unequal draw counts prevent attributing the remaining cost to raster alone.
+
+**Input gate.** `target/perf/phase92e4/verify.py` and `verify.log` re-read D2's original a1–a3 raw events, checking both Wasm hashes against the saved releases for every arm. Each cell has 30 fresh visits, ten per batch. First reopen, emulated touch, actual pointerdown start to pointerdown start for spacing, pointerdown start to click processing start for pre-click. Median / interpolated p95 in ms.
+
+| Assembly condition | First dismissal | Spacing | Pre-click | Click work | Reopen ET |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Immediate C3 | 24.5 / 64.0 | 280.7 / 327.4 | 55.8 / 71.9 | 5.2 / 5.5 | 96 / 120 |
+| Immediate D2 | 51.3 / 71.6 | 304.1 / 320.2 | 70.2 / 84.8 | 5.2 / 5.6 | 120 / 136 |
+| Matched C3 | 52.1 / 65.6 | 386.9 / 399.4 | 70.3 / 102.1 | 14.2 / 15.2 | 120 / 136 |
+| Matched D2 | 51.4 / 64.6 | 386.7 / 400.1 | 69.7 / 95.7 | 14.2 / 16.4 | 120 / 136 |
+
+One missing matched C3 click leaves 29 pre-click and click observations. Immediate first dismissals over 39 ms rose from 11 to 18 of 30. Desktop first-open ET median rose 72 → 88 ms. The original Composition failure and failed repeat remain in D2. Similar matched-cadence ET does not resolve the longer immediate path. No new shipping candidate or acceptance sweep.
+
+## 9.2E5 device evidence and review
+
+**Stop for review before 9.3, 2026-12-28 Toronto.** The user's assessment of the frozen E1 preview on their phone was “They do feel a bit snappier on my phone.. still a few hiccups and stutters.. and the initial load is a bit slow”. This is qualitative feedback on `06706d8`. Device model, refresh, network state, thermal state and presented frames were not captured. No E2 phone comparison. Two physical Android entries were discoverable, with no designated isolated test profile. Neither was opened. No iOS simulator on this Linux host. System Firefox is present, only Chromium is wired into this lab. The [9.1 gaps](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) remain open.
+
+**Startup and delivery.** The preview operator fetched 15 recorded Composition URLs, totaling 4,233,587 HTTP body bytes including approximately 1.44 MB host and 1.94 MB embed Brotli Wasm. Two identical font pairs under distinct URLs accounted for 307,632 duplicate bytes. These are response sizes, not a phone waterfall. E1 used revalidation and no wasm-opt. A separate delivery comparison should isolate shared font URLs, cache reuse and optimized Wasm one at a time, measuring fresh and returning visits. The preview stayed frozen.
+
+**Retained release.** E2 `0e03b65`, `target/perf/phase92e2/scroll/docs.sha256`, same local toolchain as E1. Host `376f66b279ec` 4,390,702 / 1,596,024 bytes, child `20486999e13b` 6,087,117 / 2,176,756 bytes raw / GNU gzip -9 -n. Increases over E1 were 292 / 25 and 297 / 59 bytes. Static release smoke passed 40/40. The final digest-checked `just perf-test-release` passed 93/93 with zero skips using the matching gallery. In the E0 recheck (`phase92e3/recheck`) all 16 actions passed. Light desktop Composition first / immediate / repeat / remount processing was 25.8 / 5.1 / 5.6 / 16.0 ms and Sort notes 25.6 / 4.5 / 4.6 / 11.5. First mount and remount still exceed 10 ms.
+
+**Mobile diagnostics.** See `target/perf/phase92e5/{phone.mjs,current,explicit,tails.py}`. E0 normal probe plus a top-level callback and long-task observer, unthrottled Chromium 159, 780M Vulkan, mains power, ~60 Hz, 390 × 844 touch emulation, normal motion. Three fresh contexts against loopback, one per row, actual docs and main embed. Four taps with Escape dismissal, two reversals and confirmed removal before remount. Then drag down the page 153 px and back with touch, pause and repeat in the same document. Warm here means an already running page. The second sequence rechecks the hit target before each tap. All 24 actions passed. Assembly reported 144 particles at every tap. The third row explicitly activated Profile and Replay after readiness. All four initial taps occurred while assembling, the scroll and later four while usable.
+
+| Route | FCP / primary ready (ms) | First sequence ET (ms) | Warm sequence ET (ms) | First / warm immediate spacing (ms) |
+| --- | ---: | --- | --- | ---: |
+| Composition | 448 / 872 | 48 / 64 / 56 / 64 | 56 / 56 / 72 / 64 | 95.9 / 92.8 |
+| Assembly scattered | 380 / 833 | 152 / 96 / 64 / 72 | 56 / 72 / 64 / 64 | 191.6 / 100.9 |
+| Assembly Replay → settled | 448 / 887 | 88 / 72 / 64 / 72 | 32 / 24 / 32 / 32 | 252.3 / 85.1 |
+
+**Tap responsiveness.** On the slowest scattered opening, 88.9 ms elapsed before click processing, 21.5 ms in click and 41.6 ms residual. First reversal was 58.6 / 5.5 / 31.9 ms. On Composition the first reversal was 32.7 / 6.1 / 25.2. Replay and settled have different motion and spacing. Single visits cannot establish a speedup or explain the user's phone. The 20 ms visible response goal remains unmeasured.
+
+**Slow frames.** Count adjacent top-level rAF timestamp gaps by the callback arrival window. Before the first sequence on Composition and scattered Assembly, respectively, 5/12 and 7/12 exceeded 25 ms, maxima 349.9 and 300.0 ms. Startup long tasks were 325 and 101 ms, 273 and 116 ms. The separate Replay visit had 324 and 114 ms startup tasks and a 66 ms task during setup. During the initial menu sequences, 0/47, 3/61 and 1/69 gaps exceeded 25 ms with maxima 16.8, 33.4 and 33.3 ms. All scroll (104 / 109 / 108 intervals) and warm (48 / 49 / 40) windows peaked at 16.8 ms or less. The largest stalls clustered at startup here. Callback intervals cannot count dropped or presented frames, and occasional warm phone stutter remains unresolved.
+
+**Review.** Keep E1's center-hit correction and E2's resting scroll reuse locally. The large reduction in redundant draw work applies to the measured 500-host case. The [hosted clip residual](#92e1-overlay-lifecycle), upstream differences, Composition readiness scroll, Assembly touch delay, dense cadence, CSS-only position invalidation, pose ordering, delivery and presentation evidence remain open. Keep Full as the default. Defer Balanced, Lightweight, Auto, public settings and automatic switching until a modest device isolates decoration cost. Preserve control geometry, focus, reduced motion and direct feedback. No 9.3 work.
 
 ## 9.2 · Optimization experiments in priority order
 
