@@ -3,11 +3,14 @@
 mod common;
 
 use ariadyne_ui::blocks::{
-    DashboardShell, DashboardToolbar, DraftMoneyInput, FormErrorSummary, FormFieldError,
-    FormWizardShell, LoginAuthState, LoginBlock, LoginCredentials, MetricCard, MoneyCents,
-    OrderLayoutShell, OrderReviewCard, OrderTotals, OrderTotalsCard, PasswordField, ReviewRow,
-    ReviewSummaryList, StepIndicator, SubmitGuard, SubmitOutcome, SwitchableMetricsPanel,
-    WizardStep, build_interval_series, wizard_step_progress,
+    BasisPoints, DashboardShell, DashboardToolbar, DraftMoneyInput, FormErrorSummary,
+    FormFieldError, FormWizardShell, LoginAuthState, LoginBlock, LoginCredentials, MetricCard,
+    MoneyCents, OrderLayoutShell, OrderReviewCard, OrderTotals, OrderTotalsCard, PasswordField,
+    ReviewRow, ReviewSummaryList, StepIndicator, SubmitGuard, SubmitOutcome,
+    SwitchableMetricsPanel, VirtualListViewport, VirtualTableCell, VirtualTableHeaderCell,
+    VirtualTableRow, VirtualTableShell, WizardStep, apply_watchlist_tick, build_interval_series,
+    compute_virtual_window, generate_batch_ticks, generate_watchlist_instruments,
+    wizard_step_progress,
 };
 use ariadyne_ui::motion::theme_transition::{
     ThemeChangeDetails, ThemeMode, ThemeRevealOptions, apply_theme,
@@ -285,6 +288,63 @@ fn blocks_dashboard_chart_free_compiles_and_renders_under_primitives() {
             "v-block-toolbar",
             "v-block-card",
             "Accessible interval table",
+        ],
+    );
+}
+
+#[test]
+fn blocks_virtual_table_compiles_and_renders_under_primitives() {
+    let bps = BasisPoints::new(125);
+    assert_eq!(bps.as_i32(), 125);
+    assert_eq!(bps.format_percent(), "+1.25%");
+
+    let html = common::render(|| {
+        let mut rows = generate_watchlist_instruments(10_000);
+        let total_rows = rows.len();
+        let window = compute_virtual_window(total_rows, 44, 0.0, 440.0, 4);
+        let updates = generate_batch_ticks(total_rows, 1, 8, Some(window.range()));
+        let _updated = apply_watchlist_tick(&mut rows, 1, &updates);
+        let start = window.start;
+        let visible = rows.get(window.range()).unwrap_or(&[]).to_vec();
+
+        rsx! {
+            VirtualTableShell {
+                toolbar: rsx! { span { "10,000 instruments" } },
+                status: rsx! { span { "{total_rows} rows" } },
+                VirtualListViewport {
+                    total_rows,
+                    window,
+                    row_height_px: Some(44),
+                    aria_label: "Watchlist preview",
+                    header: rsx! {
+                        div { role: "row",
+                            VirtualTableHeaderCell { "Symbol" }
+                            VirtualTableHeaderCell { numeric: true, "Last" }
+                            VirtualTableHeaderCell { numeric: true, "Change" }
+                        }
+                    },
+                    for (offset, inst) in visible.into_iter().enumerate() {
+                        VirtualTableRow {
+                            key: "{inst.id}",
+                            row_index: start + offset,
+                            selected: offset == 0,
+                            VirtualTableCell { "{inst.symbol}" }
+                            VirtualTableCell { numeric: true, "{inst.last_cents.format_usd()}" }
+                            VirtualTableCell { numeric: true, "{inst.change_bps.format_percent()}" }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            "v-block-vtable-shell",
+            r#"data-morph-isolate="""#,
+            r#"role="grid""#,
+            r#"aria-rowcount="10000""#,
+            r#"aria-rowindex="1""#,
         ],
     );
 }

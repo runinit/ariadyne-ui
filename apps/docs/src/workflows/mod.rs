@@ -4,6 +4,7 @@ mod dashboard;
 mod login;
 mod multi_step_form;
 mod order;
+mod watchlist;
 
 use crate::{
     brand::{SiteFooter, SiteHeader},
@@ -41,7 +42,7 @@ impl WorkflowThemeChoice {
     }
 }
 
-/// Top-level `/workflows` route wrapping all four reference workflows in a live `ThemeScope`.
+/// Top-level `/workflows` route wrapping all five reference workflows in a live `ThemeScope`.
 #[component]
 pub(crate) fn Workflows() -> Element {
     let custom_spec = use_hook(workflow_custom_theme);
@@ -72,7 +73,7 @@ pub(crate) fn Workflows() -> Element {
                     Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Slice 3A · Reference apps" }
                     h1 { class: "wf-title", "Reference workflows" }
                     p { class: "wf-subtitle",
-                        "Four end-to-end applications built directly on ThemeScope, Density, MotionPolicy, and SurfaceStyle. Switch any axis below mid-edit without remounting drafts, menus, focus, or selection."
+                        "Five end-to-end applications built directly on ThemeScope, Density, MotionPolicy, and SurfaceStyle. Switch any axis below mid-edit without remounting drafts, menus, focus, or selection."
                     }
                 }
 
@@ -280,6 +281,11 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                     value: "multi-step".to_string(),
                     "Multi-step form"
                 }
+                TabsTrigger {
+                    "data-testid": "wf-tab-watchlist",
+                    value: "watchlist".to_string(),
+                    "Watchlist (10k)"
+                }
             }
 
             TabsContent {
@@ -309,6 +315,13 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                 force_mount: true,
                 hidden: current != "multi-step",
                 multi_step_form::MultiStepFormWorkflow { cut_primary }
+            }
+            TabsContent {
+                class: "wf-tab-panel",
+                value: "watchlist".to_string(),
+                force_mount: true,
+                hidden: current != "watchlist",
+                watchlist::WatchlistWorkflow { cut_primary, active: current == "watchlist" }
             }
         }
 

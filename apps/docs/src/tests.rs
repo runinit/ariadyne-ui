@@ -475,7 +475,7 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
 }
 
 #[test]
-fn workflows_route_renders_all_four_reference_workflows_via_ssr() {
+fn workflows_route_renders_all_five_reference_workflows_via_ssr() {
     let html = render_route("/workflows");
     for expected in [
         r#"data-testid="wf-presentation-bar""#,
@@ -501,6 +501,13 @@ fn workflows_route_renders_all_four_reference_workflows_via_ssr() {
         r#"data-testid="login-reveal-toggle""#,
         r#"data-testid="msf-step-indicator""#,
         r#"data-testid="msf-name""#,
+        r#"data-testid="wf-tab-watchlist""#,
+        r#"data-testid="watchlist-viewport""#,
+        r#"data-morph-isolate="""#,
+        r#"aria-rowcount="10000""#,
+        r#"data-testid="watchlist-batch-tick""#,
+        r#"data-testid="watchlist-stream-toggle""#,
+        r#"data-testid="watchlist-order-price""#,
     ] {
         assert!(
             html.contains(expected),
