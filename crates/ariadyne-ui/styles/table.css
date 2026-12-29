@@ -1,4 +1,4 @@
-/* deviates: dx lightningcss rewrites :dir(rtl) to :lang(...), breaking dir="rtl" without lang */
+/* deviates: Respect table density and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* Cross-part state, scrollbar, and row interaction cascade. */
 .v-table-demo {
   display: grid;
@@ -141,7 +141,7 @@
   min-width: 480px;
 }
 [data-slot="table"][data-appearance="ledger"] td {
-  height: 54px;
+  height: min(54px, var(--table-row, 54px));
   border-bottom: 1px solid var(--v-edge);
 }
 [data-slot="table"][data-appearance="ledger"] .v-table__record-number {
@@ -151,8 +151,8 @@
   min-width: 690px;
 }
 [data-slot="table"][data-appearance="rich"] td {
-  height: 96px;
-  padding-block: var(--s-4);
+  height: var(--table-rich-row, 96px);
+  padding-block: var(--table-rich-pad-y, var(--s-4));
   border-bottom: 1px solid var(--v-edge);
 }
 [data-slot="table"][data-appearance="rich"] .v-table__record-number {

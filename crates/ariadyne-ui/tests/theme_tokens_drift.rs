@@ -168,7 +168,7 @@ fn extract_inline_token<'a>(style: &'a str, token: &str) -> Option<&'a str> {
 }
 
 #[test]
-fn tokens_css_matches_paper_core_79_and_chart_tokens_without_drift() {
+fn tokens_css_matches_paper_core_chart_and_market_tokens_without_drift() {
     let root_light = parse_top_level_rule_props(TOKENS_CSS, ":root");
     let root_dark_overrides = parse_top_level_rule_props(TOKENS_CSS, r#":root[data-mode="dark"]"#);
     let mut root_dark = root_light.clone();
@@ -244,12 +244,63 @@ fn tokens_css_matches_paper_core_79_and_chart_tokens_without_drift() {
                  (resolved {actual:?}) != rust={expected:?}"
             );
         }
+
+        let market = resolved.market_css_vars();
+        assert_eq!(market.len(), 20);
+        assert_eq!(&resolved.css_vars()[79 + 16..], market);
+        let mut generated = format!("/* @generated-market-tokens:{mode_label}:start */\n");
+        for (name, expected) in market {
+            assert_eq!(rule_map.get(*name), Some(expected), "{mode_label}: {name}");
+            assert_eq!(resolved.token(name), Some(expected.as_str()));
+            assert_eq!(
+                extract_inline_token(resolved.inline_style(), name),
+                Some(expected.as_str())
+            );
+            generated.push_str(&format!("{name}:{expected};\n"));
+        }
+        generated.push_str(&format!("/* @generated-market-tokens:{mode_label}:end */"));
+        assert!(
+            TOKENS_CSS.contains(&generated),
+            "{mode_label}: market block drift"
+        );
+
+        for [ink, tint] in market.as_chunks::<2>().0 {
+            let checks: Vec<_> = resolved
+                .checks()
+                .iter()
+                .filter(|check| format!("--v-{}", check.role) == ink.0)
+                .collect();
+            assert_eq!(checks.len(), 4, "{mode_label}: {}", ink.0);
+            for surface in [
+                ContrastBackground::Canvas,
+                ContrastBackground::Paper,
+                ContrastBackground::Inset,
+            ] {
+                assert!(checks.iter().any(|check| check.background == surface));
+            }
+            assert!(
+                checks
+                    .iter()
+                    .all(|check| check.foreground.to_hex() == ink.1)
+            );
+            assert!(checks.iter().any(|check| {
+                format!("--v-{}", check.background) == tint.0
+                    && check.background_color.to_hex() == tint.1
+            }));
+        }
+
+        let down = resolved.token("--v-market-down").unwrap();
+        let rejected = resolved.token("--v-exec-rejected").unwrap();
+        let danger = resolved.token("--v-danger-ink").unwrap();
+        assert_ne!(down, danger);
+        assert_ne!(rejected, danger);
+        assert_ne!(down, rejected);
     }
 }
 
 #[test]
 fn contrast_sweep_enforces_wcag_minimums_and_reports_saturation() {
-    let slider_stops: Vec<f64> = (0..=20).map(|step| f64::from(step * 5)).collect();
+    let slider_stops: Vec<f64> = (0..=100).map(f64::from).collect();
     let boundary_inputs = [
         -50.0, -0.01, 0.0, 0.5, 12.5, 33.333, 59.9, 60.0, 60.1, 99.5, 100.0, 150.0,
     ];
@@ -295,7 +346,17 @@ fn contrast_sweep_enforces_wcag_minimums_and_reports_saturation() {
                         | ThemeRole::StatusWarnInk
                         | ThemeRole::StatusDangerInk
                         | ThemeRole::StatusInfoInk
-                        | ThemeRole::StatusPendingInk => WCAG_TEXT_MIN,
+                        | ThemeRole::StatusPendingInk
+                        | ThemeRole::MarketUp
+                        | ThemeRole::MarketDown
+                        | ThemeRole::MarketFlat
+                        | ThemeRole::MarketBid
+                        | ThemeRole::MarketAsk
+                        | ThemeRole::ExecFilled
+                        | ThemeRole::ExecPartial
+                        | ThemeRole::ExecWorking
+                        | ThemeRole::ExecStale
+                        | ThemeRole::ExecRejected => WCAG_TEXT_MIN,
                         ThemeRole::Edge
                         | ThemeRole::SelectionEdge
                         | ThemeRole::FocusRing

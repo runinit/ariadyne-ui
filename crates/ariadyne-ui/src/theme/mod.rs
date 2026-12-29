@@ -34,8 +34,8 @@ pub use scope::{
 #[cfg(feature = "overlays")]
 pub(crate) use scope::{fallback_resolved, resolve_effective};
 pub use spec::{
-    CHART_ROLES, ChartPaletteSpec, ChartRole, RoleOverrides, SemanticSeeds, StructureColors,
-    ThemeAccents, ThemeId, ThemeSpec, ThemeSurfaces, ThemeVariant,
+    CHART_ROLES, ChartPaletteSpec, ChartRole, ExecutionTone, MarketRole, RoleOverrides,
+    SemanticSeeds, StructureColors, ThemeAccents, ThemeId, ThemeSpec, ThemeSurfaces, ThemeVariant,
 };
 pub use storage::{
     LEGACY_APPEARANCE_STORAGE_KEY, StorageError, THEME_PREFERENCES_VERSION, THEME_STORAGE_KEY,

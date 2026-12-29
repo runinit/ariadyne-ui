@@ -409,15 +409,15 @@
 }
 
 .v-block-vtable-dir[data-dir="up"] {
-  color: var(--v-olive-ink);
+  color: var(--v-market-up);
 }
 
 .v-block-vtable-dir[data-dir="down"] {
-  color: var(--v-danger-ink);
+  color: var(--v-market-down);
 }
 
 .v-block-vtable-dir[data-dir="flat"] {
-  color: var(--v-text-2);
+  color: var(--v-market-flat);
 }
 
 [data-density="compact"] .v-block-vtable-head,

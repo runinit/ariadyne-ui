@@ -2,7 +2,7 @@
 
 use super::{
     color::{ColorParseError, Rgb, Rgba, composited_contrast_ratio},
-    spec::{SemanticSeeds, ThemeSpec, ThemeVariant, is_valid_id},
+    spec::{ExecutionTone, MarketRole, SemanticSeeds, ThemeSpec, ThemeVariant, is_valid_id},
 };
 use crate::motion::theme_transition::ThemeMode;
 use std::{error::Error, fmt};
@@ -66,6 +66,26 @@ pub enum ThemeRole {
     ChartNegative,
     /// Semantic neutral chart series (`--chart-neutral`).
     ChartNeutral,
+    /// Rising price ink (`--v-market-up`).
+    MarketUp,
+    /// Falling price ink (`--v-market-down`).
+    MarketDown,
+    /// Unchanged price ink (`--v-market-flat`).
+    MarketFlat,
+    /// Bid quote ink (`--v-market-bid`).
+    MarketBid,
+    /// Ask quote ink (`--v-market-ask`).
+    MarketAsk,
+    /// Filled order ink (`--v-exec-filled`).
+    ExecFilled,
+    /// Partially filled order ink (`--v-exec-partial`).
+    ExecPartial,
+    /// Working order ink (`--v-exec-working`).
+    ExecWorking,
+    /// Stale feed ink (`--v-exec-stale`).
+    ExecStale,
+    /// Rejected order ink (`--v-exec-rejected`).
+    ExecRejected,
 }
 
 impl fmt::Display for ThemeRole {
@@ -93,6 +113,16 @@ impl fmt::Display for ThemeRole {
             Self::ChartPositive => "chart-positive",
             Self::ChartNegative => "chart-negative",
             Self::ChartNeutral => "chart-neutral",
+            Self::MarketUp => "market-up",
+            Self::MarketDown => "market-down",
+            Self::MarketFlat => "market-flat",
+            Self::MarketBid => "market-bid",
+            Self::MarketAsk => "market-ask",
+            Self::ExecFilled => "exec-filled",
+            Self::ExecPartial => "exec-partial",
+            Self::ExecWorking => "exec-working",
+            Self::ExecStale => "exec-stale",
+            Self::ExecRejected => "exec-rejected",
         })
     }
 }
@@ -122,6 +152,26 @@ pub enum ContrastBackground {
     StatusInfoBg,
     /// Status pending background (`--status-pending-bg`).
     StatusPendingBg,
+    /// Rising price tint (`--v-market-up-soft`).
+    MarketUpSoft,
+    /// Falling price tint (`--v-market-down-soft`).
+    MarketDownSoft,
+    /// Unchanged price tint (`--v-market-flat-soft`).
+    MarketFlatSoft,
+    /// Bid quote tint (`--v-market-bid-soft`).
+    MarketBidSoft,
+    /// Ask quote tint (`--v-market-ask-soft`).
+    MarketAskSoft,
+    /// Filled order tint (`--v-exec-filled-bg`).
+    ExecFilledBg,
+    /// Partially filled order tint (`--v-exec-partial-bg`).
+    ExecPartialBg,
+    /// Working order tint (`--v-exec-working-bg`).
+    ExecWorkingBg,
+    /// Stale feed tint (`--v-exec-stale-bg`).
+    ExecStaleBg,
+    /// Rejected order tint (`--v-exec-rejected-bg`).
+    ExecRejectedBg,
 }
 
 impl fmt::Display for ContrastBackground {
@@ -138,6 +188,16 @@ impl fmt::Display for ContrastBackground {
             Self::StatusDangerBg => f.write_str("status-danger-bg"),
             Self::StatusInfoBg => f.write_str("status-info-bg"),
             Self::StatusPendingBg => f.write_str("status-pending-bg"),
+            Self::MarketUpSoft => f.write_str("market-up-soft"),
+            Self::MarketDownSoft => f.write_str("market-down-soft"),
+            Self::MarketFlatSoft => f.write_str("market-flat-soft"),
+            Self::MarketBidSoft => f.write_str("market-bid-soft"),
+            Self::MarketAskSoft => f.write_str("market-ask-soft"),
+            Self::ExecFilledBg => f.write_str("exec-filled-bg"),
+            Self::ExecPartialBg => f.write_str("exec-partial-bg"),
+            Self::ExecWorkingBg => f.write_str("exec-working-bg"),
+            Self::ExecStaleBg => f.write_str("exec-stale-bg"),
+            Self::ExecRejectedBg => f.write_str("exec-rejected-bg"),
         }
     }
 }
@@ -303,7 +363,9 @@ pub struct ResolvedTheme {
     core_vars: Vec<(&'static str, String)>,
     /// Dedicated semantic and scale chart custom properties.
     chart_vars: Vec<(&'static str, String)>,
-    /// Combined CSS custom property list (`core_vars` + `chart_vars`).
+    /// Market and execution foregrounds paired with their tinted backgrounds.
+    market_vars: Vec<(&'static str, String)>,
+    /// Core, chart, and market custom properties in declaration order.
     all_vars: Vec<(&'static str, String)>,
     /// Pre-formatted inline CSS declaration string (`--k:v;...`).
     inline_css: String,
@@ -343,6 +405,7 @@ impl ResolvedTheme {
             ],
             core_vars: Vec::new(),
             chart_vars: Vec::new(),
+            market_vars: Vec::new(),
             all_vars: Vec::new(),
             inline_css: String::new(),
             checks: Vec::new(),
@@ -350,7 +413,7 @@ impl ResolvedTheme {
         }
     }
 
-    /// Returns all resolved CSS custom properties (79 core tokens plus dedicated chart tokens).
+    /// Returns all resolved core, chart, market and execution CSS custom properties.
     pub fn css_vars(&self) -> &[(&'static str, String)] {
         &self.all_vars
     }
@@ -363,6 +426,11 @@ impl ResolvedTheme {
     /// Returns the dedicated chart CSS custom properties (`--chart-*`).
     pub fn chart_css_vars(&self) -> &[(&'static str, String)] {
         &self.chart_vars
+    }
+
+    /// Returns the ten market and execution foreground/background pairs in CSS order.
+    pub fn market_css_vars(&self) -> &[(&'static str, String)] {
+        &self.market_vars
     }
 
     /// Returns the pre-formatted CSS custom property declarations for inline `style`.
@@ -575,7 +643,7 @@ pub fn resolve_variant(variant: &ThemeVariant, contrast: f64) -> Result<Resolved
         (ContrastBackground::Inset, inset),
     ];
 
-    let mut checks = Vec::with_capacity(32);
+    let mut checks = Vec::with_capacity(96);
     let mut diagnostics = Vec::new();
 
     // 1. Resolve accent fills & on-accent foreground (including 78% Bento hint opacity).
@@ -1106,9 +1174,95 @@ pub fn resolve_variant(variant: &ThemeVariant, contrast: f64) -> Result<Resolved
         ("--chart-div-pos", div[2].to_hex()),
     ];
 
-    let mut all_vars = Vec::with_capacity(core_vars.len() + chart_vars.len());
+    // 6. Financial text must also work outside its paired tint, e.g. in plain table cells.
+    let down = Rgb::new(0xc7, 0x43, 0x54);
+    let neutral = semantics.neutral.unwrap_or(secondary);
+    let market = |role: MarketRole| (role.token_name(), role.soft_token_name(), 4.8);
+    let execution = |tone: ExecutionTone| (tone.token_name(), tone.bg_token_name(), 5.0);
+    let market_defs = [
+        (
+            ThemeRole::MarketUp,
+            ContrastBackground::MarketUpSoft,
+            semantics.positive,
+            market(MarketRole::Up),
+        ),
+        (
+            ThemeRole::MarketDown,
+            ContrastBackground::MarketDownSoft,
+            down,
+            market(MarketRole::Down),
+        ),
+        (
+            ThemeRole::MarketFlat,
+            ContrastBackground::MarketFlatSoft,
+            neutral,
+            market(MarketRole::Flat),
+        ),
+        (
+            ThemeRole::MarketBid,
+            ContrastBackground::MarketBidSoft,
+            semantics.info.mix(semantics.positive, 0.45),
+            market(MarketRole::Bid),
+        ),
+        (
+            ThemeRole::MarketAsk,
+            ContrastBackground::MarketAskSoft,
+            semantics.warning.mix(down, 0.45),
+            market(MarketRole::Ask),
+        ),
+        (
+            ThemeRole::ExecFilled,
+            ContrastBackground::ExecFilledBg,
+            semantics.positive,
+            execution(ExecutionTone::Filled),
+        ),
+        (
+            ThemeRole::ExecPartial,
+            ContrastBackground::ExecPartialBg,
+            semantics.info,
+            execution(ExecutionTone::Partial),
+        ),
+        (
+            ThemeRole::ExecWorking,
+            ContrastBackground::ExecWorkingBg,
+            semantics.warning,
+            execution(ExecutionTone::Working),
+        ),
+        (
+            ThemeRole::ExecStale,
+            ContrastBackground::ExecStaleBg,
+            neutral,
+            execution(ExecutionTone::Stale),
+        ),
+        (
+            ThemeRole::ExecRejected,
+            ContrastBackground::ExecRejectedBg,
+            Rgb::new(0xa8, 0x3b, 0x62),
+            execution(ExecutionTone::Rejected),
+        ),
+    ];
+    let mut market_vars = Vec::with_capacity(market_defs.len() * 2);
+    for (role, bg_kind, seed, (ink_key, bg_key, base)) in market_defs {
+        let bg = tint(seed, default_weight);
+        let ink = resolve_checked_ink(
+            role,
+            seed,
+            None,
+            end,
+            &[surfaces[0], surfaces[1], surfaces[2], (bg_kind, bg)],
+            base + amount * 2.0,
+            WCAG_TEXT_MIN,
+            &mut checks,
+            &mut diagnostics,
+        )?;
+        market_vars.push((ink_key, ink.to_hex()));
+        market_vars.push((bg_key, bg.to_hex()));
+    }
+
+    let mut all_vars = Vec::with_capacity(core_vars.len() + chart_vars.len() + market_vars.len());
     all_vars.extend(core_vars.iter().cloned());
     all_vars.extend(chart_vars.iter().cloned());
+    all_vars.extend(market_vars.iter().cloned());
 
     let mut inline_css = String::with_capacity(all_vars.len() * 24);
     for (name, value) in &all_vars {
@@ -1129,6 +1283,7 @@ pub fn resolve_variant(variant: &ThemeVariant, contrast: f64) -> Result<Resolved
         accents: resolved_accents,
         core_vars,
         chart_vars,
+        market_vars,
         all_vars,
         inline_css,
         checks,

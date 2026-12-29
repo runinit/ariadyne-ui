@@ -4,9 +4,7 @@
 Mirrors `resolve_theme(&paper_theme(), mode, 60.0)` from `crates/ariadyne-ui/src/theme/`
 using JS half-up rounding (`math.floor(v + 0.5)`) and 18-step contrast bisection.
 
-Only the two delimited regions are touched:
-  - `/* @generated-tokens:light:start */` .. `/* @generated-tokens:light:end */`
-  - `/* @generated-tokens:dark:start */`  .. `/* @generated-tokens:dark:end */`
+Only the light and dark @generated-tokens and @generated-market-tokens blocks are touched.
 
 Usage:
   python3 tools/tokens.py          # rewrite generated blocks (same as --write)
@@ -171,6 +169,21 @@ def lift_accent_for_ink(
     return mix(accent, target_pole, high)
 
 
+def resolve_paper_accents(variant: dict):
+    dark_min = min_accent_hint_contrast(DEFAULT_ACCENT_INK, PAPER_ACCENTS)
+    if dark_min >= WCAG_TEXT_MIN:
+        chosen_ink = DEFAULT_ACCENT_INK
+    else:
+        light_min = min_accent_hint_contrast((0xFF, 0xFF, 0xFF), PAPER_ACCENTS)
+        chosen_ink = (0xFF, 0xFF, 0xFF) if light_min > dark_min else DEFAULT_ACCENT_INK
+
+    lift_pole = (0xFF, 0xFF, 0xFF) if (chosen_ink == DEFAULT_ACCENT_INK and variant["dark"]) else (
+        variant["paper"] if chosen_ink == DEFAULT_ACCENT_INK else DEFAULT_LIGHT_POLE
+    )
+    resolved_accents = [lift_accent_for_ink(c, chosen_ink, lift_pole) for c in PAPER_ACCENTS]
+    return chosen_ink, resolved_accents
+
+
 def resolve_paper_core_79(variant: dict, contrast: float = DEFAULT_CONTRAST) -> list[tuple[str, str]]:
     clamped = max(0.0, min(100.0, contrast))
     amount = clamped / 100.0
@@ -182,17 +195,7 @@ def resolve_paper_core_79(variant: dict, contrast: float = DEFAULT_CONTRAST) -> 
     end = DEFAULT_DARK_POLE if dark else DEFAULT_LIGHT_POLE
     surfaces = [canvas, paper, inset]
 
-    dark_min = min_accent_hint_contrast(DEFAULT_ACCENT_INK, PAPER_ACCENTS)
-    if dark_min >= WCAG_TEXT_MIN:
-        chosen_ink = DEFAULT_ACCENT_INK
-    else:
-        light_min = min_accent_hint_contrast((0xFF, 0xFF, 0xFF), PAPER_ACCENTS)
-        chosen_ink = (0xFF, 0xFF, 0xFF) if light_min > dark_min else DEFAULT_ACCENT_INK
-
-    lift_pole = (0xFF, 0xFF, 0xFF) if (chosen_ink == DEFAULT_ACCENT_INK and dark) else (
-        paper if chosen_ink == DEFAULT_ACCENT_INK else DEFAULT_LIGHT_POLE
-    )
-    resolved_accents = [lift_accent_for_ink(c, chosen_ink, lift_pole) for c in PAPER_ACCENTS]
+    chosen_ink, resolved_accents = resolve_paper_accents(variant)
     pink, olive, blue, yellow = resolved_accents
 
     negative = (0xD7, 0x47, 0x3C)
@@ -319,20 +322,59 @@ def resolve_paper_core_79(variant: dict, contrast: float = DEFAULT_CONTRAST) -> 
     return core_vars
 
 
-def replace_block(text: str, mode: str, declarations: list[tuple[str, str]]) -> str:
-    start_marker = f"/* @generated-tokens:{mode}:start */"
-    end_marker = f"/* @generated-tokens:{mode}:end */"
+def resolve_paper_market_20(variant: dict, contrast: float = DEFAULT_CONTRAST) -> list[tuple[str, str]]:
+    amount = max(0.0, min(100.0, contrast)) / 100.0
+    dark = variant["dark"]
+    end = DEFAULT_DARK_POLE if dark else DEFAULT_LIGHT_POLE
+    surfaces = [variant["canvas"], variant["paper"], variant["inset"]]
+    secondary = bisect_ink(variant["seed"], end, surfaces, 5.0 + amount * 4.0)
+    _, (_, positive, info, warning) = resolve_paper_accents(variant)
+    down = (0xC7, 0x43, 0x54)
+    market = [
+        ("up", positive),
+        ("down", down),
+        ("flat", secondary),
+        ("bid", mix(info, positive, 0.45)),
+        ("ask", mix(warning, down, 0.45)),
+    ]
+    execution = [
+        ("filled", positive),
+        ("partial", info),
+        ("working", warning),
+        ("stale", secondary),
+        ("rejected", (0xA8, 0x3B, 0x62)),
+    ]
+    tokens = []
+    for group, roles, suffix, base in [
+        ("market", market, "soft", 4.8),
+        ("exec", execution, "bg", 5.0),
+    ]:
+        for name, seed in roles:
+            key = f"--v-{group}-{name}"
+            bg = mix(variant["paper"], seed, 0.12 if dark else 0.13)
+            backgrounds = [*surfaces, bg]
+            ink = bisect_ink(seed, end, backgrounds, base + amount * 2.0)
+            if any(contrast_ratio(ink, surface) < WCAG_TEXT_MIN for surface in backgrounds):
+                raise ValueError(f"{key} cannot meet the minimum contrast")
+            tokens.extend([(key, to_hex(ink)), (f"{key}-{suffix}", to_hex(bg))])
+    assert len(tokens) == 20, f"Expected 20 market and execution tokens, got {len(tokens)}"
+    return tokens
+
+
+def replace_block(text: str, marker: str, declarations: list[tuple[str, str]]) -> str:
+    start_marker = f"/* @generated-{marker}:start */"
+    end_marker = f"/* @generated-{marker}:end */"
     start_count = text.count(start_marker)
     end_count = text.count(end_marker)
     if start_count != 1 or end_count != 1:
         raise ValueError(
-            f"Expected exactly 1 pair of markers for {mode!r} in {TOKENS_CSS}, "
+            f"Expected exactly 1 pair of markers for {marker!r} in {TOKENS_CSS}, "
             f"found {start_count} start and {end_count} end marker(s)."
         )
     start_idx = text.index(start_marker) + len(start_marker)
     end_idx = text.index(end_marker)
     if end_idx < start_idx:
-        raise ValueError(f"End marker precedes start marker for {mode!r} in {TOKENS_CSS}.")
+        raise ValueError(f"End marker precedes start marker for {marker!r} in {TOKENS_CSS}.")
     body = "\n" + "\n".join(f"{name}:{value};" for name, value in declarations) + "\n"
     return text[:start_idx] + body + text[end_idx:]
 
@@ -349,8 +391,10 @@ def main(argv: list[str]) -> int:
 
     original = TOKENS_CSS.read_text(encoding="utf-8")
     try:
-        updated = replace_block(original, "light", resolve_paper_core_79(PAPER_LIGHT))
-        updated = replace_block(updated, "dark", resolve_paper_core_79(PAPER_DARK))
+        updated = original
+        for mode, variant in [("light", PAPER_LIGHT), ("dark", PAPER_DARK)]:
+            updated = replace_block(updated, f"tokens:{mode}", resolve_paper_core_79(variant))
+            updated = replace_block(updated, f"market-tokens:{mode}", resolve_paper_market_20(variant))
     except ValueError as err:
         print(f"error: {err}", file=sys.stderr)
         return 1

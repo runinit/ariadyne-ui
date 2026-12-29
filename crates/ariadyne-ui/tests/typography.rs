@@ -1,4 +1,4 @@
-//! Server-rendered markup of `Typography` and all 12 type-role components.
+//! Server-rendered markup for typography roles, financial values and change indicators.
 
 mod common;
 
@@ -159,4 +159,145 @@ fn as_override_renders_requested_elements_with_merged_attributes() {
             r#"<span class="v-id" data-part="identifier" data-slot="typography-identifier">"#,
         ],
     );
+}
+
+#[test]
+fn numeric_text_exposes_alignment_and_tone_for_each_value() {
+    let html = render(|| {
+        rsx! {
+            NumericText { "100" }
+            NumericText { align: NumericAlign::Start, tone: NumericTone::Muted, "99" }
+            NumericText { align: NumericAlign::Center, tone: NumericTone::Flat, "0" }
+            NumericText { tone: NumericTone::Up, "+2" }
+            NumericText { tone: NumericTone::Down, "-2" }
+            NumericText { tone: NumericTone::Bid, "98" }
+            NumericText { tone: NumericTone::Ask, "101" }
+        }
+    });
+    let mut spans = html.split("<span ").skip(1);
+    for (align, tone, value) in [
+        ("end", "default", "100"),
+        ("start", "muted", "99"),
+        ("center", "flat", "0"),
+        ("end", "up", "+2"),
+        ("end", "down", "-2"),
+        ("end", "bid", "98"),
+        ("end", "ask", "101"),
+    ] {
+        assert_has(
+            spans.next().unwrap(),
+            &[
+                r#"class="v-numeric""#,
+                r#"data-part="numeric""#,
+                r#"data-slot="numeric-text""#,
+                &format!(r#"data-align="{align}""#),
+                &format!(r#"data-tone="{tone}""#),
+                &format!(">{value}</span>"),
+            ],
+        );
+    }
+    assert_lacks(&html, &["min-width"]);
+}
+
+#[test]
+fn numeric_text_forwards_width_children_and_caller_overrides_to_the_requested_tag() {
+    let html = render(|| {
+        rsx! {
+            NumericText {
+                r#as: move |slot: Slot| rsx! { data { ..slot.attributes, {slot.children} } },
+                min_chars: 8u8,
+                class: "price",
+                style: "margin:0",
+                "data-align": "start",
+                "aria-label": "Last price",
+                "123.45"
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"<data "#,
+            r#"class="v-numeric price""#,
+            r#"data-slot="numeric-text""#,
+            r#"data-align="start""#,
+            r#"style="min-width:8ch;margin:0""#,
+            r#"aria-label="Last price""#,
+            ">123.45</data>",
+        ],
+    );
+    assert_lacks(&html, &[r#"data-align="end""#]);
+}
+
+#[test]
+fn changes_pair_signed_values_with_spoken_directions_and_decorative_icons() {
+    let html = render(|| {
+        rsx! {
+            ChangeIndicator { direction: ChangeDirection::Up, value: "1.25%" }
+            ChangeIndicator { direction: ChangeDirection::Down, value: "2%" }
+            ChangeIndicator { direction: ChangeDirection::Flat, value: "0%" }
+        }
+    });
+    let mut indicators = html.split(r#"<span class="v-change""#).skip(1);
+    for (direction, label, value) in [
+        ("up", "Up", "+1.25%"),
+        ("down", "Down", "-2%"),
+        ("flat", "Unchanged", "0%"),
+    ] {
+        let indicator = indicators.next().unwrap();
+        assert_has(
+            indicator,
+            &[
+                r#"data-slot="change-indicator""#,
+                r#"data-part="change""#,
+                &format!(r#"data-direction="{direction}""#),
+                &format!(r#"class="v-change__sr">{label} </span>"#),
+                &format!(r#"class="v-change__value">{value}</span>"#),
+            ],
+        );
+        let (_, svg) = indicator.split_once("<svg").unwrap();
+        let (tag, _) = svg.split_once('>').unwrap();
+        assert_has(
+            tag,
+            &[
+                r#"class="v-change__icon""#,
+                r#"aria-hidden="true""#,
+                r#"focusable="false""#,
+            ],
+        );
+    }
+    assert_lacks(&html, &["data-soft", "min-width"]);
+}
+
+#[test]
+fn soft_change_supports_a_custom_spoken_prefix_without_sign_or_icon() {
+    let html = render(|| {
+        rsx! {
+            ChangeIndicator {
+                direction: ChangeDirection::Down,
+                value: "2.50",
+                show_sign: false,
+                show_icon: false,
+                soft: true,
+                min_chars: 6u8,
+                sr_prefix: "Loss",
+                class: "delta",
+                "data-part": "daily",
+                "aria-live": "polite",
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"class="v-change -soft delta""#,
+            r#"data-direction="down""#,
+            r#"data-soft="true""#,
+            r#"data-part="daily""#,
+            r#"aria-live="polite""#,
+            r#"class="v-change__sr">Loss </span>"#,
+            r#"class="v-change__value" style="min-width:6ch;">2.50</span>"#,
+        ],
+    );
+    assert_lacks(&html, &["<svg", "Down", r#"data-part="change""#]);
 }

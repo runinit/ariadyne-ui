@@ -1,4 +1,4 @@
-/* deviates: Slice 2A aligns --chart-1..5 with Rust ChartRole cycle, adds semantic/scale chart tokens, delimits generated Paper colour defaults, and re-binds aliases on [data-slot="theme-scope"]. */
+/* deviates: Align chart roles with Rust, generate Paper core, market and execution defaults, and re-bind aliases on scopes and portaled toasts. */
 /* Ariadyne tokens: one definition per mode. The runtime theme resolver in src/theme/ ("paper" is
    this default) re-points these at runtime. Contrast notes below are measured against these values. */
 :root{
@@ -84,6 +84,28 @@ color-scheme:light;
 --status-pending-bg:#e7e7e8;
 --status-pending-ink:#464951;
 /* @generated-tokens:light:end */
+/* @generated-market-tokens:light:start */
+--v-market-up:#505a3c;
+--v-market-up-soft:#f4f6ed;
+--v-market-down:#963542;
+--v-market-down-soft:#f8e7e9;
+--v-market-flat:#464951;
+--v-market-flat-soft:#e7e7e8;
+--v-market-bid:#4b5958;
+--v-market-bid-soft:#f2f6f5;
+--v-market-ask:#744e37;
+--v-market-ask-soft:#fbf1ea;
+--v-exec-filled:#4f583b;
+--v-exec-filled-bg:#f4f6ed;
+--v-exec-partial:#45566c;
+--v-exec-partial-bg:#f1f6fc;
+--v-exec-working:#5e542f;
+--v-exec-working-bg:#fdf9ec;
+--v-exec-stale:#464951;
+--v-exec-stale-bg:#e7e7e8;
+--v-exec-rejected:#903355;
+--v-exec-rejected-bg:#f4e6eb;
+/* @generated-market-tokens:light:end */
 /* semantic roles (shadcn-style names) */
 --background:var(--v-canvas);--foreground:var(--v-text);
 --card-foreground:var(--v-text);--card-2:var(--v-beige-2);
@@ -153,7 +175,7 @@ color-scheme:light;
 --utility:44px;
 --utility-overlap:-4px;/* @kind other */
 --dock-h:72px;--dock-action:56px;--dock-shoulder:24px;--assist-close:48px;--hex:24px;--edit-badge:36px;
---track-h:10px;--track-h-lg:14px;--track-h-sm:6px;--table-row:72px;--table-head:44px;--nav-row:40px;--date-col:44px;
+--track-h:10px;--track-h-lg:14px;--track-h-sm:6px;--table-row:60px;--table-head:44px;--nav-row:40px;--date-col:44px;
 --hit-min:44px;
 /* borders [I] */
 --bw-hair:1px;
@@ -314,6 +336,28 @@ color-scheme:dark;
 --status-pending-bg:#33373d;
 --status-pending-ink:#bdc1c5;
 /* @generated-tokens:dark:end */
+/* @generated-market-tokens:dark:start */
+--v-market-up:#a9bd76;
+--v-market-up-soft:#303633;
+--v-market-down:#e19aa3;
+--v-market-down-soft:#34282f;
+--v-market-flat:#bdc1c5;
+--v-market-flat-soft:#33373d;
+--v-market-bid:#9fbcb5;
+--v-market-bid-soft:#2f363b;
+--v-market-ask:#e4a47b;
+--v-market-ask-soft:#373130;
+--v-exec-filled:#adc07c;
+--v-exec-filled-bg:#303633;
+--v-exec-partial:#97bce9;
+--v-exec-partial-bg:#2e3641;
+--v-exec-working:#f1d369;
+--v-exec-working-bg:#393932;
+--v-exec-stale:#bdc1c5;
+--v-exec-stale-bg:#33373d;
+--v-exec-rejected:#d5a2b4;
+--v-exec-rejected-bg:#302731;
+/* @generated-market-tokens:dark:end */
 --sidebar:var(--v-structure);
 --chart-positive:#a8bc75;--chart-negative:#d7473c;--chart-neutral:#bdc1c5;
 --chart-seq-1:#353f4c;--chart-seq-2:#4a5a6e;--chart-seq-3:#627894;--chart-seq-4:#7b99be;--chart-seq-5:#95bae8;
@@ -323,7 +367,8 @@ color-scheme:dark;
 }
 /* Re-bind derived semantic aliases on nested ThemeScope containers so var() references
    resolve against the scope's own --v-* declarations instead of inheriting :root's values. */
-[data-slot="theme-scope"]{
+[data-slot="theme-scope"],
+[data-slot="toast"][data-theme]{
 --background:var(--v-canvas);--foreground:var(--v-text);
 --card:var(--v-paper);--card-foreground:var(--v-text);--card-2:var(--v-beige-2);
 --popover:var(--v-paper);--popover-foreground:var(--v-text);
@@ -339,11 +384,13 @@ color-scheme:dark;
 --pulse-c:var(--v-pink);--c:var(--v-beige);--hue:var(--v-pink);--hue-deep:var(--v-pink-deep);--hue-ink:var(--v-text);
 --wm:var(--v-beige-2);--skel:var(--v-skel-face);--sw:var(--v-pink);--dot:var(--v-border);--disk-bg:var(--v-beige);
 }
-[data-slot="theme-scope"][data-mode="light"]{
+[data-slot="theme-scope"][data-mode="light"],
+[data-slot="toast"][data-theme][data-mode="light"]{
 color-scheme:light;
 --shadow-float:0 12px 32px -12px rgba(17,17,17,.18);
 }
-[data-slot="theme-scope"][data-mode="dark"]{
+[data-slot="theme-scope"][data-mode="dark"],
+[data-slot="toast"][data-theme][data-mode="dark"]{
 color-scheme:dark;
 --shadow-float:0 12px 32px -12px rgba(0,0,0,.6);
 }

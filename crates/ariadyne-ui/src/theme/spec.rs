@@ -484,3 +484,159 @@ impl ChartRole {
         }
     }
 }
+
+/// Financial market direction and book-side semantic colour roles distinct from form errors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MarketRole {
+    /// Positive price move or gain (`--v-market-up`).
+    Up,
+    /// Negative price move or loss (`--v-market-down`).
+    Down,
+    /// Unchanged or baseline price move (`--v-market-flat`).
+    #[default]
+    Flat,
+    /// Best bid / buy-side quote tone (`--v-market-bid`).
+    Bid,
+    /// Best ask / sell-side quote tone (`--v-market-ask`).
+    Ask,
+}
+
+impl MarketRole {
+    /// Returns the foreground CSS custom property name for this market role.
+    #[must_use]
+    pub const fn token_name(self) -> &'static str {
+        match self {
+            Self::Up => "--v-market-up",
+            Self::Down => "--v-market-down",
+            Self::Flat => "--v-market-flat",
+            Self::Bid => "--v-market-bid",
+            Self::Ask => "--v-market-ask",
+        }
+    }
+
+    /// Returns the soft surface CSS custom property name paired with this market role.
+    #[must_use]
+    pub const fn soft_token_name(self) -> &'static str {
+        match self {
+            Self::Up => "--v-market-up-soft",
+            Self::Down => "--v-market-down-soft",
+            Self::Flat => "--v-market-flat-soft",
+            Self::Bid => "--v-market-bid-soft",
+            Self::Ask => "--v-market-ask-soft",
+        }
+    }
+
+    /// Returns the CSS `var(...)` expression for this role's foreground token.
+    #[must_use]
+    pub const fn css_var(self) -> &'static str {
+        match self {
+            Self::Up => "var(--v-market-up)",
+            Self::Down => "var(--v-market-down)",
+            Self::Flat => "var(--v-market-flat)",
+            Self::Bid => "var(--v-market-bid)",
+            Self::Ask => "var(--v-market-ask)",
+        }
+    }
+
+    /// Returns the CSS `var(...)` expression for this role's soft background token.
+    #[must_use]
+    pub const fn soft_css_var(self) -> &'static str {
+        match self {
+            Self::Up => "var(--v-market-up-soft)",
+            Self::Down => "var(--v-market-down-soft)",
+            Self::Flat => "var(--v-market-flat-soft)",
+            Self::Bid => "var(--v-market-bid-soft)",
+            Self::Ask => "var(--v-market-ask-soft)",
+        }
+    }
+
+    /// Returns the stable short identifier string for this market role.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Flat => "flat",
+            Self::Bid => "bid",
+            Self::Ask => "ask",
+        }
+    }
+}
+
+/// Order execution and data-feed status tones distinct from form validation/destructive errors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ExecutionTone {
+    /// Completely filled order (`--v-exec-filled`).
+    Filled,
+    /// Partially filled order (`--v-exec-partial`).
+    Partial,
+    /// Open or working order (`--v-exec-working`).
+    #[default]
+    Working,
+    /// Delayed or stale market/execution feed (`--v-exec-stale`).
+    Stale,
+    /// Venue-rejected execution (`--v-exec-rejected`).
+    Rejected,
+}
+
+impl ExecutionTone {
+    /// Returns the foreground CSS custom property name for this execution tone.
+    #[must_use]
+    pub const fn token_name(self) -> &'static str {
+        match self {
+            Self::Filled => "--v-exec-filled",
+            Self::Partial => "--v-exec-partial",
+            Self::Working => "--v-exec-working",
+            Self::Stale => "--v-exec-stale",
+            Self::Rejected => "--v-exec-rejected",
+        }
+    }
+
+    /// Returns the background CSS custom property name paired with this execution tone.
+    #[must_use]
+    pub const fn bg_token_name(self) -> &'static str {
+        match self {
+            Self::Filled => "--v-exec-filled-bg",
+            Self::Partial => "--v-exec-partial-bg",
+            Self::Working => "--v-exec-working-bg",
+            Self::Stale => "--v-exec-stale-bg",
+            Self::Rejected => "--v-exec-rejected-bg",
+        }
+    }
+
+    /// Returns the CSS `var(...)` expression for this tone's foreground token.
+    #[must_use]
+    pub const fn css_var(self) -> &'static str {
+        match self {
+            Self::Filled => "var(--v-exec-filled)",
+            Self::Partial => "var(--v-exec-partial)",
+            Self::Working => "var(--v-exec-working)",
+            Self::Stale => "var(--v-exec-stale)",
+            Self::Rejected => "var(--v-exec-rejected)",
+        }
+    }
+
+    /// Returns the CSS `var(...)` expression for this tone's background token.
+    #[must_use]
+    pub const fn bg_css_var(self) -> &'static str {
+        match self {
+            Self::Filled => "var(--v-exec-filled-bg)",
+            Self::Partial => "var(--v-exec-partial-bg)",
+            Self::Working => "var(--v-exec-working-bg)",
+            Self::Stale => "var(--v-exec-stale-bg)",
+            Self::Rejected => "var(--v-exec-rejected-bg)",
+        }
+    }
+
+    /// Returns the stable short identifier string for this execution tone.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Filled => "filled",
+            Self::Partial => "partial",
+            Self::Working => "working",
+            Self::Stale => "stale",
+            Self::Rejected => "rejected",
+        }
+    }
+}
