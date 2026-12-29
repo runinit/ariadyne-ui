@@ -15,10 +15,11 @@ use super::{
 use crate::{
     attributes::{Slot, merge},
     motion::{geometry::js_round, theme_transition::ThemeMode},
+    surface::SurfaceStyle,
     theme::{
-        ThemeContext, ThemePreferences, ThemeScopePresentation, ThemeSpec, ThemeStorage,
-        builtin_themes, fallback_resolved, find_theme, load_browser_preferences, resolve_effective,
-        save_browser_preferences, use_theme,
+        Density, MotionPolicy, ThemeContext, ThemePreferences, ThemeScopePresentation, ThemeSpec,
+        ThemeStorage, builtin_themes, fallback_resolved, find_theme, load_browser_preferences,
+        resolve_effective, save_browser_preferences, use_theme,
     },
 };
 use dioxus::prelude::*;
@@ -114,14 +115,18 @@ mod browser {
         vec![settings_listener, storage_listener]
     }
 
+    type SavedAttrs = Vec<(&'static str, Option<String>)>;
+
     pub(super) struct RootStyleGuard {
         previous: Rc<RefCell<Vec<(&'static str, String)>>>,
+        previous_attrs: Rc<RefCell<SavedAttrs>>,
     }
 
     impl RootStyleGuard {
         pub(super) fn new() -> Self {
             Self {
                 previous: Rc::new(RefCell::new(Vec::new())),
+                previous_attrs: Rc::new(RefCell::new(Vec::new())),
             }
         }
 
@@ -131,6 +136,8 @@ mod browser {
             variant_id: &str,
             contrast: f64,
             vars: &[(&'static str, String)],
+            density: Option<&str>,
+            motion: Option<&str>,
         ) {
             let Some(root) = dom::root() else {
                 return;
@@ -143,6 +150,21 @@ mod browser {
                 root.style_to(name, value);
             }
             drop(prev);
+            let mut attrs = self.previous_attrs.borrow_mut();
+            for (name, value) in [("data-density", density), ("data-motion-policy", motion)] {
+                if !attrs.iter().any(|(existing, _)| *existing == name) {
+                    attrs.push((name, root.get_attribute(name)));
+                }
+                match value {
+                    Some(value) => {
+                        let _ = root.set_attribute(name, value);
+                    }
+                    None => {
+                        let _ = root.remove_attribute(name);
+                    }
+                }
+            }
+            drop(attrs);
             let _ = root.set_attribute("data-palette", theme_id);
             let _ = root.set_attribute("data-variant", variant_id);
             let _ = root.set_attribute("data-contrast", &contrast.to_string());
@@ -155,6 +177,16 @@ mod browser {
             if let Some(root) = dom::root() {
                 for (name, value) in self.previous.borrow().iter() {
                     root.style_to(name, value);
+                }
+                for (name, value) in self.previous_attrs.borrow().iter() {
+                    match value {
+                        Some(value) => {
+                            let _ = root.set_attribute(name, value);
+                        }
+                        None => {
+                            let _ = root.remove_attribute(name);
+                        }
+                    }
                 }
                 let _ = root.remove_attribute("data-palette");
                 let _ = root.remove_attribute("data-variant");
@@ -188,6 +220,8 @@ mod browser {
             _variant_id: &str,
             _contrast: f64,
             _vars: &[(&'static str, String)],
+            _density: Option<&str>,
+            _motion: Option<&str>,
         ) {
         }
     }
@@ -212,6 +246,15 @@ pub fn AppearanceProvider(
     /// Optional controlled light/dark mode override.
     #[props(default)]
     mode: ReadSignal<Option<ThemeMode>>,
+    /// Optional layout density override (defaults to preferences or [`Density::Standard`]).
+    #[props(default)]
+    density: ReadSignal<Option<Density>>,
+    /// Optional motion policy override (defaults to preferences or [`MotionPolicy::Inherit`]).
+    #[props(default)]
+    motion: ReadSignal<Option<MotionPolicy>>,
+    /// Optional control surface geometry override.
+    #[props(default)]
+    surface: ReadSignal<Option<SurfaceStyle>>,
     children: Element,
 ) -> Element {
     let has_initial = initial.is_some();
@@ -286,6 +329,10 @@ pub fn AppearanceProvider(
             .or_else(|| preferences().and_then(|p| p.mode))
             .unwrap_or_else(&*doc_mode)
     });
+    let effective_density =
+        use_memo(move || density().unwrap_or_else(|| effective_prefs().density));
+    let effective_motion = use_memo(move || motion().unwrap_or_else(|| effective_prefs().motion));
+    let effective_surface = use_memo(move || *surface.read());
 
     let resolution = use_memo(move || {
         let available = effective_themes();
@@ -304,11 +351,19 @@ pub fn AppearanceProvider(
     use_effect(move || {
         let current = resolved();
         let theme_id = active_theme_id();
+        let current_density = effective_density();
+        let current_motion = effective_motion();
+        let density_attr = (density().is_some() || current_density != Density::Standard)
+            .then(|| current_density.as_str());
+        let motion_attr = (motion().is_some() || current_motion != MotionPolicy::Inherit)
+            .then(|| current_motion.as_str());
         root_guard.read().apply(
             &theme_id,
             &current.variant_id,
             current.contrast,
             current.css_vars(),
+            density_attr,
+            motion_attr,
         );
     });
 
@@ -320,6 +375,9 @@ pub fn AppearanceProvider(
             variant_id: current.variant_id.clone(),
             contrast: current.contrast,
             inline_style: current.inline_style().to_string(),
+            density: effective_density(),
+            motion: effective_motion(),
+            surface: effective_surface(),
         }
     });
 
@@ -340,6 +398,9 @@ pub fn AppearanceProvider(
         active_theme_id,
         update_preferences,
         presentation,
+        density: effective_density,
+        motion: effective_motion,
+        surface: effective_surface,
     });
 
     rsx! { {children} }
@@ -440,6 +501,8 @@ pub fn AppearanceControls(
     let select_slug = theme_slug.clone();
     let select_items = available.clone();
     let prefs_mode = prefs.mode;
+    let prefs_density = prefs.density;
+    let prefs_motion = prefs.motion;
     let prefs_for_slider = prefs.clone();
 
     rsx! {
@@ -455,6 +518,8 @@ pub fn AppearanceControls(
                     on_value_change: move |next_id: String| {
                         let mut next = ThemePreferences::for_theme(&next_id, clamped_contrast);
                         next.mode = prefs_mode;
+                        next.density = prefs_density;
+                        next.motion = prefs_motion;
                         update(next);
                     },
                     SelectTrigger { id: "{palette_id}",

@@ -13,6 +13,7 @@ use super::{
 use crate::{
     attributes::{AsChild, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
+    surface::SurfaceStyle,
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -84,6 +85,8 @@ pub fn ButtonGroupItem(
     shape: Option<ButtonShape>,
     /// Corners, when they should differ from the shape's.
     radius: Option<ControlRadius>,
+    /// Explicit corner geometry and face treatment forwarded to [`Button`].
+    surface: Option<SurfaceStyle>,
     /// Fills the width of the container.
     #[props(default)]
     full_width: bool,
@@ -120,6 +123,7 @@ pub fn ButtonGroupItem(
             size,
             shape,
             radius,
+            surface,
             full_width,
             loading,
             loading_indicator,

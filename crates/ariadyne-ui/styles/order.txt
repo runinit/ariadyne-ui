@@ -146,3 +146,5 @@ glass-sculpture
 number-input
 control-appearance
 theme-scope
+surface
+density

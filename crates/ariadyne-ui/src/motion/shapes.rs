@@ -294,7 +294,6 @@ pub(crate) fn contour(sample: fn(f64) -> (f64, f64)) -> String {
 }
 
 /// Pre-parsed pair of SVG paths sharing structure, for allocation-free per-frame blending.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) struct BlendedPath {
     literals: Vec<String>,
     pairs: Vec<(f64, f64)>,
@@ -302,7 +301,6 @@ pub(crate) struct BlendedPath {
 }
 
 impl BlendedPath {
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn new(from: &str, to: &str) -> Self {
         let is_number = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
         let mut targets = to
@@ -328,7 +326,6 @@ impl BlendedPath {
         }
     }
 
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn write_into(&self, share: f64, out: &mut String) {
         use std::fmt::Write;
         out.clear();
@@ -468,6 +465,22 @@ mod tests {
             blend("M0 10C-4 1Z", "M10 20C4 1.5Z", 0.25),
             "M2.5 12.5C-2 1.125Z"
         );
+    }
+
+    #[test]
+    fn blended_path_reuses_scratch_buffer_and_matches_blend() {
+        let from = find("daisy-12").unwrap().path();
+        let to = find("clover-soft").unwrap().path();
+        let blended = BlendedPath::new(&from, &to);
+        let mut scratch = String::with_capacity(from.len() * 2);
+        let ptr = scratch.as_ptr();
+        let cap = scratch.capacity();
+        for share in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            blended.write_into(share, &mut scratch);
+            assert_eq!(scratch, blend(&from, &to, share), "share={share}");
+            assert_eq!(scratch.as_ptr(), ptr, "scratch buffer reallocated");
+            assert_eq!(scratch.capacity(), cap, "scratch capacity changed");
+        }
     }
 
     #[test]

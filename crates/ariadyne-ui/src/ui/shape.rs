@@ -190,21 +190,24 @@ pub fn ShapeMorph(
     let animate = use_live_behaviour(move |svg| {
         let line = svg.query_selector("path").ok()??;
         let (shown, from, to) = (shown.clone(), shown.borrow().clone(), target());
-        let show = move |d: String| {
-            line.attr("d", &d);
-            shown.replace(d);
-        };
         let choreography = choreography();
         if choreography.quiet || !stage().enabled || !stage().in_view || from == to {
-            show(to);
+            line.attr("d", &to);
+            let mut buf = shown.borrow_mut();
+            buf.clear();
+            buf.push_str(&to);
             return None;
         }
+        let blended = shapes::BlendedPath::new(&from, &to);
         let lane = LiveLane::new(0.0, move |percent| {
-            show(if percent == 100.0 {
-                to.clone()
+            let mut buf = shown.borrow_mut();
+            if percent == 100.0 {
+                buf.clear();
+                buf.push_str(&to);
             } else {
-                shapes::blend(&from, &to, percent / 100.0)
-            })
+                blended.write_into(percent / 100.0, &mut buf);
+            }
+            line.attr("d", &buf);
         });
         lane.to(100.0, choreography.transition, || {});
         Some(lane)

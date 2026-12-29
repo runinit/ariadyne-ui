@@ -1,12 +1,13 @@
 //! Scoped Dioxus theme presentation (`ThemeScope`) and portal context bridging.
 
 use super::{
+    presentation::{Density, MotionPolicy},
     presets::{builtin_themes, find_theme, find_variant_in, paper_theme},
     resolve::{ResolvedTheme, ThemeError, resolve_theme, resolve_variant},
     spec::ThemeSpec,
     storage::{ThemePreferences, ThemeStorage, load_browser_preferences},
 };
-use crate::{attributes::merge, motion::theme_transition::ThemeMode};
+use crate::{attributes::merge, motion::theme_transition::ThemeMode, surface::SurfaceStyle};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -27,6 +28,12 @@ pub struct ThemeContext {
     pub update_preferences: Callback<ThemePreferences>,
     /// Effective theme presentation snapshot for bridging across top-layer portals.
     pub presentation: Memo<ThemeScopePresentation>,
+    /// Effective layout density for this scope.
+    pub density: Memo<Density>,
+    /// Effective motion policy for this scope.
+    pub motion: Memo<MotionPolicy>,
+    /// Effective control surface geometry override for this scope.
+    pub surface: Memo<Option<SurfaceStyle>>,
 }
 
 /// Effective presentation payload carried across portals (such as `ToastViewport`).
@@ -42,6 +49,12 @@ pub struct ThemeScopePresentation {
     pub contrast: f64,
     /// Pre-formatted inline CSS custom property declarations.
     pub inline_style: String,
+    /// Effective layout density for this scope.
+    pub density: Density,
+    /// Effective motion policy for this scope.
+    pub motion: MotionPolicy,
+    /// Effective control surface geometry override for this scope.
+    pub surface: Option<SurfaceStyle>,
 }
 
 /// Returns the nearest enclosing [`ThemeContext`], if any.
@@ -116,7 +129,8 @@ pub(crate) fn dispatch_palette_events() {}
 /// Resolves theme tokens for a subtree without affecting sibling scopes or remounting children.
 ///
 /// Emits `data-slot="theme-scope"`, `data-theme`, `data-variant`, `data-mode`, `data-contrast`,
-/// and resolved CSS custom properties on its container element.
+/// `data-density`, `data-motion-policy`, optional `data-flow`/`data-motion`, and resolved CSS
+/// custom properties (plus any surface geometry override) on its container element.
 #[component]
 pub fn ThemeScope(
     /// Optional explicit custom or built-in [`ThemeSpec`] applied to this scope.
@@ -134,6 +148,15 @@ pub fn ThemeScope(
     /// Optional controlled [`ThemePreferences`] override.
     #[props(default)]
     preferences: ReadSignal<Option<ThemePreferences>>,
+    /// Optional layout density override for this scope.
+    #[props(default)]
+    density: ReadSignal<Option<Density>>,
+    /// Optional motion policy override for this scope.
+    #[props(default)]
+    motion: ReadSignal<Option<MotionPolicy>>,
+    /// Optional control surface geometry override for this scope.
+    #[props(default)]
+    surface: ReadSignal<Option<SurfaceStyle>>,
     /// Additional custom themes made visible to pickers inside this scope.
     #[props(default)]
     extra_themes: ReadSignal<Vec<ThemeSpec>>,
@@ -220,6 +243,8 @@ pub fn ThemeScope(
                 dark_variant: explicit.dark.id.clone(),
                 contrast: c,
                 mode: mode().or(base.mode),
+                density: base.density,
+                motion: base.motion,
             }
         } else if let Some(id) = theme_id() {
             let base = parent
@@ -234,6 +259,8 @@ pub fn ThemeScope(
                     dark_variant: spec.dark.id.clone(),
                     contrast: c,
                     mode: mode().or(base.mode),
+                    density: base.density,
+                    motion: base.motion,
                 }
             } else {
                 let mut next = ThemePreferences::for_theme(&id, c);
@@ -260,6 +287,21 @@ pub fn ThemeScope(
             next
         }
     });
+
+    let effective_density = use_memo(move || {
+        density()
+            .or_else(|| parent.map(|ctx| (ctx.density)()))
+            .unwrap_or(Density::Standard)
+    });
+
+    let effective_motion = use_memo(move || {
+        motion()
+            .or_else(|| parent.map(|ctx| (ctx.motion)()))
+            .unwrap_or(MotionPolicy::Inherit)
+    });
+
+    let effective_surface =
+        use_memo(move || surface().or_else(|| parent.and_then(|ctx| (ctx.surface)())));
 
     let resolution = use_memo(move || {
         let explicit_theme = theme();
@@ -320,6 +362,9 @@ pub fn ThemeScope(
             variant_id: current.variant_id.clone(),
             contrast: current.contrast,
             inline_style: current.inline_style().to_string(),
+            density: effective_density(),
+            motion: effective_motion(),
+            surface: effective_surface(),
         }
     });
 
@@ -338,19 +383,32 @@ pub fn ThemeScope(
         active_theme_id,
         update_preferences,
         presentation,
+        density: effective_density,
+        motion: effective_motion,
+        surface: effective_surface,
     });
 
     let current = resolved();
     let theme_attr = active_theme_id();
     let mode_attr = current.mode.as_str();
     let contrast_attr = current.contrast.to_string();
-    let style_attr = current.inline_style().to_string();
+    let current_density = effective_density();
+    let current_motion = effective_motion();
+    let current_surface = effective_surface();
+    let mut style_attr = current.inline_style().to_string();
+    if let Some(surface) = current_surface {
+        style_attr.push_str(&surface.inline_style());
+    }
     let base = attributes!(div {
         "data-slot": "theme-scope",
         "data-theme": theme_attr,
         "data-variant": current.variant_id,
         "data-mode": mode_attr,
         "data-contrast": contrast_attr,
+        "data-density": current_density.as_str(),
+        "data-motion-policy": current_motion.as_str(),
+        "data-flow": current_motion.data_flow_attr(),
+        "data-motion": current_motion.data_motion_attr(),
         style: style_attr,
     });
     let merged = merge(vec![base, attributes]);

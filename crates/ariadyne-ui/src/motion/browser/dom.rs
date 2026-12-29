@@ -283,6 +283,7 @@ impl Mutations {
         options.set_character_data(true);
         options.set_subtree(true);
         options.set_attributes(true);
+        options.set_attribute_old_value(true);
         options.set_attribute_filter(
             &names
                 .iter()

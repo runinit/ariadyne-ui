@@ -169,9 +169,16 @@ pub(super) fn pulse_with_done(el: &HtmlElement, on_done: impl FnOnce() + 'static
     {
         return None;
     }
-    // With a stable hit area only the drawn outline gives.
+    // With a stable hit area only the drawn outline (or rigid cut surface face) gives.
     let surface: Element = if el.has_attribute("data-stable-hit") {
-        el.query_selector("svg.v-morph").ok()??
+        el.query_selector("svg.v-morph")
+            .ok()
+            .flatten()
+            .or_else(|| {
+                el.query_selector(r#":scope > [data-slot="surface-face"]"#)
+                    .ok()
+                    .flatten()
+            })?
     } else {
         el.clone().into()
     };

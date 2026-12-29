@@ -383,11 +383,16 @@ mod writing_caret;
 #[cfg(feature = "effects")]
 mod zoom_words;
 
+pub use crate::surface::{
+    ContentClearance, ControlRadius, Corner, CornerSpec, PhysicalCorners, PhysicalCuts,
+    SurfaceStyle, SurfaceTreatment,
+};
 pub use crate::theme::{
-    CHART_ROLES, ChartRole, ResolvedTheme, Rgb, Rgba, RoleOverrides, ThemeContext, ThemeError,
-    ThemePreferences, ThemeScope, ThemeScopePresentation, ThemeScopeProps, ThemeSpec, ThemeStorage,
-    ThemeVariant, builtin_themes, find_theme, paper_theme, resolve_theme, resolve_variant,
-    rose_pine_moon_theme, rose_pine_theme, use_theme, use_theme_scope_presentation,
+    CHART_ROLES, ChartRole, Density, MotionPolicy, PresentationPreset, ResolvedPresentation,
+    ResolvedTheme, Rgb, Rgba, RoleOverrides, ThemeContext, ThemeError, ThemePreferences,
+    ThemeScope, ThemeScopePresentation, ThemeScopeProps, ThemeSpec, ThemeStorage, ThemeVariant,
+    builtin_themes, find_theme, paper_theme, resolve_theme, resolve_variant, rose_pine_moon_theme,
+    rose_pine_theme, use_theme, use_theme_scope_presentation,
 };
 #[cfg(feature = "primitives")]
 pub use accordion::*;

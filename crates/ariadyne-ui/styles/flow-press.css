@@ -1,4 +1,4 @@
-/* deviates: keep travelling pill visible across pill tabs and smoothly transition active tab label color as the surface arrives. */
+/* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, and respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -150,7 +150,7 @@
   transition: background-color var(--t-flow-hover) ease;
 }
 .v-seg[data-flow-owned].v-glide > .v-glide__pill {
-  border-radius: var(--r-pill);
+  border-radius: var(--glide-r, var(--v-control-radius, var(--r-pill)));
 }
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__pill > i,
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__trail > i {

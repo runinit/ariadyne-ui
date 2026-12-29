@@ -1,0 +1,253 @@
+/* Interactive cut and asymmetric surface faces. Native controls retain rectangular hit bounds
+   and unclipped focus rings while `[data-slot="surface-face"]` paints the clipped polygon face. */
+
+[data-surface-cut="true"] {
+  --v-cut-tl: var(--v-cut-ss, 0px);
+  --v-cut-tr: var(--v-cut-se, 0px);
+  --v-cut-br: var(--v-cut-ee, 0px);
+  --v-cut-bl: var(--v-cut-es, 0px);
+  --v-rad-tl: var(--v-corner-ss, 0px);
+  --v-rad-tr: var(--v-corner-se, 0px);
+  --v-rad-br: var(--v-corner-ee, 0px);
+  --v-rad-bl: var(--v-corner-es, 0px);
+}
+
+[dir="rtl"] [data-surface-cut="true"],
+[data-surface-cut="true"][dir="rtl"] {
+  --v-cut-tl: var(--v-cut-se, 0px);
+  --v-cut-tr: var(--v-cut-ss, 0px);
+  --v-cut-br: var(--v-cut-es, 0px);
+  --v-cut-bl: var(--v-cut-ee, 0px);
+  --v-rad-tl: var(--v-corner-se, 0px);
+  --v-rad-tr: var(--v-corner-ss, 0px);
+  --v-rad-br: var(--v-corner-es, 0px);
+  --v-rad-bl: var(--v-corner-ee, 0px);
+}
+
+[dir="rtl"] [dir="ltr"] [data-surface-cut="true"],
+[dir="rtl"] [data-surface-cut="true"][dir="ltr"] {
+  --v-cut-tl: var(--v-cut-ss, 0px);
+  --v-cut-tr: var(--v-cut-se, 0px);
+  --v-cut-br: var(--v-cut-ee, 0px);
+  --v-cut-bl: var(--v-cut-es, 0px);
+  --v-rad-tl: var(--v-corner-ss, 0px);
+  --v-rad-tr: var(--v-corner-se, 0px);
+  --v-rad-br: var(--v-corner-ee, 0px);
+  --v-rad-bl: var(--v-corner-es, 0px);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"] {
+  --v-surface-bg: var(--primary);
+  --v-surface-edge: transparent;
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  transform: none;
+  padding-inline-start: max(var(--s-5), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-5), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-sm {
+  padding-inline-start: max(var(--s-4), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-4), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-lg {
+  padding-inline-start: max(var(--s-6), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-6), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+@media (pointer: coarse) {
+  :root .v-btn[data-slot][data-surface-cut="true"] {
+    min-height: var(--hit-min);
+    min-width: var(--hit-min);
+  }
+}
+
+:root[data-mode="dark"] .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--v-pink);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+[data-slot="theme-scope"][data-mode="light"] .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--primary);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--primary-foreground);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-accent {
+  --v-surface-bg: var(--v-pink);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-secondary {
+  --v-surface-bg: var(--v-blue);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-ghost {
+  --v-surface-bg: transparent;
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-text);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-outline {
+  --v-surface-bg: transparent;
+  --v-surface-edge: var(--v-edge);
+  background: transparent;
+  color: var(--v-text);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-danger {
+  --v-surface-bg: var(--v-danger-fill);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--destructive-foreground);
+}
+
+@media (hover: hover) {
+  :root .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--primary) 88%, var(--v-canvas));
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-accent:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-pink-deep);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-secondary:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--v-blue) 90%, var(--ink-fixed));
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-ghost:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-beige);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-outline:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-beige-2);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--v-danger-fill) 88%, black);
+    background: transparent;
+  }
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"]:is(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--v-disabled-face);
+  --v-surface-edge: var(--v-disabled-edge);
+  background: transparent;
+  box-shadow: none;
+  color: var(--v-disabled-ink);
+  cursor: not-allowed;
+  transform: none;
+}
+
+[data-slot="surface-face"].v-surface-face {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  container-type: size;
+  transition: transform var(--t-micro) var(--enter);
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__fill,
+[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+  --cut-cap: min(50cqw, 50cqh);
+  --ctl: clamp(0px, var(--v-cut-tl, 0px), var(--cut-cap));
+  --ctr: clamp(0px, var(--v-cut-tr, 0px), var(--cut-cap));
+  --cbr: clamp(0px, var(--v-cut-br, 0px), var(--cut-cap));
+  --cbl: clamp(0px, var(--v-cut-bl, 0px), var(--cut-cap));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+  background: var(--v-surface-bg, transparent);
+  clip-path: polygon(
+    var(--ctl) 0,
+    calc(100% - var(--ctr)) 0,
+    100% var(--ctr),
+    100% calc(100% - var(--cbr)),
+    calc(100% - var(--cbr)) 100%,
+    var(--cbl) 100%,
+    0 calc(100% - var(--cbl)),
+    0 var(--ctl)
+  );
+  transition: background var(--t-micro) var(--enter);
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+  --itl: max(1px, calc(var(--ctl) + 0.414px));
+  --itr: max(1px, calc(var(--ctr) + 0.414px));
+  --ibr: max(1px, calc(var(--cbr) + 0.414px));
+  --ibl: max(1px, calc(var(--cbl) + 0.414px));
+  background: var(--v-surface-edge, transparent);
+  clip-path: polygon(
+    evenodd,
+    var(--ctl) 0,
+    calc(100% - var(--ctr)) 0,
+    100% var(--ctr),
+    100% calc(100% - var(--cbr)),
+    calc(100% - var(--cbr)) 100%,
+    var(--cbl) 100%,
+    0 calc(100% - var(--cbl)),
+    0 var(--ctl),
+    var(--ctl) 0,
+    var(--itl) 1px,
+    1px var(--itl),
+    1px calc(100% - var(--ibl)),
+    var(--ibl) calc(100% - 1px),
+    calc(100% - var(--ibr)) calc(100% - 1px),
+    calc(100% - 1px) calc(100% - var(--ibr)),
+    calc(100% - 1px) var(--itr),
+    calc(100% - var(--itr)) 1px,
+    var(--itl) 1px
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root .v-btn[data-slot][data-surface-cut="true"]:not(:disabled):not([aria-disabled="true"]):active > [data-slot="surface-face"] {
+    transform: scale(0.985, 0.975);
+  }
+}
+
+[data-flow="off"] [data-slot="surface-face"].v-surface-face,
+[data-motion="off"] [data-slot="surface-face"].v-surface-face,
+[data-flow="off"] [data-slot="surface-face"].v-surface-face > .v-surface-face__fill,
+[data-motion="off"] [data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+  transition: none;
+}
+
+[data-flow="off"] .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"],
+[data-motion="off"] .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"] {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="surface-face"].v-surface-face,
+  [data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+    transition: none;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"] {
+    transform: none;
+  }
+}

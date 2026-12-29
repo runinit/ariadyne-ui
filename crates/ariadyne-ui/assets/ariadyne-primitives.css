@@ -1229,7 +1229,7 @@ label:has(input:disabled) { cursor:not-allowed; }
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--r-pill);
+  border-radius: var(--v-control-radius, var(--r-pill));
   background-color: var(--card);
   box-shadow: none;
 }
@@ -5513,7 +5513,7 @@ div[data-slot="field-group"] {
 .v-bubble__typing[data-slot] { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; padding: var(--s-1) 2px; }
 .v-bubble__typing-dot { display: inline-block; width: 6px; height: 6px; border-radius: 42% 58% 48% 52%; background: currentColor; }
 .v-chat__row[data-slot] { min-width: 0; }
-/* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1) */
+/* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1); follow --v-control-radius on item focus rings. */
 [data-slot="button-group"] .v-btn {
   background: transparent;
   box-shadow: none;
@@ -5541,7 +5541,7 @@ div[data-slot="field-group"] {
 [data-slot="button-group"] .v-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-  border-radius: var(--r-pill);
+  border-radius: var(--v-control-radius, var(--r-pill));
 }
 [data-slot="button-group-utility"]
   .v-ibtn:not([class*=" -"]):nth-child(3n + 1) {
@@ -13532,9 +13532,302 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
 [data-slot="theme-scope"][data-mode="light"] [data-slot="theme-scope"][data-mode="dark"] .v-alert[data-slot] .v-alert__text {
   color: var(--v-text-2);
 }
+/* Interactive cut and asymmetric surface faces. Native controls retain rectangular hit bounds
+   and unclipped focus rings while `[data-slot="surface-face"]` paints the clipped polygon face. */
+
+[data-surface-cut="true"] {
+  --v-cut-tl: var(--v-cut-ss, 0px);
+  --v-cut-tr: var(--v-cut-se, 0px);
+  --v-cut-br: var(--v-cut-ee, 0px);
+  --v-cut-bl: var(--v-cut-es, 0px);
+  --v-rad-tl: var(--v-corner-ss, 0px);
+  --v-rad-tr: var(--v-corner-se, 0px);
+  --v-rad-br: var(--v-corner-ee, 0px);
+  --v-rad-bl: var(--v-corner-es, 0px);
+}
+
+[dir="rtl"] [data-surface-cut="true"],
+[data-surface-cut="true"][dir="rtl"] {
+  --v-cut-tl: var(--v-cut-se, 0px);
+  --v-cut-tr: var(--v-cut-ss, 0px);
+  --v-cut-br: var(--v-cut-es, 0px);
+  --v-cut-bl: var(--v-cut-ee, 0px);
+  --v-rad-tl: var(--v-corner-se, 0px);
+  --v-rad-tr: var(--v-corner-ss, 0px);
+  --v-rad-br: var(--v-corner-es, 0px);
+  --v-rad-bl: var(--v-corner-ee, 0px);
+}
+
+[dir="rtl"] [dir="ltr"] [data-surface-cut="true"],
+[dir="rtl"] [data-surface-cut="true"][dir="ltr"] {
+  --v-cut-tl: var(--v-cut-ss, 0px);
+  --v-cut-tr: var(--v-cut-se, 0px);
+  --v-cut-br: var(--v-cut-ee, 0px);
+  --v-cut-bl: var(--v-cut-es, 0px);
+  --v-rad-tl: var(--v-corner-ss, 0px);
+  --v-rad-tr: var(--v-corner-se, 0px);
+  --v-rad-br: var(--v-corner-ee, 0px);
+  --v-rad-bl: var(--v-corner-es, 0px);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"] {
+  --v-surface-bg: var(--primary);
+  --v-surface-edge: transparent;
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  transform: none;
+  padding-inline-start: max(var(--s-5), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-5), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-sm {
+  padding-inline-start: max(var(--s-4), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-4), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-lg {
+  padding-inline-start: max(var(--s-6), calc(var(--v-surface-pad-start, 0px) + var(--s-2)));
+  padding-inline-end: max(var(--s-6), calc(var(--v-surface-pad-end, 0px) + var(--s-2)));
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+@media (pointer: coarse) {
+  :root .v-btn[data-slot][data-surface-cut="true"] {
+    min-height: var(--hit-min);
+    min-width: var(--hit-min);
+  }
+}
+
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--v-pink);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+[data-slot="theme-scope"][data-mode="light"] .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--primary);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--primary-foreground);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-accent {
+  --v-surface-bg: var(--v-pink);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-secondary {
+  --v-surface-bg: var(--v-blue);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-on-accent);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-ghost {
+  --v-surface-bg: transparent;
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--v-text);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-outline {
+  --v-surface-bg: transparent;
+  --v-surface-edge: var(--v-edge);
+  background: transparent;
+  color: var(--v-text);
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"].-danger {
+  --v-surface-bg: var(--v-danger-fill);
+  --v-surface-edge: transparent;
+  background: transparent;
+  color: var(--destructive-foreground);
+}
+
+@media (hover: hover) {
+  :root .v-btn[data-slot][data-surface-cut="true"]:not(.-accent):not(.-secondary):not(.-ghost):not(.-outline):not(.-danger):not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--primary) 88%, var(--v-canvas));
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-accent:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-pink-deep);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-secondary:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--v-blue) 90%, var(--ink-fixed));
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-ghost:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-beige);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-outline:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: var(--v-beige-2);
+    background: transparent;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"].-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    --v-surface-bg: color-mix(in oklab, var(--v-danger-fill) 88%, black);
+    background: transparent;
+  }
+}
+
+:root .v-btn[data-slot][data-surface-cut="true"]:is(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) {
+  --v-surface-bg: var(--v-disabled-face);
+  --v-surface-edge: var(--v-disabled-edge);
+  background: transparent;
+  box-shadow: none;
+  color: var(--v-disabled-ink);
+  cursor: not-allowed;
+  transform: none;
+}
+
+[data-slot="surface-face"].v-surface-face {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  container-type: size;
+  transition: transform var(--t-micro) var(--enter);
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__fill,
+[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+  --cut-cap: min(50cqw, 50cqh);
+  --ctl: clamp(0px, var(--v-cut-tl, 0px), var(--cut-cap));
+  --ctr: clamp(0px, var(--v-cut-tr, 0px), var(--cut-cap));
+  --cbr: clamp(0px, var(--v-cut-br, 0px), var(--cut-cap));
+  --cbl: clamp(0px, var(--v-cut-bl, 0px), var(--cut-cap));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+  background: var(--v-surface-bg, transparent);
+  clip-path: polygon(
+    var(--ctl) 0,
+    calc(100% - var(--ctr)) 0,
+    100% var(--ctr),
+    100% calc(100% - var(--cbr)),
+    calc(100% - var(--cbr)) 100%,
+    var(--cbl) 100%,
+    0 calc(100% - var(--cbl)),
+    0 var(--ctl)
+  );
+  transition: background var(--t-micro) var(--enter);
+}
+
+[data-slot="surface-face"].v-surface-face > .v-surface-face__stroke {
+  --itl: max(1px, calc(var(--ctl) + 0.414px));
+  --itr: max(1px, calc(var(--ctr) + 0.414px));
+  --ibr: max(1px, calc(var(--cbr) + 0.414px));
+  --ibl: max(1px, calc(var(--cbl) + 0.414px));
+  background: var(--v-surface-edge, transparent);
+  clip-path: polygon(
+    evenodd,
+    var(--ctl) 0,
+    calc(100% - var(--ctr)) 0,
+    100% var(--ctr),
+    100% calc(100% - var(--cbr)),
+    calc(100% - var(--cbr)) 100%,
+    var(--cbl) 100%,
+    0 calc(100% - var(--cbl)),
+    0 var(--ctl),
+    var(--ctl) 0,
+    var(--itl) 1px,
+    1px var(--itl),
+    1px calc(100% - var(--ibl)),
+    var(--ibl) calc(100% - 1px),
+    calc(100% - var(--ibr)) calc(100% - 1px),
+    calc(100% - 1px) calc(100% - var(--ibr)),
+    calc(100% - 1px) var(--itr),
+    calc(100% - var(--itr)) 1px,
+    var(--itl) 1px
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root .v-btn[data-slot][data-surface-cut="true"]:not(:disabled):not([aria-disabled="true"]):active > [data-slot="surface-face"] {
+    transform: scale(0.985, 0.975);
+  }
+}
+
+[data-flow="off"] [data-slot="surface-face"].v-surface-face,
+[data-motion="off"] [data-slot="surface-face"].v-surface-face,
+[data-flow="off"] [data-slot="surface-face"].v-surface-face > .v-surface-face__fill,
+[data-motion="off"] [data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+  transition: none;
+}
+
+[data-flow="off"] .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"],
+[data-motion="off"] .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"] {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="surface-face"].v-surface-face,
+  [data-slot="surface-face"].v-surface-face > .v-surface-face__fill {
+    transition: none;
+  }
+  :root .v-btn[data-slot][data-surface-cut="true"]:active > [data-slot="surface-face"] {
+    transform: none;
+  }
+}
+/* deviates: Slice 2B adds independent density scopes; standard values are restored on nested ThemeScope roots. */
+[data-density="compact"] {
+  --card-pad: 16px;
+  --card-gap: 12px;
+  --row-pad: 8px 12px;
+  --item-h: 48px;
+  --table-row: 52px;
+  --table-head: 36px;
+  --nav-row: 34px;
+  --ctl-sm: 28px;
+  --ctl-md: 34px;
+  --ctl-lg: 42px;
+  --hit-min: 44px;
+}
+
+[data-slot="theme-scope"][data-density="standard"] {
+  --card-pad: 24px;
+  --card-gap: 16px;
+  --row-pad: 12px 16px;
+  --item-h: 64px;
+  --table-row: 72px;
+  --table-head: 44px;
+  --nav-row: 40px;
+  --ctl-sm: 32px;
+  --ctl-md: 40px;
+  --ctl-lg: 48px;
+  --hit-min: 44px;
+}
+
+@media (pointer: coarse) {
+  [data-density="compact"] :is(.v-btn, [data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="tabs-trigger"], [data-slot="native-select"], [data-slot="button-group-item"]) {
+    min-height: var(--hit-min);
+  }
+}
+
+[data-density="compact"] :is(.v-btn, [data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="tabs-trigger"], [data-slot="native-select"], [data-slot="button-group-item"]):focus-visible,
+[data-density="standard"] :is(.v-btn, [data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="tabs-trigger"], [data-slot="native-select"], [data-slot="button-group-item"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 }
 @layer cojeev-flow {
-/* deviates: keep travelling pill visible across pill tabs and smoothly transition active tab label color as the surface arrives. */
+/* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, and respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -13686,7 +13979,7 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
   transition: background-color var(--t-flow-hover) ease;
 }
 .v-seg[data-flow-owned].v-glide > .v-glide__pill {
-  border-radius: var(--r-pill);
+  border-radius: var(--glide-r, var(--v-control-radius, var(--r-pill)));
 }
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__pill > i,
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__trail > i {

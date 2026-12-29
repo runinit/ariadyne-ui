@@ -2,8 +2,10 @@
 //! kept.
 
 use super::{MotionPresence, MotionSurface, PresencePreset, Spinner};
+pub use crate::surface::ControlRadius;
+use crate::surface::SurfaceStyle;
 use crate::{
-    attributes::{AsChild, Slot, merge, style},
+    attributes::{AsChild, Slot, merge},
     motion::{MorphCategory, use_flow_press, use_morph},
 };
 use dioxus::prelude::*;
@@ -49,31 +51,6 @@ pub enum ButtonShape {
     Card,
 }
 
-/// Corners of a control. Without one it follows the nearest owner's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlRadius {
-    /// Sharp corners.
-    Square,
-    /// 8px.
-    Soft,
-    /// 20px.
-    Round,
-    /// Fully rounded ends.
-    Pill,
-}
-
-impl ControlRadius {
-    pub(crate) fn style(self) -> Attribute {
-        let radius = match self {
-            Self::Square => "0px",
-            Self::Soft => "8px",
-            Self::Round => "20px",
-            Self::Pill => "999px",
-        };
-        style("--v-control-radius", radius)
-    }
-}
-
 /// Starts an action.
 #[component]
 pub fn Button(
@@ -82,6 +59,8 @@ pub fn Button(
     shape: Option<ButtonShape>,
     /// Corners, when they should differ from the shape's.
     radius: Option<ControlRadius>,
+    /// Explicit corner geometry and face treatment (supports cut and asymmetric corners).
+    surface: Option<SurfaceStyle>,
     /// Fills the width of the container.
     #[props(default)]
     full_width: bool,
@@ -144,7 +123,42 @@ pub fn Button(
             press.call(event);
         },
     });
-    base.extend(radius.map(ControlRadius::style));
+    let effective_surface = surface.or_else(|| radius.map(SurfaceStyle::from));
+    let has_cut_face = effective_surface.is_some_and(SurfaceStyle::uses_polygon_face);
+    if let Some(s) = effective_surface {
+        let surface_style = s.inline_style();
+        if s.uses_polygon_face() {
+            base.extend(attributes!(button {
+                "data-surface-corners": "cut",
+                "data-surface-cut": "true",
+                "data-morph": "none",
+                "data-stable-hit": "",
+                style: surface_style,
+            }));
+        } else if s.corners.is_asymmetric() {
+            base.extend(attributes!(button {
+                "data-surface-corners": "asymmetric",
+                "data-morph": "none",
+                "data-stable-hit": "",
+                style: surface_style,
+            }));
+        } else {
+            if s.corners.is_uniform_square() {
+                base.extend(attributes!(button {
+                    "data-surface-corners": "square",
+                }));
+            }
+            if s.disables_morph() {
+                base.extend(attributes!(button {
+                    "data-morph": "none",
+                    "data-stable-hit": "",
+                }));
+            }
+            base.extend(attributes!(button {
+                style: surface_style,
+            }));
+        }
+    }
     if blocked || onclick.is_some() {
         base.extend(attributes!(button {
             onclick: move |event: MouseEvent| {
@@ -165,6 +179,15 @@ pub fn Button(
     }
 
     let children = rsx! {
+        if has_cut_face {
+            span {
+                class: "v-surface-face",
+                "data-slot": "surface-face",
+                aria_hidden: "true",
+                span { class: "v-surface-face__fill" }
+                span { class: "v-surface-face__stroke" }
+            }
+        }
         MotionPresence { present: loading,
             MotionSurface {
                 preset: PresencePreset::Scale,

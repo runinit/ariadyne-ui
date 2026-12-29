@@ -80,7 +80,7 @@ struct Place {
 }
 
 impl Place {
-    fn differs(&self, other: &Self) -> bool {
+    fn geometry_differs(&self, other: &Self) -> bool {
         [
             self.x - other.x,
             self.y - other.y,
@@ -89,6 +89,9 @@ impl Place {
         ]
         .iter()
         .any(|d| d.abs() > 0.5)
+    }
+    fn differs(&self, other: &Self) -> bool {
+        self.geometry_differs(other) || self.radius != other.radius
     }
     /// A round drop in the middle, `size` across.
     fn drop(&self, size: f64) -> Self {
@@ -110,6 +113,97 @@ impl Place {
             radius: self.radius.clone(),
         }
     }
+}
+
+/// Distinguishes an explicit square (`0px`) surface from an unspecified radius, which falls back
+/// to a pill (`999px`).
+fn resolve_item_radius(
+    computed_radius: &str,
+    control_radius_var: &str,
+    inline_radius: &str,
+    explicit_surface: bool,
+) -> String {
+    let trimmed = computed_radius.trim();
+    let is_zero = trimmed.is_empty()
+        || trimmed
+            .split_ascii_whitespace()
+            .all(|token| matches!(token, "0" | "0px"));
+    if !is_zero {
+        return trimmed.to_string();
+    }
+    if !control_radius_var.trim().is_empty() || !inline_radius.trim().is_empty() || explicit_surface
+    {
+        "0px".to_string()
+    } else {
+        "999px".to_string()
+    }
+}
+
+fn parse_style_declarations(text: Option<&str>) -> Vec<(String, &str)> {
+    let mut entries = Vec::new();
+    let Some(text) = text else {
+        return entries;
+    };
+    for part in text.split(';') {
+        let Some((name, value)) = part.split_once(':') else {
+            continue;
+        };
+        let key = name.trim().to_ascii_lowercase();
+        if !key.is_empty() {
+            entries.push((key, value.trim()));
+        }
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    entries
+}
+
+fn is_engine_owned_style_prop(name: &str) -> bool {
+    name.starts_with("--glide-")
+        || name.starts_with("--hov-")
+        || name.starts_with("--trail-")
+        || name.starts_with("--flow-")
+        || matches!(
+            name,
+            "--mpad"
+                | "--mfill"
+                | "--mstroke"
+                | "transform"
+                | "scale"
+                | "opacity"
+                | "transition-property"
+        )
+}
+
+/// Returns `true` when two inline style strings differ only in engine-owned animation properties.
+fn style_diff_is_engine_only(old: Option<&str>, new: Option<&str>) -> bool {
+    let filter = |text| {
+        parse_style_declarations(text)
+            .into_iter()
+            .filter(|(name, _)| !is_engine_owned_style_prop(name))
+            .collect::<Vec<_>>()
+    };
+    filter(old) == filter(new)
+}
+
+fn is_inherited_surface_style_prop(name: &str) -> bool {
+    name == "--v-control-radius"
+        || name.starts_with("--v-cut-")
+        || name.starts_with("--v-density")
+        || name == "border-radius"
+        || name.starts_with("border-start-")
+        || name.starts_with("border-end-")
+}
+
+/// Returns `true` when two ancestor inline style strings differ in inherited radius, cut, or
+/// density properties.
+fn style_diff_affects_inherited_surface(old: Option<&str>, new: Option<&str>) -> bool {
+    let filter = |text| {
+        parse_style_declarations(text)
+            .into_iter()
+            .filter(|(name, _)| is_inherited_surface_style_prop(name))
+            .collect::<Vec<_>>()
+    };
+    filter(old) != filter(new)
 }
 
 /// The spring each character travels with.
@@ -647,6 +741,10 @@ impl Group {
                     "data-highlighted",
                     "checked",
                     "class",
+                    "style",
+                    "data-control-shape",
+                    "data-surface-corners",
+                    "data-surface-cut",
                     "data-flow",
                     "data-no-glide",
                     "data-flow-hover",
@@ -655,13 +753,54 @@ impl Group {
                 ],
             );
         }
-        let resolve = self.later(|group| group.resolve());
-        let around = Mutations::new(move |_| resolve());
+        let group = self.this.clone();
+        let around = Mutations::new(move |records| {
+            let Some(group) = group.upgrade() else {
+                return;
+            };
+            let mut needs_resolve = false;
+            let mut needs_queue = false;
+            for record in &records {
+                match record.attribute_name().as_deref() {
+                    Some("style") => {
+                        let current_style = record
+                            .target()
+                            .and_then(|t| t.dyn_into::<Element>().ok())
+                            .and_then(|el| el.get_attribute("style"));
+                        if style_diff_affects_inherited_surface(
+                            record.old_value().as_deref(),
+                            current_style.as_deref(),
+                        ) {
+                            needs_queue = true;
+                        }
+                    }
+                    Some("data-density") => {
+                        needs_queue = true;
+                    }
+                    _ => {
+                        needs_resolve = true;
+                    }
+                }
+            }
+            if needs_resolve {
+                group.resolve();
+            } else if needs_queue {
+                group.queue();
+            }
+        });
         if let Some(around) = &around {
             for parent in el.ancestors() {
                 around.attributes(
                     &parent,
-                    &["data-flow", "data-no-glide", "hidden", "open", "data-state"],
+                    &[
+                        "data-flow",
+                        "data-no-glide",
+                        "hidden",
+                        "open",
+                        "data-state",
+                        "style",
+                        "data-density",
+                    ],
                 );
             }
         }
@@ -721,10 +860,19 @@ impl Group {
         let ours = |record: &web_sys::MutationRecord| {
             let target = record.target().and_then(|t| t.dyn_into::<Element>().ok());
             let layer = |el: &Element| self.layers.iter().any(|layer| **layer == *el);
+            let engine_style = name(record) == "style"
+                && style_diff_is_engine_only(
+                    record.old_value().as_deref(),
+                    target
+                        .as_ref()
+                        .and_then(|el| el.get_attribute("style"))
+                        .as_deref(),
+                );
             target.is_some_and(|el| {
                 layer(&el)
                     || el.parent_element().is_some_and(|p| layer(&p))
                     || el.within("svg.v-morph").is_some()
+                    || engine_style
             }) || (on_host(record) && name(record) == "class")
         };
         if records.iter().all(ours) {
@@ -966,9 +1114,21 @@ impl Group {
     }
 
     fn around(&self, item: &Element) -> Place {
-        let radius = Some(item.computed("border-radius"))
-            .filter(|radius| !radius.is_empty() && radius != "0px")
-            .unwrap_or_else(|| "999px".into());
+        let computed_radius = item.computed("border-radius");
+        let control_radius_var = item.computed("--v-control-radius");
+        let inline_radius = item
+            .dyn_ref::<HtmlElement>()
+            .map(|el| el.inline("border-radius"))
+            .unwrap_or_default();
+        let explicit_surface = item.has_attribute("data-surface-corners")
+            || item.has_attribute("data-surface-cut")
+            || item.is(r#".v-btn,[data-appearance="row"],[data-appearance="editorial"]"#);
+        let radius = resolve_item_radius(
+            &computed_radius,
+            &control_radius_var,
+            &inline_radius,
+            explicit_surface,
+        );
         let place = self.local(item, radius);
         if self.kind == FlowKind::Bar {
             return Place {
@@ -1102,6 +1262,13 @@ impl Group {
         if !place.differs(&previous) {
             return;
         }
+        // Radius-only updates at identical box dimensions snap the indicator corners cleanly
+        // without restarting travel phases or landing squash.
+        if !place.geometry_differs(&previous) {
+            self.previous.replace(Some(place.clone()));
+            self.paint(&place, true);
+            return;
+        }
         let variant = self
             .el
             .get_attribute("data-flow-v")
@@ -1176,7 +1343,10 @@ impl Group {
 
 #[cfg(test)]
 mod tests {
-    use super::format_milli;
+    use super::{
+        Place, format_milli, resolve_item_radius, style_diff_affects_inherited_surface,
+        style_diff_is_engine_only,
+    };
 
     #[test]
     fn format_milli_matches_rounded_thousandths() {
@@ -1194,5 +1364,61 @@ mod tests {
             format_milli(&mut buf, milli, unit);
             assert_eq!(buf, expected, "milli={milli} unit={unit}");
         }
+    }
+
+    #[test]
+    fn place_differs_detects_radius_only_changes() {
+        let soft = Place {
+            x: 10.0,
+            y: 4.0,
+            w: 80.0,
+            h: 36.0,
+            radius: "8px".into(),
+        };
+        let square = Place {
+            radius: "0px".into(),
+            ..soft.clone()
+        };
+        assert!(!soft.geometry_differs(&square));
+        assert!(soft.differs(&square));
+        assert!(!soft.differs(&soft.clone()));
+    }
+
+    #[test]
+    fn resolve_item_radius_preserves_explicit_square_over_pill_fallback() {
+        assert_eq!(resolve_item_radius("8px", "8px", "", true), "8px");
+        assert_eq!(resolve_item_radius("0px", "0px", "", false), "0px");
+        assert_eq!(resolve_item_radius("0px", "", "0px", false), "0px");
+        assert_eq!(resolve_item_radius("0px", "", "", true), "0px");
+        assert_eq!(
+            resolve_item_radius("0px 0px 0px 0px", "0px", "", false),
+            "0px"
+        );
+        assert_eq!(resolve_item_radius("0px", "", "", false), "999px");
+        assert_eq!(resolve_item_radius("", "", "", false), "999px");
+    }
+
+    #[test]
+    fn style_diff_filters_engine_writes_and_detects_surface_changes() {
+        assert!(style_diff_is_engine_only(
+            Some("--glide-d: 1.00; color: red;"),
+            Some("--glide-d: 1.12; --mpad: 10px; color: red; transform: scale(0.98);")
+        ));
+        assert!(!style_diff_is_engine_only(
+            Some("--v-control-radius: 8px; --glide-d: 1.00;"),
+            Some("--v-control-radius: 0px; --glide-d: 1.00;")
+        ));
+        assert!(style_diff_affects_inherited_surface(
+            Some("--v-control-radius: 8px;"),
+            Some("--v-control-radius: 0px;")
+        ));
+        assert!(style_diff_affects_inherited_surface(
+            Some("color: red;"),
+            Some("color: red; --v-cut-se: 8px;")
+        ));
+        assert!(!style_diff_affects_inherited_surface(
+            Some("color: red; --v-canvas: #fff;"),
+            Some("color: blue; --v-canvas: #000;")
+        ));
     }
 }

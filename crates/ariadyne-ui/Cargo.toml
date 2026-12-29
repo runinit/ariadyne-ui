@@ -611,6 +611,10 @@ name = "presence"
 required-features = ["primitives"]
 
 [[test]]
+name = "presentation_density"
+required-features = ["primitives"]
+
+[[test]]
 name = "preview"
 required-features = ["webgl"]
 

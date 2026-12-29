@@ -1,4 +1,4 @@
-/* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1) */
+/* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1); follow --v-control-radius on item focus rings. */
 [data-slot="button-group"] .v-btn {
   background: transparent;
   box-shadow: none;
@@ -26,7 +26,7 @@
 [data-slot="button-group"] .v-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-  border-radius: var(--r-pill);
+  border-radius: var(--v-control-radius, var(--r-pill));
 }
 [data-slot="button-group-utility"]
   .v-ibtn:not([class*=" -"]):nth-child(3n + 1) {

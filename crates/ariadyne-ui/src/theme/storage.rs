@@ -1,9 +1,12 @@
 //! Compact versioned theme preference persistence with legacy `cojeev-appearance` migration.
 //!
-//! Only small user choices (variant IDs by mode, contrast, optional mode preference) are stored;
-//! resolved token maps are never persisted.
+//! Only small user choices (variant IDs by mode, contrast, optional mode preference, density, and
+//! motion policy) are stored; resolved token maps are never persisted.
 
-use super::spec::is_valid_id;
+use super::{
+    presentation::{Density, MotionPolicy},
+    spec::is_valid_id,
+};
 use crate::motion::theme_transition::ThemeMode;
 use dioxus::prelude::Callback;
 use std::{error::Error, fmt};
@@ -28,6 +31,10 @@ pub enum StorageError {
     InvalidContrast,
     /// Mode value was neither `"light"` nor `"dark"`.
     InvalidMode(String),
+    /// Density value was missing, non-string, or unknown.
+    InvalidDensity(String),
+    /// Motion policy value was missing, non-string, or unknown.
+    InvalidMotionPolicy(String),
 }
 
 impl fmt::Display for StorageError {
@@ -40,6 +47,10 @@ impl fmt::Display for StorageError {
             Self::InvalidVariantId(id) => write!(f, "invalid variant id {id:?}"),
             Self::InvalidContrast => f.write_str("theme contrast must be a finite number"),
             Self::InvalidMode(mode) => write!(f, "invalid theme mode {mode:?}"),
+            Self::InvalidDensity(density) => write!(f, "invalid theme density {density:?}"),
+            Self::InvalidMotionPolicy(motion) => {
+                write!(f, "invalid motion policy {motion:?}")
+            }
         }
     }
 }
@@ -59,6 +70,10 @@ pub struct ThemePreferences {
     pub contrast: f64,
     /// Optional explicit colour mode override.
     pub mode: Option<ThemeMode>,
+    /// Layout density preference.
+    pub density: Density,
+    /// Motion policy preference.
+    pub motion: MotionPolicy,
 }
 
 impl Default for ThemePreferences {
@@ -69,6 +84,8 @@ impl Default for ThemePreferences {
             dark_variant: "paper-dark".to_string(),
             contrast: 60.0,
             mode: None,
+            density: Density::Standard,
+            motion: MotionPolicy::Inherit,
         }
     }
 }
@@ -92,6 +109,8 @@ impl ThemePreferences {
             dark_variant,
             contrast: clamped,
             mode: None,
+            density: Density::Standard,
+            motion: MotionPolicy::Inherit,
         }
     }
 
@@ -138,6 +157,18 @@ impl ThemePreferences {
         if let Some(mode) = self.mode {
             map.insert("mode".to_string(), serde_json::json!(mode.as_str()));
         }
+        if self.density != Density::Standard {
+            map.insert(
+                "density".to_string(),
+                serde_json::json!(self.density.as_str()),
+            );
+        }
+        if self.motion != MotionPolicy::Inherit {
+            map.insert(
+                "motion".to_string(),
+                serde_json::json!(self.motion.as_str()),
+            );
+        }
         serde_json::Value::Object(map).to_string()
     }
 
@@ -178,12 +209,26 @@ impl ThemePreferences {
             ),
             Some(other) => return Err(StorageError::InvalidMode(other.to_string())),
         };
+        let density = match map.get("density") {
+            None | Some(serde_json::Value::Null) => Density::Standard,
+            Some(serde_json::Value::String(raw_density)) => Density::parse(raw_density)
+                .ok_or_else(|| StorageError::InvalidDensity(raw_density.clone()))?,
+            Some(other) => return Err(StorageError::InvalidDensity(other.to_string())),
+        };
+        let motion = match map.get("motion") {
+            None | Some(serde_json::Value::Null) => MotionPolicy::Inherit,
+            Some(serde_json::Value::String(raw_motion)) => MotionPolicy::parse(raw_motion)
+                .ok_or_else(|| StorageError::InvalidMotionPolicy(raw_motion.clone()))?,
+            Some(other) => return Err(StorageError::InvalidMotionPolicy(other.to_string())),
+        };
         Ok(Self {
             version: THEME_PREFERENCES_VERSION,
             light_variant: light.to_string(),
             dark_variant: dark.to_string(),
             contrast,
             mode,
+            density,
+            motion,
         })
     }
 
@@ -309,12 +354,59 @@ mod tests {
             dark_variant: "rose-pine-moon".to_string(),
             contrast: 75.0,
             mode: Some(ThemeMode::Dark),
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
         };
         let encoded = prefs.to_json();
         assert!(!encoded.contains("--v-"));
         assert!(!encoded.contains("--chart-"));
         assert_eq!(ThemePreferences::from_json(&encoded), Ok(prefs.clone()));
         assert_eq!(prefs.theme_id(), "rose-pine-moon");
+        assert!(encoded.contains(r#""density":"compact""#));
+        assert!(encoded.contains(r#""motion":"reduced""#));
+    }
+
+    #[test]
+    fn default_axes_omit_density_and_motion_from_json() {
+        let prefs = ThemePreferences::default();
+        let encoded = prefs.to_json();
+        assert!(!encoded.contains("density"));
+        assert!(!encoded.contains("motion"));
+        assert_eq!(ThemePreferences::from_json(&encoded), Ok(prefs));
+
+        let legacy = r#"{"v":1,"light":"paper-light","dark":"paper-dark","contrast":60}"#;
+        assert_eq!(
+            ThemePreferences::from_json(legacy),
+            Ok(ThemePreferences::default())
+        );
+        let nulls = r#"{"v":1,"light":"paper-light","dark":"paper-dark","contrast":60,"density":null,"motion":null}"#;
+        assert_eq!(
+            ThemePreferences::from_json(nulls),
+            Ok(ThemePreferences::default())
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_density_and_motion_values() {
+        let base = |extra: &str| {
+            format!(r#"{{"v":1,"light":"paper-light","dark":"paper-dark","contrast":60,{extra}}}"#)
+        };
+        assert_eq!(
+            ThemePreferences::from_json(&base(r#""density":"dense""#)),
+            Err(StorageError::InvalidDensity("dense".into()))
+        );
+        assert_eq!(
+            ThemePreferences::from_json(&base(r#""density":2"#)),
+            Err(StorageError::InvalidDensity("2".into()))
+        );
+        assert_eq!(
+            ThemePreferences::from_json(&base(r#""motion":"wild""#)),
+            Err(StorageError::InvalidMotionPolicy("wild".into()))
+        );
+        assert_eq!(
+            ThemePreferences::from_json(&base(r#""motion":true"#)),
+            Err(StorageError::InvalidMotionPolicy("true".into()))
+        );
     }
 
     #[test]
