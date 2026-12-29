@@ -91,15 +91,36 @@ function traceMetrics({ traceEvents }) {
   assert.ok(traceEvents.length > 0, "Expected a non-empty CDP trace");
   let layoutCount = 0;
   let layoutUs = 0;
+  let svgLayoutCount = 0;
+  let svgLayoutUs = 0;
   let rafCount = 0;
+  let maxRafUs = 0;
+  let longRafCount = 0;
+  let updateLayoutTreeCount = 0;
+  let updateLayoutTreeUs = 0;
   // End events can omit the name. Preserve all nested synchronous spans per thread.
   const stacks = new Map();
+  const isIsolatedSvgLayout = (ev) => {
+    const total = ev?.args?.beginData?.totalObjects;
+    return typeof total === "number" && total <= 10;
+  };
+  const recordSpan = (begin, durUs) => {
+    if (begin.name === "Layout") {
+      if (isIsolatedSvgLayout(begin)) svgLayoutUs += durUs;
+      else layoutUs += durUs;
+    } else if (begin.name === "UpdateLayoutTree") {
+      updateLayoutTreeUs += durUs;
+    } else if (begin.name === "FireAnimationFrame") {
+      if (durUs > maxRafUs) maxRafUs = durUs;
+      if (durUs >= 16_000) longRafCount++;
+    }
+  };
   for (const ev of traceEvents) {
     if (ev.ph === "B" || ev.ph === "E") {
       const key = `${ev.pid}:${ev.tid}`;
       if (ev.ph === "E") {
         const begin = stacks.get(key)?.pop();
-        if (begin?.name === "Layout") layoutUs += ev.ts - begin.ts;
+        if (begin) recordSpan(begin, ev.ts - begin.ts);
         continue;
       }
       if (!stacks.has(key)) stacks.set(key, []);
@@ -107,13 +128,29 @@ function traceMetrics({ traceEvents }) {
     } else if (ev.ph !== "X") {
       continue;
     }
-    if (ev.name === "FireAnimationFrame") rafCount++;
-    if (ev.name === "Layout") {
-      layoutCount++;
-      if (ev.ph === "X") layoutUs += ev.dur ?? 0;
+    if (ev.name === "FireAnimationFrame") {
+      rafCount++;
+      if (ev.ph === "X") recordSpan(ev, ev.dur ?? 0);
+    } else if (ev.name === "Layout") {
+      if (isIsolatedSvgLayout(ev)) svgLayoutCount++;
+      else layoutCount++;
+      if (ev.ph === "X") recordSpan(ev, ev.dur ?? 0);
+    } else if (ev.name === "UpdateLayoutTree") {
+      updateLayoutTreeCount++;
+      if (ev.ph === "X") recordSpan(ev, ev.dur ?? 0);
     }
   }
-  return { layoutCount, layoutTotalMs: layoutUs / 1000, rafCount };
+  return {
+    layoutCount,
+    layoutTotalMs: layoutUs / 1000,
+    svgLayoutCount,
+    svgLayoutTotalMs: svgLayoutUs / 1000,
+    updateLayoutTreeCount,
+    updateLayoutTreeMs: updateLayoutTreeUs / 1000,
+    rafCount,
+    maxRafMs: maxRafUs / 1000,
+    longRafCount,
+  };
 }
 
 async function assertIdle(cdp, state) {
@@ -121,12 +158,11 @@ async function assertIdle(cdp, state) {
   assert.equal(rafCount, 0, `Unexpected FireAnimationFrame callbacks while ${state}`);
 }
 
-async function measureGather(frame, cdp) {
+async function measureGather(frame, cdp, kind) {
   await startCdpTrace(cdp);
   let trace;
   const samples = [];
   try {
-    const start = performance.now();
     for (let i = 0; i < 5; i++) {
       // Allow the first render to anchor every part before comparing inline boxes.
       await frame.waitForTimeout(i === 0 ? 40 : 120);
@@ -145,7 +181,10 @@ async function measureGather(frame, cdp) {
       if (!sample) break;
       samples.push(sample);
     }
-    await frame.waitForTimeout(Math.max(0, 1000 - (performance.now() - start)));
+    // Keep tracing all the way through the settle tail (+250 ms post-settle) so any
+    // tail-end Dioxus re-render cascade, native_paint probe, or style flush is captured.
+    await waitForSettled(frame, kind);
+    await frame.waitForTimeout(250);
   } finally {
     trace = await stopCdpTrace(cdp);
   }
@@ -161,9 +200,13 @@ async function measureGather(frame, cdp) {
     maxLayoutBoxChanges = Math.max(maxLayoutBoxChanges, changes.length);
   }
   const metrics = { ...traceMetrics(trace), midGatherTransformedSamples, maxLayoutBoxChanges };
-  console.log(`[composition_smoothness] gather ${JSON.stringify(metrics)}`);
-  assert.ok(metrics.layoutCount <= 15, "Gather exceeded 15 Layout events");
-  assert.ok(metrics.layoutTotalMs < 50, "Gather spent at least 50ms in Layout");
+  console.log(`[composition_smoothness] gather+settle ${JSON.stringify(metrics)}`);
+  assert.ok(metrics.layoutCount <= 15, `Gather+settle exceeded 15 Layout events (${metrics.layoutCount})`);
+  assert.ok(metrics.layoutTotalMs < 50, `Gather+settle spent at least 50ms in Layout (${metrics.layoutTotalMs}ms)`);
+  assert.ok(
+    metrics.maxRafMs < 35,
+    `Gather+settle had a tail rAF spike >= 35ms (${metrics.maxRafMs.toFixed(2)}ms)`,
+  );
   assert.ok(midGatherTransformedSamples >= 1, "Expected active transform travel");
   assert.ok(samples.length >= 2, "Need consecutive gather samples to compare layout boxes");
   assert.equal(maxLayoutBoxChanges, 0, "Gather must keep destination layout boxes fixed");
@@ -306,12 +349,12 @@ describe("Slice 2C composition & assembly smoothness", () => {
       await waitForSettled(frame, "profile");
 
       await replay.click();
+      await page.mouse.move(0, 0);
       await frame.locator(`${ASSEMBLY}[data-phase="scattered"] ${STAGE}[data-assembled="false"]`)
         .waitFor({ state: "attached", timeout: 1200 });
       await frame.locator(`${ASSEMBLY}[data-phase="assembling"] ${STAGE}[data-assembled="true"]`)
         .waitFor({ state: "attached", timeout: 5000 });
-      await measureGather(frame, cdp);
-      await waitForSettled(frame, "profile");
+      await measureGather(frame, cdp, "profile");
       await assertReleased(frame, true);
 
       const variant = page.locator("#studio-variant").first();

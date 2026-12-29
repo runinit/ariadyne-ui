@@ -1388,21 +1388,29 @@ pub fn OrganismComposition(
     let target_sig = format!("{}|{stage_width}|{scattered}|{geometry_key}", kind.as_str());
     let mut last_target_sig = use_hook(|| CopyValue::new(String::new()));
     let mut target_version = use_hook(|| CopyValue::new(0_u64));
+    let mut expected_ids = use_hook(|| CopyValue::new(Vec::<String>::new()));
+    let mut rested = use_hook(|| CopyValue::new(BTreeMap::<String, u64>::new()));
+    let mut settled_version = use_signal(|| 0_u64);
+    let mut settle_frame = use_hook(|| CopyValue::new(None::<frame::Ticker>));
+    let mut latest_quiet = use_hook(|| CopyValue::new(quiet));
+    let mut latest_stage_active = use_hook(|| CopyValue::new(false));
+    latest_quiet.set(quiet);
+    latest_stage_active.set(stage_active());
+
+    use_drop(move || {
+        settle_frame.set(None);
+    });
+
     if *last_target_sig.peek() != target_sig {
         last_target_sig.set(target_sig);
         let next = *target_version.peek() + 1;
         target_version.set(next);
+        expected_ids.set(ids.iter().map(ToString::to_string).collect());
+        settle_frame.set(None);
     }
     let version = *target_version.peek();
 
-    let mut rested = use_signal(BTreeMap::<String, u64>::new);
-    let settled = {
-        let rested_map = rested();
-        quiet
-            || ids
-                .iter()
-                .all(|id| rested_map.get(&id.to_string()) == Some(&version))
-    };
+    let settled = quiet || settled_version() == version;
     let visible = !scattered && settled;
 
     let apply_state = use_callback(move |next: OrganismState| {
@@ -1717,7 +1725,7 @@ pub fn OrganismComposition(
         let rect = *geometry.get(id)?;
         let from = (!quiet).then(|| origins.get(id).copied()).flatten();
         let idx = ids.iter().position(|part_id| *part_id == id).unwrap_or(0);
-        let ready = !scattered && (quiet || rested.peek().get(&id.to_string()) == Some(&version));
+        let ready = !scattered && settled;
         let tone = TONES[idx % TONES.len()];
         Some((rect, from, idx, ready, tone))
     };
@@ -1726,10 +1734,45 @@ pub fn OrganismComposition(
         let key = id.to_string();
         move |()| {
             let active_version = *target_version.peek();
-            if rested.peek().get(&key) == Some(&active_version) {
+            if *settled_version.peek() == active_version {
                 return;
             }
-            rested.write().insert(key.clone(), active_version);
+            let all_rested = {
+                let mut map = rested.write();
+                if map.get(&key) == Some(&active_version) {
+                    return;
+                }
+                map.insert(key.clone(), active_version);
+                expected_ids
+                    .peek()
+                    .iter()
+                    .all(|part_id| map.get(part_id) == Some(&active_version))
+            };
+            if !all_rested {
+                return;
+            }
+            // Wait one animation frame when settling live motion on-screen so each part's cleared
+            // `transform: none` commits under `data-assembly-released="false"` (`transition: none`)
+            // without forcing synchronous `getComputedStyle` flushes during the gather tail.
+            if !BROWSER || *latest_quiet.peek() || !*latest_stage_active.peek() {
+                settle_frame.set(None);
+                settled_version.set(active_version);
+                return;
+            }
+            let ticker = frame::repeat_clock(move |_| {
+                let mut settle_frame = settle_frame;
+                let mut settled_version = settled_version;
+                if let Ok(mut slot) = settle_frame.try_write() {
+                    *slot = None;
+                }
+                if *target_version.peek() == active_version
+                    && *settled_version.peek() != active_version
+                    && let Ok(mut sv) = settled_version.try_write()
+                {
+                    *sv = active_version;
+                }
+            });
+            settle_frame.set(Some(ticker));
         }
     };
 

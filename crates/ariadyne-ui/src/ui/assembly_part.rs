@@ -1043,6 +1043,7 @@ struct PartMotion {
     last_rotation_var: String,
     last_content_opacity: f64,
     last_opacity: f64,
+    cleared_transform_at: Option<f64>,
     pose_slot: Option<PoseSlotGuard>,
     callbacks: PartCallbacks,
     generation: u64,
@@ -1092,11 +1093,13 @@ impl PartMotion {
         self.node.style_to("--assembly-rotation", &self.num_buf);
     }
 
-    fn apply_gpu_transform(&mut self, current: AssemblyRect) {
+    fn apply_gpu_transform(&mut self, current: AssemblyRect, now: f64) {
         let tr = compute_part_transform(self.layout, current);
         if is_identity_transform(tr) {
             self.set_rotation_var(current.rotate);
-            self.clear_gpu_transform();
+            if self.clear_gpu_transform() {
+                self.cleared_transform_at = Some(now);
+            }
             return;
         }
         self.set_rotate_override("none");
@@ -1104,6 +1107,7 @@ impl PartMotion {
         if self.last_transform != self.transform_buf {
             self.last_transform.clear();
             self.last_transform.push_str(&self.transform_buf);
+            self.cleared_transform_at = None;
             self.node.style_to("transform", &self.transform_buf);
         }
     }
@@ -1116,10 +1120,16 @@ impl PartMotion {
     }
 
     /// Commits `transform: none` under `data-assembly-released="false"` (`transition: none`)
-    /// so components with CSS `transition: transform` (e.g. `Avatar`) do not start a spurious
-    /// subpixel transition when release flips in the same frame.
-    fn clear_gpu_transform_for_settle(&mut self) {
-        if self.clear_gpu_transform() {
+    /// only when a transform was cleared in the same animation frame as release, avoiding
+    /// synchronous style flushes during the gather settle tail while still protecting standalone
+    /// callers that flip `release: true` synchronously from `on_rest`.
+    fn clear_gpu_transform_for_settle(&mut self, now: f64) {
+        let cleared_now = self.clear_gpu_transform();
+        let cleared_same_frame = self
+            .cleared_transform_at
+            .take()
+            .is_some_and(|at| (now - at).abs() < 4.0);
+        if cleared_now || cleared_same_frame {
             let el: &web_sys::Element = self.node.as_ref();
             let _ = el.computed("transform");
         }
@@ -1182,6 +1192,7 @@ struct PartDriver {
     motion: Rc<RefCell<PartMotion>>,
     paint_state: Rc<RefCell<Option<PaintState>>>,
     has_traveled: bool,
+    was_released: bool,
     theme_observer: Option<dom::Mutations>,
     last_target: Option<PartTarget>,
 }
@@ -1241,6 +1252,7 @@ impl PartDriver {
             last_rotation_var: format!("{}deg", origin.rotate),
             last_content_opacity: initial_content_opacity,
             last_opacity: 1.0,
+            cleared_transform_at: None,
             pose_slot,
             callbacks,
             generation: 0,
@@ -1254,6 +1266,7 @@ impl PartDriver {
             motion,
             paint_state,
             has_traveled: false,
+            was_released: released,
             theme_observer: None,
             last_target: None,
         }
@@ -1263,18 +1276,12 @@ impl PartDriver {
         self.motion.borrow_mut().callbacks = callbacks;
     }
 
-    fn watch_theme(&mut self, released: bool, arriving: bool, tone: AssemblyPartTone) {
+    fn watch_theme(&mut self, arriving: bool, tone: AssemblyPartTone) {
         self.theme_observer = None;
         let Some(root) = dom::root() else { return };
         let node = self.node.clone();
         let paint_state = self.paint_state.clone();
         let observer = dom::Mutations::new(move |_| {
-            if released {
-                let paint = native_paint(&node);
-                node.style_to("--assembly-paint-bg", &paint.background);
-                node.style_to("--assembly-paint-ink", &paint.ink);
-                return;
-            }
             let mut guard = paint_state.borrow_mut();
             let Some(st) = guard.as_mut() else { return };
             if st.now >= 1.0 {
@@ -1298,6 +1305,8 @@ impl PartDriver {
         if self.last_target.as_ref() == Some(&target) {
             return;
         }
+        let previously_released = self.was_released;
+        self.was_released = target.released;
         self.last_target = Some(target.clone());
 
         let arriving = target.present
@@ -1329,35 +1338,45 @@ impl PartDriver {
                 m.width.jump(target.destination.width);
                 m.height.jump(target.destination.height);
                 m.rotate.jump(target.destination.rotate);
+                let layout_changed = m.layout != target.destination;
                 m.layout = target.destination;
                 m.snap_layout_on_settle = false;
 
-                write_layout_box(&m.node, target.destination, &mut m.num_buf);
-                m.clear_gpu_transform_for_settle();
+                if layout_changed || !target.released {
+                    write_layout_box(&m.node, target.destination, &mut m.num_buf);
+                }
+                m.clear_gpu_transform_for_settle(dom::now());
                 m.set_rotation_var(target.destination.rotate);
                 m.update_pose(target.destination);
 
                 m.shape.jump(1.0);
                 m.contour.last = target.points;
-                m.contour.has_clip = !target.released;
                 if target.released {
-                    m.node.style_to("clip-path", "");
+                    if m.contour.has_clip {
+                        m.contour.has_clip = false;
+                        m.node.style_to("clip-path", "");
+                    }
+                    // Native CSS owns paint once `data-assembly-released="true"` (assembly-part.css
+                    // only reads `--assembly-paint-*` while released="false"), so skip `native_paint`
+                    // DOM detach/re-attach and forced `getComputedStyle` flushes on settle.
+                    m.paint.jump(1.0);
+                    *self.paint_state.borrow_mut() = None;
                 } else {
+                    m.contour.has_clip = true;
                     m.node.style_to("clip-path", &target.path);
+                    let paint_end = sample_target(&self.node, arriving, target.tone);
+                    m.paint.jump(1.0);
+                    *self.paint_state.borrow_mut() = Some(PaintState {
+                        start: paint_end.clone(),
+                        end: paint_end.clone(),
+                        from: 1.0,
+                        now: 1.0,
+                    });
+                    m.node
+                        .style_to("--assembly-paint-bg", &paint_end.background);
+                    m.node.style_to("--assembly-paint-ink", &paint_end.ink);
+                    m.node.style_to("--assembly-paint-progress", "1");
                 }
-
-                let paint_end = sample_target(&self.node, arriving, target.tone);
-                m.paint.jump(1.0);
-                *self.paint_state.borrow_mut() = Some(PaintState {
-                    start: paint_end.clone(),
-                    end: paint_end.clone(),
-                    from: 1.0,
-                    now: 1.0,
-                });
-                m.node
-                    .style_to("--assembly-paint-bg", &paint_end.background);
-                m.node.style_to("--assembly-paint-ink", &paint_end.ink);
-                m.node.style_to("--assembly-paint-progress", "1");
 
                 let content_op = if target.present && (target.reveal || arriving) {
                     1.0
@@ -1391,10 +1410,14 @@ impl PartDriver {
                 m.layout = anchor;
                 write_layout_box(&m.node, anchor, &mut m.num_buf);
 
-                let el: &web_sys::Element = self.node.as_ref();
-                let paint_start = PartPaint {
-                    background: el.computed("background-color"),
-                    ink: el.computed("color"),
+                let paint_start = if previously_released && !arriving {
+                    native_paint(&self.node)
+                } else {
+                    let el: &web_sys::Element = self.node.as_ref();
+                    PartPaint {
+                        background: el.computed("background-color"),
+                        ink: el.computed("color"),
+                    }
                 };
                 let paint_end = sample_target(&self.node, arriving, target.tone);
 
@@ -1412,11 +1435,10 @@ impl PartDriver {
                     now: 0.0,
                 });
 
-                let current = m.current_rect();
-                m.apply_gpu_transform(current);
-                m.update_pose(current);
-
                 let now = dom::now();
+                let current = m.current_rect();
+                m.apply_gpu_transform(current, now);
+                m.update_pose(current);
                 let speed = if target.duration.is_finite() {
                     target.duration.clamp(0.35, 3.0)
                 } else {
@@ -1533,7 +1555,7 @@ impl PartDriver {
 
                         if pose_changed {
                             let current = m.current_rect();
-                            m.apply_gpu_transform(current);
+                            m.apply_gpu_transform(current, time);
                             m.update_pose(current);
                         }
                         if shape_changed {
@@ -1577,10 +1599,15 @@ impl PartDriver {
                                 m.layout = dest;
                                 m.snap_layout_on_settle = false;
                             }
-                            // Restore resting CSS rotation and commit `transform: none` BEFORE
-                            // `on_rest` so `Avatar`'s CSS transition and `morph.rs` see a clean root.
+                            // Restore resting CSS rotation and clear the GPU transform while
+                            // `data-assembly-released="false"` (`transition: none`) is active.
+                            // Record the frame timestamp instead of forcing `getComputedStyle`
+                            // inside the rAF tick; `clear_gpu_transform_for_settle` only flushes
+                            // if a caller flips `release: true` in the very same frame.
                             m.set_rotation_var(dest.rotate);
-                            m.clear_gpu_transform_for_settle();
+                            if m.clear_gpu_transform() {
+                                m.cleared_transform_at = Some(time);
+                            }
                             m.update_pose(dest);
                             settled_cb = Some((m.callbacks, m.present));
                             if m.present && m.floating {
@@ -1659,9 +1686,6 @@ impl PartDriver {
         };
 
         if let Some((cbs, _)) = immediate_cbs {
-            if target.released {
-                self.watch_theme(true, arriving, target.tone);
-            }
             if target.present {
                 if let Some(cb) = cbs.on_progress {
                     cb.call(1.0);
@@ -1675,7 +1699,7 @@ impl PartDriver {
                 cb.call(());
             }
         } else {
-            self.watch_theme(false, arriving, target.tone);
+            self.watch_theme(arriving, target.tone);
         }
     }
 }
@@ -1763,24 +1787,70 @@ pub fn AssemblyPart(
     };
     let released = release && present;
     let origin = from.unwrap_or(rect);
-    let target_points = contour_points(
+    let target_contour_key = (
         target_contour,
-        destination.width,
-        destination.height,
-        radius,
+        destination.width.to_bits(),
+        destination.height.to_bits(),
+        radius.to_bits(),
     );
-    let target_path = format_polygon(&target_points);
-    let initial_points = if let Some(start) = from {
-        contour_points(
-            from_contour.unwrap_or(contour),
-            start.width,
-            start.height,
+    let mut cached_target_contour = use_hook(|| {
+        let points = contour_points(
+            target_contour,
+            destination.width,
+            destination.height,
             radius,
-        )
-    } else {
-        target_points
+        );
+        let path = if released {
+            String::new()
+        } else {
+            format_polygon(&points)
+        };
+        CopyValue::new((target_contour_key, points, path))
+    });
+    let (target_points, target_path) = {
+        let needs_points = cached_target_contour.peek().0 != target_contour_key;
+        let needs_path = !released && cached_target_contour.peek().2.is_empty();
+        if needs_points {
+            let points = contour_points(
+                target_contour,
+                destination.width,
+                destination.height,
+                radius,
+            );
+            let path = if released {
+                String::new()
+            } else {
+                format_polygon(&points)
+            };
+            cached_target_contour.set((target_contour_key, points, path));
+        } else if needs_path {
+            let points = cached_target_contour.peek().1;
+            let path = format_polygon(&points);
+            cached_target_contour.set((target_contour_key, points, path));
+        }
+        let guard = cached_target_contour.peek();
+        (guard.1, guard.2.clone())
     };
-    let initial_path = format_polygon(&initial_points);
+    let initial_state = use_hook(|| {
+        let points = if let Some(start) = from {
+            contour_points(
+                from_contour.unwrap_or(contour),
+                start.width,
+                start.height,
+                radius,
+            )
+        } else {
+            target_points
+        };
+        let path = if released {
+            String::new()
+        } else if from.is_some() {
+            format_polygon(&points)
+        } else {
+            target_path.clone()
+        };
+        CopyValue::new((origin, points, path, reveal, released))
+    });
 
     let callbacks = PartCallbacks {
         on_progress,
@@ -1812,7 +1882,6 @@ pub fn AssemblyPart(
     let mut host = use_signal(|| None::<HtmlElement>);
     let driver: Rc<RefCell<Option<PartDriver>>> = use_hook(|| Rc::new(RefCell::new(None)));
     let mut latest_callbacks = use_hook(|| CopyValue::new(callbacks));
-    let initial_state = use_hook(|| CopyValue::new((origin, initial_points, reveal, released)));
     latest_callbacks.set(callbacks);
 
     let driver_for_drop = Rc::clone(&driver);
@@ -1830,7 +1899,8 @@ pub fn AssemblyPart(
         let mut guard = driver_for_effect.borrow_mut();
         if let Some(active) = guard.as_mut() {
             if active.node != node {
-                let (origin, points, initial_reveal, initial_released) = *initial_state.peek();
+                let (origin, points, _, initial_reveal, initial_released) =
+                    initial_state.peek().clone();
                 *active = PartDriver::new(
                     node,
                     PartInit {
@@ -1849,7 +1919,8 @@ pub fn AssemblyPart(
             }
             active.apply(next_target);
         } else {
-            let (origin, points, initial_reveal, initial_released) = *initial_state.peek();
+            let (origin, points, _, initial_reveal, initial_released) =
+                initial_state.peek().clone();
             let mut created = PartDriver::new(
                 node,
                 PartInit {
@@ -1908,7 +1979,10 @@ pub fn AssemblyPart(
         style("opacity", "1"),
     ]);
     if !released {
-        base.push(style("clip-path", initial_path));
+        let initial_path = initial_state.peek().2.clone();
+        if !initial_path.is_empty() {
+            base.push(style("clip-path", initial_path));
+        }
     }
     base.extend([
         style(
@@ -1916,10 +1990,14 @@ pub fn AssemblyPart(
             format!("{}deg", rendered_rect.rotate),
         ),
         style("--assembly-content-opacity", if reveal { "1" } else { "0" }),
-        style("--assembly-paint-bg", format!("var(--v-{})", tone.as_str())),
-        style("--assembly-paint-ink", "var(--v-on-accent)"),
-        style("--assembly-paint-progress", "0"),
     ]);
+    if !released {
+        base.extend([
+            style("--assembly-paint-bg", format!("var(--v-{})", tone.as_str())),
+            style("--assembly-paint-ink", "var(--v-on-accent)"),
+            style("--assembly-paint-progress", "0"),
+        ]);
+    }
 
     let attributes = merge(vec![base, attributes]);
     match r#as {

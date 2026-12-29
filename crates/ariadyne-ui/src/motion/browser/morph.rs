@@ -22,10 +22,10 @@ use crate::motion::{
     shapes,
 };
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
 };
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{Element, Event, HtmlElement, KeyboardEvent, PointerEvent, SvgElement};
 
 /// Classes the engine adds to a host.
@@ -63,6 +63,9 @@ const TUNING: [&str; 14] = [
 
 struct Engine {
     hosts: RefCell<Vec<Weak<Host>>>,
+    pending_rebuilds: RefCell<Vec<Weak<Host>>>,
+    rebuild_scheduled: Cell<bool>,
+    rebuild_closure: OnceCell<Closure<dyn FnMut(JsValue)>>,
     pointer: Cell<(f64, f64)>,
     pointer_epoch: Cell<u64>,
     last_pointer_epoch: Cell<u64>,
@@ -82,6 +85,9 @@ thread_local! {
     static ENGINE: Engine = const {
         Engine {
             hosts: RefCell::new(Vec::new()),
+            pending_rebuilds: RefCell::new(Vec::new()),
+            rebuild_scheduled: Cell::new(false),
+            rebuild_closure: OnceCell::new(),
             pointer: Cell::new(AWAY),
             pointer_epoch: Cell::new(0),
             last_pointer_epoch: Cell::new(0),
@@ -91,6 +97,66 @@ thread_local! {
             environment: RefCell::new(None),
         }
     };
+}
+
+/// Batches ancestor-triggered host rebuilds (e.g. removing `data-motion="off"` across multiple
+/// settling parts) into one microtask pass: detach old decorations, read all computed styles and
+/// boxes in a single layout pass, then write all SVGs and paths with zero interleaved reflows.
+fn schedule_rebuild(host: &Rc<Host>) {
+    let should_schedule = ENGINE.with(|engine| {
+        let mut pending = engine.pending_rebuilds.borrow_mut();
+        let weak = Rc::downgrade(host);
+        if !pending.iter().any(|existing| existing.ptr_eq(&weak)) {
+            pending.push(weak);
+        }
+        !engine.rebuild_scheduled.replace(true)
+    });
+    if !should_schedule {
+        return;
+    }
+    ENGINE.with(|engine| {
+        let cb = engine
+            .rebuild_closure
+            .get_or_init(|| Closure::new(|_: JsValue| flush_rebuilds()));
+        let _ = js_sys::Promise::resolve(&JsValue::UNDEFINED).then(cb);
+    });
+}
+
+fn flush_rebuilds() {
+    loop {
+        let batch: Vec<Rc<Host>> = ENGINE.with(|engine| {
+            let mut pending = engine.pending_rebuilds.borrow_mut();
+            let hosts: Vec<_> = pending.drain(..).filter_map(|w| w.upgrade()).collect();
+            if hosts.is_empty() {
+                engine.rebuild_scheduled.set(false);
+            }
+            hosts
+        });
+        if batch.is_empty() {
+            return;
+        }
+        for host in &batch {
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_host_rebuild();
+            host.detach_for_attach();
+        }
+        let time = dom::now();
+        let (pointer, layout_epoch) =
+            ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
+        let vp = viewport();
+        let hidden = dom::hidden();
+        let prepared: Vec<_> = batch
+            .into_iter()
+            .map(|host| {
+                let prep = host.read_initial_for_attach();
+                (host, prep)
+            })
+            .collect();
+        for (host, prep) in prepared {
+            let corner = host.commit_attach(prep, time, pointer, layout_epoch, vp, hidden);
+            host.finish_rebuild(corner);
+        }
+    }
 }
 
 fn hosts() -> Vec<Rc<Host>> {
@@ -587,11 +653,22 @@ fn at_rest(mut cfg: MorphConfig, still: bool) -> MorphConfig {
     cfg
 }
 
-/// Values read once on attach so a mount does not force extra style reads or `:has()` toggles.
+/// Values read once on attach before mutating the DOM so mount/rebuild does not force a
+/// synchronous layout reflow after inserting `svg.v-morph`.
 struct InitialStyle {
     corner: String,
     static_position: bool,
     fill: Option<(String, String)>,
+    bounds: Bounds,
+    offset_w: i32,
+    offset_h: i32,
+}
+
+struct PreparedAttach {
+    resolved: Resolved,
+    settings: Rc<Settings>,
+    initial: InitialStyle,
+    active: Option<HtmlElement>,
 }
 
 /// A mounted element that may morph. Dropping it restores the element.
@@ -681,7 +758,7 @@ impl Host {
             }
             attributes_sync();
         });
-        let rebuild_ancestors = rebuild.clone();
+        let rebuild_ancestors = with(schedule_rebuild);
         let ancestors = Mutations::new(move |records| {
             if records.iter().any(|r| {
                 matches!(
@@ -784,7 +861,7 @@ impl Host {
                 return;
             }
         }
-        self.rebuild();
+        schedule_rebuild(self);
     }
 
     fn repair(self: &Rc<Self>) {
@@ -797,6 +874,10 @@ impl Host {
         #[cfg(feature = "morph-metrics")]
         crate::motion::metrics::record_host_rebuild();
         let corner = self.attach();
+        self.finish_rebuild(corner);
+    }
+
+    fn finish_rebuild(&self, corner: Option<String>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
         let auto = self
@@ -810,7 +891,7 @@ impl Host {
         self.signature.replace(self.sign_with_corner(&corner));
     }
 
-    fn attach(self: &Rc<Self>) -> Option<String> {
+    fn detach_for_attach(&self) {
         let el = &self.el;
         // Values the component wrote over ours survive the rebuild.
         let paint = ["--mfill", "--mstroke"].map(|name| (name, el.inline(name)));
@@ -823,6 +904,10 @@ impl Host {
                 }
             }
         }
+    }
+
+    fn read_initial_for_attach(&self) -> Option<PreparedAttach> {
+        let el = &self.el;
         let settings = store::settings();
         self.settings.replace(settings.clone());
         let Some(resolved) = category::resolve(el, self.category, &settings.motion) else {
@@ -834,8 +919,30 @@ impl Host {
         if self.corner.replace(corner.clone()) != corner {
             self.radius.set(None);
         }
+        let connected = el.is_connected();
+        let (bounds, offset_w, offset_h) = if connected {
+            #[cfg(feature = "morph-metrics")]
+            {
+                crate::motion::metrics::record_rect_read();
+                crate::motion::metrics::record_style_or_box_read();
+                crate::motion::metrics::record_style_or_box_read();
+            }
+            let rect = el.get_bounding_client_rect();
+            (
+                Bounds {
+                    left: rect.left(),
+                    top: rect.top(),
+                    width: rect.width(),
+                    height: rect.height(),
+                },
+                el.offset_width(),
+                el.offset_height(),
+            )
+        } else {
+            (Bounds::default(), 0, 0)
+        };
         let initial = InitialStyle {
-            corner: corner.clone(),
+            corner,
             static_position: property(style.as_ref(), "position") == "static",
             fill: (!resolved.explicit && resolved.mode != "stroke").then(|| {
                 (
@@ -843,11 +950,38 @@ impl Host {
                     property(style.as_ref(), "--mfill"),
                 )
             }),
+            bounds,
+            offset_w,
+            offset_h,
         };
         let active = dom::document()
             .and_then(|d| d.active_element())
             .and_then(|a| a.dyn_into::<HtmlElement>().ok())
             .filter(|active| el.contains(Some(active)));
+        Some(PreparedAttach {
+            resolved,
+            settings,
+            initial,
+            active,
+        })
+    }
+
+    fn commit_attach(
+        self: &Rc<Self>,
+        prepared: Option<PreparedAttach>,
+        time: f64,
+        pointer: (f64, f64),
+        layout_epoch: u64,
+        vp: (f64, f64),
+        hidden: bool,
+    ) -> Option<String> {
+        let PreparedAttach {
+            resolved,
+            settings,
+            initial,
+            active,
+        } = prepared?;
+        let corner = initial.corner.clone();
         let live = Live::new(self, resolved, &settings, &initial);
         if let Some(live) = live {
             self.live.replace(Some(live.clone()));
@@ -859,9 +993,25 @@ impl Host {
                 let _ = active.focus_with_options(&options);
             }
             live.repaint_initial(self, &initial);
-            live.redraw(self);
+            live.draw_initial(self, &initial, time, pointer, layout_epoch, vp, hidden);
         }
         Some(corner)
+    }
+
+    fn attach(self: &Rc<Self>) -> Option<String> {
+        self.detach_for_attach();
+        let prepared = self.read_initial_for_attach();
+        let time = dom::now();
+        let (pointer, layout_epoch) =
+            ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
+        self.commit_attach(
+            prepared,
+            time,
+            pointer,
+            layout_epoch,
+            viewport(),
+            dom::hidden(),
+        )
     }
 
     /// Applies a changed profile without rebuilding, unless morphing itself was switched.
@@ -1497,6 +1647,44 @@ impl Live {
     }
 
     /// Measures and draws now, before the browser paints.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_initial(
+        &self,
+        host: &Host,
+        initial: &InitialStyle,
+        time: f64,
+        pointer: (f64, f64),
+        layout_epoch: u64,
+        vp: (f64, f64),
+        hidden: bool,
+    ) {
+        if !host.el.is_connected() {
+            host.radius.set(None);
+            self.measured.set(None);
+            #[cfg(feature = "morph-metrics")]
+            crate::motion::metrics::record_host_frame(false, false);
+            return;
+        }
+        self.measured.set(Some(time));
+        self.layout_epoch.set(layout_epoch);
+        self.size_dirty.set(false);
+        self.resized.set(false);
+        self.rect_fresh.set(false);
+        self.body(host, |body| {
+            body.bounds = initial.bounds;
+            self.resize_with_box(
+                host,
+                body,
+                initial.bounds,
+                initial.offset_w,
+                initial.offset_h,
+            );
+        });
+        if self.draw(host, time, 0.0, pointer, vp, hidden) {
+            wake_outlines();
+        }
+    }
+
     fn redraw(&self, host: &Host) {
         if !host.el.is_connected() {
             host.radius.set(None);
@@ -1616,10 +1804,7 @@ impl Live {
 
     /// Builds the outline at rest for the host's present size.
     fn resize(&self, host: &Host, body: &mut Body) {
-        let (el, cfg) = (&host.el, self.cfg.get());
-        body.reshape();
-        self.dirty.set(true);
-        self.drawn.borrow_mut().clear();
+        let el = &host.el;
         let bounds = if self.rect_fresh.replace(false) {
             body.bounds
         } else {
@@ -1640,12 +1825,23 @@ impl Live {
             crate::motion::metrics::record_style_or_box_read();
             crate::motion::metrics::record_style_or_box_read();
         }
-        let (w, h) = resolve_morph_size(
-            el.offset_width(),
-            el.offset_height(),
-            bounds.width,
-            bounds.height,
-        );
+        let (offset_w, offset_h) = (el.offset_width(), el.offset_height());
+        self.resize_with_box(host, body, bounds, offset_w, offset_h);
+    }
+
+    fn resize_with_box(
+        &self,
+        host: &Host,
+        body: &mut Body,
+        bounds: Bounds,
+        offset_w: i32,
+        offset_h: i32,
+    ) {
+        let (el, cfg) = (&host.el, self.cfg.get());
+        body.reshape();
+        self.dirty.set(true);
+        self.drawn.borrow_mut().clear();
+        let (w, h) = resolve_morph_size(offset_w, offset_h, bounds.width, bounds.height);
         if w == 0.0 || h == 0.0 || (w == body.w && h == body.h) {
             return;
         }
@@ -1678,14 +1874,10 @@ impl Live {
             Some(authored) => authored.parse().unwrap_or(capsule),
             None if self.resolved.explicit => capsule,
             None => original.filter(|r| *r < 200.0).map_or(capsule, |r| {
-                let radius = host.radius.get().unwrap_or_else(|| {
-                    #[cfg(feature = "morph-metrics")]
-                    {
-                        crate::motion::metrics::record_style_or_box_read();
-                        crate::motion::metrics::record_style_or_box_read();
-                    }
-                    r.min(f64::from(el.offset_width().min(el.offset_height())) / 2.0)
-                });
+                let radius = host
+                    .radius
+                    .get()
+                    .unwrap_or_else(|| r.min(f64::from(offset_w.min(offset_h)) / 2.0));
                 host.radius.set(Some(radius));
                 radius
             }),

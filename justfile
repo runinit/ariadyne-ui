@@ -146,7 +146,7 @@ docs-smoke *ARGS:
 # Run browser regression tests for overlays, embed startup, idle stillness and preview switching
 perf-test:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-    node --test tools/perf/test/*.test.mjs
+    node --test --test-concurrency=2 tools/perf/test/*.test.mjs
 
 # Explicit release validation: requires DOCS_PUBLIC_DIR, fails closed on wrong/missing bundle or any skipped test
 perf-test-release:
@@ -159,7 +159,7 @@ perf-test-release:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     out=$(mktemp)
     trap 'rm -f "$out"' EXIT
-    DOCS_REQUIRED=1 node --test tools/perf/test/*.test.mjs | tee "$out"
+    DOCS_REQUIRED=1 node --test --test-concurrency=2 tools/perf/test/*.test.mjs | tee "$out"
     skipped=$(awk '/^[#ℹ] skipped [0-9]+/ { print $NF }' "$out" | tail -n 1)
     if [ "${skipped:-0}" -ne 0 ]; then
         echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2
