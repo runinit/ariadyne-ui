@@ -8,6 +8,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { launchBrowser, serveDir } from "../browser.mjs";
+import { SCALE_COUNTS, SCALE_VISIBLE, SCALE_ACTIVES, SCALE_ACTIVITY_MS, evaluateScaleCase } from "./scale.mjs";
 
 const VIEWPORT = { width: 1280, height: 900 };
 const NEUTRAL_POINT = { x: 1278, y: 2 };
@@ -37,12 +38,20 @@ function parseArgs(argv) {
     gpu: "hardware",
     seed: 20261227,
     outDir: null,
+    scale: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
     if (!tok.startsWith("--")) throw new Error(`Unexpected argument: ${tok}`);
     if (tok === "--only-500") {
       args.only500 = true;
+      continue;
+    }
+    if (tok === "--scale" || tok.startsWith("--scale=")) {
+      args.scale = tok === "--scale" ? SCALE_COUNTS : [Number(tok.slice(8))];
+      if (!args.scale.every((n) => SCALE_COUNTS.includes(n))) {
+        throw new Error(`--scale expects one of ${SCALE_COUNTS.join(", ")}`);
+      }
       continue;
     }
     const eq = tok.indexOf("=");
@@ -58,6 +67,10 @@ function parseArgs(argv) {
   if (!args.dir) throw new Error("--dir=<gallery-public-dir> is required");
   if (args.mode !== "diagnostic" && args.mode !== "uninstrumented") {
     throw new Error("--mode must be 'diagnostic' or 'uninstrumented'");
+  }
+  if (args.scale && args.only500) throw new Error("--scale conflicts with --only-500");
+  if (args.scale && args.mode !== "diagnostic") {
+    throw new Error("--scale requires --mode=diagnostic");
   }
   if (args.gpu !== "hardware" && args.gpu !== "software") {
     throw new Error("--gpu must be 'hardware' or 'software'");
@@ -231,6 +244,25 @@ async function snapshotMetrics(page) {
   return JSON.parse(text || "null");
 }
 
+async function collectRafDeltas(page, durationMs) {
+  return page.evaluate(
+    (ms) =>
+      new Promise((resolve) => {
+        const deltas = [];
+        let prev = null;
+        const t0 = performance.now();
+        const tick = (now) => {
+          if (prev !== null) deltas.push(now - prev);
+          prev = now;
+          if (now - t0 >= ms) resolve(deltas);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    durationMs,
+  );
+}
+
 function perFrameRatios(morph) {
   if (!morph || !morph.ticks) return null;
   const t = morph.ticks;
@@ -315,19 +347,32 @@ async function openMorphPage(browser, origin, { count, visible, seed }) {
       errors.push(`console.error: ${msg.text()}`);
     }
   });
-  await page.goto(`${origin}/?fixture=c2-morph&count=${count}&visible=${visible}&seed=${seed}`, {
-    waitUntil: "domcontentloaded",
-  });
-  await page.waitForFunction(
-    (expected) =>
-      document.querySelectorAll("[data-c2-ctrl]").length === expected &&
-      document.querySelectorAll("[data-c2-ctrl] > svg.v-morph").length === expected,
-    count,
-    { timeout: 20000 },
-  );
-  // Let initial fonts/layout settle.
-  await page.waitForTimeout(250);
-  return { context, page, cdp, errors };
+  try {
+    await page.goto(`${origin}/?fixture=c2-morph&count=${count}&visible=${visible}&seed=${seed}`, {
+      waitUntil: "domcontentloaded",
+    });
+    // A 5,000-host release mount can exceed the usual 20 s on this fixture.
+    const timeout = count > 1000 ? 100000 : 20000;
+    const fixture = page.locator("#c2-status[data-c2-count]");
+    const reported = Number(await fixture.getAttribute("data-c2-count", { timeout }));
+    if (reported !== count) {
+      const mounted = await page.locator("[data-c2-ctrl]").count();
+      throw new Error(`Requested ${count} hosts, fixture reported ${reported}, observed ${mounted}`);
+    }
+    await page.waitForFunction(
+      (expected) =>
+        document.querySelectorAll("[data-c2-ctrl]").length === expected &&
+        document.querySelectorAll("[data-c2-ctrl] > svg.v-morph").length === expected,
+      count,
+      { timeout },
+    );
+    // Let initial fonts/layout settle.
+    await page.waitForTimeout(250);
+    return { context, page, cdp, errors };
+  } catch (error) {
+    await context.close().catch(() => {});
+    throw error;
+  }
 }
 
 async function driveCtrl0PointerPath(page, rect, durationMs) {
@@ -413,22 +458,7 @@ async function runSweepA(browser, origin, args, tracesDir) {
         entry.activityVerified = Object.values(checks).every(Boolean);
       } else {
         // Pass 1: clean rAF deltas without CDP tracing.
-        const rafPromise = page.evaluate(
-          (ms) =>
-            new Promise((resolve) => {
-              const deltas = [];
-              let prev = null;
-              const t0 = performance.now();
-              const tick = (now) => {
-                if (prev !== null) deltas.push(now - prev);
-                prev = now;
-                if (now - t0 >= ms) resolve(deltas);
-                else requestAnimationFrame(tick);
-              };
-              requestAnimationFrame(tick);
-            }),
-          MEASURE_MS,
-        );
+        const rafPromise = collectRafDeltas(page, MEASURE_MS);
         const moves = await driveCtrl0PointerPath(page, geom.ctrl0Rect, MEASURE_MS);
         const rafDeltas = await rafPromise;
         entry.pointerMoves = moves;
@@ -566,22 +596,7 @@ async function runSweepB(browser, origin, args, tracesDir) {
         entry.activityChecks = checks;
         entry.activityVerified = Object.values(checks).every(Boolean);
       } else {
-        const rafPromise = page.evaluate(
-          (ms) =>
-            new Promise((resolve) => {
-              const deltas = [];
-              let prev = null;
-              const t0 = performance.now();
-              const tick = (now) => {
-                if (prev !== null) deltas.push(now - prev);
-                prev = now;
-                if (now - t0 >= ms) resolve(deltas);
-                else requestAnimationFrame(tick);
-              };
-              requestAnimationFrame(tick);
-            }),
-          MEASURE_MS,
-        );
+        const rafPromise = collectRafDeltas(page, MEASURE_MS);
         const loopInfo = await runKeyboardPulseLoop(page, active, MEASURE_MS);
         const rafDeltas = await rafPromise;
         entry.pulses = loopInfo.pulses;
@@ -626,6 +641,124 @@ async function runSweepB(browser, origin, args, tracesDir) {
       } finally {
         await traceSession.context.close().catch(() => {});
       }
+    }
+  }
+  return results;
+}
+
+async function measureScaleDom(page) {
+  return page.evaluate(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const intersects = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
+    };
+    const ctrls = [...document.querySelectorAll("[data-c2-ctrl]")];
+    const visibleZone = ctrls.filter((el) => el.getAttribute("data-c2-zone") === "visible");
+    const offscreenZone = ctrls.filter((el) => el.getAttribute("data-c2-zone") === "offscreen");
+    return {
+      total: ctrls.length,
+      connected: ctrls.filter((el) => el.isConnected).length,
+      viewportIntersecting: ctrls.filter(intersects).length,
+      visibleZone: visibleZone.length,
+      visibleZoneConnected: visibleZone.filter((el) => el.isConnected).length,
+      visibleZoneIntersecting: visibleZone.filter(intersects).length,
+      offscreenZone: offscreenZone.length,
+      offscreenZoneConnected: offscreenZone.filter((el) => el.isConnected).length,
+      offscreenZoneIntersecting: offscreenZone.filter(intersects).length,
+    };
+  });
+}
+
+async function measureScaleScroll(page) {
+  // The fixture owns a fixed scroll container. Window scroll is a no-op.
+  await resetMetrics(page);
+  const positions = await page.evaluate(async () => {
+    const container = document.getElementById("c2-status").parentElement;
+    const top = document.getElementById("c2-ctrl-0").getBoundingClientRect().top;
+    const samples = [];
+    for (const y of [10, 0, 10, 0, 10, 0, 10, 0]) {
+      container.scrollTo({ top: y, behavior: "instant" });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const movement = top - document.getElementById("c2-ctrl-0").getBoundingClientRect().top;
+      if (container.scrollTop !== y || Math.abs(movement - y) > 0.5) throw new Error("Scroll did not move the host");
+      samples.push(movement);
+    }
+    return samples;
+  });
+  const { morph } = await snapshotMetrics(page);
+  if (!morph?.ticks || !morph.rect_reads) throw new Error("No geometry reads after scroll");
+  return { positions, morph };
+}
+
+async function runScale(browser, origin, args) {
+  const results = [];
+  for (const count of args.scale) {
+    let session = null;
+    const start = performance.now();
+    try {
+      session = await openMorphPage(browser, origin, { count, visible: SCALE_VISIBLE, seed: args.seed });
+      const { page, cdp, errors } = session;
+      const setupMs = performance.now() - start;
+      await page.mouse.move(NEUTRAL_POINT.x, NEUTRAL_POINT.y);
+      await page.waitForTimeout(NEUTRAL_WAIT_MS);
+      for (const active of SCALE_ACTIVES) {
+        const entry = { count, visible: SCALE_VISIBLE, active, setupMs };
+        try {
+          await resetMetrics(page);
+          const rafPromise = collectRafDeltas(page, SCALE_ACTIVITY_MS);
+          let pulses = 0;
+          if (active > 0) {
+            const loopInfo = await runKeyboardPulseLoop(page, active, SCALE_ACTIVITY_MS);
+            pulses = loopInfo.pulses;
+          }
+          const rafDeltas = await rafPromise;
+          const snap = await snapshotMetrics(page);
+          entry.pulses = pulses;
+          entry.instrumented = snap?.instrumented ?? false;
+          entry.morph = snap?.morph ?? null;
+          entry.perFrame = perFrameRatios(entry.morph);
+          entry.dom = await measureScaleDom(page);
+          entry.perfMetrics = await getCdpMetricsMap(cdp);
+          entry.domNodes = await page.evaluate(() => document.getElementsByTagName("*").length);
+          entry.frameIntervals = summarizeSeries(rafDeltas);
+          if (active === 0) entry.scroll = await measureScaleScroll(page);
+          entry.errors = [...errors];
+          if (active > 0) await releaseKeys(page, active);
+        } catch (err) {
+          entry.error = String(err?.message ?? err);
+          entry.errors = [...errors];
+          if (active > 0) await releaseKeys(page, active).catch(() => {});
+        }
+        const verdict = evaluateScaleCase({
+          expected: { count, visible: SCALE_VISIBLE, active },
+          dom: entry.dom,
+          morph: entry.morph,
+          errors: entry.errors ?? [],
+          error: entry.error ?? null,
+        });
+        entry.verified = verdict.verified;
+        entry.mismatches = verdict.mismatches;
+        results.push(entry);
+        if (active !== SCALE_ACTIVES[SCALE_ACTIVES.length - 1]) {
+          await page.mouse.move(NEUTRAL_POINT.x, NEUTRAL_POINT.y);
+          await page.waitForTimeout(NEUTRAL_WAIT_MS);
+        }
+      }
+    } catch (err) {
+      const message = String(err?.message ?? err);
+      results.push({
+        count,
+        setupMs: performance.now() - start,
+        visible: SCALE_VISIBLE,
+        active: null,
+        error: message,
+        verified: false,
+        mismatches: [{ name: "error", expected: null, actual: message }],
+      });
+    } finally {
+      await session?.context.close().catch(() => {});
     }
   }
   return results;
@@ -906,9 +1039,27 @@ function renderSummary(data) {
     `- **Competing build processes:** ${data.host.competingProcesses.length}`,
     `- **Presentation data:** ${data.presentationData}`,
     "",
-    "## Sweep A · Mount scaling (active=1, pointer inside Control #0)",
-    "",
   ];
+  if (data.scale) {
+    lines.push(
+      "## Scale arm · N mounted, 100 visible, 0/1/100 active (keyboard Space pulse)",
+      "",
+      "| N | Active | Verified | DOM conn/vis | Mounted/Live | Peak active | Ticks | Heap (MiB) | DOM nodes | Frame p50/p95/max (ms) | Mismatches / error |",
+      "| ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |",
+    );
+    for (const r of data.scale) {
+      const heap = r.perfMetrics?.jsHeapUsedBytes ? (r.perfMetrics.jsHeapUsedBytes / 1048576).toFixed(2) : "null";
+      const fi = r.frameIntervals ?? {};
+      const bad = r.mismatches?.length
+        ? r.mismatches.map((m) => `${m.name}=${JSON.stringify(m.actual)}`).join("; ")
+        : r.error ?? "";
+      lines.push(
+        `| ${r.count} | ${r.active ?? "—"} | ${r.verified ? "yes" : "NO"} | ${r.dom?.connected ?? "—"}/${r.dom?.viewportIntersecting ?? "—"} | ${r.morph?.mounted_hosts ?? "—"}/${r.morph?.live_hosts ?? "—"} | ${r.morph?.peak_active_hosts ?? "—"} | ${r.morph?.ticks ?? "—"} | ${heap} | ${r.domNodes ?? "—"} | ${fi.p50 ?? "—"}/${fi.p95 ?? "—"}/${fi.max ?? "—"} | ${bad || "ok"} |`,
+      );
+    }
+    return `${lines.join("\n")}\n`;
+  }
+  lines.push("", "## Sweep A · Mount scaling (active=1, pointer inside Control #0)", "");
   if (data.mode === "diagnostic") {
     lines.push(
       "| N | Vis/Off | Verified | Ticks | Visits/t | Rect/t | Steps (comp/thr)/t | PathChg/t | PathW/t | XformAtt/W/t | PostIdle rAF/t |",
@@ -1017,10 +1168,11 @@ async function main() {
       competingProcesses: detectCompetingProcesses(),
     };
 
-    const sweepA = await runSweepA(browser, server.origin, args, tracesDir);
-    const sweepB = await runSweepB(browser, server.origin, args, tracesDir);
-    const sweepC = await runSweepC(browser, server.origin, args);
-    const sweepD = args.only500 ? null : await runSweepD(browser, server.origin, args);
+    const scale = args.scale ? await runScale(browser, server.origin, args) : null;
+    const sweepA = args.scale ? null : await runSweepA(browser, server.origin, args, tracesDir);
+    const sweepB = args.scale ? null : await runSweepB(browser, server.origin, args, tracesDir);
+    const sweepC = args.scale ? null : await runSweepC(browser, server.origin, args);
+    const sweepD = args.scale || args.only500 ? null : await runSweepD(browser, server.origin, args);
 
     const data = {
       timestampUtc: new Date().toISOString(),
@@ -1035,10 +1187,12 @@ async function main() {
       sweepC,
       sweepD,
     };
+    if (scale) data.scale = scale;
     fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(data, null, 2));
     const md = renderSummary(data);
     fs.writeFileSync(path.join(outDir, "summary.md"), md);
     console.log(md);
+    if (scale?.some((row) => !row.verified)) process.exitCode = 1;
   } finally {
     await browser.close().catch(() => {});
     await server.close().catch(() => {});

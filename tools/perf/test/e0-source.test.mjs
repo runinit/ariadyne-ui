@@ -188,3 +188,19 @@ test("observeAssets attaches synchronously and reports active host/child assets 
   assert.equal(first.host.length, 2, "prior result must not be overwritten");
   assert.ok(second.errors.length >= first.errors.length);
 });
+
+test("304 requires a previous successful response and a unique digest for the exact URL", async () => {
+  const page = new FakePage();
+  const collect = observeAssets(page);
+  const url = "https://example.test/assets/style.css";
+  const revalidate = (target) => page.emit("response", fakeResponse(target, "", { status: 304 }));
+  page.emit("response", fakeResponse(url, "body"));
+  revalidate(url);
+  const known = await collect();
+  assert.deepEqual(known.errors, []);
+  assert.deepEqual(known.revalidations, [{ url, status: 304, sha256: sha256("body") }]);
+  revalidate(url + "?v=2");
+  assert.equal((await collect()).errors[0].status, 304);
+  page.emit("response", fakeResponse(url, "different body"));
+  assert.ok((await collect()).errors.some((error) => error.message.includes("unique body")));
+});

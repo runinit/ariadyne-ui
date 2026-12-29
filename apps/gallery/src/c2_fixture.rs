@@ -40,7 +40,7 @@ pub fn Fixture(
     mode: String,
 ) -> Element {
     let (count, visible_end) = use_hook(|| {
-        let count = parse_usize_param("count", 10).clamp(1, 1000);
+        let count = parse_usize_param("count", 10).clamp(1, 5000);
         let visible_cap = parse_usize_param("visible", 100).clamp(1, count);
         (count, count.min(visible_cap))
     });

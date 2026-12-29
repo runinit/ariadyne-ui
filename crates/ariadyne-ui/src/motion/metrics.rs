@@ -58,6 +58,20 @@ pub struct MorphMetricsSnapshot {
     pub last_tick_offscreen_hosts: usize,
     /// Highest number of live hosts visited in one tick since reset.
     pub peak_live_hosts: usize,
+    /// Highest number of hosts requesting another frame in a single tick since reset.
+    pub peak_active_hosts: usize,
+    /// Cumulative microseconds spent collecting live hosts on WASM.
+    pub collect_hosts_us: u64,
+    /// Cumulative microseconds spent checking live host connectivity on WASM.
+    pub connectivity_us: u64,
+    /// Cumulative microseconds spent selecting hosts for repaint, excluding repaint itself on WASM.
+    pub repaint_filter_us: u64,
+    /// Cumulative microseconds spent measuring host geometry on WASM.
+    pub measure_us: u64,
+    /// Cumulative microseconds spent drawing hosts, including active path serialization on WASM.
+    pub draw_us: u64,
+    /// Cumulative microseconds spent serializing paths for active bodies on WASM.
+    pub active_path_us: u64,
 }
 
 struct Counters {
@@ -84,6 +98,13 @@ struct Counters {
     last_tick_visible_hosts: Cell<usize>,
     last_tick_offscreen_hosts: Cell<usize>,
     peak_live_hosts: Cell<usize>,
+    peak_active_hosts: Cell<usize>,
+    collect_hosts_ms: Cell<f64>,
+    connectivity_ms: Cell<f64>,
+    repaint_filter_ms: Cell<f64>,
+    measure_ms: Cell<f64>,
+    draw_ms: Cell<f64>,
+    active_path_ms: Cell<f64>,
     tick_active_hosts: Cell<usize>,
     tick_visible_hosts: Cell<usize>,
     tick_offscreen_hosts: Cell<usize>,
@@ -115,6 +136,13 @@ thread_local! {
             last_tick_visible_hosts: Cell::new(0),
             last_tick_offscreen_hosts: Cell::new(0),
             peak_live_hosts: Cell::new(0),
+            peak_active_hosts: Cell::new(0),
+            collect_hosts_ms: Cell::new(0.0),
+            connectivity_ms: Cell::new(0.0),
+            repaint_filter_ms: Cell::new(0.0),
+            measure_ms: Cell::new(0.0),
+            draw_ms: Cell::new(0.0),
+            active_path_ms: Cell::new(0.0),
             tick_active_hosts: Cell::new(0),
             tick_visible_hosts: Cell::new(0),
             tick_offscreen_hosts: Cell::new(0),
@@ -151,6 +179,13 @@ pub fn snapshot() -> MorphMetricsSnapshot {
         last_tick_visible_hosts: c.last_tick_visible_hosts.get(),
         last_tick_offscreen_hosts: c.last_tick_offscreen_hosts.get(),
         peak_live_hosts: c.peak_live_hosts.get(),
+        peak_active_hosts: c.peak_active_hosts.get(),
+        collect_hosts_us: (c.collect_hosts_ms.get() * 1000.0).round() as u64,
+        connectivity_us: (c.connectivity_ms.get() * 1000.0).round() as u64,
+        repaint_filter_us: (c.repaint_filter_ms.get() * 1000.0).round() as u64,
+        measure_us: (c.measure_ms.get() * 1000.0).round() as u64,
+        draw_us: (c.draw_ms.get() * 1000.0).round() as u64,
+        active_path_us: (c.active_path_ms.get() * 1000.0).round() as u64,
     })
 }
 
@@ -181,6 +216,13 @@ pub fn reset() {
         c.last_tick_visible_hosts.set(0);
         c.last_tick_offscreen_hosts.set(0);
         c.peak_live_hosts.set(live_hosts);
+        c.peak_active_hosts.set(0);
+        c.collect_hosts_ms.set(0.0);
+        c.connectivity_ms.set(0.0);
+        c.repaint_filter_ms.set(0.0);
+        c.measure_ms.set(0.0);
+        c.draw_ms.set(0.0);
+        c.active_path_ms.set(0.0);
         c.tick_active_hosts.set(0);
         c.tick_visible_hosts.set(0);
         c.tick_offscreen_hosts.set(0);
@@ -191,7 +233,7 @@ pub fn reset() {
 pub fn snapshot_json() -> String {
     let s = snapshot();
     format!(
-        "{{\"ticks\":{},\"active_ticks\":{},\"live_visits\":{},\"rect_reads\":{},\"style_or_box_reads\":{},\"body_steps\":{},\"body_steps_computed\":{},\"body_steps_throttled\":{},\"path_changes\":{},\"path_attr_writes\":{},\"aux_writes\":{},\"transform_write_attempts\":{},\"transform_writes\":{},\"layout_or_repaint_writes\":{},\"host_rebuilds\":{},\"host_in_place_repaints\":{},\"active_host_frames\":{},\"visible_host_frames\":{},\"offscreen_host_frames\":{},\"mounted_hosts\":{},\"live_hosts\":{},\"last_tick_active_hosts\":{},\"last_tick_visible_hosts\":{},\"last_tick_offscreen_hosts\":{},\"peak_live_hosts\":{}}}",
+        "{{\"ticks\":{},\"active_ticks\":{},\"live_visits\":{},\"rect_reads\":{},\"style_or_box_reads\":{},\"body_steps\":{},\"body_steps_computed\":{},\"body_steps_throttled\":{},\"path_changes\":{},\"path_attr_writes\":{},\"aux_writes\":{},\"transform_write_attempts\":{},\"transform_writes\":{},\"layout_or_repaint_writes\":{},\"host_rebuilds\":{},\"host_in_place_repaints\":{},\"active_host_frames\":{},\"visible_host_frames\":{},\"offscreen_host_frames\":{},\"mounted_hosts\":{},\"live_hosts\":{},\"last_tick_active_hosts\":{},\"last_tick_visible_hosts\":{},\"last_tick_offscreen_hosts\":{},\"peak_live_hosts\":{},\"peak_active_hosts\":{},\"collect_hosts_us\":{},\"connectivity_us\":{},\"repaint_filter_us\":{},\"measure_us\":{},\"draw_us\":{},\"active_path_us\":{}}}",
         s.ticks,
         s.active_ticks,
         s.live_visits,
@@ -216,7 +258,14 @@ pub fn snapshot_json() -> String {
         s.last_tick_active_hosts,
         s.last_tick_visible_hosts,
         s.last_tick_offscreen_hosts,
-        s.peak_live_hosts
+        s.peak_live_hosts,
+        s.peak_active_hosts,
+        s.collect_hosts_us,
+        s.connectivity_us,
+        s.repaint_filter_us,
+        s.measure_us,
+        s.draw_us,
+        s.active_path_us
     )
 }
 
@@ -244,6 +293,8 @@ pub(crate) fn record_peak_live_hosts(count: usize) {
 pub(crate) fn finish_tick(active: bool) {
     COUNTERS.with(|c| {
         c.last_tick_active_hosts.set(c.tick_active_hosts.get());
+        c.peak_active_hosts
+            .set(c.peak_active_hosts.get().max(c.tick_active_hosts.get()));
         c.last_tick_visible_hosts.set(c.tick_visible_hosts.get());
         c.last_tick_offscreen_hosts
             .set(c.tick_offscreen_hosts.get());
@@ -251,6 +302,24 @@ pub(crate) fn finish_tick(active: bool) {
             c.active_ticks.set(c.active_ticks.get() + 1);
         }
     });
+}
+
+/// Add stage durations in milliseconds, rounding only when taking a snapshot.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn record_stages(collect: f64, connectivity: f64, filter: f64, measure: f64, draw: f64) {
+    COUNTERS.with(|c| {
+        c.collect_hosts_ms.set(c.collect_hosts_ms.get() + collect);
+        c.connectivity_ms
+            .set(c.connectivity_ms.get() + connectivity);
+        c.repaint_filter_ms.set(c.repaint_filter_ms.get() + filter);
+        c.measure_ms.set(c.measure_ms.get() + measure);
+        c.draw_ms.set(c.draw_ms.get() + draw);
+    });
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn record_active_path(ms: f64) {
+    COUNTERS.with(|c| c.active_path_ms.set(c.active_path_ms.get() + ms));
 }
 
 /// Records one `getBoundingClientRect()` read.
@@ -392,6 +461,18 @@ mod tests {
         assert_eq!(stats.last_tick_visible_hosts, 1);
         assert_eq!(stats.last_tick_offscreen_hosts, 1);
         assert_eq!(stats.peak_live_hosts, 2);
+        assert_eq!(stats.peak_active_hosts, 1);
+
+        begin_tick();
+        record_host_frame(true, true);
+        record_host_frame(true, false);
+        finish_tick(true);
+        begin_tick();
+        finish_tick(false);
+        assert_eq!(snapshot().last_tick_active_hosts, 0);
+        assert_eq!(snapshot().peak_active_hosts, 2);
+        record_stages(1.0, 2.0, 3.0, 4.0, 5.0);
+        record_active_path(0.5);
 
         reset();
         assert_eq!(snapshot(), MorphMetricsSnapshot::default());
@@ -439,13 +520,31 @@ mod tests {
             record_host_in_place_repaint();
         }
 
+        for _ in 0..2 {
+            record_stages(0.001, 0.002, 0.003, 0.004, 0.005);
+            record_active_path(0.0005);
+        }
         let stats = snapshot();
         let json = snapshot_json();
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let object = value.as_object().expect("json object");
-        assert_eq!(object.len(), 25);
+        assert_eq!(object.len(), 32);
 
         let number = |key: &str| value[key].as_u64();
+        assert_eq!(stats.peak_active_hosts, 1);
+        assert_eq!(number("peak_active_hosts"), Some(1));
+        assert_eq!(stats.collect_hosts_us, 2);
+        assert_eq!(number("collect_hosts_us"), Some(2));
+        assert_eq!(stats.connectivity_us, 4);
+        assert_eq!(number("connectivity_us"), Some(4));
+        assert_eq!(stats.repaint_filter_us, 6);
+        assert_eq!(number("repaint_filter_us"), Some(6));
+        assert_eq!(stats.measure_us, 8);
+        assert_eq!(number("measure_us"), Some(8));
+        assert_eq!(stats.draw_us, 10);
+        assert_eq!(number("draw_us"), Some(10));
+        assert_eq!(stats.active_path_us, 1);
+        assert_eq!(number("active_path_us"), Some(1));
         assert_eq!(number("ticks"), Some(stats.ticks));
         assert_eq!(number("active_ticks"), Some(stats.active_ticks));
         assert_eq!(number("live_visits"), Some(stats.live_visits));

@@ -125,14 +125,30 @@ pub(crate) fn host_counts() -> (usize, usize) {
 pub(super) fn tick(time: f64) -> bool {
     #[cfg(feature = "morph-metrics")]
     crate::motion::metrics::begin_tick();
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let collect_start = dom::now();
     let live: Vec<_> = hosts()
         .into_iter()
         .filter_map(|host| {
             let live = host.live.borrow().clone()?;
+            #[cfg(not(all(feature = "morph-metrics", target_arch = "wasm32")))]
             let connected = host.el.is_connected();
+            #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+            let connected = false;
             Some((host, live, connected))
         })
         .collect();
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let (live, collect_ms, connectivity_ms) = {
+        // Split the fused collection pass only for profiling, keeping clocks out of the loop.
+        let connectivity_start = dom::now();
+        let mut live = live;
+        for (host, _, connected) in &mut live {
+            *connected = host.el.is_connected();
+        }
+        let connectivity_ms = dom::now() - connectivity_start;
+        (live, connectivity_start - collect_start, connectivity_ms)
+    };
     #[cfg(feature = "morph-metrics")]
     {
         crate::motion::metrics::add_live_visits(live.len());
@@ -142,6 +158,8 @@ pub(super) fn tick(time: f64) -> bool {
         // Match upstream `useMorph`: never advance `previous` while no live morph bodies exist,
         // otherwise the first frame of a later interaction jumps by a clamped 50ms.
         ENGINE.with(|engine| engine.previous.set(None));
+        #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+        crate::motion::metrics::record_stages(collect_ms, connectivity_ms, 0.0, 0.0, 0.0);
         #[cfg(feature = "morph-metrics")]
         crate::motion::metrics::finish_tick(false);
         return false;
@@ -151,14 +169,20 @@ pub(super) fn tick(time: f64) -> bool {
             ((time - previous) / 1000.0).clamp(0.0, 0.05)
         })
     });
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let filter_start = dom::now();
     let dirty: Vec<_> = live
         .iter()
         .filter(|(_, l, connected)| *connected && l.repaint_dirty.replace(false))
         .map(|(host, l, _)| (host.clone(), l.clone()))
         .collect();
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let filter_ms = dom::now() - filter_start;
     if !dirty.is_empty() {
         Live::repaint_batch(dirty);
     }
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let measure_start = dom::now();
     let (pointer, layout_epoch) = ENGINE.with(|engine| {
         let pointer = engine.pointer.get();
         let pointer_epoch = engine.pointer_epoch.get();
@@ -182,6 +206,8 @@ pub(super) fn tick(time: f64) -> bool {
     }
     let viewport = viewport();
     let hidden = dom::hidden();
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    let draw_start = dom::now();
     let active = live.iter().fold(false, |active, (host, live, connected)| {
         if *connected {
             live.draw(host, time, dt, pointer, viewport, hidden) || active
@@ -191,6 +217,14 @@ pub(super) fn tick(time: f64) -> bool {
             active
         }
     });
+    #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+    crate::motion::metrics::record_stages(
+        collect_ms,
+        connectivity_ms,
+        filter_ms,
+        draw_start - measure_start,
+        dom::now() - draw_start,
+    );
     #[cfg(feature = "morph-metrics")]
     crate::motion::metrics::finish_tick(active);
     active

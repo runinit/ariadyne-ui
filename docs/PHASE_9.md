@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2E0](PERFORMANCE.md#92e0-published-comparison) reproduced published menu stalls. [9.2E1](PERFORMANCE.md#92e1-overlay-lifecycle) keeps a short-menu visibility fix. Test scaling next. The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains C3 geometry, sparse motion and independent scheduling. Assembly reopen, dense motion and device acceptance remain open.
+**Status** — [9.2E0](PERFORMANCE.md#92e0-published-comparison) reproduced published menu stalls. [9.2E1](PERFORMANCE.md#92e1-overlay-lifecycle) keeps a short-menu visibility fix. [9.2E2](PERFORMANCE.md#92e2-scaling-and-invalidation) verified counts through 5,000 and isolated redundant scroll work. The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains C3 geometry, sparse motion and independent scheduling. Assembly reopen, dense motion and device acceptance remain open.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -22,7 +22,7 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | [Independent scheduling retained](PERFORMANCE.md#92d3-frame-priorities-and-review) at `df7134a` |
 | 9.2E0 | [Published docs and measurement](#92e0--published-docs-and-measurement) | Identify the dominant delay and bound probe overhead. | [Reproduced on live and loopback](PERFORMANCE.md#92e0-published-comparison), local mounting cost remains |
 | 9.2E1 | [Overlay lifecycle](#92e1--overlay-lifecycle) | Test one change on first open, exit reversal and remount. | [Fixed clipping, rejected style hoist](PERFORMANCE.md#92e1-overlay-lifecycle) |
-| 9.2E2 | [Scaling and invalidation](#92e2--scaling-and-invalidation) | Prove counts and correctness before deciding whether to change traversal. | Current |
+| 9.2E2 | [Scaling and invalidation](#92e2--scaling-and-invalidation) | Prove counts and correctness before deciding whether to change traversal. | [Counts verified, scroll candidate under review](PERFORMANCE.md#92e2-scaling-and-invalidation) |
 | 9.2E3 | [Shared animated geometry](#92e3--shared-animated-geometry) | Check end-of-frame alignment and price the current reads before sharing data. | Prototype only if justified |
 | 9.2E4 | [Rendering efficiency](#92e4--rendering-efficiency) | Resolve the D2 touch tradeoff before adopting a faster path. | Conditional on measured cost |
 | 9.2E5 | [Low-end hardware and quality](#92e5--low-end-hardware-and-quality) | Report device evidence, remaining limits and a decision on quality controls. | Review before 9.3 |

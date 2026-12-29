@@ -175,6 +175,8 @@ export function observeAssets(page) {
   const entries = new Map();
   const errors = [];
   const pending = [];
+  const revalidations = [];
+  const received = new Set();
   const asset = url => ASSET_EXTENSIONS.has(path.extname(new URL(url).pathname).toLowerCase());
   page.on("pageerror", error => errors.push({ kind: "pageerror", message: error.message }));
   page.on("requestfailed", request => {
@@ -185,10 +187,16 @@ export function observeAssets(page) {
     const url = response.url();
     if (!asset(url)) return;
     const status = response.status();
+    if (status === 304 && received.has(url)) {
+      // No body on a cache hit. Resolve only against an earlier response in this visit.
+      revalidations.push(url);
+      return;
+    }
     if (status < 200 || status >= 300) {
       errors.push({ kind: "response", url, status, message: `HTTP ${status}` });
       return;
     }
+    if (status === 200) received.add(url);
     pending.push(response.body().then(bytes => {
       const pathname = new URL(url).pathname;
       const role = pathname.includes("/embed/") ? "child" : "host";
@@ -205,6 +213,15 @@ export function observeAssets(page) {
     const host = sorted.filter(e => e.role === "host");
     const child = sorted.filter(e => e.role === "child");
     const wasm = list => list.find(e => e.wasm) ?? null;
-    return { host, child, wasm: { host: wasm(host), child: wasm(child) }, errors: [...errors] };
+    const failures = [...errors];
+    const cached = revalidations.map(url => {
+      const matches = sorted.filter(entry => entry.url === url);
+      if (matches.length !== 1) {
+        failures.push({ kind: "response", url, status: 304, message: "No unique body for revalidation" });
+        return { url, status: 304, sha256: null };
+      }
+      return { url, status: 304, sha256: matches[0].sha256 };
+    });
+    return { host, child, wasm: { host: wasm(host), child: wasm(child) }, revalidations: cached, errors: failures };
   };
 }

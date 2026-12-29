@@ -375,12 +375,18 @@ impl Body {
                 )
             })
             .collect();
+        #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+        let path_start = active.then(super::browser::dom::now);
         let frame = Frame {
             d: path(&points, base.poly),
             points,
             press,
             active,
         };
+        #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
+        if let Some(start) = path_start {
+            super::metrics::record_active_path(super::browser::dom::now() - start);
+        }
         self.drawn = Some((time * 1000.0, frame));
         false
     }
