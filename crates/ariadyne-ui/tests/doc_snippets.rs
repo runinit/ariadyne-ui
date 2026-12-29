@@ -6,7 +6,7 @@ use ariadyne_ui::blocks::{
     BasisPoints, DashboardShell, DashboardToolbar, DraftMoneyInput, FormErrorSummary,
     FormFieldError, FormWizardShell, LoginAuthState, LoginBlock, LoginCredentials, MetricCard,
     MoneyCents, OrderLayoutShell, OrderReviewCard, OrderTotals, OrderTotalsCard, PasswordField,
-    ReviewRow, ReviewSummaryList, StepIndicator, SubmitGuard, SubmitOutcome,
+    ReviewRow, ReviewSummaryList, StepIndicator, SubmitAttempt, SubmitGuard, SubmitOutcome,
     SwitchableMetricsPanel, VirtualListViewport, VirtualTableCell, VirtualTableHeaderCell,
     VirtualTableRow, VirtualTableShell, WizardStep, apply_watchlist_tick, build_interval_series,
     compute_virtual_window, generate_batch_ticks, generate_watchlist_instruments,
@@ -232,8 +232,18 @@ fn blocks_order_compiles_and_renders_under_primitives() {
     assert_eq!(draft.committed, MoneyCents::from_cents(1400));
 
     let mut guard = SubmitGuard::with_sequence("order", 1);
+    assert_eq!(guard.idempotency_key(), "order-0001");
+    let cancelled: SubmitAttempt = guard.begin().unwrap();
+    assert!(guard.is_in_flight());
+    assert!(guard.abort(cancelled));
+    let attempt = guard.begin().unwrap();
+    assert_ne!(attempt.id(), cancelled.id());
     assert_eq!(
-        guard.attempt_commit("rcpt-001"),
+        guard.commit(cancelled, "late"),
+        SubmitOutcome::RejectedStaleAttempt
+    );
+    assert_eq!(
+        guard.commit(attempt, "rcpt-001"),
         SubmitOutcome::Accepted {
             receipt: "rcpt-001".to_string(),
         }
@@ -244,6 +254,11 @@ fn blocks_order_compiles_and_renders_under_primitives() {
             receipt: "rcpt-001".to_string(),
         }
     );
+
+    assert!(!guard.is_in_flight());
+    assert_eq!(guard.committed_receipt(), Some("rcpt-001"));
+    assert_eq!(guard.submit_count(), 1);
+    assert_eq!(guard.blocked_duplicates(), 1);
 
     let html = common::render(|| {
         let totals = OrderTotals {

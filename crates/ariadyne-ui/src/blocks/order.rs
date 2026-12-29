@@ -7,7 +7,12 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{error::Error, fmt, str::FromStr};
+use std::{
+    error::Error,
+    fmt,
+    str::FromStr,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 /// Exact signed integer amount stored in minor units (USD cents).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -207,14 +212,23 @@ pub fn format_money_cents(amount: MoneyCents) -> String {
     }
 }
 
-/// Computes half-up basis-point tax using checked `i128` intermediate math.
+/// Computes basis-point tax, rounding half cents away from zero.
 pub fn compute_bps_tax(subtotal: MoneyCents, tax_bps: i64) -> Result<MoneyCents, MoneyParseError> {
-    let tax = i128::from(subtotal.0)
+    let product = i128::from(subtotal.0)
         .checked_mul(i128::from(tax_bps))
-        .and_then(|product| product.checked_add(5_000))
+        .ok_or(MoneyParseError::Overflow)?;
+    let abs_tax = product
+        .unsigned_abs()
+        .checked_add(5_000)
         .ok_or(MoneyParseError::Overflow)?
         / 10_000;
-    i64::try_from(tax)
+    let signed_abs = i128::try_from(abs_tax).map_err(|_| MoneyParseError::Overflow)?;
+    let signed_tax = if product < 0 {
+        signed_abs.checked_neg().ok_or(MoneyParseError::Overflow)?
+    } else {
+        signed_abs
+    };
+    i64::try_from(signed_tax)
         .map(MoneyCents)
         .map_err(|_| MoneyParseError::Overflow)
 }
@@ -243,7 +257,7 @@ pub fn parse_quantity_in_range(raw: &str, min: i64, max: i64) -> Result<i64, Qua
 pub struct OrderTotals {
     /// Sum of committed line totals.
     pub subtotal: MoneyCents,
-    /// Basis-point tax rounded half up.
+    /// Basis-point tax rounded to nearest, with ties away from zero.
     pub tax: MoneyCents,
     /// Subtotal plus tax.
     pub total: MoneyCents,
@@ -334,6 +348,20 @@ impl DraftMoneyInput {
     }
 }
 
+static NEXT_ATTEMPT: AtomicU64 = AtomicU64::new(1);
+
+/// Identifies one in-flight request, including across guards with the same key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SubmitAttempt(u64);
+
+impl SubmitAttempt {
+    /// Returns the process-local identifier for this request.
+    #[must_use]
+    pub const fn id(self) -> u64 {
+        self.0
+    }
+}
+
 /// Outcome of attempting to submit through [`SubmitGuard`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubmitOutcome {
@@ -344,6 +372,8 @@ pub enum SubmitOutcome {
     },
     /// Rejected because another submission for this key is currently in flight.
     BlockedInFlight,
+    /// The attempt was aborted or does not own this guard's active request.
+    RejectedStaleAttempt,
     /// Rejected because this key already committed and returned its receipt.
     BlockedDuplicate {
         /// Original committed receipt identifier.
@@ -352,18 +382,13 @@ pub enum SubmitOutcome {
 }
 
 /// Idempotency and duplicate-submit lock for order submission flows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct SubmitGuard {
-    /// Stable idempotency key for the active submission attempt.
-    pub idempotency_key: String,
-    /// Whether a submission is currently in flight.
-    pub in_flight: bool,
-    /// Receipt of the accepted submission, if committed.
-    pub committed_receipt: Option<String>,
-    /// Number of accepted submissions (at most one per key).
-    pub submit_count: u32,
-    /// Number of blocked duplicate or in-flight attempts.
-    pub blocked_duplicates: u32,
+    idempotency_key: String,
+    active_attempt: Option<SubmitAttempt>,
+    committed_receipt: Option<String>,
+    submit_count: u32,
+    blocked_duplicates: u32,
 }
 
 impl SubmitGuard {
@@ -372,7 +397,7 @@ impl SubmitGuard {
     pub fn new(idempotency_key: impl Into<String>) -> Self {
         Self {
             idempotency_key: idempotency_key.into(),
-            in_flight: false,
+            active_attempt: None,
             committed_receipt: None,
             submit_count: 0,
             blocked_duplicates: 0,
@@ -385,46 +410,84 @@ impl SubmitGuard {
         Self::new(format!("{prefix}-{sequence:04}"))
     }
 
-    /// Acquires the in-flight lock unless already in flight or committed.
-    pub fn try_begin(&mut self) -> Result<(), SubmitOutcome> {
+    /// Stable key shared by retries of the same order.
+    #[must_use]
+    pub fn idempotency_key(&self) -> &str {
+        &self.idempotency_key
+    }
+
+    /// Whether a request is awaiting completion.
+    #[must_use]
+    pub const fn is_in_flight(&self) -> bool {
+        self.active_attempt.is_some()
+    }
+
+    /// Receipt of the accepted submission, if committed.
+    #[must_use]
+    pub fn committed_receipt(&self) -> Option<&str> {
+        self.committed_receipt.as_deref()
+    }
+
+    /// Number of accepted submissions (at most one per guard).
+    #[must_use]
+    pub const fn submit_count(&self) -> u32 {
+        self.submit_count
+    }
+
+    /// Number of blocked duplicate or concurrent requests.
+    #[must_use]
+    pub const fn blocked_duplicates(&self) -> u32 {
+        self.blocked_duplicates
+    }
+
+    /// Starts a request and returns the token required to commit or abort it.
+    pub fn begin(&mut self) -> Result<SubmitAttempt, SubmitOutcome> {
         if let Some(receipt) = &self.committed_receipt {
             self.blocked_duplicates += 1;
             return Err(SubmitOutcome::BlockedDuplicate {
                 receipt: receipt.clone(),
             });
         }
-        if self.in_flight {
+        if self.is_in_flight() {
             self.blocked_duplicates += 1;
             return Err(SubmitOutcome::BlockedInFlight);
         }
-        self.in_flight = true;
-        Ok(())
+        let attempt = SubmitAttempt(NEXT_ATTEMPT.fetch_add(1, Ordering::Relaxed));
+        self.active_attempt = Some(attempt);
+        Ok(attempt)
     }
 
     /// Completes an in-flight submission and records its receipt.
-    pub fn commit(&mut self, receipt: impl Into<String>) -> SubmitOutcome {
+    pub fn commit(&mut self, attempt: SubmitAttempt, receipt: impl Into<String>) -> SubmitOutcome {
         if let Some(original) = &self.committed_receipt {
             self.blocked_duplicates += 1;
             return SubmitOutcome::BlockedDuplicate {
                 receipt: original.clone(),
             };
         }
+        if self.active_attempt != Some(attempt) {
+            return SubmitOutcome::RejectedStaleAttempt;
+        }
         let receipt = receipt.into();
         self.committed_receipt = Some(receipt.clone());
         self.submit_count += 1;
-        self.in_flight = false;
+        self.active_attempt = None;
         SubmitOutcome::Accepted { receipt }
     }
 
-    /// Releases the in-flight lock after a failed request so callers can retry safely.
-    pub fn abort_in_flight(&mut self) {
-        self.in_flight = false;
+    /// Releases the lock only if this request is still active.
+    pub fn abort(&mut self, attempt: SubmitAttempt) -> bool {
+        if self.active_attempt != Some(attempt) {
+            return false;
+        }
+        self.active_attempt = None;
+        true
     }
 
     /// Synchronous begin-and-commit helper for deterministic submission handlers.
     pub fn attempt_commit(&mut self, receipt: impl Into<String>) -> SubmitOutcome {
-        match self.try_begin() {
-            Ok(()) => self.commit(receipt),
+        match self.begin() {
+            Ok(attempt) => self.commit(attempt, receipt),
             Err(blocked) => blocked,
         }
     }
@@ -659,6 +722,17 @@ mod tests {
 
     #[test]
     fn tax_rounds_once_and_checks_signed_extremes() {
+        assert_eq!(
+            compute_bps_tax(MoneyCents(-10_000), 100),
+            Ok(MoneyCents(-100))
+        );
+        assert_eq!(compute_bps_tax(MoneyCents(-200), 825), Ok(MoneyCents(-17)));
+        assert_eq!(compute_bps_tax(MoneyCents(200), -825), Ok(MoneyCents(-17)));
+        assert_eq!(compute_bps_tax(MoneyCents(-199), 825), Ok(MoneyCents(-16)));
+        assert_eq!(
+            compute_bps_tax(MoneyCents(i64::MIN), 10_000),
+            Ok(MoneyCents(i64::MIN))
+        );
         assert_eq!(compute_bps_tax(MoneyCents(199), 825), Ok(MoneyCents(16)));
         assert_eq!(compute_bps_tax(MoneyCents(200), 825), Ok(MoneyCents(17)));
         assert_eq!(compute_bps_tax(MoneyCents(-200), -825), Ok(MoneyCents(17)));
@@ -667,6 +741,7 @@ mod tests {
             Ok(MoneyCents(i64::MAX))
         );
         for (subtotal, rate) in [
+            (i64::MIN, -10_000),
             (i64::MIN, i64::MAX),
             (i64::MAX, i64::MIN),
             (i64::MIN, i64::MIN),
@@ -720,18 +795,48 @@ mod tests {
     }
 
     #[test]
+    fn stale_attempts_cannot_commit_or_cancel_another_request() {
+        let mut guard = SubmitGuard::new("same-key");
+        let stale = guard.begin().unwrap();
+        assert!(guard.abort(stale));
+        assert_eq!(
+            guard.commit(stale, "late"),
+            SubmitOutcome::RejectedStaleAttempt
+        );
+        assert!(!guard.is_in_flight());
+        let active = guard.begin().unwrap();
+        let foreign = SubmitGuard::new("same-key").begin().unwrap();
+        for attempt in [stale, foreign] {
+            assert_ne!(active.id(), attempt.id());
+            assert_eq!(
+                guard.commit(attempt, "wrong"),
+                SubmitOutcome::RejectedStaleAttempt
+            );
+            assert!(!guard.abort(attempt));
+            assert!(guard.is_in_flight());
+            assert_eq!(guard.committed_receipt(), None);
+            assert_eq!(guard.submit_count(), 0);
+        }
+        assert!(matches!(
+            guard.commit(active, "right"),
+            SubmitOutcome::Accepted { .. }
+        ));
+        assert_eq!(guard.committed_receipt(), Some("right"));
+    }
+
+    #[test]
     fn submit_lock_allows_retry_after_abort_and_preserves_first_receipt() {
         let mut guard = SubmitGuard::with_sequence("ord-3a", 1);
-        assert_eq!(guard.idempotency_key, "ord-3a-0001");
-        assert_eq!(guard.try_begin(), Ok(()));
+        assert_eq!(guard.idempotency_key(), "ord-3a-0001");
+        let first = guard.begin().unwrap();
         assert_eq!(
             guard.attempt_commit("retry"),
             SubmitOutcome::BlockedInFlight
         );
-        guard.abort_in_flight();
-        assert_eq!(guard.try_begin(), Ok(()));
+        assert!(guard.abort(first));
+        let second = guard.begin().unwrap();
         assert_eq!(
-            guard.commit("original"),
+            guard.commit(second, "original"),
             SubmitOutcome::Accepted {
                 receipt: "original".into()
             }
@@ -740,11 +845,11 @@ mod tests {
             receipt: "original".into(),
         };
         assert_eq!(guard.attempt_commit("retry"), duplicate);
-        assert_eq!(guard.commit("late"), duplicate);
-        assert_eq!(guard.submit_count, 1);
-        assert_eq!(guard.blocked_duplicates, 3);
-        assert!(!guard.in_flight);
-        assert_eq!(guard.committed_receipt.as_deref(), Some("original"));
+        assert_eq!(guard.commit(first, "late"), duplicate);
+        assert_eq!(guard.submit_count(), 1);
+        assert_eq!(guard.blocked_duplicates(), 3);
+        assert!(!guard.is_in_flight());
+        assert_eq!(guard.committed_receipt(), Some("original"));
         assert!(matches!(
             SubmitGuard::new("new").attempt_commit("ok"),
             SubmitOutcome::Accepted { .. }

@@ -25,8 +25,9 @@ pub use login::{
 };
 pub use order::{
     DraftMoneyInput, MoneyCents, MoneyParseError, OrderLayoutShell, OrderReviewCard, OrderTotals,
-    OrderTotalsCard, QuantityParseError, SubmitGuard, SubmitOutcome, compute_bps_tax,
-    compute_order_totals, format_money_cents, parse_money_cents, parse_quantity_in_range,
+    OrderTotalsCard, QuantityParseError, SubmitAttempt, SubmitGuard, SubmitOutcome,
+    compute_bps_tax, compute_order_totals, format_money_cents, parse_money_cents,
+    parse_quantity_in_range,
 };
 pub use virtual_table::{
     BasisPoints, DEFAULT_COMPACT_ROW_HEIGHT_PX, DEFAULT_OVERSCAN_ROWS,

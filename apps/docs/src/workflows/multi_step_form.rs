@@ -160,6 +160,18 @@ pub(crate) fn validate_step(step: usize, draft: &FormDraft) -> Vec<FormFieldErro
     errors
 }
 
+/// Invalidates review confirmation when returning to an editable step.
+pub(crate) fn navigate_back_to_step(
+    draft: &mut FormDraft,
+    current_step: usize,
+    target_step: usize,
+) -> usize {
+    if current_step == 2 && target_step < 2 {
+        draft.confirmed = false;
+    }
+    target_step
+}
+
 /// Renders the Multi-step form reference workflow with step validation and state preservation.
 #[component]
 pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
@@ -171,10 +183,14 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
 
     let start_date_memo = use_memo(move || draft.read().start_date);
 
-    let on_back = use_callback(move |()| {
+    let edit_step = use_callback(move |target: usize| {
         errors.set(Vec::new());
         let current = *step.peek();
-        step.set(current.saturating_sub(1));
+        step.set(navigate_back_to_step(&mut draft.write(), current, target));
+    });
+    let on_back = use_callback(move |()| {
+        let target = step.peek().saturating_sub(1);
+        edit_step.call(target);
     });
     let on_next = use_callback(move |()| {
         let current = *step.peek();
@@ -529,20 +545,14 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 "data-testid": "msf-jump-step-0",
                                 variant: ButtonVariant::Outline,
                                 size: ButtonSize::Sm,
-                                onclick: move |_| {
-                                    errors.set(Vec::new());
-                                    step.set(0);
-                                },
+                                onclick: move |_| edit_step.call(0),
                                 "Edit contact"
                             }
                             Button {
                                 "data-testid": "msf-jump-step-1",
                                 variant: ButtonVariant::Outline,
                                 size: ButtonSize::Sm,
-                                onclick: move |_| {
-                                    errors.set(Vec::new());
-                                    step.set(1);
-                                },
+                                onclick: move |_| edit_step.call(1),
                                 "Edit address"
                             }
                         }
@@ -663,6 +673,14 @@ mod tests {
         assert_eq!(draft.notes, "Need badge access by 9am");
         draft.include_onboarding = true;
         assert_eq!(draft.notes, "Need badge access by 9am");
+
+        let unconfirmed = draft.clone();
+        for target in [1, 0] {
+            draft.confirmed = true;
+            assert_eq!(navigate_back_to_step(&mut draft, 2, target), target);
+            assert_eq!(draft, unconfirmed);
+            assert_eq!(validate_step(2, &draft), step2_errors);
+        }
 
         // Simulating jump-back to Step 0 to edit role keeps Step 1 values intact.
         draft.role = "product".to_string();

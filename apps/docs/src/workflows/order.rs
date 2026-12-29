@@ -160,12 +160,85 @@ fn compute_totals(lines: &[OrderLineDraft]) -> Result<OrderTotals, MoneyParseErr
     )
 }
 
+/// One reviewed line with the price and quantity fixed at review time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OrderLineSnapshot {
+    id: u32,
+    sku: String,
+    name: String,
+    unit_price: MoneyCents,
+    qty: i64,
+    line_total: MoneyCents,
+}
+
+/// The exact lines and totals presented for confirmation and retained on acceptance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OrderSnapshot {
+    lines: Vec<OrderLineSnapshot>,
+    totals: OrderTotals,
+}
+
+/// Freezes the committed draft values, rejecting overflow in any line or aggregate.
+pub(crate) fn snapshot_order(lines: &[OrderLineDraft]) -> Result<OrderSnapshot, MoneyParseError> {
+    let totals = compute_totals(lines)?;
+    let lines = lines
+        .iter()
+        .map(|line| {
+            let unit_price = line.price.committed;
+            let qty = line.committed_qty;
+            let line_total = unit_price
+                .checked_mul_qty(qty)
+                .ok_or(MoneyParseError::Overflow)?;
+            Ok(OrderLineSnapshot {
+                id: line.id,
+                sku: line.sku.clone(),
+                name: line.name.clone(),
+                unit_price,
+                qty,
+                line_total,
+            })
+        })
+        .collect::<Result<_, MoneyParseError>>()?;
+    Ok(OrderSnapshot { lines, totals })
+}
+
+fn snapshot_lines(lines: &[OrderLineSnapshot], prefix: &str) -> Element {
+    rsx! {
+        div { class: "wf-stack", "data-testid": "{prefix}-lines",
+            for (idx, line) in lines.iter().enumerate() {
+                div {
+                    key: "{line.id}",
+                    class: "wf-order-line",
+                    "data-testid": "{prefix}-line-{idx}",
+                    div { class: "wf-row-between",
+                        div { class: "wf-stack",
+                            strong { "{line.name}" }
+                            span { class: "wf-status-line", "{line.sku}" }
+                        }
+                        span { class: "wf-status-line wf-tabular", "{line.unit_price} × {line.qty} = {line.line_total}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn attempt_submit(guard: &mut SubmitGuard, totals: &OrderTotals) -> SubmitOutcome {
     guard.attempt_commit(format!(
         "rcpt-{}-{}",
-        guard.idempotency_key,
+        guard.idempotency_key(),
         totals.total.cents()
     ))
+}
+
+fn submit_review(
+    guard: &mut SubmitGuard,
+    review: &mut Option<OrderSnapshot>,
+) -> Option<OrderSnapshot> {
+    match attempt_submit(guard, &review.as_ref()?.totals) {
+        SubmitOutcome::Accepted { .. } => review.take(),
+        _ => None,
+    }
 }
 
 /// Current step of the order workflow.
@@ -213,24 +286,39 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let mut order_seq = use_signal(|| 1u32);
     let mut guard = use_signal(|| SubmitGuard::with_sequence("ord-3a", 1));
     let mut review_error = use_signal(|| None::<String>);
+    let mut review_snapshot = use_signal(|| None::<OrderSnapshot>);
+    let mut accepted_snapshot = use_signal(|| None::<OrderSnapshot>);
 
     let current_stage = stage();
     let current_tick = tick();
-    let current_lines = lines.read().clone();
-    let totals = compute_totals(&current_lines).unwrap_or_default();
+    let edit = (current_stage == OrderStage::Edit).then(|| {
+        let current_lines = lines.read();
+        let totals_result = if current_lines.iter().any(|line| {
+            line.price
+                .committed
+                .checked_mul_qty(line.committed_qty)
+                .is_none()
+        }) {
+            Err(MoneyParseError::Overflow)
+        } else {
+            compute_totals(&current_lines)
+        };
+        (current_lines, totals_result)
+    });
+    let review = review_snapshot.read();
+    let accepted = accepted_snapshot.read();
     let current_sku = selected_sku().unwrap_or_default();
     let selected_label =
         catalog_item(&current_sku).map_or_else(String::new, |item| item.name.to_string());
     let review_error_text = review_error();
-    let guard_state = guard();
+    let guard_state = guard.read();
     let primary_surface = cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0));
-    let receipt_text = guard_state.committed_receipt.clone().unwrap_or_default();
-    let blocked_count = guard_state.blocked_duplicates;
+    let receipt_text = guard_state.committed_receipt().unwrap_or_default();
+    let blocked_count = guard_state.blocked_duplicates();
     let blocked_label = format!("{blocked_count} blocked");
     let show_duplicate_notice = blocked_count > 0;
-    let idempotency_key = guard_state.idempotency_key.clone();
-    let submit_count = guard_state.submit_count;
-    let charged_total_display = format_money_cents(totals.total);
+    let idempotency_key = guard_state.idempotency_key();
+    let submit_count = guard_state.submit_count();
 
     rsx! {
         div { class: "wf-stack", "data-testid": "order-workflow",
@@ -256,7 +344,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                 }
             }
 
-            if current_stage == OrderStage::Edit {
+            if let Some((current_lines, totals_result)) = edit {
                 OrderLayoutShell {
                     toolbar: rsx! {
                         div { class: "wf-toolbar",
@@ -302,20 +390,14 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                         }
                     },
                     summary: rsx! {
-                        OrderTotalsCard {
-                            totals,
-                            description: "8.25% sales tax applied with exact integer cents.",
-                            tax_label: "Sales tax (8.25%)",
-                            test_id_prefix: "order",
-                            footer: rsx! {
-                                if let Some(message) = review_error_text.clone() {
-                                    Alert {
-                                        variant: AlertVariant::Danger,
-                                        "data-testid": "order-review-error",
-                                        AlertBody {
-                                            AlertTitle { "Order needs attention" }
-                                            AlertDescription { "{message}" }
-                                        }
+                        if let Err(err) = totals_result {
+                            div { class: "wf-stack",
+                                Alert {
+                                    variant: AlertVariant::Danger,
+                                    "data-testid": "order-totals-error",
+                                    AlertBody {
+                                        AlertTitle { "Order calculation overflow" }
+                                        AlertDescription { "{err.message()}. Reduce the unit price or quantity." }
                                     }
                                 }
                                 Button {
@@ -323,26 +405,51 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     variant: ButtonVariant::Accent,
                                     full_width: true,
                                     surface: primary_surface,
-                                    onclick: move |_| {
-                                        let current = lines();
-                                        let line_issue = validation_message(&current);
-                                        let computed = compute_totals(&current);
-                                        match line_issue {
-                                            Some(message) => review_error.set(Some(message)),
-                                            None => match computed {
-                                                Err(error) => {
-                                                    review_error.set(Some(error.message().to_string()))
-                                                }
-                                                Ok(_) => {
-                                                    review_error.set(None);
-                                                    stage.set(OrderStage::Review);
-                                                }
-                                            },
-                                        }
-                                    },
+                                    disabled: true,
                                     "Review order"
                                 }
-                            },
+                            }
+                        } else if let Ok(totals) = totals_result {
+                            OrderTotalsCard {
+                                totals,
+                                description: "8.25% sales tax applied with exact integer cents.",
+                                tax_label: "Sales tax (8.25%)",
+                                test_id_prefix: "order",
+                                footer: rsx! {
+                                    if let Some(message) = review_error_text.clone() {
+                                        Alert {
+                                            variant: AlertVariant::Danger,
+                                            "data-testid": "order-review-error",
+                                            AlertBody {
+                                                AlertTitle { "Order needs attention" }
+                                                AlertDescription { "{message}" }
+                                            }
+                                        }
+                                    }
+                                    Button {
+                                        "data-testid": "order-review-btn",
+                                        variant: ButtonVariant::Accent,
+                                        full_width: true,
+                                        surface: primary_surface,
+                                        onclick: move |_| {
+                                            let current = lines.peek();
+                                            if let Some(message) = validation_message(&current) {
+                                                review_error.set(Some(message));
+                                                return;
+                                            }
+                                            match snapshot_order(&current) {
+                                                Err(err) => review_error.set(Some(err.message().to_string())),
+                                                Ok(snap) => {
+                                                    review_error.set(None);
+                                                    review_snapshot.set(Some(snap));
+                                                    stage.set(OrderStage::Review);
+                                                }
+                                            }
+                                        },
+                                        "Review order"
+                                    }
+                                },
+                            }
                         }
                     },
                     div { class: "wf-stack", "data-testid": "order-lines",
@@ -359,7 +466,8 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 let price_invalid = price_error_text.is_some();
                                 let qty_invalid = qty_error_text.is_some();
                                 let price_edited = line.price.manually_edited;
-                                let line_total_display = format_money_cents(MoneyCents(line.price.committed.cents().saturating_mul(line.committed_qty)));
+                                let line_total_display = line.price.committed.checked_mul_qty(line.committed_qty)
+                                    .map_or_else(|| "Overflow".to_string(), format_money_cents);
                                 let can_remove = current_lines.len() > 1;
                                 let price_input_id = format!("wf-order-price-{idx}");
                                 let qty_input_id = format!("wf-order-qty-{idx}");
@@ -474,11 +582,11 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                         }
                     }
                 }
-            } else if current_stage == OrderStage::Review {
+            } else if let (OrderStage::Review, Some(snap)) = (current_stage, review.as_ref()) {
                 OrderReviewCard {
                     "data-testid": "order-review-card",
                     description: "Confirm every line before placing the order. Editing returns with all raw drafts preserved.",
-                    totals,
+                    totals: snap.totals,
                     tax_label: "Sales tax (8.25%)",
                     test_id_prefix: "order",
                     actions: rsx! {
@@ -488,6 +596,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 variant: ButtonVariant::Outline,
                                 onclick: move |_| {
                                     review_error.set(None);
+                                    review_snapshot.set(None);
                                     stage.set(OrderStage::Edit);
                                 },
                                 "Edit draft"
@@ -497,50 +606,18 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 variant: ButtonVariant::Accent,
                                 surface: primary_surface,
                                 onclick: move |_| {
-                                    let current = lines();
-                                    if let Ok(place_totals) = compute_totals(&current) {
-                                        let outcome = {
-                                            let mut current_guard = guard.write();
-                                            attempt_submit(&mut current_guard, &place_totals)
-                                        };
-                                        if matches!(outcome, SubmitOutcome::Accepted { .. }) {
-                                            stage.set(OrderStage::Submitted);
-                                        }
+                                    if let Some(snap) = submit_review(&mut guard.write(), &mut review_snapshot.write()) {
+                                        accepted_snapshot.set(Some(snap));
+                                        stage.set(OrderStage::Submitted);
                                     }
                                 },
                                 "Place order"
                             }
                         }
                     },
-                    div { class: "wf-stack", "data-testid": "order-review-lines",
-                        for (idx, line) in current_lines.iter().enumerate() {
-                            {
-                                let line_id = line.id;
-                                let line_name = line.name.clone();
-                                let line_sku = line.sku.clone();
-                                let unit_display = format_money_cents(line.price.committed);
-                                let qty_display = line.committed_qty;
-                                let line_total_display = format_money_cents(MoneyCents(line.price.committed.cents().saturating_mul(line.committed_qty)));
-                                let review_line_test_id = format!("order-review-line-{idx}");
-                                rsx! {
-                                    div {
-                                        key: "{line_id}",
-                                        class: "wf-order-line",
-                                        "data-testid": "{review_line_test_id}",
-                                        div { class: "wf-row-between",
-                                            div { class: "wf-stack",
-                                                strong { "{line_name}" }
-                                                span { class: "wf-status-line", "{line_sku}" }
-                                            }
-                                            span { class: "wf-status-line wf-tabular", "{unit_display} × {qty_display} = {line_total_display}" }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    {snapshot_lines(&snap.lines, "order-review")}
                 }
-            } else {
+            } else if let (OrderStage::Submitted, Some(snap)) = (current_stage, accepted.as_ref()) {
                 div { class: "wf-stack",
                     Alert { variant: AlertVariant::Ok, "data-testid": "order-receipt",
                         AlertBody {
@@ -552,7 +629,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 }
                                 p {
                                     "Charged total: "
-                                    strong { class: "wf-tabular", "{charged_total_display}" }
+                                    strong { class: "wf-tabular", "data-testid": "order-charged-total", "{snap.totals.total}" }
                                 }
                                 p {
                                     "Idempotency key: "
@@ -562,6 +639,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                             }
                         }
                     }
+                    {snapshot_lines(&snap.lines, "order-receipt")}
                     Card { class: "wf-card",
                         CardHeader {
                             CardTitle { "Duplicate submit guard" }
@@ -582,10 +660,8 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 variant: ButtonVariant::Secondary,
                                 size: ButtonSize::Sm,
                                 onclick: move |_| {
-                                    let current = lines();
-                                    if let Ok(retry_totals) = compute_totals(&current) {
-                                        let mut current_guard = guard.write();
-                                        let _ = attempt_submit(&mut current_guard, &retry_totals);
+                                    if let Some(snap) = accepted_snapshot.peek().as_ref() {
+                                        let _ = attempt_submit(&mut guard.write(), &snap.totals);
                                     }
                                 },
                                 "Attempt duplicate submit"
@@ -613,6 +689,8 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 selected_sku.set(Some(CATALOG[0].sku.to_string()));
                                 tick.set(0);
                                 review_error.set(None);
+                                review_snapshot.set(None);
+                                accepted_snapshot.set(None);
                                 stage.set(OrderStage::Edit);
                             },
                             "New order"
@@ -838,6 +916,47 @@ mod tests {
     }
 
     #[test]
+    fn receipt_keeps_reviewed_lines_and_total_through_market_ticks() {
+        let mut lines = initial_lines();
+        let reviewed = snapshot_order(&lines).unwrap();
+        apply_market_price_tick(&mut lines, 1);
+        assert_ne!(snapshot_order(&lines).unwrap(), reviewed);
+        let mut guard = SubmitGuard::new("test");
+        let mut review = Some(reviewed);
+        let pending = guard.begin().unwrap();
+        assert_eq!(submit_review(&mut guard, &mut review), None);
+        assert!(guard.abort(pending));
+        let accepted = submit_review(&mut guard, &mut review).unwrap();
+        assert!(review.is_none());
+        assert_eq!(guard.committed_receipt(), Some("rcpt-test-5304"));
+        apply_market_price_tick(&mut lines, 2);
+        assert_ne!(compute_totals(&lines).unwrap(), accepted.totals);
+        assert_eq!(accepted.totals.total, MoneyCents(5304));
+        assert_eq!(accepted.lines[0].unit_price, MoneyCents(1250));
+        assert_eq!(accepted.lines[0].line_total, MoneyCents(2500));
+        assert_eq!(accepted, snapshot_order(&initial_lines()).unwrap());
+        assert_eq!(
+            attempt_submit(&mut guard, &accepted.totals),
+            SubmitOutcome::BlockedDuplicate {
+                receipt: "rcpt-test-5304".into()
+            }
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_overflow_in_individual_lines_and_totals() {
+        for lines in [
+            vec![test_line(0, 2, i64::MAX)],
+            vec![test_line(0, 1, i64::MAX)],
+            vec![test_line(0, 1, i64::MAX), test_line(1, 1, 1)],
+            // The aggregate fits, but neither individual line can be represented.
+            vec![test_line(0, 2, i64::MAX), test_line(1, 2, -i64::MAX)],
+        ] {
+            assert_eq!(snapshot_order(&lines), Err(MoneyParseError::Overflow));
+        }
+    }
+
+    #[test]
     fn submit_guard_blocks_duplicates_and_in_flight_attempts() {
         let totals = OrderTotals {
             subtotal: MoneyCents(4900),
@@ -845,16 +964,16 @@ mod tests {
             total: MoneyCents(5304),
         };
         let mut guard = SubmitGuard::with_sequence("ord-3a", 1);
-        assert_eq!(guard.idempotency_key, "ord-3a-0001");
+        assert_eq!(guard.idempotency_key(), "ord-3a-0001");
 
         let receipt = match attempt_submit(&mut guard, &totals) {
             SubmitOutcome::Accepted { receipt } => receipt,
             _ => panic!("expected accepted submit"),
         };
-        assert_eq!(guard.submit_count, 1);
-        assert_eq!(guard.committed_receipt.as_deref(), Some(receipt.as_str()));
-        assert!(!guard.in_flight);
-        assert_eq!(guard.blocked_duplicates, 0);
+        assert_eq!(guard.submit_count(), 1);
+        assert_eq!(guard.committed_receipt(), Some(receipt.as_str()));
+        assert!(!guard.is_in_flight());
+        assert_eq!(guard.blocked_duplicates(), 0);
 
         assert_eq!(
             attempt_submit(&mut guard, &totals),
@@ -862,18 +981,23 @@ mod tests {
                 receipt: receipt.clone(),
             }
         );
-        assert_eq!(guard.submit_count, 1);
-        assert_eq!(guard.blocked_duplicates, 1);
+        assert_eq!(guard.submit_count(), 1);
+        assert_eq!(guard.blocked_duplicates(), 1);
 
         let mut in_flight_guard = SubmitGuard::with_sequence("ord-3a", 2);
-        assert_eq!(in_flight_guard.idempotency_key, "ord-3a-0002");
-        in_flight_guard.in_flight = true;
+        assert_eq!(in_flight_guard.idempotency_key(), "ord-3a-0002");
+        let attempt = in_flight_guard.begin().unwrap();
         assert_eq!(
             attempt_submit(&mut in_flight_guard, &totals),
             SubmitOutcome::BlockedInFlight
         );
-        assert_eq!(in_flight_guard.submit_count, 0);
-        assert_eq!(in_flight_guard.blocked_duplicates, 1);
-        assert_eq!(in_flight_guard.committed_receipt, None);
+        assert_eq!(in_flight_guard.submit_count(), 0);
+        assert_eq!(in_flight_guard.blocked_duplicates(), 1);
+        assert_eq!(in_flight_guard.committed_receipt(), None);
+        assert!(in_flight_guard.abort(attempt));
+        assert_eq!(
+            in_flight_guard.commit(attempt, "late"),
+            SubmitOutcome::RejectedStaleAttempt
+        );
     }
 }

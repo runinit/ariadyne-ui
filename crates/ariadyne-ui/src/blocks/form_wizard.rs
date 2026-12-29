@@ -128,9 +128,7 @@ pub fn StepIndicator(
     nav_test_id: Option<String>,
     #[props(extends = GlobalAttributes, extends = nav)] attributes: Vec<Attribute>,
 ) -> Element {
-    let total_steps = steps.len();
-    let progress =
-        use_memo(move || Some(wizard_step_progress(current_step, total_steps, completed)));
+    let progress = wizard_step_progress(current_step, steps.len(), completed);
 
     let base = attributes!(nav {
         aria_label: aria_label,
@@ -154,7 +152,7 @@ pub fn StepIndicator(
         }
         if show_progress {
             Progress {
-                value: progress,
+                value: Some(progress),
                 max: 100.0,
                 size: ProgressSize::Sm,
                 aria_label: progress_label,
@@ -429,6 +427,32 @@ mod tests {
         assert_eq!(wizard_step_progress(1, 4, false), 50.0);
         assert_eq!(wizard_step_progress(2, 4, false), 75.0);
         assert_eq!(wizard_step_progress(3, 4, false), 100.0);
+    }
+
+    #[test]
+    fn mounted_step_indicator_updates_progress_on_navigation() {
+        static STEP: GlobalSignal<usize> = Signal::global(|| 0);
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                StepIndicator {
+                    steps: vec![WizardStep::new("Contact"), WizardStep::new("Address"), WizardStep::new("Review")],
+                    current_step: STEP(),
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        assert!(dioxus_ssr::render(&dom).contains(r#"aria-valuenow="33""#));
+        for (step, percent) in [(1, 67), (2, 100)] {
+            dom.in_runtime(|| STEP.signal().set(step));
+            // Flush StepIndicator diff (which updates Progress's owned ReadSignal) and Progress rerun.
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+            let html = dioxus_ssr::render(&dom);
+            assert!(
+                html.contains(&format!(r#"aria-valuenow="{percent}""#)),
+                "{html}"
+            );
+        }
     }
 
     #[test]

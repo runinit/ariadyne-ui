@@ -200,12 +200,26 @@ pub fn PasswordField(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let mut revealed = use_signal(|| false);
-    let current_value = value();
+    let mut prev_controlled_non_empty =
+        use_hook(|| CopyValue::new(value.peek().as_deref().is_some_and(|v| !v.is_empty())));
+    let mut prev_uncontrolled_non_empty = use_hook(|| CopyValue::new(false));
     use_effect(move || {
-        if value().as_deref().is_none_or(str::is_empty) && revealed() {
-            revealed.set(false);
+        let current = value();
+        if let Some(current_str) = current.as_deref() {
+            let was_non_empty = prev_controlled_non_empty.replace(!current_str.is_empty());
+            if was_non_empty && current_str.is_empty() && *revealed.peek() {
+                revealed.set(false);
+            }
+        } else {
+            prev_controlled_non_empty.set(false);
         }
     });
+
+    #[cfg(test)]
+    if let Some(slot) = try_consume_context::<tests::RevealSlot>() {
+        slot.set(Some(revealed));
+    }
+    let current_value = value();
 
     let revealed_now = revealed();
     let disabled_now = disabled();
@@ -240,7 +254,18 @@ pub fn PasswordField(
                 aria_invalid: invalid_now.then_some("true"),
                 aria_describedby: described_by,
                 "data-testid": input_test_id,
-                oninput: oninput,
+                oninput: move |event: FormEvent| {
+                    if value.peek().is_none() {
+                        let is_non_empty = !event.value().is_empty();
+                        let was_non_empty = prev_uncontrolled_non_empty.replace(is_non_empty);
+                        if was_non_empty && !is_non_empty && *revealed.peek() {
+                            revealed.set(false);
+                        }
+                    }
+                    if let Some(callback) = oninput {
+                        callback.call(event);
+                    }
+                },
             }
             Button {
                 r#type: ButtonType::Button,
@@ -329,6 +354,12 @@ pub fn LoginBlock(
     test_id_prefix: Option<String>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+    let mut hydrated = use_signal(|| false);
+    use_effect(move || {
+        #[cfg(target_arch = "wasm32")]
+        hydrated.set(true);
+    });
     let mut identifier = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut validation = use_signal(|| None::<LoginValidation>);
@@ -436,6 +467,7 @@ pub fn LoginBlock(
                         }
                     } else {
                         form {
+                            method: "post",
                             class: "v-block-stack",
                             novalidate: true,
                             onsubmit: move |event: FormEvent| {
@@ -606,7 +638,7 @@ pub fn LoginBlock(
                                 variant: ButtonVariant::Accent,
                                 full_width: true,
                                 loading: is_pending,
-                                disabled: is_pending,
+                                disabled: is_pending || !hydrated(),
                                 surface: surface,
                                 "data-testid": prefixed_test_id(prefix, "submit"),
                                 "{submit_text}"
@@ -739,6 +771,55 @@ mod tests {
         assert_eq!(LoginAuthState::default(), LoginAuthState::Idle);
     }
 
+    /// Exposes the reveal signal to tests without a serialized mouse event converter.
+    pub(super) type RevealSlot = std::rc::Rc<std::cell::Cell<Option<Signal<bool>>>>;
+
+    fn reveal_password(dom: &mut VirtualDom) {
+        let slot = RevealSlot::default();
+        dom.provide_root_context(slot.clone());
+        dom.rebuild_in_place();
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        dom.in_runtime(|| slot.get().unwrap().toggle());
+        assert_password_state(dom, true);
+    }
+
+    fn assert_password_state(dom: &mut VirtualDom, revealed: bool) {
+        // Flush the render, the async wake + effect it schedules, and the resulting state rerender.
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        let html = dioxus_ssr::render(dom);
+        let kind = if revealed { "text" } else { "password" };
+        assert!(html.contains(&format!(r#"type="{kind}""#)), "{html}");
+        assert!(
+            html.contains(&format!(r#"aria-pressed="{revealed}""#)),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn uncontrolled_password_stays_revealed_across_effects_and_rerenders() {
+        static INVALID: GlobalSignal<bool> = Signal::global(|| false);
+        let mut dom =
+            VirtualDom::new(|| rsx! { PasswordField { id: "standalone", invalid: INVALID() } });
+        reveal_password(&mut dom);
+        dom.in_runtime(|| INVALID.signal().set(true));
+        assert_password_state(&mut dom, true);
+        assert!(dioxus_ssr::render(&dom).contains(r#"aria-invalid="true""#));
+    }
+
+    #[test]
+    fn controlled_password_hides_only_when_cleared() {
+        static VALUE: GlobalSignal<Option<String>> = Signal::global(|| Some("secret".into()));
+        let mut dom =
+            VirtualDom::new(|| rsx! { PasswordField { id: "controlled", value: VALUE.signal() } });
+        reveal_password(&mut dom);
+        dom.in_runtime(|| VALUE.signal().set(Some("changed".into())));
+        assert_password_state(&mut dom, true);
+        dom.in_runtime(|| VALUE.signal().set(Some(String::new())));
+        assert_password_state(&mut dom, false);
+    }
+
     #[test]
     fn login_block_renders_idle_authenticated_and_failed_states() {
         let mut dom = VirtualDom::new(|| {
@@ -798,5 +879,26 @@ mod tests {
             assert!(html.contains(part), "missing {part} in {html}");
         }
         assert!(!html.contains("auth-submit"));
+        assert_eq!(html.matches("<form ").count(), 2);
+        assert_eq!(html.matches(r#"method="post""#).count(), 2);
+        assert!(!html.contains(r#"method="get""#));
+        assert!(!html.contains("username=") && !html.contains("password="));
+        for id in ["login-submit", "fail-submit"] {
+            let button = html
+                .split("<button ")
+                .skip(1)
+                .filter_map(|s| s.split_once('>'))
+                .map(|(attrs, _)| attrs)
+                .find(|attrs| attrs.contains(id))
+                .unwrap();
+            assert!(button.contains(r#"type="submit""#), "{button}");
+            assert!(
+                button
+                    .split_ascii_whitespace()
+                    .any(|attr| attr == "disabled" || attr.starts_with("disabled=")),
+                "{button}"
+            );
+            assert!(button.contains(r#"aria-disabled="true""#), "{button}");
+        }
     }
 }
