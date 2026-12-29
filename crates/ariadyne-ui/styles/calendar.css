@@ -1,4 +1,4 @@
-/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets. */
+/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets, and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
 [data-slot="calendar"] .v-cal__months { display:flex; flex-wrap:wrap; gap:var(--s-7); min-width:0; max-width:100%; }
@@ -54,13 +54,17 @@
 .v-cal .v-cal__caption-enter { animation:v-cal-caption-in var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__caption-exit { animation:v-cal-caption-out var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__weeks-after-enter,
-.v-cal:dir(rtl) .v-cal__weeks-before-enter { animation:v-cal-month-in-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal[dir="rtl"] .v-cal__weeks-before-enter,
+[dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-before-enter { animation:v-cal-month-in-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__weeks-before-enter,
-.v-cal:dir(rtl) .v-cal__weeks-after-enter { animation:v-cal-month-in-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal[dir="rtl"] .v-cal__weeks-after-enter,
+[dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-after-enter { animation:v-cal-month-in-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__weeks-before-exit,
-.v-cal:dir(rtl) .v-cal__weeks-after-exit { animation:v-cal-month-out-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal[dir="rtl"] .v-cal__weeks-after-exit,
+[dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-after-exit { animation:v-cal-month-out-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__weeks-after-exit,
-.v-cal:dir(rtl) .v-cal__weeks-before-exit { animation:v-cal-month-out-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal[dir="rtl"] .v-cal__weeks-before-exit,
+[dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-before-exit { animation:v-cal-month-out-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal [data-animated-month][aria-hidden="true"] { width:100%; inset:0 auto auto 0; }
 @keyframes v-cal-caption-in { from { opacity:0; } to { opacity:1; } }
 @keyframes v-cal-caption-out { from { opacity:1; } to { opacity:0; } }

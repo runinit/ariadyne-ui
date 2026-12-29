@@ -4316,7 +4316,7 @@ div[data-slot="field-group"] {
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots. */
+/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots, and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 .v-dock {
   --dock-gap: 8px;
   position: relative;
@@ -4656,7 +4656,7 @@ div[data-slot="field-group"] {
   transform: translateX(var(--dock-item-lift)) scale(var(--dock-item-scale));
   transform-origin: 0 50%;
 }
-.v-dock[data-variant="rail"]:dir(rtl) [data-part="visual"] {
+.v-dock[data-variant="rail"][dir="rtl"] [data-part="visual"], [dir="rtl"] .v-dock[data-variant="rail"]:not([dir="ltr"]) [data-part="visual"] {
   transform: translateX(calc(-1 * var(--dock-item-lift)))
     scale(var(--dock-item-scale));
   transform-origin: 100% 50%;
@@ -8593,7 +8593,7 @@ div[data-slot="field-group"] {
   background: transparent;
   box-shadow: none;
 }
-/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets. */
+/* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets, and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
 [data-slot="calendar"] .v-cal__months { display:flex; flex-wrap:wrap; gap:var(--s-7); min-width:0; max-width:100%; }
@@ -8657,10 +8657,10 @@ div[data-slot="field-group"] {
 .v-cal [data-animated-weeks] { display:grid; grid-column:1 / -1; grid-template-columns:inherit; gap:inherit; align-items:inherit; justify-items:inherit; }
 .v-cal .v-cal__caption-enter { animation:v-cal-caption-in var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal .v-cal__caption-exit { animation:v-cal-caption-out var(--v-calendar-duration) var(--v-calendar-ease) both; }
-.v-cal .v-cal__weeks-after-enter, .v-cal:dir(rtl) .v-cal__weeks-before-enter { animation:v-cal-month-in-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
-.v-cal .v-cal__weeks-before-enter, .v-cal:dir(rtl) .v-cal__weeks-after-enter { animation:v-cal-month-in-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
-.v-cal .v-cal__weeks-before-exit, .v-cal:dir(rtl) .v-cal__weeks-after-exit { animation:v-cal-month-out-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
-.v-cal .v-cal__weeks-after-exit, .v-cal:dir(rtl) .v-cal__weeks-before-exit { animation:v-cal-month-out-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal .v-cal__weeks-after-enter, .v-cal[dir="rtl"] .v-cal__weeks-before-enter, [dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-before-enter { animation:v-cal-month-in-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal .v-cal__weeks-before-enter, .v-cal[dir="rtl"] .v-cal__weeks-after-enter, [dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-after-enter { animation:v-cal-month-in-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal .v-cal__weeks-before-exit, .v-cal[dir="rtl"] .v-cal__weeks-after-exit, [dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-after-exit { animation:v-cal-month-out-left var(--v-calendar-duration) var(--v-calendar-ease) both; }
+.v-cal .v-cal__weeks-after-exit, .v-cal[dir="rtl"] .v-cal__weeks-before-exit, [dir="rtl"] .v-cal:not([dir="ltr"]) .v-cal__weeks-before-exit { animation:v-cal-month-out-right var(--v-calendar-duration) var(--v-calendar-ease) both; }
 .v-cal [data-animated-month][aria-hidden="true"] { width:100%; inset:0 auto auto 0; }
 }
 
@@ -13637,6 +13637,7 @@ div[data-slot="field-group"] {
 .v-msg__stack[data-slot] .v-bubble {border-radius:var(--r-card)}
 .v-msg__stack[data-slot] .v-bubble:last-of-type {border-radius:var(--r-card) var(--r-card) var(--r-card) var(--r-xs)}
 .v-msg[data-slot].-me .v-msg__stack .v-bubble:last-of-type {border-radius:var(--r-card) var(--r-card) var(--r-xs) var(--r-card)}
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 [data-slot="native-select"] {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 14px center;
@@ -13671,7 +13672,7 @@ div[data-slot="field-group"] {
 }
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="native-select"] { min-width: 0; max-width: 100%; padding-inline-end: var(--s-10); }
-[data-slot="native-select"]:dir(rtl) { background-position: left 14px center; padding-inline-start: var(--s-4); }
+[data-slot="native-select"][dir="rtl"], [dir="rtl"] [data-slot="native-select"]:not([dir="ltr"]) { background-position: left 14px center; padding-inline-start: var(--s-4); }
 }
 @scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
 :scope[data-mode="dark"] [data-slot="native-select"]:disabled { background-color: var(--v-disabled-face); color: var(--v-disabled-ink); }
@@ -20117,6 +20118,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* Tree: an index card of ruled branch guides. Folders open along the guide,
    one soft slip travels to the selected row, and every notice is a small
    inset strip on the same paper. The shared flow layer owns the slip; the
@@ -20245,7 +20247,10 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 
 /* Direction is read from the tree itself, so a right-to-left container inside
    a left-to-right document (a Radix root, for example) still mirrors the arrow. */
-.v-tree:where([data-slot="tree"]):dir(rtl)
+.v-tree:where([data-slot="tree"])[dir="rtl"]
+  [data-slot="tree-expand"][aria-expanded="false"]
+  .v-icon, [dir="rtl"]
+  .v-tree:where([data-slot="tree"]):not([dir="ltr"])
   [data-slot="tree-expand"][aria-expanded="false"]
   .v-icon {
   transform: rotate(180deg);
@@ -21119,6 +21124,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 .v-living-link {--link-open:var(--link-motion,0);display:inline-flex;align-items:baseline;gap:.3em;max-inline-size:100%;min-inline-size:0;position:relative;color:var(--v-text);font:inherit;font-weight:var(--fw-control);text-decoration:none;vertical-align:baseline;cursor:pointer;}
 .v-living-link:any-link {text-decoration:none;}
 .v-living-link:hover, .v-living-link:focus-visible {color:var(--v-text);}
@@ -21129,7 +21135,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-living-link__arrow {display:inline-flex;flex:none;inline-size:.95em;block-size:.95em;align-self:baseline;translate:calc(var(--link-open,0) * .14em) calc(var(--link-open,0) * -.14em);}
 .v-living-link__arrow svg {inline-size:100%;block-size:100%;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
 .v-living-link:where([data-direction="forward"]) .v-living-link__arrow {translate:calc(var(--link-open,0) * .2em) 0;}
-.v-living-link:where(:dir(rtl)[data-direction="forward"]) .v-living-link__arrow {scale:-1 1;translate:calc(var(--link-open,0) * -.2em) 0;}
+.v-living-link:where([dir="rtl"][data-direction="forward"]) .v-living-link__arrow, :where([dir="rtl"]) .v-living-link:where(:not([dir="ltr"])[data-direction="forward"]) .v-living-link__arrow {scale:-1 1;translate:calc(var(--link-open,0) * -.2em) 0;}
 .v-living-link__arrow-window {display:grid;inline-size:100%;block-size:100%;}
 .v-living-link__arrow-window svg {grid-area:1/1;}
 .v-living-link__arrow-window [data-arrow="incoming"] {visibility:hidden;}
@@ -21140,8 +21146,8 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-living-link:where(:not([data-treatment="contour"])[data-direction="up-right"]) .v-living-link__arrow-window [data-arrow="outgoing"] {translate:calc(var(--link-open,0) * 125%) calc(var(--link-open,0) * -125%);}
 .v-living-link:where(:not([data-treatment="contour"])[data-direction="up-right"]) .v-living-link__arrow-window [data-arrow="incoming"] {translate:calc((var(--link-open,0) - 1) * 125%) calc((1 - var(--link-open,0)) * 125%);}
 .v-living-link[data-treatment^="underline"] .v-living-link__ink path {opacity:1;}
-.v-living-link[data-treatment="underline-start"] .v-living-link__ink, .v-living-link:dir(rtl)[data-treatment="underline-end"] .v-living-link__ink {clip-path:inset(-.1em calc(100% * (1 - var(--link-open,0))) -.1em 0);}
-.v-living-link[data-treatment="underline-end"] .v-living-link__ink, .v-living-link:dir(rtl)[data-treatment="underline-start"] .v-living-link__ink {clip-path:inset(-.1em 0 -.1em calc(100% * (1 - var(--link-open,0))));}
+.v-living-link[data-treatment="underline-start"] .v-living-link__ink, .v-living-link[dir="rtl"][data-treatment="underline-end"] .v-living-link__ink, [dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="underline-end"] .v-living-link__ink {clip-path:inset(-.1em calc(100% * (1 - var(--link-open,0))) -.1em 0);}
+.v-living-link[data-treatment="underline-end"] .v-living-link__ink, .v-living-link[dir="rtl"][data-treatment="underline-start"] .v-living-link__ink, [dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="underline-start"] .v-living-link__ink {clip-path:inset(-.1em 0 -.1em calc(100% * (1 - var(--link-open,0))));}
 .v-living-link[data-treatment="underline-center"] .v-living-link__ink {clip-path:inset(-.1em calc(50% * (1 - var(--link-open,0))) -.1em);}
 .v-living-link[data-treatment^="wash"] {--link-pigment:var(--v-blue);}
 .v-living-link[data-tone="pink"] {--link-pigment:var(--v-pink);}
@@ -21151,7 +21157,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-living-link[data-treatment^="wash"] .v-living-link__words::before {content:"";position:absolute;z-index:-1;pointer-events:none;inset:.04em -.2em .02em;border-radius:38% 62% 43% 57%/20% 22% 28% 23%;background:color-mix(in oklab,var(--link-pigment) 25%,transparent);}
 .v-living-link[data-treatment="wash-up"] .v-living-link__words::before {transform-origin:50% 100%;scale:1 var(--link-open,0);}
 .v-living-link[data-treatment="wash-across"] .v-living-link__words::before {transform-origin:0 50%;scale:var(--link-open,0) 1;}
-.v-living-link:dir(rtl)[data-treatment="wash-across"] .v-living-link__words::before {transform-origin:100% 50%;}
+.v-living-link[dir="rtl"][data-treatment="wash-across"] .v-living-link__words::before, [dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="wash-across"] .v-living-link__words::before {transform-origin:100% 50%;}
 .v-living-link[data-treatment^="wash"] .v-living-link__ink {opacity:.45;}
 .v-living-link[aria-disabled="true"] {color:var(--v-text-3);cursor:not-allowed;}
 .v-living-link[aria-disabled="true"] .v-living-link__ink {opacity:.45;}

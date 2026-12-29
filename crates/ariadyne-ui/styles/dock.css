@@ -1,4 +1,4 @@
-/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots. */
+/* deviates: reset first/last-child dock label offset in coarse-pointer touch layout so all mobile dock labels align evenly above active dots, and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 .v-dock {
   --dock-gap: 8px;
   position: relative;
@@ -339,7 +339,8 @@
   transform: translateX(var(--dock-item-lift)) scale(var(--dock-item-scale));
   transform-origin: 0 50%;
 }
-.v-dock[data-variant="rail"]:dir(rtl) [data-part="visual"] {
+.v-dock[data-variant="rail"][dir="rtl"] [data-part="visual"],
+[dir="rtl"] .v-dock[data-variant="rail"]:not([dir="ltr"]) [data-part="visual"] {
   transform: translateX(calc(-1 * var(--dock-item-lift)))
     scale(var(--dock-item-scale));
   transform-origin: 100% 50%;

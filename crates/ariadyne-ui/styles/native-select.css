@@ -1,3 +1,4 @@
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 [data-slot="native-select"] {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 14px center;
@@ -25,7 +26,7 @@
 :root[data-mode="dark"] [data-slot="native-select"]:not(.-ink) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FBF4E6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 :root[data-mode="dark"] [data-slot="native-select"].-ink { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 [data-slot="native-select"] { min-width: 0; max-width: 100%; padding-inline-end: var(--s-10); }
-[data-slot="native-select"]:dir(rtl) { background-position: left 14px center; padding-inline-start: var(--s-4); }
+[data-slot="native-select"][dir="rtl"], [dir="rtl"] [data-slot="native-select"]:not([dir="ltr"]) { background-position: left 14px center; padding-inline-start: var(--s-4); }
 :root[data-mode="dark"] [data-slot="native-select"]:disabled { background-color: var(--v-disabled-face); color: var(--v-disabled-ink); }
 
 :root[data-mode="dark"] [data-slot="native-select"]:disabled { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FBF4E6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }

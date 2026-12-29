@@ -1,3 +1,4 @@
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 .v-living-link{--link-open:var(--link-motion,0);display:inline-flex;align-items:baseline;gap:.3em;max-inline-size:100%;min-inline-size:0;position:relative;color:var(--v-text);font:inherit;font-weight:var(--fw-control);text-decoration:none;vertical-align:baseline;cursor:pointer;}
 .v-living-link:any-link{text-decoration:none;}
 .v-living-link:hover,.v-living-link:focus-visible{color:var(--v-text);}
@@ -8,7 +9,7 @@
 .v-living-link__arrow{display:inline-flex;flex:none;inline-size:.95em;block-size:.95em;align-self:baseline;translate:calc(var(--link-open,0) * .14em) calc(var(--link-open,0) * -.14em);}
 .v-living-link__arrow svg{inline-size:100%;block-size:100%;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
 .v-living-link:where([data-direction="forward"]) .v-living-link__arrow{translate:calc(var(--link-open,0) * .2em) 0;}
-.v-living-link:where(:dir(rtl)[data-direction="forward"]) .v-living-link__arrow{scale:-1 1;translate:calc(var(--link-open,0) * -.2em) 0;}
+.v-living-link:where([dir="rtl"][data-direction="forward"]) .v-living-link__arrow,:where([dir="rtl"]) .v-living-link:where(:not([dir="ltr"])[data-direction="forward"]) .v-living-link__arrow{scale:-1 1;translate:calc(var(--link-open,0) * -.2em) 0;}
 .v-living-link__arrow-window{display:grid;inline-size:100%;block-size:100%;}
 .v-living-link__arrow-window svg{grid-area:1/1;}
 .v-living-link__arrow-window [data-arrow="incoming"]{visibility:hidden;}
@@ -20,9 +21,11 @@
 .v-living-link:where(:not([data-treatment="contour"])[data-direction="up-right"]) .v-living-link__arrow-window [data-arrow="incoming"]{translate:calc((var(--link-open,0) - 1) * 125%) calc((1 - var(--link-open,0)) * 125%);}
 .v-living-link[data-treatment^="underline"] .v-living-link__ink path{opacity:1;}
 .v-living-link[data-treatment="underline-start"] .v-living-link__ink,
-.v-living-link:dir(rtl)[data-treatment="underline-end"] .v-living-link__ink{clip-path:inset(-.1em calc(100% * (1 - var(--link-open,0))) -.1em 0);}
+.v-living-link[dir="rtl"][data-treatment="underline-end"] .v-living-link__ink,
+[dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="underline-end"] .v-living-link__ink{clip-path:inset(-.1em calc(100% * (1 - var(--link-open,0))) -.1em 0);}
 .v-living-link[data-treatment="underline-end"] .v-living-link__ink,
-.v-living-link:dir(rtl)[data-treatment="underline-start"] .v-living-link__ink{clip-path:inset(-.1em 0 -.1em calc(100% * (1 - var(--link-open,0))));}
+.v-living-link[dir="rtl"][data-treatment="underline-start"] .v-living-link__ink,
+[dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="underline-start"] .v-living-link__ink{clip-path:inset(-.1em 0 -.1em calc(100% * (1 - var(--link-open,0))));}
 .v-living-link[data-treatment="underline-center"] .v-living-link__ink{clip-path:inset(-.1em calc(50% * (1 - var(--link-open,0))) -.1em);}
 .v-living-link[data-treatment^="wash"]{--link-pigment:var(--v-blue);}
 .v-living-link[data-tone="pink"]{--link-pigment:var(--v-pink);}
@@ -32,7 +35,7 @@
 .v-living-link[data-treatment^="wash"] .v-living-link__words::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:.04em -.2em .02em;border-radius:38% 62% 43% 57%/20% 22% 28% 23%;background:color-mix(in oklab,var(--link-pigment) 25%,transparent);}
 .v-living-link[data-treatment="wash-up"] .v-living-link__words::before{transform-origin:50% 100%;scale:1 var(--link-open,0);}
 .v-living-link[data-treatment="wash-across"] .v-living-link__words::before{transform-origin:0 50%;scale:var(--link-open,0) 1;}
-.v-living-link:dir(rtl)[data-treatment="wash-across"] .v-living-link__words::before{transform-origin:100% 50%;}
+.v-living-link[dir="rtl"][data-treatment="wash-across"] .v-living-link__words::before,[dir="rtl"] .v-living-link:not([dir="ltr"])[data-treatment="wash-across"] .v-living-link__words::before{transform-origin:100% 50%;}
 .v-living-link[data-treatment^="wash"] .v-living-link__ink{opacity:.45;}
 .v-living-link[aria-disabled="true"]{color:var(--v-text-3);cursor:not-allowed;}
 .v-living-link[aria-disabled="true"] .v-living-link__ink{opacity:.45;}

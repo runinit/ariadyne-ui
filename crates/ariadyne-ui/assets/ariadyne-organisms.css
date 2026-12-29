@@ -1499,6 +1499,7 @@
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* Tree: an index card of ruled branch guides. Folders open along the guide,
    one soft slip travels to the selected row, and every notice is a small
    inset strip on the same paper. The shared flow layer owns the slip; the
@@ -1627,7 +1628,10 @@
 
 /* Direction is read from the tree itself, so a right-to-left container inside
    a left-to-right document (a Radix root, for example) still mirrors the arrow. */
-.v-tree:where([data-slot="tree"]):dir(rtl)
+.v-tree:where([data-slot="tree"])[dir="rtl"]
+  [data-slot="tree-expand"][aria-expanded="false"]
+  .v-icon, [dir="rtl"]
+  .v-tree:where([data-slot="tree"]):not([dir="ltr"])
   [data-slot="tree-expand"][aria-expanded="false"]
   .v-icon {
   transform: rotate(180deg);

@@ -20,23 +20,44 @@ CRATE = ROOT / "crates" / "ariadyne-ui"
 STYLES = CRATE / "styles"
 ASSETS = CRATE / "assets"
 BUNDLE = ASSETS / "ariadyne.css"
+UI_MOD = CRATE / "src" / "ui" / "mod.rs"
 UPSTREAM = ROOT / "upstream" / "registry" / "cojeev" / "styles"
 FOUNDATION = ("fonts", "tokens", "preflight", "base", "flow-press", "morph")
 LAYER_DECL = "@layer theme, base, components, utilities, cojeev-states, cojeev-flow, cojeev-morph, cojeev-accessibility;\n"
 BOOLEAN = re.compile(r"\[(data-(?:disabled|highlighted|open|placeholder|selected|today|unavailable))\]")
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+UI_MOD_RE = re.compile(r'#\[cfg\(feature = "(\w+)"\)\]\s+(?:pub(?:\(\w+\))?\s+)?mod (\w+);')
 # dx's lightningcss pass collapses `backdrop-filter` followed by `-webkit-backdrop-filter`
 # down to only the prefixed property. Putting the prefixed line first preserves both.
 BACKDROP_ORDER = re.compile(
     r"([ \t]*)(backdrop-filter:[^;]+;\n)([ \t]*)(-webkit-backdrop-filter:[^;]+;)"
 )
 
-# Tier assignment for every non-primitive stem in styles/order.txt; remaining stems belong to `primitives`.
+NON_MODULE_STEMS = frozenset({"control-appearance", "theme-scope", "surface", "density", "blocks"})
+
+# Exhaustive tier assignment for every stem in styles/order.txt.
 TIER_STEMS = {
-    "organisms": {
+    "primitives": frozenset({
+        "accordion", "adjuster", "agent-state", "alert", "animated-icon",
+        "animated-number", "aspect-ratio", "attachment", "avatar", "badge",
+        "blocks", "breadcrumb", "bubble", "button", "button-group",
+        "buy-me-coffee", "calendar", "card", "checkbox", "code-block",
+        "collapsible", "control-appearance", "density", "direction", "dock",
+        "dropzone", "empty", "field", "hero-button", "icon",
+        "input", "input-group", "input-otp", "item", "kbd",
+        "label", "living-link", "marker", "message", "message-scroller",
+        "native-select", "number-input", "pagination", "pattern-background",
+        "presence", "progress", "radio-group", "reading-trail", "resizable",
+        "scroll-area", "separator", "shape", "sidebar", "skeleton",
+        "slider", "spinner", "surface", "switch", "table",
+        "tabs", "textarea", "theme-scope", "theme-toggle", "toggle",
+        "toggle-group", "typography",
+    }),
+    "organisms": frozenset({
         "assembly-part", "agent-chat", "bento-builder", "data-table", "organism-assembly",
         "organism-composition", "activity-feed", "milestone-path", "questionnaire",
         "bento-grid", "swapy", "tree", "carousel",
-    },
+    }),
     "overlays": frozenset({
         "linear-modal", "motion-drawer", "alert-dialog", "combobox", "command",
         "context-menu", "date-picker", "dialog", "drawer", "dropdown-menu",
@@ -197,10 +218,49 @@ def load_order():
     stray = [f.name for f in STYLES.glob("*.css") if f.name.removesuffix(".css").removesuffix(".base") not in known]
     if stray:
         sys.exit(f"not in styles/order.txt: {', '.join(sorted(stray))}")
-    all_non_primitive = set().union(*TIER_STEMS.values())
-    missing = sorted(all_non_primitive - set(order))
-    if missing:
-        sys.exit(f"TIER_STEMS names unknown styles not in order.txt: {', '.join(missing)}")
+
+    stem_to_tiers = {}
+    for tier, stems in TIER_STEMS.items():
+        for stem in stems:
+            stem_to_tiers.setdefault(stem, []).append(tier)
+    duplicates = sorted(f"{stem} ({', '.join(tiers)})" for stem, tiers in stem_to_tiers.items() if len(tiers) > 1)
+    if duplicates:
+        sys.exit(f"TIER_STEMS has duplicate stems across tiers: {', '.join(duplicates)}")
+
+    order_set = set(order)
+    all_tier_stems = set(stem_to_tiers)
+    unknown = sorted(all_tier_stems - order_set)
+    if unknown:
+        sys.exit(f"TIER_STEMS names unknown styles not in order.txt: {', '.join(unknown)}")
+    unassigned = sorted(order_set - all_tier_stems)
+    if unassigned:
+        sys.exit(f"styles in order.txt not assigned to any tier in TIER_STEMS: {', '.join(unassigned)}")
+
+    mod_tiers = {
+        mod_name.replace("_", "-"): feature
+        for feature, mod_name in UI_MOD_RE.findall(UI_MOD.read_text())
+    }
+    mismatches = []
+    for stem in order:
+        if stem in NON_MODULE_STEMS:
+            continue
+        expected_tier = stem_to_tiers[stem][0]
+        actual_feature = mod_tiers.get(stem)
+        if actual_feature is None:
+            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, missing from src/ui/mod.rs)")
+        elif actual_feature != expected_tier:
+            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, src/ui/mod.rs={actual_feature})")
+    if mismatches:
+        sys.exit(f"CSS tier / Cargo feature mismatch: {', '.join(mismatches)}")
+
+    dir_selectors = [
+        f.name
+        for f in sorted(STYLES.glob("*.css"))
+        if ":dir(" in CSS_COMMENT.sub("", f.read_text())
+    ]
+    if dir_selectors:
+        sys.exit(f"forbidden :dir(...) selector in styles/: {', '.join(dir_selectors)}")
+
     return order
 
 
@@ -222,11 +282,7 @@ def bundle_full(order):
 
 
 def bundle_tiers(order):
-    non_primitive = set().union(*TIER_STEMS.values())
-    by_tier = {
-        "primitives": [n for n in order if n not in non_primitive],
-        **{tier: [n for n in order if n in stems] for tier, stems in TIER_STEMS.items()},
-    }
+    by_tier = {tier: [n for n in order if n in stems] for tier, stems in TIER_STEMS.items()}
     outputs = {}
     outputs[ASSETS / "ariadyne-primitives.css"] = normalize_css(
         "/* Generated by `just css` (tier: primitives); edit styles/ instead. */\n"
@@ -241,6 +297,8 @@ def bundle_tiers(order):
         + layer("cojeev-morph", [STYLES / "morph.css"])
     )
     for tier in TIER_STEMS:
+        if tier == "primitives":
+            continue
         stems = by_tier[tier]
         outputs[ASSETS / f"ariadyne-{tier}.css"] = normalize_css(
             f"/* Generated by `just css` (tier: {tier}); edit styles/ instead. */\n"
