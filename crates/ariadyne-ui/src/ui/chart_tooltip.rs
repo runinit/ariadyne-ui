@@ -17,7 +17,7 @@ use crate::{
     motion::{BROWSER, use_behaviour, use_choreography},
     ui::{
         card::Card,
-        chart_geometry::{ChartColor, PlotPoint, chart_color, format_coord, tooltip_position},
+        chart_geometry::{ChartRole, PlotPoint, chart_role_var, format_coord, tooltip_position},
     },
 };
 
@@ -63,8 +63,8 @@ pub struct ChartTooltipItem {
     pub label: String,
     /// Observed numeric value, or `None` when missing.
     pub value: Option<f64>,
-    /// Optional explicit palette color; defaults to cycling through `CHART_COLORS`.
-    pub color: Option<ChartColor>,
+    /// Optional explicit chart role; defaults to cycling through `CHART_ROLES`.
+    pub role: Option<ChartRole>,
 }
 
 impl ChartTooltipItem {
@@ -73,13 +73,13 @@ impl ChartTooltipItem {
         Self {
             label: label.into(),
             value,
-            color: None,
+            role: None,
         }
     }
 
-    /// Assigns an explicit [`ChartColor`] to this entry.
-    pub fn with_color(mut self, color: ChartColor) -> Self {
-        self.color = Some(color);
+    /// Assigns an explicit [`ChartRole`] to this entry.
+    pub fn with_role(mut self, role: ChartRole) -> Self {
+        self.role = Some(role);
         self
     }
 }
@@ -638,7 +638,7 @@ fn ChartTooltipSurface(
                             }
                         }
                         {
-                            let color = chart_color(item.color, *orig_index);
+                            let color = chart_role_var(item.role, *orig_index);
                             rsx! {
                                 span {
                                     class: "v-chart-key",

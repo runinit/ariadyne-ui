@@ -10,9 +10,9 @@ fn sample_data() -> ChartTooltipData {
     ChartTooltipData::new(
         "Morning",
         vec![
-            ChartTooltipItem::new("Notes", Some(18.0)).with_color(ChartColor::Pink),
-            ChartTooltipItem::new("Ideas", Some(10.0)).with_color(ChartColor::Blue),
-            ChartTooltipItem::new("Archive", None).with_color(ChartColor::Olive),
+            ChartTooltipItem::new("Notes", Some(18.0)).with_role(ChartRole::Series1),
+            ChartTooltipItem::new("Ideas", Some(10.0)).with_role(ChartRole::Series2),
+            ChartTooltipItem::new("Archive", None).with_role(ChartRole::Series3),
         ],
     )
 }
@@ -52,9 +52,9 @@ fn renders_compare_tooltip_with_card_and_color_keys() {
             "Morning",
             r#"class="v-chart-key""#,
             r#"aria-hidden="true""#,
-            "var(--v-pink)",
-            "var(--v-blue)",
-            "var(--v-olive)",
+            "var(--chart-1)",
+            "var(--chart-2)",
+            "var(--chart-3)",
             "Notes",
             "18",
             "Ideas",
@@ -152,6 +152,11 @@ fn renders_ranked_order_with_rank_labels_and_missing_last() {
     let low_pos = html.find("Low");
     let missing_pos = html.find("Missing");
     assert!(high_pos < low_pos && low_pos < missing_pos);
+    // Ranked rows preserve original swatch indices (High was index 2 -> --chart-3).
+    let high_row_pos = html.find("var(--chart-3)").expect("var(--chart-3) present");
+    let low_row_pos = html.find("var(--chart-1)").expect("var(--chart-1) present");
+    let missing_row_pos = html.find("var(--chart-2)").expect("var(--chart-2) present");
+    assert!(high_row_pos < low_row_pos && low_row_pos < missing_row_pos);
 }
 
 #[test]

@@ -84,8 +84,8 @@ pub fn Specimen() -> Element {
     let data = sample_points(&mode());
     let summary = ideas_summary(&data);
     let series = vec![
-        ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink),
-        ChartSeries::new("ideas", "Ideas").with_color(ChartColor::Blue),
+        ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
     ];
     rsx! {
         div { style: "display:grid;gap:12px;max-width:760px;min-width:0;max-height:820px;overflow:auto;grid-template-columns:minmax(0,1fr)",

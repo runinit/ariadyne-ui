@@ -8,27 +8,27 @@ fn point_data(key: &str) -> Option<ChartTooltipData> {
         "morning" => Some(ChartTooltipData::new(
             "Morning",
             vec![
-                ChartTooltipItem::new("Notes", Some(18.0)).with_color(ChartColor::Pink),
-                ChartTooltipItem::new("Ideas", Some(10.0)).with_color(ChartColor::Blue),
-                ChartTooltipItem::new("Archive", None).with_color(ChartColor::Olive),
+                ChartTooltipItem::new("Notes", Some(18.0)).with_role(ChartRole::Series1),
+                ChartTooltipItem::new("Ideas", Some(10.0)).with_role(ChartRole::Series2),
+                ChartTooltipItem::new("Archive", None).with_role(ChartRole::Series3),
             ],
         )),
         "afternoon" => Some(ChartTooltipData::new(
             "Afternoon",
             vec![
-                ChartTooltipItem::new("Notes", Some(1240.0)).with_color(ChartColor::Pink),
-                ChartTooltipItem::new("Ideas", Some(680.0)).with_color(ChartColor::Blue),
-                ChartTooltipItem::new("Archive", Some(195.0)).with_color(ChartColor::Olive),
+                ChartTooltipItem::new("Notes", Some(1240.0)).with_role(ChartRole::Series1),
+                ChartTooltipItem::new("Ideas", Some(680.0)).with_role(ChartRole::Series2),
+                ChartTooltipItem::new("Archive", Some(195.0)).with_role(ChartRole::Series3),
             ],
         )),
         "evening" => Some(ChartTooltipData::new(
             "Evening",
             vec![
-                ChartTooltipItem::new("Notes", Some(42.0)).with_color(ChartColor::Pink),
-                ChartTooltipItem::new("Ideas", Some(28.0)).with_color(ChartColor::Blue),
-                ChartTooltipItem::new("Archive", Some(12.0)).with_color(ChartColor::Olive),
-                ChartTooltipItem::new("Tasks", Some(31.0)).with_color(ChartColor::Yellow),
-                ChartTooltipItem::new("Links", Some(7.0)).with_color(ChartColor::Ink),
+                ChartTooltipItem::new("Notes", Some(42.0)).with_role(ChartRole::Series1),
+                ChartTooltipItem::new("Ideas", Some(28.0)).with_role(ChartRole::Series2),
+                ChartTooltipItem::new("Archive", Some(12.0)).with_role(ChartRole::Series3),
+                ChartTooltipItem::new("Tasks", Some(31.0)).with_role(ChartRole::Series4),
+                ChartTooltipItem::new("Links", Some(7.0)).with_role(ChartRole::Series5),
             ],
         )),
         "empty" => Some(ChartTooltipData::new("Empty", vec![])),

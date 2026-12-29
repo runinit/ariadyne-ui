@@ -50,8 +50,8 @@ pub fn Specimen() -> Element {
         ("missing", "Missing observations"), ("empty", "Empty dataset"),
     ]);
     let series = vec![
-        ChartSeries::new("notes", "This month").with_color(ChartColor::Pink),
-        ChartSeries::new("ideas", "Last month").with_color(ChartColor::Olive),
+        ChartSeries::new("notes", "This month").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Last month").with_role(ChartRole::Series3),
     ];
     rsx! {
         div { class: "v-chart-example", "data-chart-mode": geometry(),

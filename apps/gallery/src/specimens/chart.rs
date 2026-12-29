@@ -12,7 +12,7 @@ fn marks(plot: ChartPlotState) -> Element {
                     rect {
                         "data-slot": "chart-mark", x: "{plot.left + step * (i as f64 + 0.2)}",
                         y: "{plot.bottom - value * 5.0}", width: "{step * 0.6}", height: "{value * 5.0}",
-                        rx: "3", fill: "var(--v-blue)",
+                        rx: "3", fill: "var(--chart-2)",
                         opacity: if plot.active.is_none_or(|index| index == i) { "1" } else { "0.35" },
                     }
                 }
@@ -42,12 +42,12 @@ fn Compact() -> Element {
         ChartRingSegment {
             label: "Work".into(),
             value: 30.0,
-            color: ChartRingColor::Pink,
+            role: ChartRingRole::Series1,
         },
         ChartRingSegment {
             label: "Rest".into(),
             value: 10.0,
-            color: ChartRingColor::Blue,
+            role: ChartRingRole::Series2,
         },
     ];
     rsx! {
@@ -110,7 +110,7 @@ pub fn Specimen() -> Element {
                 Compact {}
             } else {
                 ChartFrame {
-                    data, series: vec![ChartSeries::new("minutes","Focus").with_color(ChartColor::Blue)],
+                    data, series: vec![ChartSeries::new("minutes","Focus").with_role(ChartRole::Series2)],
                     caption: "Focus minutes", appearance, interaction: ChartInteraction::Columns,
                     plot: marks,
                 }

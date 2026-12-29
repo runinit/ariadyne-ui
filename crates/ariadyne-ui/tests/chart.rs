@@ -108,7 +108,7 @@ fn ring_filters_invalid_amounts_clamps_width_and_supplies_percentages() {
         .map(|(name, value)| ChartRingSegment {
             label: name.into(),
             value,
-            color: ChartRingColor::Beige,
+            role: ChartRingRole::Track,
         })
         .collect::<Vec<_>>();
         rsx! { ChartRing { segments, draw: true, stroke_width: 90.0, unit: "h" } }
@@ -119,7 +119,8 @@ fn ring_filters_invalid_amounts_clamps_width_and_supplies_percentages() {
             "chart-ring",
             "-draw",
             r#"data-sw="49""#,
-            r#"data-segs="beige:3,beige:1""#,
+            r#"data-segs="track:3,track:1""#,
+            r#"stroke="var(--v-beige)""#,
             "Ring chart — total 4 h; a data table follows",
             "stroke-dasharray",
             "chart-ring-center",
@@ -136,7 +137,7 @@ fn ring_without_table_describes_shares_and_accepts_custom_center() {
     let html = render(|| {
         rsx! {
             ChartRing {
-                segments: vec![ChartRingSegment { label: "Reading".into(), value: 2.5, color: ChartRingColor::Blue }],
+                segments: vec![ChartRingSegment { label: "Reading".into(), value: 2.5, role: ChartRingRole::Series2 }],
                 unit: "h", show_table: false,
                 ChartRingCenter { "Custom total" }
             }
@@ -147,6 +148,7 @@ fn ring_without_table_describes_shares_and_accepts_custom_center() {
         &html,
         &[
             "total 2.5 h; Reading: 2.5 h",
+            r#"stroke="var(--chart-2)""#,
             "Custom total",
             "data-empty",
             "No data to plot.",

@@ -1,3 +1,4 @@
+/* deviates: Slice 2A migrates chart marks and accents to dedicated --chart-* tokens. */
 [data-slot="chart-bar"] {
   transition:
     height var(--flow-dur) var(--flow-ease),
@@ -17,10 +18,10 @@
   stroke-linejoin: round;
 }
 [data-slot="chart-line"] .-hist {
-  stroke: var(--v-ink);
+  stroke: var(--chart-5);
 }
 [data-slot="chart-line"] .-next {
-  stroke: var(--wm, var(--v-pink));
+  stroke: var(--wm, var(--chart-1));
 }
 [data-slot="chart-line"] .-cross {
   stroke: var(--v-ink);
@@ -28,7 +29,7 @@
   stroke-width: 1;
 }
 [data-slot="chart-line"] circle {
-  fill: var(--v-ink);
+  fill: var(--chart-5);
 }
 [data-slot="chart-ring"] svg {
   width: 100%;
@@ -126,7 +127,7 @@
   height: 10px;
   flex: none;
   border-radius: 40% 60% 55% 45%;
-  background: var(--v-pink);
+  background: var(--chart-1);
 }
 .v-chart-plot {
   position: relative;
@@ -259,7 +260,7 @@
   text-overflow: ellipsis;
 }
 .v-chart-tooltip[data-presentation="summary"] .v-chart-tooltip__card {
-  border-top: 3px solid var(--v-pink);
+  border-top: 3px solid var(--chart-1);
 }
 .v-chart-tooltip__total {
   display: flex;
@@ -424,7 +425,7 @@
   gap: var(--s-3);
   min-width: 0;
   padding: var(--s-7) var(--s-5);
-  border-inline-start: 3px solid var(--v-pink);
+  border-inline-start: 3px solid var(--chart-1);
 }
 .v-chart-summary > span:first-child {
   font-size: var(--fs-small);
@@ -513,7 +514,7 @@
   align-content: start;
   gap: var(--s-3);
   padding: var(--s-5);
-  border-top: 2px solid var(--v-blue);
+  border-top: 2px solid var(--chart-2);
   min-width: 0;
 }
 .v-chart-anatomy li > span {

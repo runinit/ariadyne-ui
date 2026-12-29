@@ -11,17 +11,17 @@ fn sample_goals() -> Vec<ChartSlice> {
         ChartSlice {
             label: "Weekly review".into(),
             value: Some(82.0),
-            color: Some(ChartColor::Pink),
+            role: Some(ChartRole::Series1),
         },
         ChartSlice {
             label: "Reading goal".into(),
             value: Some(64.0),
-            color: Some(ChartColor::Blue),
+            role: Some(ChartRole::Series2),
         },
         ChartSlice {
             label: "Project notes".into(),
             value: Some(74.0),
-            color: Some(ChartColor::Olive),
+            role: Some(ChartRole::Series3),
         },
     ]
 }
@@ -119,7 +119,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: 100.0,
             }
@@ -131,7 +131,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: 200.0,
             }
@@ -143,7 +143,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: 0.0,
             }
@@ -155,7 +155,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: -50.0,
             }
@@ -167,7 +167,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: f64::NAN,
             }
@@ -179,7 +179,7 @@ fn custom_max_scales_arcs_and_invalid_max_falls_back_to_hundred() {
                 data: vec![ChartSlice {
                     label: "Goal".into(),
                     value: Some(50.0),
-                    color: Some(ChartColor::Blue),
+                    role: Some(ChartRole::Series2),
                 }],
                 max: f64::INFINITY,
             }

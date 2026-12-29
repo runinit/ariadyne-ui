@@ -63,8 +63,8 @@ pub fn Specimen() -> Element {
         detail: Some(format!("{count} of {} source observations. Missing values are not counted.", data.len())),
     };
     let series = vec![
-        ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink),
-        ChartSeries::new("ideas", "Ideas").with_color(ChartColor::Blue),
+        ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
     ];
     let geometry = variant().as_str();
     rsx! {

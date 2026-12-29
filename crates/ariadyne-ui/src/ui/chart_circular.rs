@@ -13,7 +13,7 @@ use crate::{
             ChartSummary,
         },
         chart_geometry::{
-            ChartPoint, ChartSeries, ChartSlice, arc_path, chart_color, clamp, format_coord,
+            ChartPoint, ChartSeries, ChartSlice, arc_path, chart_role_var, clamp, format_coord,
             pie_angles,
         },
         chart_mark_motion::{AnimatedChartGroup, AnimatedChartPath},
@@ -51,7 +51,7 @@ pub(crate) fn CircularChart(
         .iter()
         .map(|item| ChartPoint::new(item.label.clone(), [("value", item.value)]))
         .collect();
-    let point_colors = data.iter().map(|item| item.color).collect();
+    let point_roles = data.iter().map(|item| item.role).collect();
     let series = vec![ChartSeries::new(
         "value",
         if kind == CircularChartKind::Radial {
@@ -75,7 +75,7 @@ pub(crate) fn CircularChart(
         let (kind, donut, semicircle, ceiling) = *plot_cfg.peek();
         let ChartPlotState {
             data,
-            point_colors,
+            point_roles,
             width,
             height,
             active,
@@ -88,7 +88,7 @@ pub(crate) fn CircularChart(
             .map(|(index, point)| ChartSlice {
                 label: point.label.clone(),
                 value: point.finite("value"),
-                color: point_colors.get(index).copied(),
+                role: point_roles.get(index).copied(),
             })
             .collect();
         let cx = width / 2.0;
@@ -144,7 +144,7 @@ pub(crate) fn CircularChart(
                             let inner = if donut { outer * 0.64 } else { 0.0 };
                             let end = arc.start.max(arc.end - if slices.len() > 1 { 0.022 } else { 0.0 });
                             let path = arc_path(cx, cy, radius, inner, arc.start, end);
-                            let color = chart_color(slices[index].color, index);
+                            let color = chart_role_var(slices[index].role, index);
                             let opacity = if active.is_none() || selected { 1.0 } else { 0.5 };
                             rsx! {
                                 AnimatedChartPath {
@@ -200,7 +200,7 @@ pub(crate) fn CircularChart(
                         let progress = clamp(slice.value.unwrap_or(0.0) / ceiling, 0.0, 1.0);
                         let track = arc_path(cx, cy, radius, inner, start, start + sweep);
                         let fill = arc_path(cx, cy, radius, inner, start, start + sweep * progress);
-                        let color = chart_color(slice.color, index);
+                        let color = chart_role_var(slice.role, index);
                         let opacity = if active.is_none() || active == Some(index) {
                             1.0
                         } else {
@@ -249,7 +249,7 @@ pub(crate) fn CircularChart(
             empty_message,
             appearance,
             summary,
-            point_colors,
+            point_roles,
             plot,
             attributes,
         }

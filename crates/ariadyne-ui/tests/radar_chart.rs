@@ -75,7 +75,7 @@ fn polygon_uses_explicit_scale_and_forwards_figure_attributes() {
         &[
             r#"d="M320,96L"#,
             "Z",
-            r#"fill="var(--v-pink)""#,
+            r#"fill="var(--chart-1)""#,
             r#"fill-opacity=".18""#,
         ],
     );

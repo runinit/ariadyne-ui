@@ -8,13 +8,13 @@ fn sample_slices(mode: &str) -> Vec<ChartSlice> {
         return Vec::new();
     }
     let base = [
-        ("Weekly review", 82.0_f64, ChartColor::Pink),
-        ("Reading goal", 64.0, ChartColor::Blue),
-        ("Project notes", 74.0, ChartColor::Olive),
+        ("Weekly review", 82.0_f64, ChartRole::Series1),
+        ("Reading goal", 64.0, ChartRole::Series2),
+        ("Project notes", 74.0, ChartRole::Series3),
     ];
     base.into_iter()
         .enumerate()
-        .map(|(index, (label, raw, color))| {
+        .map(|(index, (label, raw, role))| {
             let value = match mode {
                 "zero" => Some(0.0),
                 "missing" if index % 2 == 1 => None,
@@ -27,7 +27,7 @@ fn sample_slices(mode: &str) -> Vec<ChartSlice> {
             ChartSlice {
                 label: label.into(),
                 value,
-                color: Some(color),
+                role: Some(role),
             }
         })
         .collect()

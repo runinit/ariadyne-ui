@@ -8,10 +8,9 @@ use super::{
     ChartAppearance, ChartFrame, ChartInteraction, ChartPlotState, ChartPoint, ChartSeries,
     ChartSummary,
     chart_cartesian::truncate_chart_label,
-    chart_color,
     chart_geometry::format_coord,
     chart_mark_motion::{AnimatedChartCircle, AnimatedChartGroup, AnimatedChartPath},
-    polar_point, radar_path,
+    chart_role_var, polar_point, radar_path,
 };
 
 /// Shape of the radar profiles and their reference grid.
@@ -135,7 +134,7 @@ fn radar_plot(state: ChartPlotState, variant: RadarChartVariant, max: Option<f64
         }
         for (index, item) in series.iter().enumerate() {
             {
-                let color = chart_color(item.color, index);
+                let color = chart_role_var(item.role, index);
                 let points = data.iter().zip(&angles).map(|(point, &angle)| {
                     let value = point.finite(&item.key)?;
                     Some(polar_point(cx, cy, radius * (value / ceiling).clamp(0.0, 1.0), angle))

@@ -16,8 +16,8 @@ fn sample_points() -> Vec<ChartPoint> {
 
 fn sample_series() -> Vec<ChartSeries> {
     vec![
-        ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink),
-        ChartSeries::new("ideas", "Ideas").with_color(ChartColor::Blue),
+        ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
     ]
 }
 
@@ -49,8 +49,8 @@ fn linear_default_caption_aria_and_caller_attributes() {
             r#"role="status""#,
             r#"data-slot="chart-mark""#,
             r#"fill="none""#,
-            "stroke=\"var(--v-pink)\"",
-            "stroke=\"var(--v-blue)\"",
+            "stroke=\"var(--chart-1)\"",
+            "stroke=\"var(--chart-2)\"",
         ],
     );
     assert_eq!(LineChartVariant::Linear.as_str(), "linear");
@@ -64,7 +64,7 @@ fn smooth_and_step_emit_expected_svg_commands() {
         rsx! {
             LineChart {
                 data: sample_points(),
-                series: vec![ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink)],
+                series: vec![ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1)],
                 variant: LineChartVariant::Smooth,
                 caption: "Smooth trend",
             }
@@ -83,7 +83,7 @@ fn smooth_and_step_emit_expected_svg_commands() {
         rsx! {
             LineChart {
                 data: sample_points(),
-                series: vec![ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink)],
+                series: vec![ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1)],
                 variant: LineChartVariant::Step,
                 caption: "Step trend",
             }
@@ -111,7 +111,7 @@ fn missing_observation_splits_path_into_separate_moves() {
         rsx! {
             LineChart {
                 data,
-                series: vec![ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink)],
+                series: vec![ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1)],
                 caption: "Gap check",
             }
         }
@@ -132,7 +132,7 @@ fn single_point_renders_circle_dot_and_forwards_metadata() {
         rsx! {
             LineChart {
                 data,
-                series: vec![ChartSeries::new("notes", "Notes").with_color(ChartColor::Pink)],
+                series: vec![ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1)],
                 caption: "A rhythm taking shape",
                 description: Some("Missing observations remain gaps.".to_string()),
                 appearance: Some(ChartAppearance::Brief),

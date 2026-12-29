@@ -8,22 +8,22 @@ fn base_slices() -> Vec<ChartSlice> {
         ChartSlice {
             label: "Making".into(),
             value: Some(38.0),
-            color: Some(ChartColor::Pink),
+            role: Some(ChartRole::Series1),
         },
         ChartSlice {
             label: "Reading".into(),
             value: Some(27.0),
-            color: Some(ChartColor::Blue),
+            role: Some(ChartRole::Series2),
         },
         ChartSlice {
             label: "Reflecting".into(),
             value: Some(20.0),
-            color: Some(ChartColor::Olive),
+            role: Some(ChartRole::Series3),
         },
         ChartSlice {
             label: "Exploring".into(),
             value: Some(15.0),
-            color: Some(ChartColor::Yellow),
+            role: Some(ChartRole::Series4),
         },
     ]
 }

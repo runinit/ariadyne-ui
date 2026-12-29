@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use crate::ui::{
     chart::{ChartAppearance, ChartFrame, ChartInteraction, ChartPlotState, ChartSummary},
     chart_geometry::{
-        ChartCurve, ChartPoint, ChartSeries, PlotPoint, area_path, chart_color, chart_domain,
+        ChartCurve, ChartPoint, ChartSeries, PlotPoint, area_path, chart_domain, chart_role_var,
         format_coord, line_path, scale_value, stack_chart_data,
     },
     chart_mark_motion::{
@@ -187,12 +187,12 @@ pub(crate) fn CartesianChart(
                         y2: "1",
                         stop {
                             offset: "0%",
-                            "stop-color": chart_color(item.color, index),
+                            "stop-color": chart_role_var(item.role, index),
                             "stop-opacity": ".58",
                         }
                         stop {
                             offset: "100%",
-                            "stop-color": chart_color(item.color, index),
+                            "stop-color": chart_role_var(item.role, index),
                             "stop-opacity": ".05",
                         }
                     }
@@ -283,7 +283,7 @@ pub(crate) fn CartesianChart(
                 }
                 for (series_index, item) in series.iter().enumerate() {
                     {
-                        let color = chart_color(item.color, series_index);
+                        let color = chart_role_var(item.role, series_index);
                         let points: Vec<Option<PlotPoint>> = data
                             .iter()
                             .enumerate()

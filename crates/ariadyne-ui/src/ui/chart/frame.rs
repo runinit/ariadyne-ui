@@ -15,10 +15,10 @@ use crate::{
         use_behaviour, use_choreography,
     },
     ui::{
-        Button, ButtonSize, ButtonVariant, CHART_COLORS, Card, CardContent, CardDescription,
-        CardFooter, CardHeader, CardTitle, ChartColor, ChartPoint, ChartSeries, ChartTooltip,
+        Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardFooter,
+        CardHeader, CardTitle, ChartPoint, ChartRole, ChartSeries, ChartTooltip,
         ChartTooltipBounds, ChartTooltipData, ChartTooltipItem, MotionPresence, MotionSurface,
-        PlotPoint, PresencePreset, chart_color, chart_geometry::use_chart_motion,
+        PlotPoint, PresencePreset, chart_geometry::use_chart_motion, chart_role, chart_role_var,
         chart_tooltip::format_tooltip_value,
     },
 };
@@ -99,10 +99,10 @@ pub struct ChartPlotState {
     pub bottom: f64,
     /// Visible observations in source order.
     pub data: Vec<ChartPoint>,
-    /// Visible series with resolved colors.
+    /// Visible series with resolved chart roles.
     pub series: Vec<ChartSeries>,
-    /// Resolved palette in visible point order for point legends.
-    pub point_colors: Vec<ChartColor>,
+    /// Resolved chart roles in visible point order for point legends.
+    pub point_roles: Vec<ChartRole>,
     /// Inspected index into the visible data.
     pub active: Option<usize>,
     /// Stable prefix for SVG definitions.
@@ -252,7 +252,7 @@ fn table_rows(data: &[ChartPoint], series: &[ChartSeries]) -> Vec<ChartDatum> {
 #[component]
 fn LegendItem(item: ChartSeries, pressed: bool, toggle: Callback<String>) -> Element {
     let key = item.key;
-    let color = chart_color(item.color, 0);
+    let color = chart_role_var(item.role, 0);
     rsx! {
         MotionSurface {
             preset: PresencePreset::Fade,
@@ -289,9 +289,9 @@ pub fn ChartFrame(
     #[props(default = "No observations to plot.".to_string())] empty_message: String,
     appearance: Option<ChartAppearance>,
     summary: Option<ChartSummary>,
-    /// Optional source-order slice colors for point legends.
+    /// Optional source-order slice roles for point legends.
     #[props(default)]
-    point_colors: Vec<Option<ChartColor>>,
+    point_roles: Vec<Option<ChartRole>>,
     /// Renders SVG marks in the measured coordinate system.
     plot: Callback<ChartPlotState, Element>,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
@@ -312,19 +312,14 @@ pub fn ChartFrame(
     let points = legend_mode == ChartLegendMode::Points;
     let mut series = series;
     for (i, item) in series.iter_mut().enumerate() {
-        item.color
-            .get_or_insert(CHART_COLORS[i % CHART_COLORS.len()]);
+        item.role = Some(chart_role(item.role, i));
     }
     let legend = if points {
         data.iter()
             .enumerate()
             .map(|(i, row)| {
-                let color = point_colors
-                    .get(i)
-                    .copied()
-                    .flatten()
-                    .unwrap_or(CHART_COLORS[i % CHART_COLORS.len()]);
-                ChartSeries::new(format!("point-{i}"), &row.label).with_color(color)
+                let role = chart_role(point_roles.get(i).copied().flatten(), i);
+                ChartSeries::new(format!("point-{i}"), &row.label).with_role(role)
             })
             .collect::<Vec<_>>()
     } else {
@@ -346,11 +341,11 @@ pub fn ChartFrame(
     } else {
         Vec::new()
     };
-    let (data, colors) = if points {
+    let (data, roles) = if points {
         data.into_iter()
             .zip(&legend)
             .filter(|(_, item)| !excluded.contains(&item.key))
-            .map(|(row, item)| (row, item.color.unwrap_or_default()))
+            .map(|(row, item)| (row, item.role.unwrap_or_default()))
             .unzip::<_, _, Vec<_>, Vec<_>>()
     } else {
         series.retain(|item| !excluded.contains(&item.key));
@@ -385,10 +380,10 @@ pub fn ChartFrame(
                 .map(|item| ChartTooltipItem {
                     label: item.label.clone(),
                     value: row.finite(&item.key),
-                    color: if points {
-                        colors.get(index).copied()
+                    role: if points {
+                        roles.get(index).copied()
                     } else {
-                        item.color
+                        item.role
                     },
                 })
                 .collect(),
@@ -469,7 +464,7 @@ pub fn ChartFrame(
             bottom: BOTTOM,
             data,
             series,
-            point_colors: colors,
+            point_roles: roles,
             active: active(),
             id: id.clone(),
             inspect,

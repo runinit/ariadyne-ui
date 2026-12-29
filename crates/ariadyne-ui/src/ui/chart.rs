@@ -1,7 +1,7 @@
 //! Chart primitives and the shared interactive frame.
 //!
-//! The frame's render prop is `plot`. Point palette overrides travel in `point_colors`
-//! alongside numeric rows. Ring segments additionally accept the beige track color.
+//! The frame's render prop is `plot`. Point role overrides travel in `point_roles`
+//! alongside numeric rows. Ring segments additionally accept the neutral track role.
 
 mod frame;
 pub use frame::*;
@@ -79,7 +79,7 @@ pub enum ChartBarVariant {
     Ink,
     /// Dashed empty outline.
     Dash,
-    /// Solid pink.
+    /// Solid series-1 accent fill.
     Pink,
 }
 
@@ -325,33 +325,57 @@ pub fn ChartRankedValue(
     rsx! { span { ..merge(vec![base, attributes]), {children} } }
 }
 
-/// Ring palette including the neutral track.
+/// Ring chart role palette including the neutral track.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ChartRingColor {
-    /// Yellow segment.
-    Yellow,
-    /// Pink segment.
+pub enum ChartRingRole {
+    /// Categorical series 1 (`--chart-1`).
     #[default]
-    Pink,
-    /// Blue segment.
-    Blue,
-    /// Olive segment.
-    Olive,
-    /// Ink segment.
-    Ink,
-    /// Neutral segment.
-    Beige,
+    Series1,
+    /// Categorical series 2 (`--chart-2`).
+    Series2,
+    /// Categorical series 3 (`--chart-3`).
+    Series3,
+    /// Categorical series 4 (`--chart-4`).
+    Series4,
+    /// Categorical series 5 (`--chart-5`).
+    Series5,
+    /// Positive / favourable semantic series (`--chart-positive`).
+    Positive,
+    /// Negative / unfavourable semantic series (`--chart-negative`).
+    Negative,
+    /// Neutral / baseline semantic series (`--chart-neutral`).
+    Neutral,
+    /// Neutral track segment (`--v-beige`).
+    Track,
 }
 
-impl ChartRingColor {
-    fn token(self) -> &'static str {
+impl ChartRingRole {
+    /// Returns the CSS `var(...)` expression referencing this ring segment's token.
+    pub const fn css_var(self) -> &'static str {
         match self {
-            Self::Yellow => "yellow",
-            Self::Pink => "pink",
-            Self::Blue => "blue",
-            Self::Olive => "olive",
-            Self::Ink => "ink",
-            Self::Beige => "beige",
+            Self::Series1 => "var(--chart-1)",
+            Self::Series2 => "var(--chart-2)",
+            Self::Series3 => "var(--chart-3)",
+            Self::Series4 => "var(--chart-4)",
+            Self::Series5 => "var(--chart-5)",
+            Self::Positive => "var(--chart-positive)",
+            Self::Negative => "var(--chart-negative)",
+            Self::Neutral => "var(--chart-neutral)",
+            Self::Track => "var(--v-beige)",
+        }
+    }
+
+    pub(crate) const fn token(self) -> &'static str {
+        match self {
+            Self::Series1 => "series-1",
+            Self::Series2 => "series-2",
+            Self::Series3 => "series-3",
+            Self::Series4 => "series-4",
+            Self::Series5 => "series-5",
+            Self::Positive => "positive",
+            Self::Negative => "negative",
+            Self::Neutral => "neutral",
+            Self::Track => "track",
         }
     }
 }
@@ -363,8 +387,8 @@ pub struct ChartRingSegment {
     pub label: String,
     /// Amount before normalization.
     pub value: f64,
-    /// Stroke token.
-    pub color: ChartRingColor,
+    /// Stroke role token.
+    pub role: ChartRingRole,
 }
 
 /// Proportional circular strokes with a centred total and optional table of shares.
@@ -406,14 +430,14 @@ pub fn ChartRing(
     };
     let tokens = clean
         .iter()
-        .map(|s| format!("{}:{}", s.color.token(), s.value))
+        .map(|s| format!("{}:{}", s.role.token(), s.value))
         .collect::<Vec<_>>()
         .join(",");
     let arcs = clean.iter().scan(0.0, |previous, s| {
         let offset = 0.0 - *previous / total * circumference;
         *previous += s.value;
         let length = (circumference * s.value / total - gap).max(0.0);
-        Some((s.color.token(), offset, length))
+        Some((s.role.css_var(), offset, length))
     });
     let rows = clean
         .iter()
@@ -433,9 +457,9 @@ pub fn ChartRing(
                 svg { view_box: "0 0 100 100", role: "img",
                     "aria-label": "{caption} — total {total_text} {unit}; {detail}",
                     circle { class: "-track", cx: "50", cy: "50", r: "{radius}", style: "--sw:{width}" }
-                    for (index, (color, offset, length)) in arcs.enumerate() {
+                    for (index, (stroke, offset, length)) in arcs.enumerate() {
                         circle { key: "{index}", cx: "50", cy: "50", r: "{radius}",
-                            stroke: "var(--v-{color})", style: "--sw:{width}",
+                            stroke: "{stroke}", style: "--sw:{width}",
                             stroke_dasharray: "{length} {circumference}", stroke_dashoffset: "{offset}",
                         }
                     }

@@ -473,13 +473,13 @@ pub use chart::{
     ChartInteraction, ChartLegendMode, ChartLine, ChartLinePath, ChartLinePathProps,
     ChartLinePathVariant, ChartLineProps, ChartPlotState, ChartProps, ChartRankedLabel,
     ChartRankedLabelProps, ChartRankedRow, ChartRankedRowProps, ChartRankedValue,
-    ChartRankedValueProps, ChartRing, ChartRingCenter, ChartRingCenterProps, ChartRingColor,
-    ChartRingProps, ChartRingSegment, ChartSummary,
+    ChartRankedValueProps, ChartRing, ChartRingCenter, ChartRingCenterProps, ChartRingProps,
+    ChartRingRole, ChartRingSegment, ChartSummary,
 };
 #[cfg(feature = "charts")]
 pub use chart_geometry::{
-    CHART_COLORS, ChartColor, ChartCurve, ChartPoint, ChartSeries, ChartSlice, CleanedPoint,
-    PieAngle, PlotPoint, StackedSegment, arc_path, area_path, chart_color, chart_domain, clamp,
+    ChartCurve, ChartPoint, ChartSeries, ChartSlice, CleanedPoint, PieAngle, PlotPoint,
+    StackedSegment, arc_path, area_path, chart_domain, chart_role, chart_role_var, clamp,
     clean_chart_data, finite_value, line_path, pie_angles, polar_point, radar_path, scale_value,
     stack_chart_data, tooltip_position,
 };

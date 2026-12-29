@@ -11,60 +11,16 @@ use crate::motion::{
     use_choreography,
 };
 
-/// Palette token names supported across chart series and slices.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ChartColor {
-    /// Accent pink (`--v-pink`).
-    #[default]
-    Pink,
-    /// Accent blue (`--v-blue`).
-    Blue,
-    /// Accent olive (`--v-olive`).
-    Olive,
-    /// Accent yellow (`--v-yellow`).
-    Yellow,
-    /// Neutral ink (`--v-ink`).
-    Ink,
+pub use crate::theme::{CHART_ROLES, ChartRole};
+
+/// Resolves an optional explicit role or cycles through [`CHART_ROLES`] by series index.
+pub fn chart_role(role: Option<ChartRole>, index: usize) -> ChartRole {
+    role.unwrap_or(CHART_ROLES[index % CHART_ROLES.len()])
 }
 
-/// Ordered default series palette.
-pub const CHART_COLORS: [ChartColor; 5] = [
-    ChartColor::Pink,
-    ChartColor::Blue,
-    ChartColor::Olive,
-    ChartColor::Yellow,
-    ChartColor::Ink,
-];
-
-impl ChartColor {
-    /// Returns the CSS custom property reference for this palette slot.
-    pub const fn css_var(self) -> &'static str {
-        match self {
-            Self::Pink => "var(--v-pink)",
-            Self::Blue => "var(--v-blue)",
-            Self::Olive => "var(--v-olive)",
-            Self::Yellow => "var(--v-yellow)",
-            Self::Ink => "var(--v-ink)",
-        }
-    }
-
-    /// Returns the short modifier name matching upstream.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Pink => "pink",
-            Self::Blue => "blue",
-            Self::Olive => "olive",
-            Self::Yellow => "yellow",
-            Self::Ink => "ink",
-        }
-    }
-}
-
-/// Resolves an optional explicit color or cycles through [`CHART_COLORS`] by series index.
-pub fn chart_color(color: Option<ChartColor>, index: usize) -> &'static str {
-    color
-        .unwrap_or(CHART_COLORS[index % CHART_COLORS.len()])
-        .css_var()
+/// Resolves an optional explicit role or cycles through [`CHART_ROLES`], returning its CSS variable.
+pub fn chart_role_var(role: Option<ChartRole>, index: usize) -> &'static str {
+    chart_role(role, index).css_var()
 }
 
 /// Metadata describing one plotted series.
@@ -74,23 +30,23 @@ pub struct ChartSeries {
     pub key: String,
     /// Human-readable label shown in legends, tooltips, and tables.
     pub label: String,
-    /// Optional explicit palette color.
-    pub color: Option<ChartColor>,
+    /// Optional explicit chart role.
+    pub role: Option<ChartRole>,
 }
 
 impl ChartSeries {
-    /// Builds a series descriptor with an optional explicit palette color.
+    /// Builds a series descriptor with an optional explicit chart role.
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             key: key.into(),
             label: label.into(),
-            color: None,
+            role: None,
         }
     }
 
-    /// Assigns an explicit [`ChartColor`] to this series.
-    pub fn with_color(mut self, color: ChartColor) -> Self {
-        self.color = Some(color);
+    /// Assigns an explicit [`ChartRole`] to this series.
+    pub fn with_role(mut self, role: ChartRole) -> Self {
+        self.role = Some(role);
         self
     }
 }
@@ -133,8 +89,8 @@ pub struct ChartSlice {
     pub label: String,
     /// Optional numeric amount; negative and non-finite amounts clamp to zero in pie angles.
     pub value: Option<f64>,
-    /// Optional explicit palette color.
-    pub color: Option<ChartColor>,
+    /// Optional explicit chart role.
+    pub role: Option<ChartRole>,
 }
 
 /// 2D SVG plot coordinate.
@@ -571,6 +527,42 @@ mod tests {
     }
 
     #[test]
+    fn chart_roles_cycle_and_resolve_semantic_tokens() {
+        assert_eq!(
+            CHART_ROLES,
+            [
+                ChartRole::Series1,
+                ChartRole::Series2,
+                ChartRole::Series3,
+                ChartRole::Series4,
+                ChartRole::Series5,
+            ]
+        );
+        let expected_cycle = [
+            (ChartRole::Series1, "var(--chart-1)"),
+            (ChartRole::Series2, "var(--chart-2)"),
+            (ChartRole::Series3, "var(--chart-3)"),
+            (ChartRole::Series4, "var(--chart-4)"),
+            (ChartRole::Series5, "var(--chart-5)"),
+        ];
+        for (index, (role, css)) in expected_cycle.into_iter().enumerate() {
+            assert_eq!(chart_role(None, index), role);
+            assert_eq!(chart_role_var(None, index), css);
+            assert_eq!(chart_role(None, index + CHART_ROLES.len()), role);
+            assert_eq!(chart_role_var(None, index + CHART_ROLES.len()), css);
+        }
+        for (role, css) in [
+            (ChartRole::Positive, "var(--chart-positive)"),
+            (ChartRole::Negative, "var(--chart-negative)"),
+            (ChartRole::Neutral, "var(--chart-neutral)"),
+        ] {
+            assert_eq!(chart_role(Some(role), 0), role);
+            assert_eq!(chart_role_var(Some(role), 0), css);
+            assert_eq!(chart_role_var(Some(role), 3), css);
+        }
+    }
+
+    #[test]
     fn missing_observations_remain_missing_while_zero_only_charts_have_a_finite_domain() {
         assert_eq!(finite_value(f64::NAN), None);
         assert_eq!(finite_value(f64::INFINITY), None);
@@ -670,22 +662,22 @@ mod tests {
             ChartSlice {
                 label: "A".into(),
                 value: Some(10.0),
-                color: None,
+                role: None,
             },
             ChartSlice {
                 label: "B".into(),
                 value: None,
-                color: None,
+                role: None,
             },
             ChartSlice {
                 label: "C".into(),
                 value: Some(-3.0),
-                color: None,
+                role: None,
             },
             ChartSlice {
                 label: "D".into(),
                 value: Some(f64::NAN),
-                color: None,
+                role: None,
             },
         ]);
         assert_eq!(arcs[0].total, 10.0);
@@ -699,7 +691,7 @@ mod tests {
             pie_angles(&[ChartSlice {
                 label: "zero".into(),
                 value: Some(0.0),
-                color: None,
+                role: None,
             }])[0]
                 .total,
             0.0

@@ -16,14 +16,14 @@
   min-height: 8px;
 }
 [data-slot="chart-bar"].-ink {
-  background-color: var(--v-ink);
+  background-color: var(--chart-5);
 }
 [data-slot="chart-bar"].-dash {
   background-color: transparent;
   border: 1px dashed var(--v-ink);
 }
 [data-slot="chart-bar"].-pink {
-  background-color: var(--v-pink);
+  background-color: var(--chart-1);
 }
 .v-axis {
   display: flex;

@@ -13,12 +13,12 @@ fn pie_renders_default_caption_slices_and_forwards_attributes() {
             ChartSlice {
                 label: "Making".into(),
                 value: Some(38.0),
-                color: Some(ChartColor::Pink),
+                role: Some(ChartRole::Series1),
             },
             ChartSlice {
                 label: "Reading".into(),
                 value: Some(27.0),
-                color: Some(ChartColor::Blue),
+                role: Some(ChartRole::Series2),
             },
         ];
         rsx! {
@@ -45,8 +45,8 @@ fn pie_renders_default_caption_slices_and_forwards_attributes() {
             "Making",
             "Reading",
             r#"data-slot="chart-mark""#,
-            r#"fill="var(--v-pink)""#,
-            r#"fill="var(--v-blue)""#,
+            r#"fill="var(--chart-1)""#,
+            r#"fill="var(--chart-2)""#,
             "chart-data-table",
         ],
     );
@@ -60,12 +60,12 @@ fn donut_renders_center_mask_and_formatted_total() {
             ChartSlice {
                 label: "Making".into(),
                 value: Some(38.0),
-                color: Some(ChartColor::Pink),
+                role: Some(ChartRole::Series1),
             },
             ChartSlice {
                 label: "Reading".into(),
                 value: Some(27.0),
-                color: Some(ChartColor::Blue),
+                role: Some(ChartRole::Series2),
             },
         ];
         rsx! {
@@ -100,12 +100,12 @@ fn zero_and_negative_only_slices_show_no_positive_values_center() {
             ChartSlice {
                 label: "Zero".into(),
                 value: Some(0.0),
-                color: Some(ChartColor::Pink),
+                role: Some(ChartRole::Series1),
             },
             ChartSlice {
                 label: "Negative".into(),
                 value: Some(-5.0),
-                color: Some(ChartColor::Blue),
+                role: Some(ChartRole::Series2),
             },
         ];
         rsx! {
@@ -138,12 +138,12 @@ fn plain_pie_without_table_does_not_call_value_formatter() {
             ChartSlice {
                 label: "Making".into(),
                 value: Some(38.0),
-                color: Some(ChartColor::Pink),
+                role: Some(ChartRole::Series1),
             },
             ChartSlice {
                 label: "Reading".into(),
                 value: Some(27.0),
-                color: Some(ChartColor::Blue),
+                role: Some(ChartRole::Series2),
             },
         ];
         rsx! {
