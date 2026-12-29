@@ -160,6 +160,27 @@ impl Body {
         self.drawn.as_ref().map(|(_, frame)| frame)
     }
 
+    fn time_invariant(&self, cfg: &MorphConfig, still: bool) -> bool {
+        let tier = &self.tier;
+        still
+            || !(cfg.rest && tier.amp != 0.0
+                || tier.depth != 0.0 && tier.lobes != 0.0 && cfg.drift != 0.0)
+    }
+
+    /// Scroll cannot rely on frame age or offscreen status. Require exact rest so even
+    /// a moving arc or direction has zero weight. The step still tests the new bounds.
+    pub(super) fn can_throttle_scroll(&self, cfg: &MorphConfig, still: bool) -> bool {
+        self.time_invariant(cfg, still)
+            && self.last_frame().is_some_and(|frame| !frame.active)
+            && !self.focus
+            && self.lobe.x == 0.0
+            && self.lobe.v == 0.0
+            && self.hold.x == 0.0
+            && self.hold.v == 0.0
+            && self.press.x == 0.0
+            && self.press.v == 0.0
+    }
+
     /// Advances by `dt` seconds and stores the frame in place without cloning. Returns `true`
     /// when the cached frame was reused without recomputing geometry.
     #[expect(
@@ -261,16 +282,13 @@ impl Body {
             && !active
             && !drifting
             && self.drawn.as_ref().is_some_and(|(at, frame)| {
-                let time_dependent = !still
-                    && ((cfg.rest && tier.amp != 0.0)
-                        || (tier.depth != 0.0 && tier.lobes != 0.0 && cfg.drift != 0.0));
                 let springs_settled = self.lobe.x.abs() <= 1e-4
                     && self.lobe.v.abs() <= 1e-4
                     && (self.hold.x - self.hold.to).abs() <= 1e-4
                     && self.hold.v.abs() <= 1e-4
                     && self.press.x.abs() <= 1e-4
                     && self.press.v.abs() <= 1e-4;
-                (!frame.active && springs_settled && (!time_dependent || offscreen))
+                (!frame.active && springs_settled && (offscreen || self.time_invariant(cfg, still)))
                     || time * 1000.0 - *at < 250.0
             });
         if reuse {
@@ -587,6 +605,46 @@ mod tests {
         let reused = body.step_in_place(AWAY, 0.016, 5.0, &profile.cfg, false, true, false);
         assert!(!reused);
         assert!(body.last_frame().is_some_and(|frame| frame.active));
+    }
+
+    #[test]
+    fn scroll_rechecks_pointer_against_moved_bounds() {
+        let profile = MorphProfile::default();
+        let cfg = &profile.cfg;
+        let mut body = test_body(&profile);
+        let pointer = (90.0, 320.0);
+        assert!(!body.can_throttle_scroll(cfg, false));
+        body.step_in_place(pointer, 0.016, 0.0, cfg, false, false, false);
+        assert!(body.can_throttle_scroll(cfg, false));
+        assert!(body.step_in_place(pointer, 0.016, 0.01, cfg, false, true, false));
+
+        body.bounds.top = 300.0;
+        assert!(!body.step_in_place(pointer, 0.0, 0.02, cfg, false, true, false));
+        assert!(body.last_frame().is_some_and(|frame| frame.active));
+        assert!(!body.can_throttle_scroll(cfg, false));
+    }
+
+    #[test]
+    fn scroll_excludes_recent_drift_breath_and_residual_motion() {
+        let mut profile = MorphProfile::default();
+        let mut body = test_body(&profile);
+        body.step_in_place(AWAY, 0.016, 0.0, &profile.cfg, false, false, true);
+        body.press.v = 0.00001;
+        assert!(!body.can_throttle_scroll(&profile.cfg, false));
+        body.press.v = 0.0;
+        body.focus = true;
+        assert!(!body.can_throttle_scroll(&profile.cfg, false));
+        body.focus = false;
+
+        profile.cfg.rest = true;
+        body.tier.amp = 0.008;
+        assert!(!body.can_throttle_scroll(&profile.cfg, false));
+        profile.cfg.rest = false;
+        profile.cfg.drift = 1.0;
+        body.tier.depth = 0.1;
+        body.tier.lobes = 3.0;
+        assert!(!body.can_throttle_scroll(&profile.cfg, false));
+        assert!(body.can_throttle_scroll(&profile.cfg, true));
     }
 
     #[test]

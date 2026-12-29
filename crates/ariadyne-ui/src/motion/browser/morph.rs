@@ -252,7 +252,7 @@ fn watch_page() -> Option<Environment> {
     };
     let scroll = |_: Event| {
         for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
-            live.invalidate_rect();
+            live.invalidate_scroll();
         }
         wake_outlines();
     };
@@ -948,6 +948,7 @@ struct Live {
     echo_visible: Cell<bool>,
     dots_visible: Cell<bool>,
     measured: Cell<Option<f64>>,
+    scrolled: Cell<bool>,
     layout_epoch: Cell<u64>,
     size_dirty: Cell<bool>,
     resized: Cell<bool>,
@@ -1083,6 +1084,7 @@ impl Live {
             echo_visible: Cell::new(false),
             dots_visible: Cell::new(false),
             measured: Cell::new(None),
+            scrolled: Cell::new(false),
             layout_epoch,
             size_dirty: Cell::new(true),
             resized: Cell::new(true),
@@ -1216,6 +1218,12 @@ impl Live {
                 (body.press.to, body.ripple) = (0.0, 1.0);
             }
         });
+    }
+
+    fn invalidate_scroll(&self) {
+        self.measured.set(None);
+        // A scroll must never downgrade a pending resize, entry or repaint.
+        self.scrolled.set(true);
     }
 
     fn invalidate_rect(&self) {
@@ -1703,7 +1711,11 @@ impl Live {
             && body.bounds.top < vh;
         let spins = self.resolved.tier == TierName::Spinner;
         let seconds = time / 1000.0;
-        let throttle = !self.dirty.get() && self.colors.is_empty() && !spins;
+        let scrolled = self.scrolled.replace(false);
+        let throttle = !self.dirty.get()
+            && self.colors.is_empty()
+            && !spins
+            && (!scrolled || body.can_throttle_scroll(&cfg, self.still));
         let reused = body.step_in_place(
             pointer,
             dt,
