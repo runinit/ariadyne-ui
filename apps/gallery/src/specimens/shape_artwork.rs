@@ -84,8 +84,8 @@ fn ArtworkDemo(outline: bool) -> Element {
             }
             Meta { "All three layers share one morphing contour. This preview changes local artwork settings only." }
             CodeBlock {
-                code: shape_artwork_code(&options), language: "tsx", title: "ShapeArtwork usage",
-                copy_label: "Copy React snippet", wrap: true,
+                code: shape_artwork_code(&options), language: "rust", title: "ShapeArtwork usage",
+                copy_label: "Copy Rust snippet", wrap: true,
             }
         }
     }

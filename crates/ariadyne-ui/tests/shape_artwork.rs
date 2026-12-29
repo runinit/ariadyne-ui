@@ -172,7 +172,14 @@ fn toggles_remove_layers_and_nonfinite_angles_fall_back() {
     }
     let code = shape_artwork_code(&options);
     assert_lacks(&code, &["NaN", "Infinity", "inf"]);
-    assert_has(&code, &["rotation={0}", "shadowAngle={45}"]);
+    assert_has(
+        &code,
+        &[
+            "rotation: 0.0,",
+            "shadow_angle: 45.0,",
+            "name: SignatureShape::Daisy12,",
+        ],
+    );
     assert_eq!(
         shape_artwork_svg(&Default::default(), Some(&Default::default())),
         shape_artwork_svg(&Default::default(), None)
@@ -181,7 +188,7 @@ fn toggles_remove_layers_and_nonfinite_angles_fall_back() {
         rotation: 725.0,
         ..Default::default()
     };
-    assert_has(&shape_artwork_code(&rotated), &["rotation={5}"]);
+    assert_has(&shape_artwork_code(&rotated), &["rotation: 5.0,"]);
 }
 
 #[test]
@@ -216,22 +223,41 @@ fn svg_escapes_xml_and_snippet_preserves_every_setting() {
         echo_angle: -77.0,
         ..options
     };
-    assert_eq!(
-        shape_artwork_code(&options),
-        r#"import { ShapeArtwork } from "@/components/ui/shape-artwork";
-
-<ShapeArtwork
-  name={"seed-wing"}
-  tone={"blue"}
-  rotation={22}
-  filled={false}
-  shadow={false}
-  shadowAngle={130}
-  echo={true}
-  echoAngle={-77}
-  label={"Seed </title><script>alert(\"x\")</script> & \"friends\""}
-  style={{ width: "100%", maxWidth: 400 }}
-/>"#
+    let code = shape_artwork_code(&options);
+    syn::parse_file(&code).unwrap();
+    assert_has(
+        &code,
+        &[
+            "use ariadyne_ui::ui::{ShapeArtwork, ShapeArtworkTone, SignatureShape};",
+            "use dioxus::prelude::*;",
+            "#[component]\npub fn Artwork() -> Element {",
+            "rsx! {\n        ShapeArtwork {",
+            "name: SignatureShape::SeedWing,",
+            "tone: ShapeArtworkTone::Blue,",
+            "rotation: 22.0,",
+            "filled: false,",
+            "shadow: false,",
+            "shadow_angle: 130.0,",
+            "echo: true,",
+            "echo_angle: -77.0,",
+            r#"label: "Seed </title><script>alert(\"x\")</script> & \"friends\"","#,
+            r#"style: "width: 100%; max-width: 400px;","#,
+        ],
+    );
+    assert_lacks(
+        &code,
+        &[
+            "@/components/ui/",
+            "<ShapeArtwork",
+            "shadowAngle",
+            "className",
+            "style={{",
+        ],
+    );
+    options.label = Some("path\\name\n{literal}".into());
+    assert_has(
+        &shape_artwork_code(&options),
+        &[r#"label: "path\\name\n{{literal}}","#],
     );
     assert!(!SignatureShape::ALL.iter().any(|s| s.name() == "__proto__"));
 }
@@ -248,10 +274,10 @@ fn breathing_is_exported_only_to_the_snippet() {
     assert_has(
         &shape_artwork_code(&options),
         &[
-            "ambient={true}",
-            r#"morphTo={"cushion"}"#,
-            "morphDuration={7}",
-            "motionDelay={1.2}",
+            "ambient: true,",
+            "morph_to: SignatureShape::Cushion,",
+            "morph_duration: 7.0,",
+            "motion_delay: 1.2,",
         ],
     );
     assert_eq!(
@@ -263,14 +289,22 @@ fn breathing_is_exported_only_to_the_snippet() {
     options.motion_delay = f64::NAN;
     assert_has(
         &shape_artwork_code(&options),
-        &["morphDuration={10}", "motionDelay={0}"],
+        &["morph_duration: 10.0,", "motion_delay: 0.0,"],
     );
     options.morph_duration = 100.0;
     options.motion_delay = -2.0;
     assert_has(
         &shape_artwork_code(&options),
-        &["morphDuration={20}", "motionDelay={0}"],
+        &["morph_duration: 20.0,", "motion_delay: 0.0,"],
     );
+    options.ambient = false;
+    assert_lacks(
+        &shape_artwork_code(&options),
+        &["ambient:", "morph_to:", "morph_duration:", "motion_delay:"],
+    );
+    options.ambient = true;
+    options.morph_to = None;
+    assert_lacks(&shape_artwork_code(&options), &["morph_to:"]);
     let live = render(|| {
         rsx! { ShapeArtwork { ambient: true, morph_to: SignatureShape::Cushion, "data-tone": "custom" } }
     });

@@ -1,7 +1,7 @@
 //! Complete rectangular canvas of rounded cards or organically interlocking SVG tiles.
 //!
-//! Exports [`BentoGrid`], [`BentoLayout`], [`BentoTile`], and [`BentoVariant`], plus `pub(crate)`
-//! layout generation, validation, editing, path, and export helpers ported from
+//! Use [`export_bento`] to turn a validated [`BentoLayout`] into Rust/Dioxus RSX.
+//! Internal generation, validation, editing, and path helpers are ported from
 //! `upstream/registry/cojeev/lib/bento-layout.ts` for reuse by `bento-builder`.
 
 #[cfg(target_arch = "wasm32")]
@@ -16,9 +16,9 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::collections::HashSet;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
+use std::{collections::HashSet, fmt::Write};
 
 /// Maximum integer represented exactly by JavaScript `Number.isSafeInteger`.
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -69,6 +69,13 @@ pub enum BentoVariant {
 }
 
 impl BentoVariant {
+    fn rust_variant(self) -> &'static str {
+        match self {
+            Self::Classic => "Classic",
+            Self::Interlock => "Interlock",
+        }
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Classic => "classic",
@@ -147,6 +154,21 @@ pub(crate) fn default_bento_content() -> Vec<(String, String)> {
         .collect()
 }
 
+fn tile_bounds(tile: &BentoTile, layout: &BentoLayout) -> Option<(i32, i32)> {
+    if !(2..=8).contains(&layout.columns)
+        || !(2..=8).contains(&layout.rows)
+        || tile.x < 0
+        || tile.y < 0
+        || !(1..=8).contains(&tile.width)
+        || !(1..=8).contains(&tile.height)
+    {
+        return None;
+    }
+    let right = tile.x.checked_add(tile.width)?;
+    let bottom = tile.y.checked_add(tile.height)?;
+    (right <= layout.columns && bottom <= layout.rows).then_some((right, bottom))
+}
+
 /// Validates that `layout` completely covers a `2..=8` by `2..=8` grid without gaps, overlaps,
 /// duplicate identities, or out-of-range coordinates.
 pub(crate) fn validate_bento(layout: &BentoLayout) -> Option<&'static str> {
@@ -156,30 +178,28 @@ pub(crate) fn validate_bento(layout: &BentoLayout) -> Option<&'static str> {
     {
         return Some("Use 2\u{2013}8 whole rows and columns, with an integer seed.");
     }
+    let cell_count = (layout.columns * layout.rows) as usize;
+    if layout.tiles.is_empty() || layout.tiles.len() > cell_count {
+        return Some("Tiles must cover the whole grid exactly once.");
+    }
     let mut cells = HashSet::new();
     let mut ids = HashSet::new();
     for tile in &layout.tiles {
         if tile.id.is_empty() || !ids.insert(tile.id.as_str()) {
             return Some("Every tile needs a unique identity and text label.");
         }
-        if tile.x < 0
-            || tile.y < 0
-            || tile.width < 1
-            || tile.height < 1
-            || tile.x.saturating_add(tile.width) > layout.columns
-            || tile.y.saturating_add(tile.height) > layout.rows
-        {
+        let Some((right, bottom)) = tile_bounds(tile, layout) else {
             return Some("Tiles must stay inside the grid and occupy at least one cell.");
-        }
-        for y in tile.y..tile.y + tile.height {
-            for x in tile.x..tile.x + tile.width {
+        };
+        for y in tile.y..bottom {
+            for x in tile.x..right {
                 if !cells.insert((x, y)) {
                     return Some("Tiles cannot overlap.");
                 }
             }
         }
     }
-    if cells.len() == (layout.columns * layout.rows) as usize {
+    if cells.len() == cell_count {
         None
     } else {
         Some("Tiles must cover the whole grid.")
@@ -487,6 +507,9 @@ pub(crate) fn bento_edge(
 }
 
 fn bento_tile_path_points(tile: &BentoTile, layout: &BentoLayout) -> Vec<f64> {
+    if tile_bounds(tile, layout).is_none() {
+        return Vec::new();
+    }
     let (x, y, w, h) = (tile.x, tile.y, tile.width, tile.height);
     let mut points = Vec::with_capacity(2 + (2 * (w + h) as usize) * 6);
     points.push(f64::from(x));
@@ -563,42 +586,49 @@ pub(crate) fn bento_tile_path(tile: &BentoTile, layout: &BentoLayout) -> String 
     format_bento_path(&bento_tile_path_points(tile, layout))
 }
 
-/// Exports a validated layout as a self-contained React `BentoGrid` snippet with JSON-escaped
-/// content matching upstream `exportBento`.
-pub(crate) fn export_bento(
-    layout: &BentoLayout,
-    variant: BentoVariant,
-) -> Result<String, &'static str> {
+/// Generates a Rust/Dioxus `MyBento` component, or returns the layout validation error.
+pub fn export_bento(layout: &BentoLayout, variant: BentoVariant) -> Result<String, &'static str> {
     if let Some(error) = validate_bento(layout) {
         return Err(error);
     }
-    let tiles: Vec<serde_json::Value> = layout
-        .tiles
-        .iter()
-        .map(|tile| {
-            serde_json::json!({
-                "id": tile.id,
-                "x": tile.x,
-                "y": tile.y,
-                "width": tile.width,
-                "height": tile.height,
-                "label": tile.label,
-            })
-        })
-        .collect();
-    let payload = serde_json::json!({
-        "columns": layout.columns,
-        "rows": layout.rows,
-        "seed": layout.seed,
-        "tiles": tiles,
-    });
-    let json = serde_json::to_string_pretty(&payload)
-        .unwrap_or_default()
-        .replace('<', "\\u003c");
-    Ok(format!(
-        "import {{ BentoGrid }} from \"@/components/ui/bento-grid\";\n\nconst layout = {json};\n\nexport default function MyBento() {{\n  return <BentoGrid layout={{layout}} variant=\"{}\" />;\n}}\n",
-        variant.as_str()
-    ))
+    let mut code = format!(
+        "use ariadyne_ui::ui::{{BentoGrid, BentoLayout, BentoTile, BentoVariant}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn MyBento() -> Element {{
+    let layout = BentoLayout {{
+        columns: {},
+        rows: {},
+        seed: {},
+        tiles: vec![
+",
+        layout.columns, layout.rows, layout.seed
+    );
+    for tile in &layout.tiles {
+        let _ = writeln!(
+            code,
+            "            BentoTile {{
+                id: {:?}.into(),
+                x: {},
+                y: {},
+                width: {},
+                height: {},
+                label: {:?}.into(),
+            }},",
+            tile.id, tile.x, tile.y, tile.width, tile.height, tile.label
+        );
+    }
+    let _ = writeln!(
+        code,
+        "        ],
+    }};
+
+    rsx! {{ BentoGrid {{ layout, variant: BentoVariant::{} }} }}
+}}",
+        variant.rust_variant()
+    );
+    Ok(code)
 }
 
 fn geometry_key(layout: &BentoLayout) -> String {
@@ -652,21 +682,23 @@ pub fn BentoGrid(props: BentoGridProps) -> Element {
     let (watch, stage) = use_motion_visibility();
     #[cfg(not(target_arch = "wasm32"))]
     let _ = stage;
-    let geometry = geometry_key(&props.layout);
-    let target_points: Vec<Vec<f64>> = if props.variant == BentoVariant::Interlock {
-        props
-            .layout
-            .tiles
-            .iter()
-            .map(|tile| bento_tile_path_points(tile, &props.layout))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let target_paths: Vec<String> = target_points
-        .iter()
-        .map(|pts| format_bento_path(pts))
-        .collect();
+    let validation_error = validate_bento(&props.layout);
+    let valid = validation_error.is_none();
+    let (geometry, target_points, target_paths) =
+        if valid && props.variant == BentoVariant::Interlock {
+            let points: Vec<_> = props
+                .layout
+                .tiles
+                .iter()
+                .map(|tile| bento_tile_path_points(tile, &props.layout))
+                .collect();
+            let paths = points.iter().map(|pts| format_bento_path(pts)).collect();
+            (geometry_key(&props.layout), points, paths)
+        } else {
+            (String::new(), Vec::new(), Vec::new())
+        };
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = target_points;
 
     #[cfg(target_arch = "wasm32")]
     let mut group_el = use_signal(|| None::<web_sys::Element>);
@@ -676,13 +708,11 @@ pub fn BentoGrid(props: BentoGridProps) -> Element {
     #[cfg(target_arch = "wasm32")]
     {
         let variant = props.variant;
-        let geometry = geometry.clone();
-        let target_points = target_points.clone();
         use_effect(use_reactive(
-            (&variant, &geometry, &target_points),
-            move |(variant, geometry, target_points)| {
+            (&valid, &variant, &geometry, &target_points),
+            move |(valid, variant, geometry, target_points)| {
                 let stage = stage();
-                if variant != BentoVariant::Interlock {
+                if !valid || variant != BentoVariant::Interlock {
                     path_state.set(None);
                     return;
                 }
@@ -774,7 +804,7 @@ pub fn BentoGrid(props: BentoGridProps) -> Element {
         ));
     }
 
-    if let Some(error) = validate_bento(&props.layout) {
+    if let Some(error) = validation_error {
         let base = attributes!(div {
             role: "alert",
             onmounted: watch,
@@ -1111,24 +1141,59 @@ mod tests {
         assert!(validate_bento(&neg).is_some());
     }
 
-    /// Upstream `tests/bento-layout.test.ts`:
-    /// "export contains a usable renderer and exactly JSON-escaped edited content"
     #[test]
-    fn export_contains_usable_renderer_and_escaped_json() {
+    fn export_preserves_edited_content_as_rust_literals() {
         let mut layout = fixture();
+        layout.tiles[0].id = "a\"\\\n".into();
         layout.tiles[0].label = "</script> \" \\ \n".into();
         let source = export_bento(&layout, BentoVariant::Interlock).unwrap();
-        let start = source.find("const layout = ").unwrap() + "const layout = ".len();
-        let end = source[start..].find(";\n").unwrap() + start;
-        let json = &source[start..end];
-        assert!(!json.contains('<'));
-        let parsed: serde_json::Value = serde_json::from_str(json).unwrap();
-        assert_eq!(parsed["columns"], 4);
-        assert_eq!(parsed["rows"], 4);
-        assert_eq!(parsed["seed"], 7);
-        assert_eq!(parsed["tiles"][0]["label"], layout.tiles[0].label);
-        assert_eq!(parsed["tiles"][1]["label"], layout.tiles[1].label);
-        assert!(source.contains("<BentoGrid layout={layout} variant=\"interlock\""));
+        syn::parse_file(&source).unwrap();
+        assert!(
+            source.contains(
+                "use ariadyne_ui::ui::{BentoGrid, BentoLayout, BentoTile, BentoVariant};"
+            )
+        );
+        assert!(source.contains("use dioxus::prelude::*;"));
+        assert!(source.contains("#[component]\npub fn MyBento() -> Element {"));
+        assert!(source.contains("columns: 4,\n        rows: 4,\n        seed: 7,"));
+        assert!(source.contains(r#"id: "a\"\\\n".into(),"#));
+        assert!(source.contains(r#"label: "</script> \" \\ \n".into(),"#));
+        assert!(source.contains(r#"label: "Second".into(),"#));
+        assert!(source.contains("rsx! { BentoGrid { layout, variant: BentoVariant::Interlock } }"));
+        for legacy in [
+            "import { BentoGrid }",
+            "export default function",
+            "@/components/ui/",
+        ] {
+            assert!(!source.contains(legacy));
+        }
+        assert!(
+            export_bento(&layout, BentoVariant::Classic)
+                .unwrap()
+                .contains("BentoVariant::Classic")
+        );
+    }
+
+    #[test]
+    fn impossible_tile_counts_fail_before_checking_identities() {
+        let mut layout = fixture();
+        layout.tiles = vec![layout.tiles[0].clone(); 17];
+        assert_eq!(
+            validate_bento(&layout),
+            Some("Tiles must cover the whole grid exactly once.")
+        );
+        layout.tiles.clear();
+        assert!(export_bento(&layout, BentoVariant::Classic).is_err());
+    }
+
+    #[test]
+    fn invalid_geometry_has_no_path() {
+        let mut layout = fixture();
+        let mut tile = layout.tiles[0].clone();
+        tile.width = 1_000_000_000;
+        assert!(bento_tile_path_points(&tile, &layout).is_empty());
+        layout.rows = i32::MAX;
+        assert!(bento_tile_path_points(&layout.tiles[0], &layout).is_empty());
     }
 
     #[test]

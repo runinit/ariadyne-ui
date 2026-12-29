@@ -1,5 +1,5 @@
 //! Interactive editor for [`BentoGrid`] layouts with templates, swapping, seam resizing,
-//! undo/redo history, top-layer edit feedback, and React layout export.
+//! undo/redo history, top-layer edit feedback, and Rust/Dioxus RSX layout export.
 //!
 //! Exports [`BentoBuilder`] and [`BentoBuilderValue`]. Reuses the layout engine helpers from
 //! [`super::bento_grid`].
@@ -592,15 +592,23 @@ pub fn BentoBuilder(
     let mut tile_render_ctx = use_hook(|| CopyValue::new((Vec::<BentoTile>::new(), String::new())));
 
     let render_tile = use_callback(move |current: BentoTile| {
-        let (number, is_selected) = {
+        let number = {
             let ctx = tile_render_ctx.peek();
-            let number = ctx
-                .0
+            ctx.0
                 .iter()
                 .position(|t| t.id == current.id)
-                .map_or(1, |idx| idx + 1);
-            let is_selected = current.id == ctx.1;
-            (number, is_selected)
+                .map_or(1, |idx| idx + 1)
+        };
+        // Read `selected` reactively so `BentoGrid` re-runs `render_tile` when selection changes
+        // even though `layout`, `variant`, and the callback handle remain equal.
+        let is_selected = {
+            let sel = selected.read();
+            let ctx = tile_render_ctx.peek();
+            if ctx.0.iter().any(|t| t.id == *sel) {
+                current.id == *sel
+            } else {
+                current.id == ctx.1
+            }
         };
         let id_mount = current.id.clone();
         let id_click = current.id.clone();

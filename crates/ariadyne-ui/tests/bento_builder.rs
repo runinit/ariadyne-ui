@@ -201,3 +201,30 @@ fn stylesheet_contains_curved_seam_safe_padding_and_clamp() {
         "bento-grid interlock tiles must clear curved Bezier seam excursion"
     );
 }
+
+#[test]
+fn hostile_interlock_layouts_render_alerts_without_geometry() {
+    let html = common::render(|| {
+        let layouts = [
+            (4, 0, 0, 1_000_000_000, 2),
+            (4, 0, 0, 2, -5),
+            (9999, 0, 0, 2, 2),
+            (4, i32::MAX, 0, 2, 2),
+            (4, 0, i32::MAX, 2, 2),
+        ]
+        .map(|(columns, x, y, width, height)| {
+            let mut layout = compact_layout();
+            layout.columns = columns;
+            let tile = &mut layout.tiles[0];
+            (tile.x, tile.y, tile.width, tile.height) = (x, y, width, height);
+            layout
+        });
+        rsx! {
+            for layout in layouts {
+                BentoBuilder { initial_layout: layout, initial_variant: BentoVariant::Interlock }
+            }
+        }
+    });
+    assert_eq!(html.matches(r#"role="alert""#).count(), 5);
+    assert!(!html.contains("v-bento__paint"));
+}

@@ -187,3 +187,30 @@ fn forwards_caller_class_id_aria_and_merges_style() {
     assert!(html.contains("--bento-rows:4;"));
     assert!(html.contains("max-width: 720px;"));
 }
+
+#[test]
+fn hostile_interlock_layouts_render_alerts_without_geometry() {
+    let html = common::render(|| {
+        let layouts = [
+            (6, 0, 0, 1_000_000_000, 2),
+            (6, 0, 0, 2, -5),
+            (9999, 0, 0, 2, 2),
+            (6, i32::MAX, 0, 2, 2),
+            (6, 0, i32::MAX, 2, 2),
+        ]
+        .map(|(columns, x, y, width, height)| {
+            let mut layout = six_tile_layout();
+            layout.columns = columns;
+            let tile = &mut layout.tiles[0];
+            (tile.x, tile.y, tile.width, tile.height) = (x, y, width, height);
+            layout
+        });
+        rsx! {
+            for layout in layouts {
+                BentoGrid { layout, variant: BentoVariant::Interlock }
+            }
+        }
+    });
+    assert_eq!(html.matches(r#"role="alert""#).count(), 5);
+    assert!(!html.contains("v-bento__paint"));
+}

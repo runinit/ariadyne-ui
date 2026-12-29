@@ -1,4 +1,4 @@
-//! Layered signature silhouettes and their still SVG and React exports.
+//! Layered signature silhouettes and their still SVG and Rust/Dioxus RSX exports.
 //! Typed shapes and tones exclude unknown names before rendering.
 
 use crate::{
@@ -25,6 +25,15 @@ pub enum ShapeArtworkTone {
 }
 
 impl ShapeArtworkTone {
+    fn rust_variant(self) -> &'static str {
+        match self {
+            Self::Pink => "Pink",
+            Self::Olive => "Olive",
+            Self::Blue => "Blue",
+            Self::Yellow => "Yellow",
+        }
+    }
+
     fn palette(self) -> (&'static str, &'static str) {
         match self {
             Self::Pink => ("pink", "#F0A4CC"),
@@ -239,24 +248,46 @@ pub fn shape_artwork_svg(
     svg + "</svg>"
 }
 
-/// Copyable React usage with normalized angles and optional breathing settings.
+fn signature_shape_rust(shape: SignatureShape) -> &'static str {
+    match shape {
+        SignatureShape::Daisy12 => "Daisy12",
+        SignatureShape::Petal7 => "Petal7",
+        SignatureShape::Aster9 => "Aster9",
+        SignatureShape::Sunburst24 => "Sunburst24",
+        SignatureShape::CloverSoft => "CloverSoft",
+        SignatureShape::Cloud3 => "Cloud3",
+        SignatureShape::PebbleSoft => "PebbleSoft",
+        SignatureShape::PebbleTall => "PebbleTall",
+        SignatureShape::RibbonSoft => "RibbonSoft",
+        SignatureShape::ScallopedSquare => "ScallopedSquare",
+        SignatureShape::Cushion => "Cushion",
+        SignatureShape::SeedWing => "SeedWing",
+    }
+}
+
+/// Generates a Rust/Dioxus `Artwork` component with normalized angles and optional motion.
 pub fn shape_artwork_code(options: &ShapeArtworkOptions) -> String {
     let m = options.normalized();
+    // Debug formatting keeps whole-valued floats valid as Rust f64 literals.
     let mut code = format!(
-        r#"import {{ ShapeArtwork }} from "@/components/ui/shape-artwork";
+        "use ariadyne_ui::ui::{{ShapeArtwork, ShapeArtworkTone, SignatureShape}};
+use dioxus::prelude::*;
 
-<ShapeArtwork
-  name={{"{}"}}
-  tone={{"{}"}}
-  rotation={{{}}}
-  filled={{{}}}
-  shadow={{{}}}
-  shadowAngle={{{}}}
-  echo={{{}}}
-  echoAngle={{{}}}
-"#,
-        m.name.name(),
-        m.tone.palette().0,
+#[component]
+pub fn Artwork() -> Element {{
+    rsx! {{
+        ShapeArtwork {{
+            name: SignatureShape::{},
+            tone: ShapeArtworkTone::{},
+            rotation: {:?},
+            filled: {},
+            shadow: {},
+            shadow_angle: {:?},
+            echo: {},
+            echo_angle: {:?},
+",
+        signature_shape_rust(m.name),
+        m.tone.rust_variant(),
         m.rotation,
         m.filled,
         m.shadow,
@@ -265,17 +296,27 @@ pub fn shape_artwork_code(options: &ShapeArtworkOptions) -> String {
         m.echo_angle
     );
     if m.ambient {
-        code.push_str("  ambient={true}\n");
+        code.push_str("            ambient: true,\n");
         if let Some(target) = m.morph_to {
-            let _ = writeln!(code, "  morphTo={{\"{}\"}}", target.name());
+            let _ = writeln!(
+                code,
+                "            morph_to: SignatureShape::{},",
+                signature_shape_rust(target)
+            );
         }
-        let _ = writeln!(code, "  morphDuration={{{}}}", m.morph_duration);
-        let _ = writeln!(code, "  motionDelay={{{}}}", m.motion_delay);
+        let _ = writeln!(code, "            morph_duration: {:?},", m.morph_duration);
+        let _ = writeln!(code, "            motion_delay: {:?},", m.motion_delay);
     }
     if let Some(label) = m.label {
-        let _ = writeln!(code, "  label={{{}}}", serde_json::Value::String(label));
+        // RSX interprets braces in string props as interpolation.
+        let label = label.replace('{', "{{").replace('}', "}}");
+        let _ = writeln!(code, "            label: {label:?},");
     }
-    code + "  style={{ width: \"100%\", maxWidth: 400 }}\n/>"
+    code + r#"            style: "width: 100%; max-width: 400px;",
+        }
+    }
+}
+"#
 }
 
 #[cfg(target_arch = "wasm32")]
