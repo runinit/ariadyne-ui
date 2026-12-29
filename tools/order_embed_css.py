@@ -74,11 +74,16 @@ def share_fonts(html_path: Path, html: str) -> str:
     head = HEAD_RE.search(html)
     if embed.name != "embed" or not head:
         raise ValueError("Expected the assembled site's embed/index.html")
-    hrefs = [href for href in HREF_RE.findall(head.group()) if ARIADYNE_RE.search(href)]
-    if len(hrefs) != 1:
-        raise ValueError("Expected a single full stylesheet in the static head")
-    href = hrefs[0]
-    prefix, _, name = href.rpartition("/assets/")
+    hrefs = HREF_RE.findall(head.group())
+    (href,) = [url for url in hrefs if ARIADYNE_RE.search(url)]
+    (layout,) = [url for url in hrefs if EMBED_RE.search(url)]
+    # Derive the base from the layout URL, which never moves. The base itself
+    # may end with /embed, even when packaging an already prepared directory.
+    prefix, marker, _ = layout.rpartition("/embed/assets/")
+    name = href.rsplit("/", 1)[-1]
+    shared = f"{prefix}/assets/{name}"
+    if not marker or href not in (shared, f"{prefix}/embed/assets/{name}"):
+        raise ValueError(f"Unexpected embed stylesheet paths: {href}, {layout}")
     if not re.fullmatch(r"ariadyne-[\w.-]+\.css", name):
         raise ValueError(f"Unexpected stylesheet name: {name}")
     source = embed / "assets" / name
@@ -93,12 +98,8 @@ def share_fonts(html_path: Path, html: str) -> str:
     target = assets / name
     if target.exists() and target.read_bytes() != css:
         raise ValueError(f"Conflicting host asset: {target}")
-    if not prefix.endswith("/embed"):
-        if target.exists():
-            return html
-        raise ValueError(f"Expected an embed asset URL: {href}")
-    target.write_bytes(css)
-    shared = f"{prefix.removesuffix('/embed')}/assets/{name}"
+    if not target.exists():
+        target.write_bytes(css)
     return html[:head.start()] + head.group().replace(href, shared, 1) + html[head.end():]
 
 

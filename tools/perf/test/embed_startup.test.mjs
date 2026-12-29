@@ -16,7 +16,9 @@
 // DOCS_EXPECTED_HOST_SHA256 / DOCS_EXPECTED_EMBED_SHA256).
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -176,6 +178,35 @@ function installEmbedStartupProbe() {
     }
   }, 4);
 }
+
+test("shared font packaging preserves a nested prefix and rejects mismatches", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-fonts-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const host = path.join(dir, "assets");
+  const child = path.join(dir, "embed", "assets");
+  const html = path.join(dir, "embed", "index.html");
+  const fonts = ["dm-sans-variable.woff2", "bricolage-grotesque-variable.woff2"];
+  for (const dest of [host, child]) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const font of fonts) fs.writeFileSync(path.join(dest, font), font);
+  }
+  const css = fonts.map((font) => `url("${font}")`).join(" ");
+  fs.writeFileSync(path.join(child, "ariadyne-test.css"), css);
+  fs.writeFileSync(html, '<head><link rel="stylesheet" href="/site/embed/embed/assets/embed-test.css">' +
+    '<link rel="stylesheet" href="/site/embed/embed/assets/ariadyne-test.css"></head>');
+  const pack = () => spawnSync("python3", [path.join(REPO_ROOT, "tools/order_embed_css.py"),
+    "--share-fonts", html], { encoding: "utf8" });
+  for (let pass = 0; pass < 2; pass++) {
+    const result = pack();
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(extractHeadStylesheets(fs.readFileSync(html, "utf8")), [
+      "/site/embed/assets/ariadyne-test.css", "/site/embed/embed/assets/embed-test.css",
+    ]);
+    assert.equal(fs.readFileSync(path.join(host, "ariadyne-test.css"), "utf8"), css);
+  }
+  fs.writeFileSync(path.join(host, fonts[0]), "different font");
+  assert.match(pack().stderr, /font differ/);
+});
 
 describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
   let docsBundle = null;
