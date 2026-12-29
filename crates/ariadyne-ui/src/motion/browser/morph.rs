@@ -28,6 +28,9 @@ use std::{
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{Element, Event, HtmlElement, KeyboardEvent, PointerEvent, SvgElement};
 
+const MORPH_ISOLATE_SELECTOR: &str = r#"[data-morph-isolate]:not([data-morph-isolate="false"])"#;
+const MORPH_DIAG: &str = "__ariadyneMorphDiag";
+
 /// Classes the engine adds to a host.
 pub(super) const MARKERS: [&str; 3] = ["v-morph-host", "v-morph-live", "v-morph-rel"];
 /// Attributes that change what a host looks like.
@@ -61,6 +64,57 @@ const TUNING: [&str; 14] = [
     "data-colors",
 ];
 
+enum MutationScope<T> {
+    Document,
+    Isolated(T),
+}
+
+struct StructuralRecord<T> {
+    scope: MutationScope<T>,
+    added: u32,
+    removed: u32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum StructureInvalidation<T> {
+    None,
+    Document,
+    Scoped(Vec<T>),
+}
+
+/// A move may remove and insert in different containers in the same observer delivery.
+fn classify_structural_mutations<T: PartialEq>(
+    records: impl IntoIterator<Item = StructuralRecord<T>>,
+) -> StructureInvalidation<T> {
+    let mut any_added = false;
+    let mut any_removed = false;
+    let mut document = false;
+    let mut containers = Vec::new();
+    for record in records {
+        if record.added == 0 && record.removed == 0 {
+            continue;
+        }
+        any_added |= record.added != 0;
+        any_removed |= record.removed != 0;
+        match record.scope {
+            MutationScope::Document => document = true,
+            MutationScope::Isolated(container) => {
+                if !document && !containers.contains(&container) {
+                    containers.push(container);
+                }
+            }
+        }
+        if document && any_added && any_removed {
+            return StructureInvalidation::Document;
+        }
+    }
+    if any_added && any_removed {
+        StructureInvalidation::Scoped(containers)
+    } else {
+        StructureInvalidation::None
+    }
+}
+
 struct Engine {
     hosts: RefCell<Vec<Weak<Host>>>,
     pending_rebuilds: RefCell<Vec<Weak<Host>>>,
@@ -71,14 +125,52 @@ struct Engine {
     last_pointer_epoch: Cell<u64>,
     last_scroll_height: Cell<i32>,
     layout_epoch: Cell<u64>,
+    scoped_invalidations: Cell<u64>,
     previous: Cell<Option<f64>>,
     environment: RefCell<Option<Environment>>,
 }
 
+impl Engine {
+    fn bump_document_layout_epoch(&self) {
+        self.increment_layout_counter(&self.layout_epoch, "layoutEpoch");
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_document_layout_invalidation();
+    }
+
+    fn record_scoped_invalidation(&self) {
+        self.increment_layout_counter(&self.scoped_invalidations, "scopedInvalidations");
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_scoped_layout_invalidation();
+    }
+
+    fn increment_layout_counter(&self, counter: &Cell<u64>, key: &str) {
+        let next = counter.get() + 1;
+        counter.set(next);
+        if let Ok(environment) = self.environment.try_borrow()
+            && let Some(env) = environment.as_ref()
+        {
+            set_diag_counter(&env.diag, key, next);
+        }
+    }
+}
+
+fn set_diag_counter(diag: &js_sys::Object, key: &str, value: u64) {
+    let _ = js_sys::Reflect::set(diag, &key.into(), &JsValue::from_f64(value as f64));
+}
+
 struct Environment {
+    diag: js_sys::Object,
     _listeners: Vec<Listener>,
     _root: Option<Mutations>,
     _structure: Option<Mutations>,
+}
+
+impl Drop for Environment {
+    fn drop(&mut self) {
+        if let Some(window) = dom::window() {
+            let _ = js_sys::Reflect::delete_property(&window, &MORPH_DIAG.into());
+        }
+    }
 }
 
 thread_local! {
@@ -93,6 +185,7 @@ thread_local! {
             last_pointer_epoch: Cell::new(0),
             last_scroll_height: Cell::new(0),
             layout_epoch: Cell::new(0),
+            scoped_invalidations: Cell::new(0),
             previous: Cell::new(None),
             environment: RefCell::new(None),
         }
@@ -257,7 +350,7 @@ pub(super) fn tick(time: f64) -> bool {
             let scroll_height = dom::root().map_or(0, |r| r.scroll_height());
             let prev = engine.last_scroll_height.replace(scroll_height);
             if prev != 0 && prev != scroll_height {
-                engine.layout_epoch.set(engine.layout_epoch.get() + 1);
+                engine.bump_document_layout_epoch();
             }
         }
         (pointer, engine.layout_epoch.get())
@@ -316,11 +409,23 @@ fn watch_page() -> Option<Environment> {
         }
         wake_outlines();
     };
-    let scroll = |_: Event| {
-        for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
-            live.invalidate_scroll();
+    let scroll = |e: Event| {
+        let scope = e
+            .target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|el| el.within(MORPH_ISOLATE_SELECTOR));
+        let mut invalidated = false;
+        for host in hosts() {
+            if scope.as_ref().is_none_or(|c| c.contains(Some(&host.el)))
+                && let Some(live) = host.live.borrow().clone()
+            {
+                live.invalidate_scroll();
+                invalidated = true;
+            }
         }
-        wake_outlines();
+        if scope.is_none() || invalidated {
+            wake_outlines();
+        }
     };
     // The travelling surface keeps its timing on the root's style, which no outline depends on.
     let probe: HtmlElement = document.create_element("span").ok()?.dyn_into().ok()?;
@@ -362,10 +467,40 @@ fn watch_page() -> Option<Environment> {
     // the same delivery. Invalidate once for the next read pass, without waking
     // an idle clock or polling every distant host on every pointer move.
     let structure = Mutations::new(|records| {
-        if records.iter().any(|r| r.removed_nodes().length() != 0)
-            && records.iter().any(|r| r.added_nodes().length() != 0)
-        {
-            ENGINE.with(|engine| engine.layout_epoch.set(engine.layout_epoch.get() + 1));
+        let records = records.into_iter().filter_map(|r| {
+            let target = r
+                .target()
+                .and_then(|node| match node.dyn_into::<Element>() {
+                    Ok(el) => Some(el),
+                    Err(node) => node.parent_element(),
+                })?;
+            // Detached targets (e.g. a removed row's `Live::drop` removing its `svg.v-morph`)
+            // cannot resolve `[data-morph-isolate]` ancestors or move any connected host.
+            if !target.is_connected() {
+                return None;
+            }
+            let scope = target
+                .within(MORPH_ISOLATE_SELECTOR)
+                .map_or(MutationScope::Document, MutationScope::Isolated);
+            Some(StructuralRecord {
+                scope,
+                added: r.added_nodes().length(),
+                removed: r.removed_nodes().length(),
+            })
+        });
+        match classify_structural_mutations(records) {
+            StructureInvalidation::None => {}
+            StructureInvalidation::Document => ENGINE.with(Engine::bump_document_layout_epoch),
+            StructureInvalidation::Scoped(containers) => {
+                ENGINE.with(Engine::record_scoped_invalidation);
+                for host in hosts() {
+                    if containers.iter().any(|c| c.contains(Some(&host.el)))
+                        && let Some(live) = host.live.borrow().clone()
+                    {
+                        live.invalidate_scoped_layout();
+                    }
+                }
+            }
         }
     });
     if let Some(observer) = &structure {
@@ -403,7 +538,18 @@ fn watch_page() -> Option<Environment> {
             }
         }),
     ];
+    let diag = js_sys::Object::new();
+    ENGINE.with(|engine| {
+        set_diag_counter(&diag, "layoutEpoch", engine.layout_epoch.get());
+        set_diag_counter(
+            &diag,
+            "scopedInvalidations",
+            engine.scoped_invalidations.get(),
+        );
+    });
+    let _ = js_sys::Reflect::set(&window, &MORPH_DIAG.into(), &diag);
     Some(Environment {
+        diag,
         _listeners: listeners,
         _root: mutations,
         _structure: structure,
@@ -1102,6 +1248,7 @@ struct Live {
     measured: Cell<Option<f64>>,
     scrolled: Cell<bool>,
     layout_epoch: Cell<u64>,
+    scoped_layout_dirty: Cell<bool>,
     size_dirty: Cell<bool>,
     resized: Cell<bool>,
     rect_fresh: Cell<bool>,
@@ -1278,6 +1425,7 @@ impl Live {
             measured: Cell::new(None),
             scrolled: Cell::new(false),
             layout_epoch,
+            scoped_layout_dirty: Cell::new(false),
             size_dirty: Cell::new(true),
             resized: Cell::new(true),
             rect_fresh: Cell::new(false),
@@ -1418,6 +1566,10 @@ impl Live {
         self.measured.set(None);
         // A scroll must never downgrade a pending resize, entry or repaint.
         self.scrolled.set(true);
+    }
+
+    fn invalidate_scoped_layout(&self) {
+        self.scoped_layout_dirty.set(true);
     }
 
     fn invalidate_rect(&self) {
@@ -1667,6 +1819,7 @@ impl Live {
         }
         self.measured.set(Some(time));
         self.layout_epoch.set(layout_epoch);
+        self.scoped_layout_dirty.set(false);
         self.size_dirty.set(false);
         self.resized.set(false);
         self.rect_fresh.set(false);
@@ -1771,7 +1924,8 @@ impl Live {
                 && pointer.0 > -1e3
                 && body.bounds.near(pointer, body.tier.range + 40.0);
             let active = body.lobe.x > 0.02 || body.jiggle > 0.0 || body.ripple > 0.0 || body.focus;
-            let layout_changed = layout_epoch != self.layout_epoch.get();
+            let layout_changed =
+                layout_epoch != self.layout_epoch.get() || self.scoped_layout_dirty.get();
             let already = self.measured.get();
             let elapsed = already.map_or(0.0, |at| time - at);
             let read = should_remeasure(
@@ -1795,6 +1949,7 @@ impl Live {
                 };
                 self.measured.set(Some(time));
                 self.layout_epoch.set(layout_epoch);
+                self.scoped_layout_dirty.set(false);
                 self.rect_fresh.set(true);
             }
             let size_dirty = self.size_dirty.replace(false);
@@ -2165,6 +2320,124 @@ impl Drop for Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use MutationScope::{Document, Isolated};
+    use StructureInvalidation::Scoped;
+
+    fn record(scope: MutationScope<char>, added: u32, removed: u32) -> StructuralRecord<char> {
+        StructuralRecord {
+            scope,
+            added,
+            removed,
+        }
+    }
+
+    #[test]
+    fn empty_delivery_leaves_layout_valid() {
+        assert_eq!(
+            classify_structural_mutations::<char>([]),
+            StructureInvalidation::None
+        );
+    }
+
+    #[test]
+    fn additions_alone_leave_layout_valid() {
+        let records = [record(Document, 2, 0), record(Isolated('A'), 1, 0)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            StructureInvalidation::None
+        );
+    }
+
+    #[test]
+    fn removals_alone_leave_layout_valid() {
+        let records = [record(Isolated('A'), 0, 1), record(Document, 0, 2)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            StructureInvalidation::None
+        );
+    }
+
+    #[test]
+    fn no_op_records_leave_layout_valid() {
+        let records = [record(Document, 0, 0), record(Isolated('A'), 0, 0)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            StructureInvalidation::None
+        );
+    }
+
+    #[test]
+    fn isolated_replacement_invalidates_its_container() {
+        let records = [record(Isolated('A'), 2, 1)];
+        assert_eq!(classify_structural_mutations(records), Scoped(vec!['A']));
+    }
+
+    #[test]
+    fn isolated_containers_are_deduplicated_in_first_seen_order() {
+        let records = [
+            record(Isolated('B'), 0, 2),
+            record(Isolated('A'), 1, 1),
+            record(Isolated('B'), 2, 0),
+            record(Isolated('C'), 0, 0),
+            record(Isolated('A'), 1, 0),
+        ];
+        assert_eq!(
+            classify_structural_mutations(records),
+            Scoped(vec!['B', 'A'])
+        );
+    }
+
+    #[test]
+    fn move_between_isolated_containers_invalidates_both() {
+        let records = [record(Isolated('A'), 0, 1), record(Isolated('B'), 1, 0)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            Scoped(vec!['A', 'B'])
+        );
+    }
+
+    #[test]
+    fn active_document_record_widens_an_isolated_move() {
+        let records = [record(Isolated('A'), 1, 1), record(Document, 1, 0)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            StructureInvalidation::Document
+        );
+    }
+
+    #[test]
+    fn unisolated_swap_invalidates_the_document() {
+        let records = [record(Document, 0, 1), record(Document, 1, 0)];
+        assert_eq!(
+            classify_structural_mutations(records),
+            StructureInvalidation::Document
+        );
+    }
+
+    #[test]
+    fn no_op_document_record_does_not_widen_an_isolated_move() {
+        let records = [
+            record(Isolated('A'), 0, 1),
+            record(Document, 0, 0),
+            record(Isolated('A'), 1, 0),
+        ];
+        assert_eq!(classify_structural_mutations(records), Scoped(vec!['A']));
+    }
+
+    #[test]
+    fn layout_counters_advance_while_the_environment_is_borrowed() {
+        ENGINE.with(|engine| {
+            let _guard = engine.environment.borrow_mut();
+            let epoch = engine.layout_epoch.get();
+            let scoped = engine.scoped_invalidations.get();
+            engine.record_scoped_invalidation();
+            assert_eq!(engine.layout_epoch.get(), epoch);
+            assert_eq!(engine.scoped_invalidations.get(), scoped + 1);
+            engine.bump_document_layout_epoch();
+            assert_eq!(engine.layout_epoch.get(), epoch + 1);
+            assert_eq!(engine.scoped_invalidations.get(), scoped + 1);
+        });
+    }
 
     #[test]
     fn class_comparison_ignores_only_marker_classes() {

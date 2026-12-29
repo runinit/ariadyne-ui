@@ -36,6 +36,10 @@ pub struct MorphMetricsSnapshot {
     pub transform_writes: u64,
     /// Layout-affecting or repaint style, attribute and class writes.
     pub layout_or_repaint_writes: u64,
+    /// Document layout epoch changes from structural moves or scroll height changes.
+    pub document_layout_invalidations: u64,
+    /// Structural mutation deliveries limited to one or more isolated subtrees.
+    pub scoped_layout_invalidations: u64,
     /// Full host rebuilds.
     pub host_rebuilds: u64,
     /// In-place host repaints without a rebuild.
@@ -89,6 +93,8 @@ struct Counters {
     transform_write_attempts: Cell<u64>,
     transform_writes: Cell<u64>,
     layout_or_repaint_writes: Cell<u64>,
+    document_layout_invalidations: Cell<u64>,
+    scoped_layout_invalidations: Cell<u64>,
     host_rebuilds: Cell<u64>,
     host_in_place_repaints: Cell<u64>,
     active_host_frames: Cell<u64>,
@@ -127,6 +133,8 @@ thread_local! {
             transform_write_attempts: Cell::new(0),
             transform_writes: Cell::new(0),
             layout_or_repaint_writes: Cell::new(0),
+            document_layout_invalidations: Cell::new(0),
+            scoped_layout_invalidations: Cell::new(0),
             host_rebuilds: Cell::new(0),
             host_in_place_repaints: Cell::new(0),
             active_host_frames: Cell::new(0),
@@ -168,6 +176,8 @@ pub fn snapshot() -> MorphMetricsSnapshot {
         transform_write_attempts: c.transform_write_attempts.get(),
         transform_writes: c.transform_writes.get(),
         layout_or_repaint_writes: c.layout_or_repaint_writes.get(),
+        document_layout_invalidations: c.document_layout_invalidations.get(),
+        scoped_layout_invalidations: c.scoped_layout_invalidations.get(),
         host_rebuilds: c.host_rebuilds.get(),
         host_in_place_repaints: c.host_in_place_repaints.get(),
         active_host_frames: c.active_host_frames.get(),
@@ -207,6 +217,8 @@ pub fn reset() {
         c.transform_write_attempts.set(0);
         c.transform_writes.set(0);
         c.layout_or_repaint_writes.set(0);
+        c.document_layout_invalidations.set(0);
+        c.scoped_layout_invalidations.set(0);
         c.host_rebuilds.set(0);
         c.host_in_place_repaints.set(0);
         c.active_host_frames.set(0);
@@ -233,7 +245,7 @@ pub fn reset() {
 pub fn snapshot_json() -> String {
     let s = snapshot();
     format!(
-        "{{\"ticks\":{},\"active_ticks\":{},\"live_visits\":{},\"rect_reads\":{},\"style_or_box_reads\":{},\"body_steps\":{},\"body_steps_computed\":{},\"body_steps_throttled\":{},\"path_changes\":{},\"path_attr_writes\":{},\"aux_writes\":{},\"transform_write_attempts\":{},\"transform_writes\":{},\"layout_or_repaint_writes\":{},\"host_rebuilds\":{},\"host_in_place_repaints\":{},\"active_host_frames\":{},\"visible_host_frames\":{},\"offscreen_host_frames\":{},\"mounted_hosts\":{},\"live_hosts\":{},\"last_tick_active_hosts\":{},\"last_tick_visible_hosts\":{},\"last_tick_offscreen_hosts\":{},\"peak_live_hosts\":{},\"peak_active_hosts\":{},\"collect_hosts_us\":{},\"connectivity_us\":{},\"repaint_filter_us\":{},\"measure_us\":{},\"draw_us\":{},\"active_path_us\":{}}}",
+        "{{\"ticks\":{},\"active_ticks\":{},\"live_visits\":{},\"rect_reads\":{},\"style_or_box_reads\":{},\"body_steps\":{},\"body_steps_computed\":{},\"body_steps_throttled\":{},\"path_changes\":{},\"path_attr_writes\":{},\"aux_writes\":{},\"transform_write_attempts\":{},\"transform_writes\":{},\"layout_or_repaint_writes\":{},\"document_layout_invalidations\":{},\"scoped_layout_invalidations\":{},\"host_rebuilds\":{},\"host_in_place_repaints\":{},\"active_host_frames\":{},\"visible_host_frames\":{},\"offscreen_host_frames\":{},\"mounted_hosts\":{},\"live_hosts\":{},\"last_tick_active_hosts\":{},\"last_tick_visible_hosts\":{},\"last_tick_offscreen_hosts\":{},\"peak_live_hosts\":{},\"peak_active_hosts\":{},\"collect_hosts_us\":{},\"connectivity_us\":{},\"repaint_filter_us\":{},\"measure_us\":{},\"draw_us\":{},\"active_path_us\":{}}}",
         s.ticks,
         s.active_ticks,
         s.live_visits,
@@ -248,6 +260,8 @@ pub fn snapshot_json() -> String {
         s.transform_write_attempts,
         s.transform_writes,
         s.layout_or_repaint_writes,
+        s.document_layout_invalidations,
+        s.scoped_layout_invalidations,
         s.host_rebuilds,
         s.host_in_place_repaints,
         s.active_host_frames,
@@ -317,6 +331,7 @@ pub(crate) fn record_stages(collect: f64, connectivity: f64, filter: f64, measur
     });
 }
 
+/// Adds the time in milliseconds spent serializing an active outline.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn record_active_path(ms: f64) {
     COUNTERS.with(|c| c.active_path_ms.set(c.active_path_ms.get() + ms));
@@ -378,6 +393,22 @@ pub(crate) fn record_layout_write() {
     });
 }
 
+/// Records one advance of the document layout epoch.
+pub(crate) fn record_document_layout_invalidation() {
+    COUNTERS.with(|c| {
+        c.document_layout_invalidations
+            .set(c.document_layout_invalidations.get() + 1)
+    });
+}
+
+/// Counts one isolated mutation delivery regardless of the number of containers or hosts.
+pub(crate) fn record_scoped_layout_invalidation() {
+    COUNTERS.with(|c| {
+        c.scoped_layout_invalidations
+            .set(c.scoped_layout_invalidations.get() + 1)
+    });
+}
+
 /// Records one full host rebuild.
 pub(crate) fn record_host_rebuild() {
     COUNTERS.with(|c| c.host_rebuilds.set(c.host_rebuilds.get() + 1));
@@ -434,6 +465,9 @@ mod tests {
         record_transform_attempt();
         record_transform_write();
         record_layout_write();
+        record_document_layout_invalidation();
+        record_scoped_layout_invalidation();
+        record_scoped_layout_invalidation();
         record_host_rebuild();
         record_host_in_place_repaint();
 
@@ -452,6 +486,8 @@ mod tests {
         assert_eq!(stats.transform_write_attempts, 2);
         assert_eq!(stats.transform_writes, 1);
         assert_eq!(stats.layout_or_repaint_writes, 1);
+        assert_eq!(stats.document_layout_invalidations, 1);
+        assert_eq!(stats.scoped_layout_invalidations, 2);
         assert_eq!(stats.host_rebuilds, 1);
         assert_eq!(stats.host_in_place_repaints, 1);
         assert_eq!(stats.active_host_frames, 1);
@@ -519,6 +555,12 @@ mod tests {
         for _ in 0..14 {
             record_host_in_place_repaint();
         }
+        for _ in 0..15 {
+            record_document_layout_invalidation();
+        }
+        for _ in 0..16 {
+            record_scoped_layout_invalidation();
+        }
 
         for _ in 0..2 {
             record_stages(0.001, 0.002, 0.003, 0.004, 0.005);
@@ -528,7 +570,7 @@ mod tests {
         let json = snapshot_json();
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let object = value.as_object().expect("json object");
-        assert_eq!(object.len(), 32);
+        assert_eq!(object.len(), 34);
 
         let number = |key: &str| value[key].as_u64();
         assert_eq!(stats.peak_active_hosts, 1);
@@ -571,6 +613,10 @@ mod tests {
             number("layout_or_repaint_writes"),
             Some(stats.layout_or_repaint_writes)
         );
+        assert_eq!(stats.document_layout_invalidations, 15);
+        assert_eq!(number("document_layout_invalidations"), Some(15));
+        assert_eq!(stats.scoped_layout_invalidations, 16);
+        assert_eq!(number("scoped_layout_invalidations"), Some(16));
         assert_eq!(number("host_rebuilds"), Some(stats.host_rebuilds));
         assert_eq!(
             number("host_in_place_repaints"),
