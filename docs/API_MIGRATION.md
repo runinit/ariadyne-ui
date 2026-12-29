@@ -1,0 +1,148 @@
+# ARIADYNE UI API Migration Guide
+
+This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+
+## Slice 3B API changes (D17)
+
+### 1. Typed `ButtonType` replacing `r#type: &'static str`
+
+Action components now accept the `ButtonType` enum (`ButtonType::Button`, `ButtonType::Submit`, `ButtonType::Reset`) instead of raw string literals:
+
+- `Button`
+- `CardAction`
+- `ButtonGroupItem`
+- `InputGroupButton`
+- `BubbleReaction`
+- `HeroButton`
+- `MessageScrollerJump`
+
+```rust
+// Before
+Button { r#type: "submit", "Save" }
+
+// After
+Button { r#type: ButtonType::Submit, "Save" }
+```
+
+### 2. Reactive `disabled: ReadSignal<bool>` on `Button`, `Input`, and `InputControl`
+
+`disabled` on `Button`, `Input`, and `InputControl` is now `ReadSignal<bool>`:
+
+- Literal booleans (`disabled: true` / `disabled: false` or omitted) continue to compile unchanged via Dioxus `ReadSignal::from`.
+- `Signal<bool>` and `Memo<bool>` can now be passed directly without cloning or forcing parent components to re-render when disabled state changes.
+
+### 3. `#[props(into)]` and `#[props(default)]` ergonomics
+
+String props on commonly composed controls now use `#[props(into)]` so callers can pass `&'static str` literals without `.to_string()`:
+
+- `Tabs` (`default_value: Option<String>`)
+- `TabsTrigger` and `TabsContent` (`value: String`)
+- `Select` (`default_value: Option<String>`)
+- Chart components: `BarChart` (`caption`, `description`, `empty_message`), `Chart` (`caption`), `ChartLine` (`caption`), `ChartRing` (`caption`, `unit`), `ChartDataTable` (`caption`), and `ChartDatasetSelect` (`label`)
+
+Controlled optional signals now declare explicit `#[props(default)]` so uncontrolled callers can omit them cleanly:
+
+- `Tabs::value`
+- `Select::value`
+- `Select::open`
+
+```rust
+// Before
+Select {
+    value: None,
+    open: None,
+    default_value: Some("daily".to_string()),
+    // ...
+}
+
+// After
+Select {
+    default_value: "daily",
+    // ...
+}
+```
+
+### 4. `ThemeScope` `preset` prop and theme builder helpers
+
+`ThemeScope` now accepts `preset: ReadSignal<Option<PresentationPreset>>` with per-axis inheritance:
+
+1. Explicit `density`, `motion`, or `surface` prop on `ThemeScope`
+2. `preset` axis override (`PresentationPreset::with_density`, `with_motion`, `with_surface`)
+3. Parent `ThemeScope` value
+4. Default (`Density::Standard`, `MotionPolicy::Inherit`, `None`)
+
+Theme construction and inspection ergonomics added in Slice 3B:
+
+- `ThemeContext` implements `std::fmt::Debug`
+- `ThemeId` implements `AsRef<str>` and `From<ThemeId> for String`
+- `ThemeSurfaces::new(canvas, paper, inset)`
+- `ThemeAccents::new(pink, olive, blue, yellow)`
+- `ThemeVariant::new(id, name, mode, surfaces, foreground_seed, accents)` plus fluent `with_ink_pole`, `with_semantics`, `with_charts`, `with_structure`, `with_scrim`, and `with_overrides` builders
+- `ThemeSpec::new(id, name, description, light, dark)` plus `with_attribution` and `with_extra_variant`
+
+### 5. `#[must_use]` annotations and `Hash` derives
+
+Pure constructors, builders, resolvers, and money/theme helpers across `surface`, `theme`, `chart`, and `blocks` are annotated with `#[must_use]` so dropped results warn at compile time.
+
+Core enum types now derive `Hash` alongside `Clone`, `Copy`, `Debug`, `PartialEq`, and `Eq`, including:
+
+- Controls: `ButtonVariant`, `ButtonSize`, `ButtonShape`, `ButtonType`, `InputVariant`, `InputSize`, `InputWrapperAs`, `TabsVariant`, `TabsOrientation`, `TabsActivationMode`, `TabsDir`, `SelectPosition`
+- Surfaces & themes: `ControlRadius`, `SurfaceTreatment`, `Density`, `MotionPolicy`, `ChartRole`, `ThemeRole`, `ContrastBackground`
+- Charts & blocks: `ChartBarVariant`, `ChartLinePathVariant`, `ChartRingRole`, `ChartCurve`, `BarChartVariant`, `MetricsViewMode`, `MoneyParseError`, `QuantityParseError`
+
+### 6. Chart builder constructors and `ChartRingRole` conversion
+
+- `ChartDatasetOption::new(value, label)`
+- `ChartDatum::with_note(note)` and `ChartDatum::with_variant(variant)`
+- `ChartSlice::new(label, value)` and `ChartSlice::with_role(role)`
+- `ChartRingSegment::new(label, value, role)`
+- `ChartSummary::new(label, value)` and `ChartSummary::with_detail(detail)`
+- `From<ChartRole> for ChartRingRole` (e.g. `ChartRingRole::from(ChartRole::Positive)`)
+
+### 7. Enriched `ariadyne_ui::prelude` and new `ariadyne_ui::blocks`
+
+`ariadyne_ui::prelude` now re-exports:
+
+- `blocks` (under `#[cfg(feature = "primitives")]`)
+- Theme builders and scope types: `Rgb`, `Rgba`, `ColorParseError`, `ThemeId`, `ThemeSurfaces`, `ThemeAccents`, `RoleOverrides`, `ThemeSpec`, `ThemeVariant`, `ThemePreferences`, `ThemeStorage`, `ThemeContext`, `ThemeScope`, `ThemeScopePresentation`, `ThemeError`, `ThemeMode`, `ChartRole`, `Density`, `MotionPolicy`, `PresentationPreset`, `ResolvedPresentation`, `ResolvedTheme`, `use_theme`, `use_theme_scope_presentation`
+- Surface geometry types (`Corner`, `CornerSpec`, `SurfaceStyle`, `SurfaceTreatment`, `ControlRadius`, `ContentClearance`, `PhysicalCorners`, `PhysicalCuts`) and positioning helpers (`Align`, `Padding`, `Side`, `Sticky`)
+
+The new `ariadyne_ui::blocks` module provides reusable workflow presets (`login`, `form_wizard`, `order`, `dashboard`) strictly under `--no-default-features --features primitives`:
+
+- `login`: `LoginBlock`, `PasswordField`, `LoginCredentials` (with redacted `Debug`), `LoginAuthState`, `LoginValidation`, `validate_login_credentials`
+- `form_wizard`: `FormWizardShell`, `StepIndicator`, `FormErrorSummary`, `ReviewSummaryList`, `WizardStep`, `FormFieldError`, `ReviewRow`, `wizard_step_progress`, `field_error_for`
+- `order`: `OrderLayoutShell`, `OrderTotalsCard`, `OrderReviewCard`, `MoneyCents`, `DraftMoneyInput`, `SubmitGuard`, `SubmitOutcome`, `OrderTotals`, `parse_money_cents`, `format_money_cents`, `compute_bps_tax`, `compute_order_totals`, `parse_quantity_in_range`
+- `dashboard`: `DashboardShell`, `MetricCard`, `DashboardToolbar`, `SwitchableMetricsPanel`, `DashboardLegendItem`, `IntervalMetric`, `MetricsViewMode`, `build_interval_series`
+
+---
+
+## Earlier Slice 2A & 2B migrations
+
+| Earlier API | Replacement | Slice |
+| --- | --- | --- |
+| `ui::appearance_tokens` | `ariadyne_ui::theme` (`ThemeSpec`, `ThemeVariant`, `resolve_theme`, `resolve_variant`) | 2A |
+| `AppearanceSettings`, `PaletteName` | `ThemePreferences`, `ThemeSpec` / `theme_id` (`"paper"`, `"tide"`, `"rose-pine"`, `"rose-pine-moon"`, custom) | 2A |
+| `ChartRingColor` | `ChartRingRole` (semantic `--chart-*` tokens + `Track`) | 2A |
+| Flat radius-only control styling | `CornerSpec` / `SurfaceStyle` (supports square, soft, round, pill, diagonal/uniform cuts, and asymmetric corners) | 2B |
+| Combined appearance state | Independent `Density`, `MotionPolicy`, and `PresentationPreset` axes via `ThemeScope` | 2B |
+| Legacy React JSX code exporters in `bento_grid` & `shape_artwork` | Rust/Dioxus 0.7 RSX exporters (`export_bento`, `shape_artwork_code`) | 2B |
+
+---
+
+## Decision D1: Publishing & Release Checklist
+
+### D1 Publishing Status
+
+`ariadyne-ui` keeps `publish = false` in [the workspace manifest](../Cargo.toml) while `dioxus-primitives` remains pinned to the `DioxusLabs/components` `v0.7` branch (`rev = "8db95e8d6e024f3181547100ba74724db0793780"`). Crates.io currently hosts only a `0.0.0` placeholder for `dioxus-primitives`, so crates.io publication cannot resolve the runtime primitive dependency yet. Consumers depend on `ariadyne-ui` via Git until Dioxus 0.8 and an official `dioxus-primitives` crates.io release land, at which point D1 and `publish = false` should be revisited.
+
+### Release Checklist
+
+- [ ] `just check` passes (formatting, native & wasm32 Clippy with `-D warnings`, unit & integration tests, rustdoc, generated CSS/inventory checks)
+- [ ] `just check-features` passes across all 7 Cargo feature tiers on native and `wasm32-unknown-unknown`
+- [ ] `just doc` builds with zero warnings across `--all-features`
+- [ ] `cargo test -p ariadyne-ui --test doc_snippets` passes across `primitives`, `core`, `overlays`, `charts`, and `full` (`--all-features`)
+- [ ] `just docs-build` and `just docs-smoke --skip-build` pass across desktop and touch-mobile viewports
+- [ ] SSR + browser hydration, keyboard navigation, focus restoration, and reduced-motion stillness verified
+- [ ] Minimal-consumer Wasm payload (`primitives` / `core`) verified free of unconditional theme/icon tables
+- [ ] External Dioxus consumer build verified against the tagged commit
+- [ ] Attribution and license notices verified in [LICENSE](../LICENSE), [NOTICES.txt](../NOTICES.txt), and bundled font OFL files

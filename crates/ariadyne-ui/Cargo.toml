@@ -343,6 +343,10 @@ name = "dither_sculpture"
 required-features = ["webgl"]
 
 [[test]]
+name = "doc_snippets"
+required-features = ["primitives"]
+
+[[test]]
 name = "dock"
 required-features = ["primitives"]
 
