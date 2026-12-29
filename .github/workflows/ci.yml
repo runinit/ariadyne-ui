@@ -15,130 +15,275 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
-    name: Check and build
+  lint-and-static:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo and target
-        uses: Swatinem/rust-cache@v2
-
-      - name: Check generated stylesheet and tokens
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lint-static
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check generated styles, tokens and formatting
         run: |
           python3 tools/css.py --check
           python3 tools/tokens.py --check
-
-      - name: Check formatting
-        run: cargo fmt --check
-
+          cargo fmt --check
+      - name: Check tool syntax and bundle provenance
+        shell: bash
+        run: |
+          git ls-files -z 'tools/*.mjs' | xargs -0 -n1 node --check
+          node --test tools/perf/test/build_provenance.test.mjs
+      - name: Check mirror eviction in an isolated cache
+        shell: bash
+        run: |
+          cache=$(mktemp -d)
+          trap 'rm -rf -- "$cache"' EXIT
+          export ARIADYNE_MIRROR_ROOT="$cache"
+          mkdir "$cache"/{m-stale,m-budget,m-recent,m-locked,.mount_test,other}
+          touch -d '10 days ago' "$cache"/{m-stale,m-locked,.mount_test,other}
+          touch -d '1 day ago' "$cache/m-budget"
+          exec 7>>"$cache/.m-locked.lock"
+          flock -s 7
+          tools/mirror.sh true
+          [[ ! -e "$cache/m-stale" && -d "$cache/m-budget" ]]
+          ARIADYNE_MIRROR_MAX_GB=0 tools/mirror.sh true
+          [[ ! -e "$cache/m-budget" && -f "$cache/.m-locked.lock" ]]
+          for dir in m-recent m-locked .mount_test other; do
+            test -d "$cache/$dir"
+          done
       - name: Clippy (native)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: Clippy (wasm32-unknown-unknown)
+      - name: Clippy (wasm32)
         run: cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings
 
-      - name: Test workspace
+  test-and-doc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-doc
+      - name: Test workspace including hook_order and event_downcast
         run: cargo test --workspace --locked
-
-      - name: Check hook-order AST guard
-        run: cargo test -p ariadyne-ui --test hook_order --locked
-
-      - name: Check event-downcast AST guard
-        run: cargo test -p ariadyne-ui --test event_downcast --locked
-
       - name: Check rustdoc (zero warnings)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
-      - name: Check Cargo feature tiers (native + wasm32)
+  feature-tiers-native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tiers-native
+      - name: Clippy across native feature tiers
         run: |
           for tier in primitives organisms core overlays charts effects webgl; do
             cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
-            cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
           done
-
-      - name: Compile-check RSX doc snippets under minimum feature tiers
+      - name: Compile-check RSX doc snippets
         run: |
           for tier in primitives core overlays charts; do
             cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked
           done
           cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
 
+  feature-tiers-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tiers-wasm
+      - name: Clippy across wasm32 feature tiers
+        run: |
+          for tier in primitives organisms core overlays charts effects webgl; do
+            cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
+          done
+
+  build-docs-root:
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: docs-root
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: ./.github/actions/setup-dx
-
-
       - name: Install binaryen (wasm-opt)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
-
-      - name: Build docs and examples (release web)
+      - name: Build optimized root site
+        run: node tools/docs-build.mjs --profile=release --base-path="" --require-wasm-opt --measure-gzip --json
+      - name: Report raw and optimized Wasm sizes from provenance
+        id: site
         run: |
-          rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
-          dx build --package docs --web --release
-          dx build --package docs-embed --web --release --base-path /embed
-          public=target/dx/docs/release/web/public
-          mkdir -p "$public/embed"
-          cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
-          python3 tools/order_embed_css.py --share-fonts "$public/embed/index.html"
-          touch "$public/.nojekyll"
-          cp "$public/index.html" "$public/404.html"
+          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
+          import { appendFileSync, readFileSync } from "node:fs";
+          import { relative } from "node:path";
+          import { bundlePaths } from "./tools/build-provenance.mjs";
+          const basePath = process.env.BASE_PATH;
+          const site = bundlePaths(process.cwd(), { kind: "site", profile: "release", basePath });
+          const read = paths => JSON.parse(readFileSync(paths.manifestPath, "utf8"));
+          const { hostWasm, embedWasm } = read(site);
+          appendFileSync(process.env.GITHUB_OUTPUT, "bundle_dir=" + relative(process.cwd(), site.rootDir) + "\n");
+          console.log("### Docs release bundles (wasm-opt -Oz)\n");
+          console.log("| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |");
+          console.log("| --- | --- | --: | --: | --: | --: |");
+          for (const [app, suffix, published] of [["docs", "", hostWasm], ["docs-embed", "/embed", embedWasm]]) {
+            const paths = bundlePaths(process.cwd(), { kind: "app", app, profile: "release", basePath: basePath + suffix });
+            const { wasm } = read(paths);
+            const sizes = [wasm.rawBytes, wasm.gzip9Bytes, wasm.ozBytes, wasm.ozGzip9Bytes];
+            if (wasm.sha256 !== published.sha256 || !sizes.every(n => Number.isSafeInteger(n) && n > 0)) {
+              throw new Error("Missing or mismatched Oz measurements for " + app);
+            }
+            console.log("| " + [app, published.path, ...sizes].join(" | ") + " |");
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-bundle-root
+          path: target/bundles/sites/docs/release/root
+          include-hidden-files: true
+          if-no-files-found: error
 
-      - name: Measure both bundles on temporary copies
+  build-docs-pages:
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: /ariadyne-ui
+    outputs:
+      bundle_dir: ${{ steps.site.outputs.bundle_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: docs-pages
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/setup-dx
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
+      - name: Build optimized Pages site
+        run: node tools/docs-build.mjs --profile=release --base-path="/ariadyne-ui" --require-wasm-opt --measure-gzip --json
+      - name: Report raw and optimized Wasm sizes from provenance
+        id: site
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          optimized=$(mktemp)
-          trap 'rm -f "$optimized"' EXIT
-          {
-            echo "### Docs release bundles (wasm-opt -Oz)"
-            echo
-            echo "| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |"
-            echo "| --- | --- | --: | --: | --: | --: |"
-            for app in docs docs-embed; do
-              assets="target/dx/$app/release/web/public/assets"
-              files=("$assets"/*.wasm)
-              if (( ${#files[@]} != 1 )); then
-                echo "Expected exactly 1 wasm in $assets, found ${#files[@]}: ${files[*]}" >&2
-                exit 1
-              fi
-              for f in "${files[@]}"; do
-                wasm-opt -Oz --all-features "$f" -o "$optimized"
-                raw=$(wc -c < "$f")
-                gz=$(gzip -9 -c < "$f" | wc -c)
-                oz=$(wc -c < "$optimized")
-                oz_gz=$(gzip -9 -c < "$optimized" | wc -c)
-                echo "| $app | ${f##*/} | $raw | $gz | $oz | $oz_gz |"
-              done
-            done
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
+          import { appendFileSync, readFileSync } from "node:fs";
+          import { relative } from "node:path";
+          import { bundlePaths } from "./tools/build-provenance.mjs";
+          const basePath = process.env.BASE_PATH;
+          const site = bundlePaths(process.cwd(), { kind: "site", profile: "release", basePath });
+          const read = paths => JSON.parse(readFileSync(paths.manifestPath, "utf8"));
+          const { hostWasm, embedWasm } = read(site);
+          appendFileSync(process.env.GITHUB_OUTPUT, "bundle_dir=" + relative(process.cwd(), site.rootDir) + "\n");
+          console.log("### Docs release bundles (wasm-opt -Oz)\n");
+          console.log("| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |");
+          console.log("| --- | --- | --: | --: | --: | --: |");
+          for (const [app, suffix, published] of [["docs", "", hostWasm], ["docs-embed", "/embed", embedWasm]]) {
+            const paths = bundlePaths(process.cwd(), { kind: "app", app, profile: "release", basePath: basePath + suffix });
+            const { wasm } = read(paths);
+            const sizes = [wasm.rawBytes, wasm.gzip9Bytes, wasm.ozBytes, wasm.ozGzip9Bytes];
+            if (wasm.sha256 !== published.sha256 || !sizes.every(n => Number.isSafeInteger(n) && n > 0)) {
+              throw new Error("Missing or mismatched Oz measurements for " + app);
+            }
+            console.log("| " + [app, published.path, ...sizes].join(" | ") + " |");
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-bundle-pages
+          path: ${{ steps.site.outputs.bundle_dir }}
+          include-hidden-files: true
+          if-no-files-found: error
 
-      - name: Setup Node for browser checks
-        uses: actions/setup-node@v4
+  build-gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gallery-release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/setup-dx
+      - name: Build release gallery
+        run: node tools/docs-build.mjs --app=gallery --profile=release --json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-bundle
+          path: target/bundles/apps/gallery/release/root
+          include-hidden-files: true
+          if-no-files-found: error
+
+  browser-checks:
+    needs: [build-docs-root, build-docs-pages, build-gallery]
+    runs-on: ubuntu-latest
+    env:
+      PAGES_BUNDLE: ${{ needs.build-docs-pages.outputs.bundle_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tools/package-lock.json
-
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-bundle-root
+          path: target/bundles/sites/docs/release/root
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-bundle-pages
+          path: ${{ env.PAGES_BUNDLE }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery-bundle
+          path: target/bundles/apps/gallery/release/root
       - name: Install Playwright tools
         run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-
-      - name: Run docs smoke and deterministic browser regression checks
-        env:
-          DOCS_PUBLIC_DIR: target/dx/docs/release/web/public
-          DOCS_REQUIRED: "1"
+      - name: Smoke both sites and run every browser regression with no skips
+        shell: bash
         run: |
-          node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR"
-          node --test --test-concurrency=2 \
-            tools/perf/test/theme_scope_hydration.test.mjs \
-            tools/perf/test/surfaces_density.test.mjs \
-            tools/perf/test/reference_workflows.test.mjs \
-            tools/perf/test/overlay_regressions.test.mjs \
-            tools/perf/test/embed_startup.test.mjs \
-            tools/perf/test/preview-lifecycle.test.mjs \
-            tools/perf/test/route-switch.test.mjs
+          set -euo pipefail
+          root_public=target/bundles/sites/docs/release/root/public
+          gallery_public=target/bundles/apps/gallery/release/root/public
+          pages_public="${PAGES_BUNDLE:?}/public"
+          node tools/docs-smoke.mjs --dir="$root_public" --profile=release
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          DOCS_PUBLIC_DIR="$root_public" GALLERY_PUBLIC_DIR="$gallery_public" DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES=release \
+            node --test --test-concurrency=2 tools/perf/test/*.test.mjs | tee "$report"
+          skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
+          if [[ "$skipped" != 0 ]]; then
+            echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
+            exit 1
+          fi
+          node tools/docs-smoke.mjs --dir="$pages_public" --profile=release --base-path="/ariadyne-ui"
