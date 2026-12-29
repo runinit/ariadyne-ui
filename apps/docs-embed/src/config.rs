@@ -1,5 +1,8 @@
 //! Shared wire format for the static URL and subsequent messages.
-use ariadyne_ui::ui::ControlRadius;
+use ariadyne_ui::{
+    theme::{ThemeMode, ThemePreferences},
+    ui::ControlRadius,
+};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct EmbedConfig {
@@ -153,6 +156,110 @@ pub(crate) fn parse_reply(data: &str) -> Option<(u32, u32, bool)> {
     (id != 0 && height != 0).then_some((id, height, mounted))
 }
 
+/// Wire schema version for live preview presentation updates.
+pub(crate) const PRESENTATION_VERSION: u32 = 1;
+/// Message prefix distinguishing presentation updates from demo configuration handoffs.
+pub(crate) const PRESENTATION_PREFIX: &str = "ariadyne-embed-presentation:";
+
+/// Compact, versioned presentation payload sent from the docs host to `docs-embed` without
+/// remounting or resetting live demos.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PreviewPresentation {
+    /// Wire schema version ([`PRESENTATION_VERSION`]).
+    pub version: u32,
+    /// Effective light/dark mode for the preview frame.
+    pub mode: ThemeMode,
+    /// Active light variant identifier (`[a-z0-9-_]+`).
+    pub light_variant: String,
+    /// Active dark variant identifier (`[a-z0-9-_]+`).
+    pub dark_variant: String,
+    /// Reading contrast level in `0.0..=100.0`.
+    pub contrast: f64,
+}
+
+impl PreviewPresentation {
+    /// Converts this validated wire message into compact [`ThemePreferences`].
+    #[allow(dead_code)] // Only the embed binary consumes received presentation updates.
+    pub(crate) fn to_preferences(&self) -> ThemePreferences {
+        let contrast = if self.contrast.is_finite() {
+            self.contrast.clamp(0.0, 100.0)
+        } else {
+            60.0
+        };
+        ThemePreferences {
+            version: self.version,
+            light_variant: self.light_variant.clone(),
+            dark_variant: self.dark_variant.clone(),
+            contrast,
+            mode: Some(self.mode),
+        }
+    }
+}
+
+fn is_valid_variant_id(raw: &str) -> bool {
+    !raw.is_empty()
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+/// Encodes a [`PreviewPresentation`] as a prefixed, compact v1 JSON message.
+#[allow(dead_code)] // Host encoder
+pub(crate) fn encode_presentation(p: &PreviewPresentation) -> String {
+    let contrast = if p.contrast.is_finite() {
+        p.contrast.clamp(0.0, 100.0)
+    } else {
+        60.0
+    };
+    let contrast = if contrast == 0.0 { 0.0 } else { contrast };
+    let contrast_json = if contrast.fract() == 0.0 {
+        serde_json::json!(contrast as i64)
+    } else {
+        serde_json::json!(contrast)
+    };
+    let payload = serde_json::json!({
+        "v": PRESENTATION_VERSION,
+        "mode": p.mode.as_str(),
+        "light": p.light_variant,
+        "dark": p.dark_variant,
+        "contrast": contrast_json,
+    });
+    format!("{PRESENTATION_PREFIX}{payload}")
+}
+
+/// Strictly decodes and validates a prefixed v1 [`PreviewPresentation`] message.
+#[allow(dead_code)] // Embed decoder
+pub(crate) fn parse_presentation(raw: &str) -> Option<PreviewPresentation> {
+    let json = raw.strip_prefix(PRESENTATION_PREFIX)?;
+    let value = serde_json::from_str::<serde_json::Value>(json).ok()?;
+    let map = value.as_object()?;
+    let version = map.get("v").and_then(serde_json::Value::as_u64)?;
+    if version != u64::from(PRESENTATION_VERSION) {
+        return None;
+    }
+    let mode = ThemeMode::parse(map.get("mode").and_then(serde_json::Value::as_str)?)?;
+    let light_variant = map.get("light").and_then(serde_json::Value::as_str)?;
+    if !is_valid_variant_id(light_variant) {
+        return None;
+    }
+    let dark_variant = map.get("dark").and_then(serde_json::Value::as_str)?;
+    if !is_valid_variant_id(dark_variant) {
+        return None;
+    }
+    let contrast = map
+        .get("contrast")
+        .and_then(serde_json::Value::as_f64)
+        .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))?;
+    let contrast = if contrast == 0.0 { 0.0 } else { contrast };
+    Some(PreviewPresentation {
+        version: PRESENTATION_VERSION,
+        mode,
+        light_variant: light_variant.to_string(),
+        dark_variant: dark_variant.to_string(),
+        contrast,
+    })
+}
+
 #[cfg(test)]
 mod protocol_tests {
     use super::*;
@@ -190,6 +297,75 @@ mod protocol_tests {
             "ariadyne-embed-config:0:0:name=x&mode=light",
         ] {
             assert_eq!(parse_config(data), None);
+        }
+    }
+
+    #[test]
+    fn presentation_round_trips_and_converts_to_preferences() {
+        let light = PreviewPresentation {
+            version: PRESENTATION_VERSION,
+            mode: ThemeMode::Light,
+            light_variant: "rose-pine-dawn".into(),
+            dark_variant: "rose-pine-main".into(),
+            contrast: 60.0,
+        };
+        let encoded_light = encode_presentation(&light);
+        assert!(encoded_light.starts_with(PRESENTATION_PREFIX));
+        assert!(encoded_light.contains("\"contrast\":60"));
+        assert!(!encoded_light.contains("--v-"));
+        assert_eq!(parse_presentation(&encoded_light), Some(light.clone()));
+        assert_eq!(
+            light.to_preferences(),
+            ThemePreferences {
+                version: PRESENTATION_VERSION,
+                light_variant: "rose-pine-dawn".into(),
+                dark_variant: "rose-pine-main".into(),
+                contrast: 60.0,
+                mode: Some(ThemeMode::Light),
+            }
+        );
+
+        let dark = PreviewPresentation {
+            version: PRESENTATION_VERSION,
+            mode: ThemeMode::Dark,
+            light_variant: "paper-light".into(),
+            dark_variant: "rose-pine-moon".into(),
+            contrast: 62.5,
+        };
+        let encoded_dark = encode_presentation(&dark);
+        assert_eq!(parse_presentation(&encoded_dark), Some(dark));
+    }
+
+    #[test]
+    fn presentation_rejects_invalid_messages() {
+        for raw in [
+            "",
+            r#"{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-config:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:not-json"#,
+            r#"ariadyne-embed-presentation:[]"#,
+            r#"ariadyne-embed-presentation:{"v":99,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":0,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1.0,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"sepia","light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"light":"paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"Paper-light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper light","dark":"paper-dark","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"bad/id","contrast":60}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":-1}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":100.1}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":NaN}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":1e999}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":"60"}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":null}"#,
+        ] {
+            assert_eq!(
+                parse_presentation(raw),
+                None,
+                "expected rejection for {raw}"
+            );
         }
     }
 }

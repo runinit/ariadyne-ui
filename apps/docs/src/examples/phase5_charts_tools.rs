@@ -49,7 +49,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             configurable_radius: false,
             extra_controls: &[],
             usage: &[
-                "Mount AppearanceProvider once for the application. Pass value and on_value_change to edit a local draft without changing stored preferences.",
+                "Mount AppearanceProvider once for the application and use ThemeScope to isolate nested light, dark, Rosé Pine, or custom ThemeSpec subtrees without remounting children.",
             ],
             accessibility: &[
                 "Check text and control contrast in both themes. Keep the palette names and numeric contrast control visible.",
@@ -59,13 +59,21 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "AppearanceControls",
                 "AppearanceMenu",
                 "AppearanceProvider",
-                "AppearanceSettings",
-                "Palette",
-                "PaletteName",
-                "appearance_tokens",
-                "default_appearance",
-                "normalize_appearance",
-                "palettes",
+                "ChartRole",
+                "Rgb",
+                "Rgba",
+                "RoleOverrides",
+                "ThemePreferences",
+                "ThemeScope",
+                "ThemeSpec",
+                "ThemeStorage",
+                "ThemeVariant",
+                "builtin_themes",
+                "resolve_theme",
+                "resolve_variant",
+                "rose_pine_moon_theme",
+                "rose_pine_theme",
+                "use_theme",
             ],
             artwork_shape: "daisy-12",
         },
@@ -190,8 +198,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "ChartRankedValue",
                 "ChartRing",
                 "ChartRingCenter",
-                "ChartRingColor",
+                "ChartRingRole",
                 "ChartRingSegment",
+                "ChartRole",
                 "ChartSummary",
             ],
             artwork_shape: "pebble-soft",
@@ -889,21 +898,91 @@ rsx! {
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("VAR", &format!("AmbientBackgroundVariant::{}", ambient_background_variant(&config.variant))),
-        "appearance" => r##"let mut settings = use_signal(default_appearance);
+        "appearance" => r##"let mut settings = use_signal(ThemePreferences::default);
+let mut inner_theme = use_signal(|| Some("tide".to_string()));
+let mut custom = use_signal(|| None::<ThemeSpec>);
+
+let botanical = (|| -> Result<ThemeSpec, ColorParseError> {
+    let accents = ThemeAccents {
+        pink: Rgb::parse_hex("#c9899b")?,
+        olive: Rgb::parse_hex("#7ea36d")?,
+        blue: Rgb::parse_hex("#6a98a8")?,
+        yellow: Rgb::parse_hex("#d8b96a")?,
+    };
+    Ok(ThemeSpec {
+        id: "botanical-custom".into(),
+        name: "Botanical (custom)".into(),
+        description: "Checked Rgb::parse_hex theme".into(),
+        attribution: None,
+        light: ThemeVariant {
+            id: "botanical-custom-light".into(),
+            name: "Botanical Light".into(),
+            mode: ThemeMode::Light,
+            surfaces: ThemeSurfaces {
+                canvas: Rgb::parse_hex("#f3f7f2")?,
+                paper: Rgb::parse_hex("#ffffff")?,
+                inset: Rgb::parse_hex("#e1ebe0")?,
+            },
+            foreground_seed: Rgb::parse_hex("#4d5c50")?,
+            ink_pole: None,
+            accents,
+            semantics: None,
+            charts: None,
+            structure: None,
+            scrim: None,
+            overrides: RoleOverrides::default(),
+        },
+        dark: ThemeVariant {
+            id: "botanical-custom-dark".into(),
+            name: "Botanical Dark".into(),
+            mode: ThemeMode::Dark,
+            surfaces: ThemeSurfaces {
+                canvas: Rgb::parse_hex("#131b15")?,
+                paper: Rgb::parse_hex("#1c271f")?,
+                inset: Rgb::parse_hex("#26352a")?,
+            },
+            foreground_seed: Rgb::parse_hex("#99ad9c")?,
+            ink_pole: None,
+            accents,
+            semantics: None,
+            charts: None,
+            structure: None,
+            scrim: None,
+            overrides: RoleOverrides::default(),
+        },
+        extra_variants: Vec::new(),
+    })
+})()
+.unwrap_or_else(|_| grove_theme());
 
 rsx! {
     AppearanceControls {
         value: Some(settings()),
         on_value_change: move |next| settings.set(next),
     }
+    ThemeScope {
+        theme_id: Some(rose_pine_theme().id),
+        ThemeScope {
+            theme: custom,
+            theme_id: inner_theme,
+            Button {
+                onclick: move |_| {
+                    custom.set(Some(botanical.clone()));
+                    inner_theme.set(None);
+                },
+                "Botanical (custom)"
+            }
+        }
+    }
+    p { "{ROSE_PINE_ATTRIBUTION}" }
 }"##.to_owned(),
         "area-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
     .into_iter()
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
     .collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_color(ChartColor::Blue),
-    ChartSeries::new("write", "Writing").with_color(ChartColor::Pink),
+    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
+    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
 ];
 
 rsx! {
@@ -935,8 +1014,8 @@ rsx! {
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
     .collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_color(ChartColor::Blue),
-    ChartSeries::new("write", "Writing").with_color(ChartColor::Pink),
+    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
+    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
 ];
 
 rsx! {
@@ -974,8 +1053,8 @@ rsx! {
 let point = ChartTooltipData::new(
     if later() { "Tuesday" } else { "Monday" },
     vec![
-        ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 })).with_color(ChartColor::Blue),
-        ChartTooltipItem::new("Writing", Some(8.0)).with_color(ChartColor::Pink),
+        ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 })).with_role(ChartRole::Series2),
+        ChartTooltipItem::new("Writing", Some(8.0)).with_role(ChartRole::Series1),
     ],
 );
 
@@ -1027,8 +1106,8 @@ rsx! {
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
     .collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_color(ChartColor::Blue),
-    ChartSeries::new("write", "Writing").with_color(ChartColor::Pink),
+    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
+    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
 ];
 
 rsx! {
@@ -1059,8 +1138,8 @@ rsx! {
 }"##
             .replace("VAR", &format!("PatternBackgroundVariant::{}", pattern_background_variant(&config.variant))),
         "pie-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), color: Some(ChartColor::Blue) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), color: Some(ChartColor::Pink) },
+    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
 ];
 
 rsx! {
@@ -1076,8 +1155,8 @@ rsx! {
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
     .collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_color(ChartColor::Blue),
-    ChartSeries::new("write", "Writing").with_color(ChartColor::Pink),
+    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
+    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
 ];
 
 rsx! {
@@ -1089,8 +1168,8 @@ rsx! {
 }"##
             .replace("VAR", &format!("RadarChartVariant::{}", radar_chart_variant(&config.variant))),
         "radial-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), color: Some(ChartColor::Blue) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), color: Some(ChartColor::Pink) },
+    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
 ];
 
 rsx! {
@@ -1239,7 +1318,12 @@ _=>return String::new(), };
         .map(|line| format!("    {line}"))
         .collect::<Vec<_>>()
         .join("\n");
+    let imports = if name == "appearance" {
+        "use ariadyne_ui::{\n    theme::{ColorParseError, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode, ThemeSurfaces, grove_theme},\n    ui::*,\n};"
+    } else {
+        "use ariadyne_ui::ui::*;"
+    };
     format!(
-        "use ariadyne_ui::ui::*;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n{body}\n}}\n"
+        "{imports}\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n{body}\n}}\n"
     )
 }

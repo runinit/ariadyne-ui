@@ -1,5 +1,10 @@
 use super::EmbedConfig;
-use ariadyne_ui::ui::*;
+use ariadyne_ui::{
+    theme::{
+        ColorParseError, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode, ThemeSurfaces, grove_theme,
+    },
+    ui::*,
+};
 use dioxus::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -191,8 +196,8 @@ fn activity_series() -> (Vec<ChartPoint>, Vec<ChartSeries>) {
     .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
     .collect::<Vec<_>>();
     let series = vec![
-        ChartSeries::new("read", "Reading").with_color(ChartColor::Blue),
-        ChartSeries::new("write", "Writing").with_color(ChartColor::Pink),
+        ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
+        ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
     ];
     (data, series)
 }
@@ -202,14 +207,69 @@ fn activity_slices() -> Vec<ChartSlice> {
         ChartSlice {
             label: "Reading".into(),
             value: Some(60.0),
-            color: Some(ChartColor::Blue),
+            role: Some(ChartRole::Series2),
         },
         ChartSlice {
             label: "Writing".into(),
             value: Some(40.0),
-            color: Some(ChartColor::Pink),
+            role: Some(ChartRole::Series1),
         },
     ]
+}
+
+fn botanical_custom_theme() -> ThemeSpec {
+    let parsed = (|| -> Result<ThemeSpec, ColorParseError> {
+        let accents = ThemeAccents {
+            pink: Rgb::parse_hex("#c9899b")?,
+            olive: Rgb::parse_hex("#7ea36d")?,
+            blue: Rgb::parse_hex("#6a98a8")?,
+            yellow: Rgb::parse_hex("#d8b96a")?,
+        };
+        Ok(ThemeSpec {
+            id: "botanical-custom".to_string(),
+            name: "Botanical (custom)".to_string(),
+            description: "Custom Rust ThemeSpec built with checked Rgb::parse_hex".to_string(),
+            attribution: Some("Local custom example theme".to_string()),
+            light: ThemeVariant {
+                id: "botanical-custom-light".to_string(),
+                name: "Botanical Light".to_string(),
+                mode: ThemeMode::Light,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#f3f7f2")?,
+                    paper: Rgb::parse_hex("#ffffff")?,
+                    inset: Rgb::parse_hex("#e1ebe0")?,
+                },
+                foreground_seed: Rgb::parse_hex("#4d5c50")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            dark: ThemeVariant {
+                id: "botanical-custom-dark".to_string(),
+                name: "Botanical Dark".to_string(),
+                mode: ThemeMode::Dark,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#131b15")?,
+                    paper: Rgb::parse_hex("#1c271f")?,
+                    inset: Rgb::parse_hex("#26352a")?,
+                },
+                foreground_seed: Rgb::parse_hex("#99ad9c")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            extra_variants: Vec::new(),
+        })
+    })();
+    parsed.unwrap_or_else(|_| grove_theme())
 }
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
@@ -270,16 +330,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                 }
             }
         }
-        "appearance" => {
-            let mut settings = use_signal(default_appearance);
-
-            rsx! {
-                AppearanceControls {
-                    value: Some(settings()),
-                    on_value_change: move |next| settings.set(next),
-                }
-            }
-        }
+        "appearance" => rsx! { AppearanceShowcase {} },
         "area-chart" => {
             let variant = area_chart_variant(&config.variant);
             let (data, series) = activity_series();
@@ -370,8 +421,8 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                 if later() { "Tuesday" } else { "Monday" },
                 vec![
                     ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 }))
-                        .with_color(ChartColor::Blue),
-                    ChartTooltipItem::new("Writing", Some(8.0)).with_color(ChartColor::Pink),
+                        .with_role(ChartRole::Series2),
+                    ChartTooltipItem::new("Writing", Some(8.0)).with_role(ChartRole::Series1),
                 ],
             );
 
@@ -656,6 +707,147 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         _ => rsx! {},
+    }
+}
+
+#[component]
+fn AppearanceShowcase() -> Element {
+    let mut settings = use_signal(ThemePreferences::default);
+    let mut outer_theme_id = use_signal(|| Some("paper".to_string()));
+    let mut outer_mode = use_signal(|| None::<ThemeMode>);
+    let mut inner_theme_id = use_signal(|| Some("tide".to_string()));
+    let mut inner_custom_theme = use_signal(|| None::<ThemeSpec>);
+    let parent_ctx = use_theme();
+
+    let scope_data = vec![
+        ChartPoint::new("Q1", [("a", Some(18.0)), ("b", Some(12.0))]),
+        ChartPoint::new("Q2", [("a", Some(26.0)), ("b", Some(20.0))]),
+        ChartPoint::new("Q3", [("a", Some(22.0)), ("b", Some(28.0))]),
+    ];
+    let scope_series = vec![
+        ChartSeries::new("a", "Series A").with_role(ChartRole::Series1),
+        ChartSeries::new("b", "Series B").with_role(ChartRole::Series2),
+    ];
+
+    rsx! {
+        div {
+            "data-testid": "theme-scope-showcase",
+            style: "display:grid;gap:var(--s-4);width:100%;box-sizing:border-box",
+            AppearanceControls {
+                value: Some(settings()),
+                on_value_change: move |next| settings.set(next),
+            }
+            ThemeScope {
+                "data-testid": "scope-outer",
+                theme_id: outer_theme_id,
+                mode: outer_mode,
+                style: "display:grid;gap:var(--s-3);padding:var(--s-4);border-radius:var(--r-card);background:var(--v-canvas);border:1px solid var(--v-border);color:var(--v-text)",
+                div {
+                    style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
+                    Button {
+                        "data-testid": "outer-paper",
+                        size: ButtonSize::Sm,
+                        variant: if outer_theme_id().as_deref() == Some("paper") { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                        onclick: move |_| outer_theme_id.set(Some("paper".to_string())),
+                        "Paper"
+                    }
+                    Button {
+                        "data-testid": "outer-rose-pine",
+                        size: ButtonSize::Sm,
+                        variant: if outer_theme_id().as_deref() == Some("rose-pine") { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                        onclick: move |_| outer_theme_id.set(Some("rose-pine".to_string())),
+                        "Rosé Pine"
+                    }
+                    Button {
+                        "data-testid": "outer-mode-toggle",
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Secondary,
+                        onclick: move |_| {
+                            let base = parent_ctx
+                                .map(|ctx| *ctx.mode.peek())
+                                .unwrap_or(ThemeMode::Light);
+                            let current = outer_mode.peek().unwrap_or(base);
+                            outer_mode.set(Some(current.toggled()));
+                        },
+                        "Toggle outer mode"
+                    }
+                }
+                div {
+                    "data-testid": "outer-surface-sample",
+                    style: "padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);border:1px solid var(--v-border);color:var(--v-text)",
+                    "Outer scope surface"
+                }
+                ThemeScope {
+                    "data-testid": "scope-inner",
+                    theme: inner_custom_theme,
+                    theme_id: inner_theme_id,
+                    style: "display:grid;gap:var(--s-3);padding:var(--s-4);border-radius:var(--r-card);background:var(--v-paper);border:1px solid var(--v-border);color:var(--v-text)",
+                    div {
+                        style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
+                        Button {
+                            "data-testid": "inner-tide",
+                            size: ButtonSize::Sm,
+                            variant: if inner_custom_theme().is_none() && inner_theme_id().as_deref() == Some("tide") { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| {
+                                inner_custom_theme.set(None);
+                                inner_theme_id.set(Some("tide".to_string()));
+                            },
+                            "Tide"
+                        }
+                        Button {
+                            "data-testid": "inner-custom",
+                            size: ButtonSize::Sm,
+                            variant: if inner_custom_theme().is_some() { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| {
+                                inner_custom_theme.set(Some(botanical_custom_theme()));
+                                inner_theme_id.set(None);
+                            },
+                            "Botanical (custom)"
+                        }
+                        Button {
+                            "data-testid": "inner-rose-pine-moon",
+                            size: ButtonSize::Sm,
+                            variant: if inner_custom_theme().is_none() && inner_theme_id().as_deref() == Some("rose-pine-moon") { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| {
+                                inner_custom_theme.set(None);
+                                inner_theme_id.set(Some("rose-pine-moon".to_string()));
+                            },
+                            "Rosé Pine Moon"
+                        }
+                    }
+                    div {
+                        style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
+                        Input {
+                            id: "scope-retained-input",
+                            "data-testid": "scope-retained-input",
+                            aria_label: "Draft note",
+                            placeholder: "Type a draft note...",
+                        }
+                        Popover {
+                            PopoverTrigger {
+                                "data-testid": "scope-popover-trigger",
+                                "Scope popover"
+                            }
+                            PopoverContent {
+                                "data-testid": "scope-popover-content",
+                                "Popover inherits inner scope"
+                            }
+                        }
+                    }
+                    BarChart {
+                        "data-testid": "scope-chart",
+                        show_table: false,
+                        caption: "Scope series",
+                        data: scope_data,
+                        series: scope_series,
+                    }
+                }
+            }
+            p {
+                style: "font-size:var(--fs-meta);color:var(--v-text-2);margin:0",
+                "{ROSE_PINE_ATTRIBUTION}"
+            }
+        }
     }
 }
 

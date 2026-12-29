@@ -7,6 +7,7 @@ mod tests;
 
 use ariadyne_ui::{
     AriadyneStyles,
+    theme::{ThemeMode, ThemeStorage},
     ui::{AppearanceProvider, ScrollbarProvider, TooltipProvider},
 };
 use config::EmbedConfig;
@@ -51,15 +52,32 @@ fn specimen_key(request: &AppliedRequest) -> String {
     )
 }
 
+fn is_embedded() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.parent().ok().flatten().map(|p| p != w))
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
 fn main() {
     if let Some(window) = web_sys::window() {
         let (cfg, mode) = initial();
-        let stored = window
-            .local_storage()
-            .ok()
-            .flatten()
-            .and_then(|s| s.get_item("cojeev-docs-theme").ok().flatten())
-            .filter(|m| matches!(m.as_str(), "dark" | "light"));
+        let stored = if is_embedded() {
+            None
+        } else {
+            window
+                .local_storage()
+                .ok()
+                .flatten()
+                .and_then(|s| s.get_item("cojeev-docs-theme").ok().flatten())
+                .filter(|m| matches!(m.as_str(), "dark" | "light"))
+        };
         let dark = window
             .match_media("(prefers-color-scheme: dark)")
             .ok()
@@ -122,7 +140,13 @@ fn EmbedApp() -> Element {
             })
             .is_some()
     });
-    let mut request = use_signal(|| initial_request_from(initial().0));
+    let embedded = use_hook(is_embedded);
+    let initial_url = use_hook(initial);
+    let mut request = use_signal(|| initial_request_from(initial_url.0.clone()));
+    let mut presentation = use_signal(|| None::<config::PreviewPresentation>);
+    let mut url_mode = use_signal(|| initial_url.1.as_deref().and_then(ThemeMode::parse));
+    let controlled_prefs = use_memo(move || presentation().map(|p| p.to_preferences()));
+    let controlled_mode = use_memo(move || presentation().map(|p| p.mode).or_else(&*url_mode));
     let update = use_callback(move |(id, route, config, mode): config::Request| {
         let accepted = {
             let current = request.peek();
@@ -132,9 +156,24 @@ fn EmbedApp() -> Element {
             return;
         }
         set_mode(&mode);
+        if let Some(parsed_mode) = ThemeMode::parse(&mode) {
+            url_mode.set(Some(parsed_mode));
+            if presentation
+                .peek()
+                .as_ref()
+                .is_some_and(|p| p.mode != parsed_mode)
+                && let Some(ref mut p) = *presentation.write()
+            {
+                p.mode = parsed_mode;
+            }
+        }
         request.set(AppliedRequest { id, route, config });
     });
-    let connection = use_hook(|| std::rc::Rc::new(connect(update)));
+    let on_presentation = use_callback(move |pres: config::PreviewPresentation| {
+        set_mode(pres.mode.as_str());
+        presentation.set(Some(pres));
+    });
+    let connection = use_hook(|| std::rc::Rc::new(connect(update, on_presentation)));
     use_effect(move || {
         let current = request.read();
         set_widget(current.config.widget.as_deref());
@@ -154,9 +193,17 @@ fn EmbedApp() -> Element {
     });
     let current = request.read();
     let key = specimen_key(&current);
+    let storage = if embedded {
+        ThemeStorage::None
+    } else {
+        ThemeStorage::BrowserLocal
+    };
     rsx! {
         if !static_bundle { AriadyneStyles {} }
         AppearanceProvider {
+            storage,
+            preferences: controlled_prefs,
+            mode: controlled_mode,
             TooltipProvider {
                 ScrollbarProvider { scrollbar_size: 4.0,
                     div {
@@ -267,7 +314,10 @@ impl Drop for Connection {
             .remove_event_listener_with_callback("message", self.listener.as_ref().unchecked_ref());
     }
 }
-fn connect(update: Callback<config::Request>) -> Option<Connection> {
+fn connect(
+    update: Callback<config::Request>,
+    on_presentation: Callback<config::PreviewPresentation>,
+) -> Option<Connection> {
     let window = web_sys::window()?;
     let origin = window.location().origin().ok()?;
     let parent = window.parent().ok()??;
@@ -280,6 +330,8 @@ fn connect(update: Callback<config::Request>) -> Option<Connection> {
         };
         if let Some(parsed) = config::parse_config(&data) {
             update.call(parsed);
+        } else if let Some(pres) = config::parse_presentation(&data) {
+            on_presentation.call(pres);
         }
     }) as Box<dyn Fn(_)>);
     let resize = Closure::wrap(Box::new(measure) as Box<dyn Fn()>);

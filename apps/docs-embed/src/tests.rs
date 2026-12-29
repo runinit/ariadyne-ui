@@ -2,7 +2,12 @@ use super::*;
 
 #[component]
 fn TestHost(config: EmbedConfig) -> Element {
-    rsx! {AppearanceProvider { TooltipProvider { ScrollbarProvider { {examples::render(&config)} }}}}
+    rsx! {
+        AppearanceProvider {
+            storage: ThemeStorage::None,
+            TooltipProvider { ScrollbarProvider { {examples::render(&config)} } }
+        }
+    }
 }
 
 fn find_relative_anchor_hrefs(html: &str) -> Vec<String> {
@@ -237,4 +242,58 @@ fn child_request_order_and_route_generation() {
         config: config("organism-composition", "profile", 1),
     };
     assert_ne!(specimen_key(&back), specimen_key(&reset));
+}
+
+#[test]
+fn appearance_showcase_renders_theme_scopes_and_rose_pine() {
+    let config = EmbedConfig {
+        name: "appearance".into(),
+        ..Default::default()
+    };
+    let mut dom = VirtualDom::new_with_props(TestHost, TestHostProps { config });
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    for expected in [
+        r#"data-testid="theme-scope-showcase""#,
+        r#"data-testid="scope-outer""#,
+        r#"data-testid="scope-inner""#,
+        r#"data-testid="outer-paper""#,
+        r#"data-testid="outer-rose-pine""#,
+        r#"data-testid="outer-mode-toggle""#,
+        r#"data-testid="outer-surface-sample""#,
+        r#"data-testid="inner-tide""#,
+        r#"data-testid="inner-custom""#,
+        r#"data-testid="inner-rose-pine-moon""#,
+        r#"data-testid="scope-retained-input""#,
+        r#"data-testid="scope-popover-trigger""#,
+        r#"data-testid="scope-chart""#,
+        r#"data-slot="theme-scope""#,
+        ariadyne_ui::theme::ROSE_PINE_ATTRIBUTION,
+    ] {
+        assert!(
+            html.contains(expected),
+            "appearance showcase missing {expected}"
+        );
+    }
+}
+
+#[test]
+fn presentation_update_decouples_from_specimen_key() {
+    let initial = initial_request_from(EmbedConfig {
+        name: "appearance".into(),
+        variant: "default".into(),
+        ..Default::default()
+    });
+    let key_before = specimen_key(&initial);
+    let pres = config::PreviewPresentation {
+        version: config::PRESENTATION_VERSION,
+        mode: ThemeMode::Dark,
+        light_variant: "rose-pine-dawn".into(),
+        dark_variant: "rose-pine-moon".into(),
+        contrast: 75.0,
+    };
+    let encoded = config::encode_presentation(&pres);
+    let decoded = config::parse_presentation(&encoded);
+    assert_eq!(decoded, Some(pres));
+    assert_eq!(specimen_key(&initial), key_before);
 }

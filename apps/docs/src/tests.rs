@@ -312,6 +312,16 @@ fn top_level_routes_render_via_ssr() {
         getting_started.contains("AriadyneStyles"),
         "getting-started missing AriadyneStyles snippet"
     );
+    assert!(
+        getting_started.contains(r#"data-slot="theme-scope""#)
+            && getting_started.contains("Rosé Pine")
+            && getting_started.contains("Botanical (custom)"),
+        "getting-started missing ThemeScope cards"
+    );
+    assert!(
+        !getting_started.contains("#faf5eb") && !getting_started.contains("#20262b"),
+        "getting-started must not keep hardcoded inline preview hexes"
+    );
 
     let catalog = render_route("/docs");
     assert!(
@@ -409,9 +419,48 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
         r#"data-slot="living-link""#,
         r#"data-slot="breadcrumb""#,
         r#"data-slot="reading-trail""#,
+        r#"data-slot="theme-scope""#,
     ] {
         assert!(button_page.contains(slot), "button page missing {slot}");
     }
+
+    let appearance_page = render_route("/docs/appearance");
+    for expected in [
+        r#"data-slot="theme-scope""#,
+        "ThemeScope",
+        "ThemeSpec",
+        "rose_pine_theme",
+    ] {
+        assert!(
+            appearance_page.contains(expected),
+            "appearance page missing {expected}"
+        );
+    }
+    let appearance_guide = examples::guide("appearance").expect("missing appearance guide");
+    let appearance_code =
+        examples::example_code("appearance", &PreviewConfig::from_guide(appearance_guide));
+    for expected in [
+        "ThemeScope",
+        "ThemeSpec",
+        "Rgb::parse_hex",
+        "rose_pine_theme",
+        "ROSE_PINE_ATTRIBUTION",
+    ] {
+        assert!(
+            appearance_code.contains(expected),
+            "appearance code snippet missing {expected}"
+        );
+    }
+    for removed in ["AppearanceSettings", "PaletteName", "ChartRingColor"] {
+        assert!(
+            !appearance_page.contains(removed),
+            "appearance page kept stale export {removed}"
+        );
+    }
+
+    let chart_page = render_route("/docs/chart");
+    assert!(chart_page.contains("ChartRingRole"));
+    assert!(!chart_page.contains("ChartRingColor"));
 
     let dialog_page = render_route("/docs/dialog");
     assert!(dialog_page.contains("docs-embed-frame") && dialog_page.contains("name=dialog"));

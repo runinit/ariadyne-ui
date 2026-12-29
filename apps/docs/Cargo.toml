@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 ariadyne-ui = { path = "../../crates/ariadyne-ui", default-features = false, features = ["core", "overlays", "effects"] }
 dioxus = { workspace = true, features = ["minimal", "lib", "devtools", "logger", "web", "router"] }
+serde_json.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = [
     "Clipboard",

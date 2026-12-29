@@ -7,6 +7,7 @@ use crate::{
 };
 use ariadyne_ui::{
     Slot,
+    theme::{ThemeMode, ThemeScope},
     ui::{
         AmbientBackground, AmbientBackgroundVariant, AnimatedIcon, Button, ButtonSize,
         ButtonVariant, Card, CardSize, CardVariant, ControlRadius, CopyButton, DepthBackground,
@@ -282,7 +283,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     };
     let code = examples::example_code(&name, &snapshot);
     let mode = theme();
-    let stage_mode = (mode != "auto").then_some(mode.clone());
+    let stage_mode_override = use_memo(move || ThemeMode::parse(&theme()));
     let copy = code.clone();
     let has_controls = guide.variants.len() > 1
         || guide.sizes.len() > 1
@@ -489,7 +490,9 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                             }
                         }
                     }
-                    div { class: "docs-preview-stage", "data-mode": stage_mode,
+                    ThemeScope {
+                        class: "docs-preview-stage",
+                        mode: stage_mode_override,
                         div {
                             class: "docs-stage-bg",
                             aria_hidden: "true",

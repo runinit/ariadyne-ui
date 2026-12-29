@@ -6,6 +6,7 @@ use crate::{
     preview::{PrimaryEmbedReady, StageMode},
     theme::use_docs_theme,
 };
+use ariadyne_ui::theme::ThemeMode;
 pub(crate) use config::EmbedConfig;
 use dioxus::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
@@ -205,10 +206,24 @@ pub(super) fn EmbedFrame(
     #[props(default)] defer: bool,
 ) -> Element {
     let global = use_docs_theme().mode;
-    let mode = try_consume_context::<StageMode>()
+    let theme_ctx = ariadyne_ui::theme::use_theme();
+    let stage_mode_override = try_consume_context::<StageMode>()
         .map(|stage| (stage.0)())
-        .filter(|m| m != "auto")
-        .unwrap_or_else(|| global().as_str().into());
+        .and_then(|m| ThemeMode::parse(&m));
+    let effective_mode = stage_mode_override.unwrap_or_else(&*global);
+    let prefs = theme_ctx.map(|ctx| (ctx.preferences)()).unwrap_or_default();
+    let presentation = config::PreviewPresentation {
+        version: config::PRESENTATION_VERSION,
+        mode: effective_mode,
+        light_variant: prefs.light_variant,
+        dark_variant: prefs.dark_variant,
+        contrast: if prefs.contrast.is_finite() {
+            prefs.contrast.clamp(0.0, 100.0)
+        } else {
+            60.0
+        },
+    };
+    let mode = effective_mode.as_str();
     let ready_ctx = try_consume_context::<PrimaryEmbedReady>();
     let title = format!(
         "Ariadyne {} example",
@@ -261,6 +276,8 @@ pub(super) fn EmbedFrame(
         760
     } else if request.name == "adjuster" {
         3400
+    } else if request.name == "appearance" {
+        1800
     } else if matches!(request.name.as_str(), "bento-builder" | "bento-grid") {
         if request.compact { 1200 } else { 2400 }
     } else if matches!(
@@ -288,6 +305,7 @@ pub(super) fn EmbedFrame(
     let mut latest_query = use_hook(|| CopyValue::new(String::new()));
     let mut latest_mode = use_hook(|| CopyValue::new(String::new()));
     let mut latest_name = use_hook(|| CopyValue::new(request.name.clone()));
+    let mut latest_presentation = use_hook(|| CopyValue::new(presentation.clone()));
     let mut handoff = use_signal(Handoff::default);
     let mut timer = use_hook(|| CopyValue::new(None::<Deadline>));
     let mut activated = use_signal(|| hash_match);
@@ -301,11 +319,12 @@ pub(super) fn EmbedFrame(
     } else {
         None
     };
-    if *latest_query.read() != query || *latest_mode.read() != mode {
+    if *latest_query.read() != query {
         let changed_route = *latest_name.read() != request.name;
         latest_name.set(request.name.clone());
         latest_query.set(query.clone());
-        latest_mode.set(mode.clone());
+        latest_mode.set(mode.to_string());
+        latest_presentation.set(presentation.clone());
         handoff.write().advance(changed_route);
         timer.set(None);
         if changed_route {
@@ -314,6 +333,11 @@ pub(super) fn EmbedFrame(
         if let Some(mut ready) = notify_primary {
             ready.0.set(false);
         }
+    } else if *latest_presentation.read() != presentation {
+        // Presentation edits (mode, palette, contrast) travel over a separate message
+        // so live demos never advance handoff, lose readiness, or remount.
+        latest_presentation.set(presentation.clone());
+        latest_mode.set(mode.to_string());
     }
     let current = handoff();
     let id = current.id;
@@ -360,10 +384,24 @@ pub(super) fn EmbedFrame(
             let _ = child.post_message(&data.into(), &origin);
         }
     });
+    let send_presentation = use_callback(move |pres: config::PreviewPresentation| {
+        if *listening.read()
+            && let Some(child) = frame
+                .peek()
+                .as_ref()
+                .and_then(HtmlIFrameElement::content_window)
+            && let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok())
+        {
+            let data = config::encode_presentation(&pres);
+            let _ = child.post_message(&data.into(), &origin);
+        }
+    });
     let receive = use_callback(move |msg: String| {
         if msg == config::LISTENING {
             listening.set(true);
             send.call(());
+            let pres = latest_presentation.read().clone();
+            send_presentation.call(pres);
             return;
         }
         let Some((reply_id, px, mounted)) = config::parse_reply(&msg) else {
@@ -386,12 +424,14 @@ pub(super) fn EmbedFrame(
         }
     });
     let recover = use_callback({
-        let initial_src = initial_src.clone();
+        let prefix = prefix.clone();
         move |expired| {
             if handoff.peek().pending(expired) {
                 listening.set(false);
                 frame.set(None);
-                src.set(initial_src.clone());
+                let query = latest_query.read().clone();
+                let mode = latest_mode.read().clone();
+                src.set(format!("{prefix}/embed/?{query}&mode={mode}"));
                 height.set(initial_height);
                 handoff.write().recoveries += 1;
             }
@@ -402,6 +442,9 @@ pub(super) fn EmbedFrame(
         if notify_primary.is_some() && handoff.peek().pending(id) {
             timer.set(deadline(id, recover));
         }
+    }));
+    use_effect(use_reactive((&presentation,), move |(pres,)| {
+        send_presentation.call(pres);
     }));
     debug_assert!(
         request.widget.is_some() || !super::is_inline(&request.name),

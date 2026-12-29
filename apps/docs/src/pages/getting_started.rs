@@ -10,6 +10,10 @@ use crate::{
 };
 use ariadyne_ui::{
     Slot,
+    theme::{
+        ColorParseError, Rgb, RoleOverrides, ThemeAccents, ThemeMode, ThemeScope, ThemeSpec,
+        ThemeSurfaces, ThemeVariant, grove_theme,
+    },
     ui::{
         Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
         AnimatedIcon, Badge, BadgeVariant, Button, ButtonVariant, Card, CardSize, CardVariant,
@@ -76,11 +80,67 @@ dx build --package docs --web --release
 # Production release bundle for a GitHub Pages project site
 dx build --package docs --web --release --base-path /ariadyne-ui"#;
 
+fn custom_preview_theme() -> ThemeSpec {
+    let parsed = (|| -> Result<ThemeSpec, ColorParseError> {
+        let accents = ThemeAccents {
+            pink: Rgb::parse_hex("#c9899b")?,
+            olive: Rgb::parse_hex("#7ea36d")?,
+            blue: Rgb::parse_hex("#6a98a8")?,
+            yellow: Rgb::parse_hex("#d8b96a")?,
+        };
+        Ok(ThemeSpec {
+            id: "botanical-custom".to_string(),
+            name: "Botanical (custom)".to_string(),
+            description: "Custom Rust ThemeSpec built with checked Rgb::parse_hex".to_string(),
+            attribution: None,
+            light: ThemeVariant {
+                id: "botanical-custom-light".to_string(),
+                name: "Botanical Light".to_string(),
+                mode: ThemeMode::Light,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#f3f7f2")?,
+                    paper: Rgb::parse_hex("#ffffff")?,
+                    inset: Rgb::parse_hex("#e1ebe0")?,
+                },
+                foreground_seed: Rgb::parse_hex("#4d5c50")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            dark: ThemeVariant {
+                id: "botanical-custom-dark".to_string(),
+                name: "Botanical Dark".to_string(),
+                mode: ThemeMode::Dark,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#131b15")?,
+                    paper: Rgb::parse_hex("#1c271f")?,
+                    inset: Rgb::parse_hex("#26352a")?,
+                },
+                foreground_seed: Rgb::parse_hex("#99ad9c")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            extra_variants: Vec::new(),
+        })
+    })();
+    parsed.unwrap_or_else(|_| grove_theme())
+}
+
 #[component]
 pub(crate) fn GettingStarted() -> Element {
     let mut presses = use_signal(|| 0u32);
     let live = done_count();
     let total = total_count();
+    let custom_theme = use_hook(custom_preview_theme);
 
     rsx! {
         div { class: "story-page",
@@ -169,20 +229,46 @@ pub(crate) fn GettingStarted() -> Element {
                             code { "data-mode=\"dark\"" }
                             " on "
                             code { "document.documentElement" }
+                            ", wrap isolated subtrees in "
+                            code { "ThemeScope" }
+                            " for built-in palettes like Rosé Pine or a custom Rust "
+                            code { "ThemeSpec" }
                             ", or wire "
                             code { "ThemeToggle" }
                             " to "
                             code { "apply_theme" }
                             " for an organic View Transition reveal."
                         }
-                        div { class: "docs-paper-pair", aria_hidden: "true",
-                            Card { size: CardSize::Sm, style: "background:#faf5eb;color:#171b1c",
-                                "Aa"
-                                small { "Paper (light)" }
+                        div { class: "docs-paper-pair",
+                            ThemeScope {
+                                theme_id: Some("paper".to_string()),
+                                mode: Some(ThemeMode::Light),
+                                Card {
+                                    size: CardSize::Sm,
+                                    style: "background:var(--v-canvas);color:var(--v-text);border-color:var(--v-border)",
+                                    "Aa"
+                                    small { "Paper (light)" }
+                                }
                             }
-                            Card { size: CardSize::Sm, style: "background:#20262b;color:#f7efe1",
-                                "Aa"
-                                small { "After hours (dark)" }
+                            ThemeScope {
+                                theme_id: Some("rose-pine".to_string()),
+                                mode: Some(ThemeMode::Dark),
+                                Card {
+                                    size: CardSize::Sm,
+                                    style: "background:var(--v-canvas);color:var(--v-text);border-color:var(--v-border)",
+                                    "Aa"
+                                    small { "Rosé Pine (dark)" }
+                                }
+                            }
+                            ThemeScope {
+                                theme: Some(custom_theme),
+                                mode: Some(ThemeMode::Light),
+                                Card {
+                                    size: CardSize::Sm,
+                                    style: "background:var(--v-canvas);color:var(--v-text);border-color:var(--v-border)",
+                                    "Aa"
+                                    small { "Botanical (custom)" }
+                                }
                             }
                         }
                         Alert {
