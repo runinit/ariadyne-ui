@@ -771,6 +771,10 @@ name = "theme_toggle"
 required-features = ["primitives"]
 
 [[test]]
+name = "theme_tokens_drift"
+required-features = ["primitives"]
+
+[[test]]
 name = "toast"
 required-features = ["overlays"]
 

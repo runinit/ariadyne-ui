@@ -850,3 +850,194 @@ fn webgl_ssr_fallbacks_and_structural_determinism() {
         "preview-canvas subtree must exclude the sibling code panel: {canvas}"
     );
 }
+
+#[cfg(feature = "primitives")]
+#[test]
+fn theme_scope_ssr_structural_determinism() {
+    use ariadyne_ui::theme::{
+        Rgb, RoleOverrides, ThemeAccents, ThemeMode, ThemeScope, ThemeSpec, ThemeSurfaces,
+        ThemeVariant, paper_theme, tide_theme,
+    };
+
+    fn app() -> Element {
+        let custom = ThemeSpec {
+            id: "meadow".to_string(),
+            name: "Meadow".to_string(),
+            description: "Custom checked-Rgb theme".to_string(),
+            attribution: None,
+            light: ThemeVariant {
+                id: "meadow-light".to_string(),
+                name: "Meadow Light".to_string(),
+                mode: ThemeMode::Light,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#f5f9f2").expect("valid meadow canvas"),
+                    paper: Rgb::WHITE,
+                    inset: Rgb::parse_hex("#e4ede0").expect("valid meadow inset"),
+                },
+                foreground_seed: Rgb::parse_hex("#526050").expect("valid meadow seed"),
+                ink_pole: None,
+                accents: ThemeAccents {
+                    pink: Rgb::parse_hex("#eab2c8").expect("valid meadow pink"),
+                    olive: Rgb::parse_hex("#a8c78a").expect("valid meadow olive"),
+                    blue: Rgb::parse_hex("#9cc4e8").expect("valid meadow blue"),
+                    yellow: Rgb::parse_hex("#f0d77d").expect("valid meadow yellow"),
+                },
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            dark: ThemeVariant {
+                id: "meadow-dark".to_string(),
+                name: "Meadow Dark".to_string(),
+                mode: ThemeMode::Dark,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#121814").expect("valid meadow dark canvas"),
+                    paper: Rgb::parse_hex("#1d2620").expect("valid meadow dark paper"),
+                    inset: Rgb::parse_hex("#29342c").expect("valid meadow dark inset"),
+                },
+                foreground_seed: Rgb::parse_hex("#88998c").expect("valid meadow dark seed"),
+                ink_pole: None,
+                accents: ThemeAccents {
+                    pink: Rgb::parse_hex("#eab2c8").expect("valid meadow pink"),
+                    olive: Rgb::parse_hex("#a8c78a").expect("valid meadow olive"),
+                    blue: Rgb::parse_hex("#9cc4e8").expect("valid meadow blue"),
+                    yellow: Rgb::parse_hex("#f0d77d").expect("valid meadow yellow"),
+                },
+                semantics: None,
+                charts: None,
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            extra_variants: Vec::new(),
+        };
+
+        rsx! {
+            ThemeScope {
+                id: "ssr-outer-paper",
+                theme: Some(paper_theme()),
+                mode: Some(ThemeMode::Light),
+                contrast: Some(60.0),
+                ThemeScope {
+                    id: "ssr-inner-tide",
+                    theme: Some(tide_theme()),
+                    mode: Some(ThemeMode::Dark),
+                    contrast: Some(75.0),
+                    span { "Inner Tide" }
+                }
+                ThemeScope {
+                    id: "ssr-custom-meadow",
+                    theme: Some(custom),
+                    mode: Some(ThemeMode::Light),
+                    contrast: Some(60.0),
+                    span { "Custom Meadow" }
+                }
+            }
+        }
+    }
+
+    let html = assert_ssr_deterministic("theme-scope-nested", app);
+    let mut canvas_by_id = HashMap::new();
+    for_each_start_tag(&html, |tag| {
+        let mut id = None;
+        let mut slot = None;
+        let mut style = None;
+        for_each_attr(tag, |attr_name, value| match attr_name {
+            "id" => id = Some(value),
+            "data-slot" => slot = Some(value),
+            "style" => style = Some(value),
+            _ => {}
+        });
+        if slot == Some("theme-scope")
+            && let Some(elem_id) = id
+            && let Some(style_str) = style
+            && let Some(canvas) = style_str
+                .split(';')
+                .filter_map(|decl| decl.split_once(':'))
+                .find(|(k, _)| k.trim() == "--v-canvas")
+                .map(|(_, v)| v.trim().to_string())
+        {
+            canvas_by_id.insert(elem_id.to_string(), canvas);
+        }
+    });
+    assert_eq!(
+        canvas_by_id.get("ssr-outer-paper").map(String::as_str),
+        Some("#f8f6f1")
+    );
+    assert_eq!(
+        canvas_by_id.get("ssr-inner-tide").map(String::as_str),
+        Some("#101b24")
+    );
+    assert_eq!(
+        canvas_by_id.get("ssr-custom-meadow").map(String::as_str),
+        Some("#f5f9f2")
+    );
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn appearance_ssr_structural_determinism_and_aria_links() {
+    use ariadyne_ui::ui::{AppearanceControls, AppearanceProvider};
+    use std::collections::HashSet;
+
+    fn app() -> Element {
+        rsx! {
+            AppearanceProvider {
+                AppearanceControls {}
+            }
+        }
+    }
+
+    let html = assert_ssr_deterministic("appearance", app);
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="appearance-controls""#,
+            r#"role="combobox""#,
+            r#"role="slider""#,
+        ],
+    );
+
+    let mut ids = HashSet::new();
+    let mut for_refs = Vec::new();
+    let mut labelledby_refs = Vec::new();
+    for_each_start_tag(&html, |tag| {
+        for_each_attr(tag, |attr_name, value| match attr_name {
+            "id" if !value.is_empty() => {
+                ids.insert(value.to_string());
+            }
+            "for" if !value.is_empty() => {
+                for_refs.push(value.to_string());
+            }
+            "aria-labelledby" if !value.is_empty() => {
+                for token in value.split_ascii_whitespace() {
+                    labelledby_refs.push(token.to_string());
+                }
+            }
+            _ => {}
+        });
+    });
+
+    assert!(
+        !for_refs.is_empty(),
+        "expected at least one label[for] reference in AppearanceControls"
+    );
+    assert!(
+        !labelledby_refs.is_empty(),
+        "expected at least one aria-labelledby reference in AppearanceControls"
+    );
+    for target in &for_refs {
+        assert!(
+            ids.contains(target),
+            "label[for]={target:?} did not resolve to any mounted id"
+        );
+    }
+    for target in &labelledby_refs {
+        assert!(
+            ids.contains(target),
+            "aria-labelledby={target:?} did not resolve to any mounted id"
+        );
+    }
+}

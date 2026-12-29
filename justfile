@@ -12,6 +12,10 @@ upstream:
 css:
     python3 tools/css.py
 
+# Regenerate the default Paper token blocks in tokens.css
+tokens:
+    python3 tools/tokens.py
+
 # Regenerate docs/INVENTORY.md
 inventory:
     python3 tools/inventory.py
@@ -173,6 +177,7 @@ check: generated fmt native wasm
 [private]
 generated:
     python3 tools/css.py --check
+    python3 tools/tokens.py --check
     test ! -d upstream || python3 tools/inventory.py --check
     test ! -d upstream || test ! -d tools/node_modules || node tools/icons.mjs --check
 
