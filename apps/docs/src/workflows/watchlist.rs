@@ -8,12 +8,12 @@ use ariadyne_ui::blocks::order::{
 };
 use ariadyne_ui::blocks::virtual_table::{
     DEFAULT_COMPACT_ROW_HEIGHT_PX, DEFAULT_OVERSCAN_ROWS, DEFAULT_STANDARD_ROW_HEIGHT_PX,
-    DEFAULT_VIEWPORT_HEIGHT_PX, VirtualListViewport, VirtualTableCell, VirtualTableHeaderCell,
-    VirtualTableRow, VirtualTableShell, WatchlistInstrument, apply_watchlist_tick,
-    compute_virtual_window, density_row_height_px, generate_batch_ticks,
+    DEFAULT_VIEWPORT_HEIGHT_PX, QuoteDirection, VirtualListViewport, VirtualTableCell,
+    VirtualTableHeaderCell, VirtualTableRow, VirtualTableShell, WatchlistInstrument,
+    apply_watchlist_tick, compute_virtual_window, density_row_height_px, generate_batch_ticks,
     generate_watchlist_instruments, use_stream_interval,
 };
-use ariadyne_ui::theme::{Density, MotionPolicy, use_theme};
+use ariadyne_ui::theme::{Density, ExecutionTone, MotionPolicy, use_theme};
 use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
@@ -399,6 +399,18 @@ pub(crate) fn WatchlistWorkflow(
     let selected_direction_str = selected_inst
         .as_ref()
         .map_or("flat", |inst| inst.last_direction.as_str());
+    let selected_last_tone = match selected_inst.as_ref().map(|inst| inst.last_direction) {
+        Some(QuoteDirection::Up) => NumericTone::Up,
+        Some(QuoteDirection::Down) => NumericTone::Down,
+        _ => NumericTone::Flat,
+    };
+    let selected_change_bps = selected_inst
+        .as_ref()
+        .map_or(0, |inst| inst.change_bps.as_i32());
+    let selected_change_display = selected_inst.as_ref().map_or_else(
+        || "0.00%".to_string(),
+        |inst| inst.change_bps.format_percent(),
+    );
 
     let price_state = order_price.read().clone();
     let price_error_text = price_state.error.map(MoneyParseError::message);
@@ -410,6 +422,23 @@ pub(crate) fn WatchlistWorkflow(
     let cur_qty_draft = qty_draft();
     let primary_surface = cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0));
     let cur_status = order_status();
+    let exec_tone = if cur_status.starts_with("Staged") || cur_status.starts_with("Synced") {
+        ExecutionTone::Filled
+    } else {
+        ExecutionTone::Working
+    };
+    let exec_tone_label = match exec_tone {
+        ExecutionTone::Filled => "Filled",
+        ExecutionTone::Working => "Working",
+        ExecutionTone::Partial => "Partial",
+        ExecutionTone::Stale => "Stale",
+        ExecutionTone::Rejected => "Rejected",
+    };
+    let exec_tone_style = format!(
+        "color:{};background:{};",
+        exec_tone.css_var(),
+        exec_tone.bg_css_var()
+    );
 
     rsx! {
         div { class: "v-block-vtable-layout", "data-testid": "watchlist-workflow",
@@ -533,14 +562,23 @@ pub(crate) fn WatchlistWorkflow(
                             }
                             CardDescription { "{selected_name}" }
                         }
-                        Badge {
-                            "data-testid": "watchlist-selected-last",
-                            variant: BadgeVariant::Cream,
-                            size: BadgeSize::Sm,
-                            span {
-                                class: "v-block-vtable-dir",
-                                "data-dir": selected_direction_str,
-                                "{selected_last_display}"
+                        div { class: "v-block-row",
+                            Badge {
+                                "data-testid": "watchlist-selected-last",
+                                variant: BadgeVariant::Cream,
+                                size: BadgeSize::Sm,
+                                NumericText {
+                                    align: NumericAlign::End,
+                                    tone: selected_last_tone,
+                                    "data-dir": selected_direction_str,
+                                    "{selected_last_display}"
+                                }
+                            }
+                            ChangeIndicator {
+                                "data-testid": "watchlist-selected-change",
+                                direction: ChangeDirection::from_i32(selected_change_bps),
+                                value: selected_change_display,
+                                soft: true,
                             }
                         }
                     }
@@ -624,10 +662,10 @@ pub(crate) fn WatchlistWorkflow(
 
                     div { class: "v-block-row-between",
                         span { class: "wf-status-line", "Estimated notional" }
-                        strong {
-                            class: "v-block-tabular",
+                        NumericText {
+                            align: NumericAlign::End,
                             "data-testid": "watchlist-order-notional",
-                            "{notional_display}"
+                            strong { "{notional_display}" }
                         }
                     }
 
@@ -702,12 +740,21 @@ pub(crate) fn WatchlistWorkflow(
                         }
                     }
 
-                    p {
-                        class: "v-block-status-line",
-                        role: "status",
-                        aria_live: "polite",
-                        "data-testid": "watchlist-order-status",
-                        "{cur_status}"
+                    div { class: "v-block-row",
+                        Badge {
+                            "data-testid": "watchlist-exec-tone",
+                            "data-exec-tone": exec_tone.as_str(),
+                            size: BadgeSize::Sm,
+                            style: exec_tone_style,
+                            "{exec_tone_label}"
+                        }
+                        p {
+                            class: "v-block-status-line",
+                            role: "status",
+                            aria_live: "polite",
+                            "data-testid": "watchlist-order-status",
+                            "{cur_status}"
+                        }
                     }
                 }
             }
@@ -734,18 +781,14 @@ fn WatchlistRow(
     let row_sector = inst.sector.clone();
     let inst_last_cents = inst.last_cents;
     let last_display = format_money_cents(inst.last_cents);
-    let bid_ask_display = format!(
-        "{} / {}",
-        format_money_cents(inst.bid_cents),
-        format_money_cents(inst.ask_cents),
-    );
+    let bid_display = format_money_cents(inst.bid_cents);
+    let ask_display = format_money_cents(inst.ask_cents);
     let change_display = inst.change_bps.format_percent();
-    let change_dir = if inst.change_bps.as_i32() > 0 {
-        "up"
-    } else if inst.change_bps.as_i32() < 0 {
-        "down"
-    } else {
-        "flat"
+    let change_direction = ChangeDirection::from_i32(inst.change_bps.as_i32());
+    let last_tone = match inst.last_direction {
+        QuoteDirection::Up => NumericTone::Up,
+        QuoteDirection::Down => NumericTone::Down,
+        QuoteDirection::Flat => NumericTone::Flat,
     };
     let last_dir = inst.last_direction.as_str();
     let volume_display = inst.volume.to_string();
@@ -806,21 +849,43 @@ fn WatchlistRow(
             }
             VirtualTableCell { "{row_sector}" }
             VirtualTableCell { numeric: true,
-                span {
-                    class: "v-block-vtable-dir",
+                NumericText {
+                    align: NumericAlign::End,
+                    tone: last_tone,
+                    min_chars: Some(8),
                     "data-dir": last_dir,
                     "{last_display}"
                 }
             }
-            VirtualTableCell { numeric: true, class: "v-block-tabular", "{bid_ask_display}" }
             VirtualTableCell { numeric: true,
-                span {
-                    class: "v-block-vtable-dir",
-                    "data-dir": change_dir,
-                    "{change_display}"
+                span { class: "v-block-row", style: "justify-content:flex-end;gap:0.35rem",
+                    NumericText {
+                        align: NumericAlign::End,
+                        tone: NumericTone::Bid,
+                        "{bid_display}"
+                    }
+                    span { class: "v-block-metric-label", "/" }
+                    NumericText {
+                        align: NumericAlign::End,
+                        tone: NumericTone::Ask,
+                        "{ask_display}"
+                    }
                 }
             }
-            VirtualTableCell { numeric: true, class: "v-block-tabular", "{volume_display}" }
+            VirtualTableCell { numeric: true,
+                ChangeIndicator {
+                    direction: change_direction,
+                    value: change_display,
+                    soft: false,
+                }
+            }
+            VirtualTableCell { numeric: true,
+                NumericText {
+                    align: NumericAlign::End,
+                    tone: NumericTone::Muted,
+                    "{volume_display}"
+                }
+            }
             VirtualTableCell {
                 div {
                     onclick: move |ev: MouseEvent| ev.stop_propagation(),

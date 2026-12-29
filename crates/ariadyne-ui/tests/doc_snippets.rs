@@ -16,11 +16,15 @@ use ariadyne_ui::motion::theme_transition::{
     ThemeChangeDetails, ThemeMode, ThemeRevealOptions, apply_theme,
 };
 use ariadyne_ui::prelude::{
-    AriadyneStyles, Density, MotionPolicy, PresentationPreset, Rgb, SurfaceStyle, ThemeAccents,
-    ThemeScope, ThemeSpec, ThemeSurfaces, ThemeVariant,
+    AriadyneStyles, ChangeDirection, ChangeIndicator, Density, ExecutionTone, MarketRole,
+    MotionPolicy, NumericAlign, NumericText, NumericTone, PresentationPreset, Rgb, SurfaceStyle,
+    ThemeAccents, ThemePreferences, ThemeScope, ThemeSpec, ThemeSurfaces, ThemeVariant,
 };
 use ariadyne_ui::theme::{rose_pine_moon_theme, rose_pine_theme};
-use ariadyne_ui::ui::{Button, ButtonType, ButtonVariant, Input, Separator, ThemeToggle};
+use ariadyne_ui::ui::{
+    Badge, Button, ButtonType, ButtonVariant, Card, Input, Separator, Tabs, TabsContent, TabsList,
+    TabsTrigger, Textarea, ThemeToggle,
+};
 use common::assert_has;
 use dioxus::prelude::*;
 
@@ -584,6 +588,200 @@ fn full_tier_composed_workspace_snippet() {
             r#"data-slot="select""#,
             r#"data-slot="table-container""#,
             "Throughput",
+        ],
+    );
+}
+
+#[test]
+fn theme_scope_surface_inheritance_snippet() {
+    let html = common::render(|| {
+        rsx! {
+            ThemeScope {
+                surface: SurfaceStyle::cut_diagonal(8.0),
+                Button { "Inherited cut" }
+                Button {
+                    surface: SurfaceStyle::pill(),
+                    "Pill override"
+                }
+                Card { "Scoped card" }
+                Badge { "Scoped badge" }
+                Input { placeholder: "Scoped input" }
+                Textarea { placeholder: "Scoped textarea" }
+                Tabs {
+                    default_value: "overview",
+                    TabsList {
+                        TabsTrigger { value: "overview", "Overview" }
+                    }
+                    TabsContent { value: "overview", "Overview panel" }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
+            r#"data-surface-role="action""#,
+            r#"data-surface-role="panel""#,
+            r#"data-surface-role="badge""#,
+            r#"data-surface-role="field""#,
+            "--v-control-radius:999px;",
+        ],
+    );
+}
+
+#[test]
+fn financial_typography_and_market_roles_snippet() {
+    let html = common::render(|| {
+        let up_var = MarketRole::Up.css_var();
+        let filled_var = ExecutionTone::Filled.css_var();
+        rsx! {
+            div {
+                style: "color:{up_var};background:{filled_var};",
+                NumericText {
+                    align: NumericAlign::End,
+                    tone: NumericTone::Bid,
+                    min_chars: Some(8),
+                    "101.25"
+                }
+                NumericText {
+                    align: NumericAlign::End,
+                    tone: NumericTone::Ask,
+                    min_chars: Some(8),
+                    "101.30"
+                }
+                NumericText {
+                    align: NumericAlign::End,
+                    tone: NumericTone::Up,
+                    min_chars: Some(8),
+                    "101.28"
+                }
+                ChangeIndicator {
+                    direction: ChangeDirection::Up,
+                    value: "1.25%",
+                    soft: true,
+                }
+                ChangeIndicator {
+                    direction: ChangeDirection::Down,
+                    value: "0.45%",
+                    soft: true,
+                }
+                ChangeIndicator {
+                    direction: ChangeDirection::Flat,
+                    value: "0.00%",
+                    soft: true,
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="numeric-text""#,
+            r#"data-slot="change-indicator""#,
+            r#"data-direction="up""#,
+            "Up",
+            "+1.25%",
+            "var(--v-market-up)",
+            "var(--v-exec-filled)",
+        ],
+    );
+}
+
+#[test]
+fn theme_scope_saved_density_and_motion_preferences_snippet() {
+    let html = common::render(|| {
+        let prefs = ThemePreferences {
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
+            ..ThemePreferences::for_theme("tide", 70.0)
+        };
+        rsx! {
+            ThemeScope {
+                preferences: Some(prefs),
+                "Saved density and motion scope"
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-theme="tide""#,
+            r#"data-density="compact""#,
+            r#"data-motion-policy="reduced""#,
+            r#"data-flow="off""#,
+            r#"data-motion="off""#,
+        ],
+    );
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn overlays_surface_inheritance_and_portaled_toast_snippet() {
+    use ariadyne_ui::ui::{
+        Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DropdownMenu,
+        DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Popover, PopoverContent,
+        PopoverTrigger, Toast, ToastProvider, ToastTitle, ToastViewport,
+    };
+
+    let html = common::render(|| {
+        rsx! {
+            ToastProvider {
+                ThemeScope {
+                    mode: Some(ThemeMode::Dark),
+                    density: Some(Density::Compact),
+                    motion: Some(MotionPolicy::Reduced),
+                    surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                    Dialog {
+                        open: Some(true),
+                        DialogContent {
+                            force_mount: Some(true),
+                            DialogHeader {
+                                DialogTitle { "Scoped dialog" }
+                                DialogDescription { "Inherited overlay surface" }
+                            }
+                        }
+                    }
+                    Popover {
+                        open: Some(true),
+                        PopoverTrigger { "Open" }
+                        PopoverContent {
+                            force_mount: Some(true),
+                            "Scoped popover"
+                        }
+                    }
+                    DropdownMenu {
+                        open: Some(true),
+                        DropdownMenuTrigger { "Menu" }
+                        DropdownMenuContent {
+                            force_mount: Some(true),
+                            DropdownMenuItem { text_value: "Action", "Action" }
+                        }
+                    }
+                    Toast {
+                        open: Some(true),
+                        ToastTitle { "Order filled" }
+                    }
+                }
+                ToastViewport {}
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-surface-cut="true""#,
+            r#"data-surface-role="overlay""#,
+            r#"data-slot="dialog-content""#,
+            r#"data-slot="popover-content""#,
+            r#"data-slot="dropdown-menu-content""#,
+            r#"data-slot="toast""#,
+            r#"data-density="compact""#,
+            r#"data-motion-policy="reduced""#,
+            r#"data-flow="off""#,
+            r#"data-motion="off""#,
+            "--v-cut-se:8px;",
         ],
     );
 }

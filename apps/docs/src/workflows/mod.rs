@@ -12,10 +12,12 @@ use crate::{
     theme::use_docs_theme,
 };
 use ariadyne_ui::{
+    Slot,
     theme::{Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeMode, ThemeScope, use_theme},
     ui::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Tabs, TabsContent,
-        TabsList, TabsTrigger, TabsVariant,
+        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Dialog, DialogClose,
+        DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+        SurfaceStyle, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant,
     },
 };
 use dioxus::prelude::*;
@@ -54,6 +56,7 @@ pub(crate) fn Workflows() -> Element {
     let mut density_choice = use_signal(|| Density::Standard);
     let mut motion_choice = use_signal(|| MotionPolicy::Inherit);
     let mut cut_primary = use_signal(|| false);
+    let mut scope_cut = use_signal(|| false);
     let active_tab = use_signal(|| "dashboard".to_string());
 
     let custom_for_memo = custom_spec.clone();
@@ -64,6 +67,7 @@ pub(crate) fn Workflows() -> Element {
     let scope_mode = use_memo(move || Some(mode_choice()));
     let scope_density = use_memo(move || Some(density_choice()));
     let scope_motion = use_memo(move || Some(motion_choice()));
+    let scope_surface = use_memo(move || scope_cut().then(|| SurfaceStyle::cut_diagonal(8.0)));
 
     rsx! {
         div { class: "story-page",
@@ -203,6 +207,14 @@ pub(crate) fn Workflows() -> Element {
                             onclick: move |_| cut_primary.toggle(),
                             "Cut primary CTA"
                         }
+                        Button {
+                            "data-testid": "wf-surface-scope-cut",
+                            size: ButtonSize::Sm,
+                            variant: if scope_cut() { ButtonVariant::Secondary } else { ButtonVariant::Outline },
+                            aria_pressed: if scope_cut() { "true" } else { "false" },
+                            onclick: move |_| scope_cut.toggle(),
+                            "Scope cut (8px)"
+                        }
                     }
                 }
 
@@ -214,6 +226,7 @@ pub(crate) fn Workflows() -> Element {
                     mode: scope_mode,
                     density: scope_density,
                     motion: scope_motion,
+                    surface: scope_surface,
                     extra_themes,
                     WorkflowWorkspace { active_tab, cut_primary }
                 }
@@ -241,6 +254,16 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
     let active_motion = theme_ctx
         .map(|ctx| (ctx.motion)().as_str())
         .unwrap_or("inherit");
+    let active_surface =
+        theme_ctx
+            .and_then(|ctx| (ctx.surface)())
+            .map_or("surface: default", |surface| {
+                if surface.uses_polygon_face() {
+                    "surface: cut-8px"
+                } else {
+                    "surface: custom"
+                }
+            });
     let current = active_tab();
 
     rsx! {
@@ -250,6 +273,43 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
             Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "mode: {active_mode}" }
             Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "density: {active_density}" }
             Badge { variant: BadgeVariant::YellowSoft, size: BadgeSize::Sm, "motion: {active_motion}" }
+            Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "{active_surface}" }
+            Dialog {
+                DialogTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            "data-testid": "wf-scope-dialog-trigger",
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    "Scope modal"
+                }
+                DialogContent {
+                    "data-testid": "wf-scope-dialog-content",
+                    show_close_button: true,
+                    DialogHeader {
+                        DialogTitle { "Scoped presentation" }
+                        DialogDescription { "Overlays inherit the active ThemeScope surface geometry." }
+                    }
+                    DialogFooter {
+                        DialogClose {
+                            r#as: move |slot: Slot| rsx! {
+                                Button {
+                                    "data-testid": "wf-scope-dialog-close",
+                                    variant: ButtonVariant::Outline,
+                                    size: ButtonSize::Sm,
+                                    attributes: slot.attributes,
+                                    {slot.children}
+                                }
+                            },
+                            "Close"
+                        }
+                    }
+                }
+            }
         }
 
         Tabs {

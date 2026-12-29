@@ -880,6 +880,89 @@ fn AppearanceShowcase() -> Element {
                 style: "font-size:var(--fs-meta);color:var(--v-text-2);margin:0",
                 "{ROSE_PINE_ATTRIBUTION}"
             }
+            div {
+                "data-testid": "nested-mode-isolation",
+                style: "display:grid;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-card);border:1px solid var(--v-border);background:var(--v-paper)",
+                ThemeScope {
+                    "data-testid": "ref-light-scope",
+                    theme_id: Some("paper".to_string()),
+                    mode: Some(ThemeMode::Light),
+                    style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center;padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                    Badge { "data-testid": "ref-badge-pink-soft", variant: BadgeVariant::PinkSoft, "Pink soft" }
+                    Badge { "data-testid": "ref-badge-dashed", variant: BadgeVariant::Dashed, "Dashed" }
+                    Card { "data-testid": "ref-card-cream", variant: CardVariant::Cream, "Cream card" }
+                    EmptyState { "data-testid": "ref-empty-partial", variant: EmptyStateVariant::Partial, "Partial" }
+                    ButtonGroup {
+                        default_value: Some("a".to_string()),
+                        ButtonGroupItem { "data-testid": "ref-btngroup-active", value: "a", "Active" }
+                    }
+                    Button { "data-testid": "ref-btn-primary", "Primary" }
+                }
+                ThemeScope {
+                    "data-testid": "dark-outer-scope",
+                    theme_id: Some("paper".to_string()),
+                    mode: Some(ThemeMode::Dark),
+                    style: "display:grid;gap:var(--s-2);padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                    ThemeScope {
+                        "data-testid": "light-in-dark-scope",
+                        theme_id: Some("paper".to_string()),
+                        mode: Some(ThemeMode::Light),
+                        style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center;padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                        Badge { "data-testid": "lid-badge-pink-soft", variant: BadgeVariant::PinkSoft, "Pink soft" }
+                        Badge { "data-testid": "lid-badge-dashed", variant: BadgeVariant::Dashed, "Dashed" }
+                        Card { "data-testid": "lid-card-cream", variant: CardVariant::Cream, "Cream card" }
+                        EmptyState { "data-testid": "lid-empty-partial", variant: EmptyStateVariant::Partial, "Partial" }
+                        ButtonGroup {
+                            default_value: Some("a".to_string()),
+                            ButtonGroupItem { "data-testid": "lid-btngroup-active", value: "a", "Active" }
+                        }
+                    }
+                }
+                ThemeScope {
+                    "data-testid": "light-outer-scope",
+                    theme_id: Some("paper".to_string()),
+                    mode: Some(ThemeMode::Light),
+                    style: "display:grid;gap:var(--s-2);padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                    ThemeScope {
+                        "data-testid": "dark-in-light-scope",
+                        theme_id: Some("paper".to_string()),
+                        mode: Some(ThemeMode::Dark),
+                        style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center;padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                        Badge { "data-testid": "dil-badge-pink-soft", variant: BadgeVariant::PinkSoft, "Pink soft" }
+                        Card { "data-testid": "dil-card-cream", variant: CardVariant::Cream, "Cream card" }
+                        Button { "data-testid": "dil-btn-primary", "Primary" }
+                    }
+                }
+            }
+            div {
+                "data-testid": "persisted-scope-probe",
+                style: "display:grid;gap:var(--s-2);padding:var(--s-3);border-radius:var(--r-card);border:1px solid var(--v-border);background:var(--v-paper)",
+                ThemeScope {
+                    "data-testid": "persisted-theme-scope",
+                    storage: ThemeStorage::CustomKey("ariadyne-test-scope-prefs".to_string()),
+                    style: "display:grid;gap:var(--s-2);padding:var(--s-3);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text)",
+                    PersistedScopeReadout {}
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn PersistedScopeReadout() -> Element {
+    let ctx = use_theme();
+    let active_theme = ctx
+        .map(|c| (c.active_theme_id)())
+        .unwrap_or_else(|| "paper".to_string());
+    let active_density = ctx.map(|c| (c.density)().as_str()).unwrap_or("standard");
+    let active_motion = ctx.map(|c| (c.motion)().as_str()).unwrap_or("inherit");
+    rsx! {
+        div {
+            "data-testid": "persisted-scope-readout",
+            style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
+            Badge { "data-testid": "persisted-badge-theme", size: BadgeSize::Sm, "theme: {active_theme}" }
+            Badge { "data-testid": "persisted-badge-density", size: BadgeSize::Sm, "density: {active_density}" }
+            Badge { "data-testid": "persisted-badge-motion", size: BadgeSize::Sm, "motion: {active_motion}" }
         }
     }
 }
