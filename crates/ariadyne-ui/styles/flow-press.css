@@ -1,4 +1,4 @@
-/* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, and respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill. */
+/* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -1122,6 +1122,11 @@
   animation-duration: 0s;
   animation-delay: 0s;
   animation-iteration-count: 1;
+}
+
+/* Travelling AssemblyPart roots own their GPU transform; prevent @layer cojeev-flow from layering CSS transform transitions onto Avatar/Kbd/etc. while unreleased. */
+.v-assembly-part[data-assembly-released="false"] {
+  transition: none;
 }
 
 /* Motion owns travel and feedback. CSS still supplies colors and layer layout. */

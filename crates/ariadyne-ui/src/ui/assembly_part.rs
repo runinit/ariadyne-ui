@@ -13,11 +13,10 @@ use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
         BROWSER,
-        animation::{Ease, Transition, bezier},
+        animation::{Ease, Lane, Transition, bezier},
         browser::{
             dom::{self, ElementExt, StyleExt},
             frame,
-            lane::LiveLane,
         },
         choreography,
         geometry::push_fixed,
@@ -28,7 +27,7 @@ use crate::{
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     f64::consts::{FRAC_PI_2, TAU},
     fmt,
     rc::Rc,
@@ -344,19 +343,255 @@ fn parse_numbers(text: &str) -> Vec<f64> {
     out
 }
 
-fn format_polygon(points: &ContourPoints) -> String {
-    let mut out = String::with_capacity(CONTOUR_POINTS * 16 + 10);
+/// Measured frame of an [`AssemblyPart`] shared with the particle system.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AssemblyPartFrame {
+    /// Left offset in stage pixels.
+    pub x: f64,
+    /// Top offset in stage pixels.
+    pub y: f64,
+    /// Width in pixels.
+    pub width: f64,
+    /// Height in pixels.
+    pub height: f64,
+    /// Rotation angle in degrees.
+    pub rotation: f64,
+}
+
+impl From<AssemblyRect> for AssemblyPartFrame {
+    fn from(rect: AssemblyRect) -> Self {
+        Self {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            rotation: rect.rotate,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PoseSlot {
+    pub identity: String,
+    pub pose: AssemblyPartFrame,
+    pub present: bool,
+    pub seq: u64,
+}
+
+#[derive(Default)]
+struct AssemblyPoseTableInner {
+    slots: Vec<Option<PoseSlot>>,
+    topology_version: u64,
+    next_seq: u64,
+}
+
+/// Scoped numeric pose buffer updated directly by [`AssemblyPart`] motion and read by particles.
+#[derive(Clone, Default)]
+pub(crate) struct AssemblyPoseTable(Rc<RefCell<AssemblyPoseTableInner>>);
+
+impl PartialEq for AssemblyPoseTable {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl AssemblyPoseTable {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn register(
+        &self,
+        identity: &str,
+        pose: AssemblyPartFrame,
+        present: bool,
+    ) -> PoseSlotGuard {
+        let mut inner = self.0.borrow_mut();
+        inner.next_seq = inner.next_seq.wrapping_add(1);
+        let seq = inner.next_seq;
+        let slot = PoseSlot {
+            identity: identity.to_owned(),
+            pose,
+            present,
+            seq,
+        };
+        let index = if let Some(free) = inner.slots.iter().position(Option::is_none) {
+            inner.slots[free] = Some(slot);
+            free
+        } else {
+            let idx = inner.slots.len();
+            inner.slots.push(Some(slot));
+            idx
+        };
+        inner.topology_version = inner.topology_version.wrapping_add(1);
+        PoseSlotGuard {
+            table: Rc::clone(&self.0),
+            index,
+        }
+    }
+
+    pub(crate) fn topology_version(&self) -> u64 {
+        self.0.borrow().topology_version
+    }
+
+    #[cfg(test)]
+    pub(crate) fn active_count(&self) -> usize {
+        self.0
+            .borrow()
+            .slots
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count()
+    }
+
+    pub(crate) fn find_slot(&self, identity: &str) -> Option<usize> {
+        let inner = self.0.borrow();
+        let mut best: Option<(usize, bool, u64)> = None;
+        for (idx, slot) in inner.slots.iter().enumerate() {
+            let Some(slot) = slot else { continue };
+            if slot.identity != identity {
+                continue;
+            }
+            let replace = match best {
+                None => true,
+                Some((_, best_present, best_seq)) => {
+                    (slot.present && !best_present)
+                        || (slot.present == best_present && slot.seq > best_seq)
+                }
+            };
+            if replace {
+                best = Some((idx, slot.present, slot.seq));
+            }
+        }
+        best.map(|(idx, _, _)| idx)
+    }
+
+    #[allow(
+        dead_code,
+        reason = "helper for diagnostics and pose fallback discovery"
+    )]
+    pub(crate) fn collect_identities(&self, out: &mut Vec<String>) {
+        out.clear();
+        let inner = self.0.borrow();
+        for slot in inner.slots.iter().flatten() {
+            out.push(slot.identity.clone());
+        }
+    }
+
+    pub(crate) fn with_slots<R>(&self, f: impl FnOnce(&[Option<PoseSlot>]) -> R) -> R {
+        let inner = self.0.borrow();
+        f(&inner.slots)
+    }
+}
+
+pub(crate) struct PoseSlotGuard {
+    table: Rc<RefCell<AssemblyPoseTableInner>>,
+    index: usize,
+}
+
+impl PoseSlotGuard {
+    pub(crate) fn update(&self, pose: AssemblyPartFrame) {
+        if let Ok(mut inner) = self.table.try_borrow_mut()
+            && let Some(Some(slot)) = inner.slots.get_mut(self.index)
+        {
+            slot.pose = pose;
+        }
+    }
+
+    pub(crate) fn set_identity(&self, identity: &str, present: bool) {
+        if let Ok(mut inner) = self.table.try_borrow_mut()
+            && let Some(Some(slot)) = inner.slots.get_mut(self.index)
+            && (slot.identity != identity || slot.present != present)
+        {
+            slot.identity.clear();
+            slot.identity.push_str(identity);
+            slot.present = present;
+            inner.topology_version = inner.topology_version.wrapping_add(1);
+        }
+    }
+}
+
+impl Drop for PoseSlotGuard {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = self.table.try_borrow_mut()
+            && let Some(slot) = inner.slots.get_mut(self.index)
+            && slot.is_some()
+        {
+            *slot = None;
+            inner.topology_version = inner.topology_version.wrapping_add(1);
+        }
+    }
+}
+
+/// GPU-composited transform mapping an anchored layout rect onto the current animated rect.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PartTransform {
+    dx: f64,
+    dy: f64,
+    sx: f64,
+    sy: f64,
+    rotate: f64,
+}
+
+/// Uses `translate3d rotate scale` order around `transform-origin: center` so non-uniform scaling
+/// happens in the part's unrotated frame with zero shear.
+fn compute_part_transform(layout: AssemblyRect, current: AssemblyRect) -> PartTransform {
+    let lw = layout.width.max(1.0);
+    let lh = layout.height.max(1.0);
+    let cw = current.width.max(0.001);
+    let ch = current.height.max(0.001);
+    let dx = (current.x + cw * 0.5) - (layout.x + lw * 0.5);
+    let dy = (current.y + ch * 0.5) - (layout.y + lh * 0.5);
+    PartTransform {
+        dx,
+        dy,
+        sx: cw / lw,
+        sy: ch / lh,
+        rotate: current.rotate,
+    }
+}
+
+fn is_identity_transform(t: PartTransform) -> bool {
+    t.dx.abs() <= 1e-4
+        && t.dy.abs() <= 1e-4
+        && t.rotate.abs() <= 1e-4
+        && (t.sx - 1.0).abs() <= 1e-5
+        && (t.sy - 1.0).abs() <= 1e-5
+}
+
+fn write_part_transform(out: &mut String, t: PartTransform) {
+    out.clear();
+    out.push_str("translate3d(");
+    push_fixed(out, t.dx, 3);
+    out.push_str("px,");
+    push_fixed(out, t.dy, 3);
+    out.push_str("px,0) rotate(");
+    push_fixed(out, t.rotate, 3);
+    out.push_str("deg) scale(");
+    push_fixed(out, t.sx, 4);
+    out.push(',');
+    push_fixed(out, t.sy, 4);
+    out.push(')');
+}
+
+fn format_polygon_into(out: &mut String, points: &ContourPoints) {
+    out.clear();
     out.push_str("polygon(");
     for (i, (x, y)) in points.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        push_fixed(&mut out, *x, 3);
+        push_fixed(out, *x, 3);
         out.push_str("% ");
-        push_fixed(&mut out, *y, 3);
+        push_fixed(out, *y, 3);
         out.push('%');
     }
     out.push(')');
+}
+
+fn format_polygon(points: &ContourPoints) -> String {
+    let mut out = String::with_capacity(CONTOUR_POINTS * 16 + 10);
+    format_polygon_into(&mut out, points);
     out
 }
 
@@ -752,134 +987,280 @@ fn drift_offset(start_y: f64, dest_y: f64, elapsed_ms: f64) -> f64 {
     }
 }
 
+fn tick_lane(lane: &mut Lane, time: f64) -> bool {
+    let before = lane.get();
+    lane.tick(time);
+    lane.get() != before
+}
+
+fn write_layout_box(node: &HtmlElement, rect: AssemblyRect, buf: &mut String) {
+    for (prop, value) in [
+        ("left", rect.x),
+        ("top", rect.y),
+        ("width", rect.width),
+        ("height", rect.height),
+    ] {
+        buf.clear();
+        push_fixed(buf, value, 3);
+        buf.push_str("px");
+        node.style_to(prop, buf);
+    }
+}
+
+fn write_num_prop(node: &HtmlElement, prop: &str, value: f64, last: &mut f64, buf: &mut String) {
+    if (*last - value).abs() <= 1e-6 && last.is_finite() {
+        return;
+    }
+    *last = value;
+    buf.clear();
+    push_fixed(buf, value, 4);
+    node.style_to(prop, buf);
+}
+
+struct PartMotion {
+    node: HtmlElement,
+    layout: AssemblyRect,
+    destination: AssemblyRect,
+    snap_layout_on_settle: bool,
+    x: Lane,
+    y: Lane,
+    width: Lane,
+    height: Lane,
+    rotate: Lane,
+    shape: Lane,
+    content_opacity: Lane,
+    opacity: Lane,
+    paint: Lane,
+    drifted_y: Option<f64>,
+    contour: ContourState,
+    shape_endpoints: (ContourPoints, ContourPoints),
+    paint_state: Rc<RefCell<Option<PaintState>>>,
+    transform_buf: String,
+    clip_buf: String,
+    num_buf: String,
+    last_transform: String,
+    last_rotate_override: String,
+    last_rotation_var: String,
+    last_content_opacity: f64,
+    last_opacity: f64,
+    pose_slot: Option<PoseSlotGuard>,
+    callbacks: PartCallbacks,
+    generation: u64,
+    present: bool,
+    floating: bool,
+    ticker: Option<frame::Ticker>,
+}
+
+impl PartMotion {
+    fn current_rect(&self) -> AssemblyRect {
+        AssemblyRect {
+            x: self.x.get(),
+            y: self.y.get(),
+            width: self.width.get(),
+            height: self.height.get(),
+            rotate: self.rotate.get(),
+        }
+    }
+
+    fn set_transform(&mut self, value: &str) {
+        if self.last_transform == value {
+            return;
+        }
+        self.last_transform.clear();
+        self.last_transform.push_str(value);
+        self.node.style_to("transform", value);
+    }
+
+    fn set_rotate_override(&mut self, value: &str) {
+        if self.last_rotate_override == value {
+            return;
+        }
+        self.last_rotate_override.clear();
+        self.last_rotate_override.push_str(value);
+        self.node.style_to("rotate", value);
+    }
+
+    fn set_rotation_var(&mut self, degrees: f64) {
+        self.num_buf.clear();
+        push_fixed(&mut self.num_buf, degrees, 3);
+        self.num_buf.push_str("deg");
+        if self.last_rotation_var == self.num_buf {
+            return;
+        }
+        self.last_rotation_var.clear();
+        self.last_rotation_var.push_str(&self.num_buf);
+        self.node.style_to("--assembly-rotation", &self.num_buf);
+    }
+
+    fn apply_gpu_transform(&mut self, current: AssemblyRect) {
+        let tr = compute_part_transform(self.layout, current);
+        if is_identity_transform(tr) {
+            self.set_rotation_var(current.rotate);
+            self.clear_gpu_transform();
+            return;
+        }
+        self.set_rotate_override("none");
+        write_part_transform(&mut self.transform_buf, tr);
+        if self.last_transform != self.transform_buf {
+            self.last_transform.clear();
+            self.last_transform.push_str(&self.transform_buf);
+            self.node.style_to("transform", &self.transform_buf);
+        }
+    }
+
+    fn clear_gpu_transform(&mut self) -> bool {
+        let had = !self.last_transform.is_empty();
+        self.set_transform("");
+        self.set_rotate_override("");
+        had
+    }
+
+    /// Commits `transform: none` under `data-assembly-released="false"` (`transition: none`)
+    /// so components with CSS `transition: transform` (e.g. `Avatar`) do not start a spurious
+    /// subpixel transition when release flips in the same frame.
+    fn clear_gpu_transform_for_settle(&mut self) {
+        if self.clear_gpu_transform() {
+            let el: &web_sys::Element = self.node.as_ref();
+            let _ = el.computed("transform");
+        }
+    }
+
+    fn write_paint(&mut self, progress: f64) -> Option<Callback<f64>> {
+        let update = {
+            let mut guard = self.paint_state.borrow_mut();
+            guard.as_mut().map(|st| {
+                st.now = progress;
+                let amount = ((progress - st.from) / (1.0 - st.from).max(0.001)).clamp(0.0, 1.0);
+                (
+                    colour_mix(&st.start.background, &st.end.background, amount),
+                    colour_mix(&st.start.ink, &st.end.ink, amount),
+                    amount,
+                )
+            })
+        };
+        if let Some((bg, ink, amount)) = update {
+            self.node.style_to("--assembly-paint-bg", &bg);
+            self.node.style_to("--assembly-paint-ink", &ink);
+            self.num_buf.clear();
+            push_fixed(&mut self.num_buf, amount, 4);
+            self.node
+                .style_to("--assembly-paint-progress", &self.num_buf);
+        }
+        self.callbacks.on_progress
+    }
+
+    fn write_shape(&mut self, progress: f64) {
+        let (from, to) = self.shape_endpoints;
+        let points = lerp_points(&from, &to, progress);
+        self.contour.last = points;
+        self.contour.has_clip = true;
+        format_polygon_into(&mut self.clip_buf, &points);
+        self.node.style_to("clip-path", &self.clip_buf);
+    }
+
+    fn all_lanes_idle(&self) -> bool {
+        !self.x.is_running()
+            && !self.y.is_running()
+            && !self.width.is_running()
+            && !self.height.is_running()
+            && !self.rotate.is_running()
+            && !self.shape.is_running()
+            && !self.content_opacity.is_running()
+            && !self.opacity.is_running()
+            && !self.paint.is_running()
+    }
+
+    fn update_pose(&self, rect: AssemblyRect) {
+        if let Some(slot) = &self.pose_slot {
+            slot.update(rect.into());
+        }
+    }
+}
+
 struct PartDriver {
     node: HtmlElement,
-    x: LiveLane,
-    y: LiveLane,
-    width: LiveLane,
-    height: LiveLane,
-    rotate: LiveLane,
-    shape: LiveLane,
-    content_opacity: LiveLane,
-    opacity: LiveLane,
-    paint: LiveLane,
-    contour: Rc<RefCell<ContourState>>,
+    motion: Rc<RefCell<PartMotion>>,
     paint_state: Rc<RefCell<Option<PaintState>>>,
-    shape_endpoints: Rc<RefCell<(ContourPoints, ContourPoints)>>,
     has_traveled: bool,
-    generation: Rc<Cell<u64>>,
-    drift: Rc<RefCell<Option<frame::Ticker>>>,
     theme_observer: Option<dom::Mutations>,
     last_target: Option<PartTarget>,
-    callbacks: Rc<Cell<PartCallbacks>>,
+}
+
+struct PartInit<'a> {
+    identity: &'a str,
+    origin: AssemblyRect,
+    points: ContourPoints,
+    reveal: bool,
+    present: bool,
+    released: bool,
+    callbacks: PartCallbacks,
+    pose_table: Option<&'a AssemblyPoseTable>,
 }
 
 impl PartDriver {
-    fn new(
-        node: HtmlElement,
-        origin: AssemblyRect,
-        initial_points: ContourPoints,
-        initial_reveal: bool,
-        released: bool,
-        callbacks: PartCallbacks,
-    ) -> Self {
-        let contour = Rc::new(RefCell::new(ContourState {
-            last: initial_points,
-            has_clip: !released,
-        }));
+    fn new(node: HtmlElement, init: PartInit<'_>) -> Self {
+        let PartInit {
+            identity,
+            origin,
+            points: initial_points,
+            reveal: initial_reveal,
+            present,
+            released,
+            callbacks,
+            pose_table,
+        } = init;
         let paint_state = Rc::new(RefCell::new(None::<PaintState>));
-        let shape_endpoints = Rc::new(RefCell::new((initial_points, initial_points)));
-        let callbacks_cell = Rc::new(Cell::new(callbacks));
-
-        let x_node = node.clone();
-        let x = LiveLane::new(origin.x, move |v| {
-            x_node.style_to("left", &format!("{v}px"))
-        });
-        let y_node = node.clone();
-        let y = LiveLane::new(origin.y, move |v| y_node.style_to("top", &format!("{v}px")));
-        let w_node = node.clone();
-        let width = LiveLane::new(origin.width, move |v| {
-            w_node.style_to("width", &format!("{v}px"))
-        });
-        let h_node = node.clone();
-        let height = LiveLane::new(origin.height, move |v| {
-            h_node.style_to("height", &format!("{v}px"))
-        });
-        let r_node = node.clone();
-        let rotate = LiveLane::new(origin.rotate, move |v| {
-            r_node.style_to("--assembly-rotation", &format!("{v}deg"))
-        });
-
-        let s_node = node.clone();
-        let s_contour = contour.clone();
-        let s_endpoints = shape_endpoints.clone();
-        let shape = LiveLane::new(0.0, move |progress| {
-            let (from, to) = *s_endpoints.borrow();
-            let points = lerp_points(&from, &to, progress);
-            s_contour.borrow_mut().last = points;
-            s_contour.borrow_mut().has_clip = true;
-            s_node.style_to("clip-path", &format_polygon(&points));
-        });
-
-        let c_node = node.clone();
-        let content_opacity = LiveLane::new(if initial_reveal { 1.0 } else { 0.0 }, move |v| {
-            c_node.style_to("--assembly-content-opacity", &v.to_string())
-        });
-        let o_node = node.clone();
-        let opacity = LiveLane::new(1.0, move |v| o_node.style_to("opacity", &v.to_string()));
-
-        let p_node = node.clone();
-        let p_state = paint_state.clone();
-        let p_cb = callbacks_cell.clone();
-        let paint = LiveLane::new(0.0, move |progress| {
-            let update = {
-                let mut guard = p_state.borrow_mut();
-                guard.as_mut().map(|st| {
-                    st.now = progress;
-                    let amount =
-                        ((progress - st.from) / (1.0 - st.from).max(0.001)).clamp(0.0, 1.0);
-                    (
-                        colour_mix(&st.start.background, &st.end.background, amount),
-                        colour_mix(&st.start.ink, &st.end.ink, amount),
-                        amount,
-                    )
-                })
-            };
-            if let Some((bg, ink, amount)) = update {
-                p_node.style_to("--assembly-paint-bg", &bg);
-                p_node.style_to("--assembly-paint-ink", &ink);
-                p_node.style_to("--assembly-paint-progress", &amount.to_string());
-            }
-            if let Some(cb) = p_cb.get().on_progress {
-                cb.call(progress);
-            }
-        });
+        let pose_slot = pose_table.map(|table| table.register(identity, origin.into(), present));
+        let initial_content_opacity = if initial_reveal { 1.0 } else { 0.0 };
+        let motion = Rc::new(RefCell::new(PartMotion {
+            node: node.clone(),
+            layout: origin,
+            destination: origin,
+            snap_layout_on_settle: false,
+            x: Lane::new(origin.x),
+            y: Lane::new(origin.y),
+            width: Lane::new(origin.width),
+            height: Lane::new(origin.height),
+            rotate: Lane::new(origin.rotate),
+            shape: Lane::new(0.0),
+            content_opacity: Lane::new(initial_content_opacity),
+            opacity: Lane::new(1.0),
+            paint: Lane::new(0.0),
+            drifted_y: None,
+            contour: ContourState {
+                last: initial_points,
+                has_clip: !released,
+            },
+            shape_endpoints: (initial_points, initial_points),
+            paint_state: Rc::clone(&paint_state),
+            transform_buf: String::with_capacity(96),
+            clip_buf: String::with_capacity(CONTOUR_POINTS * 16 + 10),
+            num_buf: String::with_capacity(24),
+            last_transform: String::new(),
+            last_rotate_override: String::new(),
+            last_rotation_var: format!("{}deg", origin.rotate),
+            last_content_opacity: initial_content_opacity,
+            last_opacity: 1.0,
+            pose_slot,
+            callbacks,
+            generation: 0,
+            present,
+            floating: false,
+            ticker: None,
+        }));
 
         Self {
             node,
-            x,
-            y,
-            width,
-            height,
-            rotate,
-            shape,
-            content_opacity,
-            opacity,
-            paint,
-            contour,
+            motion,
             paint_state,
-            shape_endpoints,
             has_traveled: false,
-            generation: Rc::new(Cell::new(0)),
-            drift: Rc::new(RefCell::new(None)),
             theme_observer: None,
             last_target: None,
-            callbacks: callbacks_cell,
         }
     }
 
     fn set_callbacks(&self, callbacks: PartCallbacks) {
-        self.callbacks.set(callbacks);
+        self.motion.borrow_mut().callbacks = callbacks;
     }
 
     fn watch_theme(&mut self, released: bool, arriving: bool, tone: AssemblyPartTone) {
@@ -913,83 +1294,374 @@ impl PartDriver {
         }
     }
 
-    fn stop_drift(&mut self) {
-        self.drift.borrow_mut().take();
-    }
-
     fn apply(&mut self, target: PartTarget) {
         if self.last_target.as_ref() == Some(&target) {
             return;
         }
         self.last_target = Some(target.clone());
-        self.stop_drift();
-        let next_gen = self.generation.get().wrapping_add(1);
-        self.generation.set(next_gen);
 
         let arriving = target.present
             && matches!(
                 target.target_contour,
                 AssemblyContour::Rounded | AssemblyContour::Circle
             );
-        let el: &web_sys::Element = self.node.as_ref();
-        let paint_start = PartPaint {
-            background: el.computed("background-color"),
-            ink: el.computed("color"),
-        };
-        let paint_end = sample_target(&self.node, arriving, target.tone);
 
-        if target.released || target.quiet || target.immediate {
-            self.theme_observer = None;
-            self.x.stop();
-            self.x.jump(target.destination.x);
-            self.y.stop();
-            self.y.jump(target.destination.y);
-            self.width.stop();
-            self.width.jump(target.destination.width);
-            self.height.stop();
-            self.height.jump(target.destination.height);
-            self.rotate.stop();
-            self.rotate.jump(target.destination.rotate);
-
-            self.shape.stop();
-            {
-                let mut cs = self.contour.borrow_mut();
-                cs.last = target.points;
-                cs.has_clip = !target.released;
+        let immediate_cbs = {
+            let mut m_guard = self.motion.borrow_mut();
+            let m = &mut *m_guard;
+            m.ticker = None;
+            m.generation = m.generation.wrapping_add(1);
+            let next_gen = m.generation;
+            m.present = target.present;
+            m.floating = target.floating;
+            m.destination = target.destination;
+            if let Some(slot) = &m.pose_slot {
+                slot.set_identity(&target.identity, target.present);
             }
-            if target.released {
-                self.node.style_to("clip-path", "");
-            } else {
-                self.node.style_to("clip-path", &target.path);
+            if let Some(drifted_y) = m.drifted_y.take() {
+                m.y.jump(drifted_y);
             }
 
-            self.paint.stop();
-            *self.paint_state.borrow_mut() = Some(PaintState {
-                start: paint_end.clone(),
-                end: paint_end.clone(),
-                from: 1.0,
-                now: 1.0,
-            });
-            self.node
-                .style_to("--assembly-paint-bg", &paint_end.background);
-            self.node.style_to("--assembly-paint-ink", &paint_end.ink);
-            self.node.style_to("--assembly-paint-progress", "1");
+            if target.released || target.quiet || target.immediate {
+                self.theme_observer = None;
+                m.x.jump(target.destination.x);
+                m.y.jump(target.destination.y);
+                m.width.jump(target.destination.width);
+                m.height.jump(target.destination.height);
+                m.rotate.jump(target.destination.rotate);
+                m.layout = target.destination;
+                m.snap_layout_on_settle = false;
 
-            self.content_opacity.stop();
-            self.content_opacity
-                .jump(if target.present && (target.reveal || arriving) {
+                write_layout_box(&m.node, target.destination, &mut m.num_buf);
+                m.clear_gpu_transform_for_settle();
+                m.set_rotation_var(target.destination.rotate);
+                m.update_pose(target.destination);
+
+                m.shape.jump(1.0);
+                m.contour.last = target.points;
+                m.contour.has_clip = !target.released;
+                if target.released {
+                    m.node.style_to("clip-path", "");
+                } else {
+                    m.node.style_to("clip-path", &target.path);
+                }
+
+                let paint_end = sample_target(&self.node, arriving, target.tone);
+                m.paint.jump(1.0);
+                *self.paint_state.borrow_mut() = Some(PaintState {
+                    start: paint_end.clone(),
+                    end: paint_end.clone(),
+                    from: 1.0,
+                    now: 1.0,
+                });
+                m.node
+                    .style_to("--assembly-paint-bg", &paint_end.background);
+                m.node.style_to("--assembly-paint-ink", &paint_end.ink);
+                m.node.style_to("--assembly-paint-progress", "1");
+
+                let content_op = if target.present && (target.reveal || arriving) {
                     1.0
                 } else {
                     0.0
-                });
-            self.opacity.stop();
-            self.opacity.jump(if target.present { 1.0 } else { 0.0 });
+                };
+                m.content_opacity.jump(content_op);
+                let node = m.node.clone();
+                write_num_prop(
+                    &node,
+                    "--assembly-content-opacity",
+                    content_op,
+                    &mut m.last_content_opacity,
+                    &mut m.num_buf,
+                );
+                let op = if target.present { 1.0 } else { 0.0 };
+                m.opacity.jump(op);
+                write_num_prop(&node, "opacity", op, &mut m.last_opacity, &mut m.num_buf);
 
+                Some((m.callbacks, next_gen))
+            } else {
+                // Anchor layout box once: arriving targets land immediately at destination
+                // (0 Layout during travel and settle); scatter/exit keep current valid box.
+                let anchor = if arriving || m.layout.width < 1.0 || m.layout.height < 1.0 {
+                    m.snap_layout_on_settle = false;
+                    target.destination
+                } else {
+                    m.snap_layout_on_settle = m.layout != target.destination;
+                    m.layout
+                };
+                m.layout = anchor;
+                write_layout_box(&m.node, anchor, &mut m.num_buf);
+
+                let el: &web_sys::Element = self.node.as_ref();
+                let paint_start = PartPaint {
+                    background: el.computed("background-color"),
+                    ink: el.computed("color"),
+                };
+                let paint_end = sample_target(&self.node, arriving, target.tone);
+
+                // Preserve visible contour before starting the next polygon tween.
+                if !m.contour.has_clip {
+                    m.contour.has_clip = true;
+                    format_polygon_into(&mut m.clip_buf, &m.contour.last);
+                    m.node.style_to("clip-path", &m.clip_buf);
+                }
+                m.shape_endpoints = (m.contour.last, target.points);
+                *self.paint_state.borrow_mut() = Some(PaintState {
+                    start: paint_start,
+                    end: paint_end,
+                    from: 0.0,
+                    now: 0.0,
+                });
+
+                let current = m.current_rect();
+                m.apply_gpu_transform(current);
+                m.update_pose(current);
+
+                let now = dom::now();
+                let speed = if target.duration.is_finite() {
+                    target.duration.clamp(0.35, 3.0)
+                } else {
+                    1.15
+                };
+                let stiffness = 110.0 / (speed * speed);
+                let damping = 23.0 / speed;
+                let initial_delay = if self.has_traveled {
+                    0.0
+                } else if target.delay.is_finite() {
+                    target.delay.clamp(0.0, 0.4)
+                } else {
+                    0.0
+                };
+                self.has_traveled = true;
+                let curve = if target.curve.is_finite() {
+                    target.curve.clamp(0.0, 1.0)
+                } else {
+                    0.65
+                };
+
+                m.x.to(
+                    target.destination.x,
+                    Transition::spring(stiffness, damping, 1.0).after(initial_delay),
+                    now,
+                );
+                m.y.to(
+                    target.destination.y,
+                    Transition::spring(stiffness * (1.0 - curve * 0.16), damping, 1.0)
+                        .after(initial_delay),
+                    now,
+                );
+                m.width.to(
+                    target.destination.width,
+                    Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
+                    now,
+                );
+                m.height.to(
+                    target.destination.height,
+                    Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
+                    now,
+                );
+                m.rotate.to(
+                    target.destination.rotate,
+                    Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
+                    now,
+                );
+
+                m.shape.set(0.0, now);
+                m.shape.to(
+                    1.0,
+                    Transition::tween(speed * 0.8, SHAPE_EASE).after(initial_delay),
+                    now,
+                );
+
+                let label_target = if arriving { 1.0 } else { 0.0 };
+                let label_duration = if arriving { 0.48 } else { 0.3 };
+                let label_delay = if arriving && m.content_opacity.get() < 0.05 {
+                    initial_delay + 0.24
+                } else {
+                    0.0
+                };
+                m.content_opacity.to(
+                    label_target,
+                    Transition::tween(label_duration, choreography::ease::OUT).after(label_delay),
+                    now,
+                );
+
+                m.opacity.to(
+                    if target.present { 1.0 } else { 0.0 },
+                    Transition::tween(
+                        if target.present { 0.22 } else { 0.4 },
+                        choreography::ease::OUT,
+                    )
+                    .native(),
+                    now,
+                );
+
+                m.paint.set(0.0, now);
+                m.paint.to(
+                    1.0,
+                    Transition::tween(speed * 0.8, choreography::ease::IN_OUT).after(initial_delay),
+                    now,
+                );
+
+                let motion_weak = Rc::downgrade(&self.motion);
+                let ticker = frame::repeat_clock(move |time| {
+                    let Some(motion_rc) = motion_weak.upgrade() else {
+                        return;
+                    };
+                    let mut progress_cb: Option<(Callback<f64>, f64)> = None;
+                    let mut settled_cb: Option<(PartCallbacks, bool)> = None;
+                    let mut start_drift: Option<(u64, AssemblyRect)> = None;
+                    {
+                        let Ok(mut m_guard) = motion_rc.try_borrow_mut() else {
+                            return;
+                        };
+                        let m = &mut *m_guard;
+                        if m.generation != next_gen {
+                            m.ticker = None;
+                            return;
+                        }
+                        let mut pose_changed = false;
+                        pose_changed |= tick_lane(&mut m.x, time);
+                        pose_changed |= tick_lane(&mut m.y, time);
+                        pose_changed |= tick_lane(&mut m.width, time);
+                        pose_changed |= tick_lane(&mut m.height, time);
+                        pose_changed |= tick_lane(&mut m.rotate, time);
+
+                        let shape_changed = tick_lane(&mut m.shape, time);
+                        let content_changed = tick_lane(&mut m.content_opacity, time);
+                        let opacity_changed = tick_lane(&mut m.opacity, time);
+                        let paint_changed = tick_lane(&mut m.paint, time);
+
+                        if pose_changed {
+                            let current = m.current_rect();
+                            m.apply_gpu_transform(current);
+                            m.update_pose(current);
+                        }
+                        if shape_changed {
+                            let progress = m.shape.get();
+                            m.write_shape(progress);
+                        }
+                        if content_changed {
+                            let value = m.content_opacity.get();
+                            let node = m.node.clone();
+                            write_num_prop(
+                                &node,
+                                "--assembly-content-opacity",
+                                value,
+                                &mut m.last_content_opacity,
+                                &mut m.num_buf,
+                            );
+                        }
+                        if opacity_changed {
+                            let value = m.opacity.get();
+                            let node = m.node.clone();
+                            write_num_prop(
+                                &node,
+                                "opacity",
+                                value,
+                                &mut m.last_opacity,
+                                &mut m.num_buf,
+                            );
+                        }
+                        if paint_changed {
+                            let progress = m.paint.get();
+                            if let Some(cb) = m.write_paint(progress) {
+                                progress_cb = Some((cb, progress));
+                            }
+                        }
+
+                        if m.all_lanes_idle() {
+                            m.ticker = None;
+                            let dest = m.destination;
+                            if m.snap_layout_on_settle {
+                                write_layout_box(&m.node, dest, &mut m.num_buf);
+                                m.layout = dest;
+                                m.snap_layout_on_settle = false;
+                            }
+                            // Restore resting CSS rotation and commit `transform: none` BEFORE
+                            // `on_rest` so `Avatar`'s CSS transition and `morph.rs` see a clean root.
+                            m.set_rotation_var(dest.rotate);
+                            m.clear_gpu_transform_for_settle();
+                            m.update_pose(dest);
+                            settled_cb = Some((m.callbacks, m.present));
+                            if m.present && m.floating {
+                                start_drift = Some((next_gen, dest));
+                            }
+                        }
+                    }
+
+                    if let Some((cb, progress)) = progress_cb {
+                        cb.call(progress);
+                    }
+                    if let Some((cbs, present)) = settled_cb {
+                        if let Some(cb) = cbs.on_progress {
+                            cb.call(1.0);
+                        }
+                        if present {
+                            if let Some(cb) = cbs.on_rest {
+                                cb.call(());
+                            }
+                        } else if let Some(cb) = cbs.on_exit_complete {
+                            cb.call(());
+                        }
+                    }
+                    if let Some((drift_gen, dest)) = start_drift {
+                        let Ok(mut m) = motion_rc.try_borrow_mut() else {
+                            return;
+                        };
+                        if m.generation != drift_gen {
+                            return;
+                        }
+                        let drift_weak = Rc::downgrade(&motion_rc);
+                        let drift_ticker = frame::repeat(move |elapsed| {
+                            let Some(rc) = drift_weak.upgrade() else {
+                                return;
+                            };
+                            let Ok(mut m_guard) = rc.try_borrow_mut() else {
+                                return;
+                            };
+                            let m = &mut *m_guard;
+                            if m.generation != drift_gen {
+                                m.ticker = None;
+                                return;
+                            }
+                            let y = drift_offset(dest.y, dest.y, elapsed);
+                            let dy = y - dest.y;
+                            m.drifted_y = Some(y);
+                            if dy.abs() <= 1e-6 {
+                                m.set_rotation_var(dest.rotate);
+                                m.clear_gpu_transform();
+                            } else {
+                                m.set_rotate_override("none");
+                                write_part_transform(
+                                    &mut m.transform_buf,
+                                    PartTransform {
+                                        dx: 0.0,
+                                        dy,
+                                        sx: 1.0,
+                                        sy: 1.0,
+                                        rotate: dest.rotate,
+                                    },
+                                );
+                                if m.last_transform != m.transform_buf {
+                                    m.last_transform.clear();
+                                    m.last_transform.push_str(&m.transform_buf);
+                                    m.node.style_to("transform", &m.transform_buf);
+                                }
+                            }
+                            m.update_pose(AssemblyRect { y, ..dest });
+                        });
+                        m.ticker = Some(drift_ticker);
+                    }
+                });
+                m.ticker = Some(ticker);
+                None
+            }
+        };
+
+        if let Some((cbs, _)) = immediate_cbs {
             if target.released {
                 self.watch_theme(true, arriving, target.tone);
             }
-
-            let cbs = self.callbacks.get();
             if target.present {
                 if let Some(cb) = cbs.on_progress {
                     cb.call(1.0);
@@ -1002,159 +1674,20 @@ impl PartDriver {
             {
                 cb.call(());
             }
-            return;
+        } else {
+            self.watch_theme(false, arriving, target.tone);
         }
+    }
+}
 
-        // Preserve visible contour before starting the next polygon tween.
-        let from_points = {
-            let mut cs = self.contour.borrow_mut();
-            if !cs.has_clip {
-                cs.has_clip = true;
-                self.node.style_to("clip-path", &format_polygon(&cs.last));
-            }
-            cs.last
-        };
-        *self.shape_endpoints.borrow_mut() = (from_points, target.points);
-        *self.paint_state.borrow_mut() = Some(PaintState {
-            start: paint_start,
-            end: paint_end,
-            from: 0.0,
-            now: 0.0,
-        });
-        self.watch_theme(false, arriving, target.tone);
-
-        let speed = if target.duration.is_finite() {
-            target.duration.clamp(0.35, 3.0)
-        } else {
-            1.15
-        };
-        let stiffness = 110.0 / (speed * speed);
-        let damping = 23.0 / speed;
-        let initial_delay = if self.has_traveled {
-            0.0
-        } else if target.delay.is_finite() {
-            target.delay.clamp(0.0, 0.4)
-        } else {
-            0.0
-        };
-        self.has_traveled = true;
-        let curve = if target.curve.is_finite() {
-            target.curve.clamp(0.0, 1.0)
-        } else {
-            0.65
-        };
-
-        let remaining = Rc::new(Cell::new(9_usize));
-        let generation = self.generation.clone();
-        let callbacks = self.callbacks.clone();
-        let drift_slot = self.drift.clone();
-        let drift_node = self.node.clone();
-        let present = target.present;
-        let floating = target.floating;
-        let dest_y = target.destination.y;
-
-        let make_done = move || {
-            let remaining = remaining.clone();
-            let generation = generation.clone();
-            let callbacks = callbacks.clone();
-            let drift_slot = drift_slot.clone();
-            let drift_node = drift_node.clone();
-            move || {
-                if generation.get() != next_gen {
-                    return;
-                }
-                let left = remaining.get().saturating_sub(1);
-                remaining.set(left);
-                if left != 0 {
-                    return;
-                }
-                let cbs = callbacks.get();
-                if let Some(cb) = cbs.on_progress {
-                    cb.call(1.0);
-                }
-                if present {
-                    if let Some(cb) = cbs.on_rest {
-                        cb.call(());
-                    }
-                    if floating {
-                        let start_y = dest_y;
-                        let ticker = frame::repeat(move |elapsed| {
-                            if generation.get() != next_gen {
-                                return;
-                            }
-                            let y = drift_offset(start_y, dest_y, elapsed);
-                            drift_node.style_to("top", &format!("{y}px"));
-                        });
-                        *drift_slot.borrow_mut() = Some(ticker);
-                    }
-                } else if let Some(cb) = cbs.on_exit_complete {
-                    cb.call(());
-                }
-            }
-        };
-
-        self.x.to(
-            target.destination.x,
-            Transition::spring(stiffness, damping, 1.0).after(initial_delay),
-            make_done(),
-        );
-        self.y.to(
-            target.destination.y,
-            Transition::spring(stiffness * (1.0 - curve * 0.16), damping, 1.0).after(initial_delay),
-            make_done(),
-        );
-        self.width.to(
-            target.destination.width,
-            Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
-            make_done(),
-        );
-        self.height.to(
-            target.destination.height,
-            Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
-            make_done(),
-        );
-        self.rotate.to(
-            target.destination.rotate,
-            Transition::spring(stiffness, damping + 5.0, 1.0).after(initial_delay),
-            make_done(),
-        );
-
-        self.shape.set(0.0);
-        self.shape.to(
-            1.0,
-            Transition::tween(speed * 0.8, SHAPE_EASE).after(initial_delay),
-            make_done(),
-        );
-
-        let label_target = if arriving { 1.0 } else { 0.0 };
-        let label_duration = if arriving { 0.48 } else { 0.3 };
-        let label_delay = if arriving && self.content_opacity.get() < 0.05 {
-            initial_delay + 0.24
-        } else {
-            0.0
-        };
-        self.content_opacity.to(
-            label_target,
-            Transition::tween(label_duration, choreography::ease::OUT).after(label_delay),
-            make_done(),
-        );
-
-        self.opacity.to(
-            if target.present { 1.0 } else { 0.0 },
-            Transition::tween(
-                if target.present { 0.22 } else { 0.4 },
-                choreography::ease::OUT,
-            )
-            .native(),
-            make_done(),
-        );
-
-        self.paint.set(0.0);
-        self.paint.to(
-            1.0,
-            Transition::tween(speed * 0.8, choreography::ease::IN_OUT).after(initial_delay),
-            make_done(),
-        );
+impl Drop for PartDriver {
+    fn drop(&mut self) {
+        self.theme_observer = None;
+        if let Ok(mut m) = self.motion.try_borrow_mut() {
+            m.generation = m.generation.wrapping_add(1);
+            m.ticker = None;
+            m.pose_slot = None;
+        }
     }
 }
 
@@ -1275,29 +1808,41 @@ pub fn AssemblyPart(
         tone,
     };
 
+    let pose_table = try_use_context::<AssemblyPoseTable>();
     let mut host = use_signal(|| None::<HtmlElement>);
-    let mut driver = use_hook(|| CopyValue::new(None::<PartDriver>));
+    let driver: Rc<RefCell<Option<PartDriver>>> = use_hook(|| Rc::new(RefCell::new(None)));
     let mut latest_callbacks = use_hook(|| CopyValue::new(callbacks));
     let initial_state = use_hook(|| CopyValue::new((origin, initial_points, reveal, released)));
     latest_callbacks.set(callbacks);
 
+    let driver_for_drop = Rc::clone(&driver);
+    use_drop(move || {
+        let _ = driver_for_drop.borrow_mut().take();
+    });
+
+    let driver_for_effect = Rc::clone(&driver);
     use_effect(use_reactive((&target,), move |(next_target,)| {
         let Some(node) = host() else { return };
         if !BROWSER {
             return;
         }
         let callbacks = *latest_callbacks.peek();
-        let mut guard = driver.write();
+        let mut guard = driver_for_effect.borrow_mut();
         if let Some(active) = guard.as_mut() {
             if active.node != node {
                 let (origin, points, initial_reveal, initial_released) = *initial_state.peek();
                 *active = PartDriver::new(
                     node,
-                    origin,
-                    points,
-                    initial_reveal,
-                    initial_released,
-                    callbacks,
+                    PartInit {
+                        identity: &next_target.identity,
+                        origin,
+                        points,
+                        reveal: initial_reveal,
+                        present: next_target.present,
+                        released: initial_released,
+                        callbacks,
+                        pose_table: pose_table.as_ref(),
+                    },
                 );
             } else {
                 active.set_callbacks(callbacks);
@@ -1307,11 +1852,16 @@ pub fn AssemblyPart(
             let (origin, points, initial_reveal, initial_released) = *initial_state.peek();
             let mut created = PartDriver::new(
                 node,
-                origin,
-                points,
-                initial_reveal,
-                initial_released,
-                callbacks,
+                PartInit {
+                    identity: &next_target.identity,
+                    origin,
+                    points,
+                    reveal: initial_reveal,
+                    present: next_target.present,
+                    released: initial_released,
+                    callbacks,
+                    pose_table: pose_table.as_ref(),
+                },
             );
             created.apply(next_target);
             *guard = Some(created);
@@ -1345,18 +1895,26 @@ pub fn AssemblyPart(
     if !interactive || !present {
         base.extend(attributes!(div { inert: true }));
     }
+    let rendered_rect = if released || quiet || immediate {
+        destination
+    } else {
+        origin
+    };
     base.extend([
-        style("left", format!("{}px", origin.x)),
-        style("top", format!("{}px", origin.y)),
-        style("width", format!("{}px", origin.width)),
-        style("height", format!("{}px", origin.height)),
+        style("left", format!("{}px", rendered_rect.x)),
+        style("top", format!("{}px", rendered_rect.y)),
+        style("width", format!("{}px", rendered_rect.width)),
+        style("height", format!("{}px", rendered_rect.height)),
         style("opacity", "1"),
     ]);
     if !released {
         base.push(style("clip-path", initial_path));
     }
     base.extend([
-        style("--assembly-rotation", format!("{}deg", origin.rotate)),
+        style(
+            "--assembly-rotation",
+            format!("{}deg", rendered_rect.rotate),
+        ),
         style("--assembly-content-opacity", if reveal { "1" } else { "0" }),
         style("--assembly-paint-bg", format!("var(--v-{})", tone.as_str())),
         style("--assembly-paint-ink", "var(--v-on-accent)"),
@@ -1533,5 +2091,123 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn part_transform_maps_center_and_corners_without_shear() {
+        let layout = AssemblyRect::new(20.0, 40.0, 320.0, 40.0);
+        let current = AssemblyRect::new(100.0, 12.0, 64.0, 64.0).with_rotate(-17.0);
+        let tr = compute_part_transform(layout, current);
+        let lcx = layout.x + layout.width * 0.5;
+        let lcy = layout.y + layout.height * 0.5;
+        let ccx = current.x + current.width * 0.5;
+        let ccy = current.y + current.height * 0.5;
+        assert!((lcx + tr.dx - ccx).abs() < 1e-9);
+        assert!((lcy + tr.dy - ccy).abs() < 1e-9);
+        assert!((tr.rotate - (-17.0)).abs() < 1e-9);
+
+        let angle = tr.rotate.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        for (lx, ly) in [
+            (-layout.width * 0.5, -layout.height * 0.5),
+            (layout.width * 0.5, -layout.height * 0.5),
+            (layout.width * 0.5, layout.height * 0.5),
+            (-layout.width * 0.5, layout.height * 0.5),
+        ] {
+            // Apply CSS order: translate3d(dx, dy, 0) * rotate(deg) * scale(sx, sy) around center.
+            let sx = lx * tr.sx;
+            let sy = ly * tr.sy;
+            let rx = sx * cos - sy * sin;
+            let ry = sx * sin + sy * cos;
+            let fx = lcx + tr.dx + rx;
+            let fy = lcy + tr.dy + ry;
+
+            // Expected corner of rotated `current` rect.
+            let ex = lx.signum() * current.width * 0.5;
+            let ey = ly.signum() * current.height * 0.5;
+            let erx = ccx + ex * cos - ey * sin;
+            let ery = ccy + ex * sin + ey * cos;
+            assert!((fx - erx).abs() < 1e-9 && (fy - ery).abs() < 1e-9);
+        }
+
+        let mut css = String::new();
+        write_part_transform(&mut css, tr);
+        assert!(css.starts_with("translate3d("));
+        assert!(css.contains(") rotate(-17.000deg) scale("));
+        assert!(!css.contains("NaN") && !css.contains("Infinity"));
+        assert!(!is_identity_transform(tr));
+        assert!(is_identity_transform(compute_part_transform(
+            layout, layout
+        )));
+    }
+
+    #[test]
+    fn pose_table_updates_in_place_cleans_up_and_reuses_slots() {
+        let table = AssemblyPoseTable::new();
+        assert_eq!(table.active_count(), 0);
+        let v0 = table.topology_version();
+
+        let guard_a = table.register(
+            "avatar",
+            AssemblyRect::new(10.0, 20.0, 40.0, 40.0).into(),
+            true,
+        );
+        let v1 = table.topology_version();
+        assert!(v1 > v0);
+        let idx_a = table.find_slot("avatar").expect("avatar slot");
+
+        // In-place pose update does not bump topology_version.
+        guard_a.update(
+            AssemblyRect::new(55.0, 66.0, 72.0, 72.0)
+                .with_rotate(12.0)
+                .into(),
+        );
+        assert_eq!(table.topology_version(), v1);
+        table.with_slots(|slots| {
+            let pose = slots[idx_a].as_ref().expect("active slot").pose;
+            assert_eq!(pose.x, 55.0);
+            assert_eq!(pose.y, 66.0);
+            assert_eq!(pose.width, 72.0);
+            assert_eq!(pose.rotation, 12.0);
+        });
+
+        // Prefer present=true over an exiting duplicate with the same identity.
+        let exiting = table.register(
+            "badge",
+            AssemblyRect::new(0.0, 0.0, 20.0, 20.0).into(),
+            false,
+        );
+        let entering = table.register(
+            "badge",
+            AssemblyRect::new(10.0, 10.0, 30.0, 30.0).into(),
+            true,
+        );
+        let badge_idx = table.find_slot("badge").expect("badge slot");
+        table.with_slots(|slots| {
+            assert!(slots[badge_idx].as_ref().expect("slot").present);
+            assert_eq!(slots[badge_idx].as_ref().expect("slot").pose.width, 30.0);
+        });
+        drop(entering);
+        drop(exiting);
+        drop(guard_a);
+        assert_eq!(table.active_count(), 0);
+        assert_eq!(table.find_slot("avatar"), None);
+
+        // 50 simulated composition switches keep slot table bounded via reuse.
+        for cycle in 0..50 {
+            let guards: Vec<_> = (0..9)
+                .map(|i| {
+                    table.register(
+                        &format!("part-{i}"),
+                        AssemblyRect::new(cycle as f64, i as f64, 50.0, 50.0).into(),
+                        true,
+                    )
+                })
+                .collect();
+            assert_eq!(table.active_count(), 9);
+            assert!(table.with_slots(|slots| slots.len() <= 9));
+            drop(guards);
+        }
+        assert_eq!(table.active_count(), 0);
     }
 }

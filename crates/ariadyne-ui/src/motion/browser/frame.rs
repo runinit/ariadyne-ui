@@ -21,6 +21,7 @@ struct Frames {
 thread_local! {
     static FRAMES: Frames = Frames::default();
     static TICKERS: RefCell<Tickers> = const { RefCell::new(Vec::new()) };
+    static LATE_TICKERS: RefCell<Tickers> = const { RefCell::new(Vec::new()) };
 }
 
 fn run(time: f64) {
@@ -29,7 +30,7 @@ fn run(time: f64) {
         frames.request.set(None);
         (frames.motion.take(), frames.outlines.take())
     });
-    if motion && (repeat_all(time) | lane::tick(time)) {
+    if motion && (lane::tick(time) | tick_list(&TICKERS, time) | tick_list(&LATE_TICKERS, time)) {
         wake_motion();
     }
     if outlines && morph::tick(time) {
@@ -84,11 +85,33 @@ fn repeat_rc(paint: Paint) -> Ticker {
     Ticker(paint)
 }
 
-fn repeat_all(time: f64) -> bool {
-    let tickers: Vec<_> = TICKERS.with_borrow_mut(|tickers| {
+/// Calls `paint` on every frame with the raw `requestAnimationFrame` clock timestamp.
+#[cfg_attr(not(feature = "organisms"), allow(dead_code))]
+pub(crate) fn repeat_clock(paint: impl Fn(f64) + 'static) -> Ticker {
+    let paint: Paint = Rc::new(paint);
+    TICKERS.with_borrow_mut(|tickers| tickers.push(Rc::downgrade(&paint)));
+    wake_motion();
+    Ticker(paint)
+}
+
+/// Calls `paint` after `lane::tick` and standard `repeat` tickers in the same animation frame.
+#[cfg_attr(not(feature = "organisms"), allow(dead_code))]
+pub(crate) fn repeat_late(paint: impl Fn(f64) + 'static) -> Ticker {
+    let paint: Paint = Rc::new(paint);
+    LATE_TICKERS.with_borrow_mut(|tickers| tickers.push(Rc::downgrade(&paint)));
+    wake_motion();
+    Ticker(paint)
+}
+
+fn tick_list(list: &'static std::thread::LocalKey<RefCell<Tickers>>, time: f64) -> bool {
+    let tickers: Vec<_> = list.with_borrow_mut(|tickers| {
         tickers.retain(|ticker| ticker.strong_count() > 0);
         tickers.iter().filter_map(Weak::upgrade).collect()
     });
     tickers.iter().for_each(|paint| paint(time));
-    !tickers.is_empty()
+    drop(tickers);
+    list.with_borrow_mut(|tickers| {
+        tickers.retain(|ticker| ticker.strong_count() > 0);
+        !tickers.is_empty()
+    })
 }

@@ -14,7 +14,8 @@
 //! Upstream's `use-morph.ts` reads `parseFloat("50%") === 50 < 200` and caches `r = 20px` from
 //! `--ctl-md: 40px` before Framer Motion writes the inline `44px` dimensions.
 
-use super::assembly_part::OrganismKind as GeometryKind;
+pub use super::assembly_part::AssemblyPartFrame;
+use super::assembly_part::{AssemblyPoseTable, OrganismKind as GeometryKind};
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
@@ -43,7 +44,12 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{cell::RefCell, collections::BTreeMap, f64::consts::TAU, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    f64::consts::TAU,
+    rc::Rc,
+};
 use wasm_bindgen::JsCast;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement};
 
@@ -346,28 +352,82 @@ pub struct AssemblyParticleMotion {
     pub alpha: f64,
 }
 
-/// Measured inline frame of an [`AssemblyPart`] read by the particle system.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AssemblyPartFrame {
-    /// Left offset in stage pixels.
-    pub x: f64,
-    /// Top offset in stage pixels.
-    pub y: f64,
-    /// Width in pixels.
-    pub width: f64,
-    /// Height in pixels.
-    pub height: f64,
-    /// Rotation angle in degrees.
-    pub rotation: f64,
-}
-
 #[derive(Clone, Debug)]
 struct Particle {
     seed: AssemblyParticleSeed,
     motion: AssemblyParticleMotion,
     part_id: String,
+    part_index: usize,
+    pose_slot: Option<usize>,
     radius: f64,
     color: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StagedParticle {
+    bucket_key: u16,
+    x: f64,
+    y: f64,
+    radius: f64,
+}
+
+fn quantize_particle_alpha(alpha: f64) -> Option<u8> {
+    if !alpha.is_finite() || alpha <= 0.006 {
+        return None;
+    }
+    Some((alpha * 50.0).round().clamp(1.0, 50.0) as u8)
+}
+
+fn stage_bucket_key(alpha_bucket: u8, color_idx: usize) -> u16 {
+    (u16::from(alpha_bucket) << 8) | (color_idx as u16 & 0xff)
+}
+
+fn sort_staged_particles(staged: &mut [StagedParticle]) {
+    staged.sort_unstable_by_key(|p| p.bucket_key);
+}
+
+#[cfg(test)]
+fn count_staged_batches(staged: &[StagedParticle]) -> usize {
+    let mut count = 0;
+    let mut last = None;
+    for p in staged {
+        if last != Some(p.bucket_key) {
+            last = Some(p.bucket_key);
+            count += 1;
+        }
+    }
+    count
+}
+
+fn parse_inline_frame(part: &HtmlElement) -> Option<AssemblyPartFrame> {
+    let style = part.style();
+    let parse = |prop: &str| {
+        style.get_property_value(prop).ok().and_then(|v| {
+            let trimmed = v.trim();
+            let end = trimmed
+                .find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.'))
+                .unwrap_or(trimmed.len());
+            trimmed[..end].parse::<f64>().ok()
+        })
+    };
+    let (Some(x), Some(y), Some(width), Some(height)) =
+        (parse("left"), parse("top"), parse("width"), parse("height"))
+    else {
+        return None;
+    };
+    if ![x, y, width, height].iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let rotation = parse("--assembly-rotation")
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+    Some(AssemblyPartFrame {
+        x,
+        y,
+        width,
+        height,
+        rotation,
+    })
 }
 
 fn hash(value: &str) -> u32 {
@@ -583,12 +643,36 @@ struct ParticleRuntimeInner {
     playing: bool,
     previous_time: f64,
     parts: Vec<(String, HtmlElement)>,
+    part_slots: Vec<Option<usize>>,
+    fallback_frames: Vec<Option<AssemblyPartFrame>>,
+    pose_table: AssemblyPoseTable,
+    last_topology_version: u64,
     particles: Vec<Particle>,
+    staged: Vec<StagedParticle>,
     palette: Vec<String>,
     ticker: Rc<RefCell<Option<frame::Ticker>>>,
 }
 
 impl ParticleRuntimeInner {
+    fn sync_pose_bindings(&mut self) {
+        self.last_topology_version = self.pose_table.topology_version();
+        self.part_slots.clear();
+        self.fallback_frames.clear();
+        for (id, el) in &self.parts {
+            let slot = self.pose_table.find_slot(id);
+            let fallback = if slot.is_none() {
+                parse_inline_frame(el)
+            } else {
+                None
+            };
+            self.part_slots.push(slot);
+            self.fallback_frames.push(fallback);
+        }
+        for particle in &mut self.particles {
+            particle.pose_slot = self.part_slots.get(particle.part_index).copied().flatten();
+        }
+    }
+
     fn refresh_parts(&mut self) {
         let mut next = Vec::new();
         if let Ok(list) = self
@@ -609,16 +693,20 @@ impl ParticleRuntimeInner {
         }
         next.sort_by(|(left, _), (right, _)| left.cmp(right));
         self.parts = next;
+        let part_count = self.parts.len().max(1);
         for (index, particle) in self.particles.iter_mut().enumerate() {
+            let part_index = index % part_count;
+            particle.part_index = part_index;
             let part_id = self
                 .parts
-                .get(index % self.parts.len().max(1))
+                .get(part_index)
                 .map_or("host", |(id, _)| id.as_str());
             if part_id != particle.part_id {
                 particle.seed = assembly_particle_seed(part_id, index);
                 particle.part_id = part_id.to_owned();
             }
         }
+        self.sync_pose_bindings();
     }
 
     fn sync_particles(&mut self) {
@@ -627,13 +715,16 @@ impl ParticleRuntimeInner {
             self.particles.truncate(desired);
         }
         let palette_len = self.palette.len().max(1);
+        let part_count = self.parts.len().max(1);
         while self.particles.len() < desired {
             let index = self.particles.len();
+            let part_index = index % part_count;
             let part_id = self
                 .parts
-                .get(index % self.parts.len().max(1))
+                .get(part_index)
                 .map_or("host", |(id, _)| id.as_str())
                 .to_owned();
+            let pose_slot = self.part_slots.get(part_index).copied().flatten();
             let seed = assembly_particle_seed(&part_id, index);
             let motion = AssemblyParticleMotion {
                 x: self.width / 2.0 + seed.phase.cos() * seed.orbit,
@@ -648,9 +739,14 @@ impl ParticleRuntimeInner {
                 seed,
                 motion,
                 part_id,
+                part_index,
+                pose_slot,
                 radius,
                 color,
             });
+        }
+        if self.staged.capacity() < desired {
+            self.staged.reserve(desired - self.staged.capacity());
         }
     }
 
@@ -678,41 +774,6 @@ impl ParticleRuntimeInner {
             .collect();
     }
 
-    fn read_frames(&self) -> BTreeMap<String, AssemblyPartFrame> {
-        let mut frames = BTreeMap::new();
-        for (id, part) in &self.parts {
-            let style = part.style();
-            let parse = |prop: &str| {
-                style.get_property_value(prop).ok().and_then(|v| {
-                    let trimmed = v.trim();
-                    let end = trimmed
-                        .find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.'))
-                        .unwrap_or(trimmed.len());
-                    trimmed[..end].parse::<f64>().ok()
-                })
-            };
-            if let (Some(x), Some(y), Some(width), Some(height)) =
-                (parse("left"), parse("top"), parse("width"), parse("height"))
-                && [x, y, width, height].iter().all(|v| v.is_finite())
-            {
-                let rotation = parse("--assembly-rotation")
-                    .filter(|v| v.is_finite())
-                    .unwrap_or(0.0);
-                frames.insert(
-                    id.clone(),
-                    AssemblyPartFrame {
-                        x,
-                        y,
-                        width,
-                        height,
-                        rotation,
-                    },
-                );
-            }
-        }
-        frames
-    }
-
     fn resize(&mut self) {
         self.width = f64::from(self.host.client_width()).max(1.0);
         self.height = f64::from(self.host.client_height()).max(1.0);
@@ -729,21 +790,38 @@ impl ParticleRuntimeInner {
         }
         let previous_count = self.particles.len();
         self.sync_particles();
-        let initial_frames = self.read_frames();
+        self.sync_pose_bindings();
         let now_seconds = dom::now() / 1000.0;
-        for particle in self.particles.iter_mut().skip(previous_count) {
-            if let Some(frame) = initial_frames.get(&particle.part_id) {
-                let (x, y) = assembly_particle_target(&particle.seed, frame, now_seconds, false);
-                particle.motion.x = x;
-                particle.motion.y = y;
+        let fallback_frames = &self.fallback_frames;
+        let particles = &mut self.particles;
+        self.pose_table.with_slots(|slots| {
+            for particle in particles.iter_mut().skip(previous_count) {
+                let frame = particle
+                    .pose_slot
+                    .and_then(|idx| slots.get(idx))
+                    .and_then(Option::as_ref)
+                    .map(|slot| &slot.pose)
+                    .or_else(|| {
+                        fallback_frames
+                            .get(particle.part_index)
+                            .and_then(Option::as_ref)
+                    });
+                if let Some(frame) = frame {
+                    let (x, y) =
+                        assembly_particle_target(&particle.seed, frame, now_seconds, false);
+                    particle.motion.x = x;
+                    particle.motion.y = y;
+                }
             }
-        }
+        });
     }
 
     fn draw(&mut self, time_ms: f64) -> bool {
         let dt = ((time_ms - self.previous_time) / 1000.0).clamp(0.0, 0.034);
         self.previous_time = time_ms;
-        let frames = self.read_frames();
+        if self.pose_table.topology_version() != self.last_topology_version {
+            self.sync_pose_bindings();
+        }
         let gathered = self.assembled;
         let target_alpha = if gathered && self.settled {
             0.0
@@ -752,10 +830,8 @@ impl ParticleRuntimeInner {
         } else {
             0.82
         };
-        let mut visible = false;
-        self.context.clear_rect(0.0, 0.0, self.width, self.height);
 
-        let fallback = AssemblyPartFrame {
+        let stage_fallback = AssemblyPartFrame {
             x: self.width / 2.0,
             y: self.height / 2.0,
             width: 1.0,
@@ -763,32 +839,80 @@ impl ParticleRuntimeInner {
             rotation: 0.0,
         };
         let time_s = time_ms / 1000.0;
-        for particle in &mut self.particles {
-            let part_frame = frames.get(&particle.part_id).unwrap_or(&fallback);
-            let (tx, ty) = assembly_particle_target(&particle.seed, part_frame, time_s, gathered);
-            particle.motion =
-                advance_assembly_particle(&particle.motion, (tx, ty, target_alpha), dt, gathered);
-            if particle.motion.alpha <= 0.006 {
-                continue;
-            }
-            visible = true;
-            self.context.set_global_alpha(particle.motion.alpha);
-            if let Some(color) = self.palette.get(particle.color) {
-                self.context.set_fill_style_str(color);
-            }
-            self.context.begin_path();
-            let _ = self.context.arc(
-                particle.motion.x,
-                particle.motion.y,
-                particle.radius,
-                0.0,
-                TAU,
-            );
-            self.context.fill();
+        self.staged.clear();
+        {
+            let fallback_frames = &self.fallback_frames;
+            let particles = &mut self.particles;
+            let staged = &mut self.staged;
+            self.pose_table.with_slots(|slots| {
+                for particle in particles.iter_mut() {
+                    let part_frame = particle
+                        .pose_slot
+                        .and_then(|idx| slots.get(idx))
+                        .and_then(Option::as_ref)
+                        .map(|slot| &slot.pose)
+                        .or_else(|| {
+                            fallback_frames
+                                .get(particle.part_index)
+                                .and_then(Option::as_ref)
+                        })
+                        .unwrap_or(&stage_fallback);
+                    let (tx, ty) =
+                        assembly_particle_target(&particle.seed, part_frame, time_s, gathered);
+                    particle.motion = advance_assembly_particle(
+                        &particle.motion,
+                        (tx, ty, target_alpha),
+                        dt,
+                        gathered,
+                    );
+                    if let Some(alpha_bucket) = quantize_particle_alpha(particle.motion.alpha) {
+                        staged.push(StagedParticle {
+                            bucket_key: stage_bucket_key(alpha_bucket, particle.color),
+                            x: particle.motion.x,
+                            y: particle.motion.y,
+                            radius: particle.radius,
+                        });
+                    }
+                }
+            });
         }
-        self.context.set_global_alpha(1.0);
 
-        self.playing && (!(gathered && self.settled) || visible)
+        self.context.clear_rect(0.0, 0.0, self.width, self.height);
+        if !self.staged.is_empty() {
+            sort_staged_particles(&mut self.staged);
+            let mut current_alpha: Option<u8> = None;
+            let mut current_bucket: Option<u16> = None;
+            let mut path_open = false;
+            for p in &self.staged {
+                let bucket = p.bucket_key;
+                if current_bucket != Some(bucket) {
+                    if path_open {
+                        self.context.fill();
+                    }
+                    current_bucket = Some(bucket);
+                    let alpha_bucket = (bucket >> 8) as u8;
+                    if current_alpha != Some(alpha_bucket) {
+                        current_alpha = Some(alpha_bucket);
+                        self.context
+                            .set_global_alpha(f64::from(alpha_bucket) * 0.02);
+                    }
+                    let color_idx = (bucket & 0xff) as usize;
+                    if let Some(color) = self.palette.get(color_idx) {
+                        self.context.set_fill_style_str(color);
+                    }
+                    self.context.begin_path();
+                    path_open = true;
+                }
+                self.context.move_to(p.x + p.radius, p.y);
+                let _ = self.context.arc(p.x, p.y, p.radius, 0.0, TAU);
+            }
+            if path_open {
+                self.context.fill();
+            }
+            self.context.set_global_alpha(1.0);
+        }
+
+        self.playing && (!(gathered && self.settled) || !self.staged.is_empty())
     }
 
     fn clear(&self) {
@@ -804,13 +928,19 @@ struct ParticleRuntime {
 }
 
 impl ParticleRuntime {
-    fn new(host: HtmlElement, canvas: HtmlCanvasElement, count: usize) -> Option<Self> {
+    fn new(
+        host: HtmlElement,
+        canvas: HtmlCanvasElement,
+        count: usize,
+        pose_table: AssemblyPoseTable,
+    ) -> Option<Self> {
         let context = canvas
             .get_context("2d")
             .ok()??
             .dyn_into::<CanvasRenderingContext2d>()
             .ok()?;
         let ticker = Rc::new(RefCell::new(None::<frame::Ticker>));
+        let last_topology_version = pose_table.topology_version();
         let inner = Rc::new(RefCell::new(ParticleRuntimeInner {
             host: host.clone(),
             canvas,
@@ -824,7 +954,12 @@ impl ParticleRuntime {
             playing: false,
             previous_time: dom::now(),
             parts: Vec::new(),
+            part_slots: Vec::new(),
+            fallback_frames: Vec::new(),
+            pose_table,
+            last_topology_version,
             particles: Vec::new(),
+            staged: Vec::new(),
             palette: FALLBACK_PALETTE.iter().map(|s| (*s).to_owned()).collect(),
             ticker,
         }));
@@ -926,6 +1061,8 @@ impl Drop for ParticleRuntime {
         if let Ok(mut guard) = self.inner.try_borrow_mut() {
             guard.playing = false;
             guard.ticker.borrow_mut().take();
+            guard.canvas.set_width(1);
+            guard.canvas.set_height(1);
         }
     }
 }
@@ -940,10 +1077,10 @@ fn wake_runtime(inner: &Rc<RefCell<ParticleRuntimeInner>>) {
         guard.ticker.clone()
     };
     let loop_inner = inner.clone();
-    let ticker = frame::repeat(move |_| {
+    let ticker = frame::repeat_late(move |time| {
         let keep_going = loop_inner
             .try_borrow_mut()
-            .is_ok_and(|mut guard| guard.draw(dom::now()));
+            .is_ok_and(|mut guard| guard.draw(time));
         if !keep_going && let Ok(guard) = loop_inner.try_borrow() {
             guard.ticker.borrow_mut().take();
         }
@@ -958,13 +1095,20 @@ fn AssemblyParticles(
     settled: ReadSignal<bool>,
     count: ReadSignal<usize>,
     stage_active: ReadSignal<bool>,
+    pose_table: AssemblyPoseTable,
 ) -> Element {
     let mut canvas_el = use_signal(|| None::<HtmlCanvasElement>);
-    let mut runtime = use_hook(|| CopyValue::new(None::<ParticleRuntime>));
+    let runtime: Rc<RefCell<Option<ParticleRuntime>>> = use_hook(|| Rc::new(RefCell::new(None)));
     let timing = use_choreography();
 
+    let runtime_for_drop = Rc::clone(&runtime);
+    use_drop(move || {
+        let _ = runtime_for_drop.borrow_mut().take();
+    });
+
+    let runtime_for_create = Rc::clone(&runtime);
     use_effect(move || {
-        runtime.set(None);
+        let _ = runtime_for_create.borrow_mut().take();
         if !BROWSER {
             return;
         }
@@ -972,27 +1116,29 @@ fn AssemblyParticles(
             return;
         };
         let desired_count = count();
-        let created = ParticleRuntime::new(host_el, canvas, desired_count);
+        let created = ParticleRuntime::new(host_el, canvas, desired_count, pose_table.clone());
         if let Some(ref active) = created {
             active.set_state(*assembled.peek(), *settled.peek());
             let quiet = timing.peek().quiet;
             active.set_playing(*stage_active.peek() && !quiet, quiet);
         }
-        runtime.set(created);
+        *runtime_for_create.borrow_mut() = created;
     });
 
+    let runtime_for_state = Rc::clone(&runtime);
     use_effect(move || {
         let is_assembled = assembled();
         let is_settled = settled();
-        if let Some(active) = runtime.peek().as_ref() {
+        if let Some(active) = runtime_for_state.borrow().as_ref() {
             active.set_state(is_assembled, is_settled);
         }
     });
 
+    let runtime_for_play = Rc::clone(&runtime);
     use_effect(move || {
         let playing = stage_active() && !timing().quiet;
         let quiet = timing().quiet;
-        if let Some(active) = runtime.peek().as_ref() {
+        if let Some(active) = runtime_for_play.borrow().as_ref() {
             active.set_playing(playing, quiet);
         }
     });
@@ -1058,26 +1204,46 @@ fn schedule_focus_tick(slot: Rc<RefCell<Option<timer::Timer>>>, tick: Callback<(
 
 struct HeightDriver {
     lane: LiveLane,
+    last_target: Cell<Option<f64>>,
 }
 
 impl HeightDriver {
     fn new(node: HtmlElement, initial: f64) -> Self {
+        let last_written = Rc::new(Cell::new(initial));
+        let written = Rc::clone(&last_written);
         let lane = LiveLane::new(initial, move |value| {
+            if (value - written.get()).abs() < 0.05 {
+                return;
+            }
+            written.set(value);
             node.style_to("height", &format!("{value}px"));
         });
-        Self { lane }
+        Self {
+            lane,
+            last_target: Cell::new(Some(initial)),
+        }
     }
 
     fn apply(&self, target: f64, settled: bool, quiet: bool) {
         if quiet {
-            self.lane.stop();
-            self.lane.jump(target);
+            if self.last_target.get() != Some(target) || (self.lane.get() - target).abs() >= 0.05 {
+                self.last_target.set(Some(target));
+                self.lane.stop();
+                self.lane.jump(target);
+            }
             return;
         }
         // Expand before parts arrive; keep outgoing taller bounds until every root settles.
         if target < self.lane.get() && !settled {
             return;
         }
+        if (self.lane.get() - target).abs() < 0.05 && self.last_target.get() == Some(target) {
+            return;
+        }
+        if self.last_target.get() == Some(target) {
+            return;
+        }
+        self.last_target.set(Some(target));
         self.lane.to(
             target,
             Transition::tween(0.55, choreography::ease::ENTER),
@@ -1136,6 +1302,8 @@ pub fn OrganismComposition(
     on_settled_change: Option<EventHandler<bool>>,
     #[props(extends = GlobalAttributes, extends = section)] attributes: Vec<Attribute>,
 ) -> Element {
+    let pose_table = use_hook(AssemblyPoseTable::new);
+    use_context_provider(|| pose_table.clone());
     let mut host = use_signal(|| None::<HtmlElement>);
     let mut composer_input = use_signal(|| None::<HtmlElement>);
     let mut width = use_signal(|| 360.0_f64);
@@ -3369,6 +3537,7 @@ pub fn OrganismComposition(
                     settled,
                     count: particle_count,
                     stage_active,
+                    pose_table: pose_table.clone(),
                 }
             }
 
@@ -3590,5 +3759,42 @@ mod tests {
             advance_assembly_particle(&moving, (80.0, 35.0, 1.0), 0.034, false),
             "a stalled tab cannot inject an unbounded time step"
         );
+    }
+
+    #[test]
+    fn particle_alpha_quantization_and_batch_grouping_collapse_draw_calls() {
+        assert_eq!(quantize_particle_alpha(0.0), None);
+        assert_eq!(quantize_particle_alpha(0.006), None);
+        assert_eq!(quantize_particle_alpha(f64::NAN), None);
+        assert_eq!(quantize_particle_alpha(0.50), Some(25));
+        assert_eq!(quantize_particle_alpha(0.82), Some(41));
+        assert_eq!(quantize_particle_alpha(1.0), Some(50));
+
+        // 144 particles across 4 colours at uniform alpha collapse to exactly 4 batches.
+        let mut uniform: Vec<_> = (0..144)
+            .map(|i| StagedParticle {
+                bucket_key: stage_bucket_key(quantize_particle_alpha(0.82).unwrap(), i % 4),
+                x: i as f64,
+                y: i as f64,
+                radius: 1.5,
+            })
+            .collect();
+        sort_staged_particles(&mut uniform);
+        assert_eq!(count_staged_batches(&uniform), 4);
+
+        // Two quantized alpha levels across 4 colours produce at most 8 batches.
+        let mut two_levels: Vec<_> = (0..144)
+            .map(|i| {
+                let alpha = if (i / 4) % 2 == 0 { 0.50 } else { 0.82 };
+                StagedParticle {
+                    bucket_key: stage_bucket_key(quantize_particle_alpha(alpha).unwrap(), i % 4),
+                    x: i as f64,
+                    y: i as f64,
+                    radius: 1.2,
+                }
+            })
+            .collect();
+        sort_staged_particles(&mut two_levels);
+        assert_eq!(count_staged_batches(&two_levels), 8);
     }
 }
