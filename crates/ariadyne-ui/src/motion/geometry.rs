@@ -119,50 +119,104 @@ pub(crate) fn rim(w: f64, h: f64, r: f64, step: f64) -> Rim {
     }
 }
 
-/// An SVG path through every point: smooth, or straight when `poly`.
-pub(crate) fn path(points: &[(f64, f64)], poly: bool) -> String {
+/// Appends an SVG path through every point into `out`: smooth, or straight when `poly`.
+pub(crate) fn write_path(out: &mut String, points: &[(f64, f64)], poly: bool) {
     let n = points.len();
     if n == 0 {
-        return String::new();
+        return;
     }
-    let mut d = String::with_capacity(n * if poly { 14 } else { 42 });
-    let mut push = |letter: &str, coordinates: &[(f64, f64)]| {
-        d.push_str(letter);
-        for (i, (x, y)) in coordinates.iter().enumerate() {
-            if i > 0 {
-                d.push(' ');
-            }
-            push_fixed(&mut d, *x, 2);
-            d.push(' ');
-            push_fixed(&mut d, *y, 2);
-        }
-    };
-    push("M", &points[..1]);
+    let reserve = n * if poly { 14 } else { 42 };
+    if out.capacity() - out.len() < reserve {
+        out.reserve(reserve - (out.capacity() - out.len()));
+    }
+    out.push('M');
+    push_fixed2(out, points[0].0);
+    out.push(' ');
+    push_fixed2(out, points[0].1);
     if poly {
-        for p in &points[1..] {
-            push("L", &[*p]);
+        for &(x, y) in &points[1..] {
+            out.push('L');
+            push_fixed2(out, x);
+            out.push(' ');
+            push_fixed2(out, y);
         }
     } else {
         // Catmull-Rom, written as the equivalent cubic Béziers.
+        const INV6: f64 = 1.0 / 6.0;
         for i in 0..n {
-            let (p0, p1, p2, p3) = (
-                points[(i + n - 1) % n],
-                points[i],
-                points[(i + 1) % n],
-                points[(i + 2) % n],
-            );
-            push(
-                "C",
-                &[
-                    (p1.0 + (p2.0 - p0.0) / 6.0, p1.1 + (p2.1 - p0.1) / 6.0),
-                    (p2.0 - (p3.0 - p1.0) / 6.0, p2.1 - (p3.1 - p1.1) / 6.0),
-                    p2,
-                ],
-            );
+            let p0 = points[if i == 0 { n - 1 } else { i - 1 }];
+            let p1 = points[i];
+            let p2 = points[if i + 1 < n { i + 1 } else { 0 }];
+            let p3 = points[if i + 2 < n { i + 2 } else { i + 2 - n }];
+            out.push('C');
+            push_fixed2(out, p1.0 + (p2.0 - p0.0) * INV6);
+            out.push(' ');
+            push_fixed2(out, p1.1 + (p2.1 - p0.1) * INV6);
+            out.push(' ');
+            push_fixed2(out, p2.0 - (p3.0 - p1.0) * INV6);
+            out.push(' ');
+            push_fixed2(out, p2.1 - (p3.1 - p1.1) * INV6);
+            out.push(' ');
+            push_fixed2(out, p2.0);
+            out.push(' ');
+            push_fixed2(out, p2.1);
         }
     }
-    d.push('Z');
+    out.push('Z');
+}
+
+/// An SVG path through every point: smooth, or straight when `poly`.
+pub(crate) fn path(points: &[(f64, f64)], poly: bool) -> String {
+    let mut d = String::with_capacity(points.len() * if poly { 14 } else { 42 });
+    write_path(&mut d, points, poly);
     d
+}
+
+/// Fast 2-digit fixed formatter matching JavaScript's `toFixed(2)` and [`push_fixed`] bit-for-bit.
+///
+/// Uses `f64::mul_add` to determine the exact sign of `|v| * 100 - (floor(|v| * 100) + 0.5)` with
+/// single rounding, avoiding `core::fmt::float` for ordinary coordinates.
+#[inline]
+pub(crate) fn push_fixed2(out: &mut String, v: f64) {
+    let a = v.abs();
+    if !a.is_finite() || a >= 10_000_000.0 {
+        push_fixed(out, v, 2);
+        return;
+    }
+    let k = (a * 100.0).floor();
+    // Since k < 10^9 < 2^52, k + 0.5 is exact in f64, so `mul_add` computes the exact sign of
+    // `a * 100 - (k + 0.5)` (handling both exact ties away from zero and ULP-adjacent floats).
+    let cents = k as u64 + u64::from(a.mul_add(100.0, -(k + 0.5)) >= 0.0);
+    let mut buf = [0u8; 24];
+    let mut pos = buf.len();
+    let frac = (cents % 100) as u8;
+    let mut whole = cents / 100;
+    pos -= 1;
+    buf[pos] = b'0' + (frac % 10);
+    pos -= 1;
+    buf[pos] = b'0' + (frac / 10);
+    pos -= 1;
+    buf[pos] = b'.';
+    if whole == 0 {
+        pos -= 1;
+        buf[pos] = b'0';
+    } else {
+        while whole > 0 {
+            pos -= 1;
+            buf[pos] = b'0' + (whole % 10) as u8;
+            whole /= 10;
+        }
+    }
+    // Preserve minus sign for strictly negative values (e.g. `-0.001` -> `"-0.00"`),
+    // while `-0.0` formats as `"0.00"` matching JS `toFixed(2)`.
+    if v < 0.0 {
+        pos -= 1;
+        buf[pos] = b'-';
+    }
+    // `buf[pos..]` contains only ASCII bytes (`'-'`, `'.'`, `'0'..='9'`).
+    if let Ok(text) = std::str::from_utf8(&buf[pos..]) {
+        out.push_str(text);
+    }
 }
 
 /// JavaScript's `Math.round`: halves go up.
@@ -306,6 +360,23 @@ mod tests {
             }
             expected.push('Z');
             assert_eq!(path(&points, true), expected, "offset={offset}");
+        }
+    }
+
+    #[test]
+    fn push_fixed2_matches_push_fixed_across_sweep() {
+        let mut a = String::new();
+        let mut b = String::new();
+        // Sweep 20,000 fractional coordinates including exact halves and ULP neighbors.
+        for i in -10_000..=10_000 {
+            let base = f64::from(i) * 0.005;
+            for v in [base.next_down(), base, base.next_up()] {
+                a.clear();
+                b.clear();
+                push_fixed(&mut a, v, 2);
+                push_fixed2(&mut b, v);
+                assert_eq!(b, a, "mismatch for {v:?}");
+            }
         }
     }
 

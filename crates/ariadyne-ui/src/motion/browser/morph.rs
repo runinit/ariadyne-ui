@@ -14,7 +14,7 @@ use super::{
 };
 use crate::motion::{
     body::{AWAY, Body, Bounds, padding},
-    geometry::{fixed, js_round, path, rim},
+    geometry::{fixed, js_round, rim, write_path},
     settings::{
         MorphCategory, MorphConfig, MorphProfile, MotionMode, MotionSettings, Settings, Tier,
         TierName,
@@ -958,6 +958,8 @@ struct Live {
     repaint_dirty: Cell<bool>,
     dirty: Cell<bool>,
     drawn: RefCell<String>,
+    echo_points: RefCell<Vec<(f64, f64)>>,
+    echo_d: RefCell<String>,
     guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
 }
 
@@ -1094,6 +1096,8 @@ impl Live {
             repaint_dirty: Cell::new(false),
             dirty: Cell::new(true),
             drawn: RefCell::default(),
+            echo_points: RefCell::default(),
+            echo_d: RefCell::default(),
             guards: RefCell::default(),
         });
         if !resolved.explicit {
@@ -1729,12 +1733,15 @@ impl Live {
         crate::motion::metrics::record_body_step(reused);
         let (out_press, out_active) = if let Some(out) = body.last_frame() {
             if !reused {
-                if *self.drawn.borrow() != out.d {
+                let mut drawn = self.drawn.borrow_mut();
+                if *drawn != out.d {
                     #[cfg(feature = "morph-metrics")]
                     crate::motion::metrics::record_path_change();
                     self.path.attr("d", &out.d);
-                    self.drawn.replace(out.d.clone());
+                    drawn.clear();
+                    drawn.push_str(&out.d);
                 }
+                drop(drawn);
                 self.draw_echo(body, &cfg, &out.points);
                 self.draw_dots(body, &cfg, &out.points);
                 if let Some(overlays) = &self.overlays {
@@ -1818,16 +1825,21 @@ impl Live {
             let grow = |v: f64, size: f64, offset: f64| {
                 size / 2.0 + (v - size / 2.0) * cfg.echo_scale + offset
             };
-            let points: Vec<_> = points
-                .iter()
-                .map(|(x, y)| (grow(*x, body.w, offset.0), grow(*y, body.h, offset.1)))
-                .collect();
-            let d = path(&points, body.base.poly);
+            let mut echo_points = self.echo_points.borrow_mut();
+            echo_points.clear();
+            echo_points.extend(
+                points
+                    .iter()
+                    .map(|(x, y)| (grow(*x, body.w, offset.0), grow(*y, body.h, offset.1))),
+            );
+            let mut echo_d = self.echo_d.borrow_mut();
+            echo_d.clear();
+            write_path(&mut echo_d, &echo_points, body.base.poly);
             #[cfg(feature = "morph-metrics")]
-            if self.echo.get_attribute("d").as_deref() != Some(d.as_str()) {
+            if self.echo.get_attribute("d").as_deref() != Some(echo_d.as_str()) {
                 crate::motion::metrics::record_aux_write();
             }
-            self.echo.attr("d", &d);
+            self.echo.attr("d", &echo_d);
         }
     }
 

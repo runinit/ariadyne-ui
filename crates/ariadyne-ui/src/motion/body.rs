@@ -1,7 +1,7 @@
 //! One morphing outline: how pointer, press, focus and time bend it. Pure; `morph` draws it.
 
 use super::{
-    geometry::{Rim, Spring, path, rim},
+    geometry::{Rim, Spring, rim, write_path},
     settings::{MorphConfig, Tier, TierName},
 };
 use std::f64::consts::PI;
@@ -72,6 +72,8 @@ pub(crate) struct Body {
     pub focus: bool,
     lobes: Option<Vec<Lobe>>,
     drawn: Option<(f64, Frame)>,
+    /// Retained geometry scratch reused across frames after `rewind` clears `drawn`.
+    scratch: Option<Frame>,
 }
 
 impl Body {
@@ -103,6 +105,7 @@ impl Body {
             focus: false,
             lobes: None,
             drawn: None,
+            scratch: None,
         }
     }
 
@@ -121,7 +124,9 @@ impl Body {
         (self.jiggle, self.ripple, self.merge_time) = (0.0, 0.0, 0.0);
         (self.inside, self.near, self.focus) = (false, false, false);
         self.lobes = None;
-        self.drawn = None;
+        if let Some((_, frame)) = self.drawn.take() {
+            self.scratch = Some(frame);
+        }
     }
 
     /// Forgets the drawn lobes, after a resize.
@@ -346,61 +351,80 @@ impl Body {
             0.0
         };
 
-        let points: Vec<_> = base
-            .samples
-            .iter()
-            .map(|q| {
-                let u = q.arc / per;
-                let mut k = idle
-                    * ((u * PI * 2.0 * waves + time * 0.38 * cfg.rest_speed + self.seed).sin()
-                        * 0.6
-                        + (u * PI * 2.0 * 3.0 - time * 0.26 * cfg.rest_speed + self.seed * 1.3)
-                            .sin()
-                            * 0.4);
-                if let Some(lobes) = &self.lobes {
-                    let mut bump = -0.35;
-                    for l in lobes {
-                        let du = shortest(u - l.centre - drift * (1.0 + l.amount * 0.2), 1.0);
-                        let s2 = arm * l.width;
-                        bump += l.amount * (-(du * du) / (2.0 * s2 * s2)).exp();
-                    }
-                    k += tier.depth * m * bump;
+        let mut frame = self
+            .drawn
+            .take()
+            .map(|(_, frame)| frame)
+            .or_else(|| self.scratch.take())
+            .unwrap_or_default();
+        frame.points.clear();
+        frame
+            .points
+            .reserve(base.samples.len().saturating_sub(frame.points.capacity()));
+
+        let need_lobe_or_hold = hold != 0.0 || lobe != 0.0;
+        let need_press = press != 0.0 && cfg.press;
+        let need_ripple = ripple != 0.0;
+        let need_jiggle = jiggle != 0.0;
+        let rest_phase1 = time * 0.38 * cfg.rest_speed + self.seed;
+        let rest_phase2 = -time * 0.26 * cfg.rest_speed + self.seed * 1.3;
+        let press_scale = press * tier.press * m;
+        let ripple_phase = (1.0 - ripple) * PI * 4.0;
+        let ripple_scale = ripple * ripple * tier.press * m * 0.6;
+        let jiggle_t = 1.0 - jiggle;
+        let jiggle_scale =
+            tier.reach * cfg.jiggle * (-jiggle_t * 3.2).exp() * (jiggle_t * PI * 3.4).cos();
+        let lobes_ref = self.lobes.as_deref();
+
+        for q in &base.samples {
+            let u = q.arc / per;
+            let mut k = if idle != 0.0 {
+                idle * ((u * PI * 2.0 * waves + rest_phase1).sin() * 0.6
+                    + (u * PI * 2.0 * 3.0 + rest_phase2).sin() * 0.4)
+            } else {
+                0.0
+            };
+            if let Some(lobes) = lobes_ref {
+                let mut bump = -0.35;
+                for l in lobes {
+                    let du = shortest(u - l.centre - drift * (1.0 + l.amount * 0.2), 1.0);
+                    let s2 = arm * l.width;
+                    bump += l.amount * (-(du * du) / (2.0 * s2 * s2)).exp();
                 }
+                k += tier.depth * m * bump;
+            }
+            let g = if need_lobe_or_hold {
                 let da = shortest(q.arc - self.arc.x, per);
                 let g = (-(da * da) / sigma2).exp();
                 k += hold * (g * 1.2 - 0.15);
-                if press != 0.0 && cfg.press {
-                    let c = (q.ny.atan2(q.nx) - press_angle).cos();
-                    k += press * tier.press * m * (-0.9 * c * c + 0.5 * (1.0 - c * c));
-                }
-                if ripple != 0.0 {
-                    k += (u * PI * 2.0 * 2.0 - (1.0 - ripple) * PI * 4.0).sin()
-                        * ripple
-                        * ripple
-                        * tier.press
-                        * m
-                        * 0.6;
-                }
-                if jiggle != 0.0 {
-                    let dj = shortest(q.arc - self.jiggle_arc, per);
-                    let gj = (-(dj * dj) / sigma2).exp();
-                    let t = 1.0 - jiggle;
-                    k += gj * tier.reach * cfg.jiggle * (-t * 3.2).exp() * (t * PI * 3.4).cos();
-                }
-                (
-                    q.x + q.nx * k + lobe * g * direction.0,
-                    q.y + q.ny * k + lobe * g * direction.1,
-                )
-            })
-            .collect();
+                g
+            } else {
+                0.0
+            };
+            if need_press {
+                let c = (q.ny.atan2(q.nx) - press_angle).cos();
+                k += press_scale * (-0.9 * c * c + 0.5 * (1.0 - c * c));
+            }
+            if need_ripple {
+                k += (u * PI * 2.0 * 2.0 - ripple_phase).sin() * ripple_scale;
+            }
+            if need_jiggle {
+                let dj = shortest(q.arc - self.jiggle_arc, per);
+                let gj = (-(dj * dj) / sigma2).exp();
+                k += gj * jiggle_scale;
+            }
+            frame.points.push((
+                q.x + q.nx * k + lobe * g * direction.0,
+                q.y + q.ny * k + lobe * g * direction.1,
+            ));
+        }
+
         #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
         let path_start = active.then(super::browser::dom::now);
-        let frame = Frame {
-            d: path(&points, base.poly),
-            points,
-            press,
-            active,
-        };
+        frame.d.clear();
+        write_path(&mut frame.d, &frame.points, base.poly);
+        frame.press = press;
+        frame.active = active;
         #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
         if let Some(start) = path_start {
             super::metrics::record_active_path(super::browser::dom::now() - start);
