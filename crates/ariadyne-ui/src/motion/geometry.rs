@@ -260,6 +260,56 @@ mod tests {
     }
 
     #[test]
+    fn path_coords_match_fixed_at_rounding_and_range_boundaries() {
+        let check = |v: f64| {
+            let expected = format!("M{} {}Z", fixed(v, 2), fixed(-v, 2));
+            assert_eq!(path(&[(v, -v)], true), expected, "{v:?}");
+        };
+        for v in [
+            0.0,
+            f64::MIN_POSITIVE,
+            0.005,
+            0.125,
+            0.995,
+            1.005,
+            9.995,
+            96.475,
+            99.995,
+            221.325,
+            999.995,
+            9_999.995,
+            10_000.0,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ] {
+            for value in [v.next_down(), v, v.next_up()] {
+                check(value);
+                check(-value);
+            }
+        }
+    }
+
+    #[test]
+    fn displaced_rim_matches_fixed_along_normals() {
+        let rim = rim(120.0, 40.0, 20.0, 2.5);
+        for offset in [-2.75, -0.001, 0.0, 0.375, 1.625] {
+            let mut points = Vec::new();
+            let mut expected = String::new();
+            for s in &rim.samples {
+                let (x, y) = (s.x + offset * s.nx, s.y + offset * s.ny);
+                expected.push(if points.is_empty() { 'M' } else { 'L' });
+                push_fixed(&mut expected, x, 2);
+                expected.push(' ');
+                push_fixed(&mut expected, y, 2);
+                points.push((x, y));
+            }
+            expected.push('Z');
+            assert_eq!(path(&points, true), expected, "offset={offset}");
+        }
+    }
+
+    #[test]
     fn rounded_paths_match_upstream() {
         let rim = rim(120.0, 40.0, 20.0, 2.5);
         let points: Vec<_> = rim.samples.iter().map(|s| (s.x, s.y)).collect();

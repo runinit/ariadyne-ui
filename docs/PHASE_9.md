@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2D1](PERFORMANCE.md#92d1-menu-style-recalculation) closed with the runtime unchanged. Next is [dense SVG motion](#92d2--dense-svg-motion). Keep the C3 geometry and sparse motion improvements. Assembly’s first reopen and dense motion remain open performance gates. Device acceptance still gates 9.3.
+**Status** — [9.2D2](PERFORMANCE.md#92d2-dense-svg-motion) closed with the runtime unchanged. Next is [frame priorities](#92d3--frame-priorities). Keep the C3 geometry and sparse motion improvements. Assembly’s first reopen and dense motion remain open performance gates. Device acceptance still gates 9.3.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -18,8 +18,8 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2C3 | Separate diagnostic traces, validate geometry and repeat affected workloads. | [Validation and performance acceptance](#92c3--validation-and-performance-acceptance) with matched evidence and explicit decisions on unmet budgets. | Reviewed at `85acee9`, acceptance open |
 | 9.2C4 | Diagnose Assembly's first immediate host Variant Select reopen on desktop and emulated touch. | [Traces, falsified `cand1` screening and blocker decision](PERFORMANCE.md#92c4-immediate-assembly-reopen). Experimental edits reverted; C3 `fix1` retained. | Reviewed at `747fb3b`, acceptance open |
 | 9.2D1 | [Menu style recalculation](#92d1--menu-style-recalculation) | Isolate which writes affect the menu subtree. Measure immediate reopen and verify behaviour. | [Rejected layer-local samples](PERFORMANCE.md#92d1-menu-style-recalculation), regression open |
-| 9.2D2 | [Dense SVG motion](#92d2--dense-svg-motion) | Reduce measured path work without losing sparse gains or outline fidelity. | Current |
-| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | After D2 checkpoint |
+| 9.2D2 | [Dense SVG motion](#92d2--dense-svg-motion) | Reduce measured path work without losing sparse gains or outline fidelity. | [Rejected faster serializer](PERFORMANCE.md#92d2-dense-svg-motion), dense and touch gates open |
+| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | Current |
 | 9.2E | [Stress the runtime](#92e--scaling-and-invalidation) with large, changing layouts. | Compare mounted and active costs separately. Record cache correctness and a decision on scheduling. | After 9.2D |
 | 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2E |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
@@ -115,11 +115,13 @@ Timebox initial diagnosis to ten minutes per wave. Test one hypothesis at a time
 
 Trace [Select](../crates/ariadyne-ui/src/ui/select.rs) through [presence](../crates/ariadyne-ui/src/motion/browser/flow_presence.rs) and [flow layers](../crates/ariadyne-ui/src/motion/browser/flow_group.rs). Distinguish writes to the popup itself from inherited custom properties and independent iframe work. Isolate one source with a reversible diagnostic control before changing ownership or CSS. Compare affected elements and style time over the same animation interval, then check untraced reopen times. Keep positioning, highlight, exit reversal, focus return and application overrides intact. Verify a shared menu consumer and Composition as controls.
 
-**Checkpoint** — [D1 controls and result](PERFORMANCE.md#92d1-menu-style-recalculation) at base `aff015b`. Moving seven animated values onto Select layers roughly halved host style time in the traced window. Untraced desktop and touch reopen medians and later repeats worsened. Reverted the experiment and retained the browser control. Keep `fix1` for D2.
+**Checkpoint** — [D1 controls and result](PERFORMANCE.md#92d1-menu-style-recalculation) at `a9d0e3a`. Moving seven animated values onto Select layers roughly halved host style time in the traced window. Untraced desktop and touch reopen medians and later repeats worsened. Reverted the experiment and retained the browser control. Keep `fix1` for D2.
 
 ### 9.2D2 · Dense SVG motion
 
 Use the [500-host results](PERFORMANCE.md#92c3-validation) to target path construction or SVG writes. Separate point generation, serialization and DOM cost. Compare one and 100 active controls at equal progress, including resize, theme changes, re-entry and settling. Check outline geometry at intermediate frames and preserve zero idle work. Reject shortcuts that drop frames, change the contour or trade speed for unbounded retained buffers.
+
+**Checkpoint** — [D2 paired results](PERFORMANCE.md#92d2-dense-svg-motion). Dense serialization fell from 6.887 to 1.252 ms/tick and all 29,500 sampled paths matched. The untraced dense interval p95 remained 33.4 ms. Immediate touch reopen p95 increased 120 → 136 ms. Reverted the formatter and retained the tests. Both reference and candidate showed an intermittent Composition scroll check failure, reproduced independently of menu input. Carry the C3 runtime into D3.
 
 ### 9.2D3 · Frame priorities
 

@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2D1 menu experiment](#92d1-menu-style-recalculation). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
+**Latest local checkpoint** — [9.2D2 dense SVG motion](#92d2-dense-svg-motion). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
 
 ## Initial evidence · 2026-12-27
 
@@ -857,6 +857,83 @@ Assembly passed 144/144 actions with no rejections or ≥200 ms responses. The t
 The [menu diagnostic](../tools/perf/d1-menu.mjs) checks the same popup node through Escape and reopen, keyboard highlight, focus and removal, including Sort notes as an independent shared consumer. Run `node tools/perf/d1-menu.mjs <docs-root> <new-directory> desktop` and repeat with `touch`. The two releases passed all 16 arms in `probe2*`. Forced remount failed the same-node assertion in `remount`. Reduced-motion Escape, selection, stable scroll and focus passed both profiles on both releases in `quiet.log`.
 
 **Decision — revert `layers`.** Despite less host style work and a lower immediate ET tail in this screen, median desktop reopen rose from 40 to 56 ms and touch from 108 to 120 ms. Desktop also worsened at comparable spacing. Later medians rose from 24 to 48 and 56 to 112 ms. Keep the test and the C3 runtime. No acceptance campaign for this candidate. `just mirror just check` covers the retained checkpoint. The historical regression, actual presentation and the device gates remain open.
+
+## 9.2D2 dense SVG motion
+
+The D1 checkpoint `a9d0e3a` left the C3 runtime intact. The [SVG serializer](../crates/ariadyne-ui/src/motion/geometry.rs) used general decimal formatting for each coordinate of each control and endpoint. The candidate writes the digits of ordinary hundredths directly into the existing path string. If multiplying the magnitude by 100 gives a half-integer, multiplication could have rounded onto that boundary from either side. Use the existing formatter there, above the four-digit range and for nonfinite inputs. There is no new cache, retained buffer, precision change, scheduler or DOM policy.
+
+**Diagnostic pair.** All D2 artifacts are under `target/perf/phase92d2/` unless noted. Applied the original `phase92c3/fix1-profile/profile.patch` only in the short mirror. Reused the exact instrumented reference (`8d1c3ef21fb6`) and compared `fast-diag` (`04b92f9b8dcc`) on the Radeon 780M, 1280 × 900, 500 mounted and 100 visible, seed 20261227. Times include counter overhead. The first `fast-diag-1` preflight matched the parent shell containing a build command. Exclude it. `base-diag-2` and `fast-diag-2` had no competing processes.
+
+| Activity | Ticks, base → fast | Point generation ms/tick | Serialization ms/tick | Body DOM write ms/tick | Writes per tick, both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pointer, one | 93 → 92 | 0.011 → 0.010 | 0.103 → 0.016 | 0.087 → 0.095 | 1 |
+| Keyboard, one | 99 → 99 | 0.014 → 0.019 | 0.084 → 0.021 | 0.074 → 0.064 | 1 |
+| Keyboard, 100 | 54 → 71 | 1.028 → 1.013 | 6.887 → 1.252 | 2.922 → 2.775 | 100 |
+
+The original [C3 profile](#c2-fixture-separate-from-real-pages) averaged 5.188 ms of dense serialization. The new reference is slower, so use the nearby pair for the comparison. Every body attribute write corresponded to a changed path. Skipping any of these would drop distinct contours.
+
+**Fidelity.** The five native geometry tests include differential checks on both signs, adjacent floats, signed zero, range boundaries and displaced normals. Removing the half-integer guard in `negative` failed at `0.995` (`1.00` instead of `0.99`). The initial `paths-pilot` matched the two releases but failed the one-active assertion on both. Scrolling under the pointer reached five other controls. The [path control](../tools/c2-morph/path-control.mjs) parks it in the verified neutral corner before scrolling and retains the exact changed-index check.
+
+Run `node tools/c2-morph/path-control.mjs <base-public> <candidate-public> <new-directory>` with release C2 fixtures. Both `paths-diag` and `paths-uninst` matched all 29,500 paths across 45 sparse and 14 dense snapshots, including 16, 64, 160, 320 and 640 ms samples, settling, resize and restore, theme changes and offscreen return. The two counter modes also agreed. There were no settled body writes. The controlled clock is only for geometry.
+
+**Release fixture.** Built `base` (`1834ae2fae9d`) and `fast-uninst` (`5f9ab6fcb71e`) serially with `--features c2-fixture`. Ran the [existing runner](../tools/c2-morph/run.mjs) with `--only-500 --mode=uninstrumented --gpu=hardware --seed=20261227`. Batches 1 and 3 ran reference first, batch 2 candidate first. The two p95 columns list each run in ms. Callback durations come from a separate trace pass. Interval counts come from the untraced pass across all three runs. The 16.7 ms threshold includes rounding near 60 Hz. These intervals cannot establish frame presentation.
+
+| Activity | Arm | Traced callback p95 | Untraced interval p95 | >16.7 ms | >50 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pointer, one | base | 1.003 / 0.96 / 0.949 | 16.7 / 16.8 / 16.7 | 49/270 | 0 |
+| Keyboard, one | base | 1.479 / 1.581 / 1.53 | 16.755 / 16.7 / 16.7 | 56/270 | 0 |
+| Keyboard, ten | base | 4.119 / 4.093 / 4.137 | 16.8 / 16.7 / 16.755 | 77/270 | 0 |
+| Keyboard, 100 | base | 30.514 / 29.878 / 30.669 | 33.4 / 33.4 / 33.4 | 120/161 | 0 |
+| Pointer, one | fast-uninst | 0.973 / 1.095 / 1.011 | 16.7 / 16.7 / 16.755 | 59/270 | 0 |
+| Keyboard, one | fast-uninst | 1.561 / 1.546 / 1.557 | 16.7 / 16.7 / 16.8 | 74/270 | 0 |
+| Keyboard, ten | fast-uninst | 3.697 / 4.359 / 3.718 | 16.8 / 16.7 / 16.7 | 60/270 | 0 |
+| Keyboard, 100 | fast-uninst | 27.27 / 25.392 / 26.036 | 33.4 / 33.4 / 33.4 | 112/186 | 0 |
+
+Dense callback p95 fell in all three pairs. The median of those p95s fell 14.7% (30.514 → 26.036 ms). Dense interval p95 stayed at 33.4 ms even with more callbacks in the fixed window. One-active p95 remained below 1.6 ms. The 100-active case misses both the 10 ms and 5 ms goals.
+
+In the separate dense traces over 1.53–1.65 s, the candidate ran 41–43 callbacks versus 39–40. Style work stayed substantial. Merged main-thread UpdateLayoutTree durations were 392–415 → 426–470 ms, Layout 45–47 → 46–52 ms, PrePaint 28–29 → 29–32 ms and Paint 102–105 → 106–112 ms. These are per-window totals for different numbers of draws. Categories can overlap. All six release runs had zero idle callbacks, including after stimulation. Over 20 mount cycles per run the mounted listener count held at 8,031 and DOM and morph counts returned to baseline. The final unmount left 17 listeners and no morph SVGs. Post-GC heap changes were +122–130 kB in the reference and +120–145 kB in the candidate. These endpoints do not establish a long-term trend.
+
+**Real pages.** The release host in `fast/docs` was 4,390,669 / 1,596,224 bytes raw / gzip-9 (`653bf0834b0bdad91d48c2e3556b9fbc08d9a0f1b38bdec9b06b8197a7d4a2f0`). Embed was 6,087,074 / 2,177,164 (`b767b71b2e3259d45cf201a5fec67c7a63bd77e110fb50502b872de423661f5a`). Relative to [fix1](#92c3-validation) the compressed increases were 203 and 424 bytes. CSS stayed at 692,153 / 106,132 and 687,654 / 102,758 bytes respectively. Same local dx 0.7.12 with Dioxus 0.7.10, no wasm-opt.
+
+The three-visit screen `q1` passed 84/84 actions. Immediate Assembly reopen medians were 40 → 40 ms desktop and 120 → 88 ms touch. Matched-cadence medians moved the other way. Keep the pilot separate. The affected verification pairs `a1`, `a2`, `a3` used the same arm order as the fixture and ten fresh visits per arm and condition per batch. Each run verified its release, checked the idle host and used the C3 runners, seed 20261227, hardware Chromium 159, no traces. Desktop used 1280 × 900 full gallery, emulated touch 390 × 844 main only. Composition is the desktop comparison. `cad` targets 320 ms from first capture. Actual spacing uses pointerdown start times.
+
+Values are median / interpolated p95 in ms across 30 first opens and 30 first reopens per row. Immediate Assembly also has 60 later repeats. ET adds the maximum and its first visit (1–30 across batches). Ready is time to primary control readiness. Processing is pointerdown on desktop and click on touch. Usability starts at capture. The pointerdown ET residual is an estimate with 8 ms event quantization. It cannot time visible feedback. See `a3.json` for counts and maxima and [C4](#92c4-immediate-assembly-reopen) for the preserved six-visit `pre` and `fix1` comparisons.
+
+| Condition | Arm | First ET | Ready | Delay | Processing | Residual | Usable | Dismiss |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| desk-imm | fix1 | 72.0/88.0/88 v4 | 951.5/995.8 | 2.0/9.3 | 22.9/25.0 | 47.9/62.3 | 22.5/24.6 | 25.8/65.8 |
+| desk-imm | fast | 88.0/88.0/88 v8 | 948.5/1011.6 | 2.1/9.6 | 22.7/26.4 | 54.2/63.2 | 22.3/25.7 | 36.7/66.2 |
+| desk-cad | fix1 | 88.0/88.0/88 v1 | 935.0/1016.4 | 2.1/9.6 | 22.7/24.6 | 55.9/63.5 | 22.3/24.2 | 38.1/66.2 |
+| desk-cad | fast | 84.0/88.0/88 v1 | 928.5/1007.4 | 2.0/8.9 | 22.9/24.6 | 55.0/62.7 | 22.6/24.0 | 36.5/66.2 |
+| touch-imm | fix1 | 144.0/160.0/168 v15 | 770.0/850.2 | 62.9/74.7 | 21.2/22.8 | 77.5/94.4 | 31.1/33.1 | 24.5/64.0 |
+| touch-imm | fast | 148.0/160.0/168 v15 | 771.0/847.6 | 63.3/75.4 | 21.6/23.1 | 78.0/96.0 | 31.2/33.3 | 51.3/71.6 |
+| touch-cad | fix1 | 144.0/152.0/152 v2 | 771.5/831.1 | 62.6/75.5 | 21.1/23.2 | 77.2/91.2 | 30.9/33.3 | 52.0/65.6 |
+| touch-cad | fast | 144.0/160.0/160 v5 | 770.5/833.1 | 62.3/75.6 | 21.2/23.3 | 75.8/95.9 | 31.1/33.8 | 51.4/64.5 |
+| comp-imm | fix1 | 40.0/48.0/48 v2 | 917.0/1002.2 | 2.1/2.6 | 25.1/26.6 | 13.1/18.3 | 24.6/26.1 | 29.1/34.4 |
+| comp-imm | fast | 40.0/44.4/48 v7 | 917.5/1006.2 | 2.1/8.0 | 25.2/26.8 | 12.5/13.6 | 24.8/26.3 | 24.4/34.6 |
+
+| Condition | Arm | Spacing | Reopen ET | Delay | Processing | Residual | Usable | Later ET |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| desk-imm | fix1 | 217.1/269.2 | 40.0/72.0/72 v13 | 0.7/12.7 | 5.7/6.7 | 33.7/53.2 | 5.7/6.6 | 24.0/32.0/40 v15 |
+| desk-imm | fast | 225.2/281.5 | 40.0/64.0/64 v19 | 0.7/12.8 | 5.7/6.5 | 33.9/49.2 | 5.6/6.4 | 24.0/32.0/40 v2 |
+| desk-cad | fix1 | 335.7/343.3 | 48.0/64.0/64 v5 | 0.9/12.4 | 6.0/6.4 | 33.0/49.1 | 5.9/6.3 | — |
+| desk-cad | fast | 336.2/339.9 | 40.0/64.0/72 v8 | 1.0/12.6 | 5.8/6.4 | 33.1/49.5 | 5.8/6.4 | — |
+| touch-imm | fix1 | 280.7/327.4 | 96.0/120.0/136 v4 | 53.3/64.4 | 5.2/5.5 | 42.8/56.8 | 7.8/12.8 | 56.0/88.0/88 v7 |
+| touch-imm | fast | 304.1/320.2 | 120.0/136.0/136 v2 | 62.8/77.2 | 5.2/5.6 | 55.0/57.4 | 12.2/13.1 | 56.0/72.0/88 v3 |
+| touch-cad | fix1 | 386.9/399.4 | 120.0/136.0/136 v2 | 61.6/81.8 | 14.2/15.2 | 53.1/60.8 | 23.8/34.1 | — |
+| touch-cad | fast | 386.7/400.1 | 120.0/136.0/136 v1 | 62.5/79.0 | 14.2/16.4 | 52.7/61.0 | 19.5/35.0 | — |
+| comp-imm | fix1 | 130.3/145.6 | 24.0/32.0/32 v9 | 0.9/8.6 | 6.3/7.0 | 16.8/17.8 | 6.3/6.9 | — |
+| comp-imm | fast | 128.9/142.4 | 24.0/32.0/40 v13 | 0.8/8.8 | 6.5/7.1 | 16.6/17.8 | 6.4/7.1 | — |
+
+**What passed and what failed.** All 720 Assembly actions passed. Composition passed 119/120. All 840 actions matched pointerdown, reached a usable item, dismissed and returned focus. No rejected runs or responses ≥200 ms. The table includes the failed action. One touch-cad fix1 reopen had no click timing, giving 29 processing observations for that cell. The table generator initially rejected that missing sample. No value was imputed.
+
+- In `a2/comp-imm-fix1-a2` zero-based visit 4, first open shifted scrollY 440 → 432 while width stayed 1280. The extra `repeat2` pair passed 39/40 with the same failure on fast visit 9. No replacement of the original pair. Only those visits had readiness probes over a second (1,418 and 1,434 ms). The Composition probe first operates a button in the child, scrolling the host. Then the menu probe returns to the host trigger.
+- `scroll1` recorded that handoff. `scroll2` reproduced the exact 8 px shift twice without opening a menu by interrupting a smooth scroll with the instantaneous return. In `scroll3`, observing the returned position for 150 ms before the first open gave 24/24 stable checked actions, including both releases. This diagnostic stays outside the distribution. The no-input control isolates a way for this setup to move without a menu. It cannot reconstruct the two missing scroll timelines. Both failed checks still count. Keep the strict stability threshold.
+- Desktop immediate reopen ET p95 improved 72 → 64 ms. Desktop first-open median worsened 72 → 88 ms. Touch immediate reopen worsened 96/120 → 120/136 ms. There were 11/30 → 18/30 first dismissals above 39 ms on touch. Short and long dismissal groups had the same reopen medians on both builds (96 and 120 ms respectively). Across the three batches immediate touch reopen medians were 120/96/96 → 120/120/96 ms. At matched cadence, with median actual spacing 386.9 → 386.7 ms, touch reopen was unchanged at 120/136 ms. The quick screen pointed in the opposite direction. Neither conditioning on dismissal nor matching input spacing rules out a change to dismissal itself.
+
+**Other checks.** The first release suite stopped because the gallery directory was missing (`fast/tests-missing-gallery.log`). Pointing `GALLERY_PUBLIC_DIR` at the digest-verified candidate gallery gave 68/68 tests with zero skips. Docs smoke passed 40/40. `fast/geometry` passed all 12 morph checks, live theme and both hero transparency checks. D1 reversal and shared consumer checks and reduced-motion selection, focus and scroll passed on desktop and emulated touch. In `local-parity.json`, all 72 desktop DOM and pixel comparisons matched. Rest comparisons against nine upstream specimens in light and dark at 390 and 1280 passed only 12/36 on each build. The sorted difference and pixel counts are identical (`sorted.diff`). These pre-existing discrepancies still need review.
+
+**Decision — revert the formatter.** Serialization improved substantially, yet the dense interval tail stayed at 33.4 ms and the immediate touch distribution deteriorated in the acceptance pairs. A specific cause of that deterioration remains unproven. The guard on immediate Assembly response takes precedence. Preserve `formatter.patch`, the exact builds and failed runs. Keep the differential outline tests and browser control. The retained path test also rejects the unguarded candidate. All seven native and Wasm feature checks and `just mirror just check` cover the retained source. Use the unchanged C3 runtime in D3. Delivery, upstream parity, presentation, second engine, real devices and the original Assembly regression remain open.
 
 ## 9.2 · Optimization experiments in priority order
 
