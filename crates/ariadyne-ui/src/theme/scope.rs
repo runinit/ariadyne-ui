@@ -1,7 +1,7 @@
 //! Scoped Dioxus theme presentation (`ThemeScope`) and portal context bridging.
 
 use super::{
-    presentation::{Density, MotionPolicy},
+    presentation::{Density, MotionPolicy, PresentationPreset},
     presets::{builtin_themes, find_theme, find_variant_in, paper_theme},
     resolve::{ResolvedTheme, ThemeError, resolve_theme, resolve_variant},
     spec::ThemeSpec,
@@ -36,6 +36,18 @@ pub struct ThemeContext {
     pub surface: Memo<Option<SurfaceStyle>>,
 }
 
+impl std::fmt::Debug for ThemeContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ThemeContext")
+            .field("active_theme_id", &self.active_theme_id.peek())
+            .field("mode", &self.mode.peek())
+            .field("density", &self.density.peek())
+            .field("motion", &self.motion.peek())
+            .field("surface", &self.surface.peek())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Effective presentation payload carried across portals (such as `ToastViewport`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThemeScopePresentation {
@@ -58,11 +70,13 @@ pub struct ThemeScopePresentation {
 }
 
 /// Returns the nearest enclosing [`ThemeContext`], if any.
+#[must_use]
 pub fn use_theme() -> Option<ThemeContext> {
     try_consume_context::<ThemeContext>()
 }
 
 /// Returns the nearest enclosing [`ThemeScopePresentation`] snapshot for portal bridging.
+#[must_use]
 pub fn use_theme_scope_presentation() -> Option<ThemeScopePresentation> {
     use_theme().map(|ctx| (ctx.presentation)())
 }
@@ -148,6 +162,9 @@ pub fn ThemeScope(
     /// Optional controlled [`ThemePreferences`] override.
     #[props(default)]
     preferences: ReadSignal<Option<ThemePreferences>>,
+    /// Optional combined presentation preset; explicit `density`/`motion`/`surface` props override it per axis.
+    #[props(default)]
+    preset: ReadSignal<Option<PresentationPreset>>,
     /// Optional layout density override for this scope.
     #[props(default)]
     density: ReadSignal<Option<Density>>,
@@ -290,18 +307,23 @@ pub fn ThemeScope(
 
     let effective_density = use_memo(move || {
         density()
+            .or_else(|| preset().and_then(|p| p.density))
             .or_else(|| parent.map(|ctx| (ctx.density)()))
             .unwrap_or(Density::Standard)
     });
 
     let effective_motion = use_memo(move || {
         motion()
+            .or_else(|| preset().and_then(|p| p.motion))
             .or_else(|| parent.map(|ctx| (ctx.motion)()))
             .unwrap_or(MotionPolicy::Inherit)
     });
 
-    let effective_surface =
-        use_memo(move || surface().or_else(|| parent.and_then(|ctx| (ctx.surface)())));
+    let effective_surface = use_memo(move || {
+        surface()
+            .or_else(|| preset().and_then(|p| p.surface))
+            .or_else(|| parent.and_then(|ctx| (ctx.surface)()))
+    });
 
     let resolution = use_memo(move || {
         let explicit_theme = theme();

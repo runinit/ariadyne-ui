@@ -92,6 +92,7 @@ impl Default for ThemePreferences {
 
 impl ThemePreferences {
     /// Builds default preferences targeting a named built-in or custom theme id.
+    #[must_use]
     pub fn for_theme(theme_id: &str, contrast: f64) -> Self {
         let clamped = if contrast.is_finite() {
             contrast.clamp(0.0, 100.0)
@@ -115,6 +116,7 @@ impl ThemePreferences {
     }
 
     /// Returns the selected variant ID for `mode`.
+    #[must_use]
     pub fn variant_id(&self, mode: ThemeMode) -> &str {
         match mode {
             ThemeMode::Light => &self.light_variant,
@@ -123,6 +125,7 @@ impl ThemePreferences {
     }
 
     /// Infers the owning theme family ID from the stored light/dark variant pair.
+    #[must_use]
     pub fn theme_id(&self) -> String {
         if self.dark_variant == "rose-pine-moon" {
             return "rose-pine-moon".to_string();
@@ -140,6 +143,7 @@ impl ThemePreferences {
     }
 
     /// Serializes compact versioned JSON without any resolved CSS token map.
+    #[must_use]
     pub fn to_json(&self) -> String {
         let contrast = if self.contrast.is_finite() {
             self.contrast.clamp(0.0, 100.0)
@@ -233,6 +237,7 @@ impl ThemePreferences {
     }
 
     /// Migrates legacy `cojeev-appearance` JSON (`{"palette":"tide","contrast":80}`).
+    #[must_use]
     pub fn from_legacy_json(raw: &str) -> Option<Self> {
         let value = serde_json::from_str::<serde_json::Value>(raw).ok()?;
         let map = value.as_object()?;

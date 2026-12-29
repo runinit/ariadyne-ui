@@ -58,7 +58,7 @@ const SCROLL_INTERVAL_MS: f64 = 50.0;
 static NEXT_SELECT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Placement strategy for [`SelectContent`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SelectPosition {
     /// Positioned relative to the trigger with collision handling (default).
     #[default]
@@ -673,14 +673,16 @@ fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
 #[component]
 pub fn Select(
     /// Controlled selected value.
+    #[props(default)]
     value: ReadSignal<Option<String>>,
     /// Initial selected value when uncontrolled.
-    #[props(default)]
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the selected value changes.
     #[props(default)]
     on_value_change: Callback<String>,
     /// Controlled open state.
+    #[props(default)]
     open: ReadSignal<Option<bool>>,
     /// Initial open state when uncontrolled.
     #[props(default)]

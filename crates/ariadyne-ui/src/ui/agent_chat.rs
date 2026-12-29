@@ -12,11 +12,12 @@
 use super::{
     AgentState, AgentStateSize, AgentStatus, Attachment, AttachmentAction, AttachmentActions,
     AttachmentMeta, AttachmentName, AttachmentType, Avatar, AvatarFallback, AvatarVariant, Bubble,
-    BubbleContent, BubbleContentVariant, Button, ButtonSize, ButtonVariant, DropzoneFile, Icon,
-    Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, Message,
-    MessageContent, MessageDescription, MessageScroller, MessageScrollerJump, MessageVariant,
-    MotionPresence, MotionSurface, PresencePreset, Questionnaire, QuestionnaireOption,
-    QuestionnaireOptionBody, QuestionnaireOptions, QuestionnaireQuestion, ScrollAreaType, icons,
+    BubbleContent, BubbleContentVariant, Button, ButtonSize, ButtonType, ButtonVariant,
+    DropzoneFile, Icon, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea,
+    Message, MessageContent, MessageDescription, MessageScroller, MessageScrollerJump,
+    MessageVariant, MotionPresence, MotionSurface, PresencePreset, Questionnaire,
+    QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions, QuestionnaireQuestion,
+    ScrollAreaType, icons,
 };
 use crate::attributes::{Slot, merge};
 use dioxus::prelude::*;
@@ -113,7 +114,7 @@ fn ComposerSendButton(disabled: bool) -> Element {
     rsx! {
         InputGroupButton {
             class: "v-agent-chat__send",
-            r#type: "submit",
+            r#type: ButtonType::Submit,
             disabled,
             attributes: attributes!(button {
                 "aria-label": "Send message",

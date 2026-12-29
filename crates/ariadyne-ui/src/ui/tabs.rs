@@ -36,7 +36,7 @@ static NEXT_TABS_ID: AtomicUsize = AtomicUsize::new(1);
 static NEXT_TRIGGER_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Visual appearance of a [`Tabs`] set.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsVariant {
     /// Quiet beige pills at default control height with an ink active lozenge.
     #[default]
@@ -78,7 +78,7 @@ impl TabsVariant {
 }
 
 /// Layout and arrow-key navigation axis of a [`Tabs`] set.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsOrientation {
     /// Horizontal tab row navigated with Left and Right arrows.
     #[default]
@@ -97,7 +97,7 @@ impl TabsOrientation {
 }
 
 /// Whether keyboard focus movement activates tabs immediately.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsActivationMode {
     /// Arrow keys, Home, and End move focus and immediately activate the tab.
     #[default]
@@ -107,7 +107,7 @@ pub enum TabsActivationMode {
 }
 
 /// Horizontal reading direction for Left/Right arrow navigation in [`Tabs`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsDir {
     /// Left-to-right.
     #[default]
@@ -269,8 +269,10 @@ fn key_name(key: &Key) -> Option<&'static str> {
 #[component]
 pub fn Tabs(
     /// Controlled value of the active tab.
+    #[props(default)]
     value: ReadSignal<Option<String>>,
     /// Initial active tab value when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the user selects a different tab.
     #[props(default)]
@@ -514,6 +516,7 @@ pub fn TabsList(
 #[component]
 pub fn TabsTrigger(
     /// Value matching the corresponding [`TabsContent`].
+    #[props(into)]
     value: String,
     /// Disables selection and skips this trigger during keyboard navigation.
     #[props(default)]
@@ -727,6 +730,7 @@ pub fn TabsTrigger(
 #[component]
 pub fn TabsContent(
     /// Value matching the corresponding [`TabsTrigger`].
+    #[props(into)]
     value: String,
     /// When `true`, skips managed presence/cross-fade and keeps the panel mounted.
     #[props(default)]

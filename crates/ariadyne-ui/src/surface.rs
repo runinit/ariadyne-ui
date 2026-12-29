@@ -9,7 +9,7 @@ use dioxus::prelude::Attribute;
 use std::fmt::Write;
 
 /// Uniform corner preset inherited by controls through `--v-control-radius`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ControlRadius {
     /// Sharp corners (`0px`).
     Square,
@@ -23,6 +23,7 @@ pub enum ControlRadius {
 
 impl ControlRadius {
     /// Pixel value represented by this preset.
+    #[must_use]
     pub const fn px(self) -> f32 {
         match self {
             Self::Square => 0.0,
@@ -58,6 +59,7 @@ pub enum Corner {
 
 impl Corner {
     /// Constructs a rounded corner, normalizing non-finite or non-positive radii to [`Corner::Square`].
+    #[must_use]
     pub const fn rounded(px: f32) -> Self {
         if px.is_finite() && px > 0.0 {
             Self::Rounded(px)
@@ -67,6 +69,7 @@ impl Corner {
     }
 
     /// Constructs a chamfered cut corner, normalizing non-finite or non-positive setbacks to [`Corner::Square`].
+    #[must_use]
     pub const fn cut(px: f32) -> Self {
         if px.is_finite() && px > 0.0 {
             Self::Cut(px)
@@ -76,11 +79,13 @@ impl Corner {
     }
 
     /// Returns `true` when this corner uses a straight diagonal cut with positive setback.
+    #[must_use]
     pub const fn is_cut(self) -> bool {
         matches!(self, Self::Cut(px) if px.is_finite() && px > 0.0)
     }
 
     /// Returns the positive chamfer setback in pixels, or `0.0` for square/rounded corners.
+    #[must_use]
     pub const fn cut_px(self) -> f32 {
         match self {
             Self::Cut(px) if px.is_finite() && px > 0.0 => px,
@@ -89,6 +94,7 @@ impl Corner {
     }
 
     /// Returns the positive corner radius in pixels, or `0.0` for square/cut corners.
+    #[must_use]
     pub const fn rounded_px(self) -> f32 {
         match self {
             Self::Rounded(px) if px.is_finite() && px > 0.0 => px,
@@ -147,6 +153,7 @@ pub struct ContentClearance {
 
 impl CornerSpec {
     /// All four corners sharp (`0px`).
+    #[must_use]
     pub const fn square() -> Self {
         Self {
             start_start: Corner::Square,
@@ -157,6 +164,7 @@ impl CornerSpec {
     }
 
     /// All four corners rounded to `px` (non-finite or non-positive becomes square).
+    #[must_use]
     pub const fn rounded(px: f32) -> Self {
         let corner = Corner::rounded(px);
         Self {
@@ -168,21 +176,25 @@ impl CornerSpec {
     }
 
     /// Uniform `8px` rounded corners.
+    #[must_use]
     pub const fn soft() -> Self {
         Self::rounded(8.0)
     }
 
     /// Uniform `20px` rounded corners.
+    #[must_use]
     pub const fn round() -> Self {
         Self::rounded(20.0)
     }
 
     /// Uniform capsule ends (`999px`).
+    #[must_use]
     pub const fn pill() -> Self {
         Self::rounded(999.0)
     }
 
     /// All four corners cut by `px`.
+    #[must_use]
     pub const fn cut(px: f32) -> Self {
         let corner = Corner::cut(px);
         Self {
@@ -194,6 +206,7 @@ impl CornerSpec {
     }
 
     /// Diagonal chamfer on top-end and bottom-start corners, leaving opposite corners square.
+    #[must_use]
     pub const fn cut_diagonal(px: f32) -> Self {
         let cut = Corner::cut(px);
         Self {
@@ -205,6 +218,7 @@ impl CornerSpec {
     }
 
     /// Explicit per-corner logical geometry.
+    #[must_use]
     pub const fn asymmetric(
         start_start: Corner,
         start_end: Corner,
@@ -220,6 +234,7 @@ impl CornerSpec {
     }
 
     /// Returns `true` if any corner is a chamfered cut with positive setback.
+    #[must_use]
     pub const fn has_cut(self) -> bool {
         self.start_start.is_cut()
             || self.start_end.is_cut()
@@ -228,11 +243,13 @@ impl CornerSpec {
     }
 
     /// Returns `true` when all four corners are square (`0px`).
+    #[must_use]
     pub const fn is_uniform_square(self) -> bool {
         self.is_uniform_rounded().is_some() && matches!(self.start_start, Corner::Square)
     }
 
     /// Returns the shared radius in pixels if all four corners are uniformly square or rounded.
+    #[must_use]
     pub const fn is_uniform_rounded(self) -> Option<f32> {
         if self.has_cut() {
             return None;
@@ -249,6 +266,7 @@ impl CornerSpec {
     }
 
     /// Returns `true` when the four corners are not all identical.
+    #[must_use]
     pub fn is_asymmetric(self) -> bool {
         let canonical = |corner: Corner| match corner {
             Corner::Square => (0u8, 0.0f32.to_bits()),
@@ -263,6 +281,7 @@ impl CornerSpec {
     }
 
     /// Resolves logical corners into physical corners for LTR (`rtl = false`) or RTL (`rtl = true`).
+    #[must_use]
     pub const fn physical(self, rtl: bool) -> PhysicalCorners {
         if rtl {
             PhysicalCorners {
@@ -282,6 +301,7 @@ impl CornerSpec {
     }
 
     /// Clamps physical cut setbacks against `width` and `height` so opposite cuts never cross.
+    #[must_use]
     pub fn clamp_cuts(self, width: f32, height: f32, rtl: bool) -> PhysicalCuts {
         if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
             return PhysicalCuts::default();
@@ -297,6 +317,7 @@ impl CornerSpec {
     }
 
     /// Computes the eight clockwise polygon vertices in pixel coordinates using clamped cuts.
+    #[must_use]
     pub fn polygon_vertices(self, width: f32, height: f32, rtl: bool) -> Vec<(f32, f32)> {
         if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
             return Vec::new();
@@ -315,6 +336,7 @@ impl CornerSpec {
     }
 
     /// Conservative horizontal padding keeping text and icons clear of diagonal cuts.
+    #[must_use]
     pub fn content_clearance(self) -> ContentClearance {
         let cushion = |cut: f32| if cut > 0.0 { cut + 4.0 } else { 0.0 };
         ContentClearance {
@@ -336,7 +358,7 @@ impl From<ControlRadius> for CornerSpec {
 }
 
 /// Whether an interactive control allows organic contour morphing or uses a rigid face.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SurfaceTreatment {
     /// Uses morphing outlines when enabled by the surrounding motion policy.
     #[default]
@@ -356,6 +378,7 @@ pub struct SurfaceStyle {
 
 impl SurfaceStyle {
     /// Builds a surface style, defaulting cut or asymmetric corners to [`SurfaceTreatment::Rigid`].
+    #[must_use]
     pub fn new(corners: CornerSpec) -> Self {
         let treatment = if corners.has_cut() || corners.is_asymmetric() {
             SurfaceTreatment::Rigid
@@ -366,36 +389,43 @@ impl SurfaceStyle {
     }
 
     /// Uniform sharp square corners (`0px`).
+    #[must_use]
     pub fn square() -> Self {
         Self::new(CornerSpec::square())
     }
 
     /// Uniform soft rounded corners (`8px`).
+    #[must_use]
     pub fn soft() -> Self {
         Self::new(CornerSpec::soft())
     }
 
     /// Uniform generously rounded corners (`20px`).
+    #[must_use]
     pub fn round() -> Self {
         Self::new(CornerSpec::round())
     }
 
     /// Uniform capsule ends (`999px`).
+    #[must_use]
     pub fn pill() -> Self {
         Self::new(CornerSpec::pill())
     }
 
     /// Uniform chamfered cut corners with `px` setback.
+    #[must_use]
     pub fn cut(px: f32) -> Self {
         Self::new(CornerSpec::cut(px))
     }
 
     /// Diagonal top-end and bottom-start cut corners with `px` setback.
+    #[must_use]
     pub fn cut_diagonal(px: f32) -> Self {
         Self::new(CornerSpec::cut_diagonal(px))
     }
 
     /// Asymmetric logical corners (rendered rigidly without contour morphing).
+    #[must_use]
     pub fn asymmetric(
         start_start: Corner,
         start_end: Corner,
@@ -411,17 +441,20 @@ impl SurfaceStyle {
     }
 
     /// Forces rigid non-morphing rendering even for uniform rounded corners.
+    #[must_use]
     pub const fn rigid(mut self) -> Self {
         self.treatment = SurfaceTreatment::Rigid;
         self
     }
 
     /// Returns `true` when the surface must paint its rigid face via polygon clipping.
+    #[must_use]
     pub const fn uses_polygon_face(self) -> bool {
         self.corners.has_cut()
     }
 
     /// Returns `true` when organic SVG contour morphing must be suppressed on this control.
+    #[must_use]
     pub fn disables_morph(self) -> bool {
         self.corners.has_cut()
             || self.corners.is_asymmetric()
@@ -429,6 +462,7 @@ impl SurfaceStyle {
     }
 
     /// Formats inline CSS custom properties (or logical radii) representing this surface.
+    #[must_use]
     pub fn inline_style(self) -> String {
         if self.uses_polygon_face() {
             let clearance = self.corners.content_clearance();

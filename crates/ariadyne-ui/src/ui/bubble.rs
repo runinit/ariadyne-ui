@@ -4,7 +4,7 @@
 //! [`BubbleGap`], and [`BubbleTime`] are omitted. To combine a speech tail with outgoing styling,
 //! pass `variant: BubbleContentVariant::Me` together with `class: "-tail"`.
 
-use super::{Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius};
+use super::{Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -258,9 +258,9 @@ pub fn BubbleReaction(
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
     #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Does not run while the button is disabled or loading.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element.

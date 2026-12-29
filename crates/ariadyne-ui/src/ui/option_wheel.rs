@@ -4,7 +4,9 @@
 //! Wheel gestures own only this bounded rotary region via a non-passive listener and release
 //! native page scrolling before the first option and after the last option.
 
-use super::{Button, ButtonVariant, Icon, IconSize, icons, reference_gallery::gallery_index};
+use super::{
+    Button, ButtonType, ButtonVariant, Icon, IconSize, icons, reference_gallery::gallery_index,
+};
 use crate::{
     attributes::merge,
     motion::{
@@ -371,7 +373,7 @@ pub fn OptionWheel(
             div { class: "v-option-wheel__footer",
                 Button {
                     variant: ButtonVariant::Outline,
-                    r#type: "button",
+                    r#type: ButtonType::Button,
                     disabled: nav_disabled,
                     class: "v-option-wheel__control",
                     "data-stable-hit": "",
@@ -389,7 +391,7 @@ pub fn OptionWheel(
                 p { role: "status", "{status_text}" }
                 Button {
                     variant: ButtonVariant::Secondary,
-                    r#type: "button",
+                    r#type: ButtonType::Button,
                     disabled: nav_disabled,
                     class: "v-option-wheel__control",
                     "data-stable-hit": "",

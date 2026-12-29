@@ -1,6 +1,6 @@
 //! Groups related content, metadata, and actions into a distinct surface.
 
-use super::{Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius};
+use super::{Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
 use crate::{
     attributes::{AsChild, merge, style},
     motion::{MorphCategory, use_depth, use_morph},
@@ -254,9 +254,9 @@ pub fn CardAction(
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
     #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Does not run while the button is disabled or loading.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.

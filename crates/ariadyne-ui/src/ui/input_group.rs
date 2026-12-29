@@ -5,8 +5,8 @@
 //! Upstream's `inputGroupVariants` CVA helper is omitted because the shell has no variants.
 
 use super::{
-    Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius, FieldAppearance, InputControl,
-    Textarea,
+    Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, FieldAppearance,
+    InputControl, Textarea,
 };
 use crate::{
     attributes::{AsChild, merge},
@@ -157,9 +157,9 @@ pub fn InputGroupButton(
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
     #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Does not run while the button is disabled or loading.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.

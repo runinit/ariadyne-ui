@@ -9,7 +9,7 @@
 //! attribute) because Dioxus [`Element`] values do not expose React's `React.Children` text
 //! reflection (`getSidebarText`).
 
-use super::{Button, ButtonVariant, Icon, icons};
+use super::{Button, ButtonType, ButtonVariant, Icon, icons};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
@@ -213,7 +213,7 @@ pub fn SidebarTrigger(
     rsx! {
         Button {
             variant: ButtonVariant::Ghost,
-            r#type: "button",
+            r#type: ButtonType::Button,
             onclick: move |event: MouseEvent| {
                 if let Some(onclick) = onclick {
                     onclick.call(event.clone());

@@ -4,7 +4,8 @@
 //! Renders through [`ScrollArea`] and [`Button`] with surface morphing on the viewport.
 
 use super::{
-    Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius, ScrollArea, ScrollAreaType,
+    Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, ScrollArea,
+    ScrollAreaType,
 };
 use crate::{
     attributes::{AsChild, merge},
@@ -377,8 +378,9 @@ pub fn MessageScrollerJump(
     #[props(default)]
     disabled: bool,
     /// Native button type attribute.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Called before jumping to the latest message; `prevent_default()` cancels the jump.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.

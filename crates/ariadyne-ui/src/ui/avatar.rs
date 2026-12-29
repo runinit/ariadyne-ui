@@ -8,7 +8,7 @@
 //! `data-state`, injects a default `"??"` span, sets inline dimensions and an `id` on `<img>`, and
 //! mounts `<img>` while still loading.
 
-use super::{Button, ButtonVariant};
+use super::{Button, ButtonType, ButtonVariant};
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
@@ -205,7 +205,7 @@ pub fn AvatarEdit(
     });
     rsx! {
         Button {
-            r#type: "button",
+            r#type: ButtonType::Button,
             variant: ButtonVariant::Secondary,
             disabled,
             onclick,

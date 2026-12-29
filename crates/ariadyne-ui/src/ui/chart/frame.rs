@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// Which part of a dataset a legend button controls.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartLegendMode {
     /// Toggle a complete series.
     #[default]
@@ -34,7 +34,7 @@ pub enum ChartLegendMode {
 }
 
 /// How pointer movement selects a visible observation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartInteraction {
     /// Nearest sample along the horizontal axis.
     #[default]
@@ -50,7 +50,7 @@ pub enum ChartInteraction {
 }
 
 /// Reading layout independent of plot geometry.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartAppearance {
     /// Prioritize the interactive plot.
     #[default]
@@ -80,6 +80,25 @@ pub struct ChartSummary {
     pub value: Element,
     /// Optional context for the measure.
     pub detail: Option<String>,
+}
+
+impl ChartSummary {
+    /// Creates a summary measure with a label and rendered value.
+    #[must_use]
+    pub fn new(label: impl Into<String>, value: Element) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            detail: None,
+        }
+    }
+
+    /// Attaches optional context displayed beside the summary measure.
+    #[must_use]
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
 }
 
 /// The measured coordinate system and visible rows supplied to a plot renderer.

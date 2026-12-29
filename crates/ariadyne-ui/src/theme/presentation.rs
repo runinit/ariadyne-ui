@@ -20,6 +20,7 @@ impl Density {
     pub const ALL: &[Self] = &[Self::Standard, Self::Compact];
 
     /// The attribute value written to `data-density`.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Standard => "standard",
@@ -28,6 +29,7 @@ impl Density {
     }
 
     /// Parses a `data-density` attribute or preference string.
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "standard" => Some(Self::Standard),
@@ -56,6 +58,7 @@ impl MotionPolicy {
     pub const ALL: &[Self] = &[Self::Inherit, Self::Full, Self::Subtle, Self::Reduced];
 
     /// The attribute value written to `data-motion-policy`.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Inherit => "inherit",
@@ -66,6 +69,7 @@ impl MotionPolicy {
     }
 
     /// Parses a `data-motion-policy` attribute or preference string.
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "inherit" => Some(Self::Inherit),
@@ -77,6 +81,7 @@ impl MotionPolicy {
     }
 
     /// The optional `data-flow` attribute pin for this policy.
+    #[must_use]
     pub const fn data_flow_attr(self) -> Option<&'static str> {
         match self {
             Self::Reduced => Some("off"),
@@ -86,6 +91,7 @@ impl MotionPolicy {
     }
 
     /// The optional `data-motion` attribute pin for this policy.
+    #[must_use]
     pub const fn data_motion_attr(self) -> Option<&'static str> {
         match self {
             Self::Reduced => Some("off"),
@@ -118,24 +124,28 @@ pub struct PresentationPreset {
 
 impl PresentationPreset {
     /// Sets only the density axis.
+    #[must_use]
     pub const fn with_density(mut self, density: Density) -> Self {
         self.density = Some(density);
         self
     }
 
     /// Sets only the motion policy axis.
+    #[must_use]
     pub const fn with_motion(mut self, motion: MotionPolicy) -> Self {
         self.motion = Some(motion);
         self
     }
 
     /// Sets only the surface geometry axis.
+    #[must_use]
     pub const fn with_surface(mut self, surface: SurfaceStyle) -> Self {
         self.surface = Some(surface);
         self
     }
 
     /// Resolves every set axis while inheriting unset axes from `inherited`.
+    #[must_use]
     pub fn resolve(self, inherited: ResolvedPresentation) -> ResolvedPresentation {
         ResolvedPresentation {
             density: self.density.unwrap_or(inherited.density),

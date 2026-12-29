@@ -68,6 +68,7 @@ impl Rgb {
     };
 
     /// Constructs an [`Rgb`] colour from individual channel bytes.
+    #[must_use]
     pub const fn new(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
@@ -102,6 +103,7 @@ impl Rgb {
     }
 
     /// Formats this colour as lowercase `#rrggbb`.
+    #[must_use]
     pub fn to_hex(self) -> String {
         format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
     }
@@ -109,6 +111,7 @@ impl Rgb {
     /// Linearly mixes `self` toward `other` in sRGB space using JS half-up rounding.
     ///
     /// Non-finite amounts default to `0.0`; finite amounts clamp to `0.0..=1.0`.
+    #[must_use]
     pub fn mix(self, other: Self, amount: f64) -> Self {
         let t = if amount.is_finite() {
             amount.clamp(0.0, 1.0)
@@ -128,11 +131,13 @@ impl Rgb {
     }
 
     /// Composites `self` over an opaque `background` using straight sRGB source-over alpha.
+    #[must_use]
     pub fn composite_over(self, background: Self, alpha: f64) -> Self {
         background.mix(self, alpha)
     }
 
     /// Computes WCAG 2.2 relative luminance in `0.0..=1.0`.
+    #[must_use]
     pub fn relative_luminance(self) -> f64 {
         let linear = |channel: u8| {
             let c = f64::from(channel) / 255.0;
@@ -146,6 +151,7 @@ impl Rgb {
     }
 
     /// Computes WCAG 2.2 contrast ratio between two opaque colours (`1.0..=21.0`).
+    #[must_use]
     pub fn contrast_ratio(self, other: Self) -> f64 {
         let x = self.relative_luminance();
         let y = other.relative_luminance();
@@ -168,6 +174,7 @@ impl fmt::Display for Rgb {
 }
 
 /// Computes the WCAG 2.2 contrast ratio of `foreground` painted at `alpha` over `background`.
+#[must_use]
 pub fn composited_contrast_ratio(foreground: Rgb, alpha: f64, background: Rgb) -> f64 {
     foreground
         .composite_over(background, alpha)
@@ -196,16 +203,19 @@ impl Rgba {
     }
 
     /// Returns the opaque RGB channels.
+    #[must_use]
     pub const fn rgb(self) -> Rgb {
         self.rgb
     }
 
     /// Returns the alpha channel in `0.0..=1.0`.
+    #[must_use]
     pub const fn alpha(self) -> f64 {
         self.alpha
     }
 
     /// Formats as compact CSS `rgba(r,g,b,a)` matching `tokens.css` conventions (e.g. `.46`).
+    #[must_use]
     pub fn to_css(self) -> String {
         let alpha = if self.alpha == 0.0 {
             "0".to_string()

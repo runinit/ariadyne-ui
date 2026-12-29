@@ -1,7 +1,7 @@
 //! Upstream says "full width" twice, as `variant="block"` and as `fullWidth`; only `full_width` is
 //! kept, matching [`Button`].
 
-use super::{Button, ButtonSize, ButtonVariant, ControlRadius};
+use super::{Button, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
 use crate::{
     attributes::{AsChild, merge},
     motion::use_choreography,
@@ -477,9 +477,9 @@ pub fn HeroButton(
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
     #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Does not run while the button is disabled or loading.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.

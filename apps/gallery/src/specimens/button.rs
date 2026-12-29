@@ -44,7 +44,7 @@ pub fn Specimen() -> Element {
             button { id: "busy", onclick: move |_| busy.toggle(), "busy" }
             button { id: "plain", onclick: move |_| plain.toggle(), "plain" }
             form { onsubmit: move |event: FormEvent| { event.prevent_default(); count += 1; },
-                Button { id: "submit", r#type: "submit", "Submit" }
+                Button { id: "submit", r#type: ButtonType::Submit, "Submit" }
             }
         }
     }

@@ -6,8 +6,8 @@
 //! [`ControlRadius`], [`Button`], and [`Icon`].
 
 use super::{
-    AnimatedNumber, AnimatedNumberTreatment, Button, ButtonVariant, ControlRadius, FieldAppearance,
-    Icon, IconSize, icons,
+    AnimatedNumber, AnimatedNumberTreatment, Button, ButtonType, ButtonVariant, ControlRadius,
+    FieldAppearance, Icon, IconSize, icons,
     number_motion::{
         NumberFormatOptions, NumberFormatter, number_input_text, parse_number_input, step_number,
     },
@@ -830,7 +830,7 @@ pub fn NumberInput(
         span { ..merge(vec![outer_base, outer_attrs]),
             Button {
                 variant: ButtonVariant::Ghost,
-                r#type: "button",
+                r#type: ButtonType::Button,
                 disabled: decrease_disabled,
                 class: "v-number-input__step v-number-input__decrease",
                 aria_label: decrement_label,
@@ -857,7 +857,7 @@ pub fn NumberInput(
             }
             Button {
                 variant: ButtonVariant::Secondary,
-                r#type: "button",
+                r#type: ButtonType::Button,
                 disabled: increase_disabled,
                 class: "v-number-input__step v-number-input__increase",
                 aria_label: increment_label,

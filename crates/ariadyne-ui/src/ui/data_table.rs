@@ -10,8 +10,9 @@
 //! callback instead of upstream's optional `accessorKey`.
 
 use super::{
-    Button, ButtonSize, ButtonVariant, Icon, IconSize, Pagination, PaginationAppearance, Table,
-    TableAppearance, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, icons,
+    Button, ButtonSize, ButtonType, ButtonVariant, Icon, IconSize, Pagination,
+    PaginationAppearance, Table, TableAppearance, TableBody, TableCell, TableContainer, TableHead,
+    TableHeader, TableRow, icons,
 };
 use crate::{
     attributes::merge,
@@ -584,7 +585,7 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
                                             attributes: head_attrs,
                                             if is_sortable {
                                                 Button {
-                                                    r#type: "button",
+                                                    r#type: ButtonType::Button,
                                                     variant: ButtonVariant::Ghost,
                                                     size: ButtonSize::Sm,
                                                     onclick: move |_| {
@@ -860,7 +861,7 @@ pub fn DataTableFilterButton(
     });
     rsx! {
         Button {
-            r#type: "button",
+            r#type: ButtonType::Button,
             variant: if is_pressed {
                 ButtonVariant::Accent
             } else {

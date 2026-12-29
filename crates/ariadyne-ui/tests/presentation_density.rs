@@ -5,7 +5,8 @@ mod common;
 use ariadyne_ui::{
     surface::SurfaceStyle,
     theme::{
-        Density, MotionPolicy, ThemeMode, ThemeScope, paper_theme, rose_pine_theme, tide_theme,
+        Density, MotionPolicy, PresentationPreset, ThemeMode, ThemeScope, paper_theme,
+        rose_pine_theme, tide_theme,
     },
 };
 #[cfg(feature = "overlays")]
@@ -228,5 +229,59 @@ fn appearance_provider_exposes_default_axes_without_wrapper_nodes() {
     assert_eq!(
         extract_tag_attr(probe, "data-presentation-surface"),
         Some("none")
+    );
+}
+
+#[test]
+fn theme_scope_preset_applies_unset_axes_and_explicit_props_override_per_axis() {
+    fn app() -> Element {
+        let preset = PresentationPreset::default()
+            .with_density(Density::Compact)
+            .with_motion(MotionPolicy::Subtle)
+            .with_surface(SurfaceStyle::cut_diagonal(8.0));
+        rsx! {
+            ThemeScope {
+                id: "preset-only",
+                theme: Some(paper_theme()),
+                preset: Some(preset),
+                span { "Preset only" }
+            }
+            ThemeScope {
+                id: "preset-override",
+                theme: Some(paper_theme()),
+                preset: Some(preset),
+                density: Some(Density::Standard),
+                motion: Some(MotionPolicy::Reduced),
+                span { "Preset with explicit overrides" }
+            }
+        }
+    }
+
+    let html = common::render(app);
+    let only = extract_start_tag_by_id(&html, "preset-only");
+    assert_eq!(extract_tag_attr(only, "data-density"), Some("compact"));
+    assert_eq!(extract_tag_attr(only, "data-motion-policy"), Some("subtle"));
+    assert_eq!(extract_tag_attr(only, "data-flow"), Some("glide"));
+    assert!(
+        extract_tag_attr(only, "style")
+            .expect("missing preset style")
+            .contains("--v-cut-se:8px;")
+    );
+
+    let overridden = extract_start_tag_by_id(&html, "preset-override");
+    assert_eq!(
+        extract_tag_attr(overridden, "data-density"),
+        Some("standard")
+    );
+    assert_eq!(
+        extract_tag_attr(overridden, "data-motion-policy"),
+        Some("reduced")
+    );
+    assert_eq!(extract_tag_attr(overridden, "data-flow"), Some("off"));
+    assert_eq!(extract_tag_attr(overridden, "data-motion"), Some("off"));
+    assert!(
+        extract_tag_attr(overridden, "style")
+            .expect("missing override style")
+            .contains("--v-cut-se:8px;")
     );
 }

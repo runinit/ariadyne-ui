@@ -5,7 +5,7 @@
 //! input from the browser's numeric field so non-integers, blanks, and out-of-range values show an
 //! inline status error instead of clamping silently.
 
-use super::{Button, ButtonVariant, Icon, IconSize, Input, icons};
+use super::{Button, ButtonType, ButtonVariant, Icon, IconSize, Input, icons};
 use crate::attributes::{AsChild, merge, style};
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
@@ -398,7 +398,7 @@ pub fn PaginationLink(
 
     rsx! {
         Button {
-            r#type: "button",
+            r#type: ButtonType::Button,
             variant: variant.unwrap_or(if is_active {
                 ButtonVariant::Accent
             } else {

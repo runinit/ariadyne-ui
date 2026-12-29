@@ -7,7 +7,7 @@ use super::{
 use dioxus::prelude::*;
 
 /// How series are arranged within each category.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BarChartVariant {
     /// Place vertical bars side by side.
     #[default]
@@ -20,6 +20,7 @@ pub enum BarChartVariant {
 
 impl BarChartVariant {
     /// Geometry name understood by the Cartesian renderer.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Grouped => "grouped",
@@ -35,12 +36,12 @@ pub fn BarChart(
     data: Vec<ChartPoint>,
     series: Vec<ChartSeries>,
     #[props(default)] variant: BarChartVariant,
-    #[props(default = "Bar chart".to_string())] caption: String,
-    description: Option<String>,
+    #[props(default = "Bar chart".to_string(), into)] caption: String,
+    #[props(default, into)] description: Option<String>,
     #[props(default = true)] show_table: bool,
     #[props(default)] table_visible: bool,
     value_formatter: Option<Callback<f64, String>>,
-    #[props(default = "No observations to plot.".to_string())] empty_message: String,
+    #[props(default = "No observations to plot.".to_string(), into)] empty_message: String,
     appearance: Option<ChartAppearance>,
     summary: Option<ChartSummary>,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,

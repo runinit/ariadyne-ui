@@ -4,8 +4,8 @@
 //! Uses [`ScrollArea`] and [`ScrollBar`] when `scrollbar` is enabled on [`CarouselContent`].
 
 use super::{
-    Button, ButtonVariant, Icon, IconButton, IconButtonSize, IconButtonVariant, ScrollArea,
-    ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation,
+    Button, ButtonType, ButtonVariant, Icon, IconButton, IconButtonSize, IconButtonVariant,
+    ScrollArea, ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation,
     event_helpers::is_mouse_default_prevented, icons,
 };
 #[cfg(target_arch = "wasm32")]
@@ -976,7 +976,7 @@ pub fn CarouselDot(
     rsx! {
         Button {
             variant: ButtonVariant::Ghost,
-            r#type: "button",
+            r#type: ButtonType::Button,
             disabled: is_disabled,
             onclick: handle_click,
             attributes: merge(vec![base, attributes]),

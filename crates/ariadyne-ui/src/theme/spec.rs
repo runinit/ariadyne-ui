@@ -21,8 +21,21 @@ impl ThemeId {
     }
 
     /// Returns the validated identifier string slice.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl AsRef<str> for ThemeId {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl From<ThemeId> for String {
+    fn from(id: ThemeId) -> Self {
+        id.0
     }
 }
 
@@ -50,6 +63,18 @@ pub struct ThemeSurfaces {
     pub inset: Rgb,
 }
 
+impl ThemeSurfaces {
+    /// Constructs a surface ramp from canvas, elevated paper, and inset colours.
+    #[must_use]
+    pub const fn new(canvas: Rgb, paper: Rgb, inset: Rgb) -> Self {
+        Self {
+            canvas,
+            paper,
+            inset,
+        }
+    }
+}
+
 /// Four coordinated accent hue seeds for a [`ThemeVariant`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThemeAccents {
@@ -64,7 +89,19 @@ pub struct ThemeAccents {
 }
 
 impl ThemeAccents {
+    /// Constructs a four-accent hue set (`pink`, `olive`, `blue`, `yellow`).
+    #[must_use]
+    pub const fn new(pink: Rgb, olive: Rgb, blue: Rgb, yellow: Rgb) -> Self {
+        Self {
+            pink,
+            olive,
+            blue,
+            yellow,
+        }
+    }
+
     /// Returns `[pink, olive, blue, yellow]`.
+    #[must_use]
     pub const fn as_array(self) -> [Rgb; 4] {
         [self.pink, self.olive, self.blue, self.yellow]
     }
@@ -230,8 +267,113 @@ pub struct ThemeSpec {
     pub extra_variants: Vec<ThemeVariant>,
 }
 
+impl ThemeVariant {
+    /// Constructs a [`ThemeVariant`] using default semantic, chart, structure, scrim, and override settings.
+    #[must_use]
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        mode: ThemeMode,
+        surfaces: ThemeSurfaces,
+        foreground_seed: Rgb,
+        accents: ThemeAccents,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            mode,
+            surfaces,
+            foreground_seed,
+            ink_pole: None,
+            accents,
+            semantics: None,
+            charts: None,
+            structure: None,
+            scrim: None,
+            overrides: RoleOverrides::default(),
+        }
+    }
+
+    /// Sets the high-contrast ink pole used during contrast bisection.
+    #[must_use]
+    pub const fn with_ink_pole(mut self, ink_pole: Rgb) -> Self {
+        self.ink_pole = Some(ink_pole);
+        self
+    }
+
+    /// Sets custom semantic status and alert seeds.
+    #[must_use]
+    pub const fn with_semantics(mut self, semantics: SemanticSeeds) -> Self {
+        self.semantics = Some(semantics);
+        self
+    }
+
+    /// Sets dedicated chart palette seeds.
+    #[must_use]
+    pub const fn with_charts(mut self, charts: ChartPaletteSpec) -> Self {
+        self.charts = Some(charts);
+        self
+    }
+
+    /// Sets structural navigation chrome colour overrides.
+    #[must_use]
+    pub const fn with_structure(mut self, structure: StructureColors) -> Self {
+        self.structure = Some(structure);
+        self
+    }
+
+    /// Sets the modal backdrop scrim colour (`--v-scrim`).
+    #[must_use]
+    pub const fn with_scrim(mut self, scrim: Rgba) -> Self {
+        self.scrim = Some(scrim);
+        self
+    }
+
+    /// Sets explicit WCAG-checked role overrides.
+    #[must_use]
+    pub const fn with_overrides(mut self, overrides: RoleOverrides) -> Self {
+        self.overrides = overrides;
+        self
+    }
+}
+
 impl ThemeSpec {
+    /// Constructs a [`ThemeSpec`] pairing default light and dark variants.
+    #[must_use]
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        description: impl Into<String>,
+        light: ThemeVariant,
+        dark: ThemeVariant,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+            attribution: None,
+            light,
+            dark,
+            extra_variants: Vec::new(),
+        }
+    }
+
+    /// Attaches an upstream palette attribution or license notice.
+    #[must_use]
+    pub fn with_attribution(mut self, attribution: impl Into<String>) -> Self {
+        self.attribution = Some(attribution.into());
+        self
+    }
+
+    /// Registers an additional named variant belonging to this theme family.
+    #[must_use]
+    pub fn with_extra_variant(mut self, variant: ThemeVariant) -> Self {
+        self.extra_variants.push(variant);
+        self
+    }
+
     /// Finds a variant inside this theme by its exact variant id.
+    #[must_use]
     pub fn find_variant(&self, variant_id: &str) -> Option<&ThemeVariant> {
         if self.light.id == variant_id {
             Some(&self.light)
@@ -245,6 +387,7 @@ impl ThemeSpec {
     }
 
     /// Selects the variant matching `variant_id` when present, else the default for `mode`.
+    #[must_use]
     pub fn variant_for(&self, mode: ThemeMode, variant_id: Option<&str>) -> &ThemeVariant {
         if let Some(id) = variant_id
             && let Some(found) = self.find_variant(id)
@@ -258,6 +401,7 @@ impl ThemeSpec {
     }
 
     /// Returns the representative four-colour swatch strip for `mode`.
+    #[must_use]
     pub fn swatches(&self, mode: ThemeMode) -> [Rgb; 4] {
         self.variant_for(mode, None).accents.as_array()
     }
@@ -296,6 +440,7 @@ pub const CHART_ROLES: [ChartRole; 5] = [
 
 impl ChartRole {
     /// Returns the CSS custom property name for this role (e.g. `"--chart-1"`).
+    #[must_use]
     pub const fn token_name(self) -> &'static str {
         match self {
             Self::Series1 => "--chart-1",
@@ -310,6 +455,7 @@ impl ChartRole {
     }
 
     /// Returns the CSS `var(...)` expression referencing this role's token.
+    #[must_use]
     pub const fn css_var(self) -> &'static str {
         match self {
             Self::Series1 => "var(--chart-1)",
@@ -324,6 +470,7 @@ impl ChartRole {
     }
 
     /// Returns the short stable role identifier string.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Series1 => "series-1",

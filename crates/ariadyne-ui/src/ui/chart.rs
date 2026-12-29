@@ -34,13 +34,24 @@ pub struct ChartDatasetOption {
     pub label: String,
 }
 
+impl ChartDatasetOption {
+    /// Creates a dataset option pairing a selection key with its display label.
+    #[must_use]
+    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+        }
+    }
+}
+
 /// Labelled selector shared by the chart examples.
 #[component]
 pub fn ChartDatasetSelect(
     value: String,
     on_value_change: Callback<String>,
     options: Vec<ChartDatasetOption>,
-    #[props(default = "Sample data".to_string())] label: String,
+    #[props(default = "Sample data".to_string(), into)] label: String,
     #[props(default)] disabled: bool,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
@@ -70,7 +81,7 @@ pub fn ChartDatasetSelect(
 }
 
 /// Bar fill or missing-value treatment.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartBarVariant {
     /// Inherit the card watermark color.
     #[default]
@@ -105,12 +116,27 @@ impl ChartDatum {
     }
 
     /// Creates a plain observation with no annotation.
+    #[must_use]
     pub fn new(label: impl Into<String>, value: Option<f64>) -> Self {
         Self {
             label: label.into(),
             value,
             ..Self::default()
         }
+    }
+
+    /// Attaches an optional annotation displayed in companion data tables.
+    #[must_use]
+    pub fn with_note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
+    /// Sets the bar fill or missing-value treatment.
+    #[must_use]
+    pub const fn with_variant(mut self, variant: ChartBarVariant) -> Self {
+        self.variant = variant;
+        self
     }
 }
 
@@ -120,7 +146,7 @@ pub fn Chart(
     data: Option<Vec<ChartDatum>>,
     max: Option<f64>,
     #[props(default = true)] show_table: bool,
-    #[props(default = "Chart data".to_string())] caption: String,
+    #[props(default = "Chart data".to_string(), into)] caption: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
@@ -187,7 +213,7 @@ pub fn ChartBar(
 pub fn ChartLine(
     data: Option<Vec<ChartDatum>>,
     #[props(default = true)] show_table: bool,
-    #[props(default = "Line chart data".to_string())] caption: String,
+    #[props(default = "Line chart data".to_string(), into)] caption: String,
     #[props(extends = SvgAttributes, extends = svg)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -236,7 +262,7 @@ pub fn ChartLine(
 }
 
 /// Stroke treatment in a compact line chart.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartLinePathVariant {
     /// Observed history.
     #[default]
@@ -326,7 +352,7 @@ pub fn ChartRankedValue(
 }
 
 /// Ring chart role palette including the neutral track.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartRingRole {
     /// Categorical series 1 (`--chart-1`).
     #[default]
@@ -351,6 +377,7 @@ pub enum ChartRingRole {
 
 impl ChartRingRole {
     /// Returns the CSS `var(...)` expression referencing this ring segment's token.
+    #[must_use]
     pub const fn css_var(self) -> &'static str {
         match self {
             Self::Series1 => "var(--chart-1)",
@@ -380,6 +407,21 @@ impl ChartRingRole {
     }
 }
 
+impl From<crate::theme::ChartRole> for ChartRingRole {
+    fn from(role: crate::theme::ChartRole) -> Self {
+        match role {
+            crate::theme::ChartRole::Series1 => Self::Series1,
+            crate::theme::ChartRole::Series2 => Self::Series2,
+            crate::theme::ChartRole::Series3 => Self::Series3,
+            crate::theme::ChartRole::Series4 => Self::Series4,
+            crate::theme::ChartRole::Series5 => Self::Series5,
+            crate::theme::ChartRole::Positive => Self::Positive,
+            crate::theme::ChartRole::Negative => Self::Negative,
+            crate::theme::ChartRole::Neutral => Self::Neutral,
+        }
+    }
+}
+
 /// One positive share in a ring chart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChartRingSegment {
@@ -391,16 +433,28 @@ pub struct ChartRingSegment {
     pub role: ChartRingRole,
 }
 
+impl ChartRingSegment {
+    /// Creates a ring segment with an accessible label, value, and colour role.
+    #[must_use]
+    pub fn new(label: impl Into<String>, value: f64, role: ChartRingRole) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            role,
+        }
+    }
+}
+
 /// Proportional circular strokes with a centred total and optional table of shares.
 #[component]
 pub fn ChartRing(
     segments: Vec<ChartRingSegment>,
     #[props(default = 12.0)] stroke_width: f64,
     #[props(default = 6.0)] gap: f64,
-    #[props(default)] unit: String,
+    #[props(default, into)] unit: String,
     #[props(default = true)] show_table: bool,
     #[props(default)] draw: bool,
-    #[props(default = "Ring chart".to_string())] caption: String,
+    #[props(default = "Ring chart".to_string(), into)] caption: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
@@ -486,7 +540,7 @@ pub fn ChartRing(
 #[component]
 pub fn ChartDataTable(
     data: Vec<ChartDatum>,
-    #[props(default = "Chart data".to_string())] caption: String,
+    #[props(default = "Chart data".to_string(), into)] caption: String,
     #[props(default = true)] visually_hidden: bool,
     #[props(extends = GlobalAttributes, extends = table)] attributes: Vec<Attribute>,
 ) -> Element {

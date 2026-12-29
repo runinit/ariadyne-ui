@@ -6,7 +6,7 @@
 //! [`InputControl`] separate controlled `value` from uncontrolled `default_value` so omitted
 //! `value` never clears native editing state.
 
-use super::{Button, ButtonVariant, ControlRadius, FieldAppearance, Icon, icons};
+use super::{Button, ButtonType, ButtonVariant, ControlRadius, FieldAppearance, Icon, icons};
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
@@ -15,7 +15,7 @@ use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface fill variant of an [`Input`] or [`InputWrapper`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum InputVariant {
     /// Standard muted field fill.
     #[default]
@@ -25,7 +25,7 @@ pub enum InputVariant {
 }
 
 /// Height and text density of an [`Input`] or [`InputWrapper`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum InputSize {
     /// Standard control height (`--ctl-lg`).
     #[default]
@@ -35,7 +35,7 @@ pub enum InputSize {
 }
 
 /// Host element rendered by [`InputWrapper`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum InputWrapperAs {
     /// Neutral container (`<div>`).
     #[default]
@@ -138,7 +138,7 @@ pub fn Input(
     radius: Option<ControlRadius>,
     /// Disables editing and marks `data-state="disabled"`.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Controlled text value. Omit for an uncontrolled `<input>`.
     #[props(default)]
     value: ReadSignal<Option<String>>,
@@ -157,6 +157,7 @@ pub fn Input(
     onkeydown: Option<EventHandler<KeyboardEvent>>,
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>,
 ) -> Element {
+    let disabled = disabled();
     let is_disabled = disabled || attr_is_true(&attributes, "disabled");
     let is_invalid = attr_is_true(&attributes, "aria-invalid");
     let data_state = if is_disabled {
@@ -246,7 +247,7 @@ pub fn InputWrapper(
 pub fn InputControl(
     /// Disables editing on the inner input.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Controlled text value. Omit for an uncontrolled `<input>`.
     #[props(default)]
     value: ReadSignal<Option<String>>,
@@ -272,7 +273,7 @@ pub fn InputControl(
     apply_input_props(
         &mut base,
         NativeInputProps {
-            disabled,
+            disabled: disabled(),
             current_value: value(),
             default_value,
             oninput,
@@ -362,7 +363,7 @@ pub fn InputClear(
     rsx! {
         Button {
             variant: ButtonVariant::Ghost,
-            r#type: "button",
+            r#type: ButtonType::Button,
             disabled,
             onclick: handle_click,
             attributes: merge(vec![base, attributes]),

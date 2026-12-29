@@ -14,11 +14,13 @@ use crate::motion::{
 pub use crate::theme::{CHART_ROLES, ChartRole};
 
 /// Resolves an optional explicit role or cycles through [`CHART_ROLES`] by series index.
+#[must_use]
 pub fn chart_role(role: Option<ChartRole>, index: usize) -> ChartRole {
     role.unwrap_or(CHART_ROLES[index % CHART_ROLES.len()])
 }
 
 /// Resolves an optional explicit role or cycles through [`CHART_ROLES`], returning its CSS variable.
+#[must_use]
 pub fn chart_role_var(role: Option<ChartRole>, index: usize) -> &'static str {
     chart_role(role, index).css_var()
 }
@@ -36,6 +38,7 @@ pub struct ChartSeries {
 
 impl ChartSeries {
     /// Builds a series descriptor with an optional explicit chart role.
+    #[must_use]
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -45,6 +48,7 @@ impl ChartSeries {
     }
 
     /// Assigns an explicit [`ChartRole`] to this series.
+    #[must_use]
     pub fn with_role(mut self, role: ChartRole) -> Self {
         self.role = Some(role);
         self
@@ -62,6 +66,7 @@ pub struct ChartPoint {
 
 impl ChartPoint {
     /// Constructs a point from a label and `(series_key, value)` pairs.
+    #[must_use]
     pub fn new(
         label: impl Into<String>,
         values: impl IntoIterator<Item = (impl Into<String>, Option<f64>)>,
@@ -73,6 +78,7 @@ impl ChartPoint {
     }
 
     /// Reads a finite observation for `key`, or `None` if missing or non-finite.
+    #[must_use]
     pub fn finite(&self, key: &str) -> Option<f64> {
         self.values
             .get(key)
@@ -93,6 +99,25 @@ pub struct ChartSlice {
     pub role: Option<ChartRole>,
 }
 
+impl ChartSlice {
+    /// Creates a labeled slice with an optional numeric value and default role cycling.
+    #[must_use]
+    pub fn new(label: impl Into<String>, value: Option<f64>) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            role: None,
+        }
+    }
+
+    /// Assigns an explicit [`ChartRole`] to this slice.
+    #[must_use]
+    pub const fn with_role(mut self, role: ChartRole) -> Self {
+        self.role = Some(role);
+        self
+    }
+}
+
 /// 2D SVG plot coordinate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlotPoint {
@@ -103,7 +128,7 @@ pub struct PlotPoint {
 }
 
 /// Interpolation mode for Cartesian lines and areas.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartCurve {
     /// Straight segments between observations.
     #[default]
@@ -162,11 +187,13 @@ pub(crate) struct ChartMotion {
 }
 
 /// Filters non-finite numbers to `None`.
+#[must_use]
 pub fn finite_value(value: f64) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
 /// Clamps `value` into `[low, high]`, substituting `low` for non-finite inputs.
+#[must_use]
 pub fn clamp(value: f64, low: f64, high: f64) -> f64 {
     if value.is_finite() {
         value.clamp(low, high)

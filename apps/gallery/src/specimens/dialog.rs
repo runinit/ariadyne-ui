@@ -170,7 +170,7 @@ pub fn Specimen() -> Element {
                             }
                             Button {
                                 id: "save-note",
-                                r#type: "submit",
+                                r#type: ButtonType::Submit,
                                 form: "dialog-note-form",
                                 disabled: draft().trim().is_empty(),
                                 "Save name"

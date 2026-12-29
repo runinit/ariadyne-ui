@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Emphasis and meaning of a [`Button`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ButtonVariant {
     /// The main action.
     #[default]
@@ -30,7 +30,7 @@ pub enum ButtonVariant {
 }
 
 /// Height and text size of a [`Button`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ButtonSize {
     /// Fits next to text fields.
     #[default]
@@ -42,13 +42,37 @@ pub enum ButtonSize {
 }
 
 /// Silhouette of a [`Button`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ButtonShape {
     /// Fully rounded ends.
     #[default]
     Pill,
     /// A choice that holds a layout of its own.
     Card,
+}
+
+/// Native HTML `type` attribute for a [`Button`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ButtonType {
+    /// Regular action button (`type="button"`).
+    #[default]
+    Button,
+    /// Form submission button (`type="submit"`).
+    Submit,
+    /// Form reset button (`type="reset"`).
+    Reset,
+}
+
+impl ButtonType {
+    /// Native HTML attribute value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Button => "button",
+            Self::Submit => "submit",
+            Self::Reset => "reset",
+        }
+    }
 }
 
 /// Starts an action.
@@ -69,10 +93,10 @@ pub fn Button(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    #[props(default)] disabled: ReadSignal<bool>,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Does not run while the button is disabled or loading.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.
@@ -82,8 +106,9 @@ pub fn Button(
 ) -> Element {
     let morph = use_morph(MorphCategory::Buttons);
     let press = use_flow_press();
+    let is_disabled = disabled();
     let busy = loading();
-    let blocked = disabled || busy;
+    let blocked = is_disabled || busy;
     let card = shape == Some(ButtonShape::Card);
     let class = [
         "v-btn",
@@ -115,7 +140,7 @@ pub fn Button(
         "data-part": "root",
         "data-r": card.then_some("12"),
         "data-control-shape": shape.map(|shape| if shape == ButtonShape::Card { "card" } else { "pill" }),
-        "data-state": if disabled { "disabled" } else if busy { "busy" } else { "rest" },
+        "data-state": if is_disabled { "disabled" } else if busy { "busy" } else { "rest" },
         aria_busy: busy.then_some("true"),
         aria_disabled: blocked.then_some("true"),
         onmounted: move |event: MountedEvent| {
@@ -162,7 +187,7 @@ pub fn Button(
     if blocked || onclick.is_some() {
         base.extend(attributes!(button {
             onclick: move |event: MouseEvent| {
-                if blocked {
+                if *disabled.peek() || *loading.peek() {
                     // A slotted link would otherwise still navigate.
                     event.prevent_default();
                     event.stop_propagation();
@@ -173,8 +198,11 @@ pub fn Button(
         }));
     }
     match r#as {
-        None => base.extend(attributes!(button { r#type, disabled })),
-        Some(_) if disabled => base.extend(attributes!(button { tabindex: "-1" })),
+        None => base.extend(attributes!(button {
+            r#type: r#type.as_str(),
+            disabled: is_disabled
+        })),
+        Some(_) if is_disabled => base.extend(attributes!(button { tabindex: "-1" })),
         Some(_) => {}
     }
 

@@ -7,8 +7,8 @@
 //! share selection state.
 
 use super::{
-    Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius, IconButton, IconButtonSize,
-    IconButtonVariant,
+    Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, IconButton,
+    IconButtonSize, IconButtonVariant,
 };
 use crate::{
     attributes::{AsChild, merge},
@@ -96,9 +96,9 @@ pub fn ButtonGroupItem(
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
     #[props(default)] disabled: bool,
-    /// The native button type. Use `submit` inside a form.
-    #[props(default = "button")]
-    r#type: &'static str,
+    /// The native button type. Use [`ButtonType::Submit`] inside a form.
+    #[props(default)]
+    r#type: ButtonType,
     /// Runs before the group's selection updates. Call `event.prevent_default()` to keep the
     /// previous selection.
     onclick: Option<EventHandler<MouseEvent>>,
