@@ -99,7 +99,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion. **Done.** |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
-| 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [9.2A–F, Slice 1 active motion, Slice 2A themes & Slice 2B surfaces/density/RSX](PHASE_9.md#completed-on-main) shipped on `main`; [Slice 2C composition smoothness](PHASE_9.md#slice-2c--composition--assembly-smoothness) and [Slice 3A/3B reference blocks, API audit & release](PHASE_9.md#slice-3a--3b--reference-blocks-api-polish-and-release). **In progress.** |
+| 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [9.2A–F, Slice 1 active motion, Slice 2A themes, Slice 2B surfaces/density/RSX & Slice 2C composition smoothness](PHASE_9.md#completed-on-main) shipped on `main`; [Slice 3A/3B reference workflows, blocks, API audit & release](PHASE_9.md#slice-3a--3b--reference-blocks-api-polish-and-release). **In progress.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 

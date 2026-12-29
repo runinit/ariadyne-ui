@@ -1,6 +1,6 @@
 # Phase 9 · Performance, Foundations & Blocks
 
-**Status (2026-12-29)** — The 9.2A–9.2F performance foundation (`9b30d74`), **Slice 1 · Active motion & rendering** (`abb0a1b`), **Slice 2A · Themes, colour resolver & scope** (`569d607`), and **Slice 2B · Surfaces, density & Rust exports** (`9b87c51`) are shipped on `main`. Next up is **Slice 2C · Composition & Assembly smoothness** (`track-2c-composition-smoothness`), followed by Slices 3A–3B.
+**Status (2026-12-29)** — The 9.2A–9.2F performance foundation (`9b30d74`), **Slice 1 · Active motion & rendering** (`abb0a1b`), **Slice 2A · Themes, colour resolver & scope** (`569d607`), **Slice 2B · Surfaces, density & Rust exports** (`9b87c51`), and **Slice 2C · Composition & Assembly smoothness** (`4726ea4`) are shipped on `main`. Next up is **Slice 3A · Reference workflows** (`track-3a-blocks`), followed by Slice 3B.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev provides the visual and behavioural baseline while we evolve toward idiomatic Rust APIs, fast runtime rendering, extensible theming, and clean geometry. Preserve attribution, familiar defaults, and full-fidelity motion.
 
@@ -26,6 +26,10 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev provides the vi
   - Added independent `Density` (`Standard`/`Compact`), `MotionPolicy`, and `PresentationPreset` across `ThemeScope`, `AppearanceProvider`, and `PreviewPresentation` (`1e2aa61`, `9b87c51`).
   - Added Bento layout validation with unconditional hook order and replaced legacy React JSX generators in `bento_grid.rs` (`export_bento`) and `shape_artwork.rs` (`shape_artwork_code`) with `syn`-verified Rust/Dioxus 0.7 RSX exporters (`0225536`).
   - Added Slice 2B docs showcases & `surfaces_density.test.mjs` (`docs-smoke` 40/40, `perf-test` 35/35, 7/7 `check-features`, `button-group` 22/24 exact + 2 at 0 px) (`9b87c51`).
+- **Slice 2C · Composition & Assembly smoothness (`9d5e81c..4726ea4`):**
+  - Replaced per-frame `AssemblyPart` layout-box writes with GPU-composited `transform: translate3d(...) rotate(...) scale(...)` anchored once at destination, added `AssemblyPoseTable` numeric poses in `frame.rs`'s `repeat_late` phase, batched Canvas 2D particle arcs by quantized alpha + colour, and prevented `@layer cojeev-flow` from adding a 240 ms CSS `transform` transition to in-flight parts (`9d5e81c`).
+  - Cached active `shape-rendering="auto"` (restoring `"geometricPrecision"` at rest) and cycling fill in `morph.rs` while skipping still-host pointer polling (`02055cd`).
+  - Added `tools/perf/test/composition_smoothness.test.mjs` verifying gather `Layout` reflows fell from ~88 / ~223 ms to 4 / 0.70 ms (`maxLayoutBoxChanges: 0`), Canvas 2D particle calls fell from ~720/frame (~144 fills) to ~14/frame (4 fills), and `0` idle/offscreen/reduced-motion rAF callbacks (`perf-test` 38/38 at `--test-concurrency=2`, `docs-smoke` 40/40, 7/7 `check-features`, 112 `organism-composition`/`organism-assembly` parity frames verified) (`4726ea4`).
 
 ---
 
@@ -38,8 +42,8 @@ Merge each slice to `main` on completion. Use **core-first + disjoint parallel f
 | **1 · Active motion** | `track-1-active-motion` | Solo | Fast `push_fixed2` serializer, zero-alloc `Body`/`Live` scratch, layer-scoped `FlowGroup`/`FlowPresence` | **Shipped (`abb0a1b`)** |
 | **2A · Themes & scope** | `track-2a-themes` | Core first → 3 parallel workers | `ariadyne_ui::theme`, `ThemeScope`, Rosé Pine + custom themes, `ChartRole`/`--chart-*`, typed `PreviewPresentation`, `tokens.py` drift guard, browser SSR hydration | **Shipped (`569d607`)** |
 | **2B · Surfaces, density & Rust exports** | `track-2b-surfaces` | Core first → mixed parallel workers | `CornerSpec`/`SurfaceStyle` contract, `flow_group` square-radius & style-update fixes, cut-corner `Button`, `ShapeMorph` `BlendedPath` scratch reuse, Bento layout validation, Rust/RSX exporters replacing React JSX in Bento & ShapeArtwork, independent density & motion presets | **Shipped (`9b87c51`)** |
-| **2C · Composition & Assembly smoothness** | `track-2c-composition-smoothness` | Core first → targeted parallel checks | Eliminate per-frame `AssemblyPart` layout reflows (GPU-composited `transform` travel), batch Canvas 2D particle rendering + shared numeric part poses, assess Gecko `shape-rendering` during combined motion | **Next** |
-| **3A · Reference workflows** | `track-3a-blocks` | Up to 4 mixed parallel workers (disjoint) | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | Planned |
+| **2C · Composition & Assembly smoothness** | `track-2c-composition-smoothness` | Core first → targeted parallel checks | Eliminate per-frame `AssemblyPart` layout reflows (GPU-composited `transform` travel), batch Canvas 2D particle rendering + shared numeric part poses, active `morph.rs` `shape-rendering` hint | **Shipped (`4726ea4`)** |
+| **3A · Reference workflows** | `track-3a-blocks` | Up to 4 mixed parallel workers (disjoint) | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | **Next** |
 | **3B · Blocks, API audit & release** | `track-3b-release` | Solo + targeted polish | Reusable preset blocks, idiomatic Rust/Dioxus 0.7 API audit across core controls, compile-checked RSX doc snippets, minimal-consumer Wasm budget check (~292 KiB gzip), D1/publishing decision | Planned |
 | **Docs (Parallel)** | — | Independent | Docs-site delivery and UX polish (`apps/docs`, `apps/docs-embed`); never blocks library slices | Ongoing |
 
