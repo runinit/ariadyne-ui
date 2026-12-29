@@ -21,6 +21,8 @@ use ariadyne_ui::{
     },
 };
 use dioxus::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::{JsCast, closure::Closure};
 
 #[cfg(target_arch = "wasm32")]
 const NAV_PREF_KEY: &str = "cojeev-docs-navigation";
@@ -203,10 +205,55 @@ fn MobileSidebar(expanded: bool, close: Callback<()>) -> Element {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+struct RailListener(web_sys::MediaQueryList, Closure<dyn FnMut()>);
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for RailListener {
+    fn drop(&mut self) {
+        let _ = self
+            .0
+            .remove_event_listener_with_callback("change", self.1.as_ref().unchecked_ref());
+    }
+}
+
+// Defer the hidden tree on narrow entry. Once shown, keep collapsed groups
+// and scroll position through rotations. Fall back to eager mounting on error.
+fn use_desktop_navigation() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut desktop = use_signal(|| true);
+        use_hook(|| {
+            let query = web_sys::window()?
+                .match_media("(max-width: 900px)")
+                .ok()??;
+            if !query.matches() {
+                return None;
+            }
+            let listener = Closure::<dyn FnMut()>::new(move || {
+                if !*desktop.peek() {
+                    desktop.set(true);
+                }
+            });
+            query
+                .add_event_listener_with_callback("change", listener.as_ref().unchecked_ref())
+                .ok()?;
+            desktop.set(false);
+            Some(std::rc::Rc::new(RailListener(query, listener)))
+        });
+        desktop()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        true
+    }
+}
+
 /// Shared layout wrapping `/docs` and `/docs/:name`.
 #[component]
 pub(crate) fn DocsLayout() -> Element {
     let mut expanded = use_signal(read_nav_expanded);
+    let desktop = use_desktop_navigation();
     let mut mobile_open = use_signal(|| false);
     let search = use_docs_search();
     let close = use_callback(move |()| mobile_open.set(false));
@@ -281,12 +328,14 @@ pub(crate) fn DocsLayout() -> Element {
                         AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
                     }
                 }
-                div { class: "docs-index-content",
-                    ScrollArea {
-                        class: "docs-navigation-scroll",
-                        r#type: ScrollAreaType::Auto,
-                        variant: ScrollAreaVariant::Plain,
-                        NavigationTree { expanded: expanded() }
+                if desktop {
+                    div { class: "docs-index-content",
+                        ScrollArea {
+                            class: "docs-navigation-scroll",
+                            r#type: ScrollAreaType::Auto,
+                            variant: ScrollAreaVariant::Plain,
+                            NavigationTree { expanded: expanded() }
+                        }
                     }
                 }
                 SidebarFooter {
