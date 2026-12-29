@@ -1,13 +1,16 @@
 //! Multi-step form reference workflow exercising state preservation, step validation, and live presentation switches.
 
 use ariadyne_ui::{
+    blocks::form_wizard::{
+        FormFieldError, FormWizardShell, ReviewRow, ReviewSummaryList, WizardStep, field_error_for,
+    },
     surface::SurfaceStyle,
     ui::{
         Alert, AlertActions, AlertBody, AlertDescription, AlertIcon, AlertTitle, AlertVariant,
         Button, ButtonSize, ButtonVariant, CalendarDate, CalendarMode, Card, CardContent,
         CardDescription, CardHeader, CardTitle, Checkbox, CheckboxState, DatePicker, Field,
-        FieldDescription, FieldLabel, Icon, Input, Progress, ProgressSize, Select, SelectContent,
-        SelectItem, SelectTrigger, SelectValue, format_date_default, icons,
+        FieldDescription, FieldLabel, Icon, Input, Select, SelectContent, SelectItem,
+        SelectTrigger, SelectValue, format_date_default, icons,
     },
 };
 use dioxus::prelude::*;
@@ -57,17 +60,6 @@ impl Default for FormDraft {
     }
 }
 
-/// Validation failure mapped to a concrete control ID for error summary focus jumps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct StepFieldError {
-    /// DOM `id` of the invalid control.
-    pub field_id: &'static str,
-    /// Human-readable field label shown in the summary link.
-    pub label: &'static str,
-    /// Actionable validation error message.
-    pub message: &'static str,
-}
-
 /// Maps a stored team role value to its human-readable label.
 pub(crate) fn role_label(value: &str) -> &'static str {
     match value {
@@ -107,64 +99,60 @@ fn is_valid_email(email: &str) -> bool {
 }
 
 /// Validates the given step (`0`, `1`, or `2`) against `draft`.
-pub(crate) fn validate_step(step: usize, draft: &FormDraft) -> Vec<StepFieldError> {
+pub(crate) fn validate_step(step: usize, draft: &FormDraft) -> Vec<FormFieldError> {
     let mut errors = Vec::new();
     match step {
         0 => {
             if draft.full_name.trim().is_empty() {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-name",
-                    label: "Full name",
-                    message: "Enter your full name.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-name",
+                    "Full name",
+                    "Enter your full name.",
+                ));
             }
             if !is_valid_email(&draft.email) {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-email",
-                    label: "Email address",
-                    message: "Enter a valid email address.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-email",
+                    "Email address",
+                    "Enter a valid email address.",
+                ));
             }
             if draft.role.trim().is_empty() {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-role",
-                    label: "Team role",
-                    message: "Select a team role.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-role",
+                    "Team role",
+                    "Select a team role.",
+                ));
             }
         }
         1 => {
             if draft.street.trim().is_empty() {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-street",
-                    label: "Street address",
-                    message: "Enter a street address.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-street",
+                    "Street address",
+                    "Enter a street address.",
+                ));
             }
             if draft.city.trim().is_empty() {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-city",
-                    label: "City",
-                    message: "Enter a city.",
-                });
+                errors.push(FormFieldError::new("wf-msf-city", "City", "Enter a city."));
             }
             if draft.region.trim().is_empty() {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-region",
-                    label: "Region",
-                    message: "Select a region.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-region",
+                    "Region",
+                    "Select a region.",
+                ));
             }
         }
         2 => {
             errors.extend(validate_step(0, draft));
             errors.extend(validate_step(1, draft));
             if !draft.confirmed {
-                errors.push(StepFieldError {
-                    field_id: "wf-msf-confirm",
-                    label: "Confirmation",
-                    message: "Confirm your details before submitting.",
-                });
+                errors.push(FormFieldError::new(
+                    "wf-msf-confirm",
+                    "Confirmation",
+                    "Confirm your details before submitting.",
+                ));
             }
         }
         _ => {}
@@ -172,61 +160,41 @@ pub(crate) fn validate_step(step: usize, draft: &FormDraft) -> Vec<StepFieldErro
     errors
 }
 
-/// Computes the completion percentage (`33.0`, `67.0`, `100.0`) for the step progress bar.
-pub(crate) fn step_progress(step: usize, submitted: bool) -> f64 {
-    if submitted || step >= 2 {
-        100.0
-    } else if step == 1 {
-        67.0
-    } else {
-        33.0
-    }
-}
-
-/// Looks up the first validation message matching `field_id`, if any.
-fn field_error_message(errors: &[StepFieldError], field_id: &str) -> Option<&'static str> {
-    errors
-        .iter()
-        .find(|err| err.field_id == field_id)
-        .map(|err| err.message)
-}
-
-/// Moves keyboard focus to the control with `id` without scrolling the viewport.
-fn focus_element_by_id(id: &str) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        if let Some(doc) = web_sys::window().and_then(|w| w.document())
-            && let Some(el) = doc.get_element_by_id(id)
-            && let Ok(html) = el.dyn_into::<web_sys::HtmlElement>()
-        {
-            let opts = web_sys::FocusOptions::new();
-            opts.set_prevent_scroll(true);
-            let _ = html.focus_with_options(&opts);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = id;
-    }
-}
-
 /// Renders the Multi-step form reference workflow with step validation and state preservation.
 #[component]
 pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let mut draft = use_signal(FormDraft::default);
     let mut step = use_signal(|| 0usize);
-    let mut errors = use_signal(Vec::<StepFieldError>::new);
+    let mut errors = use_signal(Vec::<FormFieldError>::new);
     let mut submitted = use_signal(|| false);
     let mut focus_summary_tick = use_signal(|| 0u64);
 
     let start_date_memo = use_memo(move || draft.read().start_date);
-    let progress_value = use_memo(move || Some(step_progress(step(), submitted())));
 
-    use_effect(move || {
-        let tick = focus_summary_tick();
-        if tick > 0 && !errors.peek().is_empty() {
-            focus_element_by_id("wf-msf-error-summary");
+    let on_back = use_callback(move |()| {
+        errors.set(Vec::new());
+        let current = *step.peek();
+        step.set(current.saturating_sub(1));
+    });
+    let on_next = use_callback(move |()| {
+        let current = *step.peek();
+        let next_errors = validate_step(current, &draft.read());
+        if next_errors.is_empty() {
+            errors.set(Vec::new());
+            step.set((current + 1).min(2));
+        } else {
+            errors.set(next_errors);
+            focus_summary_tick += 1;
+        }
+    });
+    let on_submit = use_callback(move |()| {
+        let next_errors = validate_step(2, &draft.read());
+        if next_errors.is_empty() {
+            errors.set(Vec::new());
+            submitted.set(true);
+        } else {
+            errors.set(next_errors);
+            focus_summary_tick += 1;
         }
     });
 
@@ -237,15 +205,18 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let current_role = current_draft.role.clone();
     let current_region = current_draft.region.clone();
     let include_onboarding = current_draft.include_onboarding;
-    let has_errors = !current_errors.is_empty();
+    let wizard_steps = STEP_LABELS
+        .iter()
+        .map(|label| WizardStep::new(*label))
+        .collect::<Vec<_>>();
 
-    let name_error = field_error_message(&current_errors, "wf-msf-name");
-    let email_error = field_error_message(&current_errors, "wf-msf-email");
-    let role_error = field_error_message(&current_errors, "wf-msf-role");
-    let street_error = field_error_message(&current_errors, "wf-msf-street");
-    let city_error = field_error_message(&current_errors, "wf-msf-city");
-    let region_error = field_error_message(&current_errors, "wf-msf-region");
-    let confirm_error = field_error_message(&current_errors, "wf-msf-confirm");
+    let name_error = field_error_for(&current_errors, "wf-msf-name");
+    let email_error = field_error_for(&current_errors, "wf-msf-email");
+    let role_error = field_error_for(&current_errors, "wf-msf-role");
+    let street_error = field_error_for(&current_errors, "wf-msf-street");
+    let city_error = field_error_for(&current_errors, "wf-msf-city");
+    let region_error = field_error_for(&current_errors, "wf-msf-region");
+    let confirm_error = field_error_for(&current_errors, "wf-msf-confirm");
 
     let start_date_summary = current_draft
         .start_date
@@ -260,6 +231,16 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     } else {
         "Not requested".to_string()
     };
+    let review_rows = vec![
+        ReviewRow::new("Full name", current_draft.full_name.clone()),
+        ReviewRow::new("Email address", current_draft.email.clone()),
+        ReviewRow::new("Team role", role_label(&current_draft.role)),
+        ReviewRow::new("Street address", current_draft.street.clone()),
+        ReviewRow::new("City", current_draft.city.clone()),
+        ReviewRow::new("Region", region_label(&current_draft.region)),
+        ReviewRow::new("Start date", start_date_summary),
+        ReviewRow::new("Onboarding notes", notes_summary),
+    ];
     let primary_surface = cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0));
     let confirm_checked = if current_draft.confirmed {
         CheckboxState::Checked
@@ -273,58 +254,18 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     };
 
     rsx! {
-        div { class: "wf-stack",
-            nav {
-                aria_label: "Form progress",
-                "data-testid": "msf-step-indicator",
-                ol { class: "wf-stepper",
-                    for (idx, label) in STEP_LABELS.iter().enumerate() {
-                        li {
-                            key: "{idx}",
-                            class: "wf-step-pill",
-                            aria_current: (idx == current_step).then_some("step"),
-                            "data-complete": (idx < current_step || is_submitted).then_some("true"),
-                            span { class: "wf-tabular", "{idx + 1}." }
-                            span { "{label}" }
-                        }
-                    }
-                }
-            }
-
-            Progress {
-                value: progress_value,
-                max: 100.0,
-                size: ProgressSize::Sm,
-                aria_label: "Step progress",
-            }
-
-            if has_errors {
-                Alert {
-                    variant: AlertVariant::Danger,
-                    id: "wf-msf-error-summary",
-                    tabindex: "-1",
-                    class: "wf-error-summary",
-                    "data-testid": "msf-error-summary",
-                    AlertBody {
-                        AlertTitle { "Please fix the highlighted fields" }
-                        AlertDescription {
-                            ul { class: "wf-error-links",
-                                for err in current_errors.iter().copied() {
-                                    li { key: "{err.field_id}",
-                                        button {
-                                            r#type: "button",
-                                            class: "wf-error-link",
-                                            onclick: move |_| focus_element_by_id(err.field_id),
-                                            "{err.label}: {err.message}"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+        FormWizardShell {
+            steps: wizard_steps,
+            current_step,
+            completed: is_submitted,
+            errors: current_errors.clone(),
+            error_summary_id: "wf-msf-error-summary",
+            focus_summary_tick,
+            on_back: Some(on_back),
+            on_next: Some(on_next),
+            on_submit: Some(on_submit),
+            primary_surface,
+            test_id_prefix: "msf",
             if is_submitted {
                 Alert {
                     variant: AlertVariant::Ok,
@@ -607,40 +548,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                         }
                     }
                     CardContent { class: "wf-stack",
-                        dl { class: "wf-dl",
-                            div {
-                                dt { "Full name" }
-                                dd { "{current_draft.full_name}" }
-                            }
-                            div {
-                                dt { "Email address" }
-                                dd { "{current_draft.email}" }
-                            }
-                            div {
-                                dt { "Team role" }
-                                dd { "{role_label(&current_draft.role)}" }
-                            }
-                            div {
-                                dt { "Street address" }
-                                dd { "{current_draft.street}" }
-                            }
-                            div {
-                                dt { "City" }
-                                dd { "{current_draft.city}" }
-                            }
-                            div {
-                                dt { "Region" }
-                                dd { "{region_label(&current_draft.region)}" }
-                            }
-                            div {
-                                dt { "Start date" }
-                                dd { "{start_date_summary}" }
-                            }
-                            div {
-                                dt { "Onboarding notes" }
-                                dd { "{notes_summary}" }
-                            }
-                        }
+                        ReviewSummaryList { rows: review_rows }
 
                         Checkbox {
                             id: "wf-msf-confirm",
@@ -657,56 +565,6 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                         }
                         if let Some(msg) = confirm_error {
                             p { class: "wf-inline-error", "{msg}" }
-                        }
-                    }
-                }
-            }
-
-            if !is_submitted {
-                div { class: "wf-row-between",
-                    Button {
-                        "data-testid": "msf-back",
-                        variant: ButtonVariant::Outline,
-                        disabled: current_step == 0,
-                        onclick: move |_| {
-                            errors.set(Vec::new());
-                            step.set(current_step.saturating_sub(1));
-                        },
-                        "Back"
-                    }
-                    if current_step < 2 {
-                        Button {
-                            "data-testid": "msf-next",
-                            variant: ButtonVariant::Accent,
-                            surface: primary_surface,
-                            onclick: move |_| {
-                                let next_errors = validate_step(current_step, &draft.read());
-                                if next_errors.is_empty() {
-                                    errors.set(Vec::new());
-                                    step.set((current_step + 1).min(2));
-                                } else {
-                                    errors.set(next_errors);
-                                    focus_summary_tick += 1;
-                                }
-                            },
-                            "Next step"
-                        }
-                    } else {
-                        Button {
-                            "data-testid": "msf-submit",
-                            variant: ButtonVariant::Accent,
-                            surface: primary_surface,
-                            onclick: move |_| {
-                                let next_errors = validate_step(2, &draft.read());
-                                if next_errors.is_empty() {
-                                    errors.set(Vec::new());
-                                    submitted.set(true);
-                                } else {
-                                    errors.set(next_errors);
-                                    focus_summary_tick += 1;
-                                }
-                            },
-                            "Submit application"
                         }
                     }
                 }
@@ -766,6 +624,10 @@ mod tests {
 
         draft.confirmed = true;
         assert!(validate_step(2, &draft).is_empty());
+        assert_eq!(
+            field_error_for(&validate_step(2, &draft), "wf-msf-confirm"),
+            None
+        );
     }
 
     #[test]
@@ -791,6 +653,10 @@ mod tests {
         let step2_errors = validate_step(2, &draft);
         assert_eq!(step2_errors.len(), 1);
         assert_eq!(step2_errors[0].field_id, "wf-msf-confirm");
+        assert_eq!(
+            field_error_for(&step2_errors, "wf-msf-confirm"),
+            Some("Confirm your details before submitting.")
+        );
 
         // Toggling optional onboarding off and back on retains notes on the persistent draft.
         draft.include_onboarding = false;
@@ -811,10 +677,11 @@ mod tests {
 
     #[test]
     fn step_progress_and_label_helpers_return_expected_values() {
-        assert_eq!(step_progress(0, false), 33.0);
-        assert_eq!(step_progress(1, false), 67.0);
-        assert_eq!(step_progress(2, false), 100.0);
-        assert_eq!(step_progress(0, true), 100.0);
+        use ariadyne_ui::blocks::form_wizard::wizard_step_progress;
+        assert_eq!(wizard_step_progress(0, 3, false), 33.0);
+        assert_eq!(wizard_step_progress(1, 3, false), 67.0);
+        assert_eq!(wizard_step_progress(2, 3, false), 100.0);
+        assert_eq!(wizard_step_progress(0, 3, true), 100.0);
 
         assert_eq!(role_label("engineering"), "Engineering");
         assert_eq!(role_label("design"), "Design");

@@ -1,6 +1,11 @@
 //! Order reference workflow exercising exact integer money arithmetic, live market quotes,
 //! partial-draft preservation, and idempotent submission.
 
+use ariadyne_ui::blocks::order::{
+    DraftMoneyInput, MoneyCents, MoneyParseError, OrderLayoutShell, OrderReviewCard, OrderTotals,
+    OrderTotalsCard, QuantityParseError, SubmitGuard, SubmitOutcome, compute_order_totals,
+    format_money_cents, parse_quantity_in_range,
+};
 use ariadyne_ui::ui::{
     Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize, BadgeVariant,
     Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -11,144 +16,14 @@ use dioxus::prelude::*;
 /// Sales tax rate in integer basis points (8.25%).
 pub(crate) const TAX_BPS: i64 = 825;
 
-/// Failures produced while parsing a dollar amount into exact integer cents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MoneyParseError {
-    /// The input was blank after trimming.
-    Empty,
-    /// The input began with a minus sign.
-    Negative,
-    /// The input ended with a decimal point and no fractional digits.
-    IncompleteDecimal,
-    /// The fractional part contained more than two digits.
-    TooManyDecimals,
-    /// The input was not a plain dollar amount.
-    InvalidFormat,
-    /// The parsed amount does not fit in an `i64` cent value.
-    Overflow,
+fn parse_quantity(raw: &str) -> Result<i64, QuantityParseError> {
+    parse_quantity_in_range(raw, 1, 9999)
 }
 
-impl MoneyParseError {
-    /// Human-readable, actionable explanation for an invalid price draft.
-    pub(crate) fn message(self) -> &'static str {
-        match self {
-            Self::Empty => "Enter a unit price",
-            Self::Negative => "Price cannot be negative",
-            Self::IncompleteDecimal => "Finish decimal cents (e.g. 12.50)",
-            Self::TooManyDecimals => "Use at most two decimal places",
-            Self::InvalidFormat => "Enter a valid dollar amount",
-            Self::Overflow => "Price is too large",
-        }
-    }
-}
-
-/// Parses a dollar draft into exact integer cents without any floating-point arithmetic.
-///
-/// Accepts optional surrounding ASCII whitespace, an optional leading `$`, whole dollars
-/// (`"12"`), one decimal digit (`"12.5"`), or two decimal digits (`"12.05"`).
-pub(crate) fn parse_cents(raw: &str) -> Result<i64, MoneyParseError> {
-    let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace());
-    if trimmed.is_empty() {
-        return Err(MoneyParseError::Empty);
-    }
-    if trimmed.starts_with('-') {
-        return Err(MoneyParseError::Negative);
-    }
-    let body = trimmed.strip_prefix('$').unwrap_or(trimmed);
-    if body.ends_with('.') {
-        return Err(MoneyParseError::IncompleteDecimal);
-    }
-    let (whole, fraction) = match body.split_once('.') {
-        Some((whole, fraction)) => (whole, Some(fraction)),
-        None => (body, None),
-    };
-    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(MoneyParseError::InvalidFormat);
-    }
-    let frac_digits = match fraction {
-        None => "",
-        Some(digits) => {
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err(MoneyParseError::InvalidFormat);
-            }
-            if digits.len() > 2 {
-                return Err(MoneyParseError::TooManyDecimals);
-            }
-            digits
-        }
-    };
-
-    let mut whole_dollars = 0i64;
-    for byte in whole.bytes() {
-        let digit = i64::from(byte - b'0');
-        whole_dollars = whole_dollars
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(digit))
-            .ok_or(MoneyParseError::Overflow)?;
-    }
-    let dollars_cents = whole_dollars
-        .checked_mul(100)
-        .ok_or(MoneyParseError::Overflow)?;
-    let frac_cents = match frac_digits.as_bytes() {
-        [] => 0,
-        [first] => i64::from(*first - b'0') * 10,
-        [first, second, ..] => i64::from(*first - b'0') * 10 + i64::from(*second - b'0'),
-    };
-    dollars_cents
-        .checked_add(frac_cents)
-        .ok_or(MoneyParseError::Overflow)
-}
-
-/// Formats exact integer cents as a dollar string (`1250` becomes `"$12.50"`).
-pub(crate) fn format_cents(cents: i64) -> String {
-    let abs = cents.unsigned_abs();
-    let dollars = abs / 100;
-    let remainder = abs % 100;
-    if cents < 0 {
-        format!("-${dollars}.{remainder:02}")
-    } else {
-        format!("${dollars}.{remainder:02}")
-    }
-}
-
-/// Failures produced while parsing a quantity draft.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum QtyParseError {
-    /// The input was blank after trimming.
-    Empty,
-    /// The input contained non-digit characters.
-    Invalid,
-    /// The parsed quantity was outside `1..=9999`.
-    OutOfRange,
-}
-
-impl QtyParseError {
-    /// Human-readable explanation for an invalid quantity draft.
-    pub(crate) fn message(self) -> &'static str {
-        match self {
-            Self::Empty => "Enter a quantity",
-            Self::Invalid => "Quantity must be a whole number",
-            Self::OutOfRange => "Quantity must be between 1 and 9999",
-        }
-    }
-}
-
-/// Parses a quantity draft and enforces the `1..=9999` order line range.
-pub(crate) fn parse_quantity(raw: &str) -> Result<i64, QtyParseError> {
-    let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace());
-    if trimmed.is_empty() {
-        return Err(QtyParseError::Empty);
-    }
-    if !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(QtyParseError::Invalid);
-    }
-    let quantity = trimmed
-        .parse::<i64>()
-        .map_err(|_| QtyParseError::OutOfRange)?;
-    if (1..=9999).contains(&quantity) {
-        Ok(quantity)
-    } else {
-        Err(QtyParseError::OutOfRange)
+fn quantity_message(error: QuantityParseError) -> &'static str {
+    match error {
+        QuantityParseError::OutOfRange => "Quantity must be between 1 and 9999",
+        _ => error.message(),
     }
 }
 
@@ -207,16 +82,10 @@ pub(crate) struct OrderLineDraft {
     pub(crate) qty_draft: String,
     /// Last valid quantity in `1..=9999`.
     pub(crate) committed_qty: i64,
-    /// Raw unit-price input text.
-    pub(crate) price_draft: String,
-    /// Last valid unit price in exact cents.
-    pub(crate) committed_price_cents: i64,
-    /// Whether the user has taken manual control of the unit price.
-    pub(crate) price_edited: bool,
-    /// Validation error for the current price draft, if any.
-    pub(crate) price_error: Option<MoneyParseError>,
+    /// Editable price and its last valid value.
+    pub(crate) price: DraftMoneyInput,
     /// Validation error for the current quantity draft, if any.
-    pub(crate) qty_error: Option<QtyParseError>,
+    pub(crate) qty_error: Option<QuantityParseError>,
 }
 
 /// Builds a line draft from a catalog item with a valid initial quantity and market price.
@@ -228,10 +97,7 @@ pub(crate) fn draft_from_catalog(id: u32, item: CatalogItem, qty: i64) -> OrderL
         market_cents: item.unit_cents,
         qty_draft: qty.to_string(),
         committed_qty: qty,
-        price_draft: format_cents(item.unit_cents),
-        committed_price_cents: item.unit_cents,
-        price_edited: false,
-        price_error: None,
+        price: DraftMoneyInput::from_committed(MoneyCents(item.unit_cents)),
         qty_error: None,
     }
 }
@@ -247,17 +113,7 @@ fn initial_lines() -> Vec<OrderLineDraft> {
 /// Applies a raw unit-price draft: always keeps the text, commits only valid cents, and keeps the
 /// previous committed price while the draft is incomplete or invalid.
 pub(crate) fn edit_line_price(line: &mut OrderLineDraft, raw: &str) {
-    line.price_draft = raw.to_string();
-    line.price_edited = true;
-    match parse_cents(raw) {
-        Ok(cents) => {
-            line.committed_price_cents = cents;
-            line.price_error = None;
-        }
-        Err(error) => {
-            line.price_error = Some(error);
-        }
-    }
+    line.price.edit(raw);
 }
 
 /// Applies a raw quantity draft: always keeps the text and commits only valid quantities.
@@ -276,10 +132,7 @@ pub(crate) fn edit_line_qty(line: &mut OrderLineDraft, raw: &str) {
 
 /// Drops manual price control and resyncs the draft and committed price to the market quote.
 pub(crate) fn sync_line_to_market(line: &mut OrderLineDraft) {
-    line.price_edited = false;
-    line.committed_price_cents = line.market_cents;
-    line.price_draft = format_cents(line.market_cents);
-    line.price_error = None;
+    line.price.sync_to(MoneyCents(line.market_cents));
 }
 
 /// Deterministic market delta cycle in exact cents.
@@ -293,112 +146,26 @@ pub(crate) fn apply_market_price_tick(lines: &mut [OrderLineDraft], tick: u32) {
         let slot = index.wrapping_add(tick as usize) % MARKET_TICK_DELTAS.len();
         let delta = MARKET_TICK_DELTAS[slot];
         line.market_cents = line.market_cents.saturating_add(delta).max(100);
-        if !line.price_edited {
-            line.committed_price_cents = line.market_cents;
-            line.price_draft = format_cents(line.market_cents);
-            line.price_error = None;
-        }
+        line.price
+            .apply_external_quote(MoneyCents(line.market_cents));
     }
 }
 
-/// Exact integer totals for an order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct OrderTotals {
-    /// Sum of all line totals in cents.
-    pub(crate) subtotal_cents: i64,
-    /// Half-up sales tax in cents.
-    pub(crate) tax_cents: i64,
-    /// Subtotal plus tax in cents.
-    pub(crate) total_cents: i64,
+fn compute_totals(lines: &[OrderLineDraft]) -> Result<OrderTotals, MoneyParseError> {
+    compute_order_totals(
+        lines
+            .iter()
+            .map(|line| (line.committed_qty, line.price.committed)),
+        TAX_BPS,
+    )
 }
 
-/// Computes exact totals from committed line values using checked integer arithmetic.
-pub(crate) fn compute_totals(lines: &[OrderLineDraft]) -> Result<OrderTotals, MoneyParseError> {
-    let mut subtotal: i128 = 0;
-    for line in lines {
-        let line_total = i128::from(line.committed_qty)
-            .checked_mul(i128::from(line.committed_price_cents))
-            .ok_or(MoneyParseError::Overflow)?;
-        subtotal = subtotal
-            .checked_add(line_total)
-            .ok_or(MoneyParseError::Overflow)?;
-    }
-    let subtotal_cents = i64::try_from(subtotal).map_err(|_| MoneyParseError::Overflow)?;
-    let tax_i128 = (subtotal * i128::from(TAX_BPS) + 5_000) / 10_000;
-    let tax_cents = i64::try_from(tax_i128).map_err(|_| MoneyParseError::Overflow)?;
-    let total_cents = subtotal_cents
-        .checked_add(tax_cents)
-        .ok_or(MoneyParseError::Overflow)?;
-    Ok(OrderTotals {
-        subtotal_cents,
-        tax_cents,
-        total_cents,
-    })
-}
-
-/// Outcome of attempting to submit an order through the idempotency guard.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SubmitOutcome {
-    /// The first submission succeeded for this idempotency key.
-    Accepted {
-        /// Stable receipt identifier for the committed order.
-        receipt: String,
-    },
-    /// Another submission for this key is already in flight.
-    BlockedInFlight,
-    /// This idempotency key already committed and returns its receipt.
-    BlockedDuplicate {
-        /// Receipt from the original committed submission.
-        receipt: String,
-    },
-}
-
-/// Idempotent submission guard tracking one order's key, receipt, and blocked retries.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SubmitGuard {
-    /// Stable idempotency key for the current order attempt.
-    pub(crate) idempotency_key: String,
-    /// Whether a submission is currently in flight.
-    pub(crate) in_flight: bool,
-    /// Receipt of the first accepted submission, if committed.
-    pub(crate) committed_receipt: Option<String>,
-    /// Number of accepted submissions (at most one per key).
-    pub(crate) submit_count: u32,
-    /// Number of duplicate or in-flight submissions that were blocked.
-    pub(crate) blocked_duplicates: u32,
-}
-
-impl SubmitGuard {
-    /// Creates a guard whose idempotency key is derived from the order sequence number.
-    pub(crate) fn new(order_seq: u32) -> Self {
-        Self {
-            idempotency_key: format!("ord-3a-{order_seq:04}"),
-            in_flight: false,
-            committed_receipt: None,
-            submit_count: 0,
-            blocked_duplicates: 0,
-        }
-    }
-
-    /// Attempts one submission against the guard, rejecting in-flight and duplicate retries.
-    pub(crate) fn attempt_submit(&mut self, totals: &OrderTotals) -> SubmitOutcome {
-        if let Some(receipt) = &self.committed_receipt {
-            self.blocked_duplicates += 1;
-            return SubmitOutcome::BlockedDuplicate {
-                receipt: receipt.clone(),
-            };
-        }
-        if self.in_flight {
-            self.blocked_duplicates += 1;
-            return SubmitOutcome::BlockedInFlight;
-        }
-        self.in_flight = true;
-        let receipt = format!("rcpt-{}-{}", self.idempotency_key, totals.total_cents);
-        self.committed_receipt = Some(receipt.clone());
-        self.submit_count += 1;
-        self.in_flight = false;
-        SubmitOutcome::Accepted { receipt }
-    }
+fn attempt_submit(guard: &mut SubmitGuard, totals: &OrderTotals) -> SubmitOutcome {
+    guard.attempt_commit(format!(
+        "rcpt-{}-{}",
+        guard.idempotency_key,
+        totals.total.cents()
+    ))
 }
 
 /// Current step of the order workflow.
@@ -417,17 +184,17 @@ pub(crate) enum OrderStage {
 fn validation_message(lines: &[OrderLineDraft]) -> Option<String> {
     for (index, line) in lines.iter().enumerate() {
         let label = format!("Line {} ({})", index + 1, line.name);
-        if let Some(error) = line.price_error {
+        if let Some(error) = line.price.error {
             return Some(format!(
                 "{label}: {} for draft \"{}\". Fix the unit price or choose Sync to market.",
                 error.message(),
-                line.price_draft
+                line.price.draft
             ));
         }
         if let Some(error) = line.qty_error {
             return Some(format!(
                 "{label}: {} for draft \"{}\". Enter a quantity from 1 to 9999.",
-                error.message(),
+                quantity_message(error),
                 line.qty_draft
             ));
         }
@@ -444,21 +211,13 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let mut tick = use_signal(|| 0u32);
     let mut stage = use_signal(|| OrderStage::Edit);
     let mut order_seq = use_signal(|| 1u32);
-    let mut guard = use_signal(|| SubmitGuard::new(1));
+    let mut guard = use_signal(|| SubmitGuard::with_sequence("ord-3a", 1));
     let mut review_error = use_signal(|| None::<String>);
 
     let current_stage = stage();
     let current_tick = tick();
     let current_lines = lines.read().clone();
-    let totals_result = compute_totals(&current_lines);
-    let totals = match totals_result {
-        Ok(value) => value,
-        Err(_) => OrderTotals {
-            subtotal_cents: 0,
-            tax_cents: 0,
-            total_cents: 0,
-        },
-    };
+    let totals = compute_totals(&current_lines).unwrap_or_default();
     let current_sku = selected_sku().unwrap_or_default();
     let selected_label =
         catalog_item(&current_sku).map_or_else(String::new, |item| item.name.to_string());
@@ -471,7 +230,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let show_duplicate_notice = blocked_count > 0;
     let idempotency_key = guard_state.idempotency_key.clone();
     let submit_count = guard_state.submit_count;
-    let charged_total_display = format_cents(totals.total_cents);
+    let charged_total_display = format_money_cents(totals.total);
 
     rsx! {
         div { class: "wf-stack", "data-testid": "order-workflow",
@@ -498,66 +257,109 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
             }
 
             if current_stage == OrderStage::Edit {
-                div { class: "wf-toolbar",
-                    div { class: "wf-row",
-                        Select {
-                            value: Some(current_sku.clone()),
-                            on_value_change: move |next: String| selected_sku.set(Some(next)),
-                            SelectTrigger {
-                                "data-testid": "order-catalog-select",
-                                aria_label: "Catalog item",
-                                SelectValue {
-                                    placeholder: "Select catalog item",
-                                    "{selected_label}"
-                                }
-                            }
-                            SelectContent {
-                                for item in CATALOG.iter() {
-                                    SelectItem {
-                                        key: "{item.sku}",
-                                        value: item.sku.to_string(),
-                                        text_value: item.name.to_string(),
-                                        "{item.name} — {format_cents(item.unit_cents)}"
+                OrderLayoutShell {
+                    toolbar: rsx! {
+                        div { class: "wf-toolbar",
+                            div { class: "wf-row",
+                                Select {
+                                    value: Some(current_sku.clone()),
+                                    on_value_change: move |next: String| selected_sku.set(Some(next)),
+                                    SelectTrigger {
+                                        "data-testid": "order-catalog-select",
+                                        aria_label: "Catalog item",
+                                        SelectValue {
+                                            placeholder: "Select catalog item",
+                                            "{selected_label}"
+                                        }
+                                    }
+                                    SelectContent {
+                                        for item in CATALOG.iter() {
+                                            SelectItem {
+                                                key: "{item.sku}",
+                                                value: item.sku.to_string(),
+                                                text_value: item.name.to_string(),
+                                                "{item.name} — {format_money_cents(MoneyCents(item.unit_cents))}"
+                                            }
+                                        }
                                     }
                                 }
+                                Button {
+                                    "data-testid": "order-add-item",
+                                    variant: ButtonVariant::Outline,
+                                    size: ButtonSize::Sm,
+                                    onclick: move |_| {
+                                        let sku = selected_sku().unwrap_or_default();
+                                        if let Some(item) = catalog_item(&sku) {
+                                            let id = next_line_id();
+                                            next_line_id.set(id.wrapping_add(1));
+                                            lines.write().push(draft_from_catalog(id, item, 1));
+                                            review_error.set(None);
+                                        }
+                                    },
+                                    "Add item"
+                                }
                             }
                         }
-                        Button {
-                            "data-testid": "order-add-item",
-                            variant: ButtonVariant::Outline,
-                            size: ButtonSize::Sm,
-                            onclick: move |_| {
-                                let sku = selected_sku().unwrap_or_default();
-                                if let Some(item) = catalog_item(&sku) {
-                                    let id = next_line_id();
-                                    next_line_id.set(id.wrapping_add(1));
-                                    lines.write().push(draft_from_catalog(id, item, 1));
-                                    review_error.set(None);
+                    },
+                    summary: rsx! {
+                        OrderTotalsCard {
+                            totals,
+                            description: "8.25% sales tax applied with exact integer cents.",
+                            tax_label: "Sales tax (8.25%)",
+                            test_id_prefix: "order",
+                            footer: rsx! {
+                                if let Some(message) = review_error_text.clone() {
+                                    Alert {
+                                        variant: AlertVariant::Danger,
+                                        "data-testid": "order-review-error",
+                                        AlertBody {
+                                            AlertTitle { "Order needs attention" }
+                                            AlertDescription { "{message}" }
+                                        }
+                                    }
+                                }
+                                Button {
+                                    "data-testid": "order-review-btn",
+                                    variant: ButtonVariant::Accent,
+                                    full_width: true,
+                                    surface: primary_surface,
+                                    onclick: move |_| {
+                                        let current = lines();
+                                        let line_issue = validation_message(&current);
+                                        let computed = compute_totals(&current);
+                                        match line_issue {
+                                            Some(message) => review_error.set(Some(message)),
+                                            None => match computed {
+                                                Err(error) => {
+                                                    review_error.set(Some(error.message().to_string()))
+                                                }
+                                                Ok(_) => {
+                                                    review_error.set(None);
+                                                    stage.set(OrderStage::Review);
+                                                }
+                                            },
+                                        }
+                                    },
+                                    "Review order"
                                 }
                             },
-                            "Add item"
                         }
-                    }
-                }
-
-                div { class: "wf-order-grid",
+                    },
                     div { class: "wf-stack", "data-testid": "order-lines",
                         for (idx, line) in current_lines.iter().enumerate() {
                             {
                                 let line_id = line.id;
                                 let line_name = line.name.clone();
                                 let line_sku = line.sku.clone();
-                                let market_display = format_cents(line.market_cents);
-                                let price_draft = line.price_draft.clone();
+                                let market_display = format_money_cents(MoneyCents(line.market_cents));
+                                let price_draft = line.price.draft.clone();
                                 let qty_draft = line.qty_draft.clone();
-                                let price_error_text = line.price_error.map(MoneyParseError::message);
-                                let qty_error_text = line.qty_error.map(QtyParseError::message);
+                                let price_error_text = line.price.error.map(MoneyParseError::message);
+                                let qty_error_text = line.qty_error.map(quantity_message);
                                 let price_invalid = price_error_text.is_some();
                                 let qty_invalid = qty_error_text.is_some();
-                                let price_edited = line.price_edited;
-                                let line_total_display = format_cents(
-                                    line.committed_price_cents.saturating_mul(line.committed_qty),
-                                );
+                                let price_edited = line.price.manually_edited;
+                                let line_total_display = format_money_cents(MoneyCents(line.price.committed.cents().saturating_mul(line.committed_qty)));
                                 let can_remove = current_lines.len() > 1;
                                 let price_input_id = format!("wf-order-price-{idx}");
                                 let qty_input_id = format!("wf-order-qty-{idx}");
@@ -671,114 +473,15 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                             }
                         }
                     }
-
-                    Card { class: "wf-card",
-                        CardHeader {
-                            CardTitle { "Order totals" }
-                            CardDescription { "8.25% sales tax applied with exact integer cents." }
-                        }
-                        CardContent { class: "wf-stack",
-                            div { class: "wf-totals-list",
-                                div { class: "wf-totals-row",
-                                    span { "Subtotal" }
-                                    strong { "data-testid": "order-subtotal", "{format_cents(totals.subtotal_cents)}" }
-                                }
-                                div { class: "wf-totals-row",
-                                    span { "Sales tax (8.25%)" }
-                                    strong { "data-testid": "order-tax", "{format_cents(totals.tax_cents)}" }
-                                }
-                                div { class: "wf-totals-row wf-totals-row--grand",
-                                    span { "Total" }
-                                    strong { "data-testid": "order-total", "{format_cents(totals.total_cents)}" }
-                                }
-                            }
-                            if let Some(message) = review_error_text.clone() {
-                                Alert {
-                                    variant: AlertVariant::Danger,
-                                    "data-testid": "order-review-error",
-                                    AlertBody {
-                                        AlertTitle { "Order needs attention" }
-                                        AlertDescription { "{message}" }
-                                    }
-                                }
-                            }
-                            Button {
-                                "data-testid": "order-review-btn",
-                                variant: ButtonVariant::Accent,
-                                full_width: true,
-                                surface: primary_surface,
-                                onclick: move |_| {
-                                    let current = lines();
-                                    let line_issue = validation_message(&current);
-                                    let computed = compute_totals(&current);
-                                    match line_issue {
-                                        Some(message) => review_error.set(Some(message)),
-                                        None => match computed {
-                                            Err(error) => {
-                                                review_error.set(Some(error.message().to_string()))
-                                            }
-                                            Ok(_) => {
-                                                review_error.set(None);
-                                                stage.set(OrderStage::Review);
-                                            }
-                                        },
-                                    }
-                                },
-                                "Review order"
-                            }
-                        }
-                    }
                 }
             } else if current_stage == OrderStage::Review {
-                Card { class: "wf-card", "data-testid": "order-review-card",
-                    CardHeader {
-                        CardTitle { "Review order" }
-                        CardDescription { "Confirm every line before placing the order. Editing returns with all raw drafts preserved." }
-                    }
-                    CardContent { class: "wf-stack",
-                        div { class: "wf-stack", "data-testid": "order-review-lines",
-                            for (idx, line) in current_lines.iter().enumerate() {
-                                {
-                                    let line_id = line.id;
-                                    let line_name = line.name.clone();
-                                    let line_sku = line.sku.clone();
-                                    let unit_display = format_cents(line.committed_price_cents);
-                                    let qty_display = line.committed_qty;
-                                    let line_total_display = format_cents(
-                                        line.committed_price_cents.saturating_mul(line.committed_qty),
-                                    );
-                                    let review_line_test_id = format!("order-review-line-{idx}");
-                                    rsx! {
-                                        div {
-                                            key: "{line_id}",
-                                            class: "wf-order-line",
-                                            "data-testid": "{review_line_test_id}",
-                                            div { class: "wf-row-between",
-                                                div { class: "wf-stack",
-                                                    strong { "{line_name}" }
-                                                    span { class: "wf-status-line", "{line_sku}" }
-                                                }
-                                                span { class: "wf-status-line wf-tabular", "{unit_display} × {qty_display} = {line_total_display}" }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        div { class: "wf-totals-list",
-                            div { class: "wf-totals-row",
-                                span { "Subtotal" }
-                                strong { "data-testid": "order-subtotal", "{format_cents(totals.subtotal_cents)}" }
-                            }
-                            div { class: "wf-totals-row",
-                                span { "Sales tax (8.25%)" }
-                                strong { "data-testid": "order-tax", "{format_cents(totals.tax_cents)}" }
-                            }
-                            div { class: "wf-totals-row wf-totals-row--grand",
-                                span { "Total" }
-                                strong { "data-testid": "order-total", "{format_cents(totals.total_cents)}" }
-                            }
-                        }
+                OrderReviewCard {
+                    "data-testid": "order-review-card",
+                    description: "Confirm every line before placing the order. Editing returns with all raw drafts preserved.",
+                    totals,
+                    tax_label: "Sales tax (8.25%)",
+                    test_id_prefix: "order",
+                    actions: rsx! {
                         div { class: "wf-row-between",
                             Button {
                                 "data-testid": "order-edit-back-btn",
@@ -798,7 +501,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     if let Ok(place_totals) = compute_totals(&current) {
                                         let outcome = {
                                             let mut current_guard = guard.write();
-                                            current_guard.attempt_submit(&place_totals)
+                                            attempt_submit(&mut current_guard, &place_totals)
                                         };
                                         if matches!(outcome, SubmitOutcome::Accepted { .. }) {
                                             stage.set(OrderStage::Submitted);
@@ -806,6 +509,33 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     }
                                 },
                                 "Place order"
+                            }
+                        }
+                    },
+                    div { class: "wf-stack", "data-testid": "order-review-lines",
+                        for (idx, line) in current_lines.iter().enumerate() {
+                            {
+                                let line_id = line.id;
+                                let line_name = line.name.clone();
+                                let line_sku = line.sku.clone();
+                                let unit_display = format_money_cents(line.price.committed);
+                                let qty_display = line.committed_qty;
+                                let line_total_display = format_money_cents(MoneyCents(line.price.committed.cents().saturating_mul(line.committed_qty)));
+                                let review_line_test_id = format!("order-review-line-{idx}");
+                                rsx! {
+                                    div {
+                                        key: "{line_id}",
+                                        class: "wf-order-line",
+                                        "data-testid": "{review_line_test_id}",
+                                        div { class: "wf-row-between",
+                                            div { class: "wf-stack",
+                                                strong { "{line_name}" }
+                                                span { class: "wf-status-line", "{line_sku}" }
+                                            }
+                                            span { class: "wf-status-line wf-tabular", "{unit_display} × {qty_display} = {line_total_display}" }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -855,7 +585,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     let current = lines();
                                     if let Ok(retry_totals) = compute_totals(&current) {
                                         let mut current_guard = guard.write();
-                                        let _ = current_guard.attempt_submit(&retry_totals);
+                                        let _ = attempt_submit(&mut current_guard, &retry_totals);
                                     }
                                 },
                                 "Attempt duplicate submit"
@@ -877,7 +607,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                             onclick: move |_| {
                                 let next_seq = order_seq().wrapping_add(1);
                                 order_seq.set(next_seq);
-                                guard.set(SubmitGuard::new(next_seq));
+                                guard.set(SubmitGuard::with_sequence("ord-3a", next_seq));
                                 lines.set(initial_lines());
                                 next_line_id.set(2);
                                 selected_sku.set(Some(CATALOG[0].sku.to_string()));
@@ -897,6 +627,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ariadyne_ui::blocks::order::parse_money_cents;
 
     /// Builds a single committed test line with valid draft strings.
     fn test_line(id: u32, qty: i64, price_cents: i64) -> OrderLineDraft {
@@ -907,55 +638,73 @@ mod tests {
             market_cents: price_cents,
             qty_draft: qty.to_string(),
             committed_qty: qty,
-            price_draft: format_cents(price_cents),
-            committed_price_cents: price_cents,
-            price_edited: false,
-            price_error: None,
+            price: DraftMoneyInput::from_committed(MoneyCents(price_cents)),
             qty_error: None,
         }
     }
 
     #[test]
     fn parse_and_format_exact_cents() {
-        assert_eq!(parse_cents("12"), Ok(1200));
-        assert_eq!(parse_cents(" 12.5 "), Ok(1250));
-        assert_eq!(parse_cents("12.05"), Ok(1205));
-        assert_eq!(parse_cents("$8.75"), Ok(875));
-        assert_eq!(parse_cents("12."), Err(MoneyParseError::IncompleteDecimal));
-        assert_eq!(parse_cents("12.345"), Err(MoneyParseError::TooManyDecimals));
-        assert_eq!(parse_cents("-1.00"), Err(MoneyParseError::Negative));
-        assert_eq!(parse_cents(""), Err(MoneyParseError::Empty));
-        assert_eq!(parse_cents("   "), Err(MoneyParseError::Empty));
-        assert_eq!(parse_cents("12.3.4"), Err(MoneyParseError::InvalidFormat));
-        assert_eq!(parse_cents("abc"), Err(MoneyParseError::InvalidFormat));
-        assert_eq!(parse_cents("$"), Err(MoneyParseError::InvalidFormat));
+        assert_eq!(parse_money_cents("12"), Ok(MoneyCents(1200)));
+        assert_eq!(parse_money_cents(" 12.5 "), Ok(MoneyCents(1250)));
+        assert_eq!(parse_money_cents("12.05"), Ok(MoneyCents(1205)));
+        assert_eq!(parse_money_cents("$8.75"), Ok(MoneyCents(875)));
         assert_eq!(
-            parse_cents("9223372036854775807"),
+            parse_money_cents("12."),
+            Err(MoneyParseError::IncompleteDecimal)
+        );
+        assert_eq!(
+            parse_money_cents("12.345"),
+            Err(MoneyParseError::TooManyDecimals)
+        );
+        assert_eq!(parse_money_cents("-1.00"), Err(MoneyParseError::Negative));
+        assert_eq!(parse_money_cents(""), Err(MoneyParseError::Empty));
+        assert_eq!(parse_money_cents("   "), Err(MoneyParseError::Empty));
+        assert_eq!(
+            parse_money_cents("12.3.4"),
+            Err(MoneyParseError::InvalidFormat)
+        );
+        assert_eq!(
+            parse_money_cents("abc"),
+            Err(MoneyParseError::InvalidFormat)
+        );
+        assert_eq!(parse_money_cents("$"), Err(MoneyParseError::InvalidFormat));
+        assert_eq!(
+            parse_money_cents("9223372036854775807"),
             Err(MoneyParseError::Overflow)
         );
-        assert_eq!(parse_cents(&format_cents(i64::MAX)), Ok(i64::MAX));
+        assert_eq!(
+            parse_money_cents(&format_money_cents(MoneyCents(i64::MAX))),
+            Ok(MoneyCents(i64::MAX))
+        );
 
-        assert_eq!(format_cents(1250), "$12.50");
-        assert_eq!(format_cents(5), "$0.05");
-        assert_eq!(format_cents(0), "$0.00");
-        assert_eq!(format_cents(-300), "-$3.00");
-        assert_eq!(format_cents(i64::MIN), "-$92233720368547758.08");
-        assert_eq!(format_cents(i64::MAX), "$92233720368547758.07");
+        assert_eq!(format_money_cents(MoneyCents(1250)), "$12.50");
+        assert_eq!(format_money_cents(MoneyCents(5)), "$0.05");
+        assert_eq!(format_money_cents(MoneyCents(0)), "$0.00");
+        assert_eq!(format_money_cents(MoneyCents(-300)), "-$3.00");
+        assert_eq!(
+            format_money_cents(MoneyCents(i64::MIN)),
+            "-$92233720368547758.08"
+        );
+        assert_eq!(
+            format_money_cents(MoneyCents(i64::MAX)),
+            "$92233720368547758.07"
+        );
     }
 
     #[test]
     fn quantity_parsing_enforces_range() {
         assert_eq!(parse_quantity("1"), Ok(1));
         assert_eq!(parse_quantity(" 9999 "), Ok(9999));
-        assert_eq!(parse_quantity(""), Err(QtyParseError::Empty));
-        assert_eq!(parse_quantity("abc"), Err(QtyParseError::Invalid));
-        assert_eq!(parse_quantity("2.5"), Err(QtyParseError::Invalid));
-        assert_eq!(parse_quantity("-1"), Err(QtyParseError::Invalid));
-        assert_eq!(parse_quantity("0"), Err(QtyParseError::OutOfRange));
-        assert_eq!(parse_quantity("10000"), Err(QtyParseError::OutOfRange));
+        assert_eq!(parse_quantity(""), Err(QuantityParseError::Empty));
+        assert_eq!(parse_quantity("abc"), Err(QuantityParseError::Invalid));
+        assert_eq!(parse_quantity("2.5"), Err(QuantityParseError::Invalid));
+        assert_eq!(parse_quantity("-1"), Err(QuantityParseError::Invalid));
+        assert_eq!(parse_quantity("0"), Err(QuantityParseError::OutOfRange));
+        assert_eq!(parse_quantity("10000"), Err(QuantityParseError::OutOfRange));
         assert_eq!(
             parse_quantity("9999999999999999999999999"),
-            Err(QtyParseError::OutOfRange)
+            Err(QuantityParseError::OutOfRange)
         );
     }
 
@@ -964,51 +713,51 @@ mod tests {
         assert_eq!(
             compute_totals(&[test_line(0, 3, 1250)]),
             Ok(OrderTotals {
-                subtotal_cents: 3750,
-                tax_cents: 309,
-                total_cents: 4059,
+                subtotal: MoneyCents(3750),
+                tax: MoneyCents(309),
+                total: MoneyCents(4059),
             })
         );
         assert_eq!(
             compute_totals(&[test_line(0, 3, 10)]),
             Ok(OrderTotals {
-                subtotal_cents: 30,
-                tax_cents: 2,
-                total_cents: 32,
+                subtotal: MoneyCents(30),
+                tax: MoneyCents(2),
+                total: MoneyCents(32),
             })
         );
         assert_eq!(
             compute_totals(&[test_line(0, 3, 1999)]),
             Ok(OrderTotals {
-                subtotal_cents: 5997,
-                tax_cents: 495,
-                total_cents: 6492,
+                subtotal: MoneyCents(5997),
+                tax: MoneyCents(495),
+                total: MoneyCents(6492),
             })
         );
         // 200 cents at 8.25% is exactly 16.5 cents and rounds half up to 17.
         assert_eq!(
             compute_totals(&[test_line(0, 1, 200)]),
             Ok(OrderTotals {
-                subtotal_cents: 200,
-                tax_cents: 17,
-                total_cents: 217,
+                subtotal: MoneyCents(200),
+                tax: MoneyCents(17),
+                total: MoneyCents(217),
             })
         );
         // 100 cents at 8.25% is 8.25 cents and rounds down to 8.
         assert_eq!(
             compute_totals(&[test_line(0, 1, 100)]),
             Ok(OrderTotals {
-                subtotal_cents: 100,
-                tax_cents: 8,
-                total_cents: 108,
+                subtotal: MoneyCents(100),
+                tax: MoneyCents(8),
+                total: MoneyCents(108),
             })
         );
         assert_eq!(
             compute_totals(&initial_lines()),
             Ok(OrderTotals {
-                subtotal_cents: 4900,
-                tax_cents: 404,
-                total_cents: 5304,
+                subtotal: MoneyCents(4900),
+                tax: MoneyCents(404),
+                total: MoneyCents(5304),
             })
         );
     }
@@ -1017,54 +766,54 @@ mod tests {
     fn partial_decimal_draft_survives_market_ticks() {
         let mut lines = initial_lines();
         edit_line_price(&mut lines[0], "12.");
-        assert_eq!(lines[0].price_draft, "12.");
-        assert_eq!(lines[0].committed_price_cents, 1250);
+        assert_eq!(lines[0].price.draft, "12.");
+        assert_eq!(lines[0].price.committed.cents(), 1250);
         assert_eq!(
-            lines[0].price_error,
+            lines[0].price.error,
             Some(MoneyParseError::IncompleteDecimal)
         );
-        assert!(lines[0].price_edited);
+        assert!(lines[0].price.manually_edited);
 
         apply_market_price_tick(&mut lines, 1);
-        assert_eq!(lines[0].price_draft, "12.");
-        assert_eq!(lines[0].committed_price_cents, 1250);
+        assert_eq!(lines[0].price.draft, "12.");
+        assert_eq!(lines[0].price.committed.cents(), 1250);
         assert_eq!(
-            lines[0].price_error,
+            lines[0].price.error,
             Some(MoneyParseError::IncompleteDecimal)
         );
         assert_eq!(lines[0].market_cents, 1375);
         assert_eq!(lines[1].market_cents, 2350);
-        assert_eq!(lines[1].price_draft, "$23.50");
-        assert_eq!(lines[1].committed_price_cents, 2350);
+        assert_eq!(lines[1].price.draft, "$23.50");
+        assert_eq!(lines[1].price.committed.cents(), 2350);
         assert_eq!(
             compute_totals(&lines),
             Ok(OrderTotals {
-                subtotal_cents: 4850,
-                tax_cents: 400,
-                total_cents: 5250,
+                subtotal: MoneyCents(4850),
+                tax: MoneyCents(400),
+                total: MoneyCents(5250),
             })
         );
 
         apply_market_price_tick(&mut lines, 2);
-        assert_eq!(lines[0].price_draft, "12.");
-        assert_eq!(lines[0].committed_price_cents, 1250);
+        assert_eq!(lines[0].price.draft, "12.");
+        assert_eq!(lines[0].price.committed.cents(), 1250);
         assert_eq!(lines[0].market_cents, 1325);
         assert_eq!(lines[1].market_cents, 2425);
-        assert_eq!(lines[1].price_draft, "$24.25");
+        assert_eq!(lines[1].price.draft, "$24.25");
         assert_eq!(
             compute_totals(&lines),
             Ok(OrderTotals {
-                subtotal_cents: 4925,
-                tax_cents: 406,
-                total_cents: 5331,
+                subtotal: MoneyCents(4925),
+                tax: MoneyCents(406),
+                total: MoneyCents(5331),
             })
         );
 
         sync_line_to_market(&mut lines[0]);
-        assert!(!lines[0].price_edited);
-        assert_eq!(lines[0].price_draft, "$13.25");
-        assert_eq!(lines[0].committed_price_cents, 1325);
-        assert_eq!(lines[0].price_error, None);
+        assert!(!lines[0].price.manually_edited);
+        assert_eq!(lines[0].price.draft, "$13.25");
+        assert_eq!(lines[0].price.committed.cents(), 1325);
+        assert_eq!(lines[0].price.error, None);
     }
 
     #[test]
@@ -1073,32 +822,32 @@ mod tests {
         edit_line_qty(&mut line, "0");
         assert_eq!(line.qty_draft, "0");
         assert_eq!(line.committed_qty, 2);
-        assert_eq!(line.qty_error, Some(QtyParseError::OutOfRange));
+        assert_eq!(line.qty_error, Some(QuantityParseError::OutOfRange));
         edit_line_qty(&mut line, "3");
         assert_eq!(line.qty_draft, "3");
         assert_eq!(line.committed_qty, 3);
         assert_eq!(line.qty_error, None);
 
         edit_line_price(&mut line, "13.5");
-        assert_eq!(line.committed_price_cents, 1350);
-        assert_eq!(line.price_error, None);
+        assert_eq!(line.price.committed.cents(), 1350);
+        assert_eq!(line.price.error, None);
         edit_line_price(&mut line, "oops");
-        assert_eq!(line.price_draft, "oops");
-        assert_eq!(line.committed_price_cents, 1350);
-        assert_eq!(line.price_error, Some(MoneyParseError::InvalidFormat));
+        assert_eq!(line.price.draft, "oops");
+        assert_eq!(line.price.committed.cents(), 1350);
+        assert_eq!(line.price.error, Some(MoneyParseError::InvalidFormat));
     }
 
     #[test]
     fn submit_guard_blocks_duplicates_and_in_flight_attempts() {
         let totals = OrderTotals {
-            subtotal_cents: 4900,
-            tax_cents: 404,
-            total_cents: 5304,
+            subtotal: MoneyCents(4900),
+            tax: MoneyCents(404),
+            total: MoneyCents(5304),
         };
-        let mut guard = SubmitGuard::new(1);
+        let mut guard = SubmitGuard::with_sequence("ord-3a", 1);
         assert_eq!(guard.idempotency_key, "ord-3a-0001");
 
-        let receipt = match guard.attempt_submit(&totals) {
+        let receipt = match attempt_submit(&mut guard, &totals) {
             SubmitOutcome::Accepted { receipt } => receipt,
             _ => panic!("expected accepted submit"),
         };
@@ -1108,7 +857,7 @@ mod tests {
         assert_eq!(guard.blocked_duplicates, 0);
 
         assert_eq!(
-            guard.attempt_submit(&totals),
+            attempt_submit(&mut guard, &totals),
             SubmitOutcome::BlockedDuplicate {
                 receipt: receipt.clone(),
             }
@@ -1116,11 +865,11 @@ mod tests {
         assert_eq!(guard.submit_count, 1);
         assert_eq!(guard.blocked_duplicates, 1);
 
-        let mut in_flight_guard = SubmitGuard::new(2);
+        let mut in_flight_guard = SubmitGuard::with_sequence("ord-3a", 2);
         assert_eq!(in_flight_guard.idempotency_key, "ord-3a-0002");
         in_flight_guard.in_flight = true;
         assert_eq!(
-            in_flight_guard.attempt_submit(&totals),
+            attempt_submit(&mut in_flight_guard, &totals),
             SubmitOutcome::BlockedInFlight
         );
         assert_eq!(in_flight_guard.submit_count, 0);

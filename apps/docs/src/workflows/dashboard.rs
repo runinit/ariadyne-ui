@@ -2,6 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use ariadyne_ui::blocks::dashboard::{
+    DashboardLegendItem, DashboardShell, DashboardToolbar, MetricCard, MetricsViewMode,
+    SwitchableMetricsPanel, build_interval_series,
+};
 use ariadyne_ui::{Slot, theme::ChartRole, ui::*};
 use dioxus::prelude::*;
 
@@ -175,39 +179,6 @@ fn compute_summary(rows: &[ServiceRow]) -> DashboardSummary {
     }
 }
 
-/// One interval in both the chart and its accessible table.
-#[derive(Debug, PartialEq, Eq)]
-struct IntervalMetric {
-    window: &'static str,
-    requests_k: u32,
-    p95_ms: u32,
-    budget_pct: u32,
-}
-
-/// Keep identical in docs/workflows/dashboard and docs-embed/examples/workflow_dashboard.
-/// The separate binaries exchange only the domain and tick.
-fn build_interval_series(domain_tab: &str, tick: u32) -> Vec<IntervalMetric> {
-    let offset = match domain_tab {
-        "checkout" => 3,
-        "data" => 6,
-        "auth" => 9,
-        _ => 0,
-    };
-    ["−25 min", "−20 min", "−15 min", "−10 min", "−5 min", "Now"]
-        .into_iter()
-        .enumerate()
-        .map(|(i, window)| {
-            let phase = (tick % 13 + offset + i as u32 * 4) % 13;
-            IntervalMetric {
-                window,
-                requests_k: 36 + phase * 5,
-                p95_ms: 55 + (phase * 17) % 90,
-                budget_pct: 99 - phase * 2,
-            }
-        })
-        .collect()
-}
-
 /// Render domain-scoped metrics and a filterable operations table.
 #[component]
 pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
@@ -241,54 +212,63 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     ];
 
     rsx! {
-        div { class: "wf-stack",
-            div { class: "wf-toolbar",
-                Tabs {
-                    value: Some(domain_tab()), variant: TabsVariant::Lenses,
-                    on_value_change: move |value| domain_tab.set(value),
-                    TabsList { aria_label: "Service domain", style: "flex-wrap:wrap",
-                        TabsTrigger { value: "all", aria_controls: "wf-domain-panel", "All services" }
-                        for item in domains {
-                            TabsTrigger {
-                                key: "{item.as_str()}", value: item.as_str(),
-                                aria_controls: "wf-domain-panel", "{item.label()}"
+        DashboardShell {
+            panel_id: "wf-domain-panel",
+            panel_aria_label: format!("Service metrics for {domain}"),
+            header: rsx! {
+                div { class: "v-block-toolbar",
+                    Tabs {
+                        value: Some(domain_tab()), variant: TabsVariant::Lenses,
+                        on_value_change: move |value| domain_tab.set(value),
+                        TabsList { aria_label: "Service domain", style: "flex-wrap:wrap",
+                            TabsTrigger { value: "all", aria_controls: "wf-domain-panel", "All services" }
+                            for item in domains {
+                                TabsTrigger {
+                                    key: "{item.as_str()}", value: item.as_str(),
+                                    aria_controls: "wf-domain-panel", "{item.label()}"
+                                }
                             }
                         }
                     }
-                }
-                div { class: "wf-row",
-                    Badge { "data-testid": "dashboard-tick-count", "Tick {tick}" }
-                    Button {
-                        "data-testid": "dashboard-live-tick",
-                        variant: ButtonVariant::Accent, size: ButtonSize::Sm,
-                        surface: cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0)),
-                        onclick: move |_| {
-                            let next = tick().wrapping_add(1);
-                            apply_live_batch_tick(&mut rows.write(), next);
-                            tick.set(next);
-                        },
-                        "Simulate live tick"
+                    div { class: "v-block-row",
+                        Badge { "data-testid": "dashboard-tick-count", "Tick {tick}" }
+                        Button {
+                            "data-testid": "dashboard-live-tick",
+                            variant: ButtonVariant::Accent, size: ButtonSize::Sm,
+                            surface: cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0)),
+                            onclick: move |_| {
+                                let next = tick().wrapping_add(1);
+                                apply_live_batch_tick(&mut rows.write(), next);
+                                tick.set(next);
+                            },
+                            "Simulate live tick"
+                        }
                     }
                 }
-            }
-            div { class: "wf-stack", id: "wf-domain-panel", role: "tabpanel", aria_label: "Service metrics for {domain}",
-                div { class: "wf-metrics-grid", "data-testid": "dashboard-summary-cards",
+            },
+            metrics: rsx! {
+                div { class: "v-block-metrics-grid", "data-testid": "dashboard-summary-cards",
                     for (label, value) in [
                         ("Active services", summary.active_services.to_string()),
                         ("Throughput", format!("{} RPM", summary.total_rpm)),
                         ("Mean p95 latency", format!("{} ms", summary.mean_latency_ms)),
                         ("Error budget", format!("{}%", summary.error_budget_pct)),
                     ] {
-                        Card { key: "{label}", class: "wf-card",
-                            p { class: "wf-metric-label", "{label}" }
-                            p { class: "wf-metric-value", "{value}" }
-                        }
+                        MetricCard { key: "{label}", label, value }
                     }
                 }
-                MetricsPanel { domain_tab: domain_tab(), tick: tick() }
-                Card { class: "wf-card",
-                    CardTitle { "Service operations" }
-                    div { class: "wf-toolbar",
+            },
+            MetricsPanel { domain_tab: domain_tab(), tick: tick() }
+            Card { class: "v-block-card",
+                CardTitle { "Service operations" }
+                DashboardToolbar {
+                    search_id: "wf-dashboard-search",
+                    search_test_id: "dashboard-search",
+                    search_aria_label: "Filter services",
+                    search_placeholder: "Search service, ID, or region...",
+                    search_value: Some(query()),
+                    on_search_change: move |value| query.set(value),
+                    leading: rsx! {
                         ButtonGroup {
                             aria_label: "Service status", value: Some(status_filter()),
                             on_value_change: move |value| status_filter.set(value),
@@ -299,40 +279,36 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 }
                             }
                         }
-                        Input {
-                            class: "wf-search", id: "wf-dashboard-search",
-                            "data-testid": "dashboard-search", aria_label: "Filter services",
-                            placeholder: "Search service, ID, or region...",
-                            value: Some(query()), oninput: move |event: FormEvent| query.set(event.value()),
-                        }
+                    },
+                    trailing: rsx! {
                         Badge { "data-testid": "dashboard-selected-count", "{selected_count} selected" }
-                    }
-                    p { class: "wf-status-line", role: "status", aria_live: "polite",
-                        "data-testid": "dashboard-action-status", "{action_status}"
-                    }
-                    TableContainer {
-                        Table { appearance: Some(TableAppearance::Ledger), "data-testid": "dashboard-rows-table",
-                            TableCaption { "Services in the selected domain and status" }
-                            TableHeader {
-                                TableRow {
-                                    TableHead { "Select" }
-                                    TableHead { "Service" }
-                                    TableHead { "Domain" }
-                                    TableHead { "Region" }
-                                    TableHead { "Status" }
-                                    TableHead { numeric: true, "Latency" }
-                                    TableHead { numeric: true, "RPM" }
-                                    TableHead { numeric: true, "Error %" }
-                                    TableHead { "Actions" }
-                                }
+                    },
+                }
+                p { class: "v-block-status-line", role: "status", aria_live: "polite",
+                    "data-testid": "dashboard-action-status", "{action_status}"
+                }
+                TableContainer {
+                    Table { appearance: Some(TableAppearance::Ledger), "data-testid": "dashboard-rows-table",
+                        TableCaption { "Services in the selected domain and status" }
+                        TableHeader {
+                            TableRow {
+                                TableHead { "Select" }
+                                TableHead { "Service" }
+                                TableHead { "Domain" }
+                                TableHead { "Region" }
+                                TableHead { "Status" }
+                                TableHead { numeric: true, "Latency" }
+                                TableHead { numeric: true, "RPM" }
+                                TableHead { numeric: true, "Error %" }
+                                TableHead { "Actions" }
                             }
-                            TableBody {
-                                if visible.is_empty() {
-                                    TableRow { TableCell { colspan: "9", "No services match these filters." } }
-                                }
-                                for row in visible.iter().map(|&index| services[index]) {
-                                    ServiceTableRow { key: "{row.id}", row, rows, selected, action_status }
-                                }
+                        }
+                        TableBody {
+                            if visible.is_empty() {
+                                TableRow { TableCell { colspan: "9", "No services match these filters." } }
+                            }
+                            for row in visible.iter().map(|&index| services[index]) {
+                                ServiceTableRow { key: "{row.id}", row, rows, selected, action_status }
                             }
                         }
                     }
@@ -345,37 +321,26 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
 /// Keep chart switching independent of selection and service actions.
 #[component]
 fn MetricsPanel(domain_tab: String, tick: u32) -> Element {
-    let mut view_mode = use_signal(|| "chart".to_owned());
     let legend = [
         (ChartRole::Series1, "Requests"),
         (ChartRole::Series2, "P95 ms"),
         (ChartRole::Positive, "Budget"),
         (ChartRole::Negative, "Alert threshold"),
-    ];
+    ]
+    .into_iter()
+    .map(|(role, label)| DashboardLegendItem { role, label })
+    .collect::<Vec<_>>();
     rsx! {
-        Card { class: "wf-card",
-            div { class: "wf-row-between",
-                CardTitle { "Last 30 minutes" }
-                ButtonGroup {
-                    aria_label: "Metrics view", value: Some(view_mode()),
-                    on_value_change: move |value| view_mode.set(value),
-                    ButtonGroupItem { value: "chart", "data-testid": "dashboard-view-chart", "Chart" }
-                    ButtonGroupItem { value: "table", "data-testid": "dashboard-view-table", "Accessible table" }
-                }
-            }
-            div { class: "wf-legend",
-                for (role, label) in legend {
-                    span { key: "{label}", class: "wf-legend-item",
-                        span { class: "wf-swatch", style: "background:{role.css_var()}" }
-                        "{label}"
-                    }
-                }
-            }
-            if view_mode() == "chart" {
-                div { class: "wf-chart-shell",
-                    crate::examples::DashboardChartEmbed { category: domain_tab.clone(), tick }
-                }
-            } else {
+        SwitchableMetricsPanel {
+            title: "Last 30 minutes",
+            default_view_mode: MetricsViewMode::Chart,
+            legend,
+            chart_toggle_test_id: "dashboard-view-chart",
+            table_toggle_test_id: "dashboard-view-table",
+            chart_slot: rsx! {
+                crate::examples::DashboardChartEmbed { category: domain_tab.clone(), tick }
+            },
+            table_slot: rsx! {
                 TableContainer {
                     Table { "data-testid": "dashboard-chart-table",
                         TableCaption { "Five-minute intervals · {domain_tab} · Tick {tick}" }
@@ -399,7 +364,7 @@ fn MetricsPanel(domain_tab: String, tick: u32) -> Element {
                         }
                     }
                 }
-            }
+            },
         }
     }
 }
@@ -446,7 +411,7 @@ fn ServiceTableRow(
             }
             TableCell {
                 strong { "{row.name}" }
-                div { class: "wf-metric-label", "{row.id}" }
+                div { class: "v-block-metric-label", "{row.id}" }
                 if row.pinned { Badge { "Pinned" } }
                 if row.flagged { Badge { variant: BadgeVariant::Yellow, "Flagged" } }
                 if row.archived { Badge { "Archived" } }
@@ -454,9 +419,9 @@ fn ServiceTableRow(
             TableCell { "{row.domain.label()}" }
             TableCell { "{row.region}" }
             TableCell { Badge { variant: tone, "{row.status.label()}" } }
-            TableCell { numeric: true, class: "wf-tabular", "{row.latency_ms} ms" }
-            TableCell { numeric: true, class: "wf-tabular", "{row.rpm}" }
-            TableCell { numeric: true, class: "wf-tabular", "{error}" }
+            TableCell { numeric: true, class: "v-block-tabular", "{row.latency_ms} ms" }
+            TableCell { numeric: true, class: "v-block-tabular", "{row.rpm}" }
+            TableCell { numeric: true, class: "v-block-tabular", "{error}" }
             TableCell {
                 DropdownMenu { modal: false,
                     DropdownMenuTrigger {
@@ -556,6 +521,7 @@ fn run_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ariadyne_ui::blocks::dashboard::IntervalMetric;
 
     #[test]
     fn live_batch_preserves_identity_and_operator_state() {
