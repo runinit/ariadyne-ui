@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2F](#92f--component-navigation-and-startup) follows the [9.2E5 review](PERFORMANCE.md#92e5-device-evidence-and-review). Keep the Select correction and resting scroll reuse. Test repeated component navigation first, then active morphs in [9.2G](#92g--active-motion-and-geometry) and physical devices in [9.2H](#92h--firefox-and-device-validation). Performance acceptance remains open.
+**Status** — [9.2F local review](PERFORMANCE.md#92f-component-navigation-and-startup) completed on 2026-12-29. Retain the E fixes, warm primary preview, prompt route scroll reset and cold delivery changes for local preview. Hold before [9.2G](#92g--active-motion-and-geometry) and [9.2H](#92h--firefox-and-device-validation). Performance acceptance remains open.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -26,7 +26,7 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2E3 | [Shared animated geometry](#92e3--shared-animated-geometry) | Check end-of-frame alignment and price the current reads before sharing data. | [Read cost small, pose offset confirmed](PERFORMANCE.md#92e3-particle-pose-and-read-cost) |
 | 9.2E4 | [Rendering efficiency](#92e4--rendering-efficiency) | Resolve the D2 touch tradeoff before adopting a faster path. | [D2 still fails immediate touch](PERFORMANCE.md#92e4-rendering-efficiency) |
 | 9.2E5 | [Low-end hardware and quality](#92e5--low-end-hardware-and-quality) | Report device evidence, remaining limits and a decision on quality controls. | [Full retained, device work open](PERFORMANCE.md#92e5-device-evidence-and-review) |
-| 9.2F | [Component navigation and startup](#92f--component-navigation-and-startup) | Paired real routes, correct demo resets, cleanup, delivery and cold-load evidence. | Next, based on the [Firefox experiment](PERFORMANCE.md#firefox-component-switching) |
+| 9.2F | [Component navigation and startup](#92f--component-navigation-and-startup) | Paired real routes, correct demo resets, cleanup, delivery and cold-load evidence. | [Retained locally, review before G](PERFORMANCE.md#92f-component-navigation-and-startup) |
 | 9.2G | [Active motion and geometry](#92g--active-motion-and-geometry) | Attribute frame stalls, verify intermediate shapes, interaction and invalidation. | After 9.2F review |
 | 9.2H | [Firefox and device validation](#92h--firefox-and-device-validation) | Physical phone comparisons, frame pacing, resource use and quality decision. | Review before 9.3 |
 | 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2H |
@@ -249,6 +249,8 @@ Alternate control and candidate order on the affected routes. Report counts, fai
 Investigate whether the initial page and usable primary example can fit **under 2 MB transferred** and become usable in **under 1.5 seconds** on a declared mobile profile. Record the device, cache, network and optimization settings. These are exploratory goals alongside the [existing budgets](PERFORMANCE.md#provisional-acceptance-criteria). Keep the [10 ms processing and 20 ms visible feedback objectives](#responsiveness-objectives) separate.
 
 Record commits, hashes, base path, reproduction steps and remaining gaps. Preserve a verified host and embed pair for the next preview comparison. Stop for review before 9.2G.
+
+**F4 checkpoint, 2026-12-29.** [Results, manifests and reproduction](PERFORMANCE.md#92f-component-navigation-and-startup) cover `1859367` (controls), `6d51cc6` (handoff and cleanup), `f5349bc` (stable sidebar entries), `dfdcf3c` (font sharing), `147944c` (deferred desktop index), `13a78dc` (prefix guard) and `84de7d2` (scroll reset and controls). In three paired batches per engine, the full guide's warm control-ready median fell from 233.5 to 141.5 ms on desktop Firefox and 228 to 150 ms on Chromium. All 240 timed switches passed their action checks. The shell marker arrived later. Thirty cold Chromium visits per build improved from 732 to 589 ms median on unthrottled loopback. Neither exploratory mobile target was met on the throttled profile. Keep host memory growth, startup long tasks, active morphs, actual presentation and device validation open. No change to Full motion.
 
 ## 9.2G · Active motion and geometry
 

@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2E5 review](#92e5-device-evidence-and-review) and [Firefox component switching](#firefox-component-switching). [9.2F](PHASE_9.md#92f--component-navigation-and-startup) tests the full docs route with the retained E1 Select correction and E2 resting scroll reuse. Performance acceptance remains open.
+**Latest local checkpoint** — [9.2F component navigation and startup](#92f-component-navigation-and-startup). Retain faster full-guide switching and the delivery changes for local preview. [Active motion and device validation](PHASE_9.md#execution-order) are still open. See [9.2E5](#92e5-device-evidence-and-review) and the original [Firefox experiment](#firefox-component-switching) for context.
 
 ## Initial evidence · 2026-12-27
 
@@ -1180,9 +1180,116 @@ One missing matched C3 click leaves 29 pre-click and click observations. Immedia
 | Assembly | 8 | 192 ms | 113 ms |
 | Combined | 16 | 192 ms | 107 ms |
 
-Timing starts just before link activation, frame creation or message send. Wait for the expected control, the document’s font readiness signal and two test-page animation callbacks. Verify the control is connected, enabled and has width. Both approaches passed the two state checks. The **85 ms difference** belongs to the isolated preview. The integrated route has no measured candidate yet. This probe cannot establish Android latency, visible feedback, sustained cleanup or frame pacing.
+Timing starts just before link activation, frame creation or message send. Wait for the expected control, the document’s font readiness signal and two test-page animation callbacks. Verify the control is connected, enabled and has width. Both approaches passed the two state checks. The **85 ms difference** belongs to the isolated preview. At that checkpoint the integrated route had no measured candidate. This probe cannot establish Android latency, visible feedback, sustained cleanup or frame pacing.
 
-**Next test.** Use [F0–F2](PHASE_9.md#f0--measure-real-component-switches) on the retained E2 runtime with actual route changes and verified input. Separate navigation cost from the [cold delivery measurements](#92e5-device-evidence-and-review). Keep an inline route as a control. Preserve the original checks alongside any stricter readiness probe.
+**Planned follow-up at E5.** Use [F0–F2](PHASE_9.md#f0--measure-real-component-switches) on the retained E2 runtime with actual route changes and verified input. Separate navigation cost from the [cold delivery measurements](#92e5-device-evidence-and-review). Keep an inline route as a control. Preserve the original checks alongside any stricter readiness probe.
+
+## 9.2F component navigation and startup
+
+**F4 local review, 2026-12-29 Toronto.** Retain the faster switches, narrow startup and font delivery changes for preview. Stop before 9.2G. The device report concerns Firefox on a Galaxy S24 Ultra using E1. This comparison uses the retained E2 release (`0e03b65`, reviewed at `8e1e711`) and the F branch from `472e39d` on Linux. No hosted or physical-device measurements. Full motion, the E1 Select correction and E2 scroll paint reuse remain in place.
+
+### F0 to F2 · Route and demo lifetimes
+
+- `1859367` added the [matched engine probe](../tools/perf/firefox-switch.mjs), [real Chromium clicks](../tools/perf/route-switch.mjs) and [lifecycle checks](../tools/perf/preview-lifecycle.mjs) with negative controls. Rechecked all E2 files against the saved manifest before use. A cached child startup is still a new instance. On E2 every switch kept the shell and replaced the primary frame and document. The old 192 vs 107 ms medians above describe isolated frames only.
+- `6d51cc6` keeps one primary frame for compatible guides and keys the Rust demo by route generation, name, Reset revision and chart variant. The frame URL identifies the initial example and stays fixed during reuse. The mounted stage, current request and title identify the displayed example after that. A listening child gets only the latest request. Both sides check origin and source. The host ignores obsolete replies and sizes before the matching mount, clamps height and permits one replacement after a four-second warm handoff timeout. A mount says the DOM exists. Tests separately check fonts, geometry and actions. Leaving for Button or unmounting the preview releases the frame. Inline demos, widgets and deferred cards retain their own lifetimes.
+- `f5349bc` keeps unchanged navigation entries stable. In 20 warmed cycles host Wasm capacity grew by 4,259,840 bytes on E2, 3,932,160 on reuse alone and 1,114,112 after the sidebar change. This reduced growth while preserving the active link. Linear memory capacity cannot establish live allocations or long-term stability.
+
+### F3 · Delivery and startup decisions
+
+- `dfdcf3c` keeps the static full stylesheet before the embed layout. Rewriting its URL alone failed because the runtime appended a second copy with the old font URLs. The child now uses the static link when present. [Packaging](../tools/order_embed_css.py) checks the relative dependencies and font bytes, then copies the unchanged CSS beside the host fonts and updates the assembled HTML. Standalone build output still works. The original assets remain available in the embed directory. The strengthened D14 checks rejected both the old URL and duplicate live sheet on the pre-change pair. `13a78dc` derives the site prefix from the embed layout URL. Packaging twice now preserves a prefix ending in `/embed` and conflicting font bytes fail the build.
+- With identical host and child Wasm, the root cold cacheable sample fell from 17 responses / 3,922,032 body bytes to 15 / 3,614,401. The two WOFF2 bodies total 307,632 bytes. The Brotli HTML grew by one byte. Forced revalidation produced two 200 and two 304 font responses on entry, then four 304 on return. Both families loaded. The embedded Follow control remained 113 × 40 and standalone 134 × 40. Host shift without recent input was zero and the child still recorded about 0.036. Keep this as a transfer saving.
+- `147944c` defers the desktop index only on entry at ≤900 CSS px. Of 1,325 host elements, 583 were inside that hidden wrapper. Removing the wrapper and contents left 741. On the same child and shared fonts, six narrow cold visits per arm (3+3, reversed order) went from 737 to 577 ms median, worst 792 to 659. In single diagnostic samples the first host task fell from 346 to 215 ms and its main callback's forced layout from 199 to 111 ms. A child task still took 99 ms. Leave the eager primary, public library and bundle split alone. The first wider viewport mounts the current tree and keeps it across rotations.
+- `84de7d2` addresses a separate delay. Clicking a related link 6,323–7,619 px down the page triggered a smooth router reset through the new guide. One early click missed Assemble as the frame moved 78 px between inspection and dispatch. A second reached Assemble but only the usable state was observed after the diagnostic delay. These failed attempts remain in `narrow/{railcheck,debug,debug2}.*`. With the same Wasm and only the CSS rule overridden, four real clicks reached the new page top in 1,379–1,423 ms with smooth reset and 153–183 ms with immediate reset. The first rule excluded `:target`. Chromium retained that target after a fragment visit and a route push, leaving the reset 6,227 px short at readiness. That intermediate pair (`b60fb34de0e4` / `89c9e02f502e`) remains under `final/` for diagnosis. Its measurements are excluded below. The retained rule scopes immediate browser scroll to the docs shell, including ordinary fragment jumps. ReadingTrail still requests smooth scrolling in Full mode and immediate movement in reduced motion. Both transferred focus to the heading. The action probe now distinguishes readiness from navigating to the top, positions an offscreen example deliberately and waits two callbacks before sending one checked click.
+
+### F4 · Warm switches
+
+Same-origin docs page in a 390 × 844 test frame. Fresh isolated profiles per batch. Three control/candidate pairs per engine, order E2/F, F/E2, E2/F. Ten Composition → Assembly → Composition cycles per batch. Synthetic activation of the actual related link after bringing it into view. Cacheable assets for one hour on loopback. No traces, device throttling or extensions. Times are integer milliseconds from link activation. Shell is the new stage marker. Demo is the expected profile control. Ready adds child fonts and two test-page animation callbacks. Ready and top additionally requires the router to have returned within one pixel of the page top. Positioning below-fold controls, checking both hit targets, clicking and observing Follow or assembling are outside timing. Each action must succeed without a subsequent jump over one pixel during 320 ms. The probe cannot identify the presented frame.
+
+Each row has 30 switches. Values are median / nearest-rank p95 / worst milliseconds.
+
+| Engine and destination | Build | Shell | Demo | Ready | Ready and top |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Firefox → Assembly | E2 | 35.5 / 42 / 45 | 162.5 / 207 / 249 | 239.5 / 314 / 480 | 262.5 / 314 / 480 |
+| Firefox → Assembly | F | 88 / 108 / 146 | 88 / 108 / 146 | 148 / 184 / 259 | 148 / 185 / 259 |
+| Firefox → Composition | E2 | 34 / 40 / 42 | 149.5 / 183 / 188 | 233.5 / 302 / 372 | 787 / 875 / 917 |
+| Firefox → Composition | F | 83 / 94 / 105 | 83 / 94 / 105 | 140.5 / 157 / 158 | 140.5 / 157 / 158 |
+| Chromium → Assembly | E2 | 41 / 50 / 52 | 159.5 / 171 / 172 | 217 / 235 / 237 | 1334.5 / 1383 / 1415 |
+| Chromium → Assembly | F | 99.5 / 122 / 125 | 99.5 / 123 / 125 | 150.5 / 179 / 186 | 150.5 / 180 / 186 |
+| Chromium → Composition | E2 | 49 / 55 / 56 | 162 / 172 / 244 | 228 / 251 / 310 | 1362 / 1379 / 1397 |
+| Chromium → Composition | F | 99.5 / 112 / 112 | 99.5 / 112 / 112 | 149 / 167 / 169 | 150 / 167 / 169 |
+
+Across both destinations (60 per engine per build), median / p95 / worst ready fell from 233.5 / 302 / 480 to 141.5 / 158 / 259 ms on desktop Firefox 162 and from 228 / 245 / 310 to 150 / 169 / 186 ms on Chromium 159. Ready improved in all three batches for each route and engine. The new shell marker was **later** by roughly 50–60 ms. Its first observed callback now usually included the demo. Use the shell figure to track this trade-off independently.
+
+All 240 timed actions passed. No post-action jump, missed turn or recovery was recorded. At readiness E2 was within one pixel of the top on 14/60 Firefox and 0/60 Chromium switches. F reached it on 60/60 in each. Median ready and top moved from 614 to 141.5 ms in Firefox and 1,360 to 150 ms in Chromium. The two intervals overlap.
+
+The server saw two Wasm fetches per batch on both builds. E2 requested 21 primary documents, F one. Positions sampled during E2 scroll also triggered 75–79 compact document requests per Firefox batch and 120 in Chromium. F triggered zero in this matched probe. Longer real pauses near the comparison cards can still activate them. See the separate no-cache runs for 304 responses.
+
+### F4 · Cold visits and delivery
+
+Cold Composition deep links, same batch order, 10 new contexts per batch in unthrottled headless Chromium 159, touch emulation at 390 × 844. Each batch used a fresh browser. Local HTTP, HTML revalidated with ETags, assets cacheable for one hour, Brotli quality 7 except unmodified WOFF2. Count server response body bytes through readiness. This excludes headers and TLS. Observe long tasks, long animation frames, paint, layout shift and streaming instantiation in both windows. Time to ready waits for the enabled profile Follow control, current acknowledgement on F, both font sets and two callbacks, before a real tap. All 60 taps toggled Follow. This cold recipe differs from the Firefox workload above.
+
+| 30 visits per build | E2 median / p95 / worst ms | F median / p95 / worst ms |
+| --- | ---: | ---: |
+| Shell iframe present | 357.9 / 410.9 / 424.2 | 225.4 / 279.8 / 281.4 |
+| Primary control present | 626.2 / 694.2 / 702.4 | 555.7 / 619.1 / 622 |
+| Ready | 732.2 / 804.6 / 804.6 | 588.7 / 652.3 / 655.3 |
+| First host long task | 298.5 / 348 / 359 | 167 / 215 / 218 |
+| First child long task | 112 / 123 / 126 | 100 / 109 / 112 |
+
+Host and child streaming instantiation medians changed from 24.8 and 33.3 to 25.2 and 34.9 ms. These include network overlap. Host and child FCP medians from the host time origin moved from 396 and 719.5 to 264 and 571.4 ms. The dominant startup callbacks in the two bundles contained 149.2 and 19.9 ms median forced style/layout on E2, 60.5 and 14.7 ms on F. Attribute the long tasks to individual windows once. The parent's descendant report can describe the same work as the child's self report. Example readiness improved in all three batches, but both startup tasks still exceed 50 ms.
+
+Raw release body bytes fell from 3,917,742 to 3,615,213. Host / child Brotli Wasm went from 1,323,248 / 1,756,355 to 1,326,678 / 1,758,000. The two Wasm bodies alone exceed 2 MB. Defer any split decision until a smaller first-use path covers deep links and accounts for shared code, extra requests and subsequent routes.
+
+**Separate cache checks.** On a repeat top-level visit after about:blank in the same context, normal caching produced two HTML 304s and readiness at 405 ms. Forced revalidation produced 18 responses, all 304, and 393 ms. Both transferred zero response body bytes and started both apps again. Standalone `/embed/?name=organism-composition&variant=profile` loaded both font families and Follow worked. One visit per policy cannot establish a speed advantage.
+
+**Optimization experiment.** Ran the workflow command `wasm-opt -Oz --all-features` with Binaryen 117 on copies. Sizes below are bytes. The extra pass reduced raw size but increased gzip and Brotli for each app. Keep the raw release for local comparison. The CI optimization policy is unchanged.
+
+| Bundle | SHA-256 prefix | Raw | gzip -9 -n | Brotli 7 |
+| --- | --- | ---: | ---: | ---: |
+| F host | `8bf122c60a65` | 4,404,317 | 1,602,597 | 1,326,678 |
+| F embed | `89c9e02f502e` | 6,090,356 | 2,178,441 | 1,758,000 |
+| Host after Oz | `56c1b3e0a227` | 4,228,576 | 1,605,960 | 1,333,532 |
+| Embed after Oz | `9494f6566d0f` | 5,834,790 | 2,181,070 | 1,768,123 |
+
+**Exploratory mobile goals both missed.** One cold visit each on desktop Linux Chromium with touch emulation, 390 × 844, Full motion, 4× CPU slowdown, 50 ms latency, 20 Mbps down / 5 Mbps up. Shell / ready took 1,554 / 3,641 ms raw and 1,583 / 3,706 ms after Oz. Response bodies totaled 3,615,213 and 3,632,190 bytes respectively. Both taps worked. These are local diagnostics, with no Android, physical Firefox, deployed compression or display timing evidence.
+
+### F4 · Interaction and resource checks
+
+The [lifecycle check](../tools/perf/preview-lifecycle.mjs) ran separately in desktop Chromium, touch emulation and reduced motion. It covered theme-preserved edits, Reset, switching variants, forward and reverse Tab, Escape and focus return. Profile started scattered in Full and usable with disabled transport in reduced motion. Variant opened, reopened and accepted keyboard input during assembly. The post-settle check left the menu open and used Forward. The old overlay disappeared. Rapid A → B → A, Back/Forward, stale same-window messages, wrong origins and sources in both directions, and a forced lost reply passed. The deliberate timeout produced one fresh document. No recovery occurred during ordinary switches. With child Wasm held across three route changes the same child received only request 4 for the last route. Changing viewport, theme, variant, menu, code tab and route restored the expected controls, title and height (574 px Assembly, 502 px Composition on desktop).
+
+Real pointer runs used the top-level page, a revalidating server and checked host and child hit targets. Each warm route had zero new primary requests and the same single child instantiation. Narrow E2 requested a new primary document per switch, with seven Wasm 304s including companion activity each time. The F narrow run had one Wasm 304 per switch and desktop two, with compact loads recorded separately. Selecting Button on desktop and through Browse on narrow released the primary. Save changes advanced 0 → 1. Returning started a new Composition with Follow off. A 900 → 901 → 390 → 1,280 px resize verified current-route highlighting, collapsed group state and frame identity. The narrow fragment regression failed on the superseded build and passed on F.
+
+An extra 1,280 × 844 synthetic round trip per engine/build also passed. Assembly / Composition ready was 387 / 292 → 183 / 150 ms on Firefox and 402 / 301 → 216 / 192 ms on Chromium. These are single observations, outside the narrow distributions.
+
+Sampled after one warm-up and 1, 5, 10, 15 and 20 further desktop cycles with Follow and departure during assembly. The separate diagnostic waits 1,150 ms, forces Chromium garbage collection and samples another 200 ms of idle callbacks. JS handles to old demos use weak references. Counts include browser and test overhead. The workspace checks ran separately from the timing batches.
+
+F kept one primary frame, five CDP documents, 3,319 nodes and 1,411 listeners at all six checkpoints. E2 had five documents, 2,859 nodes and 1,381 listeners. The absolute counts increased with reuse. Resize / mutation / intersection observer counts stayed 43 / 789 / 50 in the host and 6 / 40 / 4 in the child. No pending timers or rAFs and zero additional rAF callbacks during each idle sample. Host Wasm capacity moved from 6,488,064 to 7,602,176 bytes. Child capacity rose from 3,080,192 to 3,145,728 and stayed there from cycle 10 through 20. JS heap went from 5,655,056 to 6,194,136 bytes after collection.
+
+The counts cover these 20 cycles only. Wasm capacity and JS heap still rose. Dioxus can keep the latest disconnected subtree until node IDs are reused. The old 573 × 454 canvas now releases its backing store down to 1 × 1. Shape Scene allocated and deleted 15 buffers, five vertex arrays, two shaders, one program, one texture, one framebuffer and one renderbuffer. After another cycle, the old scene root was gone and leaving for Button left zero iframes. No claim of all memory returning to baseline or a long-session leak fix.
+
+### F4 · Reproduction and release identity
+
+Preserved under `target/perf/phase92f/`. Use the whole `retained/docs/` directory at the origin root for the next local comparison. It includes both apps, `404.html` and `.nojekyll`. The raw candidate comes from `just mirror just docs-build` with no separate Binaryen pass. The local `dx` 0.7.12 prints a version mismatch against Dioxus 0.7.10 but both release builds completed. Keep the E2 gallery `7189b8fe22be` and the E2 pair under `target/perf/phase92e2/scroll/` unchanged. Do not mix host and child revisions.
+
+```sh
+root="$PWD/target/perf/phase92f"
+f="$root/retained/docs"
+e="$PWD/target/perf/phase92e2/scroll/docs"
+(cd "$e" && sha256sum -c --quiet ../docs.sha256)
+(cd "$f" && sha256sum -c --quiet ../docs.sha256)
+xvfb-run -a node tools/perf/firefox-switch.mjs "$e" reload 10 390 firefox --footer
+xvfb-run -a node tools/perf/firefox-switch.mjs "$f" reuse 10 390 firefox --footer
+node tools/perf/route-switch.mjs "$f" --expect=reuse --narrow
+node tools/perf/preview-lifecycle.mjs "$f" --expect=reuse
+```
+
+Use `chromium` for the second engine. Reverse the pair in the middle batch. Omit `--footer` for the shorter control without positioning at the related link. Omit `--narrow` for desktop clicks. Repeat the lifecycle with `--touch` and `--reduced` separately. Local diagnostics in the same evidence directory include `delivery.mjs`, `lifetime.mjs`, `edge.mjs`, `anchor-fixed.mjs`, `report.py`, build logs and per-directory checksum manifests. Run from the repository root with `node "$root/delivery.mjs" "$f" cache "" mobile` and `node "$root/lifetime.mjs" "$f" 20 reuse`. The workload files under `tools/perf` are tracked. The captured releases, one-off diagnostics and raw visits are local artifacts.
+
+**Pages and standalone.** A fresh `just mirror just docs-build /ariadyne-ui` produced host `4e3f17cca13c` and embed `aa113b1e5b77` in `pages/docs/`. Local deep-link fallback used the copied 404 page. Delayed startup, switches, Back and standalone Follow passed. All 15 cacheable cold requests (3,615,798 body bytes) stayed under the prefix, with two font transfers from `/ariadyne-ui/assets/`. Forced revalidation again produced two font 200s and two 304s. These checks do not measure GitHub Pages cache policy. Verified all 22 files against each saved manifest, including the separate `oz/docs/` tree. The SHA-256 of `retained/docs.sha256` is `a7422ab8f62b86a594fb21b87ceb521aa4991ace2b69b3fb59f21ff9d7ee7251`.
+
+**Release checks.** On both the retained root and the separate Oz copy, `just docs-smoke --skip-build --dir=…` passed 40/40 and `just perf-test-release` passed 100/100 with zero skips. Each run bound `DOCS_PUBLIC_DIR`, the matching `DOCS_EXPECTED_HOST_SHA256` and `DOCS_EXPECTED_EMBED_SHA256` from its manifest, and `GALLERY_PUBLIC_DIR` from E2. No local smoke console or page errors. Each local commit required `just mirror just check`. All seven feature tiers passed native and Wasm Clippy via `just mirror just check-features`.
+
+**Hold for review.** Warm control readiness and the scroll reset improved on the actual guides. Input delay, processing time, time to visible feedback, frame pacing while assembling and the 5 ms active-frame goal have no new acceptance evidence here. The earlier Assembly reopen, Composition scroll, dense motion, upstream differences and clip residual remain open. Leave active morphs to [9.2G](PHASE_9.md#92g--active-motion-and-geometry) and device evidence to [9.2H](PHASE_9.md#92h--firefox-and-device-validation). No deployment or 9.3 decision.
 
 ## 9.2 · Optimization experiments in priority order
 
