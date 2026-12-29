@@ -99,7 +99,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 6 Effects | Backgrounds, cursors, galleries, canvas 2D | 32 | Nothing animates offscreen or with reduced motion. **Done.** |
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
-| 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [9.2A–F, Slice 1 active motion, Slice 2A themes, Slice 2B surfaces/density/RSX, Slice 2C composition smoothness & Slice 3A reference workflows](PHASE_9.md#completed-on-main) shipped on `main`; [Slice 3B blocks, API audit & release](PHASE_9.md#slice-3a--3b--reference-blocks-api-polish-and-release) next. **In progress.** |
+| 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [All 6 slices shipped on `main`](PHASE_9.md#completed-on-main) (9.2A–F, active motion, themes/scope, surfaces/density/RSX, composition smoothness, `/workflows`, `ariadyne_ui::blocks`, [API_MIGRATION.md](API_MIGRATION.md), `doc_snippets`, external consumer + Wasm budget check). **Done.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 
