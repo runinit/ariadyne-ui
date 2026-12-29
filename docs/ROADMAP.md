@@ -4,36 +4,26 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 
 ## Current status
 
-- **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9.2F is at local review.** [Paired full guides](PERFORMANCE.md#92f-component-navigation-and-startup) reached usable controls sooner on desktop Firefox and Chromium. The primary frame survives compatible route changes, the desktop index waits for a wide viewport, and the assembled site shares font URLs. The [Galaxy S24 Ultra report](PERFORMANCE.md#firefox-component-switching) still needs physical verification. Keep Full motion. Hold before active morph work and device validation. See the [execution order](PHASE_9.md#execution-order).
-- The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
+- **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements.
+- **Phase 9 performance foundation ready for `main` (9.2A–9.2F).** Deferred companion gallery iframes, static `<head>` embed CSS with shared host fonts (`-307 KB` cold transfer), overlay/menu style-recalc and touch/focus fixes, zero idle rAF, resting/scroll morph caching, persistent primary previews (Firefox p95 route switch `302 → 158 ms`), prompt route scroll resets (`1,360 → 150 ms` on Chromium), and mobile desktop-nav deferral are verified locally. Next work follows the simplified [three-track Phase 9 plan](PHASE_9.md#three-track-roadmap).
+- The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs).
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
 ---
 
 ## Independent development after the port
 
-| Wave | Deliverable | Decision at review |
-| --- | --- | --- |
-| [9.2D1](PHASE_9.md#92d1--menu-style-recalculation) | Menu style recalculation | Can a narrower update speed up reopening during Assembly? |
-| [9.2D2](PHASE_9.md#92d2--dense-svg-motion) | Dense SVG motion | Can path work fall while preserving geometry and sparse performance? |
-| [9.2D3](PHASE_9.md#92d3--frame-priorities) | Combined controls, Canvas and WebGL workload | Which decorative work can yield without changing interaction, timing or fidelity? |
-| [9.2E0](PHASE_9.md#92e0--published-docs-and-measurement) | Live docs, replay and probe controls | Where does time go between input and visible feedback? |
-| [9.2E1](PHASE_9.md#92e1--overlay-lifecycle) | First open, exit reversal and remount | Which setup or layout work can we remove safely? |
-| [9.2E2](PHASE_9.md#92e2--scaling-and-invalidation) | Up to 5,000 verified mounted controls | Does traversal, invalidation or drawing dominate? |
-| [9.2E3](PHASE_9.md#92e3--shared-animated-geometry) | Particle and HTML alignment | Would shared geometry save work without a frame offset? |
-| [9.2E4](PHASE_9.md#92e4--rendering-efficiency) | Conditional serialization and rendering experiments | Can we retain a resource saving without hurting input? |
-| [9.2E5](PHASE_9.md#92e5--low-end-hardware-and-quality) | Device validation and quality options | Full fidelity retained. Device validation continues in 9.2H. |
-| [9.2F](PHASE_9.md#92f--component-navigation-and-startup) | Persistent primary preview, demo teardown, cold startup and asset delivery | [Retain locally](PERFORMANCE.md#92f-component-navigation-and-startup). Delivery size, host memory growth and phone evidence remain open. |
-| [9.2G](PHASE_9.md#92g--active-motion-and-geometry) | Active geometry, invalidation and rendering during morphs | Which frame costs can we remove while retaining the full motion and responsive controls? |
-| [9.2H](PHASE_9.md#92h--firefox-and-device-validation) | Firefox on Android, lower-end hardware, frame pacing and quality review | Do the retained changes hold up on physical devices? Review outstanding 9.1 and 9.2 evidence before 9.3. |
-| [9.3](PHASE_9.md#93-and-96--preset-blocks) | Live dashboard, login, order entry and multi-step form | Can applications keep drafts, selection, focus and scroll during updates? |
-| [9.4](PHASE_9.md#94--colour-generation-and-scope) and [9.5](PHASE_9.md#95--surfaces-density-and-motion) | Scoped themes, chart roles, surface geometry, density and motion | Do the same workflows survive presentation changes and hydration? |
-| [9.6](PHASE_9.md#93-and-96--preset-blocks) | Reusable blocks extracted from working applications | Can a consumer replace data, callbacks and visuals without copying behaviour? |
-| [9.7](PHASE_9.md#97--rust-and-dioxus-api-review) | Idiomatic Rust APIs, examples and migration guide | Can a separate Dioxus application adopt and upgrade the library? |
-| [9.8](PHASE_9.md#98--release-readiness) | Browser, device, accessibility and distribution evidence | Which configurations are supported and what still blocks publication? |
+Library work and docs-site work are tracked separately so docs quirks never block component-library milestones. See [PHASE_9.md](PHASE_9.md) for details and verification rules.
 
-Use [focused checks](PHASE_9.md#verification-throughout-phase-9) during development. The [dashboard workload](PHASE_9.md#93-acceptance-workload) targets 30–60 seconds for 20 cycles. Reserve longer investigations for observed issues. The workflow descriptions below record the existing CI and Pages setup.
+| Track | Scope | Exit criteria | Status |
+| --- | --- | --- | --- |
+| [9.2A–F (Landed on branch)](PHASE_9.md#completed-performance-foundation-92a92f) | Deferred gallery iframes, static embed CSS + shared fonts, overlay/menu overhaul, zero idle rAF, resting/scroll morph skip, persistent primary preview, prompt scroll reset | `just check`, 7/7 feature tiers, `docs-smoke`, and browser regression tests pass; ready to merge to `main` and deploy | Ready for `main` |
+| [Track 1 · Active motion](PHASE_9.md#track-1--active-motion-and-rendering) | Library-only active animation fix: separate static contour geometry from active deformation, re-land the 5.5× faster SVG path serializer, reduce per-frame overlay style recalcs | Smooth active morphs/overlays on desktop and Firefox Android (Galaxy S24 Ultra), `just check` and affected parity pass | Next |
+| [Track 2 · Foundations](PHASE_9.md#track-2--themes-surfaces-and-density) | Scoped theme resolver, user-defined Rust palettes (incl. Rosé Pine), independent semantic/chart roles, explicit surface geometry (square/rounded/cut/asymmetric corners, Bento seams), independent density and motion presets | Default Cojeev parity preserved, accessible final colours, deterministic SSR + hydration, consistent focus/hit/geometry across live changes | Planned |
+| [Track 3 · Blocks & v1 API](PHASE_9.md#track-3--reference-blocks-api-polish-and-release) | Build 4 real workflows (Dashboard, Login, Order, Form) once against Track 2 foundations, extract reusable preset blocks, polish idiomatic Rust/Dioxus APIs, verify release readiness | External Dioxus consumer builds cleanly, keyboard/touch/a11y pass, packaging and D1 decision recorded | Planned |
+| [Docs track (Parallel)](PHASE_9.md#docs-site-track-non-blocking) | Docs-site bundle size, cold-load polish and preview UX (`apps/docs`, `apps/docs-embed`) | Never blocks library tracks | Ongoing as needed |
+
+The workflow descriptions below record the existing CI and Pages setup.
 
 ---
 

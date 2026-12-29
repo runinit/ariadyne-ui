@@ -139,7 +139,7 @@ docs-smoke *ARGS:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node tools/docs-smoke.mjs "${pass[@]}"
 
-# Run Phase 9.1 performance analyzer unit tests and live Chromium negative controls
+# Run browser regression tests for overlays, embed startup, idle stillness and preview switching
 perf-test:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node --test tools/perf/test/*.test.mjs
@@ -161,18 +161,6 @@ perf-test-release:
         echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2
         exit 1
     fi
-
-# Run Phase 9.1 P1-P3 performance benchmarks (developer-only; artifacts go under target/perf/)
-[positional-arguments]
-docs-perf *ARGS:
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-    node tools/perf/run.mjs "$@"
-
-# Fast developer P1-P3 performance check (~60s; passes --preset=quick, explicit flags override)
-[positional-arguments]
-docs-perf-quick *ARGS:
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-    node tools/perf/run.mjs --preset=quick "$@"
 
 # Check zero-warning rustdoc across the workspace
 doc:
