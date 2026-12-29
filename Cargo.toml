@@ -48,3 +48,13 @@ inherits = "release"
 opt-level = "s"
 lto = "thin"
 codegen-units = 16
+
+# Dedicated local incremental Wasm dev profile (fast edit-build loops; never used for release/size/perf budgets).
+[profile.dev-web]
+inherits = "release"
+opt-level = 0
+lto = "off"
+incremental = true
+codegen-units = 128
+debug = false
+strip = true

@@ -12,20 +12,19 @@
 //      scroll (160px and 360px), keyboard disabled-item skip, isolated embed, and desktop.
 //
 // Provenance contract:
-// - Uses shared `resolveDocsBundle` / `isReleaseValidationRequired` from `../bundle_provenance.mjs`
+// - Uses shared `resolveDocsBundle` / `resolveGalleryBundle` from `../bundle_provenance.mjs`
 //   (never scans ~/.cache/cojeev/* across checkouts).
 // - Honors DOCS_REQUIRED=1, DOCS_PUBLIC_DIR, DOCS_EXPECTED_HOST_SHA256, DOCS_EXPECTED_EMBED_SHA256.
 // - GALLERY_PUBLIC_DIR is validated strictly when set; otherwise probes only exact same-build
 //   sibling paths relative to the resolved docs bundle. Fails closed when DOCS_REQUIRED=1 and absent.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, serveDir } from "../../browser.mjs";
 import {
-  isReleaseValidationRequired,
+  resolveGalleryBundle,
   resolveDocsBundle,
 } from "../bundle_provenance.mjs";
 import { dispatchCheckedClick, getMainEmbedFrame, waitForDocsReady } from "../workloads/common.mjs";
@@ -48,42 +47,6 @@ const SELECTORS = {
   embedStatus: "output.embed-status",
   deferredBtn: '.docs-embed-slot[data-embed-state="deferred"] .docs-embed-activate',
 };
-
-function hasIndex(dir) {
-  return Boolean(
-    dir && fs.statSync(path.join(dir, "index.html"), { throwIfNoEntry: false })?.isFile(),
-  );
-}
-
-function resolveGalleryDir(docsBundle) {
-  const required = isReleaseValidationRequired(process.env);
-  const raw = process.env.GALLERY_PUBLIC_DIR;
-  if (raw !== undefined && raw.trim() !== "") {
-    const resolved = path.resolve(raw.trim());
-    if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
-      throw new Error(`GALLERY_PUBLIC_DIR does not exist or is not a directory: ${resolved}`);
-    }
-    if (!hasIndex(resolved)) {
-      throw new Error(`GALLERY_PUBLIC_DIR is missing index.html: ${path.join(resolved, "index.html")}`);
-    }
-    return resolved;
-  }
-  if (docsBundle?.dir) {
-    const siblings = [
-      path.resolve(docsBundle.dir, "../gallery"),
-      path.resolve(docsBundle.dir, "../../../../gallery/release/web/public"),
-    ];
-    for (const candidate of siblings) {
-      if (hasIndex(candidate)) return candidate;
-    }
-  }
-  if (required) {
-    throw new Error(
-      "DOCS_REQUIRED is set: GALLERY_PUBLIC_DIR (or an exact same-build sibling gallery bundle) is required so zero tests skip.",
-    );
-  }
-  return null;
-}
 
 function computeSessionWindowCls(entries) {
   let maxSession = 0;
@@ -228,7 +191,7 @@ describe("Phase 9.2 re-review product regressions", () => {
   before(async () => {
     const docsBundle = resolveDocsBundle({ mirrorScript: MIRROR_SCRIPT });
     docsDir = docsBundle?.dir ?? null;
-    galleryDir = resolveGalleryDir(docsBundle);
+    galleryDir = resolveGalleryBundle({ docsBundle, mirrorScript: MIRROR_SCRIPT })?.dir ?? null;
     if (docsDir) {
       docsServer = await serveDir(docsDir);
     }

@@ -1,36 +1,20 @@
-// Shared docs-bundle resolution and provenance verification for browser
-// regression suites (`overlay_regressions.test.mjs`, `embed_startup.test.mjs`).
-//
-// Policy:
-// - Never scan unrelated checkouts in `~/.cache/cojeev/*` by mtime.
-// - Unit-only runs (DOCS_REQUIRED unset) may probe only this checkout's own
-//   mirror via `tools/mirror.sh --path` and return `null` when absent.
-// - Explicit release validation (DOCS_REQUIRED=1/true) requires DOCS_PUBLIC_DIR,
-//   rejects missing/malformed bundles, and enforces optional expected SHA-256
-//   digests (`DOCS_EXPECTED_HOST_SHA256`, `DOCS_EXPECTED_EMBED_SHA256`).
-
+// Explicit bundles always require valid provenance. Unit-only discovery is limited
+// to this checkout's mirror and never scans other worktrees or legacy dx output.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { hashDirectoryAssets } from "./env.mjs";
+import { fileURLToPath } from "node:url";
+import { VALID_PROFILES, bundlePaths, verifyAppBundle, verifySiteBundle } from "../build-provenance.mjs";
 
-const DOCS_PUBLIC_REL = path.join("target", "dx", "docs", "release", "web", "public");
-const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
-
-function isTruthyFlag(value) {
-  if (typeof value !== "string") return false;
-  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
-}
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const RELEASE_PROFILES = ["release", "release-fast"];
 
 export function isReleaseValidationRequired(env = process.env) {
-  return isTruthyFlag(env?.DOCS_REQUIRED);
+  const value = env?.DOCS_REQUIRED;
+  return typeof value === "string" && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
-/**
- * Skip the current test when no docs bundle is available in unit-only mode,
- * or fail immediately when explicit release validation is required.
- */
 export function requireOrSkipBundle(t, bundle, env = process.env) {
   if (bundle) return false;
   if (isReleaseValidationRequired(env)) {
@@ -40,129 +24,92 @@ export function requireOrSkipBundle(t, bundle, env = process.env) {
   return true;
 }
 
-function isFile(filePath) {
-  return fs.statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
+export function parseAllowedProfiles(env = process.env) {
+  if (env.DOCS_ALLOWED_PROFILES === undefined) {
+    return isReleaseValidationRequired(env) ? [...RELEASE_PROFILES] : null;
+  }
+  const profiles = env.DOCS_ALLOWED_PROFILES.split(",").map((s) => s.trim());
+  for (const profile of profiles) {
+    if (!VALID_PROFILES.includes(profile)) throw new Error(`Invalid DOCS_ALLOWED_PROFILES token: "${profile}"`);
+  }
+  return profiles;
 }
 
-function isDirectory(dirPath) {
-  return fs.statSync(dirPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
+function expectedSha(name, value) {
+  const digest = value?.trim().toLowerCase();
+  if (!digest) return null;
+  if (!/^[0-9a-f]{64}$/.test(digest)) {
+    throw new Error(`${name} must be a 64-character hex SHA-256 digest, got: ${value}`);
+  }
+  return digest;
 }
 
-function normalizeExpectedSha(name, raw) {
-  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
-  const trimmed = String(raw).trim().toLowerCase();
-  if (!SHA256_HEX_RE.test(trimmed)) {
-    throw new Error(`${name} must be a 64-character hex SHA-256 digest, got: ${raw}`);
+function checkoutMirror(repoRoot, mirrorScript, mirrorPathResolver) {
+  if (mirrorPathResolver) return mirrorPathResolver();
+  const script = mirrorScript ?? path.join(repoRoot, "tools/mirror.sh");
+  if (!fs.existsSync(script)) return null;
+  try {
+    return execFileSync("bash", [script, "--path"], {
+      cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
   }
-  return trimmed;
 }
 
-function validateBundle(bundleDir, source, env) {
-  const resolved = path.resolve(bundleDir);
-  if (!isDirectory(resolved)) {
-    throw new Error(`Docs bundle directory does not exist or is not a directory: ${resolved}`);
-  }
-  const indexHtml = path.join(resolved, "index.html");
-  if (!isFile(indexHtml)) {
-    throw new Error(`Docs bundle is missing index.html: ${indexHtml}`);
-  }
-  const embedIndexHtml = path.join(resolved, "embed", "index.html");
-  if (!isFile(embedIndexHtml)) {
-    throw new Error(`Docs bundle is missing embed/index.html: ${embedIndexHtml}`);
-  }
-
-  const assets = hashDirectoryAssets(resolved);
-  const hostWasms = assets.files.filter((f) => /^assets\/.*\.wasm$/i.test(f.relPath));
-  const embedWasms = assets.files.filter((f) => /^embed\/assets\/.*\.wasm$/i.test(f.relPath));
-  if (hostWasms.length !== 1) {
-    throw new Error(
-      `Expected exactly 1 host wasm under assets/ in ${resolved}, found ${hostWasms.length}: ${hostWasms.map((f) => f.relPath).join(", ") || "none"}`,
-    );
-  }
-  if (embedWasms.length !== 1) {
-    throw new Error(
-      `Expected exactly 1 embed wasm under embed/assets/ in ${resolved}, found ${embedWasms.length}: ${embedWasms.map((f) => f.relPath).join(", ") || "none"}`,
-    );
-  }
-
-  const hostWasm = hostWasms[0];
-  const embedWasm = embedWasms[0];
-
-  const expectedHost = normalizeExpectedSha(
-    "DOCS_EXPECTED_HOST_SHA256",
-    env?.DOCS_EXPECTED_HOST_SHA256,
-  );
-  if (expectedHost && hostWasm.sha256.toLowerCase() !== expectedHost) {
-    throw new Error(
-      `Host wasm SHA-256 mismatch for ${resolved} (${hostWasm.relPath}): expected ${expectedHost}, got ${hostWasm.sha256}`,
-    );
-  }
-
-  const expectedEmbed = normalizeExpectedSha(
-    "DOCS_EXPECTED_EMBED_SHA256",
-    env?.DOCS_EXPECTED_EMBED_SHA256,
-  );
-  if (expectedEmbed && embedWasm.sha256.toLowerCase() !== expectedEmbed) {
-    throw new Error(
-      `Embed wasm SHA-256 mismatch for ${resolved} (${embedWasm.relPath}): expected ${expectedEmbed}, got ${embedWasm.sha256}`,
-    );
-  }
-
-  return {
-    dir: resolved,
-    source,
-    hostWasmPath: hostWasm.relPath,
-    hostWasmBytes: hostWasm.bytes,
-    hostWasmSha256: hostWasm.sha256,
-    embedWasmPath: embedWasm.relPath,
-    embedWasmBytes: embedWasm.bytes,
-    embedWasmSha256: embedWasm.sha256,
+export function resolveDocsBundle(opts = {}) {
+  const { env = process.env, repoRoot = REPO_ROOT, mirrorScript, mirrorPathResolver } = opts;
+  const options = {
+    repoRoot, env, expectedBasePath: opts.expectedBasePath ?? null,
+    expectedProfile: opts.expectedProfile ?? null,
+    allowedProfiles: opts.allowedProfiles ?? parseAllowedProfiles(env),
+    checkInputs: opts.checkInputs ?? true, checkWorktree: opts.checkWorktree ?? true,
+    expectedHostSha256: expectedSha("DOCS_EXPECTED_HOST_SHA256", opts.expectedHostSha256 ?? env.DOCS_EXPECTED_HOST_SHA256),
+    expectedEmbedSha256: expectedSha("DOCS_EXPECTED_EMBED_SHA256", opts.expectedEmbedSha256 ?? env.DOCS_EXPECTED_EMBED_SHA256),
   };
+  const dir = env.DOCS_PUBLIC_DIR?.trim();
+  if (dir) return { ...verifySiteBundle(dir, options), source: "DOCS_PUBLIC_DIR" };
+  if (isReleaseValidationRequired(env)) {
+    throw new Error("DOCS_REQUIRED is set: DOCS_PUBLIC_DIR must explicitly name the candidate docs bundle");
+  }
+
+  const mirror = checkoutMirror(repoRoot, mirrorScript, mirrorPathResolver);
+  if (!mirror) return null;
+  for (const profile of RELEASE_PROFILES) {
+    const { publicDir } = bundlePaths(mirror, { profile });
+    if (fs.existsSync(path.join(publicDir, "index.html"))) {
+      const bundle = verifySiteBundle(publicDir, {
+        ...options, expectedProfile: profile, expectedBasePath: options.expectedBasePath ?? "",
+      });
+      return { ...bundle, source: "checkout-mirror" };
+    }
+  }
+  return null;
 }
 
-/**
- * Resolve and validate the docs bundle for browser regression suites.
- * Never falls back to scanning unrelated checkouts under `~/.cache/cojeev/*`.
- */
-export function resolveDocsBundle({
-  env = process.env,
-  mirrorScript = null,
-  mirrorPathResolver = null,
+export function resolveGalleryBundle({
+  env = process.env, docsBundle, mirrorScript, mirrorPathResolver, repoRoot = REPO_ROOT,
 } = {}) {
+  const allowedProfiles = parseAllowedProfiles(env);
+  const explicit = env.GALLERY_PUBLIC_DIR?.trim();
   const required = isReleaseValidationRequired(env);
-  const envDir = env?.DOCS_PUBLIC_DIR;
-
-  if (envDir !== undefined && String(envDir).trim() !== "") {
-    return validateBundle(String(envDir).trim(), "DOCS_PUBLIC_DIR", env);
+  if (!explicit && !required && docsBundle === undefined) {
+    docsBundle = resolveDocsBundle({ env, repoRoot, mirrorScript, mirrorPathResolver });
   }
-
-  if (required) {
-    throw new Error(
-      "DOCS_REQUIRED is set: DOCS_PUBLIC_DIR must explicitly name the candidate docs bundle (cross-checkout fallback and skips are disallowed).",
-    );
-  }
-
-  // Unit-only mode: probe ONLY this checkout's own mirror (never other checkouts).
-  let mirrorRoot = null;
-  if (typeof mirrorPathResolver === "function") {
-    mirrorRoot = mirrorPathResolver();
-  } else if (mirrorScript && isFile(mirrorScript)) {
-    try {
-      mirrorRoot = execFileSync("bash", [mirrorScript, "--path"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-    } catch {
-      mirrorRoot = null;
+  let dir = explicit;
+  if (!dir && docsBundle?.dir) {
+    // Only derive a sibling from the canonical sites/docs/<profile>/<slug>/public layout.
+    const root = path.resolve(docsBundle.dir, "../../../../../../..");
+    const site = bundlePaths(root, { profile: docsBundle.profile, basePath: docsBundle.basePath });
+    if (site.publicDir === path.resolve(docsBundle.dir)) {
+      dir = bundlePaths(root, { kind: "app", app: "gallery", profile: docsBundle.profile }).publicDir;
     }
   }
-
-  if (mirrorRoot) {
-    const candidate = path.join(mirrorRoot, DOCS_PUBLIC_REL);
-    if (isFile(path.join(candidate, "index.html"))) {
-      return validateBundle(candidate, "checkout-mirror", env);
-    }
+  if (explicit || (dir && fs.existsSync(dir))) {
+    return verifyAppBundle(dir, {
+      app: "gallery", repoRoot, env, expectedBasePath: "", expectedProfile: docsBundle?.profile, allowedProfiles,
+    });
   }
-
+  if (required) throw new Error("DOCS_REQUIRED is set: GALLERY_PUBLIC_DIR or a same-build gallery bundle is required");
   return null;
 }
