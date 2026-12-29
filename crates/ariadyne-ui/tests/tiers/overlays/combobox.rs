@@ -1,0 +1,243 @@
+//! Server-rendered markup contract for `Combobox` and its subcomponents.
+
+use crate::common;
+
+use ariadyne_ui::ui::*;
+use common::*;
+use dioxus::prelude::*;
+
+#[test]
+fn combobox_options_closed_renders_contract_attributes() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                id: "combo-main",
+                default_value: "notes",
+                "aria-label": "Choose a collection",
+                placeholder: "Search collections…",
+                options: vec![
+                    ComboboxOption::new("notes", "Personal notes"),
+                    ComboboxOption::new("ideas", "Project ideas"),
+                    ComboboxOption::new("archive", "Archive").disabled(true),
+                ],
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"id="combo-main""#,
+            r#"class="v-combo""#,
+            r#"data-slot="combobox""#,
+            r#"data-part="root""#,
+            r#"data-combo="""#,
+            r#"data-state="closed""#,
+            r#"cmdk-root="""#,
+            r#"cmdk-label="""#,
+            r#"data-slot="input""#,
+            r#"class="v-input""#,
+            r#"class="v-disk -sm""#,
+            r#"data-slot="combobox-input""#,
+            r#"data-part="trigger""#,
+            r#"cmdk-input="""#,
+            r#"role="combobox""#,
+            r#"autocomplete="off""#,
+            r#"autocorrect="off""#,
+            r#"spellcheck="false""#,
+            r#"aria-autocomplete="list""#,
+            r#"aria-expanded="false""#,
+            r#"aria-controls=""#,
+            r#"aria-label="Choose a collection""#,
+            r#"placeholder="Search collections…""#,
+            r#"value="Personal notes""#,
+        ],
+    );
+    assert_lacks(&html, &[r#"data-slot="combobox-content""#]);
+}
+
+#[test]
+fn combobox_composed_open_renders_listbox_groups_indicators_and_presence_attrs() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                default_open: true,
+                default_value: "notes",
+                "aria-label": "Pick a collection",
+                ComboboxInput { placeholder: "Filter…" }
+                ComboboxList {
+                    id: "custom-popup",
+                    class: "custom-menu",
+                    style: "min-width: 240px",
+                    "data-probe": "ok",
+                    ComboboxEmpty { "No matching collections." }
+                    ComboboxGroup { heading: "Library",
+                        ComboboxItem {
+                            value: "notes",
+                            label: "Personal notes",
+                            show_indicator: true,
+                            "Personal notes"
+                        }
+                        ComboboxItem {
+                            value: "ideas",
+                            label: "Project ideas",
+                            adornment: ItemAdornmentValue::None,
+                            "Project ideas"
+                        }
+                        ComboboxItem {
+                            value: "archive",
+                            label: "Archive",
+                            disabled: true,
+                            "Archive"
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"data-state="open""#,
+            r#"aria-expanded="true""#,
+            r#"data-radix-popper-content-wrapper="""#,
+            r#"popover="manual""#,
+            r#"id="custom-popup""#,
+            r#"class="v-menu custom-menu""#,
+            r#"min-width: 240px"#,
+            r#"data-probe="ok""#,
+            r#"data-slot="combobox-content""#,
+            r#"data-side="bottom""#,
+            r#"data-align="center""#,
+            r#"data-slot="combobox-list""#,
+            r#"class="v-command-results""#,
+            r#"role="listbox""#,
+            r#"cmdk-list="""#,
+            r#"cmdk-list-sizer="""#,
+            r#"data-slot="combobox-group""#,
+            r#"cmdk-group-heading="""#,
+            "Library",
+            r#"role="group""#,
+            r#"aria-labelledby=""#,
+            r#"data-slot="combobox-item""#,
+            r#"role="option""#,
+            r#"data-value="notes""#,
+            r#"data-selected-option="true""#,
+            r#"aria-disabled="false""#,
+            r#"aria-disabled="true""#,
+            r#"data-disabled="true""#,
+            r#"class="v-combo__label""#,
+            r#"class="v-combo__selected""#,
+            r#"data-slot="item-adornment""#,
+            r#"data-icon="true""#,
+        ],
+    );
+    // Presence attributes must be omitted when false rather than emitted as ="false".
+    assert_lacks(
+        &html,
+        &[
+            r#"data-disabled="false""#,
+            r#"data-selected="false""#,
+            r#"data-selected-option="false""#,
+            r#"data-background="true""#,
+        ],
+    );
+}
+
+#[test]
+fn combobox_empty_options_shows_empty_state_when_open() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                default_open: true,
+                empty_text: "Nothing found.",
+                options: Vec::<ComboboxOption>::new(),
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="combobox-empty""#,
+            r#"data-part="empty""#,
+            r#"cmdk-empty="""#,
+            r#"role="presentation""#,
+            "Nothing found.",
+        ],
+    );
+}
+
+#[test]
+fn combobox_input_forwards_aria_label_and_custom_leading_without_empty_labelledby() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                ComboboxInput {
+                    "aria-label": "Choose framework",
+                    class: "extra-input",
+                    leading: rsx! { span { "data-slot": "custom-lead", ">" } },
+                }
+                ComboboxContent {
+                    ComboboxItem { value: "dioxus", "Dioxus" }
+                }
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[
+            r#"aria-label="Choose framework""#,
+            r#"class="extra-input""#,
+            r#"data-slot="custom-lead""#,
+        ],
+    );
+    assert_lacks(&html, &[r#"aria-labelledby=""#]);
+}
+
+#[test]
+fn combobox_links_aria_controls_without_empty_flash() {
+    let html = render(|| {
+        rsx! {
+            Combobox {
+                default_open: true,
+                default_value: "notes",
+                "aria-label": "Choose collection",
+                options: vec![
+                    ComboboxOption::new("notes", "Personal notes"),
+                    ComboboxOption::new("ideas", "Project ideas"),
+                ],
+                empty_text: "No matching collections.",
+            }
+        }
+    });
+
+    // Regression against cmdk 1.1.1: aria-controls matches the live listbox id,
+    // aria-label is not blanked by an empty aria-labelledby, and empty state is omitted on mount.
+    let controls_marker = r#"aria-controls=""#;
+    let controls_start = html
+        .find(controls_marker)
+        .map(|i| i + controls_marker.len())
+        .unwrap_or_else(|| panic!("missing aria-controls in:\n{html}"));
+    let controls_end = html[controls_start..]
+        .find('"')
+        .map(|i| controls_start + i)
+        .unwrap_or_else(|| panic!("unterminated aria-controls in:\n{html}"));
+    let listbox_id = &html[controls_start..controls_end];
+    assert!(!listbox_id.is_empty(), "aria-controls must not be empty");
+    assert!(
+        html.contains(&format!(r#"id="{listbox_id}""#)) && html.contains(r#"role="listbox""#),
+        "aria-controls target {listbox_id} missing listbox in:\n{html}"
+    );
+    assert_has(&html, &[r#"aria-label="Choose collection""#]);
+    assert_lacks(
+        &html,
+        &[
+            r#"aria-labelledby=""#,
+            r#"cmdk-empty="""#,
+            "No matching collections.",
+        ],
+    );
+}
