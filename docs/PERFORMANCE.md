@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2D3 frame priorities and review](#92d3-frame-priorities-and-review). The [9.2D sequence](PHASE_9.md#92d--graphics-and-frame-priorities) keeps performance acceptance open.
+**Latest local checkpoint** — [9.2D3 frame priorities and review](#92d3-frame-priorities-and-review). Reproduce the reported delay using the [9.2E0 measurement contract](#92e0-measurement-contract). Performance acceptance remains open.
 
 ## Initial evidence · 2026-12-27
 
@@ -993,6 +993,31 @@ Native order already put foreground work first in all 162 batches shared by the 
 - `solo.log` caught an incorrect chart name and the lack of a standalone particle canvas. `fixture.log` exposed the incorrect assumption of automatic gathering. The final fixture selects Profile first and checks a real settled → scattered → gathering transition. `pilot` grouped the host with Assembly. The later control distinguishes them. `strict` passed all ten activity checks with distinct roles, real draws, clipped-target guards, focus, scroll stability and recovery checks where applicable. Removing priority ordering failed the [clock regression](../tools/perf/test/d3_frames.test.mjs) in `negative`. The positive test also checks same-batch cancellation, stable ties and child timestamps. The digest-verified retained release passed 69/69 tests with zero skips (`release.log`). Ran `just mirror just check` before each D checkpoint.
 
 **9.2D review — keep C3 scheduling and rendering.** D1 halved host style work but worsened immediate and later opens. D2 reduced serialization but missed dense cadence and worsened immediate touch in the paired sample. D3 changed FIFO ordering without a consistent benefit over native scheduling. No production scheduler, quality change or broad rollback. The D3 screen did not warrant acceptance batches. The immediate Assembly gate, Composition handoff stability, dense frame budget, upstream differences, actual presentation and GPU timing, delivery size, optimized builds, original published conditions, second engine and physical low-end devices remain open. Stop here for review.
+
+## 9.2E0 measurement contract
+
+Begin on [Organism Composition](https://runinit.github.io/ariadyne-ui/docs/organism-composition) with the host Variant picker and [Dropdown Menu](https://runinit.github.io/ariadyne-ui/docs/dropdown-menu) with Sort notes in its iframe. Repeat the reported action on [Assembly](https://runinit.github.io/ariadyne-ui/docs/organism-assembly) as a regression control. Follow the [E0–E5 plan](PHASE_9.md#92e--menu-latency-and-rendering-costs).
+
+**Starting observation.** In D2’s three immediate touch batches on the retained `fix1` build, Assembly’s first reopen averaged 103.2 ms and the next averaged 61.9 ms. Of the 41.3 ms difference, about 22.6 ms preceded click processing and 18.7 ms followed it. Click processing itself averaged 5.2 and 5.1 ms. These are means over 30 visits on local Chromium with emulated 390 px touch. They motivate a test of the surrounding work. They do not establish the cause on the published site.
+
+Reproduce from `target/perf/phase92d2/a{1,2,3}/touch-imm-fix1-a*/raw-results.json`. For each visit pair P3 warm repeats 0 and 1. Start at pointerdown event time, split at click processing start and end, then subtract elapsed time from pointerdown Event Timing duration. Compute means before rounding. The last interval is a residual that includes rounding and other work. It cannot establish when pixels appeared. Report missing or unmatched events separately.
+
+### Separate the environments
+
+| Condition | Evidence and limits |
+| --- | --- |
+| Live deployment | Visit the actual URL with normal motion. Record date, active host and child assets, deployment revision if available, profile, browser, viewport, refresh rate, GPU and network. Keep cold load and interaction separate. |
+| Published snapshot | The [runner](../tools/perf/run.mjs) serves `--source=published` over loopback. Use a fresh snapshot directory or verify both hashes before reuse. Keep the historical snapshot intact. Compare matching assets to isolate delivery differences. |
+| Local release | Record the source revision, active asset hashes, optimization flags and fixture state. Compare the same browser, input and route. Report unmatched toolchains or builds and avoid assigning their differences to one source edit. |
+
+### Separate the events
+
+- Check the workload state in the relevant document. Keep host and embed clocks aligned by time origin. Distinguish a cold first open, an immediate reopen, reopening during an observed exit, reopening after unmount and later repeats. Count a reversal only when the same instance is still mounted and exiting. Preserve keyboard, pointer and touch as separate inputs.
+- Record dispatch, opening handler, first DOM observation, usable item, actual focus or highlight, hit test, placement, dismissal request, closed state, exit completion and removal. The [current probe](../tools/perf/workloads/common.mjs) can observe a visible item before the final hit check and report closed before removal. Report those milestones separately. For touch include pointerdown, pointerup and the opening click.
+- Compare the normal probe with a low-overhead timing pass on the same action. Keep identical input and final correctness checks. Isolate the effect of the mutation observer, geometry and computed-style reads. Use traces separately for attribution. Log readiness scroll, return to the trigger and scroll completion, including a no-menu control for the [Composition shift](#92d2-dense-svg-motion). Keep the scroll tolerance unchanged.
+- Preserve natural immediate input and a separate matched-cadence control. Record actual spacing and exit state. Do not insert a delay to improve an interaction. Use [paired samples](PHASE_9.md#92c3--validation-and-performance-acceptance) only on the affected routes once a change passes its screen. Keep published, local, emulated, physical and diagnostic results distinct.
+
+**Handoff to E1.** Name the affected route, event interval and suspected work, give the smallest control that could refute the explanation and select one change. If instrumentation distorts the result, fix that first. Preserve the evidence, limitations and a rollback reference for each decision.
 
 ## 9.2 · Optimization experiments in priority order
 

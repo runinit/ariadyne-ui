@@ -5,7 +5,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 ## Current status
 
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9 in progress.** The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains the C3 runtime after three controlled experiments. Later waves are on hold for review. The [execution table](PHASE_9.md#execution-order) tracks the open Assembly regression, dense motion budget and device validation.
+- **Phase 9 in progress.** The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains the C3 runtime. [9.2E](PHASE_9.md#92e--menu-latency-and-rendering-costs) starts with published dropdown responsiveness. Track checkpoints and acceptance gaps in the [execution table](PHASE_9.md#execution-order).
 - The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
@@ -18,7 +18,12 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 | [9.2D1](PHASE_9.md#92d1--menu-style-recalculation) | Menu style recalculation | Can a narrower update speed up reopening during Assembly? |
 | [9.2D2](PHASE_9.md#92d2--dense-svg-motion) | Dense SVG motion | Can path work fall while preserving geometry and sparse performance? |
 | [9.2D3](PHASE_9.md#92d3--frame-priorities) | Combined controls, Canvas and WebGL workload | Which decorative work can yield without changing interaction, timing or fidelity? |
-| [9.2E](PHASE_9.md#92e--scaling-and-invalidation) | Up to 5,000 mounted controls, changing layouts and recycled rows | Does traversal still justify a different scheduler? Review 9.1 device evidence and 9.2 before 9.3. |
+| [9.2E0](PHASE_9.md#92e0--published-docs-and-measurement) | Live docs, replay and probe controls | Where does time go between input and visible feedback? |
+| [9.2E1](PHASE_9.md#92e1--overlay-lifecycle) | First open, exit reversal and remount | Which setup or layout work can we remove safely? |
+| [9.2E2](PHASE_9.md#92e2--scaling-and-invalidation) | Up to 5,000 verified mounted controls | Does traversal, invalidation or drawing dominate? |
+| [9.2E3](PHASE_9.md#92e3--shared-animated-geometry) | Particle and HTML alignment | Would shared geometry save work without a frame offset? |
+| [9.2E4](PHASE_9.md#92e4--rendering-efficiency) | Conditional serialization and rendering experiments | Can we retain a resource saving without hurting input? |
+| [9.2E5](PHASE_9.md#92e5--low-end-hardware-and-quality) | Device validation and quality options | What needs lighter decoration? Review 9.1 and 9.2 before 9.3. |
 | [9.3](PHASE_9.md#93-and-96--preset-blocks) | Live dashboard, login, order entry and multi-step form | Can applications keep drafts, selection, focus and scroll during updates? |
 | [9.4](PHASE_9.md#94--colour-generation-and-scope) and [9.5](PHASE_9.md#95--surfaces-density-and-motion) | Scoped themes, chart roles, surface geometry, density and motion | Do the same workflows survive presentation changes and hydration? |
 | [9.6](PHASE_9.md#93-and-96--preset-blocks) | Reusable blocks extracted from working applications | Can a consumer replace data, callbacks and visuals without copying behaviour? |

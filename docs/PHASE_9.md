@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) reached. Retain C3 geometry, sparse motion and independent scheduling. Hold later waves for review. Assembly’s first reopen and dense motion remain open performance gates. Device acceptance still gates 9.3.
+**Status** — Start [9.2E0](#92e0--published-docs-and-measurement) with the reported dropdown stalls on the published Composition pages. The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains C3 geometry, sparse motion and independent scheduling. Assembly reopen, dense motion and device acceptance remain open.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -19,8 +19,13 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2C4 | Diagnose Assembly's first immediate host Variant Select reopen on desktop and emulated touch. | [Traces, falsified `cand1` screening and blocker decision](PERFORMANCE.md#92c4-immediate-assembly-reopen). Experimental edits reverted; C3 `fix1` retained. | Reviewed at `747fb3b`, acceptance open |
 | 9.2D1 | [Menu style recalculation](#92d1--menu-style-recalculation) | Isolate which writes affect the menu subtree. Measure immediate reopen and verify behaviour. | [Rejected layer-local samples](PERFORMANCE.md#92d1-menu-style-recalculation), regression open |
 | 9.2D2 | [Dense SVG motion](#92d2--dense-svg-motion) | Reduce measured path work without losing sparse gains or outline fidelity. | [Rejected faster serializer](PERFORMANCE.md#92d2-dense-svg-motion), dense and touch gates open |
-| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | [Independent scheduling retained](PERFORMANCE.md#92d3-frame-priorities-and-review), review pending |
-| 9.2E | [Stress the runtime](#92e--scaling-and-invalidation) with large, changing layouts. | Compare mounted and active costs separately. Record cache correctness and a decision on scheduling. | After 9.2D review |
+| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | [Independent scheduling retained](PERFORMANCE.md#92d3-frame-priorities-and-review) at `df7134a` |
+| 9.2E0 | [Published docs and measurement](#92e0--published-docs-and-measurement) | Identify the dominant delay and bound probe overhead. | Current |
+| 9.2E1 | [Overlay lifecycle](#92e1--overlay-lifecycle) | Test one change on first open, exit reversal and remount. | After E0 |
+| 9.2E2 | [Scaling and invalidation](#92e2--scaling-and-invalidation) | Prove counts and correctness before deciding whether to change traversal. | After E1 |
+| 9.2E3 | [Shared animated geometry](#92e3--shared-animated-geometry) | Check end-of-frame alignment and price the current reads before sharing data. | Prototype only if justified |
+| 9.2E4 | [Rendering efficiency](#92e4--rendering-efficiency) | Resolve the D2 touch tradeoff before adopting a faster path. | Conditional on measured cost |
+| 9.2E5 | [Low-end hardware and quality](#92e5--low-end-hardware-and-quality) | Report device evidence, remaining limits and a decision on quality controls. | Review before 9.3 |
 | 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2E |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
@@ -134,11 +139,40 @@ Run [the graphics experiments](PERFORMANCE.md#d-reduce-assembly-and-graphics-cos
 
 **Review checkpoint** — [D3 evidence and limitations](PERFORMANCE.md#92d3-frame-priorities-and-review). Independent callbacks already put foreground work first in both desktop pointer controls. Priority sorting had mixed results and touch reopen during gathering went from 72 to 96 ms in the combined screen. Keep the development controls and the C3 runtime. Preserve the original Assembly latency and dense motion gates. Review the Composition scroll handoff, upstream differences, delivery, presentation and device evidence before advancing.
 
-## 9.2E · Scaling and invalidation
+## 9.2E · Menu latency and rendering costs
+
+Start with what a person does on the docs site. Use `df7134a` as the source reference. Its production runtime matches C3 `fix1`. Preserve the [earlier artifacts](PERFORMANCE.md#exact-artifacts), [D3 workload correction](PERFORMANCE.md#92d3-frame-priorities-and-review) and the [responsiveness objectives](#responsiveness-objectives). Keep default Cojeev motion, accessibility and Rust-owned rendering.
+
+**Working method.** Limit initial exploration to ten minutes per wave. Start with the cheapest control that could disprove one hypothesis. Report the finding and implement the smallest supported change or record why the experiment stops. Reuse matching builds and run [focused checks](#verification-throughout-phase-9). Reserve [paired acceptance runs](#92c3--validation-and-performance-acceptance) for viable changes on the affected paths. Keep each candidate independently reversible. A negative result can end a wave while the underlying performance issue remains open.
+
+| Review dimension | Evidence needed to retain a change |
+| --- | --- |
+| Correctness | Preserve placement, intermediate geometry, keyboard, focus, touch, dismissal, selection, scroll and user motion preferences. Keep failed samples. |
+| Responsiveness | Report queueing, processing, usable target and visible feedback separately. Block adoption on a reproducible regression. Keep uncertain tradeoffs experimental. |
+| Efficiency | Measure CPU time, allocations, DOM work, retained memory and bundle cost where available. A repeatable resource saving can stand on its own if responsiveness and fidelity hold. |
+| Scalability | Vary mounted, visible and active counts independently. Check wake-up, settling and cleanup. |
+
+Record the reference, candidate, sample sizes, failures, retained benefits and remaining risks in [PERFORMANCE.md](PERFORMANCE.md). For each wave, keep a tested fix, revert an unsuccessful candidate or defer a conditional change with its evidence. Do not combine unproven changes.
+
+### 9.2E0 · Published docs and measurement
+
+1. Start with the [published Composition Variant and Sort notes interactions](PERFORMANCE.md#92e0-measurement-contract). Compare a live page visit, a verified snapshot served locally and a matched local release. Separate startup from interaction. Record any unavailable condition and continue with the verified controls.
+2. Change one source of work at a time. Compare standalone Select, the same control in the docs host, idle Composition, Assembly’s initial scattered state with particles, confirmed Replay gathering and the settled state. Keep the embedded DropdownMenu as a separate control. Use the [D3 fixture](../tools/perf/d3-fixture.mjs) to verify state. Only the hero auto-gathers.
+3. Compare a minimally observed input with the full probe and record the overlay lifecycle. Keep full correctness checks. Identify which interval dominates on each affected route and input type, or state exactly what prevents attribution. Choose the first E1 edit from those results.
+
+### 9.2E1 · Overlay lifecycle
+
+Trace [Select](../crates/ariadyne-ui/src/ui/select.rs), [shared menu logic](../crates/ariadyne-ui/src/ui/menu_shared.rs), [positioning](../crates/ariadyne-ui/src/motion/browser/position.rs) and [appearance](../crates/ariadyne-ui/src/motion/browser/flow_presence.rs). Separate mount and item registration, sizing passes, highlight and focus, first feedback, exit, re-entry and cleanup. Check whether the next input reverses a mounted exit or builds a new instance.
+
+Test one attributable cost, such as duplicated setup or a synchronous measurement after a write. Preserve first placement, collision handling, typeahead, focus return and rapid reversal. If remount dominates, compare bounded reuse during exit and prove cleanup after close. Avoid keeping hidden menus mounted or moving the cost into startup. Recheck the published complaint locally on both Select and DropdownMenu, including the Assembly immediate reopen guard.
+
+### 9.2E2 · Scaling and invalidation
 
 **Question.** How much work does an unrelated mounted control add to one interaction? The [morph tick](../crates/ariadyne-ui/src/motion/browser/morph.rs) still collects and visits live hosts. At `45531ca` a document observer invalidates cached positions on paired removals and insertions. The equal-size sibling move was reproduced and corrected. Treat the cases below as tests of the remaining assumptions.
 
-**Scale.** Extend the [C2 fixture](../apps/gallery/src/c2_fixture.rs) from 10, 100 and 500 to 1,000, 2,500 and 5,000 mounted hosts. Start with one active surface. Hold the viewport and input path constant and match the visible count where possible. Vary active count separately, including zero. Test idle, pointer proximity, keyboard press, scrolling and unrelated row churn. Record connected hosts, visits, actual reads, body steps, path writes, allocations, frame work, input p95 and memory after warm-up. Report resource limits and failed runs. Keep mounted controls distinct from logical records in 9.3.
+**Prove the workload.** The [C2 fixture](../apps/gallery/src/c2_fixture.rs) clamps counts to 1,000 and the [runner](../tools/c2-morph/run.mjs) stops at 500. Extend both, preserve the small controls and reject mismatches between requested and observed counts. Check 500, 1,000, 2,500 and 5,000 connected hosts with 100 visible and the same viewport and input path. Separate zero, one and dense activity. Count the actual active bodies. Log resource limits and incomplete runs. The 10,000 logical records in 9.3 are a separate workload.
+
+Measure collection, connectivity, repaint filtering, geometry reads and drawing separately during idle, pointer proximity, keyboard press, scroll and unrelated row churn. Record visits, body steps, path writes, allocations, frame work, input p95 and memory after warm-up. A high visit count alone cannot establish a bottleneck.
 
 Use a small fixture to isolate position, dimensions, geometry, paint and interaction changes. Give each cached value an owner, a list of dependencies and a test that changes just one dependency. Use existing CSS and controls in 9.2E. Repeat the relevant cases in 9.3–9.5 as the real dashboard, scopes and surface treatments land.
 
@@ -152,6 +186,26 @@ Use a small fixture to isolate position, dimensions, geometry, paint and interac
 | Pointer, focus, press, cancellation and visibility changes | Wake affected motion and settle it again | No missed wake-up, stale frame or recurring work after rest. |
 
 **Decision.** Keep the current scan if it meets the budgets and traversal is a minor cost. If traversal dominates with fixed activity, compare a bounded set of active and invalidated hosts with the scan. Coalesce changes, read geometry before writes and preserve same-frame theme paint and group ordering. If frequent document-wide invalidation dominates, narrow its scope first. If active drawing dominates, profile contour construction, formatting and paint instead. Keep the existing implementation as the rollback reference. Require a repeatable gain beyond noise with no missed wake-ups, accumulation of resources or fidelity loss before adopting a replacement.
+
+### 9.2E3 · Shared animated geometry
+
+Profile [particle frame reads](../crates/ariadyne-ui/src/ui/organism_composition.rs), parsing and map construction independently. The [D3 trace](PERFORMANCE.md#92d3-frame-priorities-and-review) counts property reads across documents. Establish their cost on the affected frame before introducing a buffer.
+
+The [frame driver](../crates/ariadyne-ui/src/motion/browser/frame.rs) runs repeating paints before lane updates. Check particle targets against the HTML pose after all updates in the same frame, including rotation, resize, element replacement and interrupted Replay. Draw-time agreement alone can miss a one-frame offset. If measured cost warrants it, compare one Rust-owned pose per part and frame with the existing CSS path. Verify CPU, memory, cleanup, intermediate pixels and alignment before retaining it.
+
+### 9.2E4 · Rendering efficiency
+
+Revisit the [D2 serializer](PERFORMANCE.md#92d2-dense-svg-motion) in isolation only if serialization is still material. Use [path comparisons](../tools/c2-morph/path-control.mjs), sparse and dense frame intervals, real-page startup, immediate touch and matched-cadence opens. Keep dismissal and actual spacing in the report. A matched result cannot erase a slower immediate reopen.
+
+If paint or raster dominates after attribution, compare equivalent dense decorative contours in a development fixture. Keep CSS for simple surfaces, SVG as the outline reference, semantic HTML controls and existing Canvas and WebGL owners. Require a measured advantage, parity, bounded memory and a Wasm cost decision before changing any rendering backend.
+
+### 9.2E5 · Low-end hardware and quality
+
+Use the [9.1 device checks](PERFORMANCE.md#outstanding-hardware-and-browser-gaps-91-validation-stays-open) on the retained build. Record physical device, browser, refresh rate, power conditions, presented frames and resource use where available. Report desktop throttling and touch emulation separately. Keep unavailable evidence open.
+
+If full fidelity still misses the budget on modest hardware, compare explicit lighter decoration in isolation. Consider particle density, ambient updates and backing resolution before control geometry. Preserve the full default, direct feedback, focus, hit targets and reduced motion. Treat Full, Balanced, Lightweight and Auto as options to evaluate. Defer a public API and automatic switching until device evidence supports them, including stable transitions and user override.
+
+**Review before 9.3.** Reconcile [9.1 validation](#execution-order), the original published complaint, Assembly reopen, Composition scroll, upstream differences, dense motion, delivery size and presentation evidence. Record what shipped locally, what remains experimental and which gaps block progression. Stop for review before building the reference workflows.
 
 ## How the parts fit
 
