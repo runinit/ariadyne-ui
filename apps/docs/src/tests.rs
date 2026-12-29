@@ -473,3 +473,38 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
         assert!(dialog_page.contains(slot), "dialog page missing {slot}");
     }
 }
+
+#[test]
+fn workflows_route_renders_all_four_reference_workflows_via_ssr() {
+    let html = render_route("/workflows");
+    for expected in [
+        r#"data-testid="wf-presentation-bar""#,
+        r#"data-testid="wf-theme-scope""#,
+        r#"data-slot="theme-scope""#,
+        r#"data-testid="wf-theme-paper""#,
+        r#"data-testid="wf-theme-tide""#,
+        r#"data-testid="wf-theme-rose-pine""#,
+        r#"data-testid="wf-theme-rose-pine-moon""#,
+        r#"data-testid="wf-theme-custom""#,
+        r#"data-testid="wf-density-compact""#,
+        r#"data-testid="wf-motion-reduced""#,
+        r#"data-testid="wf-surface-cut-toggle""#,
+        "Atelier (custom)",
+        ariadyne_ui::theme::ROSE_PINE_ATTRIBUTION,
+        r#"data-testid="dashboard-rows-table""#,
+        r#"data-testid="dashboard-live-tick""#,
+        "widget=workflow-dashboard-chart",
+        r#"data-testid="order-price-tick""#,
+        r#"data-testid="order-price-input-0""#,
+        r#"data-testid="login-email""#,
+        r#"data-testid="login-password""#,
+        r#"data-testid="login-reveal-toggle""#,
+        r#"data-testid="msf-step-indicator""#,
+        r#"data-testid="msf-name""#,
+    ] {
+        assert!(
+            html.contains(expected),
+            "/workflows SSR render missing {expected}"
+        );
+    }
+}

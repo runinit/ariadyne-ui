@@ -86,7 +86,13 @@ fn all_late_examples_and_widgets() -> Result<(), serde_json::Error> {
         }
     }
     assert_eq!(count, 250);
-    for widget in ["hero-assembly", "shape-playground", "pigment", "atmosphere"] {
+    for widget in [
+        "hero-assembly",
+        "shape-playground",
+        "pigment",
+        "atmosphere",
+        "workflow-dashboard-chart",
+    ] {
         check(EmbedConfig {
             widget: Some(widget.into()),
             ..Default::default()
