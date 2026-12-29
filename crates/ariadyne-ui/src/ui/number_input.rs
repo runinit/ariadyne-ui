@@ -345,7 +345,13 @@ pub fn NumberInput(
 
     let options = format.clone().unwrap_or_default();
     let formatter = NumberFormatter::new(&locale, &options);
-    let display_text = finite.map_or_else(|| placeholder.clone(), |v| formatter.format(v));
+    let display_value = finite.filter(|_| !invalid());
+    let fallback = if invalid() {
+        draft_text.clone()
+    } else {
+        placeholder.clone()
+    };
+    let display_text = display_value.map_or_else(|| fallback.clone(), |v| formatter.format(v));
     let number_length = display_text.chars().count().max(1);
 
     let locale_for_step = locale.clone();
@@ -355,6 +361,7 @@ pub fn NumberInput(
     let locale_for_blur = locale.clone();
     let locale_for_key = locale.clone();
     let locale_for_reset = locale.clone();
+    let locale_for_scrub_down = locale.clone();
     let locale_for_scrub_move = locale.clone();
 
     let commit = use_callback(move |next: Option<f64>| {
@@ -372,12 +379,12 @@ pub fn NumberInput(
         if is_disabled || is_readonly {
             return;
         }
-        let parsed = parse_number_input(&draft.peek(), &locale_for_step);
+        let Some(parsed) = parse_number_input(&draft.peek(), &locale_for_step) else {
+            invalid.set(true);
+            return;
+        };
         let base = if *focused.peek() {
-            match parsed {
-                Some(Some(n)) => Some(n),
-                _ => finite,
-            }
+            parsed.or(finite)
         } else {
             finite
         };
@@ -583,6 +590,7 @@ pub fn NumberInput(
                 .map_or_else(|| draft.peek().clone(), HtmlInputElement::value);
             #[cfg(not(target_arch = "wasm32"))]
             let text = draft.peek().clone();
+            draft.set(text.clone());
             if let Some(next) = parse_number_input(&text, &locale_for_comp) {
                 commit.call(next);
             }
@@ -603,17 +611,15 @@ pub fn NumberInput(
             #[cfg(not(target_arch = "wasm32"))]
             let text = draft.peek().clone();
             let parsed = parse_number_input(&text, &locale_for_blur);
-            let next = match parsed {
-                Some(Some(n)) => Some(clamp_to_bounds(n, min, max)),
-                Some(None) => None,
-                None => finite,
-            };
-            if parsed.is_some() {
+            let next_draft = if let Some(value) = parsed {
+                let next = value.map(|n| clamp_to_bounds(n, min, max));
                 commit.call(next);
-            }
-            let next_draft = raw_text(if controlled { finite } else { next }, &locale_for_blur);
+                raw_text(if controlled { finite } else { next }, &locale_for_blur)
+            } else {
+                text
+            };
+            invalid.set(parsed.is_none());
             draft.set(next_draft.clone());
-            invalid.set(false);
             #[cfg(target_arch = "wasm32")]
             sync_input_dom(&input_ref.peek(), &next_draft, &locale_for_blur);
             if let Some(handler) = onblur {
@@ -703,6 +709,7 @@ pub fn NumberInput(
             onpointerdown: move |event: PointerEvent| {
                 if is_disabled
                     || is_readonly
+                    || parse_number_input(&draft.peek(), &locale_for_scrub_down).is_none()
                     || event.data().trigger_button() != Some(dioxus::html::input_data::MouseButton::Primary)
                     || !event.data().is_primary()
                 {
@@ -846,8 +853,8 @@ pub fn NumberInput(
                     title: display_text,
                     style: "--number-length:{number_length}",
                     AnimatedNumber {
-                        value: finite.unwrap_or(f64::NAN),
-                        fallback: placeholder,
+                        value: display_value.unwrap_or(f64::NAN),
+                        fallback,
                         locale,
                         format,
                         treatment,

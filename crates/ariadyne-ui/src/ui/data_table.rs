@@ -222,36 +222,30 @@ pub(crate) fn next_sort_state(current: Option<&DataTableSort>, column_id: &str) 
     }
 }
 
-/// Compares two sort values using numeric ordering when both are numbers, and case-insensitive
-/// text ordering otherwise (with lowercase sorting before uppercase to match `localeCompare`).
-pub(crate) fn compare_sort_values(a: &DataTableSortValue, b: &DataTableSortValue) -> Ordering {
-    match (a, b) {
-        (DataTableSortValue::Number(x), DataTableSortValue::Number(y)) => {
-            if x.is_finite() && y.is_finite() {
-                x.partial_cmp(y).unwrap_or(Ordering::Equal)
-            } else {
-                x.total_cmp(y)
-            }
-        }
-        (DataTableSortValue::Text(sa), DataTableSortValue::Text(sb)) => compare_text_locale(sa, sb),
-        _ => {
-            let sa = sort_value_as_text(a);
-            let sb = sort_value_as_text(b);
-            compare_text_locale(&sa, &sb)
-        }
-    }
-}
+/// Orders finite numbers before text ascending, keeping non-finite keys last in either direction.
+pub(crate) fn compare_sort_values(
+    a: &DataTableSortValue,
+    b: &DataTableSortValue,
+    direction: DataTableSortDirection,
+) -> Ordering {
+    use DataTableSortValue::{Number, Text};
 
-fn sort_value_as_text(value: &DataTableSortValue) -> String {
-    match value {
-        DataTableSortValue::Number(n) => {
-            if n.fract() == 0.0 && n.is_finite() {
-                format!("{}", *n as i64)
-            } else {
-                n.to_string()
-            }
-        }
-        DataTableSortValue::Text(s) => s.clone(),
+    let non_finite = |key: &DataTableSortValue| matches!(key, Number(x) if !x.is_finite());
+    match (non_finite(a), non_finite(b)) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        (false, false) => {}
+    }
+    let order = match (a, b) {
+        (Number(x), Number(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
+        (Number(_), Text(_)) => Ordering::Less,
+        (Text(_), Number(_)) => Ordering::Greater,
+        (Text(sa), Text(sb)) => compare_text_locale(sa, sb),
+    };
+    match direction {
+        DataTableSortDirection::Asc => order,
+        DataTableSortDirection::Desc => order.reverse(),
     }
 }
 
@@ -303,13 +297,7 @@ pub(crate) fn sort_indices<T>(
             (idx, key)
         })
         .collect();
-    keyed.sort_by(|(_, a), (_, b)| {
-        let ord = compare_sort_values(a, b);
-        match direction {
-            DataTableSortDirection::Asc => ord,
-            DataTableSortDirection::Desc => ord.reverse(),
-        }
-    });
+    keyed.sort_by(|(_, a), (_, b)| compare_sort_values(a, b, direction));
     keyed.into_iter().map(|(idx, _)| idx).collect()
 }
 
@@ -966,25 +954,81 @@ mod tests {
     }
 
     #[test]
+    fn mixed_sort_keys_have_a_transitive_order_in_both_directions() {
+        use DataTableSortDirection::{Asc, Desc};
+        use DataTableSortValue::{Number, Text};
+
+        let keys = [
+            Number(-10.0),
+            Number(-0.0),
+            Number(0.0),
+            Number(2.0),
+            Number(10.0),
+            Text("15".into()),
+            Text("2".into()),
+            Text("alpha".into()),
+            Text("Alpha".into()),
+            Number(f64::NAN),
+            Number(f64::INFINITY),
+            Number(f64::NEG_INFINITY),
+        ];
+        for direction in [Asc, Desc] {
+            let cmp = |a, b| compare_sort_values(a, b, direction);
+            for a in &keys {
+                assert_eq!(cmp(a, a), Ordering::Equal);
+                for b in &keys {
+                    let ab = cmp(a, b);
+                    assert_eq!(ab, cmp(b, a).reverse());
+                    for c in &keys {
+                        let bc = cmp(b, c);
+                        if ab.is_le() && bc.is_le() {
+                            assert_eq!(cmp(a, c), ab.then(bc), "{direction:?} {a:?} {b:?} {c:?}");
+                        }
+                    }
+                }
+            }
+            for a in &keys[9..] {
+                for b in &keys[9..] {
+                    assert_eq!(cmp(a, b), Ordering::Equal);
+                }
+            }
+            let sorted = sort_indices(
+                &[9, 3, 5, 11, 4, 2, 7, 0, 10, 6, 1, 8],
+                &keys,
+                direction,
+                Clone::clone,
+            );
+            let expected = match direction {
+                Asc => [0, 2, 1, 3, 4, 5, 6, 7, 8, 9, 11, 10],
+                Desc => [8, 7, 6, 5, 4, 3, 2, 1, 0, 9, 11, 10],
+            };
+            assert_eq!(sorted, expected);
+        }
+    }
+
+    #[test]
     fn compare_sort_values_orders_numbers_and_text() {
         assert_eq!(
             compare_sort_values(
                 &DataTableSortValue::Number(2.0),
-                &DataTableSortValue::Number(10.0)
+                &DataTableSortValue::Number(10.0),
+                DataTableSortDirection::Asc,
             ),
             Ordering::Less
         );
         assert_eq!(
             compare_sort_values(
                 &DataTableSortValue::Text("alpha".into()),
-                &DataTableSortValue::Text("Beta".into())
+                &DataTableSortValue::Text("Beta".into()),
+                DataTableSortDirection::Asc,
             ),
             Ordering::Less
         );
         assert_eq!(
             compare_sort_values(
                 &DataTableSortValue::Text("note".into()),
-                &DataTableSortValue::Text("Note".into())
+                &DataTableSortValue::Text("Note".into()),
+                DataTableSortDirection::Asc,
             ),
             Ordering::Less
         );

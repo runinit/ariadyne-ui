@@ -1093,7 +1093,7 @@ pub(crate) fn parse_number_input(text: &str, locale: &str) -> Option<Option<f64>
         return Some(None);
     }
     let formatter = NumberFormatter::new(locale, &NumberFormatOptions::default());
-    let parts = formatter.format_to_parts(-12345.6);
+    let parts = formatter.format_to_parts(-1_234_567.8);
     let decimal = parts
         .iter()
         .find(|p| p.kind == "decimal")
@@ -1106,68 +1106,91 @@ pub(crate) fn parse_number_input(text: &str, locale: &str) -> Option<Option<f64>
         .iter()
         .find(|p| p.kind == "minusSign")
         .map_or("-", |p| p.value.as_str());
-    let mut normalized: String = trimmed
-        .chars()
-        .filter(|c| !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}'))
-        .collect();
-    if let Some(group) = group {
-        normalized = normalized.replace(group, "");
+    let mut widths = parts
+        .iter()
+        .rev()
+        .filter(|part| part.kind == "integer")
+        .map(|part| part.value.chars().count());
+    let (primary, secondary) = match (widths.next(), widths.next(), widths.next()) {
+        (Some(last), Some(middle), Some(_)) => (last, middle),
+        _ => (3, 3),
+    };
+
+    let mut normalized = trimmed
+        .replace(['\u{061c}', '\u{200e}', '\u{200f}'], "")
+        .replace(minus, "-");
+    if !normalized.is_ascii() {
+        for digit in 0..10 {
+            let glyph = formatter.format(digit as f64);
+            if !glyph.is_ascii() {
+                normalized = normalized.replace(&glyph, &digit.to_string());
+            }
+        }
     }
-    normalized = normalized.replace(decimal, ".").replace(minus, "-");
-    let digits = NumberFormatter::new(
-        locale,
-        &NumberFormatOptions {
-            use_grouping: Some(false),
-            ..Default::default()
-        },
-    );
-    for digit in 0..10 {
-        normalized = normalized.replace(&digits.format(digit as f64), &digit.to_string());
-    }
-    if !is_valid_number_syntax(&normalized) {
-        return None;
-    }
-    let value = normalized.parse::<f64>().ok()?;
-    value.is_finite().then_some(Some(value))
+    parse_localized_digits(normalized, decimal, group, primary, secondary).map(Some)
 }
 
-fn is_valid_number_syntax(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    if matches!(bytes.get(i), Some(b'+' | b'-')) {
-        i += 1;
+fn parse_localized_digits(
+    mut normalized: String,
+    decimal: &str,
+    group: Option<&str>,
+    primary: usize,
+    secondary: usize,
+) -> Option<f64> {
+    if let Some(space @ (" " | "\u{00a0}" | "\u{202f}")) = group {
+        normalized = normalized.replace([' ', '\u{00a0}', '\u{202f}'], space);
     }
-    let int_start = i;
-    while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-        i += 1;
-    }
-    let has_int = i > int_start;
-    let mut has_frac = false;
-    if bytes.get(i) == Some(&b'.') {
-        i += 1;
-        let frac_start = i;
-        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-            i += 1;
+    let unsigned = normalized.strip_prefix(['+', '-']).unwrap_or(&normalized);
+    let (mantissa, exponent) = if let Some((mantissa, exponent)) = unsigned.split_once(['e', 'E']) {
+        let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
         }
-        has_frac = i > frac_start;
+        (mantissa, exponent)
+    } else {
+        (unsigned, "")
+    };
+    let (integer, fraction) = mantissa.split_once(decimal).unwrap_or((mantissa, ""));
+    if !fraction.bytes().all(|b| b.is_ascii_digit()) || (integer.is_empty() && fraction.is_empty())
+    {
+        return None;
     }
-    if !has_int && !has_frac {
-        return false;
+
+    // Validate separators before removing them. A pasted decimal can be the local group mark.
+    let mut ascii = String::with_capacity(normalized.len());
+    if normalized.starts_with('-') {
+        ascii.push('-');
     }
-    if matches!(bytes.get(i), Some(b'e' | b'E')) {
-        i += 1;
-        if matches!(bytes.get(i), Some(b'+' | b'-')) {
-            i += 1;
+    if let Some(group) = group.filter(|g| integer.contains(*g)) {
+        let mut chunks = integer.split(group).enumerate().peekable();
+        while let Some((index, chunk)) = chunks.next() {
+            let valid_width = if index == 0 {
+                (1..=secondary).contains(&chunk.len())
+            } else if chunks.peek().is_none() {
+                chunk.len() == primary
+            } else {
+                chunk.len() == secondary
+            };
+            if !valid_width || !chunk.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            ascii.push_str(chunk);
         }
-        let exp_start = i;
-        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-            i += 1;
-        }
-        if i == exp_start {
-            return false;
-        }
+    } else if integer.bytes().all(|b| b.is_ascii_digit()) {
+        ascii.push_str(integer);
+    } else {
+        return None;
     }
-    i == bytes.len()
+    if !fraction.is_empty() {
+        ascii.push('.');
+        ascii.push_str(fraction);
+    }
+    if !exponent.is_empty() {
+        ascii.push('e');
+        ascii.push_str(exponent);
+    }
+    let value = ascii.parse::<f64>().ok()?;
+    value.is_finite().then_some(value)
 }
 
 /// Editable text preserving the number's full significant precision, including scientific notation.
@@ -1298,6 +1321,76 @@ mod tests {
         assert_eq!(step_number(Some(0.3), 1, 0.1, Some(0.0), Some(0.35)), 0.35);
         assert_eq!(step_number(None, 1, 2.0, Some(3.0), Some(9.0)), 3.0);
         assert_eq!(step_number(Some(5.0), -1, 2.0, Some(3.0), Some(9.0)), 3.0);
+    }
+
+    #[test]
+    fn localized_groups_and_exponents_preserve_the_value() {
+        for (locale, grouped, plain) in [
+            ("en-US", "1,234,567.8", "1234567.8"),
+            ("de-DE", "1.234.567,8", "1234567,8"),
+            ("hi-IN", "12,34,567.8", "1234567.8"),
+            ("ar-EG", "١٬٢٣٤٬٥٦٧٫٨", "١٢٣٤٥٦٧٫٨"),
+        ] {
+            for text in [grouped, plain] {
+                assert_eq!(
+                    parse_number_input(text, locale),
+                    Some(Some(1_234_567.8)),
+                    "{locale} {text}"
+                );
+            }
+        }
+        for (locale, text, expected) in [
+            ("en-US", "+1,234.5e-2", 12.345),
+            ("de-DE", "-1.234,5E+2", -123450.0),
+            ("hi-IN", "1,23,45,678e0", 12345678.0),
+            ("ar-EG", "\u{061c}-١٬٢٣٤٫٥e\u{200e}-٢\u{200f}", -12.345),
+            ("en-US", ".5", 0.5),
+            ("de-DE", "1,", 1.0),
+        ] {
+            assert_eq!(
+                parse_number_input(text, locale),
+                Some(Some(expected)),
+                "{locale} {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn space_grouping_accepts_spacing_variants_only_between_complete_groups() {
+        for space in [" ", "\u{00a0}", "\u{202f}"] {
+            let parse = |text| parse_localized_digits(text, ",", Some(space), 3, 3);
+            assert_eq!(
+                parse("1 234\u{00a0}567\u{202f}890,5".into()),
+                Some(1_234_567_890.5)
+            );
+            assert_eq!(parse("12 50".into()), None);
+            assert_eq!(parse("1  234".into()), None);
+            assert_eq!(parse("1,2 345".into()), None);
+        }
+    }
+
+    #[test]
+    fn malformed_groups_and_cross_locale_pastes_stay_drafts() {
+        for text in [
+            "1,,2", ",123", "123,", "1,2", "1,2345", "1234,567", "12,50", "1.2,3", "1,23,456",
+            "1,,234", "1,23x", "1 234", "1.2.3", "++1", "1-2", "1,+23", "-.e2", "1e+", "1e2e3",
+            "1e1,234", "1.2e3.4", "1e--2", "1e999",
+        ] {
+            assert_eq!(parse_number_input(text, "en-US"), None, "{text}");
+        }
+        for (locale, text) in [
+            ("de-DE", "12.50"),
+            ("de-DE", "1,23.4"),
+            ("de-DE", "1e1.234"),
+            ("hi-IN", "123,456"),
+            ("hi-IN", "1,234,567"),
+            ("hi-IN", "1,2,345"),
+            ("ar-EG", "١٢٬٥٠"),
+            ("ar-EG", "١٫٢٬٣"),
+            ("ar-EG", "12.50"),
+        ] {
+            assert_eq!(parse_number_input(text, locale), None, "{locale} {text}");
+        }
     }
 
     /// Ported from `upstream/tests/number-motion.test.ts`.

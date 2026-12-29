@@ -167,7 +167,14 @@ pub struct SliderRubberProfile {
     pub attachment: f64,
 }
 
+fn normalize_bounds(min: f64, max: f64) -> (f64, f64) {
+    let lo = if min.is_finite() { min } else { 0.0 };
+    let hi = if max.is_finite() { max } else { 100.0 };
+    if lo > hi { (hi, lo) } else { (lo, hi) }
+}
+
 fn clamp_finite(value: f64, min: f64, max: f64) -> f64 {
+    let (min, max) = normalize_bounds(min, max);
     if value.is_finite() {
         value.clamp(min, max)
     } else {
@@ -405,9 +412,32 @@ fn get_decimal_count(value: f64) -> usize {
     s.split_once('.').map_or(0, |(_, d)| d.len())
 }
 
+fn step_decimal_count(min: f64, step: f64) -> usize {
+    get_decimal_count(min).max(get_decimal_count(step))
+}
+
 fn round_value(value: f64, decimal_count: usize) -> f64 {
+    if decimal_count > 100 {
+        return value;
+    }
     let rounder = 10f64.powi(decimal_count as i32);
-    (value * rounder).round() / rounder
+    let scaled = value * rounder;
+    if scaled.is_finite() {
+        scaled.round() / rounder
+    } else {
+        value
+    }
+}
+
+fn snap_value_to_step(raw_value: f64, min: f64, max: f64, step: f64) -> f64 {
+    let steps = ((raw_value - min) / step).round();
+    let snapped = steps * step + min;
+    let value = if snapped.is_finite() {
+        round_value(snapped, step_decimal_count(min, step))
+    } else {
+        raw_value
+    };
+    clamp_finite(value, min, max)
 }
 
 fn linear_scale(input: (f64, f64), output: (f64, f64), value: f64) -> f64 {
@@ -471,8 +501,11 @@ fn has_min_steps_between_values(values: &[f64], min_steps_between_values: f64) -
 }
 
 fn get_next_step_value(value: f64, min: f64, step: f64, direction: f64, multiplier: f64) -> f64 {
-    let decimal_count = get_decimal_count(step);
+    let decimal_count = step_decimal_count(min, step);
     let steps_from_min = (value - min) / step;
+    if !steps_from_min.is_finite() {
+        return value;
+    }
     let nearest_steps = steps_from_min.round();
     let is_aligned =
         round_value(nearest_steps * step + min, decimal_count) == round_value(value, decimal_count);
@@ -483,7 +516,12 @@ fn get_next_step_value(value: f64, min: f64, step: f64, direction: f64, multipli
     } else {
         steps_from_min.floor()
     };
-    round_value(next_steps * step + min, decimal_count)
+    let next = next_steps * step + min;
+    if next.is_finite() {
+        round_value(next, decimal_count)
+    } else {
+        value
+    }
 }
 
 fn compute_selected_span(values: &[f64], min: f64, max: f64) -> f64 {
@@ -794,6 +832,12 @@ pub fn Slider(
     #[props(extends = GlobalAttributes, extends = span)]
     attributes: Vec<Attribute>,
 ) -> Element {
+    let (min, max) = normalize_bounds(min, max);
+    let step = if step.is_finite() && step > 0.0 {
+        step
+    } else {
+        1.0
+    };
     let (values_sig, set_values) = use_controlled(value, default_value, on_value_change);
     let values = values_sig();
     let vertical = orientation == SliderOrientation::Vertical;
@@ -1006,20 +1050,10 @@ pub fn Slider(
         let active_index = active_index.clone();
         let focus_thumb = focus_thumb.clone();
         move |raw_value: f64, at_index: usize, commit: bool, focus_visible: bool| {
-            let safe_step = if step.is_finite() && step > 0.0 {
-                step
-            } else {
-                1.0
-            };
-            let decimal_count = get_decimal_count(safe_step);
-            let snapped = round_value(
-                ((raw_value - min) / safe_step).round() * safe_step + min,
-                decimal_count,
-            );
-            let next_value = clamp_finite(snapped, min, max);
+            let next_value = snap_value_to_step(raw_value, min, max, step);
             let prev = latest_values.borrow().clone();
             let next = get_next_sorted_values(&prev, next_value, at_index);
-            if has_min_steps_between_values(&next, min_steps_between_thumbs * safe_step) {
+            if has_min_steps_between_values(&next, min_steps_between_thumbs * step) {
                 let new_index = next
                     .iter()
                     .position(|v| *v == next_value)
@@ -1328,15 +1362,9 @@ pub fn Slider(
                 let is_skip = is_page || event.modifiers().shift();
                 let multiplier = if is_skip { 10.0 } else { 1.0 };
                 let at_index = active_index.get();
-                let safe_step = if step.is_finite() && step > 0.0 {
-                    step
-                } else {
-                    1.0
-                };
                 let current_val = latest_values.borrow().get(at_index).copied();
                 if let Some(current_val) = current_val {
-                    let next =
-                        get_next_step_value(current_val, min, safe_step, step_dir, multiplier);
+                    let next = get_next_step_value(current_val, min, step, step_dir, multiplier);
                     update_values(next, at_index, true, true);
                 }
                 event.prevent_default();
@@ -1784,6 +1812,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn inverted_and_non_finite_bounds_are_safe_to_clamp() {
+        for (min, max, expected) in [
+            (100.0, 0.0, (0.0, 100.0)),
+            (f64::NAN, f64::INFINITY, (0.0, 100.0)),
+            (f64::NEG_INFINITY, -5.0, (-5.0, 0.0)),
+            (125.0, f64::NAN, (100.0, 125.0)),
+            (5.0, 5.0, (5.0, 5.0)),
+        ] {
+            assert_eq!(normalize_bounds(min, max), expected);
+            assert_eq!(clamp_finite(-200.0, min, max), expected.0);
+            assert_eq!(clamp_finite(200.0, min, max), expected.1);
+            assert_eq!(clamp_finite(f64::NAN, min, max), expected.0);
+        }
+    }
+
+    #[test]
+    fn stepping_and_snapping_keep_the_fractional_grid_origin() {
+        let mut value = 0.25;
+        for expected in [1.25, 2.25] {
+            value = get_next_step_value(value, 0.25, 1.0, 1.0, 1.0);
+            assert_eq!(value, expected);
+            assert_eq!(snap_value_to_step(value, 0.25, 10.0, 1.0), expected);
+            assert_eq!(snap_value_to_step(value - 0.3, 0.25, 10.0, 1.0), expected);
+        }
+        assert_eq!(get_next_step_value(value, 0.25, 1.0, -1.0, 1.0), 1.25);
+        assert_eq!(snap_value_to_step(0.34, 0.25, 1.0, 0.1), 0.35);
+        assert_eq!(snap_value_to_step(-1.0, 0.25, 1.0, 0.1), 0.25);
+        assert_eq!(snap_value_to_step(5.0, 0.25, 1.0, 0.1), 1.0);
+        assert_eq!(snap_value_to_step(1e-310, 0.0, 1.0, 1e-310), 1e-310);
+        assert_eq!(snap_value_to_step(0.5, 0.0, 1.0, 1e-310), 0.5);
+        assert_eq!(get_next_step_value(0.5, 0.0, 1e-310, 1.0, 1.0), 0.5);
+        assert_eq!(round_value(f64::MAX, 2), f64::MAX);
     }
 
     #[test]

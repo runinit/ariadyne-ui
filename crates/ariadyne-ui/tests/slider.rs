@@ -65,6 +65,19 @@ fn slider_emits_radix_single_thumb_markup_and_aria() {
 }
 
 #[test]
+fn inverted_bounds_render_ordered_aria_limits() {
+    let html = render(|| rsx! { Slider { min: 100.0, max: 0.0, value: vec![45.0] } });
+    assert_has(
+        &html,
+        &[
+            r#"aria-valuemin="0""#,
+            r#"aria-valuemax="100""#,
+            r#"aria-valuenow="45""#,
+        ],
+    );
+}
+
+#[test]
 fn slider_supports_multi_thumb_range_vertical_appearances_and_disabled() {
     let range = render(|| {
         rsx! {

@@ -179,6 +179,51 @@ fn disabled_picker_stays_closed_even_with_default_open() {
 }
 
 #[test]
+fn disabling_closes_an_open_picker_until_explicitly_reopened() {
+    fn flush(dom: &mut VirtualDom) {
+        // The close effect runs after the render that disabled the trigger.
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    }
+
+    type Controls = (Signal<bool>, Signal<Option<bool>>, Signal<Vec<bool>>);
+    let mut dom = VirtualDom::new(|| {
+        let disabled = use_signal(|| false);
+        let open = use_signal(|| None::<bool>);
+        let mut changes = use_signal(Vec::<bool>::new);
+        provide_context((disabled, open, changes));
+        rsx! {
+            DatePicker {
+                disabled,
+                open,
+                default_open: true,
+                on_open_change: move |next| changes.write().push(next),
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    flush(&mut dom);
+    let (mut disabled, mut open, changes) = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+    assert_has(&dioxus_ssr::render(&dom), &[r#"aria-expanded="true""#]);
+
+    dom.in_runtime(|| disabled.set(true));
+    flush(&mut dom);
+    assert_has(
+        &dioxus_ssr::render(&dom),
+        &[r#"aria-expanded="false""#, "disabled=true"],
+    );
+    dom.in_runtime(|| assert_eq!(changes.peek().as_slice(), &[false]));
+
+    dom.in_runtime(|| disabled.set(false));
+    flush(&mut dom);
+    assert_has(&dioxus_ssr::render(&dom), &[r#"aria-expanded="false""#]);
+    dom.in_runtime(|| open.set(Some(true)));
+    flush(&mut dom);
+    assert_has(&dioxus_ssr::render(&dom), &[r#"aria-expanded="true""#]);
+    dom.in_runtime(|| assert_eq!(changes.peek().as_slice(), &[false]));
+}
+
+#[test]
 fn appearance_radius_and_caller_overrides_apply() {
     let html = render(|| {
         rsx! {

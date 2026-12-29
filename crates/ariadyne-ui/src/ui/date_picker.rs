@@ -201,6 +201,30 @@ fn CalendarAutoFocus(mut calendar_el: Signal<Option<web_sys::Element>>) -> Eleme
     rsx! {}
 }
 
+// Calendar events can still arrive while a disabled popover is exiting.
+fn use_picker_selection<T: Clone + PartialEq + 'static>(
+    disabled: ReadSignal<bool>,
+    controlled: Option<ReadSignal<T>>,
+    default: T,
+    on_change: Callback<T>,
+) -> (Memo<T>, Callback<T>) {
+    let mut internal = use_signal(move || default);
+    let current = use_memo(move || match controlled {
+        Some(value) => value(),
+        None => internal(),
+    });
+    let change = use_callback(move |next: T| {
+        if *disabled.peek() {
+            return;
+        }
+        if controlled.is_none() {
+            internal.set(next.clone());
+        }
+        on_change.call(next);
+    });
+    (current, change)
+}
+
 /// Interactive trigger + popover calendar field supporting `single`, `range`, and `multiple`
 /// date selection.
 #[component]
@@ -247,9 +271,9 @@ pub fn DatePicker(
     /// Placeholder text shown when no date is selected.
     #[props(default)]
     placeholder: Option<String>,
-    /// Disables the trigger and prevents opening the popover.
+    /// Closes the popover and prevents opening or changing the selection while disabled.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Custom formatter used for each day in the trigger summary.
     #[props(default)]
     format_date: Option<Callback<CalendarDate, String>>,
@@ -274,29 +298,29 @@ pub fn DatePicker(
     attributes: Vec<Attribute>,
 ) -> Element {
     let (open_state, set_open_state) = use_controlled(open, default_open, on_open_change);
-    let popover_open = use_memo(move || Some(!disabled && open_state()));
-    let set_open = use_callback(move |next: bool| {
-        if !disabled {
-            set_open_state.call(next);
+    let popover_open = use_memo(move || Some(!disabled() && open_state()));
+    use_effect(move || {
+        if disabled() && *open_state.peek() {
+            set_open_state.call(false);
         }
     });
+    let set_open = use_callback(move |next: bool| {
+        if *disabled.peek() {
+            return;
+        }
+        set_open_state.call(next);
+    });
 
-    let mut internal_single = use_signal(move || default_date);
-    let mut internal_range = use_signal(move || default_range);
-    let mut internal_dates = use_signal(move || default_dates.clone().unwrap_or_default());
-
-    let current_single = use_memo(move || match date {
-        Some(sig) => sig(),
-        None => internal_single(),
-    });
-    let current_range = use_memo(move || match range {
-        Some(sig) => sig(),
-        None => internal_range(),
-    });
-    let current_dates = use_memo(move || match dates {
-        Some(sig) => sig(),
-        None => internal_dates(),
-    });
+    let (current_single, change_single) =
+        use_picker_selection(disabled, date, default_date, on_date_change);
+    let (current_range, change_range) =
+        use_picker_selection(disabled, range, default_range, on_range_change);
+    let (current_dates, change_dates) = use_picker_selection(
+        disabled,
+        dates,
+        default_dates.unwrap_or_default(),
+        on_dates_change,
+    );
 
     let placeholder_text = placeholder.unwrap_or_else(|| DEFAULT_PLACEHOLDER.to_string());
     let clear_text = clear_label.unwrap_or_else(|| DEFAULT_CLEAR_LABEL.to_string());
@@ -370,7 +394,7 @@ pub fn DatePicker(
             div { ..root_attrs,
                 DatePickerTrigger {
                     appearance,
-                    disabled,
+                    disabled: disabled(),
                     attributes: trigger_attributes,
                     Icon { icon: icons::CALENDAR }
                     span { "data-value": "", "{summary}" }
@@ -388,29 +412,18 @@ pub fn DatePicker(
                             mode,
                             selected: (mode == CalendarMode::Single).then_some(current_single.into()),
                             on_select: move |next| {
-                                if date.is_none() {
-                                    internal_single.set(next);
-                                }
-                                on_date_change.call(next);
+                                change_single.call(next);
                                 set_open.call(false);
                             },
                             selected_range: (mode == CalendarMode::Range).then_some(current_range.into()),
                             on_select_range: move |next| {
-                                if range.is_none() {
-                                    internal_range.set(next);
-                                }
-                                on_range_change.call(next);
+                                change_range.call(next);
                                 if next.is_some_and(|r| r.from.is_some() && r.to.is_some()) {
                                     set_open.call(false);
                                 }
                             },
                             selected_dates: (mode == CalendarMode::Multiple).then_some(current_dates.into()),
-                            on_select_dates: move |next: Vec<CalendarDate>| {
-                                if dates.is_none() {
-                                    internal_dates.set(next.clone());
-                                }
-                                on_dates_change.call(next);
-                            },
+                            on_select_dates: change_dates,
                             month: controlled_month,
                             default_month: resolved_default_month,
                             on_month_change: calendar_props.on_month_change,
@@ -437,27 +450,15 @@ pub fn DatePicker(
                         Button {
                             size: ButtonSize::Sm,
                             variant: ButtonVariant::Ghost,
-                            disabled: clear_disabled,
+                            disabled: disabled() || clear_disabled,
                             onclick: move |_| {
+                                if *disabled.peek() {
+                                    return;
+                                }
                                 match mode {
-                                    CalendarMode::Single => {
-                                        if date.is_none() {
-                                            internal_single.set(None);
-                                        }
-                                        on_date_change.call(None);
-                                    }
-                                    CalendarMode::Range => {
-                                        if range.is_none() {
-                                            internal_range.set(None);
-                                        }
-                                        on_range_change.call(None);
-                                    }
-                                    CalendarMode::Multiple => {
-                                        if dates.is_none() {
-                                            internal_dates.set(Vec::new());
-                                        }
-                                        on_dates_change.call(Vec::new());
-                                    }
+                                    CalendarMode::Single => change_single.call(None),
+                                    CalendarMode::Range => change_range.call(None),
+                                    CalendarMode::Multiple => change_dates.call(Vec::new()),
                                 }
                                 set_open.call(false);
                             },
@@ -466,6 +467,7 @@ pub fn DatePicker(
                         if mode == CalendarMode::Multiple {
                             Button {
                                 size: ButtonSize::Sm,
+                                disabled: disabled(),
                                 onclick: move |_| set_open.call(false),
                                 "{done_text}"
                             }
@@ -597,6 +599,38 @@ mod tests {
 
     fn d(year: i32, month: u8, day: u8) -> CalendarDate {
         CalendarDate::new(year, month, day).unwrap_or(CalendarDate { year, month, day })
+    }
+
+    #[test]
+    fn pending_selection_and_clear_callbacks_observe_disabled_before_rerender() {
+        type Controls = (Signal<bool>, Callback<Option<CalendarDate>>, Signal<usize>);
+        let mut dom = VirtualDom::new(|| {
+            let disabled = use_signal(|| false);
+            let mut calls = use_signal(|| 0usize);
+            let on_change = use_callback(move |_| calls += 1);
+            let (current, change) =
+                use_picker_selection(disabled.into(), None, Some(d(2026, 9, 12)), on_change);
+            provide_context((disabled, change, calls));
+            let summary = format_summary_single(current(), "Empty", format_date_default);
+            rsx! { "{summary}" }
+        });
+        dom.rebuild_in_place();
+        let (mut disabled, change, calls) = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+        dom.in_runtime(|| {
+            disabled.set(true);
+            change.call(Some(d(2026, 9, 13)));
+            change.call(None);
+            assert_eq!(*calls.peek(), 0);
+        });
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        assert!(dioxus_ssr::render(&dom).contains("12 Sept 2026"));
+        dom.in_runtime(|| {
+            disabled.set(false);
+            change.call(Some(d(2026, 9, 13)));
+            assert_eq!(*calls.peek(), 1);
+        });
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        assert!(dioxus_ssr::render(&dom).contains("13 Sept 2026"));
     }
 
     #[test]
