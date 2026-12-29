@@ -139,17 +139,48 @@ struct PresenceInner {
     disposed: Cell<bool>,
     default_on_exit: Option<Rc<dyn Fn()>>,
     slide_metrics: RefCell<SlideMetrics>,
+    last_exit_var: RefCell<Option<String>>,
+    last_opacity: RefCell<Option<String>>,
+    last_scale: RefCell<Option<String>>,
+    last_translate: RefCell<Option<String>>,
     exit_timer: RefCell<Option<Timer>>,
     lane: RefCell<Option<Rc<LiveLane>>>,
 }
 
 impl PresenceInner {
+    fn write_cached(&self, slot: &RefCell<Option<String>>, property: &'static str, value: &str) {
+        let mut guard = slot.borrow_mut();
+        if guard.as_deref() == Some(value) {
+            return;
+        }
+        let style = self.el.style();
+        let _ = if value.is_empty() {
+            style.remove_property(property).map(|_| ())
+        } else {
+            style.set_property(property, value)
+        };
+        match guard.as_mut() {
+            Some(buf) => {
+                buf.clear();
+                buf.push_str(value);
+            }
+            None => *guard = Some(value.to_owned()),
+        }
+    }
+
+    fn reset_paint_cache(&self) {
+        *self.last_opacity.borrow_mut() = None;
+        *self.last_scale.borrow_mut() = None;
+        *self.last_translate.borrow_mut() = None;
+    }
+
     fn restore_paint(&self) {
         for name in PAINT_NAMES {
             if let Some((_, value)) = self.original_styles.iter().find(|(n, _)| *n == name) {
                 self.el.style_to(name, value);
             }
         }
+        self.reset_paint_cache();
     }
 
     fn measure_slide(&self) {
@@ -213,7 +244,7 @@ impl PresenceInner {
         } else {
             format!("{}s", (exit_secs + 0.04) / settings.flow.speed)
         };
-        self.el.style_to("--flow-exit-duration", &exit_var);
+        self.write_cached(&self.last_exit_var, "--flow-exit-duration", &exit_var);
 
         let exit_callback =
             on_exit.or_else(|| (!open).then(|| self.default_on_exit.clone()).flatten());
@@ -373,6 +404,10 @@ pub(crate) fn mount(
         disposed: Cell::new(false),
         default_on_exit: on_exit.clone(),
         slide_metrics: RefCell::new(SlideMetrics::default()),
+        last_exit_var: RefCell::new(None),
+        last_opacity: RefCell::new(None),
+        last_scale: RefCell::new(None),
+        last_translate: RefCell::new(None),
         exit_timer: RefCell::new(None),
         lane: RefCell::new(None),
     });
@@ -388,9 +423,11 @@ pub(crate) fn mount(
         let progress = value.clamp(0.0, 1.0);
         if slide {
             let metrics = inner.slide_metrics.borrow();
-            inner
-                .el
-                .style_to("opacity", &(progress * metrics.base_opacity).to_string());
+            inner.write_cached(
+                &inner.last_opacity,
+                "opacity",
+                &(progress * metrics.base_opacity).to_string(),
+            );
             let base_x = metrics.base_translate.first().map_or("0px", String::as_str);
             let base_y = metrics.base_translate.get(1).map_or("0px", String::as_str);
             let z_suffix = metrics
@@ -400,17 +437,18 @@ pub(crate) fn mount(
                 .unwrap_or_default();
             let dx = metrics.travel.0 * (1.0 - progress);
             let dy = metrics.travel.1 * (1.0 - progress);
-            inner.el.style_to(
+            inner.write_cached(
+                &inner.last_translate,
                 "translate",
                 &format!("calc({base_x} + {dx}px) calc({base_y} + {dy}px){z_suffix}"),
             );
         } else {
-            inner.el.style_to("opacity", &progress.to_string());
+            inner.write_cached(&inner.last_opacity, "opacity", &progress.to_string());
             if !fade {
                 let scale = 0.975 + 0.025 * value;
                 let y = (if grow { 4.0 } else { 10.0 }) * (1.0 - value);
-                inner.el.style_to("scale", &scale.to_string());
-                inner.el.style_to("translate", &format!("0 {y}px"));
+                inner.write_cached(&inner.last_scale, "scale", &scale.to_string());
+                inner.write_cached(&inner.last_translate, "translate", &format!("0 {y}px"));
             }
         }
     });

@@ -169,7 +169,8 @@ async function checkNonOverlappingWeekDays(root) {
 async function recordGlideTrace(tabList, clickFn, durationMs = 700) {
   await tabList.evaluate((el, dur) => {
     const samples = [];
-    const read = () => el.style.getPropertyValue("--glide-x");
+    const read = () =>
+      (el.querySelector(":scope > .v-glide__pill") || el).style.getPropertyValue("--glide-x");
     window.__glideSamples = samples;
     const start = performance.now();
     const tick = () => {
@@ -182,7 +183,9 @@ async function recordGlideTrace(tabList, clickFn, durationMs = 700) {
   await new Promise((r) => setTimeout(r, durationMs + 120));
   return tabList.evaluate((el) => ({
     samples: window.__glideSamples || [],
-    finalRaw: el.style.getPropertyValue("--glide-x"),
+    finalRaw: (el.querySelector(":scope > .v-glide__pill") || el).style.getPropertyValue(
+      "--glide-x",
+    ),
   }));
 }
 
@@ -316,7 +319,9 @@ try {
     await untilReady(page, `${base}/docs/tabs`);
     const tabsFrame = page.frameLocator("iframe.docs-embed-frame").first();
     const tabList = tabsFrame.locator('[data-slot="tabs-list"]').first();
-    const xBefore = await tabList.evaluate((el) => el.style.getPropertyValue("--glide-x"));
+    const xBefore = await tabList.evaluate((el) =>
+      (el.querySelector(":scope > .v-glide__pill") || el).style.getPropertyValue("--glide-x"),
+    );
     const trace = await recordGlideTrace(
       tabList,
       () => tabsFrame.locator('[data-slot="tabs-trigger"]').nth(2).click(),
@@ -1055,7 +1060,9 @@ try {
     await untilReady(page, `${base}/docs/tabs`);
     const redTabsFrame = page.frameLocator("iframe.docs-embed-frame").first();
     const redTabList = redTabsFrame.locator('[data-slot="tabs-list"]').first();
-    const rxBefore = await redTabList.evaluate((el) => el.style.getPropertyValue("--glide-x"));
+    const rxBefore = await redTabList.evaluate((el) =>
+      (el.querySelector(":scope > .v-glide__pill") || el).style.getPropertyValue("--glide-x"),
+    );
     const redTrace = await recordGlideTrace(
       redTabList,
       () => redTabsFrame.locator('[data-slot="tabs-trigger"]').nth(2).click(),

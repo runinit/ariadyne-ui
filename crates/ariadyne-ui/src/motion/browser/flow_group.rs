@@ -153,32 +153,70 @@ impl Styles {
     }
 }
 
-/// One layer: x, y, width, height and opacity.
+/// One layer (`span.v-glide__pill`, `.v-glide__hover`, or `.v-glide__trail`): x, y, width, height
+/// and opacity. Writes directly onto the layer element so per-frame updates invalidate only the
+/// layer and its inner `<i>` instead of every descendant of the group host.
 struct Layer {
-    prefix: &'static str,
-    styles: Rc<Styles>,
+    el: HtmlElement,
+    radius_prop: String,
+    last_radius: RefCell<String>,
     lanes: [LiveLane; 5],
     placed: Cell<bool>,
 }
 
+/// Formats integer thousandths (`milli / 1000`) with a suffix, matching `js_round(v * 1e3) / 1e3`
+/// without `core::fmt::float`.
+fn format_milli(out: &mut String, milli: i64, unit: &str) {
+    out.clear();
+    if milli < 0 {
+        out.push('-');
+    }
+    let abs = milli.unsigned_abs();
+    let whole = abs / 1000;
+    let frac = (abs % 1000) as u16;
+    use std::fmt::Write;
+    let _ = write!(out, "{whole}");
+    if frac != 0 {
+        out.push('.');
+        if frac.is_multiple_of(100) {
+            out.push((b'0' + (frac / 100) as u8) as char);
+        } else if frac.is_multiple_of(10) {
+            out.push((b'0' + (frac / 100) as u8) as char);
+            out.push((b'0' + ((frac / 10) % 10) as u8) as char);
+        } else {
+            out.push((b'0' + (frac / 100) as u8) as char);
+            out.push((b'0' + ((frac / 10) % 10) as u8) as char);
+            out.push((b'0' + (frac % 10) as u8) as char);
+        }
+    }
+    out.push_str(unit);
+}
+
 impl Layer {
-    fn new(prefix: &'static str, styles: &Rc<Styles>) -> Rc<Self> {
+    fn new(prefix: &'static str, el: HtmlElement) -> Rc<Self> {
         let lanes = ["x", "y", "w", "h", "o"].map(|key| {
-            let (name, styles) = (format!("--{prefix}-{key}"), styles.clone());
+            let name = format!("--{prefix}-{key}");
+            let target = el.clone();
+            let clamp_zero = matches!(key, "w" | "h");
+            let unit = if key == "o" { "" } else { "px" };
+            let last_milli = Cell::new(None::<i64>);
+            let scratch = RefCell::new(String::with_capacity(16));
             LiveLane::new(0.0, move |value| {
                 // A reversal may overshoot below nothing.
-                let value = if ["w", "h"].contains(&key) {
-                    value.max(0.0)
-                } else {
-                    value
-                };
-                let unit = if key == "o" { "" } else { "px" };
-                styles.write(&name, &format!("{}{unit}", js_round(value * 1e3) / 1e3));
+                let value = if clamp_zero { value.max(0.0) } else { value };
+                let milli = js_round(value * 1e3) as i64;
+                if last_milli.replace(Some(milli)) == Some(milli) {
+                    return;
+                }
+                let mut buf = scratch.borrow_mut();
+                format_milli(&mut buf, milli, unit);
+                let _ = target.style().set_property(&name, &buf);
             })
         });
         Rc::new(Self {
-            prefix,
-            styles: styles.clone(),
+            el,
+            radius_prop: format!("--{prefix}-r"),
+            last_radius: RefCell::new(String::new()),
             lanes,
             placed: Cell::new(false),
         })
@@ -193,8 +231,15 @@ impl Layer {
                 lane.to(value, transition, || {});
             }
         }
-        self.styles
-            .write(&format!("--{}-r", self.prefix), &place.radius);
+        let mut last_radius = self.last_radius.borrow_mut();
+        if *last_radius != place.radius {
+            let _ = self
+                .el
+                .style()
+                .set_property(&self.radius_prop, &place.radius);
+            last_radius.clear();
+            last_radius.push_str(&place.radius);
+        }
         if immediate {
             self.lanes[4].jump(1.0);
         } else {
@@ -443,10 +488,10 @@ pub(crate) fn mount(el: HtmlElement, options: FlowOptions) -> Option<FlowGroup> 
         is_menu: el.is(MENU),
         attributes: OWNED.map(|name| (name, el.get_attribute(name))).to_vec(),
         was_glide: el.class_list().contains("v-glide"),
+        glide: Layer::new("glide", layers[0].clone()),
+        hover: Layer::new("hov", layers[1].clone()),
+        trail: Layer::new("trail", layers[2].clone()),
         layers,
-        glide: Layer::new("glide", &styles),
-        hover: Layer::new("hov", &styles),
-        trail: Layer::new("trail", &styles),
         styles,
         landing: RefCell::default(),
         previewed: RefCell::default(),
@@ -1125,6 +1170,29 @@ impl Group {
                 self.paint(&place, false);
                 self.land();
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_milli;
+
+    #[test]
+    fn format_milli_matches_rounded_thousandths() {
+        let mut buf = String::new();
+        for (milli, unit, expected) in [
+            (0, "px", "0px"),
+            (0, "", "0"),
+            (1000, "", "1"),
+            (1500, "px", "1.5px"),
+            (1050, "px", "1.05px"),
+            (1234, "px", "1.234px"),
+            (-250, "px", "-0.25px"),
+            (-5, "", "-0.005"),
+        ] {
+            format_milli(&mut buf, milli, unit);
+            assert_eq!(buf, expected, "milli={milli} unit={unit}");
         }
     }
 }
