@@ -4,7 +4,7 @@
 
 **Goal** — First feedback within a few frames, uninterrupted input and smooth motion on modest hardware. Preserve the default Cojeev timing, intermediate poses, physical response and accessibility while eliminating unnecessary work. Faster feedback and smoother animation are separate outcomes. Shortening an animation alone cannot close this issue.
 
-**Latest local checkpoint** — [9.2E5 device evidence and review](#92e5-device-evidence-and-review). Retain the E1 Select correction and E2 resting scroll reuse. Performance acceptance remains open.
+**Latest local checkpoint** — [9.2E5 review](#92e5-device-evidence-and-review) and [Firefox component switching](#firefox-component-switching). [9.2F](PHASE_9.md#92f--component-navigation-and-startup) tests the full docs route with the retained E1 Select correction and E2 resting scroll reuse. Performance acceptance remains open.
 
 ## Initial evidence · 2026-12-27
 
@@ -1146,7 +1146,7 @@ One missing matched C3 click leaves 29 pre-click and click observations. Immedia
 
 ## 9.2E5 device evidence and review
 
-**Stop for review before 9.3, 2026-12-28 Toronto.** The user's assessment of the frozen E1 preview on their phone was “They do feel a bit snappier on my phone.. still a few hiccups and stutters.. and the initial load is a bit slow”. This is qualitative feedback on `06706d8`. Device model, refresh, network state, thermal state and presented frames were not captured. No E2 phone comparison. Two physical Android entries were discoverable, with no designated isolated test profile. Neither was opened. No iOS simulator on this Linux host. System Firefox is present, only Chromium is wired into this lab. The [9.1 gaps](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) remain open.
+**Stop for review before 9.3, 2026-12-28 Toronto.** The user's assessment of the frozen E1 preview on their phone was “They do feel a bit snappier on my phone.. still a few hiccups and stutters.. and the initial load is a bit slow”. This is qualitative feedback on `06706d8`. The user later identified [Firefox on a Galaxy S24 Ultra](#firefox-component-switching). Refresh rate, network state, thermal state and presented frames were not captured. No E2 phone comparison. Two physical Android entries were discoverable, with no designated isolated test profile. Neither was opened. No iOS simulator on this Linux host. The E5 lab used Chromium only. The [9.1 gaps](#outstanding-hardware-and-browser-gaps-91-validation-stays-open) remain open.
 
 **Startup and delivery.** The preview operator fetched 15 recorded Composition URLs, totaling 4,233,587 HTTP body bytes including approximately 1.44 MB host and 1.94 MB embed Brotli Wasm. Two identical font pairs under distinct URLs accounted for 307,632 duplicate bytes. These are response sizes, not a phone waterfall. E1 used revalidation and no wasm-opt. A separate delivery comparison should isolate shared font URLs, cache reuse and optimized Wasm one at a time, measuring fresh and returning visits. The preview stayed frozen.
 
@@ -1165,6 +1165,24 @@ One missing matched C3 click leaves 29 pre-click and click observations. Immedia
 **Slow frames.** Count adjacent top-level rAF timestamp gaps by the callback arrival window. Before the first sequence on Composition and scattered Assembly, respectively, 5/12 and 7/12 exceeded 25 ms, maxima 349.9 and 300.0 ms. Startup long tasks were 325 and 101 ms, 273 and 116 ms. The separate Replay visit had 324 and 114 ms startup tasks and a 66 ms task during setup. During the initial menu sequences, 0/47, 3/61 and 1/69 gaps exceeded 25 ms with maxima 16.8, 33.4 and 33.3 ms. All scroll (104 / 109 / 108 intervals) and warm (48 / 49 / 40) windows peaked at 16.8 ms or less. The largest stalls clustered at startup here. Callback intervals cannot count dropped or presented frames, and occasional warm phone stutter remains unresolved.
 
 **Review.** Keep E1's center-hit correction and E2's resting scroll reuse locally. The large reduction in redundant draw work applies to the measured 500-host case. The [hosted clip residual](#92e1-overlay-lifecycle), upstream differences, Composition readiness scroll, Assembly touch delay, dense cadence, CSS-only position invalidation, pose ordering, delivery and presentation evidence remain open. Keep Full as the default. Defer Balanced, Lightweight, Auto, public settings and automatic switching until a modest device isolates decoration cost. Preserve control geometry, focus, reduced motion and direct feedback. No 9.3 work.
+
+## Firefox component switching
+
+**Follow-up to E5, 2026-12-28.** The user tested E1 (`06706d8`) on a Samsung Galaxy S24 Ultra with Firefox. Loading felt slow on opening each new component. The remaining stutters were most noticeable during animations and morphs. Track these as separate problems. The following desktop probe tests repeated initialization only.
+
+**Observed route changes.** Firefox 162.0.2 on Linux, virtual X display, two isolated profiles, unmodified E1 assets served on loopback with warm asset caching. In a 390 × 844 docs viewport, programmatically follow related links from Composition to Assembly and back, twice per profile. The host document survived all eight switches. The primary iframe and its document were replaced on all eight. Each Wasm file was requested once per session. Median time to the target control check was 237 ms (223–333 ms). The hosted E1 preview used revalidation.
+
+**Isolated comparison.** Remove the docs shell and alternate the same two demos with their captured profile configurations. Use 348 × 502 for Composition and 348 × 602 for Assembly. Compare creating a frame on each switch with sending the current [configuration message](../apps/docs/src/examples/frame.rs) into one loaded frame. The [child](../apps/docs-embed/src/main.rs) already keys the specimen by name, revision and chart variant. Run four switches per block, two blocks per method in each session. Reverse the order in the second session. Start each block with Composition. Check that Follow starts off and can toggle, and Assembly starts scattered and can begin gathering. Switch again after 320 ms.
+
+| Target | Switches per method | Fresh document median | Reused document median |
+| --- | ---: | ---: | ---: |
+| Composition | 8 | 192.5 ms | 94 ms |
+| Assembly | 8 | 192 ms | 113 ms |
+| Combined | 16 | 192 ms | 107 ms |
+
+Timing starts just before link activation, frame creation or message send. Wait for the expected control, the document’s font readiness signal and two test-page animation callbacks. Verify the control is connected, enabled and has width. Both approaches passed the two state checks. The **85 ms difference** belongs to the isolated preview. The integrated route has no measured candidate yet. This probe cannot establish Android latency, visible feedback, sustained cleanup or frame pacing.
+
+**Next test.** Use [F0–F2](PHASE_9.md#f0--measure-real-component-switches) on the retained E2 runtime with actual route changes and verified input. Separate navigation cost from the [cold delivery measurements](#92e5-device-evidence-and-review). Keep an inline route as a control. Preserve the original checks alongside any stricter readiness probe.
 
 ## 9.2 · Optimization experiments in priority order
 

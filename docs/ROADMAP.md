@@ -5,7 +5,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 ## Current status
 
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements. The SSR smoke tests compare server renders. Browser hydration and sustained interaction performance need separate evidence.
-- **Phase 9 paused for [9.2E5 review](PERFORMANCE.md#92e5-device-evidence-and-review).** The [published comparison](PERFORMANCE.md#92e0-published-comparison) reproduced slow menus. Keep the local Select hit-target and resting scroll fixes. Initial load, rapid touch opens, stutter and physical-device validation remain open. See the [execution table](PHASE_9.md#execution-order) before 9.3.
+- **Phase 9.2F starts with switching components.** A Galaxy S24 Ultra user running Firefox reported a wait on each new component and stutters during animation. The [Firefox experiment](PERFORMANCE.md#firefox-component-switching) supports testing a persistent primary preview. Keep the [9.2E fixes](PERFORMANCE.md#92e5-device-evidence-and-review) and track initial delivery, warm navigation, rapid taps and active motion separately. See the [execution order](PHASE_9.md#execution-order).
 - The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs). The number of live iframe instances on a page depends on the variant gallery.
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
@@ -23,7 +23,10 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 | [9.2E2](PHASE_9.md#92e2--scaling-and-invalidation) | Up to 5,000 verified mounted controls | Does traversal, invalidation or drawing dominate? |
 | [9.2E3](PHASE_9.md#92e3--shared-animated-geometry) | Particle and HTML alignment | Would shared geometry save work without a frame offset? |
 | [9.2E4](PHASE_9.md#92e4--rendering-efficiency) | Conditional serialization and rendering experiments | Can we retain a resource saving without hurting input? |
-| [9.2E5](PHASE_9.md#92e5--low-end-hardware-and-quality) | Device validation and quality options | What needs lighter decoration? Review 9.1 and 9.2 before 9.3. |
+| [9.2E5](PHASE_9.md#92e5--low-end-hardware-and-quality) | Device validation and quality options | Full fidelity retained. Device validation continues in 9.2H. |
+| [9.2F](PHASE_9.md#92f--component-navigation-and-startup) | Persistent primary preview, demo teardown, cold startup and asset delivery | Does a new component become usable sooner on the real docs routes with correct state, focus and bounded resource use? |
+| [9.2G](PHASE_9.md#92g--active-motion-and-geometry) | Active geometry, invalidation and rendering during morphs | Which frame costs can we remove while retaining the full motion and responsive controls? |
+| [9.2H](PHASE_9.md#92h--firefox-and-device-validation) | Firefox on Android, lower-end hardware, frame pacing and quality review | Do the retained changes hold up on physical devices? Review outstanding 9.1 and 9.2 evidence before 9.3. |
 | [9.3](PHASE_9.md#93-and-96--preset-blocks) | Live dashboard, login, order entry and multi-step form | Can applications keep drafts, selection, focus and scroll during updates? |
 | [9.4](PHASE_9.md#94--colour-generation-and-scope) and [9.5](PHASE_9.md#95--surfaces-density-and-motion) | Scoped themes, chart roles, surface geometry, density and motion | Do the same workflows survive presentation changes and hydration? |
 | [9.6](PHASE_9.md#93-and-96--preset-blocks) | Reusable blocks extracted from working applications | Can a consumer replace data, callbacks and visuals without copying behaviour? |

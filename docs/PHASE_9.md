@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2E5 review](PERFORMANCE.md#92e5-device-evidence-and-review). Stop before 9.3. Retain the [Select correction](PERFORMANCE.md#92e1-overlay-lifecycle) and [resting scroll reuse](PERFORMANCE.md#scroll-only-reuse) locally. Published menu latency, Assembly reopen, startup, dense motion and physical-device validation remain open.
+**Status** — [9.2F](#92f--component-navigation-and-startup) follows the [9.2E5 review](PERFORMANCE.md#92e5-device-evidence-and-review). Keep the Select correction and resting scroll reuse. Test repeated component navigation first, then active morphs in [9.2G](#92g--active-motion-and-geometry) and physical devices in [9.2H](#92h--firefox-and-device-validation). Performance acceptance remains open.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -25,8 +25,11 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2E2 | [Scaling and invalidation](#92e2--scaling-and-invalidation) | Prove counts and correctness before deciding whether to change traversal. | [Counts verified, resting scroll reuse retained](PERFORMANCE.md#scroll-only-reuse) |
 | 9.2E3 | [Shared animated geometry](#92e3--shared-animated-geometry) | Check end-of-frame alignment and price the current reads before sharing data. | [Read cost small, pose offset confirmed](PERFORMANCE.md#92e3-particle-pose-and-read-cost) |
 | 9.2E4 | [Rendering efficiency](#92e4--rendering-efficiency) | Resolve the D2 touch tradeoff before adopting a faster path. | [D2 still fails immediate touch](PERFORMANCE.md#92e4-rendering-efficiency) |
-| 9.2E5 | [Low-end hardware and quality](#92e5--low-end-hardware-and-quality) | Report device evidence, remaining limits and a decision on quality controls. | [Full retained, review required](PERFORMANCE.md#92e5-device-evidence-and-review) |
-| 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2E |
+| 9.2E5 | [Low-end hardware and quality](#92e5--low-end-hardware-and-quality) | Report device evidence, remaining limits and a decision on quality controls. | [Full retained, device work open](PERFORMANCE.md#92e5-device-evidence-and-review) |
+| 9.2F | [Component navigation and startup](#92f--component-navigation-and-startup) | Paired real routes, correct demo resets, cleanup, delivery and cold-load evidence. | Next, based on the [Firefox experiment](PERFORMANCE.md#firefox-component-switching) |
+| 9.2G | [Active motion and geometry](#92g--active-motion-and-geometry) | Attribute frame stalls, verify intermediate shapes, interaction and invalidation. | After 9.2F review |
+| 9.2H | [Firefox and device validation](#92h--firefox-and-device-validation) | Physical phone comparisons, frame pacing, resource use and quality decision. | Review before 9.3 |
+| 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2H |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
 | 9.6 | Extract reusable blocks from the four 9.3 examples. Finish docs, generation checks and migration notes. | Copyable compiling Rust examples, scoped switching during edits, minimum-feature consumers, performance and accessibility evidence. | Planned |
@@ -205,7 +208,59 @@ Use the [9.1 device checks](PERFORMANCE.md#outstanding-hardware-and-browser-gaps
 
 If full fidelity still misses the budget on modest hardware, compare explicit lighter decoration in isolation. Consider particle density, ambient updates and backing resolution before control geometry. Preserve the full default, direct feedback, focus, hit targets and reduced motion. Treat Full, Balanced, Lightweight and Auto as options to evaluate. Defer a public API and automatic switching until device evidence supports them, including stable transitions and user override.
 
-**Review before 9.3.** Reconcile [9.1 validation](#execution-order), the original published complaint, Assembly reopen, Composition scroll, upstream differences, dense motion, delivery size and presentation evidence. Record what shipped locally, what remains experimental and which gaps block progression. Stop for review before building the reference workflows.
+**E5 checkpoint.** Reconcile [9.1 validation](#execution-order), the original published complaint, Assembly reopen, Composition scroll, upstream differences, dense motion, delivery size and presentation evidence. Record what shipped locally, what remains experimental and which gaps block progression. The [E5 review](PERFORMANCE.md#92e5-device-evidence-and-review) carries the open items into F–H.
+
+## 9.2F · Component navigation and startup
+
+**First question.** Can we switch between Composition and Assembly without starting the embedded app again? A Galaxy S24 Ultra user running Firefox reported a wait each time they opened a different component. The [desktop Firefox experiment](PERFORMANCE.md#firefox-component-switching) isolated a saving in the preview alone. Verify it on the full page before changing the default.
+
+Start at `8e1e711` with the retained [E2 runtime](PERFORMANCE.md#92e5-device-evidence-and-review) at `0e03b65`. Keep the E1 phone build separate. Limit initial diagnosis to ten minutes per step. Use [focused checks](#verification-throughout-phase-9), keep the original path as a control and make each change independently reversible. Record the decision even when the change fails.
+
+### F0 · Measure real component switches
+
+- Follow the related links Composition → Assembly → Composition and repeat in the same tab. Cover desktop Firefox and Chromium, including a narrow viewport. Track the docs document, primary iframe node and document, Wasm requests, cache responses and fresh app starts separately. A cache hit can still lead to a new app instance.
+- Measure navigation to the correct example and the first usable control. Verify usability with a successful action. Toggle Follow and start Assembly. Check an immediate Variant open and reopen while motion runs. Reject stale content, a blocked target, a missed action or a scroll jump. Keep synthetic timing probes separate from keyboard, pointer and touch checks.
+- Compare a cold deep link, a new route with cached assets, a return visit and an inline page such as Button. Include a transition through an inline page. Record network, main-thread work, initialization, layout, control readiness and presentation where observable. Separate the page shell from the live example. Preserve failing visits and missing measurements.
+
+### F1 · Retain one primary preview
+
+Give the docs host one stable primary iframe across compatible embedded routes. Keep the child document, Wasm instance and providers alive. Replace the keyed demo inside it. Let inline pages remain inline, keep compact examples deferred and preserve the independent landing and background widgets. Release the primary frame on leaving its supported routes. Avoid a hidden frame per page.
+
+1. Trace identity through the [component page](../apps/docs/src/pages/component.rs), [preview viewport](../apps/docs/src/preview.rs) and [example dispatch](../apps/docs/src/examples/mod.rs). Keep the iframe in a stable DOM position. Reset route-specific controls, configuration, code, title, height and readiness together. A newly selected demo starts from its documented defaults. Theme changes preserve edits. Reset replaces demo state without restarting the runtime.
+2. Extend the existing [host](../apps/docs/src/examples/frame.rs) and [child](../apps/docs-embed/src/main.rs) messaging in Rust. Retain origin and window checks. Correlate configuration, readiness and size replies with the current navigation, including A → B → A. Ignore stale replies, bound dimensions and replay only the latest request after startup. Distinguish a listening frame from a mounted, usable example.
+3. Preserve direct `/embed/` links, site prefixes and browser history. Fall back to a fresh frame for incompatible cases. Keep one bounded recovery path for a failed handoff. Count fallbacks so a reload cannot pass a reuse test. Leave consumer code and public APIs unchanged.
+
+### F2 · Prove isolation and cleanup
+
+- Start a morph, change Follow, open a menu and leave during motion. On return verify the correct initial state, current title, height, focus order, keyboard and touch, Escape, scroll and reduced motion. Exercise fast A → B → A, Back/Forward, deep links, variant changes, Reset and delayed messages. Prove a stale acknowledgement cannot pass the readiness check.
+- Verify one primary document survives supported switches and old demo nodes, listeners, observers, overlays, timers, animation callbacks and graphics resources are released. Repeat 20 navigation cycles after warm-up. Check counts and memory trends separately. Reject lingering work, accumulated state or hidden examples. Include an example with a canvas or WebGL context when supported.
+- Roll back reuse if correctness fails or the real routes regress. Keep the lifecycle tests and document which cost remains. Proceed with independent delivery work.
+
+### F3 · Cold startup and asset delivery
+
+Profile cold entry and returning visits separately. Account for the two startup long tasks seen in the [E5 sample](PERFORMANCE.md#92e5-device-evidence-and-review) before deferring any work. Try one change at a time. First test shared font URLs under both root and Pages prefixes. Verify actual transfers, font rendering, layout stability and standalone embeds. Compare cache reuse and revalidation with identical assets. Test the CI Wasm optimization pass separately, recording hashes before and after. Keep [D14 stylesheet order](PLAN.md#decisions) and avoid duplicate fetches.
+
+If work before the first usable example still dominates, defer a measured nonessential task. Consider smaller independent bundles only with a net win including first use, deep links, additional requests and duplicated code. Preserve the [earlier split findings](PLAN.md#phase-8-release-measurements). Keep the main example eager.
+
+### F4 · Review the retained build
+
+Alternate control and candidate order on the affected routes. Report counts, failures, median and slowest visits, then p95 with [acceptance samples](#92c3--validation-and-performance-acceptance) for viable changes. Require repeatable improvement on real switches with no reproducible regression in cold readiness, input, motion or retained resources. Keep a delivery saving separate from any responsiveness claim. Verify release smoke and the matching performance suite.
+
+Investigate whether the initial page and usable primary example can fit **under 2 MB transferred** and become usable in **under 1.5 seconds** on a declared mobile profile. Record the device, cache, network and optimization settings. These are exploratory goals alongside the [existing budgets](PERFORMANCE.md#provisional-acceptance-criteria). Keep the [10 ms processing and 20 ms visible feedback objectives](#responsiveness-objectives) separate.
+
+Record commits, hashes, base path, reproduction steps and remaining gaps. Preserve a verified host and embed pair for the next preview comparison. Stop for review before 9.2G.
+
+## 9.2G · Active motion and geometry
+
+Use the retained F build. Try to reproduce stutter during active morphs in Composition and Assembly after startup has settled. Cover scattered, gathering, settled and interrupted Replay. Measure frame intervals, slow frames, input under load, geometry reads, deformation, path writes and paint. Separate callback timing from presentation. Compare equal progress and preserve intermediate poses, focus, hit areas, reduced motion and the full default appearance.
+
+Bring forward the internal geometry work from [9.5](#95--surfaces-density-and-motion). Separate stable contour inputs from deformation and paint. Test reuse during motion with explicit invalidation for layout, CSS-only moves, size, corners, density, fonts and paint. Keep new public shape treatments in 9.5. Revisit scheduling only if traversal or conflicting frame work dominates. Carry forward the [E2 controls](PERFORMANCE.md#92e2-scaling-and-invalidation), [pose offset](PERFORMANCE.md#92e3-particle-pose-and-read-cost) and [touch regression](PERFORMANCE.md#92e4-rendering-efficiency).
+
+## 9.2H · Firefox and device validation
+
+Compare the original E1 experience and retained fixes on Firefox for Android on the Galaxy S24 Ultra, then on a lower-end phone. Keep local Firefox, Chromium emulation and physical results distinct. Record browser version, refresh rate, power and thermal conditions, network and asset identity. Compare repeated component switches, active morphs and rapid taps with normal and reduced motion. Check actual presented frames where available. Document unavailable evidence explicitly.
+
+Keep full fidelity by default. Only compare lighter decoration when device evidence identifies its cost. Review [9.1 validation](PERFORMANCE.md#outstanding-hardware-and-browser-gaps-91-validation-stays-open), startup, navigation, touch, motion, resource lifetime, accessibility and outstanding parity differences before 9.3. Leave unverified targets open.
 
 ## How the parts fit
 
