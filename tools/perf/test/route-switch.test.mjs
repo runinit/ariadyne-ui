@@ -6,7 +6,7 @@ const reuse = {
   kind: "switch", to: "organism-assembly", path: "/docs/organism-assembly",
   host: true, name: "organism-assembly", count: 1, starts: 1, sameNode: true,
   sameDoc: true, ack: true, recoveries: 0, before: "scattered", after: "assembling",
-  shell: 17, ready: 118,
+  shell: 17, ready: 118, scroll: 0,
 };
 
 test("require a real switch, the right initial state and a successful action", () => {
@@ -14,7 +14,7 @@ test("require a real switch, the right initial state and a successful action", (
   for (const change of [{ path: "/docs/button" }, { name: "organism-composition" },
     { before: "usable" }, { after: "scattered" }, { host: false }, { starts: 2 },
     { count: 2 }, { sameNode: false }, { sameDoc: false }, { ack: false },
-    { recoveries: 1 }, { ready: null }]) {
+    { recoveries: 1 }, { scroll: 6124 }, { shell: null }, { ready: null }]) {
     assert.throws(() => checkVisit({ ...reuse, ...change }, "reuse"));
   }
   assert.throws(() => checkVisit(reuse, "reload"));

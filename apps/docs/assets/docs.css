@@ -7,6 +7,13 @@ html {
   scroll-behavior: smooth;
 }
 
+/* The router resets scroll on a new guide. Avoid traversing the previous
+   page's full height, even after a fragment visit. ReadingTrail requests
+   smooth in-page scrolling explicitly when motion is enabled. */
+html:has(.docs-shell) {
+  scroll-behavior: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

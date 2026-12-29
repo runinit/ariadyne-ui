@@ -1,4 +1,4 @@
-// Run with xvfb-run -a node tools/perf/firefox-switch.mjs DIR reload|reuse [cycles] [width].
+// Run with xvfb-run -a node tools/perf/firefox-switch.mjs DIR reload|reuse [cycles] [width] [firefox|chromium] [--footer].
 // Match the original Firefox route check in both engines. Synthetic clicks only.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchBrowser, serveDir } from "../browser.mjs";
 
-async function probe({ cycles, width, reuse }) {
+async function probe({ cycles, width, reuse, footer }) {
   const tick = () => new Promise(requestAnimationFrame);
   const now = () => Math.round(performance.now());
   async function until(test, label) {
@@ -20,7 +20,7 @@ async function probe({ cycles, width, reuse }) {
   }
   const comp = "organism-composition", asm = "organism-assembly";
   const rows = [];
-  const result = { ua: navigator.userAgent, width, rows };
+  const result = { ua: navigator.userAgent, width, footer, rows };
   try {
     const host = document.createElement("iframe");
     host.width = width;
@@ -39,6 +39,15 @@ async function probe({ cycles, width, reuse }) {
       const before = frame(), previous = before?.contentDocument;
       const link = doc?.querySelector('main a[href="/docs/' + to + '"]');
       if (i && !link?.getBoundingClientRect().width) throw Error("missing related link");
+      if (i && footer) {
+        link.scrollIntoView({ block: "center", behavior: "instant" });
+        await tick();
+        await tick();
+        row.fromY = host.contentWindow.scrollY;
+        const r = link.getBoundingClientRect();
+        if (!link.contains(doc.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          throw Error("blocked related link");
+      }
       const t = now();
       if (i) link.click();
       else document.body.append(host);
@@ -57,6 +66,13 @@ async function probe({ cycles, width, reuse }) {
       row.sameDoc = previous === f.contentDocument;
       row.height = f.height;
       row.scroll = host.contentWindow.scrollY;
+      if (reuse && (f.dataset.ready !== "true" || f.dataset.recoveries !== "0" ||
+          f.dataset.request !== f.contentDocument.querySelector("#embed-stage").dataset.request))
+        throw Error("missing current acknowledgement or unexpected fallback");
+      if (i && footer) {
+        await until(() => host.contentWindow.scrollY <= 1, "route scroll reset");
+        row.readyAndTop = now() - t;
+      }
       if (i && (row.sameFrame !== reuse || row.sameDoc !== reuse)) throw Error("wrong lifetime");
       if (!el.isConnected || !el.getBoundingClientRect().width || el.disabled || !f.title.includes(to))
         throw Error("stale control");
@@ -83,11 +99,11 @@ async function probe({ cycles, width, reuse }) {
   await fetch("/__report", { method: "POST", body: JSON.stringify(result) });
 }
 
-const [dir, mode, count = "2", viewport = "390", engine = "firefox"] = process.argv.slice(2);
-const options = { cycles: Number(count), width: Number(viewport), reuse: mode === "reuse" };
-if (!["reuse", "reload"].includes(mode) || !["firefox", "chromium"].includes(engine) ||
+const [dir, mode, count = "2", viewport = "390", engine = "firefox", flag] = process.argv.slice(2);
+const options = { cycles: Number(count), width: Number(viewport), reuse: mode === "reuse", footer: flag === "--footer" };
+if ((flag && !options.footer) || !["reuse", "reload"].includes(mode) || !["firefox", "chromium"].includes(engine) ||
     !Number.isInteger(options.cycles) || !(options.cycles > 0) || !(options.width > 0))
-  throw Error("expected DIR reload|reuse [cycles] [width] [firefox|chromium]");
+  throw Error("expected DIR reload|reuse [cycles] [width] [firefox|chromium] [--footer]");
 const { origin, server, close } = await serveDir(dir);
 const [base] = server.listeners("request");
 server.removeListener("request", base);

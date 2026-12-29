@@ -22,8 +22,8 @@ export function checkVisit(name, state, expect, reduced) {
   }
 }
 
-export function checkMenu(before, now, open, reduced) {
-  assert.equal(now.phase, reduced ? "usable" : "assembling", "Wrong phase during Variant input");
+export function checkMenu(before, now, open, settled) {
+  assert.equal(now.phase, settled ? "usable" : "assembling", "Wrong phase during Variant input");
   assert(Math.abs(now.y - before.y) <= 2 && Math.abs(now.childY - before.childY) <= 2,
     "Variant changed scroll position");
   assert.equal(now.expanded, String(open));
@@ -99,6 +99,10 @@ async function exercise(page, { origin, touch, reduced, expect }) {
   assert(await frame.evaluate(node => node.contentDocument === window.previewVisits[0].doc),
     "Reset restarted the preview");
   await trigger.focus();
+  await page.keyboard.press("Shift+Tab");
+  assert(!await trigger.evaluate(el => el.contains(document.activeElement)));
+  await page.keyboard.press("Tab");
+  assert(await trigger.evaluate(el => el.contains(document.activeElement)), "Tab skipped Variant");
   await page.keyboard.press("Enter");
   await activate(page.locator('[data-slot="select-item"]').filter({ hasText: /^Dock$/ }));
   await child.locator('[data-slot="organism-composition"][data-kind="dock"]').waitFor();
@@ -145,8 +149,20 @@ async function exercise(page, { origin, touch, reduced, expect }) {
   await edit();
   await page.goBack();
   await visit(B);
+  // Repeat after the animation settles, then leave with Variant still open.
+  if (!reduced) {
+    await activate(child.locator('[data-assembly-choice="profile"]'));
+    await child.locator(assembly + '[data-phase="assembling"]').waitFor();
+    await child.locator(assembly + '[data-phase="usable"]').waitFor();
+  }
+  await trigger.evaluate(el => scrollBy({ top: el.getBoundingClientRect().top - 80, behavior: "instant" }));
+  const settled = await sample();
+  await activate(trigger);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  checkMenu(settled, await sample(), true, true);
   await page.goForward();
   await visit(A);
+  assert.equal(await page.locator('[data-slot="select-content"]:visible').count(), 0);
   await edit();
 
   // Separate race probe. Follow both real hrefs without waiting for B's child to start.
@@ -172,7 +188,8 @@ async function exercise(page, { origin, touch, reduced, expect }) {
       dispatch(window.reply.data, node.contentWindow, "https://wrong.invalid");
       dispatch("ariadyne-embed-height:" + id + ":601");
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      if (node.height === "777" || node.dataset.ready !== "false") throw Error("Accepted stale or wrong-source ack");
+      if (["777", "601"].includes(node.height) || node.dataset.ready !== "false")
+        throw Error("Accepted stale, premature or wrong-source reply");
       window.hold = false;
       dispatch(window.reply.data);
     });
@@ -184,6 +201,20 @@ async function exercise(page, { origin, touch, reduced, expect }) {
   await frame.evaluate(async node => {
     const { source } = window.previewVisits[0];
     const initial = node.height;
+    if (node.dataset.request) {
+      const child = node.contentWindow;
+      const current = node.dataset.request;
+      const send = (id, source, origin) => child.dispatchEvent(new MessageEvent("message", {
+        data: "ariadyne-embed-config:" + id + ":999:name=organism-assembly&variant=profile&mode=light",
+        source, origin,
+      }));
+      send(1, window, location.origin);
+      send(999, child, location.origin);
+      send(999, window, "https://wrong.invalid");
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (child.document.querySelector("#embed-stage").dataset.request !== current)
+        throw Error("Stale or foreign configuration replaced the live demo");
+    }
     for (const data of ["ariadyne-embed-ready", "ariadyne-embed-height:777",
       "ariadyne-embed-height:1:777", "ariadyne-embed-mounted:1:777"]) {
       dispatchEvent(new MessageEvent("message", { source, origin: location.origin, data }));
