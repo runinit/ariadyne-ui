@@ -15,7 +15,8 @@ use ariadyne_ui::{
         IconTreatment, Input, InputSize, MotionExit, MotionInitial, MotionPresence, MotionSurface,
         MotionTarget, MotionTransition, NumberFormatOptions, NumberFormatStyle, PresencePreset,
         Separator, SeparatorOrientation, Shape, ShapeMorph, ShapeMorphVariant, ShapeName,
-        SignatureShape, StateChevron, StateChevronDirection, ThemeMode, ThemeToggle, icons,
+        SignatureShape, StateChevron, StateChevronDirection, SurfaceStyle, ThemeMode, ThemeToggle,
+        icons,
     },
 };
 use dioxus::prelude::*;
@@ -153,6 +154,8 @@ static BUTTON_GUIDE: ComponentGuide = ComponentGuide {
         "ButtonSize",
         "ButtonShape",
         "ControlRadius",
+        "SurfaceStyle",
+        "CornerSpec",
     ],
     artwork_shape: "pebble-soft",
 };
@@ -736,6 +739,7 @@ fn disk_variant_for_tone(tone: IconTone) -> DiskVariant {
 fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
     let mut busy = use_signal(|| false);
     let mut clicks = use_signal(|| 0u32);
+    let mut cut_clicks = use_signal(|| 0u32);
     let (variant, _) = button_variant(&config.variant);
     let (size, _) = button_size(&config.size);
     let (shape, _) = button_shape(&config.appearance);
@@ -818,6 +822,56 @@ fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
                 "Activations: {clicks()} · State: "
                 if busy() { "loading (aria-busy)" } else { "ready" }
             }
+            div {
+                "data-testid": "cut-surface-showcase",
+                style: "display:grid;gap:var(--s-3);width:100%;justify-items:start;padding-top:var(--s-3);border-top:1px solid var(--v-border)",
+                strong { style: "font-size:var(--fs-sm);color:var(--v-text-2)",
+                    "Cut & asymmetric surfaces"
+                }
+                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
+                    Button {
+                        "data-testid": "cut-btn-ltr",
+                        variant,
+                        size,
+                        surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                        onclick: move |_| cut_clicks += 1,
+                        "Cut 8px action"
+                    }
+                    Button {
+                        "data-testid": "cut-btn-outline",
+                        variant: ButtonVariant::Outline,
+                        size,
+                        surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                        onclick: move |_| cut_clicks += 1,
+                        "Cut outline"
+                    }
+                    Button {
+                        "data-testid": "cut-btn-clamped",
+                        variant: ButtonVariant::Accent,
+                        size: ButtonSize::Sm,
+                        surface: Some(SurfaceStyle::cut_diagonal(24.0)),
+                        onclick: move |_| cut_clicks += 1,
+                        "Clamped"
+                    }
+                    div { dir: "rtl", "data-testid": "cut-btn-rtl-wrap",
+                        Button {
+                            "data-testid": "cut-btn-rtl",
+                            variant: ButtonVariant::Secondary,
+                            size,
+                            surface: Some(SurfaceStyle::cut_diagonal(8.0)),
+                            onclick: move |_| cut_clicks += 1,
+                            "RTL cut action"
+                        }
+                    }
+                }
+                p {
+                    role: "status",
+                    "aria-live": "polite",
+                    style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
+                    "Cut surface clicks: "
+                    span { "data-testid": "cut-clicks", "{cut_clicks()}" }
+                }
+            }
         }
     }
 }
@@ -827,6 +881,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut range = use_signal(|| Some("week".to_string()));
     let mut shaped = use_signal(|| false);
     let mut utility_msg = use_signal(|| "No quick action run yet.".to_string());
+    let mut local_radius = use_signal(|| Some(ControlRadius::Soft));
     let (size, _) = button_size(&config.size);
     let group_class = (config.variant == "pink").then_some("-pink");
     let on_change = use_callback(move |next: String| range.set(Some(next)));
@@ -851,6 +906,8 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
         };
     }
 
+    let item_radius = local_radius().or(config.radius);
+
     rsx! {
         div { style: "display:grid;gap:var(--s-5);width:100%;justify-items:center",
             div { style: "display:grid;gap:var(--s-2);justify-items:center",
@@ -859,24 +916,44 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
                     value: range,
                     on_value_change: on_change,
                     aria_label: "Schedule range",
-                    ButtonGroupItem { value: "day", size, radius: config.radius,
+                    ButtonGroupItem { value: "day", size, radius: item_radius,
                         Icon { icon: icons::SUN, size: IconSize::Sm, feedback: false }
                         "Day"
                     }
-                    ButtonGroupItem { value: "week", size, radius: config.radius,
+                    ButtonGroupItem { value: "week", size, radius: item_radius,
                         Icon { icon: icons::CALENDAR, size: IconSize::Sm, feedback: false }
                         "Week"
                     }
-                    ButtonGroupItem { value: "month", size, radius: config.radius,
+                    ButtonGroupItem { value: "month", size, radius: item_radius,
                         Icon { icon: icons::CLOCK, size: IconSize::Sm, feedback: false }
                         "Month"
                     }
                 }
-                p {
-                    role: "status",
-                    "aria-live": "polite",
-                    style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
-                    "{summary}"
+                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:center",
+                    p {
+                        role: "status",
+                        "aria-live": "polite",
+                        style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
+                        "{summary}"
+                    }
+                    Button {
+                        "data-testid": "group-radius-toggle",
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        onclick: move |_| {
+                            let next = if *local_radius.peek() == Some(ControlRadius::Square) {
+                                ControlRadius::Soft
+                            } else {
+                                ControlRadius::Square
+                            };
+                            local_radius.set(Some(next));
+                        },
+                        if local_radius() == Some(ControlRadius::Square) {
+                            "Radius: Square (0px)"
+                        } else {
+                            "Radius: Soft (8px)"
+                        }
+                    }
                 }
             }
             div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-3);align-items:center",

@@ -1,7 +1,8 @@
 use super::EmbedConfig;
 use ariadyne_ui::{
     theme::{
-        ColorParseError, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode, ThemeSurfaces, grove_theme,
+        ColorParseError, Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode,
+        ThemeSurfaces, grove_theme,
     },
     ui::*,
 };
@@ -717,6 +718,8 @@ fn AppearanceShowcase() -> Element {
     let mut outer_mode = use_signal(|| None::<ThemeMode>);
     let mut inner_theme_id = use_signal(|| Some("tide".to_string()));
     let mut inner_custom_theme = use_signal(|| None::<ThemeSpec>);
+    let mut inner_density = use_signal(|| Some(Density::Standard));
+    let mut inner_motion = use_signal(|| Some(MotionPolicy::Inherit));
     let parent_ctx = use_theme();
 
     let scope_data = vec![
@@ -781,6 +784,8 @@ fn AppearanceShowcase() -> Element {
                     "data-testid": "scope-inner",
                     theme: inner_custom_theme,
                     theme_id: inner_theme_id,
+                    density: inner_density,
+                    motion: inner_motion,
                     style: "display:grid;gap:var(--s-3);padding:var(--s-4);border-radius:var(--r-card);background:var(--v-paper);border:1px solid var(--v-border);color:var(--v-text)",
                     div {
                         style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
@@ -813,6 +818,34 @@ fn AppearanceShowcase() -> Element {
                                 inner_theme_id.set(Some("rose-pine-moon".to_string()));
                             },
                             "Rosé Pine Moon"
+                        }
+                        Button {
+                            "data-testid": "inner-density-standard",
+                            size: ButtonSize::Sm,
+                            variant: if inner_density() != Some(Density::Compact) { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| inner_density.set(Some(Density::Standard)),
+                            "Standard"
+                        }
+                        Button {
+                            "data-testid": "inner-density-compact",
+                            size: ButtonSize::Sm,
+                            variant: if inner_density() == Some(Density::Compact) { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| inner_density.set(Some(Density::Compact)),
+                            "Compact"
+                        }
+                        Button {
+                            "data-testid": "inner-motion-inherit",
+                            size: ButtonSize::Sm,
+                            variant: if inner_motion() != Some(MotionPolicy::Reduced) { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| inner_motion.set(Some(MotionPolicy::Inherit)),
+                            "Motion: Inherit"
+                        }
+                        Button {
+                            "data-testid": "inner-motion-reduced",
+                            size: ButtonSize::Sm,
+                            variant: if inner_motion() == Some(MotionPolicy::Reduced) { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            onclick: move |_| inner_motion.set(Some(MotionPolicy::Reduced)),
+                            "Motion: Reduced"
                         }
                     }
                     div {

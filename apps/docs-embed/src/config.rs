@@ -1,6 +1,6 @@
 //! Shared wire format for the static URL and subsequent messages.
 use ariadyne_ui::{
-    theme::{ThemeMode, ThemePreferences},
+    theme::{Density, MotionPolicy, ThemeMode, ThemePreferences},
     ui::ControlRadius,
 };
 
@@ -175,6 +175,10 @@ pub(crate) struct PreviewPresentation {
     pub dark_variant: String,
     /// Reading contrast level in `0.0..=100.0`.
     pub contrast: f64,
+    /// Layout density for the preview frame.
+    pub density: Density,
+    /// Motion policy for the preview frame.
+    pub motion: MotionPolicy,
 }
 
 impl PreviewPresentation {
@@ -192,6 +196,8 @@ impl PreviewPresentation {
             dark_variant: self.dark_variant.clone(),
             contrast,
             mode: Some(self.mode),
+            density: self.density,
+            motion: self.motion,
         }
     }
 }
@@ -217,13 +223,19 @@ pub(crate) fn encode_presentation(p: &PreviewPresentation) -> String {
     } else {
         serde_json::json!(contrast)
     };
-    let payload = serde_json::json!({
+    let mut payload = serde_json::json!({
         "v": PRESENTATION_VERSION,
         "mode": p.mode.as_str(),
         "light": p.light_variant,
         "dark": p.dark_variant,
         "contrast": contrast_json,
     });
+    if p.density != Density::Standard {
+        payload["density"] = serde_json::json!(p.density.as_str());
+    }
+    if p.motion != MotionPolicy::Inherit {
+        payload["motion"] = serde_json::json!(p.motion.as_str());
+    }
     format!("{PRESENTATION_PREFIX}{payload}")
 }
 
@@ -251,12 +263,24 @@ pub(crate) fn parse_presentation(raw: &str) -> Option<PreviewPresentation> {
         .and_then(serde_json::Value::as_f64)
         .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))?;
     let contrast = if contrast == 0.0 { 0.0 } else { contrast };
+    let density = match map.get("density") {
+        None => Density::Standard,
+        Some(serde_json::Value::String(raw)) => Density::parse(raw)?,
+        Some(_) => return None,
+    };
+    let motion = match map.get("motion") {
+        None => MotionPolicy::Inherit,
+        Some(serde_json::Value::String(raw)) => MotionPolicy::parse(raw)?,
+        Some(_) => return None,
+    };
     Some(PreviewPresentation {
         version: PRESENTATION_VERSION,
         mode,
         light_variant: light_variant.to_string(),
         dark_variant: dark_variant.to_string(),
         contrast,
+        density,
+        motion,
     })
 }
 
@@ -308,6 +332,8 @@ mod protocol_tests {
             light_variant: "rose-pine-dawn".into(),
             dark_variant: "rose-pine-main".into(),
             contrast: 60.0,
+            density: Density::Standard,
+            motion: MotionPolicy::Inherit,
         };
         let encoded_light = encode_presentation(&light);
         assert!(encoded_light.starts_with(PRESENTATION_PREFIX));
@@ -322,6 +348,8 @@ mod protocol_tests {
                 dark_variant: "rose-pine-main".into(),
                 contrast: 60.0,
                 mode: Some(ThemeMode::Light),
+                density: Density::Standard,
+                motion: MotionPolicy::Inherit,
             }
         );
 
@@ -331,9 +359,33 @@ mod protocol_tests {
             light_variant: "paper-light".into(),
             dark_variant: "rose-pine-moon".into(),
             contrast: 62.5,
+            density: Density::Compact,
+            motion: MotionPolicy::Reduced,
         };
         let encoded_dark = encode_presentation(&dark);
-        assert_eq!(parse_presentation(&encoded_dark), Some(dark));
+        assert!(encoded_dark.contains(r#""density":"compact""#));
+        assert!(encoded_dark.contains(r#""motion":"reduced""#));
+        assert_eq!(parse_presentation(&encoded_dark), Some(dark.clone()));
+        assert_eq!(
+            dark.to_preferences(),
+            ThemePreferences {
+                version: PRESENTATION_VERSION,
+                light_variant: "paper-light".into(),
+                dark_variant: "rose-pine-moon".into(),
+                contrast: 62.5,
+                mode: Some(ThemeMode::Dark),
+                density: Density::Compact,
+                motion: MotionPolicy::Reduced,
+            }
+        );
+    }
+
+    #[test]
+    fn presentation_parses_v1_messages_without_density_or_motion() {
+        let legacy = r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60}"#;
+        let parsed = parse_presentation(legacy).unwrap();
+        assert_eq!(parsed.density, Density::Standard);
+        assert_eq!(parsed.motion, MotionPolicy::Inherit);
     }
 
     #[test]
@@ -360,6 +412,12 @@ mod protocol_tests {
             r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":1e999}"#,
             r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":"60"}"#,
             r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":null}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"density":"dense"}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"density":2}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"density":null}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"motion":"wild"}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"motion":true}"#,
+            r#"ariadyne-embed-presentation:{"v":1,"mode":"light","light":"paper-light","dark":"paper-dark","contrast":60,"motion":null}"#,
         ] {
             assert_eq!(
                 parse_presentation(raw),

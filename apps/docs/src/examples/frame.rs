@@ -3,10 +3,10 @@
 #[allow(dead_code)] // The host only needs the encoding half of the protocol.
 mod config;
 use crate::{
-    preview::{PrimaryEmbedReady, StageMode},
+    preview::{PrimaryEmbedReady, StageDensity, StageMode},
     theme::use_docs_theme,
 };
-use ariadyne_ui::theme::ThemeMode;
+use ariadyne_ui::theme::{Density, MotionPolicy, ThemeMode};
 pub(crate) use config::EmbedConfig;
 use dioxus::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
@@ -211,6 +211,15 @@ pub(super) fn EmbedFrame(
         .map(|stage| (stage.0)())
         .and_then(|m| ThemeMode::parse(&m));
     let effective_mode = stage_mode_override.unwrap_or_else(&*global);
+    let stage_density_override = try_consume_context::<StageDensity>().map(|stage| (stage.0)());
+    let effective_density = stage_density_override.unwrap_or_else(|| {
+        theme_ctx
+            .map(|ctx| (ctx.density)())
+            .unwrap_or(Density::Standard)
+    });
+    let effective_motion = theme_ctx
+        .map(|ctx| (ctx.motion)())
+        .unwrap_or(MotionPolicy::Inherit);
     let prefs = theme_ctx.map(|ctx| (ctx.preferences)()).unwrap_or_default();
     let presentation = config::PreviewPresentation {
         version: config::PRESENTATION_VERSION,
@@ -222,6 +231,8 @@ pub(super) fn EmbedFrame(
         } else {
             60.0
         },
+        density: effective_density,
+        motion: effective_motion,
     };
     let mode = effective_mode.as_str();
     let ready_ctx = try_consume_context::<PrimaryEmbedReady>();

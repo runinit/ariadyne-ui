@@ -7,7 +7,7 @@ use crate::{
 };
 use ariadyne_ui::{
     Slot,
-    theme::{ThemeMode, ThemeScope},
+    theme::{Density, ThemeMode, ThemeScope},
     ui::{
         AmbientBackground, AmbientBackgroundVariant, AnimatedIcon, Button, ButtonSize,
         ButtonVariant, Card, CardSize, CardVariant, ControlRadius, CopyButton, DepthBackground,
@@ -241,6 +241,10 @@ fn Background(value: String) -> Element {
 #[derive(Clone, Copy)]
 pub(crate) struct StageMode(pub Signal<String>);
 
+/// Shared preview density state consumed by the preview stage and embedded frames.
+#[derive(Clone, Copy)]
+pub(crate) struct StageDensity(pub Signal<Density>);
+
 /// Tracks whether the eager primary preview iframe has finished loading.
 #[derive(Clone, Copy)]
 pub(crate) struct PrimaryEmbedReady(pub Signal<bool>);
@@ -251,7 +255,9 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let mut tab = use_signal(|| "preview".to_string());
     let mut viewport = use_signal(|| "full".to_string());
     let mut theme = use_signal(|| "auto".to_string());
+    let mut density = use_signal(|| Density::Standard);
     use_context_provider(|| StageMode(theme));
+    use_context_provider(|| StageDensity(density));
     let mut primary_ready = use_signal(|| examples::is_inline(&name));
     use_context_provider(|| PrimaryEmbedReady(primary_ready));
     let default_bg =
@@ -271,6 +277,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         tab.set("preview".into());
         viewport.set("full".into());
         theme.set("auto".into());
+        density.set(Density::Standard);
         primary_ready.set(inline);
         background.set(default_bg.into());
         bg_open.set(false);
@@ -284,6 +291,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let code = examples::example_code(&name, &snapshot);
     let mode = theme();
     let stage_mode_override = use_memo(move || ThemeMode::parse(&theme()));
+    let stage_density_override = use_memo(move || Some(density()));
     let copy = code.clone();
     let has_controls = guide.variants.len() > 1
         || guide.sizes.len() > 1
@@ -293,6 +301,10 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         "light" => "Light",
         "dark" => "Dark",
         _ => "Auto",
+    };
+    let density_label = match density() {
+        Density::Standard => "Standard",
+        Density::Compact => "Compact",
     };
     let vp = viewport();
     let vp_label = match vp.as_str() {
@@ -369,6 +381,34 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                 }
                                 TooltipContent { "Cycle preview theme (Auto / Dark / Light)" }
                             }
+                            Tooltip {
+                                TooltipTrigger {
+                                    r#as: move |slot: Slot| rsx! {
+                                        Button {
+                                            size: ButtonSize::Sm,
+                                            variant: ButtonVariant::Ghost,
+                                            class: "docs-tool-btn",
+                                            "data-testid": "preview-density-toggle",
+                                            aria_label: "Preview density: {density_label}",
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    onclick: move |_| {
+                                        let next = match *density.peek() {
+                                            Density::Compact => Density::Standard,
+                                            _ => Density::Compact,
+                                        };
+                                        density.set(next);
+                                    },
+                                    AnimatedIcon {
+                                        icon: icons::LAYOUT_LIST,
+                                        size: IconSize::Sm,
+                                    }
+                                    "{density_label}"
+                                }
+                                TooltipContent { "Cycle preview density (Standard / Compact)" }
+                            }
                             Popover { open: Some(bg_open()), on_open_change: move |v| bg_open.set(v),
                                 PopoverTrigger {
                                     r#as: move |slot: Slot| rsx! {
@@ -422,6 +462,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                                 ..PreviewConfig::from_guide(guide)
                                             });
                                         theme.set("auto".into());
+                                        density.set(Density::Standard);
                                         viewport.set("full".into());
                                         background.set(default_bg.into());
                                     },
@@ -493,6 +534,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     ThemeScope {
                         class: "docs-preview-stage",
                         mode: stage_mode_override,
+                        density: stage_density_override,
                         div {
                             class: "docs-stage-bg",
                             aria_hidden: "true",

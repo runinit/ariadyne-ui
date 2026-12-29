@@ -264,6 +264,10 @@ fn appearance_showcase_renders_theme_scopes_and_rose_pine() {
         r#"data-testid="inner-tide""#,
         r#"data-testid="inner-custom""#,
         r#"data-testid="inner-rose-pine-moon""#,
+        r#"data-testid="inner-density-standard""#,
+        r#"data-testid="inner-density-compact""#,
+        r#"data-testid="inner-motion-inherit""#,
+        r#"data-testid="inner-motion-reduced""#,
         r#"data-testid="scope-retained-input""#,
         r#"data-testid="scope-popover-trigger""#,
         r#"data-testid="scope-chart""#,
@@ -291,6 +295,8 @@ fn presentation_update_decouples_from_specimen_key() {
         light_variant: "rose-pine-dawn".into(),
         dark_variant: "rose-pine-moon".into(),
         contrast: 75.0,
+        density: ariadyne_ui::theme::Density::Compact,
+        motion: ariadyne_ui::theme::MotionPolicy::Reduced,
     };
     let encoded = config::encode_presentation(&pres);
     let decoded = config::parse_presentation(&encoded);

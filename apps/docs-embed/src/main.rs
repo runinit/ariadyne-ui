@@ -147,6 +147,8 @@ fn EmbedApp() -> Element {
     let mut url_mode = use_signal(|| initial_url.1.as_deref().and_then(ThemeMode::parse));
     let controlled_prefs = use_memo(move || presentation().map(|p| p.to_preferences()));
     let controlled_mode = use_memo(move || presentation().map(|p| p.mode).or_else(&*url_mode));
+    let controlled_density = use_memo(move || presentation().map(|p| p.density));
+    let controlled_motion = use_memo(move || presentation().map(|p| p.motion));
     let update = use_callback(move |(id, route, config, mode): config::Request| {
         let accepted = {
             let current = request.peek();
@@ -192,6 +194,8 @@ fn EmbedApp() -> Element {
         }
     });
     let current = request.read();
+    let current_density = presentation().map(|p| p.density).unwrap_or_default();
+    let current_motion = presentation().map(|p| p.motion).unwrap_or_default();
     let key = specimen_key(&current);
     let storage = if embedded {
         ThemeStorage::None
@@ -204,6 +208,8 @@ fn EmbedApp() -> Element {
             storage,
             preferences: controlled_prefs,
             mode: controlled_mode,
+            density: controlled_density,
+            motion: controlled_motion,
             TooltipProvider {
                 ScrollbarProvider { scrollbar_size: 4.0,
                     div {
@@ -213,6 +219,10 @@ fn EmbedApp() -> Element {
                         "data-name": "{current.config.name}",
                         "data-variant": "{current.config.variant}",
                         "data-appearance": "{current.config.appearance}",
+                        "data-density": current_density.as_str(),
+                        "data-motion-policy": current_motion.as_str(),
+                        "data-flow": current_motion.data_flow_attr(),
+                        "data-motion": current_motion.data_motion_attr(),
                         onmounted: move |_| {
                             if let (Some(c), Some(el)) = (connection.as_ref(), stage()) {
                                 c.observer.observe(&el);
