@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod form_wizard;
 pub mod login;
 pub mod order;
+pub mod virtual_table;
 
 pub use dashboard::{
     DashboardLegendItem, DashboardShell, DashboardToolbar, IntervalMetric, MetricCard,
@@ -26,6 +27,14 @@ pub use order::{
     DraftMoneyInput, MoneyCents, MoneyParseError, OrderLayoutShell, OrderReviewCard, OrderTotals,
     OrderTotalsCard, QuantityParseError, SubmitGuard, SubmitOutcome, compute_bps_tax,
     compute_order_totals, format_money_cents, parse_money_cents, parse_quantity_in_range,
+};
+pub use virtual_table::{
+    BasisPoints, DEFAULT_COMPACT_ROW_HEIGHT_PX, DEFAULT_OVERSCAN_ROWS,
+    DEFAULT_STANDARD_ROW_HEIGHT_PX, DEFAULT_VIEWPORT_HEIGHT_PX, QuoteDirection, QuoteTick,
+    VirtualListViewport, VirtualTableCell, VirtualTableHeaderCell, VirtualTableRow,
+    VirtualTableShell, VirtualWindow, WatchlistInstrument, apply_watchlist_tick,
+    compute_virtual_window, density_row_height_px, generate_batch_ticks,
+    generate_watchlist_instruments, next_virtual_index, scroll_top_for_row, use_stream_interval,
 };
 
 /// Moves keyboard focus to the element matching `id` in browser builds.

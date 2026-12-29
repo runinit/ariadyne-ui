@@ -14117,6 +14117,146 @@ html[data-page-scrollbar-pending] body::-webkit-scrollbar { width: 0; height: 0;
     width: 100%;
   }
 }
+
+.v-block-vtable-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.v-block-vtable-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.v-block-vtable-viewport {
+  box-sizing: border-box;
+  overflow: auto;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  background: var(--v-paper);
+  color: var(--v-text);
+  overflow-anchor: none;
+}
+
+.v-block-vtable-viewport:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.v-block-vtable-spacer {
+  width: 100%;
+  pointer-events: none;
+}
+
+.v-block-vtable-header,
+.v-block-vtable-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(170px, 1.6fr) minmax(90px, 0.9fr) minmax(88px, 0.8fr)
+    minmax(144px, 1.1fr) minmax(84px, 0.75fr) minmax(92px, 0.85fr) 128px;
+  align-items: center;
+  min-width: 796px;
+  border-bottom: 1px solid var(--v-border);
+}
+
+.v-block-vtable-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  height: var(--table-head);
+  background: var(--v-beige-2);
+}
+
+.v-block-vtable-row {
+  height: var(--vtable-row-h);
+  background: var(--v-paper);
+  cursor: pointer;
+}
+
+.v-block-vtable-row:hover {
+  background: var(--v-beige-2);
+}
+
+.v-block-vtable-row[data-selected="true"] {
+  background: var(--sel-bg);
+  color: var(--sel-ink);
+}
+
+.v-block-vtable-row[data-active="true"] {
+  box-shadow: inset 2px 0 0 var(--ring);
+}
+
+.v-block-vtable-head,
+.v-block-vtable-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  padding-inline: var(--s-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+}
+
+.v-block-vtable-head {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--v-text-2);
+}
+
+.v-block-vtable-cell:has(> .v-block-metric-label) {
+  display: block;
+  line-height: 1.2;
+}
+
+.v-block-vtable-cell > .v-block-metric-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v-block-vtable-cell:focus-within {
+  overflow: visible;
+}
+
+.v-block-vtable-head.-num,
+.v-block-vtable-cell.-num {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.v-block-vtable-dir[data-dir="up"] {
+  color: var(--v-olive-ink);
+}
+
+.v-block-vtable-dir[data-dir="down"] {
+  color: var(--v-danger-ink);
+}
+
+.v-block-vtable-dir[data-dir="flat"] {
+  color: var(--v-text-2);
+}
+
+[data-density="compact"] .v-block-vtable-head,
+[data-density="compact"] .v-block-vtable-cell {
+  padding-inline: var(--s-2);
+}
+
+@media (max-width: 960px) {
+  .v-block-vtable-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 }
 @layer cojeev-flow {
 /* deviates: keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
