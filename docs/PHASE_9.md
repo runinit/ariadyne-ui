@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — [9.2D2](PERFORMANCE.md#92d2-dense-svg-motion) closed with the runtime unchanged. Next is [frame priorities](#92d3--frame-priorities). Keep the C3 geometry and sparse motion improvements. Assembly’s first reopen and dense motion remain open performance gates. Device acceptance still gates 9.3.
+**Status** — [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) reached. Retain C3 geometry, sparse motion and independent scheduling. Hold later waves for review. Assembly’s first reopen and dense motion remain open performance gates. Device acceptance still gates 9.3.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -19,8 +19,8 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2C4 | Diagnose Assembly's first immediate host Variant Select reopen on desktop and emulated touch. | [Traces, falsified `cand1` screening and blocker decision](PERFORMANCE.md#92c4-immediate-assembly-reopen). Experimental edits reverted; C3 `fix1` retained. | Reviewed at `747fb3b`, acceptance open |
 | 9.2D1 | [Menu style recalculation](#92d1--menu-style-recalculation) | Isolate which writes affect the menu subtree. Measure immediate reopen and verify behaviour. | [Rejected layer-local samples](PERFORMANCE.md#92d1-menu-style-recalculation), regression open |
 | 9.2D2 | [Dense SVG motion](#92d2--dense-svg-motion) | Reduce measured path work without losing sparse gains or outline fidelity. | [Rejected faster serializer](PERFORMANCE.md#92d2-dense-svg-motion), dense and touch gates open |
-| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | Current |
-| 9.2E | [Stress the runtime](#92e--scaling-and-invalidation) with large, changing layouts. | Compare mounted and active costs separately. Record cache correctness and a decision on scheduling. | After 9.2D |
+| 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | [Independent scheduling retained](PERFORMANCE.md#92d3-frame-priorities-and-review), review pending |
+| 9.2E | [Stress the runtime](#92e--scaling-and-invalidation) with large, changing layouts. | Compare mounted and active costs separately. Record cache correctness and a decision on scheduling. | After 9.2D review |
 | 9.3 | Build the [four reference workflows](#93-and-96--preset-blocks) with existing controls and sustained updates. | Repeatable state and focus checks. Record performance and bundle sizes before changing APIs. | Gated on 9.1 validation and 9.2 review through 9.2E |
 | 9.4 | Resolve theme roles and scoped presentation. Exercise Paper, Tide, Rosé Pine and a complete application theme in 9.3. | Default parity, accessible final colours, deterministic SSR and real browser hydration, local updates across overlays and embeds. | Planned |
 | 9.5 | Prove surface ownership, independent density and motion using Button, ButtonGroup, Tabs and Bento. | Consistent hit, focus, selection and geometry through live changes, including narrow touch layouts. | Planned |
@@ -107,7 +107,7 @@ Verify that a menu can actually receive focus and selection. Report input delay,
 
 ## 9.2D · Graphics and frame priorities
 
-Use the same Assembly interaction throughout D1–D3. Compare each candidate with the last retained build and keep the original `pre` and C3 `fix1` results visible. Open Variant, dismiss with Escape and immediately reopen during auto-assembly. Separate the first open, first reopen and later repeats. Check desktop full gallery and 390 px emulated touch main only. Repeat at matched cadence and record actual input spacing, dismissal, focus, input delay, processing, presentation and usability. Keep the [response objectives](#responsiveness-objectives) and [acceptance sampling](#92c3--validation-and-performance-acceptance) distinct from quick screens.
+Use the same Assembly interaction throughout D1–D3. Compare each candidate with the last retained build and keep the original `pre` and C3 `fix1` results visible. Open Variant, dismiss with Escape and immediately reopen on the initially scattered page. Confirm gathering separately by triggering Replay and observing `data-phase="assembling"`. Only the hero auto-assembles. See the [D3 workload correction](PERFORMANCE.md#92d3-frame-priorities-and-review). Separate the first open, first reopen and later repeats. Check desktop full gallery and 390 px emulated touch main only. Repeat at matched cadence and record actual input spacing, dismissal, focus, input delay, processing, presentation and usability. Keep the [response objectives](#responsiveness-objectives) and [acceptance sampling](#92c3--validation-and-performance-acceptance) distinct from quick screens.
 
 Timebox initial diagnosis to ten minutes per wave. Test one hypothesis at a time using existing artifacts and a short control. Only run affected acceptance pairs for a viable change. Record the evidence and keep or revert each change separately before continuing. A negative result can close an experiment. It cannot close the regression. Preserve startup, visual parity, normal motion, touch, keyboard, reduced motion and cleanup. Stop on a correctness regression that cannot be safely isolated.
 
@@ -121,7 +121,7 @@ Trace [Select](../crates/ariadyne-ui/src/ui/select.rs) through [presence](../cra
 
 Use the [500-host results](PERFORMANCE.md#92c3-validation) to target path construction or SVG writes. Separate point generation, serialization and DOM cost. Compare one and 100 active controls at equal progress, including resize, theme changes, re-entry and settling. Check outline geometry at intermediate frames and preserve zero idle work. Reject shortcuts that drop frames, change the contour or trade speed for unbounded retained buffers.
 
-**Checkpoint** — [D2 paired results](PERFORMANCE.md#92d2-dense-svg-motion). Dense serialization fell from 6.887 to 1.252 ms/tick and all 29,500 sampled paths matched. The untraced dense interval p95 remained 33.4 ms. Immediate touch reopen p95 increased 120 → 136 ms. Reverted the formatter and retained the tests. Both reference and candidate showed an intermittent Composition scroll check failure, reproduced independently of menu input. Carry the C3 runtime into D3.
+**Checkpoint** — [D2 paired results](PERFORMANCE.md#92d2-dense-svg-motion) at `64eeb8b`. Dense serialization fell from 6.887 to 1.252 ms/tick and all 29,500 sampled paths matched. The untraced dense interval p95 remained 33.4 ms. Immediate touch reopen p95 increased 120 → 136 ms. Reverted the formatter and retained the tests. Both reference and candidate showed an intermittent Composition scroll check failure, reproduced independently of menu input. Carry the C3 runtime into D3.
 
 ### 9.2D3 · Frame priorities
 
@@ -131,6 +131,8 @@ Run [the graphics experiments](PERFORMANCE.md#d-reduce-assembly-and-graphics-cos
 2. Test a common priority policy. Handle input, focus, selection and accessibility first, then placement and immediate feedback, then direct manipulation and visible data, then idle motion and ambient effects. Let renderers own their resources. Compare coordination with existing independent loops before consolidating any of them.
 3. Hide the tab, scroll the scene and its containing iframe out of view separately, restore them, then lose and restore a graphics context. Exercise reduced motion, Motion Off and unmount during playback. Verify suspension, elapsed-time behaviour, still fallbacks, correct final state and cleanup.
 4. **Exit** with a paired result per change. Preserve keyboard and touch response, intermediate particle alignment, visual parity and re-entry. Revert changes that trade input delay for missed frames or hide active examples. Try explicit lighter decoration only when measured raster or GPU cost warrants it. Keep user motion preferences authoritative.
+
+**Review checkpoint** — [D3 evidence and limitations](PERFORMANCE.md#92d3-frame-priorities-and-review). Independent callbacks already put foreground work first in both desktop pointer controls. Priority sorting had mixed results and touch reopen during gathering went from 72 to 96 ms in the combined screen. Keep the development controls and the C3 runtime. Preserve the original Assembly latency and dense motion gates. Review the Composition scroll handoff, upstream differences, delivery, presentation and device evidence before advancing.
 
 ## 9.2E · Scaling and invalidation
 
