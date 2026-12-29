@@ -147,6 +147,11 @@ docs-build-dev *ARGS:
 quick *ARGS:
     node tools/quick.mjs "$@"
 
+# Build and serve selected gallery specimens, or run their interactions with --smoke
+[positional-arguments]
+dev *ARGS:
+    node tools/dev-specimen.mjs "$@"
+
 # Fast focused Playwright/Chromium smoke reusing verified dev-web bundles (or --fast / --release / --skip-build)
 [positional-arguments]
 smoke *ARGS:
@@ -284,50 +289,28 @@ perf-test-release:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     out=$(mktemp)
     trap 'rm -f "$out"' EXIT
-    DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}" node --test --test-concurrency=2 tools/perf/test/*.test.mjs | tee "$out"
+    # Hydration has its own required bundle and stage in verify-run.
+    suites=()
+    for suite in tools/perf/test/*.test.mjs; do
+        [[ "$suite" == */ssr_hydration.test.mjs ]] || suites+=("$suite")
+    done
+    DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}" node --test --test-concurrency=2 "${suites[@]}" | tee "$out"
     skipped=$(awk '/^[#ℹ] skipped [0-9]+/ { print $NF }' "$out" | tail -n 1)
     if [ "${skipped:-0}" -ne 0 ]; then
         echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2
         exit 1
     fi
 
-# Coordinated integration gate reusing one verified root `/`, gallery, and `/ariadyne-ui` bundle
+# Resume verified docs, gallery and hydration stages, or use --fresh to rerun
 [positional-arguments]
 verify *ARGS:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    profile="release"
-    for arg in "$@"; do
-        case "$arg" in
-            --profile=*) profile="${arg#--profile=}" ;;
-            --fast) profile="release-fast" ;;
-            --release) profile="release" ;;
-            *)
-                echo "error: unknown argument to verify: $arg (expected --profile=release|release-fast)" >&2
-                exit 2
-                ;;
-        esac
-    done
-    case "$profile" in
-        release|release-fast) ;;
-        *)
-            echo "error: verify rejects profile '$profile' (allowed: release, release-fast)" >&2
-            exit 2
-            ;;
-    esac
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-    node tools/docs-build.mjs --profile="$profile" --base-path=""
-    node tools/docs-build.mjs --app=gallery --profile="$profile"
-    node tools/docs-build.mjs --profile="$profile" --base-path="/ariadyne-ui"
-    root_dir="$(node --input-type=module -e 'import { bundlePaths } from "./tools/build-provenance.mjs"; const [p] = process.argv.slice(1); console.log(bundlePaths(process.cwd(), { kind: "site", profile: p, basePath: "" }).publicDir);' "$profile")"
-    gallery_dir="$(node --input-type=module -e 'import { bundlePaths } from "./tools/build-provenance.mjs"; const [p] = process.argv.slice(1); console.log(bundlePaths(process.cwd(), { kind: "app", app: "gallery", profile: p, basePath: "" }).publicDir);' "$profile")"
-    pages_dir="$(node --input-type=module -e 'import { bundlePaths } from "./tools/build-provenance.mjs"; const [p] = process.argv.slice(1); console.log(bundlePaths(process.cwd(), { kind: "site", profile: p, basePath: "/ariadyne-ui" }).publicDir);' "$profile")"
-    echo "=== verify: docs-smoke (root /, profile=$profile) ==="
-    node tools/docs-smoke.mjs --dir="$root_dir" --profile="$profile"
-    echo "=== verify: perf-test-release (DOCS_REQUIRED=1, profile=$profile) ==="
-    DOCS_PUBLIC_DIR="$root_dir" GALLERY_PUBLIC_DIR="$gallery_dir" DOCS_ALLOWED_PROFILES="$profile" just perf-test-release
-    echo "=== verify: docs-smoke (/ariadyne-ui, profile=$profile) ==="
-    node tools/docs-smoke.mjs --dir="$pages_dir" --profile="$profile" --base-path="/ariadyne-ui"
+    node tools/verify-run.mjs "$@"
+
+# Measure isolated minimal-consumer release Wasm bundles
+[positional-arguments]
+wasm-budget *ARGS:
+    node tools/wasm-budget.mjs "$@"
 
 # Check zero-warning rustdoc across the workspace
 doc:

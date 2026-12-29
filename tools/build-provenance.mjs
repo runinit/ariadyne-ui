@@ -4,10 +4,15 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 export const SCHEMA_VERSION = 1;
 export const VALID_PROFILES = Object.freeze(["dev-web", "release-fast", "release"]);
-const APPS = ["docs", "docs-embed", "gallery"];
+const APPS = ["docs", "docs-embed", "gallery", "dev-specimen"];
+// Cargo can write dep-info before it finishes copying the Wasm binary.
+const DEP_INFO_MTIME_SKEW_MS = 10_000;
+const shared = "crates/ariadyne-ui";
+const sourcePrefix = `${shared}/src/`;
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -33,20 +38,34 @@ export function resolveSourceRoot(repoRoot, env = process.env) {
   }
 }
 
+function selection(values) {
+  if (values == null) return null;
+  if (!Array.isArray(values) || values.some((name) => typeof name !== "string" || !name.trim())) {
+    throw new Error("Invalid features or specimens");
+  }
+  return [...new Set(values)].sort();
+}
+
 export function bundlePaths(repoRoot, {
   kind = "site", app = "docs", profile = "release", basePath = "",
+  features, specimens, slug, specimenSlug, baseSlug: explicitSlug,
 } = {}) {
   if (!VALID_PROFILES.includes(profile)) throw new Error(`Invalid profile: ${profile}`);
   if (kind === "site" ? app !== "docs" : kind !== "app" || !APPS.includes(app)) {
     throw new Error(`Invalid bundle kind/app: ${kind}/${app}`);
   }
   basePath = app === "gallery" ? "" : normalizeBasePath(basePath);
-  const baseSlug = basePathSlug(basePath);
+  const isolated = app === "dev-specimen";
+  const identity = isolated ? { features: selection(features), specimens: selection(specimens) } : {};
+  const baseSlug = isolated
+    ? slug ?? specimenSlug ?? explicitSlug ?? `specimen-${sha256(JSON.stringify({ basePath, ...identity })).slice(0, 16)}`
+    : basePathSlug(basePath);
+  if (typeof baseSlug !== "string" || !/^[a-zA-Z0-9_+-]+$/.test(baseSlug)) throw new Error("Invalid bundle slug");
   const rootDir = path.resolve(repoRoot, "target", "bundles", `${kind}s`, app, profile, baseSlug);
   const publicDir = path.join(rootDir, "public");
   return {
     rootDir, publicDir, manifestPath: locateManifestPath(publicDir),
-    profile, basePath, baseSlug, kind, app,
+    profile, basePath, baseSlug, kind, app, ...identity,
   };
 }
 
@@ -65,45 +84,239 @@ function walk(root, relative, files, ignore = []) {
   }
 }
 
-export function computeAppInputDigest(repoRoot, app, { basePath = "" } = {}) {
-  if (!APPS.includes(app)) throw new Error(`Invalid app: ${app}`);
-  const shared = "crates/ariadyne-ui";
-  const pkg = `apps/${app}`;
-  const names = ["Cargo.toml", "Cargo.lock", `${shared}/Cargo.toml`];
-  // The host imports both embed modules via #[path] in src/examples/{frame,mod}.rs.
-  if (app === "docs") names.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
-  for (const name of [`${shared}/build.rs`, `${pkg}/Cargo.toml`, `${pkg}/Dioxus.toml`, `${pkg}/build.rs`]) {
-    if (fs.existsSync(path.join(repoRoot, name))) names.push(name);
+function inside(root, name) {
+  const rel = path.relative(root, name);
+  return rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel);
+}
+
+function real(name) {
+  let parent = path.resolve(name);
+  while (!fs.existsSync(parent)) parent = path.dirname(parent);
+  return path.resolve(fs.realpathSync(parent), path.relative(parent, name));
+}
+
+// Cargo emits a primary Make rule and can include empty rules for prerequisites.
+function dependencies(text) {
+  const names = [];
+  for (const line of text.replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
+    let word = "", target = true;
+    for (let i = 0; i <= line.length; i++) {
+      const c = line[i];
+      if (c === "\\") {
+        if (![" ", "\t", "$", "\\", "#", ":"].includes(line[++i])) throw new Error("invalid escape");
+        word += line[i];
+      } else if (c === "$" && line[i + 1] === "$") {
+        word += "$";
+        i++;
+      } else if (c === "$") {
+        throw new Error("unresolved Make variable");
+      } else if (target && c === ":") {
+        if (!word.trim()) throw new Error("empty target");
+        target = false;
+        word = "";
+      } else if (c === undefined || c === "#" || (!target && /\s/.test(c))) {
+        if (target && word.trim()) throw new Error("missing target separator");
+        if (!target && word) names.push(word);
+        word = "";
+        if (c === "#") break;
+      } else {
+        word += c;
+      }
+    }
   }
-  for (const dir of [`${shared}/src`, `${shared}/assets`, `${shared}/styles`, `${pkg}/src`, `${pkg}/assets`]) {
-    walk(repoRoot, dir, names, ["target", ".git", "node_modules"]);
+  return new Set(names);
+}
+
+export function parseDepInfo(depFilePath, repoRoot, env = process.env, minMtimeMs = env.minMtimeMs) {
+  try {
+    const root = fs.realpathSync(repoRoot);
+    const file = path.resolve(repoRoot, depFilePath);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile()) return { mode: "broad", reason: "missing dep-info" };
+    const binary = file.endsWith(".d") && fs.statSync(file.slice(0, -2) + ".wasm", { throwIfNoEntry: false });
+    if ((minMtimeMs != null && stat.mtimeMs < minMtimeMs) ||
+        (binary && stat.mtimeMs + DEP_INFO_MTIME_SKEW_MS < binary.mtimeMs)) {
+      return { mode: "broad", reason: "stale dep-info" };
+    }
+    const home = env.HOME ?? process.env.HOME;
+    const external = [env.CARGO_HOME, env.RUSTUP_HOME, home && path.join(home, ".cargo"),
+      home && path.join(home, ".rustup"), "/usr", "/lib", "/nix"].filter(Boolean).map(real);
+    const files = new Set();
+    let externalCount = 0;
+    const contents = new TextDecoder("utf8", { fatal: true }).decode(fs.readFileSync(file));
+    for (const raw of dependencies(contents)) {
+      const resolved = path.resolve(root, raw);
+      const name = real(resolved);
+      if (inside(root, name)) {
+        const rel = path.relative(root, name);
+        if (rel.startsWith("target/")) continue; // Generated OUT_DIR inputs are covered by their source and build.rs.
+        if (!fs.statSync(name, { throwIfNoEntry: false })?.isFile()) throw new Error("missing dependency");
+        files.add(rel);
+      } else if (!inside(root, resolved) && external.some((dir) => inside(dir, name))) {
+        externalCount++;
+      } else {
+        throw new Error("unmapped dependency");
+      }
+    }
+    if (!files.size) throw new Error("empty workspace dependency list");
+    return { mode: "dep-info", files: [...files].sort(), externalCount };
+  } catch (error) {
+    return { mode: "broad", reason: error.code ?? error.message };
   }
+}
+
+export function computeDigestFromFiles(repoRoot, names) {
   const hash = createHash("sha256");
-  const files = names.sort().map((relPath) => {
-    const data = fs.readFileSync(path.join(repoRoot, relPath));
+  const root = fs.realpathSync(repoRoot);
+  const files = [...new Set(names)].sort().map((relPath) => {
+    const name = path.resolve(root, relPath);
+    if (!inside(root, name) || path.relative(root, name) !== relPath || relPath.startsWith("target/") ||
+        fs.realpathSync(name) !== name) throw new Error(`Invalid tracked file: ${relPath}`);
+    const data = fs.readFileSync(name);
     const fileHash = sha256(data);
     hash.update(`${relPath}\0${data.length}\0${fileHash}\n`);
     return { relPath, size: data.length, sha256: fileHash };
   });
-  return {
-    app, basePath: normalizeBasePath(basePath), digest: hash.digest("hex"),
-    fileCount: files.length, files,
+  return { digest: hash.digest("hex"), fileCount: files.length, files };
+}
+
+function appFeatures(root, app) {
+  const file = path.join(root, "apps", app, "Cargo.toml");
+  if (!fs.existsSync(file)) return null;
+  const dependency = fs.readFileSync(file, "utf8").match(/^ariadyne-ui\s*=\s*\{([^}]+)\}/m)?.[1];
+  if (!/default-features\s*=\s*false/.test(dependency)) return null;
+  const list = dependency.match(/\bfeatures\s*=\s*(\[[^\]]*\])/)?.[1];
+  if (!list) return null;
+  try { return selection(JSON.parse(list)); } catch { return null; }
+}
+
+// Only narrow CSS when both the Cargo feature closure and generator's tier map are known.
+function enabledStyles(root, features) {
+  const generator = path.join(root, "tools/css.py");
+  if (!features?.length || !fs.existsSync(generator)) return null;
+  const tiers = ["primitives", "organisms", "overlays", "charts", "effects", "webgl"];
+  const cargo = fs.readFileSync(path.join(root, shared, "Cargo.toml"), "utf8");
+  const enabled = new Set(features);
+  for (const feature of enabled) {
+    if (![...tiers, "core"].includes(feature)) return null;
+    const deps = cargo.match(new RegExp(`^${feature}\\s*=\\s*\\[([^\\]]*)\\]`, "m"))?.[1];
+    if (deps === undefined) return null;
+    for (const [, dep] of deps.matchAll(/"([^"/]+)"/g)) enabled.add(dep);
+  }
+  const source = fs.readFileSync(generator, "utf8");
+  const mapping = source.match(/^TIER_STEMS = \{\n([\s\S]*?)^\}/m)?.[1];
+  if (!mapping) return null;
+  const assignments = new Map();
+  const seen = new Set();
+  const rest = mapping.replace(/"(\w+)":\s*(?:frozenset\()?\{([^}]*)\}\)?,?/g, (_, tier, stems) => {
+    if (!tiers.includes(tier) || seen.has(tier) || stems.replace(/"[\w-]+"|[,\s]/g, "")) return "?";
+    seen.add(tier);
+    for (const [, stem] of stems.matchAll(/"([\w-]+)"/g)) {
+      if (assignments.has(stem)) return "?";
+      assignments.set(stem, tier);
+    }
+    return "";
+  });
+  const order = path.join(root, shared, "styles/order.txt");
+  if (rest.trim() || seen.size !== tiers.length || !fs.existsSync(order)) return null;
+  const stems = fs.readFileSync(order, "utf8").trim().split(/\s+/);
+  if (stems.length !== assignments.size || stems.some((name) => !assignments.has(name))) return null;
+  return (name) => {
+    if (!name.startsWith(`${shared}/`)) return true;
+    const asset = name.match(/\/assets\/ariadyne(?:-(\w+))?\.css$/);
+    if (asset) return enabled.has(asset[1]);
+    const style = name.match(/\/styles\/([\w-]+)(?:\.base)?\.css$/);
+    return !style || !assignments.has(style[1]) || enabled.has(assignments.get(style[1]));
   };
 }
 
-export function computeSiteInputDigests(repoRoot, { profile, basePath = "", wasmOptApplied = false } = {}) {
-  basePath = normalizeBasePath(basePath);
-  const docs = computeAppInputDigest(repoRoot, "docs", { basePath });
-  const docsEmbed = computeAppInputDigest(repoRoot, "docs-embed", { basePath: `${basePath}/embed` });
+function appFiles(repoRoot, app, features, specimens) {
+  const pkg = app === "dev-specimen" ? "apps/gallery" : `apps/${app}`;
+  const mandatory = ["Cargo.toml", "Cargo.lock", `${shared}/Cargo.toml`, `${pkg}/Cargo.toml`];
+  if (app === "docs") mandatory.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
+  for (const name of [`${shared}/build.rs`, `${pkg}/Dioxus.toml`, `${pkg}/build.rs`]) {
+    if (fs.existsSync(path.join(repoRoot, name))) mandatory.push(name);
+  }
+  if (app === "dev-specimen" && specimens?.includes("hydration")) {
+    for (const name of ["apps/gallery/src/hydration_app.rs", "apps/gallery/src/bin/ssr_render.rs"]) {
+      if (fs.existsSync(path.join(repoRoot, name))) mandatory.push(name);
+    }
+  }
+  const sources = [];
+  const ignore = ["target", ".git", "node_modules"];
+  walk(repoRoot, `${shared}/src`, sources, ignore);
+  const dirs = app === "dev-specimen"
+    ? [`${shared}/assets`, `${shared}/styles`, `${pkg}/assets`]
+    : [`${shared}/assets`, `${shared}/styles`, `${pkg}/src`, `${pkg}/assets`];
+  for (const dir of dirs) {
+    walk(repoRoot, dir, mandatory, ignore);
+  }
+  const include = enabledStyles(repoRoot, features);
+  return { mandatory: include ? mandatory.filter(include) : mandatory, sources };
+}
+
+export function computeAppInputDigest(repoRoot, app, {
+  basePath = "", profile = "release", depInfoPath, features,
+  specimens, env = process.env, minMtimeMs, saved,
+} = {}) {
+  if (!APPS.includes(app)) throw new Error(`Invalid app: ${app}`);
+  if (!VALID_PROFILES.includes(profile)) throw new Error(`Invalid profile: ${profile}`);
+  features = selection(features === undefined ? appFeatures(repoRoot, app) : features);
+  specimens = selection(specimens);
+  const { mandatory, sources } = appFiles(repoRoot, app, features, specimens);
+  const cargoProfile = profile === "release" ? "wasm-release" : profile;
+  const depName = app === "dev-specimen" ? "gallery" : app;
+  const depFile = path.relative(repoRoot, path.resolve(repoRoot,
+    depInfoPath ?? `target/wasm32-unknown-unknown/${cargoProfile}/${depName}.d`));
+  let dep = saved ?? parseDepInfo(depFile, repoRoot, env, minMtimeMs);
+  const tracked = saved?.trackedFiles ?? dep.files ?? [];
+  const subset = tracked.filter((name) => name.startsWith(sourcePrefix));
+  const broad = new Set(sources);
+  const entrypoints = [`${sourcePrefix}lib.rs`, `${sourcePrefix}ui/mod.rs`];
+  if (dep.mode === "dep-info" && (!subset.length || subset.some((name) => !broad.has(name)) ||
+      entrypoints.some((name) => broad.has(name) && !subset.includes(name)))) {
+    if (saved) throw new Error(`Stale ${app} input file list`);
+    dep = { mode: "broad", reason: "incomplete library dependency list" };
+  }
+  const narrow = dep.mode === "dep-info";
+  const names = mandatory.concat(narrow ? tracked : sources);
+  // Isolated binaries import gallery modules by path, including their helpers.
+  if (app === "dev-specimen" && !narrow) walk(repoRoot, "apps/gallery/src", names, ["target", ".git", "node_modules"]);
+  const result = computeDigestFromFiles(repoRoot, names);
+  const depInfoCoverage = saved?.depInfoCoverage ?? {
+    depFile, narrowedFrom: sources.length, tracked: narrow ? subset.length : sources.length,
+    externalCount: dep.externalCount ?? 0, reason: dep.reason ?? null,
+  };
+  return {
+    app, basePath: normalizeBasePath(basePath), ...result, mode: dep.mode, features,
+    ...(specimens && { specimens }), depInfoCoverage, trackedFiles: result.files.map((f) => f.relPath),
+  };
+}
+
+export function manifestInputs({ digest, fileCount, mode, features, specimens, depInfoCoverage, trackedFiles }) {
+  return { digest, fileCount, mode, features, ...(specimens && { specimens }), depInfoCoverage, trackedFiles };
+}
+
+function siteDigest(repoRoot, { docs, docsEmbed }, profile, basePath, wasmOptApplied) {
   const orderEmbedCssSha256 = sha256(fs.readFileSync(path.join(repoRoot, "tools/order_embed_css.py")));
   const site = sha256(JSON.stringify({
-    schemaVersion: SCHEMA_VERSION, docs: docs.digest, docsEmbed: docsEmbed.digest,
+    schemaVersion: SCHEMA_VERSION, docs, docsEmbed,
     profile, basePath, wasmOptApplied: Boolean(wasmOptApplied), orderEmbedCssSha256,
   }));
+  return { orderEmbedCssSha256, site };
+}
+
+export function computeSiteInputDigests(repoRoot, {
+  profile, basePath = "", wasmOptApplied = false, env, features,
+} = {}) {
+  basePath = normalizeBasePath(basePath);
+  const docs = computeAppInputDigest(repoRoot, "docs", { profile, basePath, env, features });
+  const docsEmbed = computeAppInputDigest(repoRoot, "docs-embed", { profile, basePath: `${basePath}/embed`, env, features });
+  const digests = { docs: docs.digest, docsEmbed: docsEmbed.digest };
   return {
-    docs: docs.digest, docsFileCount: docs.fileCount,
-    docsEmbed: docsEmbed.digest, docsEmbedFileCount: docsEmbed.fileCount,
-    orderEmbedCssSha256, site,
+    ...digests, docsFileCount: docs.fileCount, docsEmbedFileCount: docsEmbed.fileCount,
+    apps: { docs: manifestInputs(docs), "docs-embed": manifestInputs(docsEmbed) },
+    ...siteDigest(repoRoot, digests, profile, basePath, wasmOptApplied),
   };
 }
 
@@ -127,10 +340,35 @@ export function locateManifestPath(publicDir) {
   return path.join(path.dirname(path.resolve(publicDir)), "provenance.json");
 }
 
+function checkSelection(inputs, features, specimens) {
+  const { mode, trackedFiles, depInfoCoverage: coverage } = inputs ?? {};
+  if (!["broad", "dep-info"].includes(mode) || !Array.isArray(trackedFiles) ||
+      trackedFiles.length !== inputs.fileCount || trackedFiles.some((name, i) =>
+        typeof name !== "string" || !name || (i && name <= trackedFiles[i - 1])) ||
+      !isDeepStrictEqual(inputs.features, selection(inputs.features)) ||
+      (inputs.specimens !== undefined && !isDeepStrictEqual(inputs.specimens, selection(inputs.specimens))) ||
+      typeof coverage?.depFile !== "string" || !coverage.depFile ||
+      ![coverage.tracked, coverage.narrowedFrom, coverage.externalCount].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      coverage.tracked !== trackedFiles.filter((name) => name.startsWith(sourcePrefix)).length ||
+      coverage.tracked > coverage.narrowedFrom ||
+      (mode === "dep-info" ? !coverage.tracked || coverage.reason !== null :
+        coverage.tracked !== coverage.narrowedFrom || typeof coverage.reason !== "string" || !coverage.reason)) {
+    throw new Error("Invalid provenance.json input coverage or tracked files");
+  }
+  if (features !== undefined && !isDeepStrictEqual(inputs.features, selection(features))) {
+    throw new Error("Bundle features mismatch");
+  }
+  if (specimens !== undefined && !isDeepStrictEqual(inputs.specimens ?? null, selection(specimens))) {
+    throw new Error("Bundle specimens mismatch");
+  }
+}
+
 function readBundle(publicDir, kind, {
   repoRoot = REPO_ROOT, app, expectedProfile = null, allowedProfiles = null,
   expectedBasePath = null, checkInputs = true, checkWorktree = true,
   expectedToolchain = null, env = process.env,
+  features, specimens, expectedFeatures = features, expectedSpecimens = specimens,
+  checkDepInfo = false, depInfoPath,
 }) {
   const dir = path.resolve(publicDir);
   if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
@@ -173,7 +411,8 @@ function readBundle(publicDir, kind, {
   if (checkWorktree && worktree.sourceRoot !== resolveSourceRoot(repoRoot, env)) {
     throw new Error(`Cross-worktree bundle mismatch: ${worktree.sourceRoot} in ${manifestPath}`);
   }
-  if (expectedToolchain && (toolchain.rustc !== expectedToolchain.rustc || toolchain.dx !== expectedToolchain.dx)) {
+  if (expectedToolchain && (toolchain.rustc !== expectedToolchain.rustc || toolchain.dx !== expectedToolchain.dx ||
+      (wasmOptApplied && expectedToolchain.wasmOpt !== toolchain.wasmOpt))) {
     throw new Error(`Bundle rustc/dx toolchain mismatch: ${manifestPath}`);
   }
   const keys = kind === "site"
@@ -185,12 +424,30 @@ function readBundle(publicDir, kind, {
       : typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
     if (!valid) throw new Error(`Invalid provenance.json inputs.${key}: ${manifestPath}`);
   }
-  if (checkInputs) {
-    const current = kind === "site"
-      ? computeSiteInputDigests(repoRoot, { profile, basePath, wasmOptApplied })
-      : computeAppInputDigest(repoRoot, app, { basePath });
-    for (const key of keys) {
-      if (inputs[key] !== current[key]) throw new Error(`Stale ${app ?? kind} input ${key}: ${manifestPath}`);
+  const apps = kind === "site" ? ["docs", "docs-embed"] : [app];
+  for (const name of apps) {
+    const record = kind === "site" ? inputs.apps?.[name] : inputs;
+    checkSelection(record, expectedFeatures, expectedSpecimens);
+    if (!checkInputs) continue;
+    if (checkDepInfo && name !== "dev-specimen" && expectedFeatures === undefined &&
+        !isDeepStrictEqual(record.features, appFeatures(repoRoot, name))) {
+      throw new Error(`Stale ${name} features`);
+    }
+    const current = computeAppInputDigest(repoRoot, name, {
+      profile, env, depInfoPath, features: record.features, specimens: record.specimens,
+      saved: checkDepInfo ? undefined : record,
+    });
+    const key = name === "docs" ? "docs" : "docsEmbed";
+    if (record.digest !== current.digest || record.fileCount !== current.fileCount ||
+        record.mode !== current.mode || !isDeepStrictEqual(record.trackedFiles, current.trackedFiles) ||
+        (kind === "site" && (inputs[key] !== current.digest || inputs[key + "FileCount"] !== current.fileCount))) {
+      throw new Error(`Stale ${name} input digest, mode or tracked files: ${manifestPath}`);
+    }
+  }
+  if (checkInputs && kind === "site") {
+    const { orderEmbedCssSha256, site } = siteDigest(repoRoot, inputs, profile, basePath, wasmOptApplied);
+    if (inputs.orderEmbedCssSha256 !== orderEmbedCssSha256 || inputs.site !== site) {
+      throw new Error(`Stale site input digest: ${manifestPath}`);
     }
   }
   return { dir, manifestPath, manifest, profile, basePath, wasmOptApplied };

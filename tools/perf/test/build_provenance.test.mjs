@@ -8,7 +8,7 @@ import test from "node:test";
 import {
   SCHEMA_VERSION, VALID_PROFILES, basePathSlug, bundlePaths, computeAppInputDigest,
   computeSiteInputDigests, locateManifestPath, normalizeBasePath, resolveSourceRoot,
-  verifyAppBundle, verifySiteBundle,
+  verifyAppBundle, verifySiteBundle, parseDepInfo, manifestInputs,
 } from "../../build-provenance.mjs";
 import { parseAllowedProfiles, resolveDocsBundle, resolveGalleryBundle } from "../bundle_provenance.mjs";
 
@@ -36,8 +36,8 @@ function checkout(t) {
   return root;
 }
 
-function fixture(root, { app, profile = "release", basePath = "", output = root } = {}) {
-  const paths = bundlePaths(output, { kind: app ? "app" : "site", app, profile, basePath });
+function fixture(root, { app, profile = "release", basePath = "", output = root, ...options } = {}) {
+  const paths = bundlePaths(output, { kind: app ? "app" : "site", app, profile, basePath, ...options });
   const { publicDir, manifestPath } = paths;
   function wasm(prefix, data) {
     const name = `${prefix}assets/${data}.wasm`;
@@ -51,8 +51,7 @@ function fixture(root, { app, profile = "release", basePath = "", output = root 
     worktree: { sourceRoot: resolveSourceRoot(root, {}) }, toolchain,
   };
   if (app) {
-    const { digest, fileCount } = computeAppInputDigest(root, app, paths);
-    manifest.inputs = { digest, fileCount };
+    manifest.inputs = manifestInputs(computeAppInputDigest(root, app, { ...paths, ...options }));
     manifest.wasm = { ...wasm("", app), rawBytes: app.length, ozBytes: null, ozGzip9Bytes: null };
   } else {
     manifest.inputs = computeSiteInputDigests(root, paths);
@@ -345,4 +344,200 @@ test("gallery resolution requires the same profile and verifies explicit and sib
   assert.throws(() => resolve(), /Stale/);
   fs.unlinkSync(gallery.manifestPath);
   assert.throws(() => resolve(), /provenance.json/);
+});
+
+const ui = `${shared}/src/ui`;
+function depCheckout(t, profile = "release") {
+  const root = checkout(t);
+  const dir = path.join(root, "target/wasm32-unknown-unknown", profile === "release" ? "wasm-release" : profile);
+  for (const module of ["mod", "bar_chart", "shape_scene"]) write(path.join(root, ui, `${module}.rs`), module);
+  for (const app of apps) {
+    const extras = app === "docs" ? "" : ` ${ui}/bar_chart.rs ${ui}/shape_scene.rs`;
+    write(path.join(dir, `${app}.d`),
+      `${app}.wasm: apps/${app}/src/x.rs ${ui}/mod.rs ${ui}/button.rs${extras} /usr/rust/lib.rs\n`);
+  }
+  return { root, dir };
+}
+
+for (const [file, affected] of [
+  [`${ui}/button.rs`, apps],
+  [`${ui}/mod.rs`, apps],
+  [`${ui}/bar_chart.rs`, ["docs-embed", "gallery"]],
+  [`${ui}/shape_scene.rs`, ["docs-embed", "gallery"]],
+  ["apps/docs-embed/src/config.rs", ["docs", "docs-embed"]],
+  ["apps/docs-embed/src/routing.rs", ["docs", "docs-embed"]],
+  ["apps/docs/src/new.rs", ["docs"]],
+  ["apps/docs/assets/new.css", ["docs"]],
+  [`${shared}/assets/fonts/new.woff2`, apps],
+  [`${shared}/styles/new.css`, apps],
+]) {
+  test(`dep-info invalidates only consumers of ${file}, even without Cargo outputs`, (t) => {
+    const { root } = depCheckout(t);
+    const output = path.join(root, "download");
+    const site = fixture(root, { output });
+    const bundles = apps.map((app) => fixture(root, { app, output }));
+    for (const b of bundles) {
+      assert.equal(b.manifest.inputs.mode, "dep-info");
+      b.verify({ checkDepInfo: true });
+    }
+    assert.deepEqual(bundles[0].manifest.inputs.depInfoCoverage, {
+      depFile: "target/wasm32-unknown-unknown/wasm-release/docs.d",
+      narrowedFrom: 4, tracked: 2, externalCount: 1, reason: null,
+    });
+    fs.rmSync(path.join(root, "target"), { recursive: true });
+    site.verify();
+    for (const b of bundles) b.verify();
+    write(path.join(root, file), "changed");
+    for (const b of bundles) {
+      if (affected.includes(b.app)) assert.throws(() => b.verify(), /Stale/);
+      else b.verify();
+    }
+    assert.throws(() => site.verify(), /Stale/);
+  });
+}
+
+test("Make escaping, comments, continuations, normalized paths and known external roots", (t) => {
+  const root = checkout(t);
+  const file = path.join(root, "inputs.d");
+  const name = "apps/docs/src/with space$#\\name.rs";
+  write(path.join(root, name), "escaped");
+  write(file, `target\\:x: apps/docs/src/with\\ space\\$\\#\\\\name.rs \\\r\n ` +
+    `${root}/${ui}/../ui/button.rs /opt/cargo/registry/a.rs /opt/rustup/b /usr/include/c /lib/d /nix/e # end\n` +
+    `${ui}/button.rs:\n# env-dep:KEY=value\n`);
+  assert.deepEqual(parseDepInfo(file, root, { CARGO_HOME: "/opt/cargo", RUSTUP_HOME: "/opt/rustup" }), {
+    mode: "dep-info", files: [name, `${ui}/button.rs`], externalCount: 5,
+  });
+});
+
+test("dep-info tolerates up to 10 seconds of Wasm copy skew but respects the exact minimum mtime", (t) => {
+  const { root, dir } = depCheckout(t);
+  const dep = path.join(dir, "docs.d");
+  const binary = path.join(dir, "docs.wasm");
+  write(binary, "new");
+  fs.utimesSync(binary, 11.5, 11.5);
+  fs.utimesSync(dep, 11, 11);
+  assert.equal(computeAppInputDigest(root, "docs").mode, "dep-info");
+  assert.match(parseDepInfo(dep, root, { minMtimeMs: 11_001 }).reason, /stale/);
+  fs.utimesSync(dep, 1.5, 1.5);
+  assert.equal(computeAppInputDigest(root, "docs").mode, "dep-info");
+  fs.utimesSync(dep, 1, 1);
+  assert.equal(computeAppInputDigest(root, "docs").mode, "broad");
+});
+
+test("ambiguous, missing, corrupt and empty dep-info all use broad coverage", (t) => {
+  const { root, dir } = depCheckout(t);
+  const dep = path.join(dir, "docs.d");
+  fs.unlinkSync(dep);
+  fs.symlinkSync(os.tmpdir(), path.join(root, "escape"));
+  for (const text of [null, "", "no colon", "docs:", "docs: /usr/lib/lib.rs",
+    `docs: ${ui}/button.rs /unmapped/file`, `docs: ${ui}/button.rs escape/other`,
+    `docs: ${ui}/button.rs missing.rs`, `docs: ${ui}/button.rs\nbad`, "docs: apps/docs/src/x.rs"]) {
+    if (text !== null) write(dep, text);
+    const b = fixture(root, { app: "docs" });
+    assert.equal(b.manifest.inputs.mode, "broad", text);
+    assert.ok(b.manifest.inputs.trackedFiles.includes(`${ui}/shape_scene.rs`));
+    b.verify({ checkDepInfo: true });
+  }
+});
+
+test("builder notices changed dependency sets, profiles, and malformed coverage", (t) => {
+  for (const profile of VALID_PROFILES) {
+    const { root, dir } = depCheckout(t, profile);
+    const b = fixture(root, { app: "docs", profile });
+    assert.equal(b.manifest.inputs.mode, "dep-info");
+    fs.appendFileSync(path.join(dir, "docs.d"), `docs: ${ui}/bar_chart.rs\n`);
+    assert.throws(() => b.verify({ checkDepInfo: true }), /Stale/);
+    b.verify();
+    for (const field of ["mode", "features", "depInfoCoverage", "trackedFiles"]) {
+      const inputs = { ...b.manifest.inputs };
+      delete inputs[field];
+      write(b.manifestPath, JSON.stringify({ ...b.manifest, inputs }));
+      assert.throws(() => b.verify(), /provenance/);
+    }
+  }
+});
+
+test("isolated specimens normalize feature sets, validate selections and isolate directories", (t) => {
+  const { root, dir } = depCheckout(t);
+  write(path.join(root, "apps/gallery/src/hydration_app.rs"), "hydration");
+  write(path.join(root, "apps/gallery/src/bin/ssr_render.rs"), "ssr");
+  write(path.join(root, "apps/gallery/src/specimens/unrelated.rs"), "unrelated");
+  const options = { app: "dev-specimen", slug: "button+select",
+    features: ["primitives", "overlays"], specimens: ["select", "button"],
+    depInfoPath: path.join(dir, "docs.d") };
+  const b = fixture(root, options);
+  assert.equal(b.baseSlug, "button+select");
+  assert.equal(b.manifest.inputs.mode, "dep-info");
+  assert.deepEqual(b.manifest.inputs.specimens, ["button", "select"]);
+  assert.equal(b.manifest.inputs.depInfoCoverage.tracked >= 1, true);
+  assert.equal(b.manifest.inputs.trackedFiles.includes("apps/gallery/src/specimens/unrelated.rs"), false);
+  b.verify({ expectedFeatures: ["overlays", "primitives"], expectedSpecimens: ["button", "select"] });
+  const hyd = fixture(root, { app: "dev-specimen", slug: "hydration",
+    features: ["hydration-fixture"], specimens: ["hydration"], depInfoPath: path.join(dir, "docs.d") });
+  assert.equal(hyd.manifest.inputs.trackedFiles.includes("apps/gallery/src/hydration_app.rs"), true);
+  assert.equal(hyd.manifest.inputs.trackedFiles.includes("apps/gallery/src/bin/ssr_render.rs"), true);
+  assert.equal(hyd.manifest.inputs.trackedFiles.includes("apps/gallery/src/specimens/unrelated.rs"), false);
+  hyd.verify({ expectedFeatures: ["hydration-fixture"], expectedSpecimens: ["hydration"] });
+  write(path.join(root, "apps/gallery/src/bin/ssr_render.rs"), "edited");
+  assert.throws(() => hyd.verify({ expectedFeatures: ["hydration-fixture"], expectedSpecimens: ["hydration"] }), /Stale/);
+  assert.throws(() => bundlePaths(root, { kind: "app", app: "dev-specimen", slug: "../bad" }), /slug/);
+  const fallback = computeAppInputDigest(root, "dev-specimen", {
+    profile: "dev-web", features: ["specimen-button"], specimens: ["button"],
+  });
+  assert.equal(fallback.mode, "broad");
+  assert.equal(fallback.depInfoCoverage.depFile, "target/wasm32-unknown-unknown/dev-web/gallery.d");
+  assert.equal(fallback.files.some((f) => f.relPath === "apps/gallery/src/specimens/unrelated.rs"), true);
+  assert.throws(() => b.verify({ features: ["core"] }), /features mismatch/);
+  assert.throws(() => b.verify({ specimens: ["button"] }), /specimens mismatch/);
+  const paths = (patch) => bundlePaths(root, { ...options, kind: "app", slug: undefined, ...patch });
+  assert.equal(paths({ slug: "button+select" }).rootDir, b.rootDir);
+  assert.equal(paths({ features: ["overlays", "primitives"] }).rootDir, paths({ features: ["primitives", "overlays"] }).rootDir);
+  assert.notEqual(paths({ features: ["core"] }).rootDir, b.rootDir);
+  assert.notEqual(paths({ specimens: ["select"] }).rootDir, b.rootDir);
+  assert.equal(paths({ slug: "hydration" }).baseSlug, "hydration");
+  assert.throws(() => paths({ slug: "../x" }), /slug/);
+  const broad = fixture(root, { ...options, depInfoPath: "absent.d" });
+  write(path.join(root, "apps/gallery/src/specimens/button.rs"), "changed");
+  assert.throws(() => broad.verify(), /Stale/);
+});
+
+test("Cargo feature closure selects foundation and active CSS, ambiguous tier maps track every style", (t) => {
+  const { root } = depCheckout(t);
+  write(path.join(root, "apps/docs/Cargo.toml"),
+    'ariadyne-ui = { path = "../../crates/ariadyne-ui", default-features = false, features = ["core"] }');
+  write(path.join(root, shared, "Cargo.toml"),
+    '[features]\nprimitives = []\norganisms = ["primitives"]\ncore = ["organisms"]\n');
+  const tiers = { primitives: "button", organisms: "tree", overlays: "select", charts: "chart", effects: "trail", webgl: "shape-scene" };
+  const generator = path.join(root, "tools/css.py");
+  write(generator, "TIER_STEMS = {\n" + Object.entries(tiers)
+    .map(([tier, stem]) => `    "${tier}": frozenset({"${stem}"}),`).join("\n") + "\n}");
+  write(path.join(root, shared, "styles/order.txt"), Object.values(tiers).join("\n"));
+  const files = ["styles/fonts.css", "styles/tree.base.css", "styles/chart.css", "styles/shape-scene.base.css",
+    "assets/ariadyne-primitives.css", "assets/ariadyne-organisms.css", "assets/ariadyne-charts.css", "assets/ariadyne.css"];
+  for (const file of files) write(path.join(root, shared, file), file);
+  const b = fixture(root, { app: "docs" });
+  assert.deepEqual(b.manifest.inputs.features, ["core"]);
+  for (const file of files) {
+    const active = !/chart|shape-scene|ariadyne\.css/.test(file);
+    assert.equal(b.manifest.inputs.trackedFiles.includes(`${shared}/${file}`), active, file);
+    write(path.join(root, shared, file), "edit");
+    if (active) assert.throws(() => b.verify(), /Stale/);
+    else b.verify();
+    write(path.join(root, shared, file), file);
+  }
+  write(generator, 'TIER_STEMS = {\n"primitives": {"button"},\n"charts": {"button"},\n}');
+  assert.throws(() => b.verify(), /Stale/);
+  const broad = computeAppInputDigest(root, "docs");
+  for (const file of files) assert.ok(broad.trackedFiles.includes(`${shared}/${file}`));
+});
+
+test("a new valid dependency set replaces broad builder coverage without weakening CI verification", (t) => {
+  const root = checkout(t);
+  const site = fixture(root);
+  const b = fixture(root, { app: "docs" });
+  write(path.join(root, b.manifest.inputs.depInfoCoverage.depFile), `docs.wasm: ${ui}/button.rs\n`);
+  for (const candidate of [b, site]) {
+    assert.throws(() => candidate.verify({ checkDepInfo: true }), /Stale/);
+    candidate.verify();
+  }
 });

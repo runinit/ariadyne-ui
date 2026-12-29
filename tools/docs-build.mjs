@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
   SCHEMA_VERSION, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
-  normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
+  manifestInputs, normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -17,6 +17,10 @@ const { values: flags } = parseArgs({
     profile: { type: "string", default: "release" },
     "base-path": { type: "string", default: "" },
     app: { type: "string", default: "site" },
+    features: { type: "string" },
+    specimens: { type: "string" },
+    slug: { type: "string" },
+    "dep-info-path": { type: "string" },
     force: { type: "boolean" },
     "no-wasm-opt": { type: "boolean" },
     "require-wasm-opt": { type: "boolean" },
@@ -27,18 +31,22 @@ const { values: flags } = parseArgs({
 });
 const { profile } = flags;
 const basePath = normalizeBasePath(flags["base-path"]);
+const specimen = {
+  features: flags.features?.split(","), specimens: flags.specimens?.split(","), slug: flags.slug,
+};
+const depInfoPath = flags["dep-info-path"];
 const measure = profile === "release" || flags["measure-gzip"];
 const gzip9 = (data) => gzipSync(data, { level: 9 }).length;
 const elapsed = (start) => ((performance.now() - start) / 1000).toFixed(2);
 const log = flags.json || flags["print-path"] ? console.error : console.log;
 
-function run(cmd, args) {
+function run(cmd, args, env = process.env) {
   execFileSync(cmd, args, {
-    cwd: repoRoot, stdio: ["ignore", flags.json || flags["print-path"] ? 2 : 1, 2],
+    cwd: repoRoot, env, stdio: ["ignore", flags.json || flags["print-path"] ? 2 : 1, 2],
   });
 }
 
-function buildDx({ app, basePath }) {
+function buildDx({ app, basePath, features, specimens }) {
   const output = path.join(repoRoot, "target/dx", app);
   const cleaned = new Set(["debug", "release", profile]);
   for (const name of cleaned) {
@@ -48,7 +56,8 @@ function buildDx({ app, basePath }) {
   if (profile === "release") args.push("--release");
   else args.push("--profile", profile, "--debug-symbols", "false");
   if (basePath) args.push("--base-path", basePath);
-  run("dx", args);
+  if (features?.length) args.push("--no-default-features", "--features", features.join(","));
+  run("dx", args, specimens?.length ? { ...process.env, ARIADYNE_SPECIMENS: specimens.join(",") } : process.env);
 
   const candidates = fs.readdirSync(output, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -95,7 +104,8 @@ function siteWasm(wasm, prefix = "") {
 function verify(paths, dir, config) {
   const options = {
     repoRoot, expectedProfile: profile, expectedBasePath: paths.basePath,
-    expectedToolchain: config.toolchain,
+    expectedToolchain: config.toolchain, checkDepInfo: true, depInfoPath,
+    expectedFeatures: paths.features, expectedSpecimens: paths.specimens,
   };
   const { manifest } = paths.kind === "site"
     ? verifySiteBundle(dir, options)
@@ -159,7 +169,7 @@ function publish(paths, config, stage) {
 
 function buildApp(app, config) {
   const paths = bundlePaths(repoRoot, {
-    kind: "app", app, profile, basePath: app === "docs-embed" ? `${basePath}/embed` : basePath,
+    kind: "app", app, profile, basePath: app === "docs-embed" ? `${basePath}/embed` : basePath, ...specimen,
   });
   const start = performance.now();
   const cached = reuse(paths, config);
@@ -167,13 +177,17 @@ function buildApp(app, config) {
     log(`${app}: reused verified ${profile} bundle (${paths.baseSlug}) in ${elapsed(start)}s — ${describe(cached.wasm)}`);
     return { ...paths, reused: true, manifest: cached };
   }
-  const { digest, fileCount } = computeAppInputDigest(repoRoot, app, paths);
+  // Protect against concurrent edits even when dx changes the dependency set.
+  const snapshot = () => computeAppInputDigest(repoRoot, app, { ...paths, saved: { mode: "broad" } }).digest;
+  const before = snapshot();
   const output = buildDx(paths);
+  const inputs = manifestInputs(computeAppInputDigest(repoRoot, app, { ...paths, depInfoPath }));
+  if (snapshot() !== before) throw new Error(`Source changed while building ${app}, retry the build`);
   const buildTime = elapsed(start);
   const packStart = performance.now();
   const manifest = publish(paths, config, (dir) => {
     fs.cpSync(output, dir, { recursive: true });
-    return { inputs: { digest, fileCount }, wasm: stageWasm(dir, config.wasmOptApplied) };
+    return { inputs, wasm: stageWasm(dir, config.wasmOptApplied) };
   });
   log(`${app}: rebuilt ${profile} (${paths.baseSlug}) — build/link ${buildTime}s, wasm-opt/pack ${elapsed(packStart)}s, ${describe(manifest.wasm)}`);
   return { ...paths, reused: false, manifest };
@@ -218,8 +232,12 @@ function main() {
     throw new Error("--require-wasm-opt requires release without --no-wasm-opt");
   }
   const site = flags.app === "site";
+  if (flags.app !== "dev-specimen" && Object.values(specimen).some((value) => value !== undefined)) {
+    throw new Error("--features, --specimens and --slug require --app=dev-specimen");
+  }
+  if (site && depInfoPath) throw new Error("--dep-info-path requires an individual app");
   const paths = bundlePaths(repoRoot, {
-    kind: site ? "site" : "app", app: site ? "docs" : flags.app, profile, basePath,
+    kind: site ? "site" : "app", app: site ? "docs" : flags.app, profile, basePath, ...specimen,
   });
   const { HOME, PATH } = process.env;
   if (HOME) process.env.PATH = [PATH, `${HOME}/.cargo/bin`, `${HOME}/.local/bin`].join(path.delimiter);
