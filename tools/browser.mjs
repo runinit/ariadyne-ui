@@ -22,10 +22,18 @@ const MIME_TYPES = {
   ".woff2": "font/woff2",
 };
 
-/** Resolve the system Chromium binary path (override with CHROMIUM env var). */
+/** Resolve the system Chromium/Chrome binary path (override with CHROMIUM env var). */
 export function resolveChromiumPath() {
   if (process.env.CHROMIUM) return process.env.CHROMIUM;
-  return execFileSync("which", ["chromium"], { encoding: "utf8" }).trim();
+  for (const bin of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
+    try {
+      const found = execFileSync("which", [bin], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      if (found) return found;
+    } catch {
+      // Try next candidate.
+    }
+  }
+  throw new Error("No Chromium/Chrome binary found on PATH; set CHROMIUM=/path/to/chromium");
 }
 
 /** Launch headless Chromium with partial-raster disabled for deterministic frames. */

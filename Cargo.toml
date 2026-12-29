@@ -41,3 +41,10 @@ strip = true
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
+
+# Fast local iteration profile (thin LTO + parallel codegen); CI/Pages stay on full fat-LTO `release`.
+[profile.release-fast]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 16

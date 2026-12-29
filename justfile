@@ -47,14 +47,38 @@ integrate +SHAS:
 mirror *CMD:
     tools/mirror.sh "$@"
 
-# Check all Cargo feature tiers on both native and wasm32 targets
+# Check all Cargo feature tiers on both native and wasm32 targets in parallel
 check-features:
-    @for tier in primitives organisms core overlays charts effects webgl; do \
-        echo "=== native clippy ($tier) ==="; \
-        cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings || exit 1; \
-        echo "=== wasm32 clippy ($tier) ==="; \
-        cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings || exit 1; \
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tiers=(primitives organisms core overlays charts effects webgl)
+    (
+        for tier in "${tiers[@]}"; do
+            echo "=== native clippy ($tier) ==="
+            cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
+        done
+    ) &
+    pid_native=$!
+    (
+        for tier in "${tiers[@]}"; do
+            echo "=== wasm32 clippy ($tier) ==="
+            cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
+        done
+    ) &
+    pid_wasm=$!
+    status=0
+    wait "$pid_native" || status=$?
+    wait "$pid_wasm" || status=$?
+    exit "$status"
+
+# Compile-check RSX doc snippets under their declared minimum Cargo feature tiers
+check-snippets:
+    @for tier in primitives core overlays charts; do \
+        echo "=== doc_snippets ($tier) ==="; \
+        cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked || exit 1; \
     done
+    @echo "=== doc_snippets (all-features) ==="
+    @cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
 
 # Serve the gallery
 gallery:
@@ -123,22 +147,74 @@ docs-build base_path="":
     touch "$public/.nojekyll"
     cp "$public/index.html" "$public/404.html"
 
-# Smoke-test the built docs site in headless Chromium (desktop + mobile touch); pass --skip-build to reuse last build
+# Fast local docs bundle using `release-fast` (thin LTO + 16 codegen units, no debug symbols)
+[positional-arguments]
+docs-build-fast base_path="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    bp="${1:-}"
+    bp="${bp#"${bp%%[![:space:]]*}"}"
+    bp="${bp%"${bp##*[![:space:]]}"}"
+    while [ "${bp%/}" != "$bp" ]; do
+        bp="${bp%/}"
+    done
+    if [ -n "$bp" ]; then
+        case "$bp" in
+            /*) ;;
+            *) bp="/$bp" ;;
+        esac
+    fi
+    rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
+    if [ -n "$bp" ]; then
+        dx build --package docs --web --profile release-fast --debug-symbols false --base-path "$bp"
+    else
+        dx build --package docs --web --profile release-fast --debug-symbols false
+    fi
+    dx build --package docs-embed --web --profile release-fast --debug-symbols false --base-path "${bp}/embed"
+    public=target/dx/docs/release/web/public
+    mkdir -p "$public/embed"
+    cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
+    python3 tools/order_embed_css.py --share-fonts "$public/embed/index.html"
+    for app in docs docs-embed; do
+        assets="$public/assets"
+        if [[ $app == docs-embed ]]; then assets="$public/embed/assets"; fi
+        files=("$assets"/*.wasm)
+        if (( ${#files[@]} != 1 )); then
+            echo "Expected exactly 1 wasm in $assets, found ${#files[@]}: ${files[*]}" >&2
+            exit 1
+        fi
+        f="${files[0]}"
+        raw=$(wc -c < "$f")
+        gz=$(gzip -9 -c < "$f" | wc -c)
+        echo "$app: ${f##*/} — $raw raw / $gz gzip -9 bytes (release-fast)"
+    done
+    touch "$public/.nojekyll"
+    cp "$public/index.html" "$public/404.html"
+
+# Smoke-test the built docs site in headless Chromium (desktop + mobile touch); pass --skip-build to reuse last build, or --fast for release-fast
 [positional-arguments]
 docs-smoke *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     skip_build=0
+    fast=0
     pass=()
     for arg in "$@"; do
         if [[ "$arg" == "--skip-build" ]]; then
             skip_build=1
+        elif [[ "$arg" == "--fast" ]]; then
+            fast=1
         else
             pass+=("$arg")
         fi
     done
     if (( ! skip_build )); then
-        just docs-build
+        if (( fast )); then
+            just docs-build-fast
+        else
+            just docs-build
+        fi
     fi
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     node tools/docs-smoke.mjs "${pass[@]}"

@@ -31,8 +31,10 @@ jobs:
       - name: Cache Cargo and target
         uses: Swatinem/rust-cache@v2
 
-      - name: Check generated stylesheet
-        run: python3 tools/css.py --check
+      - name: Check generated stylesheet and tokens
+        run: |
+          python3 tools/css.py --check
+          python3 tools/tokens.py --check
 
       - name: Check formatting
         run: cargo fmt --check
@@ -62,6 +64,13 @@ jobs:
             cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
           done
 
+      - name: Compile-check RSX doc snippets under minimum feature tiers
+        run: |
+          for tier in primitives core overlays charts; do
+            cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked
+          done
+          cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
+
       - uses: ./.github/actions/setup-dx
 
 
@@ -73,6 +82,12 @@ jobs:
           rm -rf target/dx/docs/release/web/public target/dx/docs-embed/release/web/public
           dx build --package docs --web --release
           dx build --package docs-embed --web --release --base-path /embed
+          public=target/dx/docs/release/web/public
+          mkdir -p "$public/embed"
+          cp -a target/dx/docs-embed/release/web/public/. "$public/embed/"
+          python3 tools/order_embed_css.py --share-fonts "$public/embed/index.html"
+          touch "$public/.nojekyll"
+          cp "$public/index.html" "$public/404.html"
 
       - name: Measure both bundles on temporary copies
         run: |
@@ -102,3 +117,28 @@ jobs:
               done
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Node for browser checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - name: Install Playwright tools
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run docs smoke and deterministic browser regression checks
+        env:
+          DOCS_PUBLIC_DIR: target/dx/docs/release/web/public
+          DOCS_REQUIRED: "1"
+        run: |
+          node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR"
+          node --test --test-concurrency=2 \
+            tools/perf/test/theme_scope_hydration.test.mjs \
+            tools/perf/test/surfaces_density.test.mjs \
+            tools/perf/test/reference_workflows.test.mjs \
+            tools/perf/test/overlay_regressions.test.mjs \
+            tools/perf/test/embed_startup.test.mjs \
+            tools/perf/test/preview-lifecycle.test.mjs \
+            tools/perf/test/route-switch.test.mjs
