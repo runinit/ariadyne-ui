@@ -244,7 +244,97 @@ fn frame_preserves_source_rows_and_exposes_measured_plot_contract() {
             ">0<",
         ],
     );
-    assert_lacks(&html, &["Infinity", "chart-empty", "role=\"tooltip\""]);
+    assert_eq!(html.matches("<tr").count(), 3);
+    assert_lacks(
+        &html,
+        &[
+            "Infinity",
+            "chart-empty",
+            "role=\"tooltip\"",
+            "chart-table-pagination",
+            "Minutes (rows",
+        ],
+    );
+}
+
+fn observations(count: usize) -> (Vec<ChartPoint>, Vec<ChartSeries>) {
+    let keys = ["A", "B", "C", "D"];
+    let series = keys.map(|key| ChartSeries::new(key, key)).to_vec();
+    let data = (0..count)
+        .map(|i| ChartPoint::new(format!("Point {i}"), keys.map(|key| (key, Some(i as f64)))))
+        .collect();
+    (data, series)
+}
+
+#[test]
+fn large_frame_and_bar_chart_only_mount_the_first_page_of_observations() {
+    fn assert_first_page(html: &str, expanded: bool) {
+        assert_eq!(html.matches("<tr").count(), 101);
+        assert!(html.contains("Point 24 · D"));
+        assert!(!html.contains("Point 25 · A"));
+        assert!(html.contains("Readings (rows 1–100 of 40000, page 1 of 400)"));
+        let controls = html
+            .split_once(r#"data-slot="chart-table-pagination""#)
+            .expect("pagination")
+            .1;
+        let class = if expanded {
+            "v-chart-frame__footer"
+        } else {
+            "v-sr"
+        };
+        assert!(html.split('<').any(
+            |tag| tag.contains(r#"data-slot="chart-table-pagination""#) && tag.contains(class)
+        ));
+        assert!(controls.contains(r#"aria-live="polite""#));
+        assert!(controls.contains("Previous"));
+        assert!(controls.contains("Next"));
+        let (previous, next) = controls.split_once("Previous").unwrap();
+        assert!(previous.contains(r#"aria-disabled="true""#));
+        assert!(!next.contains(r#"aria-disabled="true""#));
+    }
+
+    let frame = render(|| {
+        let (data, series) = observations(10_000);
+        rsx! {
+            ChartFrame {
+                data, series, caption: "Readings",
+                plot: |_: ChartPlotState| rsx! { g {} },
+            }
+        }
+    });
+    assert_first_page(&frame, false);
+    let bars = render(|| {
+        let (data, series) = observations(10_000);
+        rsx! { BarChart { data, series, caption: "Readings", table_visible: true } }
+    });
+    assert_first_page(&bars, true);
+}
+
+#[test]
+fn exactly_one_page_preserves_the_full_plain_table() {
+    let html = render(|| {
+        let (data, series) = observations(25);
+        rsx! { BarChart { data, series, caption: "Readings", table_visible: true } }
+    });
+    assert_eq!(html.matches("<tr").count(), 101);
+    assert_has(
+        &html,
+        &[
+            "Point 0 · A",
+            "Point 24 · D",
+            ">Readings</caption>",
+            r#"aria-label="Readings values""#,
+        ],
+    );
+    assert_lacks(
+        &html,
+        &[
+            "chart-table-pagination",
+            "Readings (rows",
+            "Previous",
+            "Next",
+        ],
+    );
 }
 
 #[test]

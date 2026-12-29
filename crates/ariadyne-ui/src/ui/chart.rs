@@ -15,8 +15,9 @@ use crate::{
     attributes::{merge, style},
     motion::{MorphCategory, geometry::fixed, use_morph},
     ui::{
-        Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody,
-        TableCaption, TableCell, TableContainer, TableHead, TableHeader, TableRow, finite_value,
+        ChartPoint, ChartSeries, Label, Select, SelectContent, SelectItem, SelectTrigger,
+        SelectValue, Table, TableBody, TableCaption, TableCell, TableContainer, TableHead,
+        TableHeader, TableRow, finite_value,
     },
 };
 
@@ -536,6 +537,39 @@ pub fn ChartRing(
     }
 }
 
+/// Maximum observation rows mounted at once by a chart frame.
+pub(crate) const CHART_TABLE_PAGE_SIZE: usize = 100;
+
+/// Returns one page in point-major order, its zero-based index, page count and row count.
+pub(crate) fn table_row_page(
+    data: &[ChartPoint],
+    series: &[ChartSeries],
+    page: usize,
+    page_size: usize,
+) -> (Vec<ChartDatum>, usize, usize, usize) {
+    let total_rows = data.len().saturating_mul(series.len());
+    if total_rows == 0 || page_size == 0 {
+        return (Vec::new(), 0, 0, total_rows);
+    }
+    let total_pages = total_rows.div_ceil(page_size);
+    let page = page.min(total_pages - 1);
+    let start = page * page_size;
+    let end = start.saturating_add(page_size).min(total_rows);
+    let rows = (start..end)
+        .map(|index| {
+            let point = &data[index / series.len()];
+            let item = &series[index % series.len()];
+            let label = if series.len() == 1 {
+                point.label.clone()
+            } else {
+                format!("{} · {}", point.label, item.label)
+            };
+            ChartDatum::new(label, point.finite(&item.key))
+        })
+        .collect();
+    (rows, page, total_pages, total_rows)
+}
+
 /// Semantic observation table, visually hidden unless explicitly expanded.
 #[component]
 pub fn ChartDataTable(
@@ -583,5 +617,41 @@ pub fn ChartDataTable(
         content
     } else {
         rsx! { TableContainer { aria_label: "{caption} values", class: "v-chart-values", {content} } }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_pages_split_series_in_source_order_and_clamp_when_data_shrinks() {
+        let data = [
+            ChartPoint::new("Mon", [("a", Some(0.0)), ("b", None)]),
+            ChartPoint::new("Tue", [("a", Some(3.0)), ("b", Some(4.0))]),
+        ];
+        let series = [
+            ChartSeries::new("a", "Read"),
+            ChartSeries::new("b", "Write"),
+        ];
+        let (rows, page, pages, total) = table_row_page(&data, &series, 0, 3);
+        assert_eq!((page, pages, total), (0, 2, 4));
+        assert_eq!(
+            rows,
+            [
+                ChartDatum::new("Mon · Read", Some(0.0)),
+                ChartDatum::new("Mon · Write", None),
+                ChartDatum::new("Tue · Read", Some(3.0)),
+            ]
+        );
+        let (rows, page, pages, total) = table_row_page(&data, &series, usize::MAX, 3);
+        assert_eq!((page, pages, total), (1, 2, 4));
+        assert_eq!(rows, [ChartDatum::new("Tue · Write", Some(4.0))]);
+        let (rows, page, pages, total) = table_row_page(&data, &series[..1], page, 3);
+        assert_eq!((page, pages, total), (0, 1, 2));
+        assert_eq!(rows[1], ChartDatum::new("Tue", Some(3.0)));
+        assert_eq!(table_row_page(&data, &[], 1, 3), (vec![], 0, 0, 0));
+        assert_eq!(table_row_page(&[], &series, 1, 3), (vec![], 0, 0, 0));
+        assert_eq!(table_row_page(&data, &series, 1, 0), (vec![], 0, 0, 4));
     }
 }

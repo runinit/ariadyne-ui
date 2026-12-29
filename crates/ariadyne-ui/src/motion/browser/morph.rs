@@ -117,6 +117,8 @@ fn classify_structural_mutations<T: PartialEq>(
 
 struct Engine {
     hosts: RefCell<Vec<Weak<Host>>>,
+    live_host_count: Cell<usize>,
+    pressed_hosts: RefCell<Vec<Weak<Host>>>,
     pending_rebuilds: RefCell<Vec<Weak<Host>>>,
     rebuild_scheduled: Cell<bool>,
     rebuild_closure: OnceCell<Closure<dyn FnMut(JsValue)>>,
@@ -130,7 +132,18 @@ struct Engine {
     environment: RefCell<Option<Environment>>,
 }
 
+fn should_compact_hosts(vec_len: usize, live_count: usize) -> bool {
+    vec_len > 64 && vec_len >= live_count.saturating_mul(2)
+}
+
 impl Engine {
+    fn compact_hosts(&self) {
+        let mut hosts = self.hosts.borrow_mut();
+        if should_compact_hosts(hosts.len(), self.live_host_count.get()) {
+            hosts.retain(|host| host.strong_count() > 0);
+        }
+    }
+
     fn bump_document_layout_epoch(&self) {
         self.increment_layout_counter(&self.layout_epoch, "layoutEpoch");
         #[cfg(feature = "morph-metrics")]
@@ -177,6 +190,8 @@ thread_local! {
     static ENGINE: Engine = const {
         Engine {
             hosts: RefCell::new(Vec::new()),
+            live_host_count: Cell::new(0),
+            pressed_hosts: RefCell::new(Vec::new()),
             pending_rebuilds: RefCell::new(Vec::new()),
             rebuild_scheduled: Cell::new(false),
             rebuild_closure: OnceCell::new(),
@@ -196,18 +211,17 @@ thread_local! {
 /// settling parts) into one microtask pass: detach old decorations, read all computed styles and
 /// boxes in a single layout pass, then write all SVGs and paths with zero interleaved reflows.
 fn schedule_rebuild(host: &Rc<Host>) {
-    let should_schedule = ENGINE.with(|engine| {
-        let mut pending = engine.pending_rebuilds.borrow_mut();
-        let weak = Rc::downgrade(host);
-        if !pending.iter().any(|existing| existing.ptr_eq(&weak)) {
-            pending.push(weak);
-        }
-        !engine.rebuild_scheduled.replace(true)
-    });
-    if !should_schedule {
+    if host.rebuild_queued.replace(true) {
         return;
     }
     ENGINE.with(|engine| {
+        engine
+            .pending_rebuilds
+            .borrow_mut()
+            .push(Rc::downgrade(host));
+        if engine.rebuild_scheduled.replace(true) {
+            return;
+        }
         let cb = engine
             .rebuild_closure
             .get_or_init(|| Closure::new(|_: JsValue| flush_rebuilds()));
@@ -219,7 +233,11 @@ fn flush_rebuilds() {
     loop {
         let batch: Vec<Rc<Host>> = ENGINE.with(|engine| {
             let mut pending = engine.pending_rebuilds.borrow_mut();
-            let hosts: Vec<_> = pending.drain(..).filter_map(|w| w.upgrade()).collect();
+            let hosts: Vec<_> = pending
+                .drain(..)
+                .filter_map(|w| w.upgrade())
+                .filter(|host| host.rebuild_queued.replace(false))
+                .collect();
             if hosts.is_empty() {
                 engine.rebuild_scheduled.set(false);
             }
@@ -254,6 +272,7 @@ fn flush_rebuilds() {
 
 fn hosts() -> Vec<Rc<Host>> {
     ENGINE.with(|engine| {
+        engine.compact_hosts();
         engine
             .hosts
             .borrow()
@@ -261,6 +280,29 @@ fn hosts() -> Vec<Rc<Host>> {
             .filter_map(Weak::upgrade)
             .collect()
     })
+}
+
+fn release_pressed_hosts() {
+    ENGINE.with(|engine| {
+        let mut pressed = engine.pressed_hosts.borrow_mut();
+        if pressed.is_empty() {
+            return;
+        }
+        let mut released = false;
+        for host in pressed.drain(..).filter_map(|weak| weak.upgrade()) {
+            host.press_registered.set(false);
+            if let Some(live) = host.live.borrow().as_ref() {
+                released |= live.release(&host);
+            } else if let Some(body) = host.body.borrow_mut().as_mut() {
+                // A decoration disabled mid-press may reuse this body when enabled again.
+                body.press.to = 0.0;
+            }
+        }
+        drop(pressed);
+        if released {
+            wake_outlines();
+        }
+    });
 }
 
 /// Counts mounted hosts and those with a live decoration, for the opt-in metrics snapshot.
@@ -529,6 +571,7 @@ fn watch_page() -> Option<Environment> {
             point(dom::position(&e))
         }),
         dom::listen(&document, "pointerleave", move |_: Event| point(AWAY)),
+        dom::listen(&document, "pointerup", |_: Event| release_pressed_hosts()),
         dom::listen(&window, "resize", layout),
         dom::capture(&window, "scroll", scroll),
         dom::listen(&document, "visibilitychange", |_: Event| {
@@ -822,6 +865,8 @@ pub(crate) struct Host {
     el: HtmlElement,
     category: MorphCategory,
     live: RefCell<Option<Rc<Live>>>,
+    press_registered: Cell<bool>,
+    rebuild_queued: Cell<bool>,
     /// Kept across rebuilds, so a class change does not restart the motion.
     body: RefCell<Option<Body>>,
     signature: RefCell<String>,
@@ -851,6 +896,8 @@ pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
         el,
         category,
         live: RefCell::default(),
+        press_registered: Cell::new(false),
+        rebuild_queued: Cell::new(false),
         body: RefCell::default(),
         signature: RefCell::default(),
         structural_sig: RefCell::default(),
@@ -862,6 +909,8 @@ pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
         guards: RefCell::default(),
     });
     ENGINE.with(|engine| {
+        engine.compact_hosts();
+        engine.live_host_count.set(engine.live_host_count.get() + 1);
         engine.hosts.borrow_mut().push(Rc::downgrade(&host));
         if engine.environment.borrow().is_none() {
             engine.environment.replace(watch_page());
@@ -1017,6 +1066,7 @@ impl Host {
     }
 
     fn rebuild(self: &Rc<Self>) {
+        self.rebuild_queued.set(false);
         #[cfg(feature = "morph-metrics")]
         crate::motion::metrics::record_host_rebuild();
         let corner = self.attach();
@@ -1195,13 +1245,17 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.press_registered.set(false);
         self.live.take();
         let _ = ENGINE.try_with(|engine| {
-            let mut hosts = engine.hosts.borrow_mut();
-            hosts.retain(|host| host.strong_count() > 0);
-            if hosts.is_empty() {
+            let remaining = engine.live_host_count.get().saturating_sub(1);
+            engine.live_host_count.set(remaining);
+            if remaining == 0 {
+                engine.hosts.borrow_mut().clear();
+                engine.pending_rebuilds.borrow_mut().clear();
+                engine.pressed_hosts.borrow_mut().clear();
+                engine.rebuild_scheduled.set(false);
                 engine.previous.set(None);
-                drop(hosts);
                 engine.environment.take();
             }
         });
@@ -1224,6 +1278,7 @@ struct RepaintRead {
 
 /// The decoration of a host between two rebuilds.
 struct Live {
+    host: Weak<Host>,
     el: HtmlElement,
     resolved: Resolved,
     cfg: Cell<MorphConfig>,
@@ -1404,6 +1459,7 @@ impl Live {
         let last_html_transform = RefCell::new(original[3].1.clone());
         let layout_epoch = Cell::new(ENGINE.with(|engine| engine.layout_epoch.get()));
         let live = Rc::new(Self {
+            host: Rc::downgrade(host),
             el: el.clone(),
             resolved,
             cfg: Cell::new(at_rest(settings.profile.cfg, still)),
@@ -1474,7 +1530,7 @@ impl Live {
 
     fn listen(self: &Rc<Self>, host: &Rc<Host>) {
         let el = &host.el;
-        let with = |f: fn(&Self, &Host)| {
+        let with = |f: fn(&Self, &Rc<Host>)| {
             let (live, host) = (Rc::downgrade(self), Rc::downgrade(host));
             move || {
                 if let (Some(live), Some(host)) = (live.upgrade(), host.upgrade()) {
@@ -1486,9 +1542,15 @@ impl Live {
         let press = with(|live, host| {
             if live.cfg.get().press && !host.el.is(r#":disabled,[aria-disabled="true"]"#) {
                 live.body(host, |body| (body.press.to, body.press.k) = (1.0, 260.0));
+                if !host.press_registered.replace(true) {
+                    ENGINE
+                        .with(|engine| engine.pressed_hosts.borrow_mut().push(Rc::downgrade(host)));
+                }
             }
         });
-        let release = with(|live, host| live.release(host));
+        let release = with(|live, host| {
+            live.release(host);
+        });
         let focus = with(|live, host| {
             live.body(host, |body| body.focus = true);
             live.schedule_repaint();
@@ -1514,8 +1576,7 @@ impl Live {
             dom::listen(el, "pointerenter", move |_: Event| enter()),
             dom::listen(el, "pointerleave", move |_: Event| leave()),
         ];
-        let (press_key, release_key, release_anywhere) =
-            (press.clone(), release.clone(), release.clone());
+        let (press_key, release_key) = (press.clone(), release.clone());
         listeners.extend([
             dom::listen(el, "pointerdown", move |_: Event| press()),
             dom::listen(el, "pointercancel", move |_: Event| release()),
@@ -1526,9 +1587,6 @@ impl Live {
             }),
             dom::listen(el, "keyup", move |_: Event| release_key()),
         ]);
-        listeners.extend(dom::document().map(|document| {
-            dom::listen(&document, "pointerup", move |_: Event| release_anywhere())
-        }));
 
         let weak = Rc::downgrade(host);
         let resizes = Resizes::tracked(move |sizes| {
@@ -1554,12 +1612,23 @@ impl Live {
         host.body.borrow_mut().as_mut().map(f)
     }
 
-    fn release(&self, host: &Host) {
+    fn release(&self, host: &Host) -> bool {
+        // Local releases may be followed by more key presses without a document pointerup.
+        if host.press_registered.replace(false) {
+            let _ = ENGINE.try_with(|engine| {
+                if let Ok(mut pressed) = engine.pressed_hosts.try_borrow_mut() {
+                    pressed.retain(|weak| !weak.ptr_eq(&self.host));
+                }
+            });
+        }
         self.body(host, |body| {
-            if body.press.to != 0.0 {
-                (body.press.to, body.ripple) = (0.0, 1.0);
+            if body.press.to == 0.0 {
+                return false;
             }
-        });
+            (body.press.to, body.ripple) = (0.0, 1.0);
+            true
+        })
+        .unwrap_or(false)
     }
 
     fn invalidate_scroll(&self) {
@@ -2296,6 +2365,9 @@ impl Live {
 
 impl Drop for Live {
     fn drop(&mut self) {
+        if let Some(host) = self.host.upgrade() {
+            host.press_registered.set(false);
+        }
         self.guards.take();
         self.svg.remove();
         let el = &self.el;
@@ -2322,6 +2394,23 @@ mod tests {
     use super::*;
     use MutationScope::{Document, Isolated};
     use StructureInvalidation::Scoped;
+
+    #[test]
+    fn compaction_requires_a_large_registry_with_at_least_half_dead_hosts() {
+        assert!(!should_compact_hosts(64, 0));
+        assert!(should_compact_hosts(65, 32));
+        assert!(!should_compact_hosts(65, 33));
+        assert!(should_compact_hosts(66, 33));
+        assert!(!should_compact_hosts(100, usize::MAX));
+    }
+
+    #[test]
+    fn idle_and_expired_presses_do_not_wake_the_browser_clock() {
+        release_pressed_hosts();
+        ENGINE.with(|engine| engine.pressed_hosts.borrow_mut().push(Weak::new()));
+        release_pressed_hosts();
+        ENGINE.with(|engine| assert!(engine.pressed_hosts.borrow().is_empty()));
+    }
 
     fn record(scope: MutationScope<char>, added: u32, removed: u32) -> StructuralRecord<char> {
         StructuralRecord {
