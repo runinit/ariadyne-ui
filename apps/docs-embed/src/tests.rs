@@ -170,3 +170,71 @@ fn host_inline_late_examples_are_not_duplicated_in_embed() {
         }
     }
 }
+
+#[test]
+fn child_request_order_and_route_generation() {
+    let config = |name: &str, variant: &str, revision: u32| EmbedConfig {
+        name: name.into(),
+        variant: variant.into(),
+        revision,
+        ..Default::default()
+    };
+    let initial = initial_request_from(config("organism-composition", "profile", 0));
+    assert_eq!((initial.id, initial.route), (0, 0));
+    assert!(!should_accept(&initial, 0, 0));
+    assert!(should_accept(&initial, 1, 0));
+
+    let first = AppliedRequest {
+        id: 1,
+        route: 0,
+        config: initial.config.clone(),
+    };
+    assert!(!should_accept(&first, 1, 0), "duplicate request id");
+    assert!(
+        !should_accept(&first, 1, 1),
+        "same id must not advance route"
+    );
+    assert!(should_accept(&first, 2, 0));
+    assert!(should_accept(&first, 2, 1));
+
+    let variant_edit = AppliedRequest {
+        id: 2,
+        route: 0,
+        config: config("organism-composition", "chat", 0),
+    };
+    assert_eq!(
+        specimen_key(&first),
+        specimen_key(&variant_edit),
+        "variant/theme edit must preserve the keyed demo state"
+    );
+
+    let b = AppliedRequest {
+        id: 3,
+        route: 1,
+        config: config("organism-assembly", "profile", 0),
+    };
+    let back = AppliedRequest {
+        id: 4,
+        route: 2,
+        config: config("organism-composition", "profile", 0),
+    };
+    assert!(
+        !should_accept(&b, 4, 0),
+        "new id with regressed route ignored"
+    );
+    assert_ne!(specimen_key(&first), specimen_key(&b));
+    assert_ne!(specimen_key(&b), specimen_key(&back));
+    assert_ne!(
+        specimen_key(&first),
+        specimen_key(&back),
+        "fast ABA must rekey from the route generation"
+    );
+    assert!(!should_accept(&back, 3, 1), "old request id ignored");
+
+    let reset = AppliedRequest {
+        id: 5,
+        route: 2,
+        config: config("organism-composition", "profile", 1),
+    };
+    assert_ne!(specimen_key(&back), specimen_key(&reset));
+}

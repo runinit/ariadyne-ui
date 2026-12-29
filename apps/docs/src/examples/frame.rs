@@ -147,6 +147,57 @@ impl Drop for ObserverGuard {
     }
 }
 
+#[derive(Clone, Copy, Default, Debug)]
+struct Handoff {
+    id: u32,
+    route: u32,
+    displayed_route: Option<u32>,
+    ready: bool,
+    recoveries: u32,
+}
+
+impl Handoff {
+    fn advance(&mut self, changed_route: bool) {
+        self.id += 1;
+        self.route += u32::from(changed_route);
+        self.ready = false;
+    }
+
+    fn reply(&mut self, id: u32, mounted: bool) -> bool {
+        if id != self.id || (!mounted && !self.ready) {
+            return false;
+        }
+        self.displayed_route = Some(self.route);
+        self.ready = true;
+        true
+    }
+
+    fn pending(&self, id: u32) -> bool {
+        self.displayed_route.is_some() && self.id == id && !self.ready && self.recoveries == 0
+    }
+}
+
+// The owning scope drops the timer on unmount. Replacing it cancels a superseded request.
+struct Deadline(Window, i32, #[allow(dead_code)] Closure<dyn FnMut()>);
+
+impl Drop for Deadline {
+    fn drop(&mut self) {
+        self.0.clear_timeout_with_handle(self.1);
+    }
+}
+
+fn deadline(id: u32, recover: Callback<u32>) -> Option<Deadline> {
+    let window = web_sys::window()?;
+    let callback = Closure::wrap(Box::new(move || recover.call(id)) as Box<dyn FnMut()>);
+    let handle = window
+        .set_timeout_with_callback_and_timeout_and_arguments_0(
+            callback.as_ref().unchecked_ref(),
+            4000,
+        )
+        .ok()?;
+    Some(Deadline(window, handle, callback))
+}
+
 #[component]
 pub(super) fn EmbedFrame(
     request: EmbedConfig,
@@ -172,7 +223,7 @@ pub(super) fn EmbedFrame(
         prefix.trim_end_matches('/').to_string()
     });
     let initial_src = format!("{prefix}/embed/?{query}&mode={mode}");
-    let src = use_hook({
+    let mut src = use_signal({
         let initial_src = initial_src.clone();
         move || initial_src
     });
@@ -226,35 +277,46 @@ pub(super) fn EmbedFrame(
         1200
     };
     let mut frame = use_signal(|| None::<HtmlIFrameElement>);
-    let mut height = use_signal(|| {
-        initial_embed_height(
-            &request.name,
-            Some(request.variant.as_str()),
-            request.widget.as_deref(),
-            request.compact,
-            overlay,
-        )
-    });
-    let mut latest_query = use_signal(|| query.clone());
-    let mut latest_mode = use_signal(|| mode.clone());
-    let mut last_sent = use_signal(|| None::<(String, String)>);
+    let initial_height = initial_embed_height(
+        &request.name,
+        Some(request.variant.as_str()),
+        request.widget.as_deref(),
+        request.compact,
+        overlay,
+    );
+    let mut height = use_signal(|| initial_height);
+    let mut latest_query = use_hook(|| CopyValue::new(String::new()));
+    let mut latest_mode = use_hook(|| CopyValue::new(String::new()));
+    let mut latest_name = use_hook(|| CopyValue::new(request.name.clone()));
+    let mut handoff = use_signal(Handoff::default);
+    let mut timer = use_hook(|| CopyValue::new(None::<Deadline>));
     let mut activated = use_signal(|| hash_match);
     let mut focus_on_load = use_signal(|| FocusTransferMode::None);
     let mut mounted_src = use_signal(|| hash_match.then(|| initial_src.clone()));
     let mut slot_el = use_signal(|| None::<web_sys::Element>);
     #[cfg(target_arch = "wasm32")]
     let observer_guard = use_hook(|| CopyValue::new(None::<ObserverGuard>));
-    if latest_query.peek().as_str() != query.as_str() {
-        latest_query.set(query.clone());
-    }
-    if latest_mode.peek().as_str() != mode.as_str() {
-        latest_mode.set(mode.clone());
-    }
     let notify_primary = if !defer && !request.compact && request.widget.is_none() {
         ready_ctx
     } else {
         None
     };
+    if *latest_query.read() != query || *latest_mode.read() != mode {
+        let changed_route = *latest_name.read() != request.name;
+        latest_name.set(request.name.clone());
+        latest_query.set(query.clone());
+        latest_mode.set(mode.clone());
+        handoff.write().advance(changed_route);
+        timer.set(None);
+        if changed_route {
+            height.set(initial_height);
+        }
+        if let Some(mut ready) = notify_primary {
+            ready.0.set(false);
+        }
+    }
+    let current = handoff();
+    let id = current.id;
     let activate = use_callback({
         let prefix = prefix.clone();
         move |mode: FocusTransferMode| {
@@ -268,8 +330,8 @@ pub(super) fn EmbedFrame(
                 FocusTransferMode::None => {}
             }
             if mounted_src.peek().is_none() {
-                let query = latest_query.peek().clone();
-                let mode = latest_mode.peek().clone();
+                let query = latest_query.read().clone();
+                let mode = latest_mode.read().clone();
                 mounted_src.set(Some(format!("{prefix}/embed/?{query}&mode={mode}")));
             }
             if !*activated.peek() {
@@ -277,51 +339,70 @@ pub(super) fn EmbedFrame(
             }
         }
     });
+    // A document announces its listener after installing it. A slow startup
+    // should receive only the latest state, never the intervening routes.
+    let mut listening = use_hook(|| CopyValue::new(false));
     let send = use_callback(move |()| {
-        if let Some(child) = frame
-            .peek()
-            .as_ref()
-            .and_then(HtmlIFrameElement::content_window)
+        if *listening.read()
+            && let Some(child) = frame
+                .peek()
+                .as_ref()
+                .and_then(HtmlIFrameElement::content_window)
             && let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok())
         {
-            let query = latest_query.peek().clone();
-            let mode = latest_mode.peek().clone();
-            let unchanged = match last_sent.peek().as_ref() {
-                Some((last_query, last_mode)) => last_query == &query && last_mode == &mode,
-                None => false,
-            };
-            if unchanged {
-                return;
-            }
-            for data in [
-                format!("ariadyne-embed-config:{query}"),
-                format!("ariadyne-embed-mode:{mode}"),
-            ] {
-                let _ = child.post_message(&data.into(), &origin);
-            }
-            last_sent.set(Some((query, mode)));
+            let state = *handoff.peek();
+            let data = config::configure(
+                state.id,
+                state.route,
+                &latest_query.read(),
+                &latest_mode.read(),
+            );
+            let _ = child.post_message(&data.into(), &origin);
         }
     });
     let receive = use_callback(move |msg: String| {
-        if msg == "ariadyne-embed-ready" {
-            last_sent.set(None);
-            if let Some(mut ready) = notify_primary
-                && !*ready.0.peek()
-            {
-                ready.0.set(true);
-            }
+        if msg == config::LISTENING {
+            listening.set(true);
             send.call(());
-        } else if let Some(px) = msg
-            .strip_prefix("ariadyne-embed-height:")
-            .and_then(|s| s.parse::<u32>().ok())
-        {
-            let next = px.clamp(if overlay { 360 } else { 160 }, max_h);
-            if next != *height.peek() {
-                height.set(next);
+            return;
+        }
+        let Some((reply_id, px, mounted)) = config::parse_reply(&msg) else {
+            return;
+        };
+        let mut state = *handoff.peek();
+        if !state.reply(reply_id, mounted) {
+            return;
+        }
+        let next = px.clamp(if overlay { 360 } else { 160 }, max_h);
+        if next != *height.peek() {
+            height.set(next);
+        }
+        if mounted && !handoff.peek().ready {
+            timer.set(None);
+            handoff.set(state);
+            if let Some(mut ready) = notify_primary {
+                ready.0.set(true);
             }
         }
     });
-    use_effect(use_reactive((&query, &mode), move |_| send.call(())));
+    let recover = use_callback({
+        let initial_src = initial_src.clone();
+        move |expired| {
+            if handoff.peek().pending(expired) {
+                listening.set(false);
+                frame.set(None);
+                src.set(initial_src.clone());
+                height.set(initial_height);
+                handoff.write().recoveries += 1;
+            }
+        }
+    });
+    use_effect(use_reactive((&id,), move |(id,)| {
+        send.call(());
+        if notify_primary.is_some() && handoff.peek().pending(id) {
+            timer.set(deadline(id, recover));
+        }
+    }));
     debug_assert!(
         request.widget.is_some() || !super::is_inline(&request.name),
         "inline example {} must not mount EmbedFrame",
@@ -449,12 +530,6 @@ pub(super) fn EmbedFrame(
                             #[cfg(not(target_arch = "wasm32"))]
                             let _ = mode;
                             frame.set(el);
-                            last_sent.set(None);
-                            send.call(());
-                        },
-                        onload: move |_| {
-                            last_sent.set(None);
-                            send.call(());
                         },
                     }
                 } else {
@@ -473,25 +548,27 @@ pub(super) fn EmbedFrame(
             }
         }
     } else {
+        let primary = notify_primary.is_some();
+        let ready = current.ready;
+        let hide = primary && current.route != 0 && current.displayed_route != Some(current.route);
         rsx! {
-            iframe {
-                class:"docs-embed-frame",title,src,
-                "loading": if lazy {"lazy"} else {"eager"},
-                height:"{height}",
-                onmounted:move |event|{
-                    frame.set(event.data().downcast::<web_sys::Element>().cloned().and_then(|el|el.dyn_into().ok()));
-                    last_sent.set(None);
-                    send.call(());
-                },
-                onload:move |_|{
-                    last_sent.set(None);
-                    if let Some(mut ready) = notify_primary
-                        && !*ready.0.peek()
-                    {
-                        ready.0.set(true);
-                    }
-                    send.call(());
-                },
+            for generation in [current.recoveries] {
+                iframe {
+                    key: "{generation}",
+                    class: "docs-embed-frame",
+                    title: title.clone(),
+                    src: src(),
+                    "loading": if lazy { "lazy" } else { "eager" },
+                    height: "{height}",
+                    "data-request": primary.then_some(id),
+                    "data-ready": primary.then_some(if ready { "true" } else { "false" }),
+                    "data-recoveries": primary.then_some(generation),
+                    visibility: hide.then_some("hidden"),
+                    onmounted: move |event| {
+                        frame.set(event.data().downcast::<web_sys::Element>().cloned()
+                            .and_then(|el| el.dyn_into().ok()));
+                    },
+                }
             }
         }
     }
@@ -529,6 +606,47 @@ fn listen(frame: Signal<Option<HtmlIFrameElement>>, receive: Callback<String>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edits_and_fast_return_reject_old_mounts_and_early_sizes() {
+        let mut state = Handoff::default();
+        state.advance(false);
+        assert_eq!((state.id, state.route), (1, 0));
+        assert!(!state.pending(1));
+        assert!(state.reply(1, true));
+        state.advance(false);
+        assert_eq!((state.id, state.route), (2, 0));
+        assert_eq!(state.displayed_route, Some(0));
+        state.advance(true);
+        state.advance(true);
+        assert_eq!((state.id, state.route), (4, 2));
+        assert!(!state.reply(1, true));
+        assert!(!state.reply(3, true));
+        assert!(!state.reply(4, false));
+        assert!(!state.ready);
+        assert!(state.reply(4, true));
+        assert_eq!(state.displayed_route, Some(2));
+        assert!(!state.reply(3, false));
+        assert!(state.reply(4, false));
+    }
+
+    #[test]
+    fn only_current_unacknowledged_warm_requests_can_recover_once() {
+        let mut state = Handoff::default();
+        state.advance(false);
+        state.advance(true);
+        assert!(!state.pending(2));
+        assert!(state.reply(2, true));
+        state.advance(true);
+        assert!(state.pending(3));
+        assert!(state.reply(3, true));
+        assert!(!state.pending(3));
+        state.advance(true);
+        assert!(!state.pending(3));
+        assert!(state.pending(4));
+        state.recoveries += 1;
+        assert!(!state.pending(4));
+    }
 
     #[test]
     fn activation_focus_mode_tracks_explicit_and_owned_auto_activation() {

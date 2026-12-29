@@ -20,6 +20,37 @@ static EMBED_CSS: Asset = asset!(
     AssetOptions::css().with_static_head(true)
 );
 
+#[derive(Clone, Debug, PartialEq)]
+struct AppliedRequest {
+    id: u32,
+    route: u32,
+    config: EmbedConfig,
+}
+
+fn initial_request_from(config: EmbedConfig) -> AppliedRequest {
+    AppliedRequest {
+        id: 0,
+        route: 0,
+        config,
+    }
+}
+
+fn should_accept(current: &AppliedRequest, id: u32, route: u32) -> bool {
+    id > current.id && route >= current.route
+}
+
+fn specimen_key(request: &AppliedRequest) -> String {
+    let chart_variant = if request.config.name.ends_with("-chart") {
+        request.config.variant.as_str()
+    } else {
+        ""
+    };
+    format!(
+        "{}-{}-{}-{}",
+        request.config.name, request.config.revision, chart_variant, request.route
+    )
+}
+
 fn main() {
     if let Some(window) = web_sys::window() {
         let (cfg, mode) = initial();
@@ -78,25 +109,38 @@ fn set_widget(widget: Option<&str>) {
 
 #[component]
 fn EmbedApp() -> Element {
-    let mut config = use_signal(|| initial().0);
-    let update = use_callback(move |next: EmbedConfig| {
-        if *config.peek() != next {
-            config.set(next);
+    let mut request = use_signal(|| initial_request_from(initial().0));
+    let update = use_callback(move |(id, route, config, mode): config::Request| {
+        let accepted = {
+            let current = request.peek();
+            should_accept(&current, id, route)
+        };
+        if !accepted {
+            return;
         }
+        set_mode(&mode);
+        request.set(AppliedRequest { id, route, config });
     });
     let connection = use_hook(|| std::rc::Rc::new(connect(update)));
     use_effect(move || {
-        let current = config.read();
-        set_widget(current.widget.as_deref());
-        measure();
+        let current = request.read();
+        set_widget(current.config.widget.as_deref());
+        if current.id == 0 {
+            return;
+        }
+        if let Some(el) = stage() {
+            let dom_id = el
+                .get_attribute("data-request")
+                .and_then(|value| value.parse::<u32>().ok());
+            if dom_id != Some(current.id) {
+                return;
+            }
+            let height = el.offset_height().max(0) as u32;
+            send(&config::mounted(current.id, height));
+        }
     });
-    let current = config();
-    // Changing the curve can replace the entire SVG path template.
-    let chart_variant = if current.name.ends_with("-chart") {
-        current.variant.as_str()
-    } else {
-        ""
-    };
+    let current = request.read();
+    let key = specimen_key(&current);
     rsx! {
         AriadyneStyles {}
         AppearanceProvider {
@@ -104,19 +148,23 @@ fn EmbedApp() -> Element {
                 ScrollbarProvider { scrollbar_size: 4.0,
                     div {
                         id: "embed-stage",
-                        "data-widget": current.widget.clone(),
-                        "data-name": "{current.name}",
-                        "data-variant": "{current.variant}",
-                        "data-appearance": "{current.appearance}",
+                        "data-request": "{current.id}",
+                        "data-widget": current.config.widget.clone(),
+                        "data-name": "{current.config.name}",
+                        "data-variant": "{current.config.variant}",
+                        "data-appearance": "{current.config.appearance}",
                         onmounted: move |_| {
                             if let (Some(c), Some(el)) = (connection.as_ref(), stage()) {
                                 c.observer.observe(&el);
-                                measure();
                             }
                         },
-                        // A keyed child owns the demo hooks. Reset leaves the observer and frame intact.
-                        for revision in [current.revision] {
-                            Specimen { key: "{current.name}-{revision}-{chart_variant}", config: current.clone() }
+                        // A keyed child owns the demo hooks. Route generation rekeys fast ABA;
+                        // request edits that keep name/revision keep state alive.
+                        for key in [key] {
+                            Specimen {
+                                key: "{key}",
+                                config: current.config.clone(),
+                            }
                         }
                     }
                 }
@@ -125,10 +173,38 @@ fn EmbedApp() -> Element {
     }
 }
 
+// The renderer can retain the most recently detached subtree until its node
+// IDs are reused. Release its canvas backing stores when the demo leaves.
+struct DemoRoot(web_sys::Element);
+
+impl Drop for DemoRoot {
+    fn drop(&mut self) {
+        let Ok(canvases) = self.0.query_selector_all("canvas") else {
+            return;
+        };
+        for i in 0..canvases.length() {
+            if let Some(canvas) = canvases
+                .item(i)
+                .and_then(|node| node.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+            {
+                canvas.set_width(1);
+                canvas.set_height(1);
+            }
+        }
+    }
+}
+
 #[component]
 fn Specimen(config: EmbedConfig) -> Element {
+    let mut root = use_hook(|| CopyValue::new(None::<DemoRoot>));
     rsx! {
-        div { class: "embed-content", {examples::render(&config)} }
+        div {
+            class: "embed-content",
+            onmounted: move |event| {
+                root.set(event.data().downcast::<web_sys::Element>().cloned().map(DemoRoot));
+            },
+            {examples::render(&config)}
+        }
     }
 }
 
@@ -152,8 +228,14 @@ fn stage() -> Option<web_sys::HtmlElement> {
 }
 
 fn measure() {
-    if let Some(el) = stage() {
-        send(&format!("ariadyne-embed-height:{}", el.offset_height()));
+    if let Some(el) = stage()
+        && let Some(id) = el
+            .get_attribute("data-request")
+            .and_then(|value| value.parse::<u32>().ok())
+        && id != 0
+    {
+        let height = el.offset_height().max(0) as u32;
+        send(&config::resize(id, height));
     }
 }
 
@@ -172,7 +254,7 @@ impl Drop for Connection {
             .remove_event_listener_with_callback("message", self.listener.as_ref().unchecked_ref());
     }
 }
-fn connect(update: Callback<EmbedConfig>) -> Option<Connection> {
+fn connect(update: Callback<config::Request>) -> Option<Connection> {
     let window = web_sys::window()?;
     let origin = window.location().origin().ok()?;
     let parent = window.parent().ok()??;
@@ -183,10 +265,8 @@ fn connect(update: Callback<EmbedConfig>) -> Option<Connection> {
         let Some(data) = event.data().as_string() else {
             return;
         };
-        if let Some(query) = data.strip_prefix("ariadyne-embed-config:") {
-            update.call(EmbedConfig::parse(query).0);
-        } else if let Some(mode) = data.strip_prefix("ariadyne-embed-mode:") {
-            set_mode(mode);
+        if let Some(parsed) = config::parse_config(&data) {
+            update.call(parsed);
         }
     }) as Box<dyn Fn(_)>);
     let resize = Closure::wrap(Box::new(measure) as Box<dyn Fn()>);
@@ -194,7 +274,7 @@ fn connect(update: Callback<EmbedConfig>) -> Option<Connection> {
     window
         .add_event_listener_with_callback("message", listener.as_ref().unchecked_ref())
         .ok()?;
-    send("ariadyne-embed-ready");
+    send(config::LISTENING);
     Some(Connection {
         window,
         listener,

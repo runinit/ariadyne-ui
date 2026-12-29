@@ -11,7 +11,7 @@ ariadyne-ui.workspace = true
 dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = [
-    "Blob", "Document", "Element", "File", "FileList", "HtmlElement", "HtmlInputElement",
+    "Blob", "Document", "Element", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "NodeList",
     "Location", "MediaQueryList", "MessageEvent", "MutationObserver", "MutationObserverInit",
     "ResizeObserver", "ResizeObserverEntry", "Storage", "Window",
 ] }

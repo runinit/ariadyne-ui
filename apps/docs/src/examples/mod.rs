@@ -137,7 +137,7 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
                     compact,
                     widget: None,
                 };
-                rsx! { EmbedFrame { key: "{name}", request, defer: compact } }
+                rsx! { EmbedFrame { request, defer: compact } }
             } else {
                 rsx! { p { "No live example registered for {name}." } }
             }

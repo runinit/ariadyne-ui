@@ -202,7 +202,6 @@ pub(crate) fn Component(name: String) -> Element {
                 section { class: "docs-section docs-example-section", aria_labelledby: "example-heading",
                     h2 { id: "example-heading", "Try it" }
                     ComponentPreview {
-                        key: "{entry.name}",
                         name: entry.name.to_string(),
                         guide,
                     }

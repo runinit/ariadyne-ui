@@ -253,25 +253,32 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     use_context_provider(|| StageMode(theme));
     let mut primary_ready = use_signal(|| examples::is_inline(&name));
     use_context_provider(|| PrimaryEmbedReady(primary_ready));
-    let mut last_name = use_signal(|| name.clone());
-    if *last_name.peek() != name {
-        last_name.set(name.clone());
-        primary_ready.set(examples::is_inline(&name));
-    }
-    let mut background = use_signal(|| {
+    let default_bg =
         if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
-            "plain".to_string()
+            "plain"
         } else {
-            "dots".to_string()
-        }
-    });
+            "dots"
+        };
+    let mut background = use_signal(|| default_bg.to_string());
     let mut bg_open = use_signal(|| false);
+    let mut last_name = use_hook(|| CopyValue::new(name.clone()));
+    let inline = examples::is_inline(&name);
+    // Reset before deriving the new specimen, including when Back restores a route.
+    if *last_name.read() != name {
+        last_name.set(name.clone());
+        config.set(PreviewConfig::from_guide(guide));
+        tab.set("preview".into());
+        viewport.set("full".into());
+        theme.set("auto".into());
+        primary_ready.set(inline);
+        background.set(default_bg.into());
+        bg_open.set(false);
+    }
     let snapshot = config();
-    // The embed resets its own subtree without navigating the frame.
-    let revision = if examples::is_inline(&name) {
-        snapshot.revision
+    let viewport_key = if inline {
+        format!("{name}:{}", snapshot.revision)
     } else {
-        0
+        "embedded".to_string()
     };
     let code = examples::example_code(&name, &snapshot);
     let mode = theme();
@@ -281,12 +288,6 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         || guide.sizes.len() > 1
         || !guide.extra_controls.is_empty()
         || guide.configurable_radius;
-    let default_bg =
-        if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
-            "plain"
-        } else {
-            "dots"
-        };
     let next_theme_label = match mode.as_str() {
         "light" => "Light",
         "dark" => "Dark",
@@ -300,185 +301,190 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     };
     let bg_label = option_label(&background());
     let bg_aria = format!("Stage background: {bg_label}");
+    // Key transient toolbar UI separately so open overlays leave with the route.
     rsx! {
         Card { variant: CardVariant::Panel, class: "docs-preview",
             Tabs { value: Some(tab()), on_value_change: move |v| tab.set(v),
-                div { class: "docs-preview-toolbar",
-                    TabsList { aria_label: "Preview mode",
-                        TabsTrigger { value: "preview", "Preview" }
-                        TabsTrigger { value: "code", "Rust RSX" }
-                    }
-                    div { class: "docs-preview-tools",
-                        Tooltip {
-                            TooltipTrigger {
-                                r#as: move |slot: Slot| rsx! {
-                                    Button {
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Ghost,
-                                        class: "docs-tool-btn",
-                                        aria_label: "Preview viewport: {vp_label}",
-                                        attributes: slot.attributes,
-                                        {slot.children}
-                                    }
-                                },
-                                onclick: move |_| {
-                                    let next = match viewport.peek().as_str() {
-                                        "full" => "tablet",
-                                        "tablet" => "mobile",
-                                        _ => "full",
-                                    };
-                                    viewport.set(next.to_string());
-                                },
-                                AnimatedIcon {
-                                    icon: if vp == "mobile" { icons::SMARTPHONE } else { icons::MONITOR },
-                                    size: IconSize::Sm,
-                                }
-                                "{vp_label}"
-                            }
-                            TooltipContent { "Cycle viewport width (Full / 768px / 390px)" }
+                for (route, bg_aria, copy) in [(&name, bg_aria, copy)] {
+                    div { key: "{route}", class: "docs-preview-toolbar",
+                        TabsList { aria_label: "Preview mode",
+                            TabsTrigger { value: "preview", "Preview" }
+                            TabsTrigger { value: "code", "Rust RSX" }
                         }
-                        Tooltip {
-                            TooltipTrigger {
-                                r#as: move |slot: Slot| rsx! {
-                                    Button {
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Ghost,
-                                        class: "docs-tool-btn",
-                                        aria_label: "Preview theme: {next_theme_label}",
-                                        attributes: slot.attributes,
-                                        {slot.children}
-                                    }
-                                },
-                                onclick: move |_| {
-                                    let next = match theme.peek().as_str() {
-                                        "auto" => "dark",
-                                        "dark" => "light",
-                                        _ => "auto",
-                                    };
-                                    theme.set(next.to_string());
-                                },
-                                AnimatedIcon {
-                                    icon: if mode == "dark" { icons::MOON } else { icons::SUN },
-                                    size: IconSize::Sm,
-                                }
-                                "{next_theme_label}"
-                            }
-                            TooltipContent { "Cycle preview theme (Auto / Dark / Light)" }
-                        }
-                        Popover { open: Some(bg_open()), on_open_change: move |v| bg_open.set(v),
-                            PopoverTrigger {
-                                r#as: move |slot: Slot| rsx! {
-                                    Button {
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Ghost,
-                                        class: "docs-tool-btn",
-                                        aria_label: bg_aria.clone(),
-                                        attributes: slot.attributes,
-                                        {slot.children}
-                                    }
-                                },
-                                AnimatedIcon { icon: icons::SPARKLES, size: IconSize::Sm }
-                                "{bg_label}"
-                            }
-                            PopoverContent { class: "docs-bg-popover",
-                                div { class: "docs-bg-picker-grid",
-                                    for &opt in BACKGROUNDS {
+                        div { class: "docs-preview-tools",
+                            Tooltip {
+                                TooltipTrigger {
+                                    r#as: move |slot: Slot| rsx! {
                                         Button {
-                                            key: "{opt}",
                                             size: ButtonSize::Sm,
-                                            variant: if background() == opt { ButtonVariant::Accent } else { ButtonVariant::Ghost },
-                                            onclick: move |_| {
-                                                background.set(opt.to_string());
-                                                bg_open.set(false);
-                                            },
-                                            "{option_label(opt)}"
+                                            variant: ButtonVariant::Ghost,
+                                            class: "docs-tool-btn",
+                                            aria_label: "Preview viewport: {vp_label}",
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    onclick: move |_| {
+                                        let next = match viewport.peek().as_str() {
+                                            "full" => "tablet",
+                                            "tablet" => "mobile",
+                                            _ => "full",
+                                        };
+                                        viewport.set(next.to_string());
+                                    },
+                                    AnimatedIcon {
+                                        icon: if vp == "mobile" { icons::SMARTPHONE } else { icons::MONITOR },
+                                        size: IconSize::Sm,
+                                    }
+                                    "{vp_label}"
+                                }
+                                TooltipContent { "Cycle viewport width (Full / 768px / 390px)" }
+                            }
+                            Tooltip {
+                                TooltipTrigger {
+                                    r#as: move |slot: Slot| rsx! {
+                                        Button {
+                                            size: ButtonSize::Sm,
+                                            variant: ButtonVariant::Ghost,
+                                            class: "docs-tool-btn",
+                                            aria_label: "Preview theme: {next_theme_label}",
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    onclick: move |_| {
+                                        let next = match theme.peek().as_str() {
+                                            "auto" => "dark",
+                                            "dark" => "light",
+                                            _ => "auto",
+                                        };
+                                        theme.set(next.to_string());
+                                    },
+                                    AnimatedIcon {
+                                        icon: if mode == "dark" { icons::MOON } else { icons::SUN },
+                                        size: IconSize::Sm,
+                                    }
+                                    "{next_theme_label}"
+                                }
+                                TooltipContent { "Cycle preview theme (Auto / Dark / Light)" }
+                            }
+                            Popover { open: Some(bg_open()), on_open_change: move |v| bg_open.set(v),
+                                PopoverTrigger {
+                                    r#as: move |slot: Slot| rsx! {
+                                        Button {
+                                            size: ButtonSize::Sm,
+                                            variant: ButtonVariant::Ghost,
+                                            class: "docs-tool-btn",
+                                            aria_label: bg_aria.clone(),
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    AnimatedIcon { icon: icons::SPARKLES, size: IconSize::Sm }
+                                    "{bg_label}"
+                                }
+                                PopoverContent { class: "docs-bg-popover",
+                                    div { class: "docs-bg-picker-grid",
+                                        for &opt in BACKGROUNDS {
+                                            Button {
+                                                key: "{opt}",
+                                                size: ButtonSize::Sm,
+                                                variant: if background() == opt { ButtonVariant::Accent } else { ButtonVariant::Ghost },
+                                                onclick: move |_| {
+                                                    background.set(opt.to_string());
+                                                    bg_open.set(false);
+                                                },
+                                                "{option_label(opt)}"
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        DocsMotionPanel { icon_only: true }
-                        Tooltip {
-                            TooltipTrigger {
-                                r#as: move |slot: Slot| rsx! {
-                                    Button {
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Ghost,
-                                        class: "docs-tool-btn",
-                                        aria_label: "Reset example",
-                                        attributes: slot.attributes,
-                                        {slot.children}
+                            DocsMotionPanel { icon_only: true }
+                            Tooltip {
+                                TooltipTrigger {
+                                    r#as: move |slot: Slot| rsx! {
+                                        Button {
+                                            size: ButtonSize::Sm,
+                                            variant: ButtonVariant::Ghost,
+                                            class: "docs-tool-btn",
+                                            aria_label: "Reset example",
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    onclick: move |_| {
+                                        let revision = config.peek().revision.wrapping_add(1);
+                                        config
+                                            .set(PreviewConfig {
+                                                revision,
+                                                ..PreviewConfig::from_guide(guide)
+                                            });
+                                        theme.set("auto".into());
+                                        viewport.set("full".into());
+                                        background.set(default_bg.into());
+                                    },
+                                    AnimatedIcon {
+                                        icon: icons::REFRESH_CW,
+                                        size: IconSize::Sm,
                                     }
-                                },
-                                onclick: move |_| {
-                                    let revision = config.peek().revision.wrapping_add(1);
-                                    config
-                                        .set(PreviewConfig {
-                                            revision,
-                                            ..PreviewConfig::from_guide(guide)
-                                        });
-                                    theme.set("auto".into());
-                                    viewport.set("full".into());
-                                    background.set(default_bg.into());
-                                },
-                                AnimatedIcon {
-                                    icon: icons::REFRESH_CW,
-                                    size: IconSize::Sm,
+                                    "Reset"
                                 }
-                                "Reset"
+                                TooltipContent { "Restore example defaults" }
                             }
-                            TooltipContent { "Restore example defaults" }
-                        }
-                        Tooltip {
-                            TooltipTrigger {
-                                r#as: move |slot: Slot| rsx! {
-                                    CopyButton {
-                                        code: copy.clone(),
-                                        aria_label: "Copy Rust code",
-                                        attributes: slot.attributes,
-                                        {slot.children}
-                                    }
-                                },
-                                "Copy"
+                            Tooltip {
+                                TooltipTrigger {
+                                    r#as: move |slot: Slot| rsx! {
+                                        CopyButton {
+                                            code: copy.clone(),
+                                            aria_label: "Copy Rust code",
+                                            attributes: slot.attributes,
+                                            {slot.children}
+                                        }
+                                    },
+                                    "Copy"
+                                }
+                                TooltipContent { "Copy Rust example" }
                             }
-                            TooltipContent { "Copy Rust example" }
                         }
                     }
                 }
                 TabsContent { value: "preview",
                     if has_controls {
-                        div { class: "docs-workbench-controls",
-                            if guide.variants.len() > 1 {
-                                Picker {
-                                    label: "Variant",
-                                    options: guide.variants,
-                                    value: snapshot.variant.clone(),
-                                    onchange: move |v| config.write().variant = v,
+                        for route in [&name] {
+                            div { key: "{route}", class: "docs-workbench-controls",
+                                if guide.variants.len() > 1 {
+                                    Picker {
+                                        label: "Variant",
+                                        options: guide.variants,
+                                        value: snapshot.variant.clone(),
+                                        onchange: move |v| config.write().variant = v,
+                                    }
                                 }
-                            }
-                            if guide.sizes.len() > 1 {
-                                Picker {
-                                    label: "Size",
-                                    options: guide.sizes,
-                                    value: snapshot.size.clone(),
-                                    onchange: move |v| config.write().size = v,
+                                if guide.sizes.len() > 1 {
+                                    Picker {
+                                        label: "Size",
+                                        options: guide.sizes,
+                                        value: snapshot.size.clone(),
+                                        onchange: move |v| config.write().size = v,
+                                    }
                                 }
-                            }
-                            for axis in guide.extra_controls {
-                                Picker {
-                                    key: "{axis.key}",
-                                    label: axis.label,
-                                    options: axis.options,
-                                    value: snapshot.extra(axis.key).to_owned(),
-                                    onchange: move |v| config.write().set_extra(axis.key, v),
+                                for axis in guide.extra_controls {
+                                    Picker {
+                                        key: "{axis.key}",
+                                        label: axis.label,
+                                        options: axis.options,
+                                        value: snapshot.extra(axis.key).to_owned(),
+                                        onchange: move |v| config.write().set_extra(axis.key, v),
+                                    }
                                 }
-                            }
-                            if guide.configurable_radius {
-                                Picker {
-                                    label: "Corners",
-                                    options: &["default", "square", "soft", "round", "pill"][..],
-                                    value: radius_to_str(snapshot.radius).to_owned(),
-                                    onchange: move |v: String| config.write().radius = radius_from_str(&v),
+                                if guide.configurable_radius {
+                                    Picker {
+                                        label: "Corners",
+                                        options: &["default", "square", "soft", "round", "pill"][..],
+                                        value: radius_to_str(snapshot.radius).to_owned(),
+                                        onchange: move |v: String| config.write().radius = radius_from_str(&v),
+                                    }
                                 }
                             }
                         }
@@ -490,9 +496,9 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                             inert: true,
                             Background { value: background() }
                         }
-                        for revision in [revision] {
+                        for key in [&viewport_key] {
                             div {
-                                key: "{name}:{revision}",
+                                key: "{key}",
                                 class: "docs-preview-viewport",
                                 "data-viewport": viewport(),
                                 style: radius_css_override(snapshot.radius),
@@ -508,7 +514,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     }
                 }
                 TabsContent { value: "code", class: "docs-preview-code",
-                    CodePanel { label: format!("examples/{name}.rs"), code }
+                    CodePanel { key: "{name}", label: format!("examples/{name}.rs"), code }
                 }
             }
         }
@@ -522,7 +528,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     style: radius_css_override(snapshot.radius),
                     for &variant in guide.variants {
                         Card {
-                            key: "{variant}",
+                            key: "{name}:{variant}",
                             variant: CardVariant::Default,
                             size: CardSize::Sm,
                             class: "docs-specimen-card",
