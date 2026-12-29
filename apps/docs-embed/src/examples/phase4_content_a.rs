@@ -583,7 +583,7 @@ fn DataTableDemo(appearance: TableAppearance) -> Element {
 fn DirectionDemo() -> Element {
     let mut rtl = use_signal(|| true);
     rsx! {
-        Direction { dir: if rtl() { TextDirection::Rtl } else { TextDirection::Ltr },
+        Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
             if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
             else { p { lang: "en", "Welcome to the studio" } }
         }

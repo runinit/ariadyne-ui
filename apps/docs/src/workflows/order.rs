@@ -350,8 +350,8 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                         div { class: "wf-toolbar",
                             div { class: "wf-row",
                                 Select {
-                                    value: Some(current_sku.clone()),
-                                    on_value_change: move |next: String| selected_sku.set(Some(next)),
+                                    value: selected_sku,
+                                    on_value_change: move |next| selected_sku.set(next),
                                     SelectTrigger {
                                         "data-testid": "order-catalog-select",
                                         aria_label: "Catalog item",
@@ -512,7 +512,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                                 Input {
                                                     id: "{price_input_id}",
                                                     "data-testid": "{price_test_id}",
-                                                    value: Some(price_draft.clone()),
+                                                    value: price_draft,
                                                     inputmode: "decimal",
                                                     aria_invalid: price_invalid.then_some("true"),
                                                     oninput: move |event: FormEvent| {
@@ -537,7 +537,7 @@ pub(crate) fn OrderWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                                 Input {
                                                     id: "{qty_input_id}",
                                                     "data-testid": "{qty_test_id}",
-                                                    value: Some(qty_draft.clone()),
+                                                    value: qty_draft,
                                                     inputmode: "numeric",
                                                     aria_invalid: qty_invalid.then_some("true"),
                                                     oninput: move |event: FormEvent| {

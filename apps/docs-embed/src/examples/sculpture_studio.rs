@@ -7,7 +7,8 @@ use ariadyne_ui::{
         FlowSculpture, GlassSculpture, GlyphForm, GlyphSculpture, GlyphSet, GlyphTone, Icon,
         InkSculpture, InkTreatment, Input, Label, Meta, NativeSelect, NativeSelectOption,
         ParticleSculpture, SculptureGeometryInput, SculptureOrbit, SculptureOrbitState,
-        SculptureRendererState, SculptureStudio, SectionTitle, Slider, SliderOutput, Switch, icons,
+        SculptureRendererState, SculptureStudio, SectionTitle, Slider, SliderOutput, SliderRange,
+        Switch, icons,
     },
 };
 use dioxus::prelude::*;
@@ -141,7 +142,7 @@ fn StudioRange(
     max: f64,
     #[props(default = 0.05)] step: f64,
     #[props(default = "")] unit: &'static str,
-    #[props(default = false)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     #[props(default = "112px")] width: &'static str,
     #[props(default = "5ch")] output_min_width: &'static str,
     on_change: EventHandler<f64>,
@@ -161,11 +162,9 @@ fn StudioRange(
             }
             div { style: "display:flex;align-items:center;gap:12px;min-width:0",
                 Slider {
-                    min,
-                    max,
-                    step,
+                    range: SliderRange::new(min, max).with_step(step),
                     disabled,
-                    value: Some(vec![value]),
+                    value: vec![value],
                     aria_labelledby: "{id}",
                     style: "{slider_style}",
                     on_value_change: move |next: Vec<f64>| {
@@ -559,7 +558,7 @@ pub(super) fn PrintSculptureStudio(
                         div { style: "display:flex;align-items:center;gap:10px",
                             Switch {
                                 id: "{id}-edges",
-                                checked: Some(edge_matching()),
+                                checked: edge_matching,
                                 disabled: current_glyph_set != GlyphSet::Density,
                                 on_checked_change: move |next| edge_matching.set(next),
                             }
@@ -606,7 +605,7 @@ pub(super) fn PrintSculptureStudio(
                         div { style: "display:flex;gap:10px;align-items:center",
                             Switch {
                                 id: "{id}-relief",
-                                checked: Some(relief() > 0.0),
+                                checked: relief() > 0.0,
                                 disabled: current_treatment == InkTreatment::Contour,
                                 on_checked_change: move |checked| relief.set(if checked { 0.55 } else { 0.0 }),
                             }
@@ -617,7 +616,7 @@ pub(super) fn PrintSculptureStudio(
                 div { style: "display:flex;align-items:center;gap:10px",
                     Switch {
                         id: "{id}-tracking",
-                        checked: Some(tracking()),
+                        checked: tracking,
                         on_checked_change: move |next| tracking.set(next),
                     }
                     Label { r#for: "{id}-tracking", "Follow pointer" }
@@ -1053,7 +1052,7 @@ pub(super) fn MaterialSculptureStudio(
             div { style: "display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-width:0;max-width:100%",
                 Switch {
                     id: "{id}-pointer",
-                    checked: Some(tracking()),
+                    checked: tracking,
                     on_checked_change: move |next| tracking.set(next),
                 }
                 Label { r#for: "{id}-pointer",

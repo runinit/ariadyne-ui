@@ -1,7 +1,7 @@
 //! Live examples and Rust source for overlays and selection controls.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
-use ariadyne_ui::ui::{CalendarMode, ControlRadius, DatePicker, FieldAppearance};
+use ariadyne_ui::ui::{CalendarSelection, ControlRadius, DatePicker, FieldAppearance};
 use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
@@ -53,7 +53,8 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 },
             ],
             usage: &[
-                "Choose CalendarMode to match the selection. Control one day with selected, a span with selected_range or separate days with selected_dates.",
+                "Choose CalendarSelection::Single, Range or Multiple. Use default_selection for local state, or pass selection and handle on_selection_change.",
+                "Pass a CalendarDate or its signal to month and handle on_month_change to control navigation. Use disabled_dates for date matchers and disabled for the entire calendar.",
             ],
             accessibility: &[
                 "Preserve the calendar day and navigation parts for their keyboard and date-label behavior.",
@@ -68,6 +69,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "CalendarDate",
                 "CalendarMark",
                 "CalendarMode",
+                "CalendarSelection",
                 "DateRange",
                 "DateMatcher",
                 "CalendarDay",
@@ -154,6 +156,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             rust_exports: &[
                 "ContextMenu",
                 "ContextMenuCheckboxItem",
+                "CheckboxState",
                 "ContextMenuContent",
                 "ContextMenuGroup",
                 "ContextMenuItem",
@@ -168,7 +171,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "ContextMenuSubTrigger",
                 "ContextMenuTrigger",
                 "ContextMenuItemVariant",
-                "ContextMenuDir",
+                "Direction",
             ],
             artwork_shape: "crescent",
         },
@@ -191,7 +194,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 },
             ],
             usage: &[
-                "Set mode to choose one date, a range or several days. Pair date, range or dates with its matching change callback to control the selection.",
+                "Use default_selection to start in single, range or multiple mode. For controlled dates, pass a CalendarSelection signal to selection and update it in on_selection_change.",
             ],
             accessibility: &[
                 "Give the trigger a field-specific accessible name through trigger_attributes and associate any date instructions with it.",
@@ -203,7 +206,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "DatePickerTrigger",
                 "format_date_default",
                 "DatePickerCalendarProps",
-                "CalendarMode",
+                "CalendarSelection",
             ],
             artwork_shape: "star-4",
         },
@@ -238,6 +241,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "DialogTitle",
                 "DialogTrigger",
                 "DialogAppearance",
+                "Direction",
             ],
             artwork_shape: "aster-9",
         },
@@ -250,6 +254,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[],
             usage: &[
                 "Open a short list from DropdownMenuTrigger. Use text_value for keyboard search and on_select to handle each command.",
+                "Bind checked and on_checked_change to CheckboxState on a DropdownMenuCheckboxItem. Use CheckboxState::Indeterminate for a mixed selection.",
             ],
             accessibility: &[
                 "Preserve the supplied trigger and item primitives for keyboard navigation and focus return.",
@@ -258,6 +263,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             rust_exports: &[
                 "DropdownMenu",
                 "DropdownMenuCheckboxItem",
+                "CheckboxState",
                 "DropdownMenuContent",
                 "DropdownMenuGroup",
                 "DropdownMenuItem",
@@ -272,6 +278,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "DropdownMenuSubTrigger",
                 "DropdownMenuTrigger",
                 "DropdownMenuItemVariant",
+                "Direction",
             ],
             artwork_shape: "daisy-12",
         },
@@ -292,6 +299,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             rust_exports: &[
                 "Menubar",
                 "MenubarCheckboxItem",
+                "CheckboxState",
                 "MenubarContent",
                 "MenubarGroup",
                 "MenubarItem",
@@ -306,7 +314,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "MenubarSubContent",
                 "MenubarSubTrigger",
                 "MenubarTrigger",
-                "MenubarDir",
+                "Direction",
                 "MenubarItemVariant",
             ],
             artwork_shape: "cloud-3",
@@ -342,7 +350,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "NavigationMenuTrigger",
                 "NavigationMenuViewport",
                 "NavigationMenuOrientation",
-                "NavigationMenuDir",
+                "Direction",
                 "NavigationMenuAppearance",
             ],
             artwork_shape: "ribbon-soft",
@@ -371,7 +379,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "RadioGroupItem",
                 "RadioGroupAppearance",
                 "RadioGroupOrientation",
-                "RadioGroupDirection",
+                "Direction",
             ],
             artwork_shape: "squircle",
         },
@@ -388,6 +396,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             }],
             usage: &[
                 "Pair each SelectItem value with its display label. Use SelectValue inside the trigger to show the current selection.",
+                "Pass an Option<String> signal to value and update it in on_value_change. None keeps the selection empty. Omit value to let Select manage the choice.",
             ],
             accessibility: &[
                 "Associate a visible label with the trigger and retain the supplied item parts for keyboard navigation and selection announcements.",
@@ -405,6 +414,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "SelectTrigger",
                 "SelectValue",
                 "SelectPosition",
+                "Direction",
             ],
             artwork_shape: "pebble-soft",
         },
@@ -420,7 +430,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 options: &["organic", "line", "segmented", "rubber"],
             }],
             usage: &[
-                "Set min, max and step for the numeric domain. Each entry in default_value creates a thumb. Use on_value_change for live output.",
+                "Set range with SliderRange::new(min, max).with_step(step). Each entry in default_value creates a thumb. Use on_value_change for live output.",
             ],
             accessibility: &[
                 "Label every thumb with thumb_label. Use SliderThumbLabel::ByIndex for distinct lower and upper bounds.",
@@ -434,7 +444,8 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "SliderVariant",
                 "SliderAppearance",
                 "SliderOrientation",
-                "SliderDir",
+                "SliderRange",
+                "Direction",
                 "SliderThumbLabel",
                 "SliderRubberProfile",
             ],
@@ -490,7 +501,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "TabsVariant",
                 "TabsOrientation",
                 "TabsActivationMode",
-                "TabsDir",
+                "Direction",
             ],
             artwork_shape: "sunburst-24",
         },
@@ -507,6 +518,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             }],
             usage: &[
                 "Mount ToastViewport inside ToastProvider. Show a controlled Toast in response to an action and sync dismissal through on_open_change.",
+                "Set lifetime on ToastProvider or override it on a Toast. Use ToastLifetime::from_secs for timed dismissal or ToastLifetime::Persistent to wait for an explicit dismissal.",
             ],
             accessibility: &[
                 "Keep ToastClose reachable. If you add ToastAction, describe the action with alt_text.",
@@ -518,6 +530,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "ToastClose",
                 "ToastDescription",
                 "ToastIndicator",
+                "ToastLifetime",
                 "ToastProvider",
                 "ToastTitle",
                 "ToastViewport",
@@ -572,7 +585,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "ToggleGroupItem",
                 "ToggleGroupMode",
                 "ToggleGroupOrientation",
-                "ToggleGroupDirection",
+                "Direction",
             ],
             artwork_shape: "aster-9",
         },
@@ -580,11 +593,20 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     })
 }
 
-fn calendar_mode(value: &str) -> &'static str {
+fn calendar_selection(value: &str) -> (CalendarSelection, &'static str) {
     match value {
-        "range" => "Range",
-        "multiple" => "Multiple",
-        _ => "Single",
+        "range" => (
+            CalendarSelection::Range(None),
+            "CalendarSelection::Range(None)",
+        ),
+        "multiple" => (
+            CalendarSelection::Multiple(vec![]),
+            "CalendarSelection::Multiple(vec![])",
+        ),
+        _ => (
+            CalendarSelection::Single(None),
+            "CalendarSelection::Single(None)",
+        ),
     }
 }
 
@@ -743,9 +765,9 @@ use dioxus::prelude::*;
 #[component]
 pub fn Example() -> Element {
     rsx! {
-        Calendar { mode: $mode, show_week_number: $weeks }
+        Calendar { default_selection: $selection, show_week_number: $weeks }
     }
-}"#.replace("$mode", &format!("CalendarMode::{}", calendar_mode(&config.secondary)))
+}"#.replace("$selection", calendar_selection(&config.secondary).1)
             .replace("$weeks", &format!("{:?}", week_numbers(&config.appearance))),
         "combobox" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
@@ -774,7 +796,7 @@ pub fn Example() -> Element {
     rsx! {
         Button { onclick: move |_| open.set(true), "Find an action" }
         CommandDialog {
-            open: open(),
+            open,
             on_open_change: move |next| open.set(next),
             CommandInput { aria_label: "Find an action", placeholder: "Search actions…" }
             CommandList {
@@ -824,12 +846,12 @@ use dioxus::prelude::*;
 pub fn Example() -> Element {
     rsx! {
         DatePicker {
-            mode: $mode,
+            default_selection: $selection,
             appearance: $appearance,
             radius: $radius,
         }
     }
-}"#.replace("$mode", &format!("CalendarMode::{}", calendar_mode(&config.secondary)))
+}"#.replace("$selection", calendar_selection(&config.secondary).1)
             .replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
             .replace("$radius", &radius_code(config.radius)),
         "dialog" => r#"use ariadyne_ui::ui::*;
@@ -940,17 +962,20 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut schedule = use_signal(|| "Daily".to_owned());
+    let mut schedule = use_signal(|| Some("Daily".to_owned()));
     rsx! {
         span { "Digest schedule" }
         Select {
-            value: Some(schedule()),
+            value: schedule,
             on_value_change: move |next| schedule.set(next),
             SelectTrigger {
                 aria_label: "Digest schedule",
                 appearance: $appearance,
                 radius: $radius,
-                SelectValue { "Digest: {schedule}" }
+                SelectValue {
+                    placeholder: "Choose a schedule",
+                    if let Some(label) = schedule() { "Digest: {label}" }
+                }
             }
             SelectContent {
                 SelectItem { value: "Daily", "Daily" }
@@ -973,7 +998,7 @@ pub fn Example() -> Element {
                 variant: $variant,
                 appearance: $appearance,
                 default_value: vec![45.0],
-                step: 5.0,
+                range: SliderRange::new(0.0, 100.0).with_step(5.0),
                 thumb_label: SliderThumbLabel::text("Volume"),
                 on_value_change: move |values: Vec<f64>| {
                     if let Some(value) = values.first() {
@@ -1026,9 +1051,10 @@ pub fn Example() -> Element {
     let mut open = use_signal(|| false);
     rsx! {
         ToastProvider {
+            lifetime: ToastLifetime::from_secs(5),
             Button { onclick: move |_| open.set(true), "Save note" }
             Toast {
-                open: Some(open()),
+                open,
                 on_open_change: move |next| open.set(next),
                 variant: $variant,
                 appearance: $appearance,
@@ -1081,11 +1107,7 @@ pub fn Example() -> Element {
 pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) -> Option<Element> {
     match name {
         "date-picker" => {
-            let mode = match config.secondary.as_str() {
-                "range" => CalendarMode::Range,
-                "multiple" => CalendarMode::Multiple,
-                _ => CalendarMode::Single,
-            };
+            let (default_selection, _) = calendar_selection(&config.secondary);
             let appearance = match config.appearance.as_str() {
                 "editorial" => FieldAppearance::Editorial,
                 "inset" => FieldAppearance::Inset,
@@ -1102,7 +1124,7 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) 
                     style: "display:flex;justify-content:center;width:100%;max-width:100%;min-width:0;box-sizing:border-box;",
                     div { style: "display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:26rem;min-width:0;",
                         DatePicker {
-                            mode,
+                            default_selection,
                             appearance,
                             radius,
                         }

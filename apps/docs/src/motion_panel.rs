@@ -18,7 +18,7 @@ pub(crate) fn DocsMotionPanel(
 ) -> Element {
     let mut open = use_signal(|| false);
     rsx! {
-        Sheet { open: Some(open()), on_open_change: move |v| open.set(v),
+        Sheet { open, on_open_change: move |v| open.set(v),
             SheetTrigger {
                 r#as: move |slot: Slot| rsx! {
                     Button {

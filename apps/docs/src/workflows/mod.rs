@@ -314,7 +314,7 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
 
         Tabs {
             class: "wf-tabs",
-            value: Some(current.clone()),
+            value: active_tab,
             on_value_change: move |next: String| active_tab.set(next),
             variant: TabsVariant::Pills,
             TabsList {

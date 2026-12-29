@@ -197,6 +197,31 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
 }
 
 #[test]
+fn calendar_snippets_and_inline_picker_keep_the_selected_mode_when_empty() {
+    let guide = examples::guide("date-picker").expect("date picker guide");
+    for (mode, selection) in [
+        ("single", "Single(None)"),
+        ("range", "Range(None)"),
+        ("multiple", "Multiple(vec![])"),
+    ] {
+        let mut config = PreviewConfig::from_guide(guide);
+        config.secondary = mode.to_owned();
+        let prop = format!("default_selection: CalendarSelection::{selection}");
+        for name in ["calendar", "date-picker"] {
+            let code = examples::example_code(name, &config);
+            assert!(code.contains(&prop), "{name} missing {prop}");
+        }
+        let mut dom = VirtualDom::new_with_props(
+            |config: PreviewConfig| examples::render_example("date-picker", &config, false),
+            config,
+        );
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(&format!(r#"data-selection-mode="{mode}""#)));
+    }
+}
+
+#[test]
 fn initial_embed_height_reserves_measured_heights() {
     assert_eq!(
         examples::initial_embed_height("organism-assembly", None, None, false, false),

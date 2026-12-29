@@ -102,8 +102,10 @@ pub(crate) fn LoginWorkflow(cut_primary: ReadSignal<bool>) -> Element {
             span { class: "wf-status-line", "Simulated auth responder" }
             ButtonGroup {
                 value: Some(scenario().as_str().to_string()),
-                on_value_change: move |next: String| {
-                    scenario.set(LoginScenario::from_str(&next));
+                on_value_change: move |next: Option<String>| {
+                    if let Some(next) = next {
+                        scenario.set(LoginScenario::from_str(&next));
+                    }
                 },
                 aria_label: "Simulated authentication scenario",
                 ButtonGroupItem {

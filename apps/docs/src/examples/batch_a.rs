@@ -168,7 +168,7 @@ static BUTTON_GROUP_GUIDE: ComponentGuide = ComponentGuide {
     configurable_radius: true,
     extra_controls: &[],
     usage: &[
-        "Compose ButtonGroupItem children with distinct values. Use value (ReadSignal<Option<String>>) and on_value_change for controlled state, or default_value for local uncontrolled selection.",
+        "Give each ButtonGroupItem a distinct value. Pass an Option<String> signal to value and update it in on_value_change. Use default_value for local selection.",
         "Apply class: \"-pink\" on ButtonGroup to opt into the pink accent selection pill while keeping the shared flow indicator and morph motion.",
         "Use ButtonGroupUtility and ButtonGroupUtilityItem for adjacent icon actions that do not share selection state; set shapes: true for expressive organic silhouettes.",
     ],
@@ -884,12 +884,12 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut local_radius = use_signal(|| Some(ControlRadius::Soft));
     let (size, _) = button_size(&config.size);
     let group_class = (config.variant == "pink").then_some("-pink");
-    let on_change = use_callback(move |next: String| range.set(Some(next)));
-    let current = range().unwrap_or_else(|| "week".to_string());
-    let summary = match current.as_str() {
-        "day" => "Day view selected",
-        "month" => "Month view selected",
-        _ => "Week view selected",
+    let on_value_change = use_callback(move |next| range.set(next));
+    let summary = match range.read().as_deref() {
+        Some("day") => "Day view selected",
+        Some("week") => "Week view selected",
+        Some("month") => "Month view selected",
+        _ => "No view selected",
     };
 
     if compact {
@@ -897,7 +897,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
             ButtonGroup {
                 class: group_class,
                 value: range,
-                on_value_change: on_change,
+                on_value_change,
                 aria_label: "Compact schedule range",
                 ButtonGroupItem { value: "day", size, radius: config.radius, "Day" }
                 ButtonGroupItem { value: "week", size, radius: config.radius, "Week" }
@@ -914,7 +914,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
                 ButtonGroup {
                     class: group_class,
                     value: range,
-                    on_value_change: on_change,
+                    on_value_change,
                     aria_label: "Schedule range",
                     ButtonGroupItem { value: "day", size, radius: item_radius,
                         Icon { icon: icons::SUN, size: IconSize::Sm, feedback: false }
@@ -1779,7 +1779,7 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
                 ""
             };
             format!(
-                "use ariadyne_ui::ui::{{ButtonGroup, ButtonGroupItem, ButtonSize{radius_import}}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut range = use_signal(|| Some(\"week\".to_string()));\n\n    rsx! {{\n        ButtonGroup {{{class_line}\n            value: range,\n            on_value_change: move |next| range.set(Some(next)),\n            aria_label: \"Schedule range\",\n            ButtonGroupItem {{ value: \"day\", size: {size_rs}{radius_prop}, \"Day\" }}\n            ButtonGroupItem {{ value: \"week\", size: {size_rs}{radius_prop}, \"Week\" }}\n            ButtonGroupItem {{ value: \"month\", size: {size_rs}{radius_prop}, \"Month\" }}\n        }}\n    }}\n}}\n"
+                "use ariadyne_ui::ui::{{ButtonGroup, ButtonGroupItem, ButtonSize{radius_import}}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut range = use_signal(|| Some(\"week\".to_string()));\n\n    rsx! {{\n        ButtonGroup {{{class_line}\n            value: range,\n            on_value_change: move |next| range.set(next),\n            aria_label: \"Schedule range\",\n            ButtonGroupItem {{ value: \"day\", size: {size_rs}{radius_prop}, \"Day\" }}\n            ButtonGroupItem {{ value: \"week\", size: {size_rs}{radius_prop}, \"Week\" }}\n            ButtonGroupItem {{ value: \"month\", size: {size_rs}{radius_prop}, \"Month\" }}\n        }}\n    }}\n}}\n"
             )
         }
         "buy-me-coffee" => {

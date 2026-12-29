@@ -436,7 +436,7 @@ fn StudioSlider(
     min: f64,
     max: f64,
     unit: &'static str,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     on_change: EventHandler<f64>,
 ) -> Element {
     let display = value.round() as i32;
@@ -447,11 +447,9 @@ fn StudioSlider(
                 output { "{display}{unit}" }
             }
             Slider {
-                value: Some(vec![value]),
-                min: min,
-                max: max,
-                step: 1.0,
-                disabled: disabled,
+                value: vec![value],
+                range: min..=max,
+                disabled,
                 thumb_label: SliderThumbLabel::text(label),
                 on_value_change: move |vals: Vec<f64>| {
                     if let Some(v) = vals.first().copied() {
@@ -618,7 +616,7 @@ fn ShapeStudioWidget() -> Element {
                             Label { r#for: "studio-fill", "Solid fill" }
                             Switch {
                                 id: "studio-fill",
-                                checked: Some(filled()),
+                                checked: filled,
                                 on_checked_change: move |v| filled.set(v),
                             }
                         }
@@ -626,7 +624,7 @@ fn ShapeStudioWidget() -> Element {
                             Label { r#for: "studio-shadow", "Cast shadow" }
                             Switch {
                                 id: "studio-shadow",
-                                checked: Some(shadow()),
+                                checked: shadow,
                                 on_checked_change: move |v| shadow.set(v),
                             }
                         }
@@ -634,7 +632,7 @@ fn ShapeStudioWidget() -> Element {
                             Label { r#for: "studio-echo", "Rear outline" }
                             Switch {
                                 id: "studio-echo",
-                                checked: Some(echo()),
+                                checked: echo,
                                 on_checked_change: move |v| echo.set(v),
                             }
                         }
@@ -726,10 +724,12 @@ fn ShapeStudioWidget() -> Element {
                         div {
                             Label { r#for: "studio-target", "Breathe towards" }
                             Select {
-                                value: Some(morph_to.name().to_owned()),
+                                value: morph_to.name(),
                                 disabled: !ambient(),
-                                on_value_change: move |val: String| {
-                                    if let Some((sig, _, _)) = STUDIO_SHAPES.iter().find(|(s, _, _)| s.name() == val) {
+                                on_value_change: move |val: Option<String>| {
+                                    if let Some(name) = val
+                                        && let Some((sig, _, _)) = STUDIO_SHAPES.iter().find(|(s, _, _)| s.name() == name)
+                                    {
                                         target.set(*sig);
                                     }
                                 },

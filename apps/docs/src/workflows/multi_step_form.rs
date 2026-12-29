@@ -7,7 +7,7 @@ use ariadyne_ui::{
     surface::SurfaceStyle,
     ui::{
         Alert, AlertActions, AlertBody, AlertDescription, AlertIcon, AlertTitle, AlertVariant,
-        Button, ButtonSize, ButtonVariant, CalendarDate, CalendarMode, Card, CardContent,
+        Button, ButtonSize, ButtonVariant, CalendarDate, CalendarSelection, Card, CardContent,
         CardDescription, CardHeader, CardTitle, Checkbox, CheckboxState, DatePicker, Field,
         FieldDescription, FieldLabel, Icon, Input, Select, SelectContent, SelectItem,
         SelectTrigger, SelectValue, format_date_default, icons,
@@ -181,8 +181,6 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let mut submitted = use_signal(|| false);
     let mut focus_summary_tick = use_signal(|| 0u64);
 
-    let start_date_memo = use_memo(move || draft.read().start_date);
-
     let edit_step = use_callback(move |target: usize| {
         errors.set(Vec::new());
         let current = *step.peek();
@@ -326,7 +324,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 autocomplete: "name",
                                 placeholder: "Ada Lovelace",
                                 aria_invalid: name_error.is_some().then_some("true"),
-                                value: Some(current_draft.full_name.clone()),
+                                value: current_draft.full_name.clone(),
                                 oninput: move |event: FormEvent| {
                                     draft.write().full_name = event.value();
                                     if !errors.peek().is_empty() {
@@ -351,7 +349,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     autocomplete: "email",
                                     placeholder: "ada@example.com",
                                     aria_invalid: email_error.is_some().then_some("true"),
-                                    value: Some(current_draft.email.clone()),
+                                    value: current_draft.email.clone(),
                                     oninput: move |event: FormEvent| {
                                         draft.write().email = event.value();
                                         if !errors.peek().is_empty() {
@@ -370,8 +368,8 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 FieldLabel { "Team role" }
                                 Select {
                                     value: Some(current_role.clone()),
-                                    on_value_change: move |next: String| {
-                                        draft.write().role = next;
+                                    on_value_change: move |next: Option<String>| {
+                                        draft.write().role = next.unwrap_or_default();
                                         if !errors.peek().is_empty() {
                                             errors.set(validate_step(0, &draft.read()));
                                         }
@@ -417,7 +415,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     autocomplete: "street-address",
                                     placeholder: "1450 Market St",
                                     aria_invalid: street_error.is_some().then_some("true"),
-                                    value: Some(current_draft.street.clone()),
+                                    value: current_draft.street.clone(),
                                     oninput: move |event: FormEvent| {
                                         draft.write().street = event.value();
                                         if !errors.peek().is_empty() {
@@ -440,7 +438,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     autocomplete: "address-level2",
                                     placeholder: "San Francisco",
                                     aria_invalid: city_error.is_some().then_some("true"),
-                                    value: Some(current_draft.city.clone()),
+                                    value: current_draft.city.clone(),
                                     oninput: move |event: FormEvent| {
                                         draft.write().city = event.value();
                                         if !errors.peek().is_empty() {
@@ -461,8 +459,8 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 FieldLabel { "Region" }
                                 Select {
                                     value: Some(current_region.clone()),
-                                    on_value_change: move |next: String| {
-                                        draft.write().region = next;
+                                    on_value_change: move |next: Option<String>| {
+                                        draft.write().region = next.unwrap_or_default();
                                         if !errors.peek().is_empty() {
                                             errors.set(validate_step(1, &draft.read()));
                                         }
@@ -492,9 +490,10 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                 control_id: "wf-msf-start-date",
                                 FieldLabel { "Preferred start date" }
                                 DatePicker {
-                                    mode: CalendarMode::Single,
-                                    date: Some(start_date_memo.into()),
-                                    on_date_change: move |next| draft.write().start_date = next,
+                                    selection: CalendarSelection::Single(current_draft.start_date),
+                                    on_selection_change: move |next: CalendarSelection| {
+                                        draft.write().start_date = next.as_single();
+                                    },
                                     placeholder: Some("Optional start date".to_string()),
                                     trigger_attributes: vec![Attribute::new(
                                         "id",
@@ -510,7 +509,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
 
                         Checkbox {
                             "data-testid": "msf-optional-toggle",
-                            checked: Some(onboarding_checked),
+                            checked: onboarding_checked,
                             on_checked_change: move |next| {
                                 draft.write().include_onboarding = next == CheckboxState::Checked;
                             },
@@ -525,7 +524,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                                     id: "wf-msf-notes",
                                     "data-testid": "msf-notes",
                                     placeholder: "Optional kickoff notes...",
-                                    value: Some(current_draft.notes.clone()),
+                                    value: current_draft.notes.clone(),
                                     oninput: move |event: FormEvent| {
                                         draft.write().notes = event.value();
                                     },
@@ -564,7 +563,7 @@ pub(crate) fn MultiStepFormWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                             id: "wf-msf-confirm",
                             "data-testid": "msf-confirm-checkbox",
                             aria_invalid: confirm_error.is_some().then_some("true"),
-                            checked: Some(confirm_checked),
+                            checked: confirm_checked,
                             on_checked_change: move |next| {
                                 draft.write().confirmed = next == CheckboxState::Checked;
                                 if !errors.peek().is_empty() {

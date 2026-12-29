@@ -330,12 +330,17 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             }],
             usage: &[
                 "Pass the live example as children and the matching Rust source as code. Use default_pattern to choose the initial backdrop.",
+                "For a separate background control, pass a PreviewBackgroundVariant to PreviewBackgroundPicker and handle on_value_change.",
             ],
             accessibility: &[
                 "Give the example a descriptive title. Keep the keyboard tabs and copy announcement available.",
             ],
             related: &["code-block", "tabs", "pattern-background"],
-            rust_exports: &["Preview", "PreviewBackgroundVariant"],
+            rust_exports: &[
+                "Preview",
+                "PreviewBackgroundPicker",
+                "PreviewBackgroundVariant",
+            ],
             artwork_shape: "pebble-soft",
         },
         "shape-scene" => &ComponentGuide {
@@ -558,10 +563,10 @@ rsx! {{
     Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
         if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
     }}
-    Slider {{ min: 1.5, max: 9.0, step: 0.5, value: Some(vec![grain_size()]),
+    Slider {{ range: SliderRange::new(1.5, 9.0).with_step(0.5), value: vec![grain_size()],
         on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ grain_size.set(n); }},
     }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -600,11 +605,11 @@ rsx! {{
     Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
         if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
     }}
-    Slider {{ min: 7.0, max: 20.0, step: 1.0, value: Some(vec![cell_size()]),
+    Slider {{ range: SliderRange::new(7.0, 20.0), value: vec![cell_size()],
         on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ cell_size.set(n); }},
     }}
-    Switch {{ checked: Some(edge_matching()), on_checked_change: move |v| edge_matching.set(v) }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: edge_matching, on_checked_change: move |v| edge_matching.set(v) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -645,14 +650,14 @@ rsx! {{
     Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
         if paused() {{ "Resume sculpture" }} else {{ "Pause sculpture" }}
     }}
-    Slider {{ min: 4.0, max: 16.0, step: 1.0, value: Some(vec![mark_size()]),
+    Slider {{ range: SliderRange::new(4.0, 16.0), value: vec![mark_size()],
         on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ mark_size.set(n); }},
     }}
-    Slider {{ min: -90.0, max: 90.0, step: 5.0, value: Some(vec![angle()]),
+    Slider {{ range: SliderRange::new(-90.0, 90.0).with_step(5.0), value: vec![angle()],
         on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ angle.set(n); }},
     }}
-    Switch {{ checked: Some(relief() > 0.0), on_checked_change: move |on| relief.set(if on {{ 0.55 }} else {{ 0.0 }}) }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: relief() > 0.0, on_checked_change: move |on| relief.set(if on {{ 0.55 }} else {{ 0.0 }}) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -697,10 +702,10 @@ rsx! {{
     Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Secondary, onclick: move |_| paused.toggle(),
         if paused() {{ "Resume material" }} else {{ "Pause material" }}
     }}
-    Slider {{ min: 1.0, max: 2.2, step: 0.05, value: Some(vec![refraction()]),
+    Slider {{ range: SliderRange::new(1.0, 2.2).with_step(0.05), value: vec![refraction()],
         on_value_change: move |v: Vec<f64>| if let Some(n) = v.first().copied() {{ refraction.set(n); }},
     }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -753,7 +758,7 @@ rsx! {{
         Icon {{ icon: icons::REFRESH }}
         "Stir the surface"
     }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),
@@ -810,7 +815,7 @@ rsx! {{
         Icon {{ icon: icons::SPARKLES }}
         "Scatter and return"
     }}
-    Switch {{ checked: Some(tracking()), on_checked_change: move |v| tracking.set(v) }}
+    Switch {{ checked: tracking, on_checked_change: move |v| tracking.set(v) }}
 }}"##,
                 appearance = glyph_form(&config.appearance),
                 tone = glyph_tone(&config.tone),

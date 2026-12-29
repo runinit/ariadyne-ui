@@ -180,7 +180,7 @@ fn MobileSidebar(expanded: bool, close: Callback<()>) -> Element {
         Sidebar {
             layout: SidebarLayout::Container,
             appearance: SidebarAppearance::Drawer,
-            open: Some(true),
+            open: true,
             class: "docs-mobile-sidebar",
             div { class: "docs-rail-settings",
                 Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
@@ -281,7 +281,7 @@ pub(crate) fn DocsLayout() -> Element {
                 class: "docs-sidebar",
                 layout: SidebarLayout::Container,
                 appearance: SidebarAppearance::Folio,
-                open: Some(expanded()),
+                open: expanded,
                 on_open_change: move |next: bool| {
                     expanded.set(next);
                     save_nav_expanded(next);
@@ -387,7 +387,7 @@ pub(crate) fn DocsLayout() -> Element {
                     ThemeControl { show_label: false }
                     MotionDrawer {
                         title:"Browse components", trigger_label:"Browse", close_label:"Close navigation",
-                        width:Some(350.0), open:Some(mobile_open()), on_open_change:move |v| mobile_open.set(v),
+                        width:Some(350.0), open:mobile_open, on_open_change:move |v| mobile_open.set(v),
                         trigger: move |slot:Slot| rsx! {
                             Button { id:"docs-mobile-browse", size: ButtonSize::Sm, variant: ButtonVariant::Secondary,
                                 aria_label:"Browse components", attributes:slot.attributes,

@@ -30,6 +30,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "AccordionAppearance",
                 "AccordionMode",
                 "AccordionOrientation",
+                "Direction",
             ],
             artwork_shape: "daisy-12",
         },
@@ -82,6 +83,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[],
             usage: &[
                 "Place the thread and composer inside AgentChat. Keep the draft in a signal and append messages on send. This example keeps the conversation local.",
+                "For a choice prompt, pass an Option<String> signal to AgentChatOptions as value and update it in on_value_change. None means no choice is selected.",
             ],
             accessibility: &[
                 "The thread is a keyboard-reachable live log and follows only while the reader stays near its end.",
@@ -246,7 +248,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             configurable_radius: false,
             extra_controls: &[],
             usage: &[
-                "Start from the built-in layout or provide initial_layout. Capture BentoBuilderValue through on_change to reuse the edited layout and variant in BentoGrid.",
+                "Start from the built-in layout or provide initial_layout. Capture BentoBuilderValue through on_value_change to reuse the edited layout and variant in BentoGrid.",
             ],
             accessibility: &[
                 "Use the labelled Swap with control as an alternative to dragging. Escape cancels a drag and Undo restores the last edit.",
@@ -375,7 +377,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             configurable_radius: false,
             extra_controls: &[],
             usage: &[
-                "Set dir on Direction for a region of text. Use DirectionProvider to share direction without a wrapper and use_direction to read it in descendants.",
+                "Set dir to Direction::Ltr or Direction::Rtl for a region of text. Use DirectionProvider to share direction without a wrapper and use_direction to read it in descendants.",
             ],
             accessibility: &[
                 "Set direction to match the content and provide the appropriate lang attribute separately. Direction does not identify the language.",
@@ -384,7 +386,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             rust_exports: &[
                 "Direction",
                 "DirectionProvider",
-                "TextDirection",
+                "resolve_direction",
                 "use_direction",
             ],
             artwork_shape: "pebble-soft",
@@ -890,7 +892,7 @@ pub fn Example() -> Element {
     let mut rtl = use_signal(|| true);
     rsx! {
         Button { onclick: move |_| rtl.toggle(), "Switch language" }
-        Direction { dir: if rtl() { TextDirection::Rtl } else { TextDirection::Ltr },
+        Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
             if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
             else { p { lang: "en", "Welcome to the studio" } }
         }

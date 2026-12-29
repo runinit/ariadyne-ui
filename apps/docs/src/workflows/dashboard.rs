@@ -218,7 +218,7 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
             header: rsx! {
                 div { class: "v-block-toolbar",
                     Tabs {
-                        value: Some(domain_tab()), variant: TabsVariant::Lenses,
+                        value: domain_tab, variant: TabsVariant::Lenses,
                         on_value_change: move |value| domain_tab.set(value),
                         TabsList { aria_label: "Service domain", style: "flex-wrap:wrap",
                             TabsTrigger { value: "all", aria_controls: "wf-domain-panel", "All services" }
@@ -271,7 +271,9 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                     leading: rsx! {
                         ButtonGroup {
                             aria_label: "Service status", value: Some(status_filter()),
-                            on_value_change: move |value| status_filter.set(value),
+                            on_value_change: move |value: Option<String>| {
+                                status_filter.set(value.unwrap_or_else(|| "all".to_owned()));
+                            },
                             ButtonGroupItem { value: "all", "All" }
                             for status in statuses {
                                 ButtonGroupItem {
@@ -399,7 +401,7 @@ fn ServiceTableRow(
                 Checkbox {
                     "data-testid": format!("dashboard-select-{}", row.id),
                     aria_label: format!("Select {}", row.name),
-                    checked: Some(if is_selected { CheckboxState::Checked } else { CheckboxState::Unchecked }),
+                    checked: if is_selected { CheckboxState::Checked } else { CheckboxState::Unchecked },
                     on_checked_change: move |state| {
                         if state == CheckboxState::Checked {
                             selected.write().insert(row.id.to_owned());

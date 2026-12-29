@@ -237,6 +237,17 @@ pub(crate) fn GettingStarted() -> Element {
                             }
                         }
                         CodePanel { label: "src/save_action.rs", code: FIRST_BUTTON }
+                        p {
+                            "For a prop typed "
+                            code { "Controlled<T>" }
+                            ", pass a value or signal directly. Omit the prop to let the component manage its state. For example, a "
+                            code { "Select" }
+                            " with "
+                            code { "value: None::<String>" }
+                            " stays empty until your app supplies a selection. To accept changes, update the signal in "
+                            code { "on_value_change" }
+                            "."
+                        }
                     }
                     Separator { decorative: true, class: "docs-section-sep" }
                     section {

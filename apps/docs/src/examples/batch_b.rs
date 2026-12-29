@@ -150,7 +150,7 @@ const GUIDES: &[ComponentGuide] = &[
         configurable_radius: true,
         extra_controls: INPUT_EXTRAS,
         usage: &[
-            "Pass native input attributes such as placeholder, r#type, name, controlled value (ReadSignal<Option<String>>), and oninput to match the data you need.",
+            "Pass a String signal directly to value and update it with oninput. Omit value for an uncontrolled input and use default_value to set its initial text.",
             "Use InputWrapper with InputAddon, InputAffix, and InputControl for composed affixes, and wire InputClear's on_clear handler to reset your signal.",
             "FieldAppearance::Contour gives a quiet boundary, Editorial an open focus line, and Inset groups the surface cleanly. Keep appearance and ControlRadius separate from the native value.",
         ],
@@ -211,7 +211,7 @@ const GUIDES: &[ComponentGuide] = &[
         extra_controls: OTP_EXTRAS,
         usage: &[
             "Set max_length and render a matching sequence of InputOTPSlot indices inside InputOTPGroup, separated with InputOTPSeparator where helpful.",
-            "Pass value (ReadSignal<Option<String>>), on_change, and optional on_complete callbacks to capture and validate the code in Dioxus state.",
+            "Pass a String signal to value and update it in on_value_change. Use on_complete to validate a full code.",
             "Use REGEXP_ONLY_DIGITS for numeric passcodes or REGEXP_ONLY_DIGITS_AND_CHARS with input_mode: \"text\" for alphanumeric codes.",
         ],
         accessibility: &[
@@ -240,7 +240,7 @@ const GUIDES: &[ComponentGuide] = &[
         configurable_radius: true,
         extra_controls: SURFACE_EXTRAS,
         usage: &[
-            "Pass native rows, maxlength, value (ReadSignal<Option<String>>), and oninput props for notes, descriptions, or message drafts.",
+            "Set rows and maxlength on the textarea. Pass a String signal to value and update it with oninput to keep the draft in your app.",
             "Pair TextareaCount with the same signal and max_length for a live counter. Composer frames Textarea and TextareaComposerBar inside one surface.",
             "Wrap Textarea in TextareaScrollArea to attach the organic scroll thumb without replacing native editing, selection, resize, or horizontal overflow.",
         ],
@@ -267,7 +267,7 @@ const GUIDES: &[ComponentGuide] = &[
         usage: &[
             "Choose CheckboxAppearance::Row for a bottom-ruled checklist, Card for labelled choices with descriptions via CheckboxBody, or Chip for compact toggles.",
             "Customize SelectorShape (Organic, Rounded, Circle, Pebble, Leaf, Flower), SelectorTone (Pink, Blue, Olive, Yellow), and SelectorIndicator independently.",
-            "Use checked (ReadSignal<Option<CheckboxState>>) and on_checked_change for controlled state, or default_checked for local state. Set show_indicator: false to show only the selected contour.",
+            "Pass a CheckboxState or its signal to checked and handle on_checked_change, or use default_checked for local state. Set show_indicator: false to show only the selected contour.",
         ],
         accessibility: &[
             "Associate each checkbox with clear label text and place related options inside CheckboxGroup with a shared description or label when context is needed.",
@@ -370,7 +370,7 @@ const GUIDES: &[ComponentGuide] = &[
         configurable_radius: true,
         extra_controls: NUMBER_INPUT_EXTRAS,
         usage: &[
-            "Use default_value for local state or value (ReadSignal<Option<Option<f64>>>) with on_value_change for controlled state. Inner None represents an empty field.",
+            "Pass an Option<f64> signal to value and update it in on_value_change. None keeps the controlled field empty. Omit value and use default_value for local state.",
             "Set min, max, step, locale, and NumberFormatOptions for display. Switch AnimatedNumberTreatment between Roll, Count, and Steps for value transitions.",
             "Use NumberInputPresentation::Stepper, Quantity, or Scrub independently of FieldAppearance and ControlRadius. In Scrub, drag the ruler horizontally to step cleanly.",
         ],
@@ -397,7 +397,7 @@ const GUIDES: &[ComponentGuide] = &[
         extra_controls: MULTI_SELECT_EXTRAS,
         usage: &[
             "Choose MultiSelectPresentation::Tokens for removable badges, Summary for compact chosen names, or Checklist for an always-open searchable list.",
-            "Provide options as Vec<MultiSelectOption> and bind value (ReadSignal<Option<Vec<String>>>) plus on_value_change. Switching presentation preserves the selection.",
+            "Provide options as Vec<MultiSelectOption>. Pass a Vec<String> signal to value and update it in on_value_change. An empty vector clears the selection.",
             "Set adornment to ItemAdornmentValue::Auto (default) or ItemAdornmentValue::None. Values absent from options stay visible and removable so filtering never discards state.",
         ],
         accessibility: &[
@@ -555,7 +555,7 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                         radius,
                         placeholder: "Your workspace name",
                         aria_label: "Workspace name",
-                        value: Some(query()),
+                        value: query,
                         oninput: move |e: FormEvent| query.set(e.value()),
                     }
                 },
@@ -572,7 +572,7 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                         InputControl {
                             placeholder: "Search notes",
                             aria_label: "Search notes",
-                            value: Some(query()),
+                            value: query,
                             oninput: move |e: FormEvent| query.set(e.value()),
                         }
                         InputAffix { class: "-pill", "⌘K" }
@@ -587,7 +587,7 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                         InputControl {
                             placeholder: "Type to search",
                             aria_label: "Search draft",
-                            value: Some(query()),
+                            value: query,
                             oninput: move |e: FormEvent| query.set(e.value()),
                         }
                         if !query().is_empty() {
@@ -632,7 +632,7 @@ fn input_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        placeholder: \"Your workspace name\",\n        value: Some(query()),\n        oninput: move |e: FormEvent| query.set(e.value()),\n    }\n}",
+                "        placeholder: \"Your workspace name\",\n        value: query,\n        oninput: move |e: FormEvent| query.set(e.value()),\n    }\n}",
             );
         }
         "addons" => {
@@ -642,7 +642,7 @@ fn input_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        r#as: InputWrapperAs::Label,\n        InputAddon { Icon { icon: icons::SEARCH, size: IconSize::Sm } }\n        InputControl {\n            placeholder: \"Search notes\",\n            value: Some(query()),\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        InputAffix { class: \"-pill\", \"⌘K\" }\n    }\n}",
+                "        r#as: InputWrapperAs::Label,\n        InputAddon { Icon { icon: icons::SEARCH, size: IconSize::Sm } }\n        InputControl {\n            placeholder: \"Search notes\",\n            value: query,\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        InputAffix { class: \"-pill\", \"⌘K\" }\n    }\n}",
             );
         }
         _ => {
@@ -652,7 +652,7 @@ fn input_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        InputControl {\n            placeholder: \"Type to search\",\n            value: Some(query()),\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        if !query().is_empty() {\n            InputClear { on_clear: move |_| query.set(String::new()) }\n        }\n    }\n}",
+                "        InputControl {\n            placeholder: \"Type to search\",\n            value: query,\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        if !query().is_empty() {\n            InputClear { on_clear: move |_| query.set(String::new()) }\n        }\n    }\n}",
             );
         }
     }
@@ -693,7 +693,7 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
                             InputControl {
                                 aria_label: "Search workspace",
                                 placeholder: "Search workspace",
-                                value: Some(search()),
+                                value: search,
                                 oninput: move |e: FormEvent| search.set(e.value()),
                             }
                         }
@@ -722,7 +722,7 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
                             aria_label: "Instruction draft",
                             rows: 3,
                             placeholder: "Describe what to watch for…",
-                            value: Some(note()),
+                            value: note,
                             oninput: move |e: FormEvent| {
                                 note.set(e.value());
                                 note_sent.set(false);
@@ -754,7 +754,7 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
                         }
                         InputGroupInput {
                             aria_label: "Workspace address",
-                            value: Some(address()),
+                            value: address,
                             oninput: move |e: FormEvent| address.set(e.value()),
                         }
                         InputGroupAddon {
@@ -793,7 +793,7 @@ fn input_group_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "            ", "appearance", app);
             push_opt_prop(&mut out, "            ", "radius", rad);
             out.push_str(
-                "            InputControl {\n                aria_label: \"Search workspace\",\n                placeholder: \"Search workspace\",\n                value: Some(query()),\n                oninput: move |e: FormEvent| query.set(e.value()),\n            }\n        }\n        InputSearchScope {\n            Badge { \"All\" }\n            Badge { variant: BadgeVariant::Dashed, \"⌘K\" }\n        }\n    }\n}",
+                "            InputControl {\n                aria_label: \"Search workspace\",\n                placeholder: \"Search workspace\",\n                value: query,\n                oninput: move |e: FormEvent| query.set(e.value()),\n            }\n        }\n        InputSearchScope {\n            Badge { \"All\" }\n            Badge { variant: BadgeVariant::Dashed, \"⌘K\" }\n        }\n    }\n}",
             );
         }
         "composer" => {
@@ -801,7 +801,7 @@ fn input_group_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        InputGroupTextarea {\n            rows: 3,\n            placeholder: \"Describe what to watch for…\",\n            value: Some(note()),\n            oninput: move |e: FormEvent| note.set(e.value()),\n        }\n        InputGroupButton {\n            variant: ButtonVariant::Accent,\n            disabled: note().trim().is_empty(),\n            \"Add\"\n        }\n    }\n}",
+                "        InputGroupTextarea {\n            rows: 3,\n            placeholder: \"Describe what to watch for…\",\n            value: note,\n            oninput: move |e: FormEvent| note.set(e.value()),\n        }\n        InputGroupButton {\n            variant: ButtonVariant::Accent,\n            disabled: note().trim().is_empty(),\n            \"Add\"\n        }\n    }\n}",
             );
         }
         _ => {
@@ -811,7 +811,7 @@ fn input_group_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        InputGroupAddon { InputGroupText { \"notes /\" } }\n        InputGroupInput {\n            aria_label: \"Workspace address\",\n            value: Some(address()),\n            oninput: move |e: FormEvent| address.set(e.value()),\n        }\n        InputGroupAddon {\n            InputGroupButton {\n                disabled: address().trim().is_empty(),\n                \"Save\"\n            }\n        }\n    }\n}",
+                "        InputGroupAddon { InputGroupText { \"notes /\" } }\n        InputGroupInput {\n            aria_label: \"Workspace address\",\n            value: address,\n            oninput: move |e: FormEvent| address.set(e.value()),\n        }\n        InputGroupAddon {\n            InputGroupButton {\n                disabled: address().trim().is_empty(),\n                \"Save\"\n            }\n        }\n    }\n}",
             );
         }
     }
@@ -862,8 +862,8 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
                 pattern: if alnum { REGEXP_ONLY_DIGITS_AND_CHARS } else { REGEXP_ONLY_DIGITS },
                 input_mode: if alnum { "text" } else { "numeric" },
                 "aria-label": if alnum { "Alphanumeric code" } else { "Verification code" },
-                value: Some(code()),
-                on_change: move |next: String| {
+                value: code,
+                on_value_change: move |next: String| {
                     completed.set(next.len() == max_length);
                     code.set(next);
                 },
@@ -939,7 +939,7 @@ fn input_otp_code(config: &PreviewConfig) -> String {
         );
     }
     out.push_str(
-        "        \"aria-label\": \"Verification code\",\n        value: Some(code()),\n        on_change: move |next: String| code.set(next),\n",
+        "        \"aria-label\": \"Verification code\",\n        value: code,\n        on_value_change: move |next: String| code.set(next),\n",
     );
     if alnum {
         out.push_str(
@@ -985,7 +985,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                             aria_label: "Composer draft",
                             placeholder: "Write a reply…",
                             style: "min-height:80px;height:80px",
-                            value: Some(draft()),
+                            value: draft,
                             oninput: move |e: FormEvent| {
                                 draft.set(e.value());
                                 sent.set(false);
@@ -1019,7 +1019,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                             radius,
                             aria_label: "Scrollable notes",
                             style: "min-height:112px;height:112px",
-                            value: Some(scroll_draft()),
+                            value: scroll_draft,
                             oninput: move |e: FormEvent| scroll_draft.set(e.value()),
                         }
                     }
@@ -1038,7 +1038,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                         aria_label: "Notes",
                         placeholder: "Write a thought…",
                         style: "min-height:84px;height:84px",
-                        value: Some(draft()),
+                        value: draft,
                         oninput: move |e: FormEvent| {
                             draft.set(e.value());
                             sent.set(false);
@@ -1078,7 +1078,7 @@ fn textarea_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        Textarea {\n            rows: 3,\n            maxlength: 240,\n            value: Some(draft()),\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n        TextareaComposerBar {\n            style: \"justify-content:space-between\",\n            TextareaCount { value: draft(), max_length: 240 }\n            Button { size: ButtonSize::Sm, variant: ButtonVariant::Accent, \"Send\" }\n        }\n    }\n}",
+                "        Textarea {\n            rows: 3,\n            maxlength: 240,\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n        TextareaComposerBar {\n            style: \"justify-content:space-between\",\n            TextareaCount { value: draft(), max_length: 240 }\n            Button { size: ButtonSize::Sm, variant: ButtonVariant::Accent, \"Send\" }\n        }\n    }\n}",
             );
         }
         "scrollable" => {
@@ -1086,7 +1086,7 @@ fn textarea_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "            ", "appearance", app);
             push_opt_prop(&mut out, "            ", "radius", rad);
             out.push_str(
-                "            style: \"min-height:112px;height:112px\",\n            value: Some(draft()),\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n    }\n}",
+                "            style: \"min-height:112px;height:112px\",\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n    }\n}",
             );
         }
         _ => {
@@ -1094,7 +1094,7 @@ fn textarea_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        rows: 3,\n        maxlength: 240,\n        placeholder: \"Write a thought…\",\n        value: Some(draft()),\n        oninput: move |e: FormEvent| draft.set(e.value()),\n    }\n    TextareaCount { value: draft(), max_length: 240 }\n}",
+                "        rows: 3,\n        maxlength: 240,\n        placeholder: \"Write a thought…\",\n        value: draft,\n        oninput: move |e: FormEvent| draft.set(e.value()),\n    }\n    TextareaCount { value: draft(), max_length: 240 }\n}",
             );
         }
     }
@@ -1159,7 +1159,7 @@ fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
                 size,
                 indicator,
                 show_indicator,
-                checked: Some(primary()),
+                checked: primary,
                 on_checked_change: move |next| primary.set(next),
                 if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
                     CheckboxBody {
@@ -1184,7 +1184,7 @@ fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
                         size,
                         indicator,
                         show_indicator,
-                        checked: Some(group_state),
+                        checked: group_state,
                         on_checked_change: move |next| {
                             let target = match next {
                                 CheckboxState::Checked => CheckboxState::Checked,
@@ -1204,7 +1204,7 @@ fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
                     size,
                     indicator,
                     show_indicator,
-                    checked: Some(primary()),
+                    checked: primary,
                     on_checked_change: move |next| primary.set(next),
                     if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
                         CheckboxBody {
@@ -1223,7 +1223,7 @@ fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
                     size,
                     indicator,
                     show_indicator,
-                    checked: Some(secondary()),
+                    checked: secondary,
                     on_checked_change: move |next| secondary.set(next),
                     if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
                         CheckboxBody {
@@ -1290,9 +1290,7 @@ fn checkbox_code(config: &PreviewConfig) -> String {
     if !show_ind {
         out.push_str("        show_indicator: false,\n");
     }
-    out.push_str(
-        "        checked: Some(checked()),\n        on_checked_change: move |next| checked.set(next),\n",
-    );
+    out.push_str("        checked,\n        on_checked_change: move |next| checked.set(next),\n");
     if matches!(
         appearance,
         Some("CheckboxAppearance::Row" | "CheckboxAppearance::Card")
@@ -1485,7 +1483,7 @@ fn LabelExample(config: PreviewConfig, compact: bool) -> Element {
                 id: input_id,
                 required: semantics == "required",
                 aria_describedby: help_id.clone(),
-                value: Some(name()),
+                value: name,
                 oninput: move |e: FormEvent| name.set(e.value()),
             }
             if !compact {
@@ -1655,7 +1653,7 @@ fn NumberInputExample(config: PreviewConfig, compact: bool) -> Element {
                 locale,
                 format,
                 aria_label: "Budget amount",
-                value: Some(amount()),
+                value: amount,
                 on_value_change: move |next| amount.set(next),
                 min: 0.0,
                 max: 500.0,
@@ -1728,7 +1726,7 @@ fn number_input_code(config: &PreviewConfig) -> String {
         _ => out.push_str("        format,\n"),
     }
     out.push_str(
-        "        value: Some(amount()),\n        on_value_change: move |next| amount.set(next),\n        min: 0.0,\n        max: 500.0,\n        step: 0.5,\n    }\n}",
+        "        value: amount,\n        on_value_change: move |next| amount.set(next),\n        min: 0.0,\n        max: 500.0,\n        step: 0.5,\n    }\n}",
     );
     out
 }
@@ -1783,7 +1781,7 @@ fn MultiSelectExample(config: PreviewConfig, compact: bool) -> Element {
                 radius,
                 adornment,
                 options: multi_select_options(),
-                value: Some(selected()),
+                value: selected,
                 on_value_change: move |next| selected.set(next),
                 description: if compact { None } else { Some("Archive is locked; active choices stay synced across views.".to_string()) },
             }
@@ -1814,7 +1812,7 @@ fn multi_select_code(config: &PreviewConfig) -> String {
         out.push_str("        adornment: ItemAdornmentValue::None,\n");
     }
     out.push_str(
-        "        options,\n        value: Some(selected()),\n        on_value_change: move |next| selected.set(next),\n    }\n}",
+        "        options,\n        value: selected,\n        on_value_change: move |next| selected.set(next),\n    }\n}",
     );
     out
 }

@@ -332,6 +332,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "SheetTitle",
                 "SheetTrigger",
                 "SheetSide",
+                "Direction",
             ],
             artwork_shape: "cloud-3",
         },
@@ -681,11 +682,11 @@ rsx! {
         "motion-drawer" => {
             if config.variant == "stack" {
                 r##"let mut open = use_signal(|| false);
-let mut selected = use_signal(|| "0".to_string());
+let mut selected = use_signal(|| Some("0".to_string()));
 
 rsx! {
     MotionDrawer {
-        open: Some(open()),
+        open,
         on_open_change: move |v| open.set(v),
         variant: MotionDrawerVariant::Stack,
         side: APP,
@@ -694,7 +695,7 @@ rsx! {
         description: "Each chapter has its own card. Choose one to bring it forward.",
         trigger_label: "Choose a chapter",
         button_opening_variants: ButtonOpeningVariant::Push,
-        value: Some(selected()),
+        value: selected,
         on_value_change: move |v| selected.set(v),
         panels: Some(vec![
             MotionDrawerPanel::new("0", "Overview", rsx! { p { "A quiet starting point." } }),
@@ -913,7 +914,7 @@ fn ChapterDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
     rsx! {
         div { style: DRAWER_FRAME_STYLE,
             MotionDrawer {
-                open: Some(open()),
+                open,
                 on_open_change: move |v| open.set(v),
                 variant: MotionDrawerVariant::Default,
                 side,
@@ -965,7 +966,7 @@ fn FloatingDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
     rsx! {
         div { style: DRAWER_FRAME_STYLE,
             MotionDrawer {
-                open: Some(open()),
+                open,
                 on_open_change: move |v| open.set(v),
                 variant: MotionDrawerVariant::Floating,
                 side,
@@ -1084,7 +1085,7 @@ fn StackedDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
     rsx! {
         div { style: DRAWER_FRAME_STYLE,
             MotionDrawer {
-                open: Some(open()),
+                open,
                 on_open_change: move |v| open.set(v),
                 variant: MotionDrawerVariant::Stack,
                 side,
@@ -1094,8 +1095,9 @@ fn StackedDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
                 trigger_label: "Choose a chapter",
                 button_opening_variants: ButtonOpeningVariant::Push,
                 value: Some(selected().to_string()),
-                on_value_change: move |val: String| {
-                    if let Ok(idx) = val.parse::<usize>()
+                on_value_change: move |val: Option<String>| {
+                    if let Some(val) = val
+                        && let Ok(idx) = val.parse::<usize>()
                         && idx < DRAWER_CHAPTERS.len()
                     {
                         selected.set(idx);
@@ -1144,7 +1146,7 @@ fn BottomDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
     rsx! {
         div { style: DRAWER_FRAME_STYLE,
             MotionDrawer {
-                open: Some(open()),
+                open,
                 on_open_change: move |v| open.set(v),
                 variant: MotionDrawerVariant::Bottom,
                 side,
@@ -1225,7 +1227,7 @@ fn SheetExample(side: SheetSide) -> Element {
     let mut saved = use_signal(|| false);
     rsx! {
         div { style: "display:grid;justify-items:start;gap:12px;",
-            Sheet { open: Some(open()), on_open_change: move |v| open.set(v),
+            Sheet { open, on_open_change: move |v| open.set(v),
                 SheetTrigger {
                     r#as: move |slot: Slot| rsx! {
                         Button { attributes: slot.attributes, {slot.children} }

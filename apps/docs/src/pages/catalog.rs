@@ -107,7 +107,7 @@ pub(crate) fn Catalog() -> Element {
                     InputGroupInput {
                         aria_label: "Filter components",
                         placeholder: "Filter all {total} components by name, category, or export…",
-                        value: filter(),
+                        value: filter,
                         oninput: move |e: FormEvent| filter.set(e.value()),
                     }
                     if !filter().is_empty() {
@@ -126,10 +126,10 @@ pub(crate) fn Catalog() -> Element {
                     ButtonGroup {
                         value: Some(active_status.as_str().to_string()),
                         aria_label: "Status filter",
-                        on_value_change: move |next: String| {
-                            status.set(match next.as_str() {
-                                "live" => StatusFilter::Live,
-                                "upcoming" => StatusFilter::Upcoming,
+                        on_value_change: move |next: Option<String>| {
+                            status.set(match next.as_deref() {
+                                Some("live") => StatusFilter::Live,
+                                Some("upcoming") => StatusFilter::Upcoming,
                                 _ => StatusFilter::All,
                             });
                         },
@@ -143,7 +143,8 @@ pub(crate) fn Catalog() -> Element {
                         class: "docs-phase-group",
                         value: Some(phase_value),
                         aria_label: "Phase filter",
-                        on_value_change: move |next: String| {
+                        on_value_change: move |next: Option<String>| {
+                            let next = next.as_deref().unwrap_or("all");
                             if next == "all" {
                                 phase_filter.set(None);
                             } else if let Ok(phase) = next.parse::<u8>() {

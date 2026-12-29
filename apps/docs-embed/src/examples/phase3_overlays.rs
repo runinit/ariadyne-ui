@@ -2,11 +2,11 @@ use super::EmbedConfig;
 use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
-fn calendar_mode(value: &str) -> CalendarMode {
+fn calendar_selection(value: &str) -> CalendarSelection {
     match value {
-        "range" => CalendarMode::Range,
-        "multiple" => CalendarMode::Multiple,
-        _ => CalendarMode::Single,
+        "range" => CalendarSelection::Range(None),
+        "multiple" => CalendarSelection::Multiple(Vec::new()),
+        _ => CalendarSelection::Single(None),
     }
 }
 
@@ -149,7 +149,12 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
     let demo = match name {
         "alert-dialog" => rsx! { AlertDialogDemo {} },
         "calendar" => {
-            rsx! { CalendarDemo { mode: calendar_mode(&config.secondary), weeks: week_numbers(&config.appearance) } }
+            rsx! {
+                CalendarDemo {
+                    default_selection: calendar_selection(&config.secondary),
+                    weeks: week_numbers(&config.appearance),
+                }
+            }
         }
         "combobox" => rsx! { ComboboxDemo {} },
         "command" => rsx! { CommandDemo {} },
@@ -222,9 +227,9 @@ fn AlertDialogDemo() -> Element {
 }
 
 #[component]
-fn CalendarDemo(mode: CalendarMode, weeks: bool) -> Element {
+fn CalendarDemo(default_selection: CalendarSelection, weeks: bool) -> Element {
     rsx! {
-        Calendar { mode: mode, show_week_number: weeks }
+        Calendar { default_selection, show_week_number: weeks }
     }
 }
 
@@ -250,7 +255,7 @@ fn CommandDemo() -> Element {
     rsx! {
         Button { onclick: move |_| open.set(true), "Find an action" }
         CommandDialog {
-            open: open(),
+            open,
             on_open_change: move |next| open.set(next),
             CommandInput { aria_label: "Find an action", placeholder: "Search actions…" }
             CommandList {
@@ -523,17 +528,18 @@ fn RadioGroupDemo(
 
 #[component]
 fn SelectDemo(appearance: FieldAppearance, radius: Option<ControlRadius>) -> Element {
-    let mut schedule = use_signal(|| "Daily".to_owned());
-    let caption = match schedule().as_str() {
-        "Weekly" => "Leave room for work; review the week together.",
-        "Off" => "Review only when you choose to.",
-        _ => "A small reflection at the end of each day.",
+    let mut schedule = use_signal(|| Some("Daily".to_owned()));
+    let caption = match schedule.read().as_deref() {
+        Some("Weekly") => "Leave room for work; review the week together.",
+        Some("Off") => "Review only when you choose to.",
+        Some(_) => "A small reflection at the end of each day.",
+        None => "",
     };
     rsx! {
         div { style: "display:grid;gap:var(--s-2);width:100%",
             Label { r#for: "embed-rhythm-select", "Review rhythm" }
             Select {
-                value: Some(schedule()),
+                value: schedule,
                 on_value_change: move |next| schedule.set(next),
                 SelectTrigger {
                     id: "embed-rhythm-select",
@@ -541,7 +547,7 @@ fn SelectDemo(appearance: FieldAppearance, radius: Option<ControlRadius>) -> Ele
                     appearance: appearance,
                     radius: radius,
                     style: "width:100%",
-                    SelectValue { "{schedule}" }
+                    SelectValue { placeholder: "Choose a rhythm", {schedule()} }
                 }
                 SelectContent {
                     SelectGroup {
@@ -568,7 +574,7 @@ fn SliderDemo(variant: SliderVariant, appearance: SliderAppearance) -> Element {
                 variant: variant,
                 appearance: appearance,
                 default_value: vec![45.0],
-                step: 5.0,
+                range: SliderRange::new(0.0, 100.0).with_step(5.0),
                 thumb_label: SliderThumbLabel::text("Volume"),
                 on_value_change: move |values: Vec<f64>| {
                     if let Some(value) = values.first() {
@@ -635,7 +641,7 @@ fn TabsDemo(variant: TabsVariant) -> Element {
             Tabs {
                 variant: variant,
                 orientation: orientation,
-                value: Some(selected()),
+                value: selected,
                 on_value_change: move |next| selected.set(next),
                 TabsList { aria_label: "Notebook sections",
                     for (id, label, _, _, icon, count) in sections {
@@ -683,9 +689,10 @@ fn ToastDemo(variant: ToastVariant, appearance: ToastAppearance) -> Element {
     let mut open = use_signal(|| false);
     rsx! {
         ToastProvider {
+            lifetime: ToastLifetime::from_secs(5),
             Button { onclick: move |_| open.set(true), "Save note" }
             Toast {
-                open: Some(open()),
+                open,
                 on_open_change: move |next| open.set(next),
                 variant: variant,
                 appearance: appearance,

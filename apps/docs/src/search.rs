@@ -199,7 +199,7 @@ pub(crate) fn DocsSearch() -> Element {
     let results = search_catalog(&query());
     rsx! {
         Dialog {
-            open: Some((search.open)()),
+            open: search.open,
             on_open_change: move |v| search.open.set(v),
             DialogContent { show_close_button: true, class: "docs-search-dialog",
                 DialogTitle { "Explore Ariadyne UI" }
@@ -212,7 +212,7 @@ pub(crate) fn DocsSearch() -> Element {
                     CommandInput {
                         placeholder: "Search components…",
                         aria_label: "Search components",
-                        value: Some(query()),
+                        value: query,
                         on_value_change: move |next| query.set(next),
                     }
                     CommandList { label: "Search results",

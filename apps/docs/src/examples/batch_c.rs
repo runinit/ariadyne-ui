@@ -429,7 +429,7 @@ const SCROLL_AREA_GUIDE: ComponentGuide = ComponentGuide {
         "ScrollbarAppearance",
         "ScrollAreaType",
         "ScrollOrientation",
-        "ScrollDirection",
+        "Direction",
         "PageScrollBar",
         "ElementScrollBar",
     ],
@@ -663,8 +663,8 @@ fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
                         selector_tone: tone,
                         selector_size: size,
                         selector_indicator: indicator,
-                        value: rhythm(),
-                        on_value_change: move |next| rhythm.set(Some(next)),
+                        value: rhythm,
+                        on_value_change: move |next| rhythm.set(next),
                         QuestionnaireOption {
                             value: "daily",
                             QuestionnaireOptionBody {
@@ -793,8 +793,8 @@ rsx! {{
                 selector_tone: {tone},
                 selector_size: {size},
                 selector_indicator: {indicator},
-                value: rhythm(),
-                on_value_change: move |next| rhythm.set(Some(next)),
+                value: rhythm,
+                on_value_change: move |next| rhythm.set(next),
                 QuestionnaireOption {{
                     value: "daily",
                     QuestionnaireOptionBody {{
@@ -1319,7 +1319,7 @@ fn build_dock_items(on_receipt: Callback<String>, compact: bool) -> Vec<DockItem
 
 #[component]
 fn DockDemo(config: PreviewConfig, compact: bool) -> Element {
-    let mut active = use_signal(|| Some("focus".to_string()));
+    let mut active = use_signal(|| "focus".to_string());
     let mut receipt = use_signal(|| "Focus is open.".to_string());
     let variant = dock_variant(&config.variant);
     let item_size = dock_item_size(&config.size, compact);
@@ -1329,7 +1329,7 @@ fn DockDemo(config: PreviewConfig, compact: bool) -> Element {
         receipt.set(next);
     });
     let on_value_change = use_callback(move |next: String| {
-        active.set(Some(next));
+        active.set(next);
     });
 
     let align = if variant == DockVariant::Rail {
@@ -1372,12 +1372,13 @@ fn dock_code(config: &PreviewConfig) -> String {
     let item_size = dock_item_size(&config.size, false);
     let mag = dock_magnification(config.extra("appearance"));
     format!(
-        r#"rsx! {{
+        r#"let mut active = use_signal(|| "focus".to_string());
+rsx! {{
     Dock {{
         items,
         variant: {variant},
         value: active,
-        on_value_change: move |next| active.set(Some(next)),
+        on_value_change: move |next| active.set(next),
         item_size: {item_size:.1},
         magnification: {mag:.2},
         aria_label: "Workspace dock",
@@ -1527,7 +1528,7 @@ fn PaginationDemo(config: PreviewConfig, compact: bool) -> Element {
     rsx! {
         div { style: "display:grid;justify-items:center;gap:var(--s-2);width:100%;max-width:560px;min-width:0",
             Pagination {
-                page: Some(clamped),
+                page: clamped,
                 total_pages: Some(total),
                 appearance,
                 aria_label: "Example pages",
@@ -1552,13 +1553,13 @@ fn pagination_code(config: &PreviewConfig) -> String {
     };
     let total = pagination_total(config.extra("secondary"), false);
     format!(
-        r#"let mut page = use_signal(|| Some(2usize));
+        r#"let mut page = use_signal(|| 2usize);
 rsx! {{
     Pagination {{
-        page: page(),
+        page,
         total_pages: {total},
         appearance: {appearance},
-        on_page_change: move |next| page.set(Some(next)),
+        on_page_change: move |next| page.set(next),
     }}
 }}"#
     )
@@ -1772,7 +1773,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
     rsx! {
         div { style: "{frame_style}",
             Sidebar {
-                open: Some(open()),
+                open,
                 on_open_change: move |next| open.set(next),
                 appearance,
                 style: "height:100%;min-height:0;flex-shrink:0",

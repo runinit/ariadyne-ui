@@ -419,7 +419,6 @@ pub(crate) fn WatchlistWorkflow(
     let notional_display = compute_notional(cur_committed_qty, price_state.committed)
         .map_or_else(|| "Overflow".to_string(), format_money_cents);
     let cur_side = order_side();
-    let cur_qty_draft = qty_draft();
     let primary_surface = cut_primary().then(|| SurfaceStyle::cut_diagonal(8.0));
     let cur_status = order_status();
     let exec_tone = if cur_status.starts_with("Staged") || cur_status.starts_with("Synced") {
@@ -452,7 +451,7 @@ pub(crate) fn WatchlistWorkflow(
                                 class: "v-block-search",
                                 aria_label: "Filter instruments",
                                 placeholder: "Search symbol, name, sector, or ID...",
-                                value: Some(current_search),
+                                value: current_search,
                                 oninput: move |ev: FormEvent| {
                                     let next = ev.value();
                                     if *search_query.peek() != next {
@@ -589,8 +588,8 @@ pub(crate) fn WatchlistWorkflow(
                         ButtonGroup {
                             aria_label: "Order side",
                             value: Some(cur_side.as_str().to_string()),
-                            on_value_change: move |next: String| {
-                                if let Some(side) = OrderSide::parse(&next) {
+                            on_value_change: move |next: Option<String>| {
+                                if let Some(side) = next.as_deref().and_then(OrderSide::parse) {
                                     order_side.set(side);
                                 }
                             },
@@ -612,7 +611,7 @@ pub(crate) fn WatchlistWorkflow(
                         Input {
                             id: "wf-watchlist-order-qty",
                             "data-testid": "watchlist-order-qty",
-                            value: Some(cur_qty_draft),
+                            value: qty_draft,
                             inputmode: "numeric",
                             aria_invalid: qty_error_text.is_some().then_some("true"),
                             oninput: move |ev: FormEvent| {
@@ -643,7 +642,7 @@ pub(crate) fn WatchlistWorkflow(
                         Input {
                             id: "wf-watchlist-order-price",
                             "data-testid": "watchlist-order-price",
-                            value: Some(price_state.draft.clone()),
+                            value: price_state.draft,
                             inputmode: "decimal",
                             aria_invalid: price_error_text.is_some().then_some("true"),
                             oninput: move |ev: FormEvent| {

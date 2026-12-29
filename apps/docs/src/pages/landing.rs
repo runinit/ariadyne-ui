@@ -360,7 +360,7 @@ pub(crate) fn Landing() -> Element {
                             Dock {
                                 items: dock_items,
                                 variant: DockVariant::Shelf,
-                                value: Some(dock_sel()),
+                                value: dock_sel,
                                 on_value_change: Callback::new(move |next: String| dock_sel.set(next)),
                                 item_size: 38.0,
                                 magnification: 1.35,

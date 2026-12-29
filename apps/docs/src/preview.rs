@@ -150,13 +150,19 @@ fn Picker(
     label: &'static str,
     value: String,
     options: &'static [&'static str],
-    onchange: Callback<String>,
+    on_value_change: Callback<String>,
 ) -> Element {
     let id = format!("studio-{}", label.to_lowercase().replace(' ', "-"));
     rsx! {
         div { class: "docs-workbench-choice",
             Label { size: LabelSize::Sm, r#for: id.clone(), "{label}" }
-            Select { value: Some(value.clone()), on_value_change: onchange,
+            Select {
+                value: Some(value.clone()),
+                on_value_change: move |next| {
+                    if let Some(value) = next {
+                        on_value_change.call(value);
+                    }
+                },
                 SelectTrigger { id, class: "-sm", aria_label: label,
                     SelectValue { "{option_label(&value)}" }
                 }
@@ -317,7 +323,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     // Key transient toolbar UI separately so open overlays leave with the route.
     rsx! {
         Card { variant: CardVariant::Panel, class: "docs-preview",
-            Tabs { value: Some(tab()), on_value_change: move |v| tab.set(v),
+            Tabs { value: tab, on_value_change: move |v| tab.set(v),
                 for (route, bg_aria, copy) in [(&name, bg_aria, copy)] {
                     div { key: "{route}", class: "docs-preview-toolbar",
                         TabsList { aria_label: "Preview mode",
@@ -409,7 +415,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                 }
                                 TooltipContent { "Cycle preview density (Standard / Compact)" }
                             }
-                            Popover { open: Some(bg_open()), on_open_change: move |v| bg_open.set(v),
+                            Popover { open: bg_open, on_open_change: move |v| bg_open.set(v),
                                 PopoverTrigger {
                                     r#as: move |slot: Slot| rsx! {
                                         Button {
@@ -500,7 +506,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         label: "Variant",
                                         options: guide.variants,
                                         value: snapshot.variant.clone(),
-                                        onchange: move |v| config.write().variant = v,
+                                        on_value_change: move |v| config.write().variant = v,
                                     }
                                 }
                                 if guide.sizes.len() > 1 {
@@ -508,7 +514,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         label: "Size",
                                         options: guide.sizes,
                                         value: snapshot.size.clone(),
-                                        onchange: move |v| config.write().size = v,
+                                        on_value_change: move |v| config.write().size = v,
                                     }
                                 }
                                 for axis in guide.extra_controls {
@@ -517,7 +523,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         label: axis.label,
                                         options: axis.options,
                                         value: snapshot.extra(axis.key).to_owned(),
-                                        onchange: move |v| config.write().set_extra(axis.key, v),
+                                        on_value_change: move |v| config.write().set_extra(axis.key, v),
                                     }
                                 }
                                 if guide.configurable_radius {
@@ -525,7 +531,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         label: "Corners",
                                         options: &["default", "square", "soft", "round", "pill"][..],
                                         value: radius_to_str(snapshot.radius).to_owned(),
-                                        onchange: move |v: String| config.write().radius = radius_from_str(&v),
+                                        on_value_change: move |v: String| config.write().radius = radius_from_str(&v),
                                     }
                                 }
                             }

@@ -165,7 +165,7 @@ static COLLAPSIBLE_GUIDE: ComponentGuide = ComponentGuide {
     extra_controls: COLLAPSIBLE_EXTRAS,
     usage: &[
         "Pair CollapsibleTrigger and CollapsibleContent inside a shared Collapsible root.",
-        "Pass open (ReadSignal<Option<bool>>) and on_open_change when expansion must stay in sync with parent state, or use default_open for local state.",
+        "Pass a bool signal to open and update it in on_open_change to sync expansion with parent state. Use default_open for local state.",
         "Choose CollapsibleAppearance::Inline for a quiet hairline detail, Checklist for a short preparation list, or Inspector for labelled metadata. Omit appearance for the default treatment.",
         "The standard trigger appends CollapsibleIndicator (or a custom indicator Element). When using r#as with Slot, supply your own single button element; no extra sibling is inserted.",
     ],
@@ -193,7 +193,7 @@ static POPOVER_GUIDE: ComponentGuide = ComponentGuide {
     extra_controls: POPOVER_EXTRAS,
     usage: &[
         "Compose PopoverTrigger and PopoverContent inside one Popover root, wrapping with PopoverPortal and adding PopoverClose when an explicit close action helps.",
-        "Pass open (ReadSignal<Option<bool>>) and on_open_change for controlled state, or modal: true to trap focus while open.",
+        "Pass a bool signal to open and update it in on_open_change for controlled state. Set modal: true to trap focus while open.",
         "Overlays render in the browser top layer via popover=\"manual\" with collision-aware Side, Align, Padding, and Sticky positioning.",
         "Add PopoverAnchor when the panel should position against a sibling element instead of the trigger button.",
     ],
@@ -335,7 +335,7 @@ static PROGRESS_GUIDE: ComponentGuide = ComponentGuide {
     configurable_radius: false,
     extra_controls: PROGRESS_EXTRAS,
     usage: &[
-        "Pass value as ReadSignal<Option<f64>> and max for known progress; zero is a valid measurement and non-finite inputs clamp safely.",
+        "Pass an Option<f64> or its signal to value and set max for known progress. Some(0.0) represents zero progress.",
         "Pass None (or ProgressVariant::Unavail) when completion cannot be measured, and supply nearby text explaining why.",
         "Choose ProgressAppearance::Organic, Line, Segmented (with segments in 3..=32), or Orbit independently of ProgressVariant::Default / Cream surface and ProgressSize.",
         "Supply a ProgressIndicator child with inline --p width and --c color variables when using the custom indicator composition API.",
