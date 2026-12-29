@@ -14,7 +14,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 
 ## Independent development after the port
 
-Library work and docs-site work are tracked separately so docs quirks never block component-library milestones. See [PHASE_9.md](PHASE_9.md) for orchestration details and verification rules.
+Library and docs-site work have separate milestones. Follow the [developer workflow](DEVELOPER_WORKFLOW.md) for verification, overlap between waves and feedback targets.
 
 | Slice | Scope | Orchestration | Status |
 | --- | --- | --- | --- |
@@ -26,9 +26,19 @@ Library work and docs-site work are tracked separately so docs quirks never bloc
 | [Slice 3B · Blocks, API audit & release](PHASE_9.md#completed-on-main) | Reusable `primitives`-only `ariadyne_ui::blocks`, idiomatic Rust/Dioxus 0.7 API audit ([API_MIGRATION.md](API_MIGRATION.md)), feature-gated `doc_snippets`, minimal-consumer Wasm (`319 KB` gz9) + external consumer build, attribution & D1 check | Core first → targeted parallel polish | **Shipped (`e78ed8f`)** |
 | [Phase 10 · Waves 10A, 10B, 10B-2 & 10C](PHASE_10.md#completed-on-main) | Assembly tail-settle & batched `morph.rs`, `[profile.release-fast]` + CI/Pages Playwright gates, `[data-morph-isolate]` + O(1) `morph.rs`, `blocks::virtual_table` & 10k `/workflows` watchlist, 13 audit correctness & live-chart fixes, scoped `SurfaceStyle`/density/nested light-in-dark, market tokens/typography & WebGL2 priority yield | Core first → mixed parallel workers | **Shipped (`3f6e449`)** |
 | [Phase 10 · Waves 10C-2 & 10D](PHASE_10.md#remaining-phase-10-waves) | **10C-2** (active): local incremental Wasm dev profile, verified build reuse, fast selectable smoke (`just quick`/`smoke`/`verify`), unified native flags & CI job split; **10D**: pre-1.0 API 1.0 unification & real SSR→hydration | Orchestrator Neon + Native Flash + Astra M–XHigh | **In progress** |
+| [Developer workflow](DEVELOPER_WORKFLOW.md) | Isolated development and hydration specimens, dependency-aware reuse, resumable verification, browser selectors, CI artifact reuse and scaffolding | [10D owners](PHASE_10.md#wave-10d-handoff), then every wave | Ongoing |
+| [Component, block and theme expansion](#component-block-and-theme-expansion) | Original controls, reusable resource administration blocks and scoped preset preferences | Astra Max with research and implementation subagents | Started in parallel |
 | [Docs track (Parallel)](PHASE_9.md#docs-site-track-non-blocking) | Docs-site bundle size, cold-load polish and preview UX (`apps/docs`, `apps/docs-embed`); never blocks library slices | Independent | Ongoing |
 
-The workflow descriptions below record the existing CI and Pages setup.
+## Component, block and theme expansion
+
+The first branch, `track-expansion-components-blocks-themes`, starts from `006f316`. Compare library precedents against existing ARIADYNE features and record sources, licenses, gaps and implementation order in `docs/EXPANSION.md` on that branch. Implement and test the first useful combination immediately after research.
+
+- **Components.** Use `SearchHighlight` for matching record text and a bounded `Meter` for quota use. Include accessible text and edge cases.
+- **Blocks.** Compose a records workspace and capacity inspector from reusable controls. Demonstrate editable sample data in `/workflows`. Applications retain ownership of records and drafts.
+- **Theming.** Support opt-in persistence of named presentation presets independently of palette choice. Check invalid identifiers, independent scopes and a live switch preserving a draft and selection.
+
+Keep original specimens separate from the generated Cojeev inventory and preserve familiar defaults. Coordinate shared exports, CSS generation and browser selectors with 10D. Check the integrated result against the new API and feature tiers. The expansion can proceed while the phase coordinator verifies 10C-2.
 
 ---
 
@@ -64,9 +74,9 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - `cargo clippy --workspace --target wasm32-unknown-unknown --locked -- -D warnings`
   - `cargo test --workspace --locked`
   - Hook-order guard (`cargo test -p ariadyne-ui --test hook_order --locked`), event-downcast guard (`cargo test -p ariadyne-ui --test event_downcast --locked`), zero-warning rustdoc (`RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`), and native + wasm32 Clippy for all seven feature tiers.
-  - Run `dx build --package docs --web --release` and `dx build --package docs-embed --web --release --base-path /embed`. Report each binary’s raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features` on temporary copies.
+  - Build the root site, Pages site and gallery separately. Report both site binaries' raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features`. Run root and Pages smoke and the browser regressions with zero skips.
 - **`.github/workflows/pages.yml`** (push to `main` + `workflow_dispatch`):
-  - Build the host at the Pages base path (e.g. `/ariadyne-ui`) and the embed at `${BASE_PATH}/embed`. Copy `target/dx/docs-embed/release/web/public/` into `target/dx/docs/release/web/public/embed/`.
+  - Build the host at the Pages base path (e.g. `/ariadyne-ui`) and the embed at `${BASE_PATH}/embed`. Assemble the site through [the shared builder](../tools/docs-build.mjs). [Sharing the tested artifact with deployment](DEVELOPER_WORKFLOW.md#5-remove-duplicate-ci-and-cache-work) is follow-up work.
   - Optimize both asset directories with `wasm-opt -Oz --all-features` and report both sizes.
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).

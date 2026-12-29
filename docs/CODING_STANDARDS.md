@@ -1,6 +1,6 @@
 # Coding standards
 
-`just check` enforces formatting, lints, tests and generated files. This page covers what it cannot. `src/ui/separator.rs`, `styles/separator.base.css` and `tests/separator.rs` are the worked example.
+`just check` enforces formatting, lints, tests and generated files. This page covers what it cannot. `src/ui/separator.rs`, `styles/separator.base.css` and `tests/tiers/primitives/separator.rs` (registered in `tests/tier_primitives.rs`) are the worked example.
 
 ## Component API
 
@@ -20,7 +20,7 @@
 - Check what primitives emit before relying on it. Its `data-state` values and element structure do not always match Radix.
 - Quote SVG `in` attributes (`"in": "SourceGraphic"`, never `_in:`, which Dioxus emits literally). For SVG `<text xml:space="preserve">` measured via `getComputedTextLength()`, set the XML-namespaced attribute with `set_attribute_ns(Some("http://www.w3.org/XML/1998/namespace"), "xml:space", "preserve")` before measurement.
 - Keep trailing spaces after inline words in separate text nodes (`"{word}" if more { " " }`) so Chromium text-advance rounding matches JSX.
-- Start every integration test file `tests/<name>.rs` with a crate-level `//!` doc comment (`missing_docs` is denied under Clippy).
+- Start every grouped tier root (`tests/tier_<tier>.rs`), component test module (`tests/tiers/<tier>/<name>.rs`), and standalone guard/snippet test (`tests/hook_order.rs`, `tests/event_downcast.rs`, `tests/doc_snippets.rs`) with a `//!` doc comment (`missing_docs` is denied under Clippy). Keep component markup tests inside the 6 feature-tier binaries rather than adding standalone `[[test]]` targets.
 
 ## CSS
 
@@ -75,7 +75,7 @@
 | What | Where |
 | --- | --- |
 | Pure logic | `#[cfg(test)]` in its module, ported from `upstream/tests/*.test.ts` where one exists |
-| Markup contract: roles, ARIA, state, caller overrides | `tests/<name>.rs` with `common::render` |
+| Markup contract: roles, ARIA, state, caller overrides | `tests/tiers/<tier>/<name>.rs` registered in `tests/tier_<tier>.rs` with `use crate::common::*;` (`common::render`). Keep `tests/hook_order.rs`, `tests/event_downcast.rs`, and `tests/doc_snippets.rs` standalone |
 | Look, in both themes | `just parity <name>` |
 | Pointer, keyboard, focus, motion | States in `tools/parity/states.mjs`, compared with upstream; what they cannot cover, by hand in the gallery |
 

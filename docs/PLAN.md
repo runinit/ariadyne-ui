@@ -66,6 +66,8 @@ The parity states `button restyled` and `button restyled-moving` change class, c
 
 **D20. Give each piece of state and browser work an owner.** Applications own records, drafts and submission. Components own semantics and interaction. Resolve presentation in the nearest scope and derive each painted part from one surface definition. The browser driver owns transient measurements, animation and resource cleanup. Make invalidation and wake-up conditions explicit. Preserve the shared motion clock and require evidence before replacing it or merging specialist render loops. These are the [Phase 9 boundaries](PHASE_9.md#six-slice-execution--orchestration-plan) enforced across Slices 1–3B.
 
+**D21. Keep feature feedback fast and release evidence reproducible.** Exercise the smallest responsible feature tier and a real interactive specimen during development. The integration owner verifies the combined candidate and its release artifacts. Reuse requires matching inputs, toolchain, settings and outputs. Retain conservative rebuilds on uncertainty. Apply the [developer workflow](DEVELOPER_WORKFLOW.md) to each wave and to [new components, blocks and themes](ROADMAP.md#component-block-and-theme-expansion).
+
 ## React to Dioxus
 
 | Upstream | Here |

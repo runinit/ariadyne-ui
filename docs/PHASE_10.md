@@ -4,6 +4,8 @@
 
 Phase 10 builds directly on the completed [Phase 9 foundation](PHASE_9.md) and incorporates every source-verified finding from the post-Phase-9 architecture/API review and whole-repo audit.
 
+Developer productivity continues through 10D and subsequent phases. The [developer workflow](DEVELOPER_WORKFLOW.md) defines the feedback targets, checks and ownership. The [component, block and theme expansion](ROADMAP.md#component-block-and-theme-expansion) runs concurrently in a separate worktree.
+
 ---
 
 ## Completed on `main`
@@ -61,13 +63,24 @@ Scheduled immediately after Wave 10C merges and before Wave 10D (keeping 10D's f
 
 ### Acceptance Checks
 1. Re-measure serially on the integration base (repeated warm runs): cold, unchanged, host-only, and shared-component edits separately; focused vs full smoke; bundle size; and cache disk usage.
-2. Prove a changed source edit reaches the tested Wasm output, and prove stale, missing, wrong-profile, and cross-worktree artifacts fail closed.
+2. Prove a changed source edit reaches the tested Wasm output and reject stale, missing, wrong-profile and cross-worktree artifacts. Include the two shared embed modules imported by the host. Mutate `config.rs` and `routing.rs` separately and verify both apps become stale while gallery stays valid.
 3. Validate engineering targets: **5–15 s** typical focused edit feedback and **< 30 s** focused browser feedback, faster full smoke with zero lost coverage, and all full gates (`check`, `check-features`, `check-snippets`, root + optimized Pages base-path `docs-smoke`, `perf-test` incl. Composition menu clipping). Record actual numbers, tradeoffs, and remaining gaps.
 
 ---
 
+## Wave 10D handoff
+
+Keep every API, migration, CSS tier, hydration and Wasm-budget deliverable in the wave table. Start integration from the corrected 10C-2 candidate. Prepare contracts and review fixtures during 10C-2 verification. Assign the following work alongside 10D, using the [acceptance cases](DEVELOPER_WORKFLOW.md#delivery-order-and-acceptance).
+
+| Owner | First deliverable | Follow-through |
+| --- | --- | --- |
+| API and hydration | Share Button and Select specimens between a minimum-tier development mode and real SSR-to-browser hydration | Prove preserved DOM identity, focus, value and selection, then extend to the new controls |
+| Build and verification | Validate compiler dependencies before narrowing cache inputs and add resumable verification | Prove interrupted runs resume safely and changed inputs invalidate affected stages |
+| Expansion | Implement original controls, blocks and scoped presentation presets on the expansion branch | Supply named smoke cases and adapt shared registrations to the new tests and APIs at integration |
+| CI and tooling | Start independent browser checks when their own artifacts are ready | Reuse the validated Pages build, measure bounded warm caches and automate new feature setup after the first expansion |
+
 ## Execution & Orchestration Rules
 
-- One **Orchestrator (Neon)** thread per wave on its own worktree branch, auto-reporting back to the coordinator (`notifyOnCompletion: true` + `t3_thread_send`).
-- Core-first → disjoint parallel fan-out using **Native Antigravity Flash** (cheap/fast for docs, snippets, styles, mechanical updates) and **Codex Astra (`gpt-6.3-astra`) Medium → XHigh** scaled by complexity.
-- Use `just mirror just docs-build-fast` for fast local iteration; run `just check`, `just check-features`, `just check-snippets`, `just docs-smoke`, and `just perf-test` before committing; prune mirror targets (`just mirror --prune-target`) and superseded worktrees at every wave boundary.
+- The phase coordinator assigns a single integration owner per branch and a single heavy verification slot across worktrees. The expansion lead owns its research and implementation. Review source and plan subsequent work while the current candidate runs.
+- Workers use focused checks. The wave owner runs `just check` before every commit and owns `just check-features`, `just check-snippets` and `just verify` for integration. Preserve upstream parity, real browser accessibility and optimized CI coverage.
+- Use the short mirror for long worktree paths. Keep useful warm targets within the retention budget. Only prune idle targets when reclaiming space. Report the exact revision, timing, cache cost, executed checks and remaining gaps.
