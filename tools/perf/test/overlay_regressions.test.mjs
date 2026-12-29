@@ -94,9 +94,22 @@ describe("Phase 9.2B-1 overlay regressions", () => {
           await last.and(page.locator(":focus")).waitFor({ state: "visible", timeout: 2000 });
           // Check the actual clip and hit after opening motion. Comparing the item
           // only with the inner scroll viewport misses clipping by its shorter parent.
-          await page.waitForTimeout(320);
+          await page.waitForFunction(async () => {
+            const content = document.querySelector('[data-slot="select-content"]');
+            const viewport = content?.querySelector("[data-radix-select-viewport]");
+            if (!viewport) return false;
+            const settled = () => ["none", "1"].includes(getComputedStyle(content).scale);
+            if (!settled()) return false;
+            const bounds = viewport.getBoundingClientRect();
+            const top = viewport.scrollTop;
+            await new Promise(requestAnimationFrame);
+            const next = viewport.getBoundingClientRect();
+            return viewport.isConnected && settled() && top === viewport.scrollTop &&
+              bounds.top === next.top && bounds.bottom === next.bottom;
+          }, undefined, { timeout: 3000 });
           const state = await last.evaluate((el) => {
             const viewport = el.closest("[data-radix-select-viewport]");
+            const content = el.closest('[data-slot="select-content"]');
             const clip = viewport.parentElement.getBoundingClientRect();
             const rect = el.getBoundingClientRect();
             const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -104,15 +117,21 @@ describe("Phase 9.2B-1 overlay regressions", () => {
               focused: el === document.activeElement,
               hit: el.contains(hit),
               withinClip: rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1,
+              rect: { top: rect.top, bottom: rect.bottom, height: rect.height },
+              clip: { top: clip.top, bottom: clip.bottom, height: clip.height },
+              vpHeight: viewport.clientHeight,
+              vpOffsetHeight: viewport.offsetHeight,
+              scale: getComputedStyle(content).scale,
+              scrollHeight: viewport.scrollHeight,
               scrollTop: viewport.scrollTop,
               scrollbar: getComputedStyle(viewport).scrollbarWidth,
               scrollY,
             };
           });
           assert.ok(state.focused && state.hit && state.withinClip, JSON.stringify(state));
-          assert.ok(state.scrollTop > 0);
-          assert.equal(state.scrollbar, "none");
-          assert.equal(state.scrollY, before);
+          assert.ok(state.scrollTop > 0, JSON.stringify(state));
+          assert.equal(state.scrollbar, "none", JSON.stringify(state));
+          assert.equal(state.scrollY, before, JSON.stringify(state));
           await page.keyboard.press("Escape");
           await content.waitFor({ state: "detached", timeout: 2000 });
           assert.ok(await trigger.evaluate((el) => el === document.activeElement));

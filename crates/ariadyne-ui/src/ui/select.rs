@@ -423,19 +423,7 @@ fn scroll_item_into_select_viewport(el: &HtmlElement) {
     let Ok(vp) = vp_node.dyn_into::<HtmlElement>() else {
         return;
     };
-    if vp.scroll_height() <= vp.client_height() {
-        return;
-    }
-    let el_rect = el.get_bounding_client_rect();
-    let vp_rect = vp.get_bounding_client_rect();
-    let delta = if el_rect.top() < vp_rect.top() {
-        el_rect.top() - vp_rect.top()
-    } else if el_rect.bottom() > vp_rect.bottom() {
-        el_rect.bottom() - vp_rect.bottom()
-    } else {
-        return;
-    };
-    vp.set_scroll_top((vp.scroll_top() as f64 + delta).round() as i32);
+    super::menu_shared::reveal_item(el, &vp);
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1394,6 +1382,7 @@ fn SelectContentInner(
         };
         #[cfg(target_arch = "wasm32")]
         if BROWSER {
+            update_scroll_edges(Some(&_vp), can_scroll_up, can_scroll_down);
             let vp_scroll = _vp.clone();
             let scroll_listener = dom::listen(&_vp, "scroll", move |_: web_sys::Event| {
                 update_scroll_edges(Some(&vp_scroll), can_scroll_up, can_scroll_down);
@@ -1401,11 +1390,16 @@ fn SelectContentInner(
             let vp_resize = _vp.clone();
             let resize_obs = dom::Resizes::new(move |_| {
                 update_scroll_edges(Some(&vp_resize), can_scroll_up, can_scroll_down);
+                // Mounting scroll arrows can shrink the viewport after keyboard focus moves.
+                if let Ok(Some(item)) =
+                    vp_resize.query_selector(r#"[data-slot="select-item"]:focus"#)
+                    && let Some(item) = item.dyn_ref::<HtmlElement>()
+                {
+                    super::menu_shared::reveal_item(item, &vp_resize);
+                }
             });
             if let Some(ref obs) = resize_obs {
                 obs.observe(&_vp);
-            } else {
-                update_scroll_edges(Some(&_vp), can_scroll_up, can_scroll_down);
             }
             scroll_guard.set(Some(ScrollObserverHolder(
                 ScrollButtonGuard {

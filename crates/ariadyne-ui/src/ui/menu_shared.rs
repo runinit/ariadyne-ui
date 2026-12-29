@@ -355,10 +355,9 @@ pub(crate) fn scroll_top_for_item(
     scroll_top: f64,
     scroll_height: f64,
     client_height: f64,
-    item_top: f64,
-    item_bottom: f64,
-    vp_top: f64,
-    vp_bottom: f64,
+    (item_top, item_bottom): (f64, f64),
+    (vp_top, vp_bottom): (f64, f64),
+    scale_y: f64,
 ) -> Option<i32> {
     if ![
         scroll_top,
@@ -379,13 +378,18 @@ pub(crate) fn scroll_top_for_item(
         return None;
     }
     let taller_than_viewport = item_bottom - item_top > vp_bottom - vp_top;
-    let target = if taller_than_viewport || item_top < vp_top {
-        scroll_top + (item_top - vp_top)
-    } else if item_bottom > vp_bottom {
-        scroll_top + (item_bottom - vp_bottom)
+    let delta = if taller_than_viewport || item_top < vp_top {
+        item_top - vp_top
     } else {
-        return None;
+        item_bottom - vp_bottom
     };
+    // Grow scales client rects, but scrollTop is measured in layout pixels.
+    let scale = if scale_y.is_finite() && scale_y > 1e-6 {
+        scale_y
+    } else {
+        1.0
+    };
+    let target = scroll_top + delta / scale;
     let rounded = target.clamp(0.0, scroll_height - client_height).round() as i32;
     (rounded != scroll_top.round() as i32).then_some(rounded)
 }
@@ -401,16 +405,26 @@ pub(crate) fn scroll_item_into_menu_viewport(el: &HtmlElement) {
     let Ok(viewport) = viewport_node.dyn_into::<HtmlElement>() else {
         return;
     };
+    reveal_item(el, &viewport);
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn reveal_item(el: &HtmlElement, viewport: &HtmlElement) {
     let item_rect = el.get_bounding_client_rect();
     let viewport_rect = viewport.get_bounding_client_rect();
+    let height = viewport.offset_height();
+    let scale_y = if height > 0 && viewport_rect.height() > 0.0 {
+        viewport_rect.height() / f64::from(height)
+    } else {
+        1.0
+    };
     let Some(next) = scroll_top_for_item(
         viewport.scroll_top() as f64,
         viewport.scroll_height() as f64,
         viewport.client_height() as f64,
-        item_rect.top(),
-        item_rect.bottom(),
-        viewport_rect.top(),
-        viewport_rect.bottom(),
+        (item_rect.top(), item_rect.bottom()),
+        (viewport_rect.top(), viewport_rect.bottom()),
+        scale_y,
     ) else {
         return;
     };
@@ -771,73 +785,125 @@ mod tests {
     fn scroll_top_for_item_handles_visibility_bounds_and_clamping() {
         // Non-scrollable viewport.
         assert_eq!(
-            scroll_top_for_item(0.0, 121.0, 121.0, 100.0, 140.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 121.0, 121.0, (100.0, 140.0), (88.0, 209.0), 1.0),
             None
         );
         // Already fully visible.
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 100.0, 140.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (100.0, 140.0), (88.0, 209.0), 1.0),
             None
         );
         // Below the viewport (the reproduced 390x220 drop-down case).
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (234.0, 280.0), (88.0, 209.0), 1.0),
             Some(71)
         );
         // Above the viewport.
         assert_eq!(
-            scroll_top_for_item(100.0, 500.0, 200.0, 40.0, 70.0, 100.0, 300.0),
+            scroll_top_for_item(100.0, 500.0, 200.0, (40.0, 70.0), (100.0, 300.0), 1.0),
             Some(40)
         );
         // Taller than the viewport aligns its top to the viewport top.
         assert_eq!(
-            scroll_top_for_item(10.0, 500.0, 100.0, 80.0, 280.0, 50.0, 150.0),
+            scroll_top_for_item(10.0, 500.0, 100.0, (80.0, 280.0), (50.0, 150.0), 1.0),
             Some(40)
         );
         // Clamped to the top and bottom limits.
         assert_eq!(
-            scroll_top_for_item(20.0, 204.0, 121.0, 10.0, 40.0, 88.0, 209.0),
+            scroll_top_for_item(20.0, 204.0, 121.0, (10.0, 40.0), (88.0, 209.0), 1.0),
             Some(0)
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 500.0, 540.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (500.0, 540.0), (88.0, 209.0), 1.0),
             Some(83)
         );
         // Target rounds to the current scroll position.
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 100.0, 209.2, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (100.0, 209.2), (88.0, 209.0), 1.0),
             None
         );
     }
 
     #[test]
+    fn scroll_top_for_item_unscales_before_rounding_in_both_directions() {
+        for scale in [0.94, 0.96, 1.0] {
+            let viewport = (50.0, 50.0 + 200.0 * scale);
+            let below = (viewport.1 + 80.0 * scale, viewport.1 + 120.0 * scale);
+            assert_eq!(
+                scroll_top_for_item(0.0, 320.0, 200.0, below, viewport, scale),
+                Some(120)
+            );
+            let above = (viewport.0 - 60.0 * scale, viewport.0 - 20.0 * scale);
+            assert_eq!(
+                scroll_top_for_item(90.0, 320.0, 200.0, above, viewport, scale),
+                Some(30)
+            );
+        }
+        let rounded =
+            |bottom| scroll_top_for_item(5.0, 300.0, 100.0, (60.0, bottom), (0.0, 94.0), 0.94);
+        assert_eq!(rounded(94.46), None);
+        assert_eq!(rounded(94.48), Some(6));
+    }
+
+    #[test]
+    fn scroll_top_for_item_falls_back_to_layout_pixels_for_invalid_scale() {
+        for scale in [0.0, -1.0, 1e-12, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                scroll_top_for_item(10.0, 300.0, 100.0, (80.0, 112.0), (0.0, 100.0), scale),
+                Some(22)
+            );
+        }
+    }
+
+    #[test]
     fn scroll_top_for_item_rejects_non_finite_inputs() {
         assert_eq!(
-            scroll_top_for_item(f64::NAN, 204.0, 121.0, 234.0, 280.0, 88.0, 209.0),
+            scroll_top_for_item(f64::NAN, 204.0, 121.0, (234.0, 280.0), (88.0, 209.0), 1.0),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, f64::INFINITY, 121.0, 234.0, 280.0, 88.0, 209.0),
+            scroll_top_for_item(
+                0.0,
+                f64::INFINITY,
+                121.0,
+                (234.0, 280.0),
+                (88.0, 209.0),
+                1.0
+            ),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, f64::NAN, 234.0, 280.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, f64::NAN, (234.0, 280.0), (88.0, 209.0), 1.0),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, f64::NAN, 280.0, 88.0, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (f64::NAN, 280.0), (88.0, 209.0), 1.0),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, f64::INFINITY, 88.0, 209.0),
+            scroll_top_for_item(
+                0.0,
+                204.0,
+                121.0,
+                (234.0, f64::INFINITY),
+                (88.0, 209.0),
+                1.0
+            ),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, f64::NAN, 209.0),
+            scroll_top_for_item(0.0, 204.0, 121.0, (234.0, 280.0), (f64::NAN, 209.0), 1.0),
             None
         );
         assert_eq!(
-            scroll_top_for_item(0.0, 204.0, 121.0, 234.0, 280.0, 88.0, f64::NEG_INFINITY),
+            scroll_top_for_item(
+                0.0,
+                204.0,
+                121.0,
+                (234.0, 280.0),
+                (88.0, f64::NEG_INFINITY),
+                1.0
+            ),
             None
         );
     }
