@@ -387,6 +387,7 @@ struct RegisteredLayer {
     config: OverlayLayerConfig,
     on_escape: Rc<dyn Fn()>,
     on_outside_pointer: Rc<dyn Fn(bool)>,
+    _foreground_yield: Option<super::priority::ForegroundYieldGuard>,
 }
 
 #[derive(Default)]
@@ -508,10 +509,15 @@ impl Drop for OverlayLayerGuard {
                 };
                 (removed, listeners)
             };
+            // Releasing the last modal can synchronously resume renderers that use the stack.
             drop(removed_layers);
             drop(removed_listeners);
         });
     }
+}
+
+fn modal_yield_guard(modal: bool) -> Option<super::priority::ForegroundYieldGuard> {
+    modal.then(super::priority::acquire_foreground_yield)
 }
 
 pub(crate) fn mount_layer(
@@ -522,6 +528,7 @@ pub(crate) fn mount_layer(
     on_outside_pointer: Rc<dyn Fn(bool)>,
 ) -> OverlayLayerGuard {
     let id = NEXT_OVERLAY_ID.fetch_add(1, Ordering::Relaxed);
+    let foreground_yield = modal_yield_guard(config.modal);
     OVERLAY_RUNTIME.with(|rt| {
         let mut rt = rt.borrow_mut();
         rt.state.push(OverlayEntryMeta {
@@ -537,6 +544,7 @@ pub(crate) fn mount_layer(
             config,
             on_escape,
             on_outside_pointer,
+            _foreground_yield: foreground_yield,
         });
         rt.ensure_listeners();
     });
@@ -676,6 +684,30 @@ pub fn trap_tab(content: &HtmlElement, document: &Document, event: &web_sys::Key
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::motion::browser::priority;
+    use std::cell::Cell;
+
+    #[test]
+    fn only_modals_yield_until_the_last_modal_closes() {
+        let resumes = Rc::new(Cell::new(0));
+        let count = resumes.clone();
+        let _listener = priority::on_decorative_resume(move || count.set(count.get() + 1));
+
+        assert!(modal_yield_guard(false).is_none());
+        assert!(!priority::decorative_yielded());
+        let outer = modal_yield_guard(true);
+        assert!(outer.is_some());
+        assert!(priority::decorative_yielded());
+        let inner = modal_yield_guard(true);
+        assert!(inner.is_some());
+        drop(inner);
+        assert!(priority::decorative_yielded());
+        assert_eq!(resumes.get(), 0);
+
+        drop(outer);
+        assert!(!priority::decorative_yielded());
+        assert_eq!(resumes.get(), 1);
+    }
 
     fn meta(id: usize, modal: bool, esc: bool, outside: bool) -> OverlayEntryMeta {
         OverlayEntryMeta {

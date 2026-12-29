@@ -19,6 +19,7 @@ mod morph_paint;
 pub(crate) mod overlay;
 pub(crate) mod position;
 pub(crate) mod press;
+pub(crate) mod priority;
 pub(crate) mod store;
 pub(crate) mod surface;
 pub(crate) mod timer;

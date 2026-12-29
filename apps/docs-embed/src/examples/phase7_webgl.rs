@@ -2,14 +2,16 @@
 mod sculpture_studio;
 
 use super::EmbedConfig;
+use ariadyne_ui::Slot;
 use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleContent,
-    CollapsibleTrigger, ContourField, DitherPattern, FieldTone, GlyphForm, GlyphSet, GlyphTone,
-    Icon, IconSize, InkTreatment, Label, OrganismAssembly, OrganismKind, PigmentField, PortalField,
-    PortalSize, Preview, PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio,
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Shape, ShapeArtwork,
-    ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette, SignatureShape, Slider,
-    SliderThumbLabel, Switch, icons,
+    CollapsibleTrigger, ContourField, Dialog, DialogClose, DialogContent, DialogDescription,
+    DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DitherPattern, FieldTone, GlyphForm,
+    GlyphSet, GlyphTone, Icon, IconSize, InkTreatment, Label, OrganismAssembly, OrganismKind,
+    PigmentField, PortalField, PortalSize, Preview, PreviewBackgroundVariant, SceneShape,
+    SculptureMaterial, SculptureStudio, Select, SelectContent, SelectItem, SelectTrigger,
+    SelectValue, Shape, ShapeArtwork, ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette,
+    SignatureShape, Slider, SliderThumbLabel, Switch, icons,
 };
 use dioxus::prelude::*;
 
@@ -268,6 +270,44 @@ fn shape_scene_demo(appearance: SculptureMaterial, tone: ShapeScenePalette) -> E
         div { class: "embed-actions",
             Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
                 if paused() { "Resume" } else { "Pause" }
+            }
+            Dialog {
+                DialogTrigger {
+                    "data-testid": "webgl-yield-dialog-trigger",
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    "Inspect modal"
+                }
+                DialogContent {
+                    "data-testid": "webgl-yield-dialog-content",
+                    show_close_button: true,
+                    DialogHeader {
+                        DialogTitle { "Foreground priority" }
+                        DialogDescription {
+                            "Decorative WebGL draws yield while this modal is open without losing the WebGL2 context."
+                        }
+                    }
+                    DialogFooter {
+                        DialogClose {
+                            "data-testid": "webgl-yield-dialog-close",
+                            r#as: move |slot: Slot| rsx! {
+                                Button {
+                                    variant: ButtonVariant::Outline,
+                                    size: ButtonSize::Sm,
+                                    attributes: slot.attributes,
+                                    {slot.children}
+                                }
+                            },
+                            "Close"
+                        }
+                    }
+                }
             }
         }
     }

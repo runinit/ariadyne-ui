@@ -1,7 +1,11 @@
 //! The stage owns one visible animation loop and one replaceable GPU engine.
 
 use super::gpu::Engine;
-use crate::motion::{Mount, browser::dom, use_behaviour, use_motion_visibility};
+use crate::motion::{
+    Mount,
+    browser::{dom, priority},
+    use_behaviour, use_motion_visibility,
+};
 use crate::ui::{
     MaterialEffect, SculptureRendererState as State, SculptureView,
     sculpture_core::{GlyphTone, SculptureGeometry, material_pixel_size},
@@ -94,7 +98,11 @@ impl Stage {
     }
 
     fn visible(&self) -> bool {
-        !self.failed.get() && !self.lost.get() && self.options.get().visible && !dom::hidden()
+        !self.failed.get()
+            && !self.lost.get()
+            && self.options.get().visible
+            && !priority::decorative_yielded()
+            && !dom::hidden()
     }
 
     fn request(self: &Rc<Self>) {
@@ -126,6 +134,7 @@ impl Stage {
 
     fn draw(self: &Rc<Self>, time: f64) {
         if !self.visible() {
+            self.previous.set(0.);
             return;
         }
         let options = self.options.get();
@@ -240,6 +249,7 @@ impl Stage {
 }
 
 struct Handle {
+    _resume: priority::DecorativeResumeGuard,
     stage: Rc<Stage>,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
@@ -322,8 +332,14 @@ impl Handle {
         }
         let theme_stage = stage.clone();
         let theme = dom::ThemeObserver::new(&stage.host, move || theme_stage.repaint());
+        let resume_stage = stage.clone();
+        let resume = priority::on_decorative_resume(move || {
+            resume_stage.previous.set(0.);
+            resume_stage.request();
+        });
         stage.request();
         Some(Self {
+            _resume: resume,
             stage,
             _listeners: listeners,
             _resize: resize,

@@ -17,6 +17,10 @@ pub(crate) mod settings;
 pub(crate) mod shapes;
 pub mod theme_transition;
 
+pub use browser::priority::{
+    DecorativeResumeGuard, ForegroundYieldGuard, acquire_foreground_yield, decorative_yielded,
+    on_decorative_resume,
+};
 pub(crate) use hooks::{
     BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
     use_live_behaviour, use_loop, use_motion_visibility,

@@ -363,7 +363,10 @@ pub(crate) mod gl {
 mod browser {
     use super::*;
     use crate::motion::{
-        browser::dom::{self, ElementExt},
+        browser::{
+            dom::{self, ElementExt},
+            priority,
+        },
         use_behaviour, use_motion_visibility,
     };
     use std::{
@@ -550,6 +553,7 @@ void main() {
                 && !self.lost.get()
                 && !self.failed.get()
                 && self.options.get().visible
+                && !priority::decorative_yielded()
                 && !dom::hidden()
         }
 
@@ -649,6 +653,7 @@ void main() {
 
     /// Owns the observers, event listeners, frame callback and GPU resources for one field.
     pub struct LivingShaderHandle {
+        _resume: priority::DecorativeResumeGuard,
         field: Rc<Field>,
         _listeners: Vec<dom::Listener>,
         _resizes: Option<dom::Resizes>,
@@ -756,7 +761,13 @@ void main() {
         }
         let theme_field = field.clone();
         let theme = dom::ThemeObserver::new(&field.host, move || theme_field.appearance());
+        let resume_field = field.clone();
+        let resume = priority::on_decorative_resume(move || {
+            resume_field.previous.set(0.0);
+            resume_field.request();
+        });
         LivingShaderHandle {
+            _resume: resume,
             field,
             _listeners: listeners,
             _resizes: resizes,

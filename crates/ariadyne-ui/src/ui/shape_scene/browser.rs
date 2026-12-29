@@ -4,7 +4,11 @@ use super::{
     SceneShape, SculptureMaterial, ShapeScenePalette, State,
     gpu::{DrawOutcome, Engine},
 };
-use crate::motion::{Mount, browser::dom, use_behaviour, use_motion_visibility};
+use crate::motion::{
+    Mount,
+    browser::{dom, priority},
+    use_behaviour, use_motion_visibility,
+};
 use dioxus::prelude::*;
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -107,7 +111,11 @@ impl Stage {
     }
 
     fn visible(&self) -> bool {
-        !self.failed.get() && !self.lost.get() && self.options.get().visible && !dom::hidden()
+        !self.failed.get()
+            && !self.lost.get()
+            && self.options.get().visible
+            && !priority::decorative_yielded()
+            && !dom::hidden()
     }
 
     fn request(self: &Rc<Self>) {
@@ -135,6 +143,7 @@ impl Stage {
 
     fn draw(self: &Rc<Self>, time: f64) {
         if !self.visible() {
+            self.previous.set(0.);
             return;
         }
         let options = self.options.get();
@@ -252,6 +261,7 @@ impl Stage {
 }
 
 struct Handle {
+    _resume: priority::DecorativeResumeGuard,
     stage: Rc<Stage>,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
@@ -357,8 +367,14 @@ impl Handle {
         if let Some(observer) = &resize {
             observer.observe(&stage.host);
         }
+        let resume_stage = stage.clone();
+        let resume = priority::on_decorative_resume(move || {
+            resume_stage.previous.set(0.);
+            resume_stage.request();
+        });
         stage.request();
         Some(Self {
+            _resume: resume,
             stage,
             _listeners: listeners,
             _resize: resize,

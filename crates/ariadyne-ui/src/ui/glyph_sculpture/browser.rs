@@ -1,5 +1,8 @@
 use super::*;
-use crate::motion::browser::dom::{self, ElementExt};
+use crate::motion::browser::{
+    dom::{self, ElementExt},
+    priority,
+};
 use crate::ui::sculpture_core::SculptureGrid;
 use std::cell::{Cell, OnceCell, RefCell};
 use wasm_bindgen::{JsCast, closure::Closure};
@@ -117,6 +120,7 @@ pub(super) fn use_canvas(
 }
 
 struct Runtime {
+    _resume: priority::DecorativeResumeGuard,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
     _theme: dom::ThemeObserver,
@@ -237,8 +241,14 @@ impl Runtime {
             d.painted.set(false);
             d.resize();
         });
+        let resume_driver = driver.clone();
+        let resume = priority::on_decorative_resume(move || {
+            resume_driver.last.set(0.);
+            resume_driver.request();
+        });
         driver.resize();
         Some(Self {
+            _resume: resume,
             _listeners: vec![pointer, resized, visibility, lost, restored],
             _resize: resize,
             _theme: theme,
@@ -272,7 +282,10 @@ impl Driver {
     }
 
     fn visible(&self) -> bool {
-        !self.lost.get() && self.config.get().visible && !dom::hidden()
+        !self.lost.get()
+            && self.config.get().visible
+            && !priority::decorative_yielded()
+            && !dom::hidden()
     }
 
     fn request(&self) {
@@ -323,6 +336,7 @@ impl Driver {
     fn draw(&self, now: f64) {
         self.frame.set(None);
         if !self.visible() {
+            self.last.set(0.);
             return;
         }
         let c = self.config.get();
