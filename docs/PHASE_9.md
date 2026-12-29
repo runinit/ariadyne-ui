@@ -1,6 +1,6 @@
 # Phase 9 · Responsive foundations and application blocks
 
-**Status** — Start [9.2E0](#92e0--published-docs-and-measurement) with the reported dropdown stalls on the published Composition pages. The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains C3 geometry, sparse motion and independent scheduling. Assembly reopen, dense motion and device acceptance remain open.
+**Status** — [9.2E0](PERFORMANCE.md#92e0-published-comparison) reproduced published menu stalls. Test viewport setup in 9.2E1. The [9.2D review](PERFORMANCE.md#92d3-frame-priorities-and-review) retains C3 geometry, sparse motion and independent scheduling. Assembly reopen, dense motion and device acceptance remain open.
 
 ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visual and behavioural baseline while we find better Rust APIs. Preserve attribution, familiar defaults and the motion people came for. The first test of success is opening a dropdown on a busy composition page without a perceptible stall.
 
@@ -20,8 +20,8 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev gives us a visu
 | 9.2D1 | [Menu style recalculation](#92d1--menu-style-recalculation) | Isolate which writes affect the menu subtree. Measure immediate reopen and verify behaviour. | [Rejected layer-local samples](PERFORMANCE.md#92d1-menu-style-recalculation), regression open |
 | 9.2D2 | [Dense SVG motion](#92d2--dense-svg-motion) | Reduce measured path work without losing sparse gains or outline fidelity. | [Rejected faster serializer](PERFORMANCE.md#92d2-dense-svg-motion), dense and touch gates open |
 | 9.2D3 | [Coordinate graphics and input](#92d3--frame-priorities) | Verify foreground response, frame timing, suspension and recovery under combined load. | [Independent scheduling retained](PERFORMANCE.md#92d3-frame-priorities-and-review) at `df7134a` |
-| 9.2E0 | [Published docs and measurement](#92e0--published-docs-and-measurement) | Identify the dominant delay and bound probe overhead. | Current |
-| 9.2E1 | [Overlay lifecycle](#92e1--overlay-lifecycle) | Test one change on first open, exit reversal and remount. | After E0 |
+| 9.2E0 | [Published docs and measurement](#92e0--published-docs-and-measurement) | Identify the dominant delay and bound probe overhead. | [Reproduced on live and loopback](PERFORMANCE.md#92e0-published-comparison), local mounting cost remains |
+| 9.2E1 | [Overlay lifecycle](#92e1--overlay-lifecycle) | Test one change on first open, exit reversal and remount. | Current |
 | 9.2E2 | [Scaling and invalidation](#92e2--scaling-and-invalidation) | Prove counts and correctness before deciding whether to change traversal. | After E1 |
 | 9.2E3 | [Shared animated geometry](#92e3--shared-animated-geometry) | Check end-of-frame alignment and price the current reads before sharing data. | Prototype only if justified |
 | 9.2E4 | [Rendering efficiency](#92e4--rendering-efficiency) | Resolve the D2 touch tradeoff before adopting a faster path. | Conditional on measured cost |

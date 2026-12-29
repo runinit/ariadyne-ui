@@ -36,7 +36,7 @@ function urlForCondition(baseUrl, condition, variant = "profile") {
   return `${baseUrl}/docs/organism-composition`;
 }
 
-async function probeCompositionResponse(scope) {
+export async function probeCompositionResponse(scope) {
   const btn = scope.locator('[data-slot="organism-composition"] button[aria-pressed]').first();
   const before = await btn.getAttribute("aria-pressed").catch(() => null);
   await btn.click();
