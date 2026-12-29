@@ -11,6 +11,7 @@ mod route;
 mod search;
 mod shell;
 mod theme;
+mod workflows;
 
 #[cfg(test)]
 mod tests;

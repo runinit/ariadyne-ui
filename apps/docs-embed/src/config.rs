@@ -1,8 +1,84 @@
 //! Shared wire format for the static URL and subsequent messages.
 use ariadyne_ui::{
-    theme::{Density, MotionPolicy, ThemeMode, ThemePreferences},
+    theme::{
+        ChartPaletteSpec, ColorParseError, Density, MotionPolicy, Rgb, RoleOverrides, ThemeAccents,
+        ThemeMode, ThemePreferences, ThemeSpec, ThemeSurfaces, ThemeVariant, grove_theme,
+    },
     ui::ControlRadius,
 };
+
+/// Shared application-provided custom [`ThemeSpec`] showcased on `/workflows` and registered in
+/// `docs-embed` so live `PreviewPresentation` messages resolve identically across host and chart.
+#[allow(dead_code)] // Used by both docs host workflows and docs-embed root provider.
+pub(crate) fn workflow_custom_theme() -> ThemeSpec {
+    let parsed = (|| -> Result<ThemeSpec, ColorParseError> {
+        let accents = ThemeAccents {
+            pink: Rgb::parse_hex("#c86f58")?,
+            olive: Rgb::parse_hex("#6d9165")?,
+            blue: Rgb::parse_hex("#527f96")?,
+            yellow: Rgb::parse_hex("#cf9f44")?,
+        };
+        let charts = ChartPaletteSpec {
+            categorical: [
+                Some(Rgb::parse_hex("#c86f58")?),
+                Some(Rgb::parse_hex("#527f96")?),
+                Some(Rgb::parse_hex("#6d9165")?),
+                Some(Rgb::parse_hex("#cf9f44")?),
+                Some(Rgb::parse_hex("#8c6b9c")?),
+            ],
+            sequential: None,
+            diverging: None,
+            positive: Some(Rgb::parse_hex("#6d9165")?),
+            negative: Some(Rgb::parse_hex("#c86f58")?),
+            neutral: None,
+        };
+        Ok(ThemeSpec {
+            id: "atelier-custom".to_string(),
+            name: "Atelier (custom)".to_string(),
+            description: "Warm terracotta and slate custom ThemeSpec for reference workflows"
+                .to_string(),
+            attribution: None,
+            light: ThemeVariant {
+                id: "atelier-custom-light".to_string(),
+                name: "Atelier Light".to_string(),
+                mode: ThemeMode::Light,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#f6f2ec")?,
+                    paper: Rgb::parse_hex("#fffdf9")?,
+                    inset: Rgb::parse_hex("#ebe3d7")?,
+                },
+                foreground_seed: Rgb::parse_hex("#575049")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: Some(charts),
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            dark: ThemeVariant {
+                id: "atelier-custom-dark".to_string(),
+                name: "Atelier Dark".to_string(),
+                mode: ThemeMode::Dark,
+                surfaces: ThemeSurfaces {
+                    canvas: Rgb::parse_hex("#191614")?,
+                    paper: Rgb::parse_hex("#24201d")?,
+                    inset: Rgb::parse_hex("#302a26")?,
+                },
+                foreground_seed: Rgb::parse_hex("#a59c92")?,
+                ink_pole: None,
+                accents,
+                semantics: None,
+                charts: Some(charts),
+                structure: None,
+                scrim: None,
+                overrides: RoleOverrides::default(),
+            },
+            extra_variants: Vec::new(),
+        })
+    })();
+    parsed.unwrap_or_else(|_| grove_theme())
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct EmbedConfig {
@@ -425,5 +501,17 @@ mod protocol_tests {
                 "expected rejection for {raw}"
             );
         }
+    }
+
+    #[test]
+    fn workflow_custom_theme_resolves_light_and_dark() {
+        let spec = workflow_custom_theme();
+        assert_eq!(spec.id, "atelier-custom");
+        assert_eq!(spec.light.id, "atelier-custom-light");
+        assert_eq!(spec.dark.id, "atelier-custom-dark");
+        let light = ariadyne_ui::theme::resolve_theme(&spec, ThemeMode::Light, 60.0);
+        assert!(light.is_ok(), "Atelier light failed: {light:?}");
+        let dark = ariadyne_ui::theme::resolve_theme(&spec, ThemeMode::Dark, 60.0);
+        assert!(dark.is_ok(), "Atelier dark failed: {dark:?}");
     }
 }

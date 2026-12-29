@@ -102,6 +102,7 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
 
     let is_catalog = matches!(current, Route::Catalog {});
     let is_home = matches!(current, Route::Landing {});
+    let is_wf = matches!(current, Route::Workflows {});
     let is_gs = matches!(current, Route::GettingStarted {});
     let count_badge = format!("{live_count}/{total}");
     rsx! {
@@ -120,6 +121,14 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
                     SidebarMenuLabel { "Getting started" }
+                }
+                SidebarMenuButton {
+                    is_active: is_wf,
+                    label: (!expanded).then_some("Workflows".to_string()),
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
+                    SidebarMenuLabel { "Workflows" }
+                    SidebarMenuBadge { class: "docs-nav-phase", "4" }
                 }
                 SidebarMenuButton {
                     is_active: is_catalog,

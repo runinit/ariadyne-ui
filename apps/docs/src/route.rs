@@ -7,6 +7,7 @@ use crate::{
     },
     search::DocsSearch,
     shell::DocsLayout,
+    workflows::Workflows,
 };
 use ariadyne_ui::Slot;
 use dioxus::prelude::*;
@@ -33,6 +34,11 @@ pub(crate) enum Route {
     #[route("/getting-started")]
     #[redirect("/getting-started/", || Route::GettingStarted {})]
     GettingStarted {},
+
+    /// Four end-to-end reference workflows under a shared live presentation bar.
+    #[route("/workflows")]
+    #[redirect("/workflows/", || Route::Workflows {})]
+    Workflows {},
 
     /// Documentation shell hosting the full catalog and per-component pages.
     #[layout(DocsLayout)]

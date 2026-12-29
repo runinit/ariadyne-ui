@@ -20,6 +20,7 @@ use dioxus::prelude::*;
 mod frame;
 #[cfg(test)]
 pub(crate) use frame::initial_embed_height;
+pub(crate) use frame::workflow_custom_theme;
 use frame::{EmbedConfig, EmbedFrame};
 
 /// Extra dropdown axis rendered in the preview workbench strip.
@@ -198,6 +199,19 @@ pub(crate) fn HeroAssembly() -> Element {
 #[component]
 pub(crate) fn ShapePlayground() -> Element {
     rsx! {EmbedFrame{request:widget("shape-playground"),lazy:true}}
+}
+
+/// Renders the `ChartRole`-styled Standard Dashboard bar chart inside `docs-embed` so
+/// `apps/docs` stays free of `charts`/`webgl` feature tiers.
+#[component]
+pub(crate) fn DashboardChartEmbed(category: String, tick: u32) -> Element {
+    let request = EmbedConfig {
+        widget: Some("workflow-dashboard-chart".into()),
+        variant: category,
+        secondary: tick.to_string(),
+        ..Default::default()
+    };
+    rsx! { EmbedFrame { request } }
 }
 
 #[cfg(test)]

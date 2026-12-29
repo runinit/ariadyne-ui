@@ -89,6 +89,17 @@ pub(crate) fn SiteHeader() -> Element {
                     "Components"
                 }
                 Button {
+                    variant: if matches!(current, Route::Workflows {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::Workflows {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, None),
+                    "Workflows"
+                }
+                Button {
                     variant: if matches!(current, Route::GettingStarted {}) {
                         ButtonVariant::Secondary
                     } else {
@@ -150,6 +161,14 @@ pub(crate) fn SiteHeader() -> Element {
                             variant: ButtonVariant::Ghost,
                             full_width: true,
                             r#as: move |slot: Slot| {
+                                route_slot(Route::Workflows {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Workflows"
+                        }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
                                 route_slot(Route::GettingStarted {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
                             },
                             "Get started"
@@ -192,6 +211,7 @@ pub(crate) fn SiteFooter(
                 span { "000h by Cojeev · Rust & Dioxus port · MIT licensed" }
                 div { class: "story-footer-links",
                     Link { to: Route::Catalog {}, class: "story-link", "Components" }
+                    Link { to: Route::Workflows {}, class: "story-link", "Workflows" }
                     Link { to: Route::GettingStarted {}, class: "story-link", "Get started" }
                     LivingLink {
                         href: "https://github.com/runinit/ariadyne-ui",

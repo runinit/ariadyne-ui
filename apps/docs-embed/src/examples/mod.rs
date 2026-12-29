@@ -4,6 +4,7 @@ mod phase4_content_b;
 mod phase5_charts_tools;
 mod phase6_effects;
 mod phase7_webgl;
+mod workflow_dashboard;
 use crate::config::EmbedConfig;
 use dioxus::prelude::*;
 pub(super) fn render(config: &EmbedConfig) -> Element {
@@ -12,6 +13,7 @@ pub(super) fn render(config: &EmbedConfig) -> Element {
         Some("shape-playground") => phase7_webgl::render_shape_playground(),
         Some("atmosphere") => phase7_webgl::render_atmosphere(),
         Some("pigment") => phase7_webgl::render_pigment_bg(),
+        Some("workflow-dashboard-chart") => workflow_dashboard::render(config),
         _ => match config.name.as_str() {
             "alert-dialog" | "calendar" | "combobox" | "command" | "context-menu" | "dialog"
             | "dropdown-menu" | "menubar" | "navigation-menu" | "radio-group" | "select"

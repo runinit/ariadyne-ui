@@ -7,7 +7,7 @@ use crate::{
     theme::use_docs_theme,
 };
 use ariadyne_ui::theme::{Density, MotionPolicy, ThemeMode};
-pub(crate) use config::EmbedConfig;
+pub(crate) use config::{EmbedConfig, workflow_custom_theme};
 use dioxus::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{HtmlIFrameElement, MessageEvent, Window};
@@ -22,6 +22,7 @@ pub(crate) fn initial_embed_height(
     match widget {
         Some("shape-playground") => 760,
         Some("hero-assembly") => 520,
+        Some("workflow-dashboard-chart") => 340,
         _ if name == "organism-assembly" => {
             if compact {
                 match variant {
@@ -210,7 +211,9 @@ pub(super) fn EmbedFrame(
     let stage_mode_override = try_consume_context::<StageMode>()
         .map(|stage| (stage.0)())
         .and_then(|m| ThemeMode::parse(&m));
-    let effective_mode = stage_mode_override.unwrap_or_else(&*global);
+    let effective_mode = stage_mode_override
+        .or_else(|| theme_ctx.and_then(|ctx| (ctx.preferences)().mode))
+        .unwrap_or_else(&*global);
     let stage_density_override = try_consume_context::<StageDensity>().map(|stage| (stage.0)());
     let effective_density = stage_density_override.unwrap_or_else(|| {
         theme_ctx

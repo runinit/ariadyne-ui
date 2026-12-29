@@ -141,6 +141,7 @@ fn EmbedApp() -> Element {
             .is_some()
     });
     let embedded = use_hook(is_embedded);
+    let custom_themes = use_hook(|| vec![config::workflow_custom_theme()]);
     let initial_url = use_hook(initial);
     let mut request = use_signal(|| initial_request_from(initial_url.0.clone()));
     let mut presentation = use_signal(|| None::<config::PreviewPresentation>);
@@ -205,6 +206,7 @@ fn EmbedApp() -> Element {
     rsx! {
         if !static_bundle { AriadyneStyles {} }
         AppearanceProvider {
+            themes: custom_themes,
             storage,
             preferences: controlled_prefs,
             mode: controlled_mode,
