@@ -2,6 +2,13 @@
 
 This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
 
+## Phase 10 Wave 10C API additions & behavioural updates
+
+- **Role-based `SurfaceStyle` inheritance:** Added `SurfaceRole` (`Action`, `Field`, `Badge`, `Panel`, `Overlay`) and `resolve_surface(explicit, scope, role)` in `ariadyne_ui::surface` (re-exported in `prelude`). Expanded `surface: Option<SurfaceStyle>` (inheriting from `ThemeScope` by role) across `Button`, `ButtonGroup`, `ButtonGroupItem`, `Card`, `CardAction`, `Badge`, `Input`, `Textarea`, `DialogContent`, `PopoverContent`, `DropdownMenuContent`, `DropdownMenuSubContent`, and `Tabs`.
+- **Financial typography & semantic market roles:** Added `MarketRole`, `ExecutionTone`, `NumericText`, `NumericAlign`, `NumericTone`, `ChangeIndicator`, `ChangeDirection`, and `format_change_value` (`primitives`), backed by 20 WCAG-validated `--v-market-*` / `--v-exec-*` tokens distinct from form validation `--v-danger-ink`.
+- **Presentation precedence, nested scopes & table density:** `ThemeScope` now restores saved `density` and `motion` from `ThemePreferences` using the same precedence as `AppearanceProvider` (`explicit prop -> preset -> preferences -> parent -> defaults`); portaled `Toast` inherits effective `density`/`motion`/`surface`; nested light-in-dark / dark-in-light scopes are isolated via bounded `@scope` blocks; `Table` honours `--table-row` and `--table-head` while preserving `44×44` coarse-pointer touch targets.
+- **Foreground WebGL2 priority yield:** Added `acquire_foreground_yield`, `ForegroundYieldGuard`, `decorative_yielded`, `on_decorative_resume`, and `DecorativeResumeGuard` (`ariadyne_ui::motion` / `prelude`), automatically acquired by modal overlays so decorative WebGL2 scenes pause without losing GL contexts.
+
 ## Phase 10 Wave 10B-2 API changes
 
 ### 1. Attempt-token `SubmitGuard` (`ariadyne_ui::blocks::order`)

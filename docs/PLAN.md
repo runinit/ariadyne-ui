@@ -100,7 +100,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 7 WebGL and 3D | Sculptures and shader fields | 11 | D8 recorded; every scene has a still fallback and frees its context. **Done.** |
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
 | 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [All 6 slices shipped on `main`](PHASE_9.md#completed-on-main) (9.2A–F, active motion, themes/scope, surfaces/density/RSX, composition smoothness, `/workflows`, `ariadyne_ui::blocks`, [API_MIGRATION.md](API_MIGRATION.md), `doc_snippets`, external consumer + Wasm budget check). **Done.** |
-| 10 Trading-scale & API 1.0 | [Trading-Scale Performance, Hardening & API 1.0](PHASE_10.md) | | [Waves 10A, 10B & 10B-2](PHASE_10.md#completed-on-main) shipped (`66110bb`, `d55718e`, `cfbeb0d`); **10C** active, [10C-2 Developer productivity](PHASE_10.md#wave-10c-2--developer-productivity-plan-owners--acceptance) next, then **10D** API 1.0. **In progress.** |
+| 10 Trading-scale & API 1.0 | [Trading-Scale Performance, Hardening & API 1.0](PHASE_10.md) | | [Waves 10A, 10B, 10B-2 & 10C](PHASE_10.md#completed-on-main) shipped (`66110bb`, `d55718e`, `cfbeb0d`, `3f6e449`); [10C-2 Developer productivity](PHASE_10.md#wave-10c-2--developer-productivity-plan-owners--acceptance) active, then **10D** API 1.0. **In progress.** |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 
