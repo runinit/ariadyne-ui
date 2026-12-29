@@ -1106,6 +1106,27 @@ Artifacts under `target/perf/phase92e2/scroll/` use the same opt-in release cond
 
 **Resource check.** In `pairs.mjs` / `pairs/`, three fresh AB / BA / AB pairs, ten alternating 10 px movements per visit, 30 per arm, untraced with diagnostic counters. Every trial observed the requested control shift, one tick, 500 rect reads, zero path writes and no active hosts. Computed bodies per batch 5,000 → 0 all three times. Draw median/p95 28.95/30.51 → 0.10/0.20 ms. From assigning scroll through two callbacks, 33.0/43.37 → 27.75/29.68 ms. No idle ticks over the following 350 ms. Setup including 250 ms wait was 1,158 / 1,086 / 1,109 vs 1,078 / 1,077 / 1,081 ms. This establishes a work reduction on this fixture. The 5,000-host magnitude, actual presentation and user-input gains require separate checks. E1 preview remains frozen.
 
+## 9.2E3 particle pose and read cost
+
+**Decision.** Defer shared numeric storage. The measured read window is small on this machine. The [driver](../crates/ariadyne-ui/src/motion/browser/frame.rs) runs particle work before updating the HTML lanes. A shared copy taken at the same point would preserve the offset. Keep visual alignment open. A future change to sampling order needs an intermediate-frame comparison with upstream, including intentional spring trailing.
+
+**Reproduce.** On the retained `0e03b65` release, run `node tools/perf/e3-run.mjs target/perf/phase92e2/scroll/docs <fresh-directory> pose` and separately `cost`. Same Chromium and GPU as E0, normal motion, 2240 × 1000 outer D3 fixture. Activate Profile, wait for usable, explicitly Replay and require scattered then assembling. See `target/perf/phase92e3/`. Both retained runs ended with the fixture removed, one top-level frame and zero page errors. This checks teardown of the fixture only.
+
+**Pose.** In `current/pose.json` compare the five inline properties read by [particles](../crates/ariadyne-ui/src/ui/organism_composition.rs) to the first arc, then again as the same animation callback returns. All 10,242 part records in 1,138 callbacks matched at draw, with zero missing reads. 8,197 differed at return. Match by element identity, count 12 rebindings separately. The following subsets cover gathering only and omit transitions between actions.
+
+| Action | Callbacks | Changed by return / part samples |
+| --- | ---: | ---: |
+| Narrow the enclosing frame to 1,140 px during Replay | 110 | 810 / 990 |
+| Interrupt gathering with a second Replay | 122 | 892 / 1,098 |
+| Switch composition and return to Profile | 251 | 1,731 / 2,259 |
+| Uninterrupted Profile Replay after return | 119 | 865 / 1,071 |
+
+On that last Replay every changed sample with a previous gathering callback (860/860, `lag.py`) exactly matched the preceding callback's final values. Maximum absolute changes were 18.355 / 16.697 CSS px for left / top, 13.753 / 15.801 for width / height and 0.820° for rotation. These measure target movement within a callback. Neither final presented pixels nor particle displacement can be inferred.
+
+**Cost.** The initial probe in `current-cost/` failed validation by including reads from later lane work in the next sample. Keep that failure and the intermediate `cost-trial/`. The final [counter](../tools/perf/e3-cost.mjs) scopes each bracket to one callback, from first left getter through entry to particle clear. In `by-callback/cost.json`, 225 callbacks × 9 parts × 5 distinct fields, 10,125 verified reads. Of these, 118 gathering callbacks took 0.2 ms median, 0.3 ms nearest-rank p95 and 1.2 ms maximum including Wasm crossings, parsing, map creation, wrappers and validation bookkeeping before clear. Timer granularity about 0.1 ms. After settling, five batches of 100 iterations of the native JS getters on those nine parts took 0.7 ms median per batch vs 0.0 for the empty loop.
+
+Separately, `parser.py`, `cost.rs` and `wasm.mjs` replay nine captured D3 moving-part tuples in isolated optimized Wasm. Ten 12,000-iteration batches per mode after warmup, alternating order. Median µs per nine parts were 0.033 control, 1.217 parse, 0.425 map with cloned keys, 1.604 combined. These isolated controls exclude DOM crossings and cannot be subtracted from the instrumented bracket to estimate unobserved runtime.
+
 ## 9.2 · Optimization experiments in priority order
 
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.
