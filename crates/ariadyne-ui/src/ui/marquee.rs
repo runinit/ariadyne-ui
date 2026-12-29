@@ -12,12 +12,11 @@ use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 use web_sys::HtmlElement;
 
 /// Direction in the absence of scroll input.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MarqueeDirection {
     /// Move toward the left edge.
     #[default]
@@ -27,7 +26,7 @@ pub enum MarqueeDirection {
 }
 
 /// Time to traverse one list.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MarqueeSpeed {
     /// 44 seconds.
     #[default]
@@ -39,7 +38,7 @@ pub enum MarqueeSpeed {
 }
 
 /// Projection of the moving list.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MarqueePresentation {
     /// Uniform focus.
     #[default]
@@ -145,8 +144,6 @@ pub fn marquee_depth(midpoint: f64, viewport: f64, amount: f64) -> (f64, f64) {
     )
 }
 
-static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
-
 /// A pausable ribbon that becomes a static list for interactive content or quiet motion.
 #[component]
 pub fn Marquee(
@@ -164,13 +161,13 @@ pub fn Marquee(
     #[props(default = -18.0)] tilt_y: f64,
     #[props(default = 1000.0)] perspective: f64,
     #[props(default = 0.65)] depth: f64,
-    #[props(default = "Highlights".to_string())] label: String,
+    #[props(default = "Highlights".to_string(), into)] label: String,
     paused: ReadSignal<Option<bool>>,
     #[props(default)] default_paused: bool,
     #[props(default)] on_paused_change: Callback<bool>,
     #[props(extends = GlobalAttributes, extends = section)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| format!("cojeev-marquee-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+    let id = crate::id::use_instance_id("cojeev-marquee");
     let (watch, guidance) = use_guidance_motion();
     let (manual, set_manual) = use_controlled(paused, default_paused, on_paused_change);
     let mut hovered = use_signal(|| false);

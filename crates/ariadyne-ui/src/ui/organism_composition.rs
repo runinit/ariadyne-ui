@@ -1856,7 +1856,7 @@ pub fn OrganismComposition(
                     class: "v-assembly-content",
                     "aria-label": aria_label,
                     placeholder,
-                    value: Some(draft_value),
+                    value: draft_value,
                     attributes: attributes!(input {
                         onmounted: move |event: MountedEvent| {
                             if !BROWSER {

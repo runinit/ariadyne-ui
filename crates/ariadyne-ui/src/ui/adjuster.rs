@@ -2,7 +2,8 @@
 
 use super::{
     BodySecondary, Button, ButtonSize, ButtonVariant, CopyButton, Icon, IconSize, Label, Meta,
-    Slider, SliderThumbLabel, Switch, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant, icons,
+    Slider, SliderRange, SliderThumbLabel, Switch, Tabs, TabsContent, TabsList, TabsTrigger,
+    TabsVariant, icons,
 };
 use crate::{
     attributes::merge,
@@ -15,12 +16,6 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-fn use_panel_id() -> String {
-    static NEXT: AtomicUsize = AtomicUsize::new(1);
-    use_hook(|| format!("adjuster-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
-}
 
 fn use_settings() -> Settings {
     let mut snapshot = use_signal(motion::settings);
@@ -136,7 +131,7 @@ pub fn MotionControls(
 ) -> Element {
     let Settings { motion, flow, .. } = use_settings();
     let reduced = use_reduced_motion();
-    let id = use_panel_id();
+    let id = crate::id::use_instance_id("adjuster");
     let mut preview = use_signal(|| "overview".to_owned());
     let play = use_callback(move |()| {
         let next = if preview.peek().as_str() == "overview" {
@@ -173,7 +168,7 @@ pub fn MotionControls(
                     Meta { "Changes apply across this site." }
                 }
                 Switch {
-                    id: "{id}-enabled", checked: Some(enabled),
+                    id: "{id}-enabled", checked: enabled,
                     on_checked_change: move |next| {
                         enable_motion(next);
                         if next && flow.variant == FlowVariant::Off {
@@ -216,7 +211,7 @@ pub fn MotionControls(
                         Meta { "Motion is off. Enable it above to see the movement; tab selection still works." }
                     }
                     Tabs {
-                        value: Some(preview()), on_value_change: move |next| preview.set(next),
+                        value: preview, on_value_change: move |next| preview.set(next),
                         variant: TabsVariant::Pills,
                         TabsList { "aria-label": "Motion preview", "data-flow-label": "land",
                             TabsTrigger { value: "overview", "Overview" }
@@ -242,7 +237,7 @@ pub fn MotionControls(
                 }
                 Slider {
                     "aria-labelledby": "{id}-speed", thumb_label: SliderThumbLabel::text("Motion speed"),
-                    min: 0.25, max: flow.speed.max(3.0), step: 0.05, value: vec![flow.speed],
+                    range: SliderRange::new(0.25, flow.speed.max(3.0)).with_step(0.05), value: vec![flow.speed],
                     on_value_change: move |values: Vec<f64>| {
                         if let Some(&speed) = values.first() { motion::update_flow(|f| f.speed = speed); }
                     },
@@ -256,7 +251,7 @@ pub fn MotionControls(
                 Slider {
                     "aria-labelledby": "{id}-intensity", thumb_label: SliderThumbLabel::text("Motion intensity"),
                     disabled: !intensity, "aria-describedby": "{id}-intensity-note",
-                    min: 0.0, max: flow.intensity.max(2.0), step: 0.05, value: vec![flow.intensity],
+                    range: SliderRange::new(0.0, flow.intensity.max(2.0)).with_step(0.05), value: vec![flow.intensity],
                     on_value_change: move |values: Vec<f64>| {
                         if let Some(&value) = values.first() { motion::update_flow(|f| f.intensity = value); }
                     },
@@ -269,7 +264,7 @@ pub fn MotionControls(
                     Meta { "A hint before you select. Pointer devices only." }
                 }
                 Switch {
-                    id: "{id}-hover", checked: Some(flow.hover),
+                    id: "{id}-hover", checked: flow.hover,
                     on_checked_change: move |hover| motion::update_flow(|f| f.hover = hover),
                 }
             }
@@ -280,7 +275,7 @@ pub fn MotionControls(
                 }
                 Slider {
                     "aria-labelledby": "{id}-ghost-strength", thumb_label: SliderThumbLabel::text("Pointer preview strength"),
-                    disabled: !flow.hover, min: 0.0, max: flow.hover_strength.max(2.0), step: 0.05,
+                    disabled: !flow.hover, range: SliderRange::new(0.0, flow.hover_strength.max(2.0)).with_step(0.05),
                     value: vec![flow.hover_strength],
                     on_value_change: move |values: Vec<f64>| {
                         if let Some(&strength) = values.first() { motion::update_flow(|f| f.hover_strength = strength); }
@@ -341,7 +336,7 @@ fn SyncedToggle(
 
 #[component]
 fn Range(control: Control, value: f64, change: Callback<f64>) -> Element {
-    let id = use_panel_id();
+    let id = crate::id::use_instance_id("adjuster");
     let (label, min, max, step, unit) = control;
     let name = if unit.is_empty() {
         format!("{label} value")
@@ -668,7 +663,7 @@ pub fn Adjuster(
     } = use_settings();
     let mut open = use_signal(|| default_open);
     let mut tier = use_signal(TierName::default);
-    let id = use_panel_id();
+    let id = crate::id::use_instance_id("adjuster");
     let press = use_flow_press();
     let morph = use_morph(MorphCategory::Buttons);
     let base = attributes!(section { "data-slot": "adjuster", class: "v-adjuster" });

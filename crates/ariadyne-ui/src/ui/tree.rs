@@ -21,16 +21,13 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-static NEXT_TREE_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Whether a [`TreeNode`] is a leaf file or an expandable folder.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TreeNodeKind {
     /// A leaf entry rendered with a spacer instead of a disclosure button.
     #[default]
@@ -49,7 +46,7 @@ impl TreeNodeKind {
 }
 
 /// Branch-local fetch status for a folder [`TreeNode`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TreeNodeStatus {
     /// No active branch request or error.
     #[default]
@@ -492,10 +489,7 @@ pub fn Tree(
 ) -> Element {
     let timing = use_choreography();
     let quiet = timing().quiet;
-    let tree_id = use_hook(|| {
-        let id = NEXT_TREE_ID.fetch_add(1, Ordering::Relaxed);
-        format!("tree-branch-{id}")
-    });
+    let tree_id = crate::id::use_instance_id("tree-branch");
     let flow = use_flow_group(FlowOptions {
         kind: Some(FlowKind::Pill),
         items: Some(r#"[data-slot="tree-row"]"#),

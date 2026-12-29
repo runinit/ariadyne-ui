@@ -8,7 +8,7 @@
 //! [`ContextMenuSubContent`], [`ContextMenuSubTrigger`], and [`ContextMenuTrigger`], plus
 //! [`ContextMenuItemVariant`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::context_menu::ContextMenu`. The primitive renders an extra root
 //! `<div>` wrapper, omits portals/top-layer positioning, collision flipping, submenus, checkbox and
 //! radio items, typeahead search, and flow/morph motion hooks.
@@ -24,6 +24,7 @@
 //!   [`ContextMenuSubTrigger`]; a second `Escape` closes the root menu and restores focus to the
 //!   opener.
 
+use super::Direction;
 #[cfg(test)]
 use super::item_adornment::{ItemAdornmentConfig, menu_adornment};
 use super::{
@@ -36,13 +37,14 @@ use super::{
         SUB_OPEN_DELAY_MS, TypeaheadOptions, aria_checked_str, checked_state_str,
         direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
         is_sub_open_key as shared_sub_open_key, key_event_owned_by, menu_overlay_layer_config,
-        mounted_html_element, next_uid, render_menu_group, render_menu_item_indicator,
-        render_menu_label, render_menu_popper_shell, render_menu_separator, render_menu_shortcut,
-        resolve_force_mount, roving_index, state_str, sub_preferred_side, toggle_checkbox_state,
-        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_presence,
-        use_menu_surface_motion, use_window_pointerdown_capture,
+        mounted_html_element, render_menu_group, render_menu_item_indicator, render_menu_label,
+        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, resolve_force_mount,
+        roving_index, state_str, sub_preferred_side, toggle_checkbox_state,
+        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_prefixed_id,
+        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
     },
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -57,7 +59,7 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::{HtmlElement, Node};
 
 const LONG_PRESS_MS: f64 = 700.0;
@@ -71,36 +73,13 @@ type PortalContext = MenuPortalContext<ContextMenuMarker>;
 type RadioGroupContext = MenuRadioGroupContext<ContextMenuMarker>;
 
 /// Visual emphasis variant for [`ContextMenuItem`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ContextMenuItemVariant {
     /// Standard menu row foreground.
     #[default]
     Default,
     /// Destructive action styled with `--v-danger-ink`.
     Danger,
-}
-
-/// Reading direction for menu keyboard navigation and submenu placement.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ContextMenuDir {
-    /// Left-to-right layout (`ArrowRight` opens submenus).
-    #[default]
-    Ltr,
-    /// Right-to-left layout (`ArrowLeft` opens submenus).
-    Rtl,
-}
-
-impl ContextMenuDir {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-
-    const fn is_rtl(self) -> bool {
-        matches!(self, Self::Rtl)
-    }
 }
 
 /// Radix-compatible case-insensitive prefix typeahead matching.
@@ -185,7 +164,8 @@ struct RootMenuContext {
     content_id: Memo<String>,
     open: Memo<bool>,
     set_open: Callback<bool>,
-    dir: ContextMenuDir,
+    dir: Memo<Direction>,
+    disabled: Signal<bool>,
     modal: bool,
     anchor_point: Signal<(f64, f64)>,
     trigger: Signal<Option<HtmlElement>>,
@@ -413,7 +393,8 @@ fn return_root_focus(mut root: RootMenuContext, on_drop: bool) {
 #[component]
 pub fn ContextMenu(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -422,15 +403,19 @@ pub fn ContextMenu(
     on_open_change: Callback<bool>,
     /// Reading direction for keyboard navigation and submenu placement.
     #[props(default)]
-    dir: ContextMenuDir,
+    dir: Option<Direction>,
     /// When `true`, traps keyboard focus inside the open menu and blocks outside pointer events.
     #[props(default = true)]
     modal: bool,
     children: Element,
 ) -> Element {
-    let content_id_raw = use_hook(|| format!("cojeev-context-menu-{}", next_uid()));
+    let dir = super::menu_shared::use_menu_direction(dir);
+    let content_id_raw = use_menu_prefixed_id("cojeev-context-menu");
     let content_id = use_memo(move || content_id_raw.clone());
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let disabled = use_signal(|| false);
+    let trigger_disabled = use_hook(|| ReadSignal::from(disabled));
+    let (open, set_open) =
+        super::menu_shared::use_menu_open(open, default_open, on_open_change, trigger_disabled);
     let anchor_point = use_signal(|| (0.0_f64, 0.0_f64));
     let trigger = use_signal(|| None::<HtmlElement>);
     let opener_focus = use_signal(|| None::<HtmlElement>);
@@ -448,6 +433,7 @@ pub fn ContextMenu(
         content_id,
         open,
         set_open,
+        disabled,
         dir,
         modal,
         anchor_point,
@@ -474,13 +460,13 @@ pub fn ContextMenu(
 pub fn ContextMenuTrigger(
     /// Prevent opening the context menu from this trigger.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Render as another element, receiving slot attributes and children.
     r#as: Option<AsChild>,
     /// Caller handler invoked before the trigger opens the menu on right-click.
-    on_context_menu: Option<EventHandler<MouseEvent>>,
+    oncontextmenu: Option<EventHandler<MouseEvent>>,
     /// Caller handler invoked before `Shift+F10` / `ContextMenu` handling.
-    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     #[props(extends = GlobalAttributes, extends = span)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -488,13 +474,20 @@ pub fn ContextMenuTrigger(
     let is_open = (ctx.open)();
     let mut long_press_timer = use_hook(|| CopyValue::new(None::<Timer>));
 
-    use_effect(use_reactive((&disabled,), move |(disabled,)| {
-        if disabled {
+    use_effect(move || {
+        let blocked = disabled();
+        if blocked {
             long_press_timer.set(None);
         }
-    }));
+        if *ctx.disabled.peek() != blocked {
+            ctx.disabled.set(blocked);
+        }
+    });
 
     let open_at = use_callback(move |(x, y): (f64, f64)| {
+        if *disabled.peek() {
+            return;
+        }
         if BROWSER {
             if !*ctx.open.peek() {
                 let active = capture_active_element().filter(|el| {
@@ -518,10 +511,13 @@ pub fn ContextMenuTrigger(
     });
 
     let on_contextmenu = use_callback(move |event: MouseEvent| {
-        if let Some(handler) = on_context_menu {
+        if *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = oncontextmenu {
             handler.call(event.clone());
         }
-        if disabled {
+        if super::event_helpers::is_mouse_default_prevented(&event) {
             return;
         }
         long_press_timer.set(None);
@@ -531,10 +527,13 @@ pub fn ContextMenuTrigger(
     });
 
     let on_keydown = use_callback(move |event: KeyboardEvent| {
-        if let Some(handler) = on_key_down {
+        if *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onkeydown {
             handler.call(event.clone());
         }
-        if disabled {
+        if super::event_helpers::is_key_default_prevented(&event) {
             return;
         }
         let key = event.key().to_string();
@@ -552,7 +551,7 @@ pub fn ContextMenuTrigger(
     });
 
     let on_pointerdown = use_callback(move |event: PointerEvent| {
-        if disabled || !BROWSER {
+        if *disabled.peek() || !BROWSER {
             return;
         }
         let data = event.data();
@@ -584,8 +583,9 @@ pub fn ContextMenuTrigger(
         "data-part": "trigger",
         "data-context": "",
         "data-state": state_str(is_open),
-        "data-disabled": disabled.then_some("true"),
-        tabindex: "0",
+        "data-disabled": disabled().then_some("true"),
+        tabindex: if disabled() { "-1" } else { "0" },
+        aria_disabled: disabled().then_some("true"),
         style: "-webkit-touch-callout: none;",
         onmounted: on_mount,
         oncontextmenu: on_contextmenu,
@@ -767,7 +767,7 @@ fn ContextMenuContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: root.dir.is_rtl(),
+        rtl: (root.dir)() == Direction::Rtl,
     });
 
     use_overlay_position_anchor(
@@ -866,7 +866,7 @@ fn ContextMenuContentInner(
         role: "menu",
         aria_orientation: "vertical",
         tabindex: "-1",
-        dir: root.dir.as_str(),
+        dir: (root.dir)().as_str(),
         "data-slot": "context-menu-content",
         "data-part": "content",
         "data-state": state_str(is_open),
@@ -886,7 +886,7 @@ fn ContextMenuContentInner(
     let merged = merge(vec![base, attributes]);
 
     render_menu_popper_shell(
-        root.dir.as_str(),
+        (root.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merged,
@@ -907,17 +907,18 @@ pub fn ContextMenuGroup(
 #[component]
 pub fn ContextMenuRadioGroup(
     /// Controlled selected value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
-    #[props(default)]
-    default_value: String,
+    #[props(default, into)]
+    default_value: Option<String>,
     /// Called when the user selects a radio item.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (selected, set_selected) = use_controlled(value, default_value, on_value_change);
+    let (selected, set_selected) = use_controlled_state(value, default_value, on_value_change);
     use_context_provider(|| RadioGroupContext::new(selected, set_selected));
     render_menu_group("context-menu-radiogroup", attributes, children)
 }
@@ -958,7 +959,7 @@ fn MenuItemShell(
     role: &'static str,
     variant: ContextMenuItemVariant,
     inset: bool,
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     text_value: Option<String>,
     aria_checked: Option<&'static str>,
     data_state: Option<&'static str>,
@@ -987,7 +988,7 @@ fn MenuItemShell(
     };
 
     let activate = use_callback(move |()| {
-        if disabled {
+        if *disabled.peek() || *root.disabled.peek() {
             return;
         }
         if let Some(handler) = on_select {
@@ -1005,7 +1006,7 @@ fn MenuItemShell(
         activate.call(());
     });
     let on_keydown = use_callback(move |event: KeyboardEvent| {
-        if disabled {
+        if *disabled.peek() || *root.disabled.peek() {
             return;
         }
         let key = event.key().to_string();
@@ -1020,7 +1021,7 @@ fn MenuItemShell(
         }
     });
     let on_focus = use_callback(move |_: FocusEvent| {
-        if !disabled {
+        if !*disabled.peek() && !*root.disabled.peek() {
             highlighted.set(true);
             level.open_sub_id.set(None);
         }
@@ -1036,7 +1037,7 @@ fn MenuItemShell(
             && raw.pointer_type() == "mouse"
         {
             let (x, y) = dom::position(raw);
-            if disabled {
+            if *disabled.peek() || *root.disabled.peek() {
                 if !is_pointer_moving_to_submenu(&level, x, y)
                     && let Some(content) = level.content_el.peek().as_ref()
                 {
@@ -1074,20 +1075,20 @@ fn MenuItemShell(
     let base = attributes!(div {
         class,
         role,
-        tabindex: if is_highlighted && !disabled {
+        tabindex: if is_highlighted && !disabled() {
             Some("0")
         } else {
             Some("-1")
         },
         aria_checked,
-        aria_disabled: disabled.then_some("true"),
+        aria_disabled: disabled().then_some("true"),
         "data-slot": slot,
         "data-part": "item",
         "data-state": data_state,
         "data-orientation": "vertical",
         "data-radix-collection-item": "",
         "data-inset": inset.then_some("true"),
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
         "data-highlighted": is_highlighted.then_some("true"),
         onmounted: on_mount,
         onclick: on_click,
@@ -1128,7 +1129,7 @@ pub fn ContextMenuItem(
     inset: bool,
     /// Disable interaction and skip during keyboard navigation.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Text used for typeahead search and deterministic adornment identity.
     text_value: Option<String>,
     /// Optional adornment override (`Auto`, `None`, `Config`, or `Custom`).
@@ -1172,7 +1173,8 @@ pub fn ContextMenuItem(
 #[component]
 pub fn ContextMenuCheckboxItem(
     /// Controlled checked state (`Unchecked`, `Checked`, or `Indeterminate`).
-    checked: ReadSignal<Option<CheckboxState>>,
+    #[props(default, into)]
+    checked: Controlled<CheckboxState>,
     /// Initial checked state when uncontrolled.
     #[props(default = CheckboxState::Unchecked)]
     default_checked: CheckboxState,
@@ -1184,7 +1186,7 @@ pub fn ContextMenuCheckboxItem(
     inset: bool,
     /// Disable interaction and skip during keyboard navigation.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Text used for typeahead search and deterministic adornment identity.
     text_value: Option<String>,
     /// Optional adornment override.
@@ -1199,7 +1201,7 @@ pub fn ContextMenuCheckboxItem(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (state, set_state) = use_controlled(checked, default_checked, on_checked_change);
+    let (state, set_state) = use_controlled_state(checked, default_checked, on_checked_change);
     let current = state();
     let is_indicator_visible = current != CheckboxState::Unchecked;
 
@@ -1248,7 +1250,7 @@ pub fn ContextMenuRadioItem(
     inset: bool,
     /// Disable interaction and skip during keyboard navigation.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Text used for typeahead search and deterministic adornment identity.
     text_value: Option<String>,
     /// Optional adornment override.
@@ -1266,7 +1268,7 @@ pub fn ContextMenuRadioItem(
     let radio = use_context::<RadioGroupContext>();
     let selected = use_memo({
         let value = value.clone();
-        move || (radio.value)() == value
+        move || (radio.value)().as_ref() == Some(&value)
     });
     let is_checked = selected();
     let check_state = if is_checked {
@@ -1276,7 +1278,7 @@ pub fn ContextMenuRadioItem(
     };
 
     let on_select = use_callback(move |()| {
-        radio.set_value.call(value.clone());
+        radio.set_value.call(Some(value.clone()));
     });
 
     let trailing = render_menu_item_indicator(
@@ -1313,7 +1315,8 @@ pub fn ContextMenuRadioItem(
 #[component]
 pub fn ContextMenuSub(
     /// Controlled open state for this submenu.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -1324,17 +1327,16 @@ pub fn ContextMenuSub(
 ) -> Element {
     let root = use_context::<RootMenuContext>();
     let mut parent_level = use_context::<MenuLevelContext>();
-    let (id, content_id_raw, trigger_id_raw) = use_hook(|| {
-        let id = next_uid();
+    let id = use_menu_uid();
+    let (content_id_raw, trigger_id_raw) = use_hook(|| {
         (
-            id,
             format!("cojeev-context-menu-sub-content-{id}"),
             format!("cojeev-context-menu-sub-trigger-{id}"),
         )
     });
     let content_id = use_memo(move || content_id_raw.clone());
     let trigger_id = use_memo(move || trigger_id_raw.clone());
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let trigger = use_signal(|| None::<HtmlElement>);
     let content = use_signal(|| None::<HtmlElement>);
     let opened_by_keyboard = use_signal(|| false);
@@ -1385,7 +1387,7 @@ pub fn ContextMenuSubTrigger(
     inset: bool,
     /// Disable opening this submenu.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Text used for typeahead search and deterministic adornment identity.
     text_value: Option<String>,
     /// Optional adornment override.
@@ -1412,7 +1414,7 @@ pub fn ContextMenuSubTrigger(
         .unwrap_or_default();
 
     let open_sub = use_callback(move |from_keyboard: bool| {
-        if disabled {
+        if *disabled.peek() || *root.disabled.peek() {
             return;
         }
         open_timer.set(None);
@@ -1428,7 +1430,7 @@ pub fn ContextMenuSubTrigger(
         let _ = open_timer.try_write().map(|mut t| *t = None);
     });
     let on_click = use_callback(move |_: MouseEvent| {
-        if disabled {
+        if *disabled.peek() || *root.disabled.peek() {
             return;
         }
         if let Some(el) = sub.trigger.peek().as_ref() {
@@ -1439,7 +1441,7 @@ pub fn ContextMenuSubTrigger(
         }
     });
     let on_keydown = use_callback(move |event: KeyboardEvent| {
-        if disabled {
+        if *disabled.peek() || *root.disabled.peek() {
             return;
         }
         let key = event.key().to_string();
@@ -1447,14 +1449,14 @@ pub fn ContextMenuSubTrigger(
         if typing_ahead && key == " " {
             return;
         }
-        if is_sub_open_key(&key, root.dir.is_rtl()) {
+        if is_sub_open_key(&key, (root.dir)() == Direction::Rtl) {
             event.prevent_default();
             event.stop_propagation();
             open_sub.call(true);
         }
     });
     let on_focus = use_callback(move |_: FocusEvent| {
-        if !disabled {
+        if !*disabled.peek() && !*root.disabled.peek() {
             highlighted.set(true);
         }
     });
@@ -1469,7 +1471,7 @@ pub fn ContextMenuSubTrigger(
             && raw.pointer_type() == "mouse"
         {
             let (x, y) = dom::position(raw);
-            if disabled || is_pointer_moving_to_submenu(&parent, x, y) {
+            if *disabled.peek() || is_pointer_moving_to_submenu(&parent, x, y) {
                 return;
             }
             if let Some(el) = sub.trigger.peek().as_ref() {
@@ -1539,7 +1541,7 @@ pub fn ContextMenuSubTrigger(
         class: "v-menu__item",
         id: (sub.trigger_id)(),
         role: "menuitem",
-        tabindex: if is_highlighted && !disabled {
+        tabindex: if is_highlighted && !disabled() {
             Some("0")
         } else {
             Some("-1")
@@ -1547,14 +1549,14 @@ pub fn ContextMenuSubTrigger(
         aria_haspopup: "menu",
         aria_expanded: if is_open { "true" } else { "false" },
         aria_controls: controls,
-        aria_disabled: disabled.then_some("true"),
+        aria_disabled: disabled().then_some("true"),
         "data-slot": "context-menu-sub-trigger",
         "data-part": "item",
         "data-state": state_str(is_open),
         "data-orientation": "vertical",
         "data-radix-collection-item": "",
         "data-inset": inset.then_some("true"),
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
         "data-highlighted": is_highlighted.then_some("true"),
         onmounted: on_mount,
         onclick: on_click,
@@ -1766,7 +1768,7 @@ fn ContextMenuSubContentInner(
     let mut sub = use_context::<SubMenuContext>();
     let is_open = (sub.open)();
     let open_signal: ReadSignal<bool> = sub.open.into();
-    let side = sub_preferred_side(root.dir.is_rtl());
+    let side = sub_preferred_side((root.dir)() == Direction::Rtl);
 
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
@@ -1801,7 +1803,7 @@ fn ContextMenuSubContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: root.dir.is_rtl(),
+        rtl: (root.dir)() == Direction::Rtl,
     });
 
     use_overlay_position_anchor(
@@ -1888,7 +1890,7 @@ fn ContextMenuSubContentInner(
             &event,
             level,
             content_el.peek().as_ref(),
-            Some((root.dir.is_rtl(), close_only_sub)),
+            Some(((root.dir)() == Direction::Rtl, close_only_sub)),
         );
     });
     let on_pointermove = use_callback(move |event: PointerEvent| {
@@ -1909,7 +1911,7 @@ fn ContextMenuSubContentInner(
         aria_orientation: "vertical",
         aria_labelledby: (sub.trigger_id)(),
         tabindex: "-1",
-        dir: root.dir.as_str(),
+        dir: (root.dir)().as_str(),
         "data-slot": "context-menu-sub-content",
         "data-part": "content",
         "data-state": state_str(is_open),
@@ -1929,7 +1931,7 @@ fn ContextMenuSubContentInner(
     let merged = merge(vec![base, attributes]);
 
     render_menu_popper_shell(
-        root.dir.as_str(),
+        (root.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merged,

@@ -933,16 +933,16 @@ fn detects_typed_event_downcasts_in_fns_and_rsx() {
                         if ready && let event @ Some(_) = payload {}
                         event.data().downcast::<web_sys::Event>();
                     },
-                    onkeydown: move |event: MouseEvent| {
+                    onkeydown: move |event: KeyboardEvent| {
                         if let Some(event) = payload {}
                         while let Some(event) = payload {}
                         event.data().downcast::<web_sys::Event>();
                     },
-                    onkeyup: move |event: MouseEvent| {
+                    onkeyup: move |event: KeyboardEvent| {
                         let callback = |event: FormEvent| ();
                         event.data().downcast::<web_sys::Event>();
                     },
-                    ondblclick: move |event: MouseEvent| {
+                    ondoubleclick: move |event: MouseEvent| {
                         let _ = event.data().downcast::<RsxAfterEvent>();
                         use web_sys::Event as RsxAfterEvent;
                     }
@@ -1060,11 +1060,11 @@ fn detects_typed_event_downcasts_in_fns_and_rsx() {
             },
             Violation {
                 binding: "event".to_owned(),
-                event_type: "MouseEvent".to_owned(),
+                event_type: "KeyboardEvent".to_owned(),
             },
             Violation {
                 binding: "event".to_owned(),
-                event_type: "MouseEvent".to_owned(),
+                event_type: "KeyboardEvent".to_owned(),
             },
             Violation {
                 binding: "event".to_owned(),

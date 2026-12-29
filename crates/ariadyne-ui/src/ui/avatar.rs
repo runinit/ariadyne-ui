@@ -25,7 +25,7 @@ use std::{
 use wasm_bindgen::{JsCast, closure::Closure};
 
 /// Accent and corner treatment of an [`Avatar`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AvatarVariant {
     /// Neutral beige surface.
     #[default]
@@ -59,7 +59,7 @@ impl AvatarVariant {
 }
 
 /// Dimensions and initials scale of an [`Avatar`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AvatarSize {
     /// Standard 40px portrait.
     #[default]
@@ -81,7 +81,7 @@ impl AvatarSize {
 }
 
 /// Independent silhouette override for an [`Avatar`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AvatarShape {
     /// Circular frame.
     Circle,
@@ -102,7 +102,7 @@ impl AvatarShape {
 }
 
 /// Loading lifecycle state of an [`AvatarImage`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AvatarImageLoadingStatus {
     /// No image check has completed yet.
     #[default]
@@ -189,7 +189,7 @@ pub fn AvatarWrapper(
 pub fn AvatarEdit(
     /// Disables the edit button.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Invoked when activated while enabled.
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,

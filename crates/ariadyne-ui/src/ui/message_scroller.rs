@@ -376,7 +376,7 @@ pub fn MessageScrollerJump(
     loading_indicator: Option<Element>,
     /// Disables interaction.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Native button type attribute.
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]

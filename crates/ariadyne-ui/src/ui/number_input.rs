@@ -18,9 +18,7 @@ use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc};
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::{dom, timer};
-#[cfg(target_arch = "wasm32")]
-use std::cell::RefCell;
+use crate::motion::browser::dom;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
@@ -32,7 +30,7 @@ const SCRUB_TICK_COUNT: usize = 17;
 
 /// Layout arrangement of a [`NumberInput`], independent from surface appearance, radius and
 /// number animation treatment.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NumberInputPresentation {
     /// Pill-shaped field flanked by circular decrease and increase buttons.
     #[default]
@@ -59,20 +57,6 @@ struct ScrubGesture {
     value: Option<f64>,
     steps: i64,
     moved: bool,
-}
-
-#[cfg(target_arch = "wasm32")]
-struct InputMountGuard {
-    _reset_listener: Option<dom::Listener>,
-    _pending_reset: Rc<RefCell<Option<timer::Timer>>>,
-    _lost_capture: Option<dom::Listener>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for InputMountGuard {
-    fn drop(&mut self) {
-        self._pending_reset.borrow_mut().take();
-    }
 }
 
 fn finite_opt(value: Option<f64>) -> Option<f64> {
@@ -199,11 +183,6 @@ fn focus_input_el(el: &Option<HtmlInputElement>) {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-fn web_event_prevented(event: &web_sys::Event) -> bool {
-    event.default_prevented()
-}
-
 /// A formatted numeric input with native editing, spinbutton keyboard stepping, and optional
 /// horizontal scrub strip.
 ///
@@ -216,10 +195,10 @@ pub fn NumberInput(
     radius: Option<ControlRadius>,
     /// Surface treatment (`contour`, `editorial`, or `inset`).
     appearance: Option<FieldAppearance>,
-    /// Controlled numeric value. Omit for uncontrolled state; pass `Some(None)` for an empty
+    /// Controlled numeric value. Omit for uncontrolled state; pass `None` for an empty
     /// controlled field.
-    #[props(default)]
-    value: ReadSignal<Option<Option<f64>>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<f64>>,
     /// Initial value when uncontrolled (`None` leaves the field empty).
     #[props(default)]
     default_value: Option<f64>,
@@ -258,7 +237,7 @@ pub fn NumberInput(
     scrub_label: String,
     /// Disables the input, step buttons and scrub grip.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Prevents edits while keeping the field readable and focusable.
     #[props(default)]
     readonly: bool,
@@ -279,15 +258,14 @@ pub fn NumberInput(
     oncompositionend: Option<EventHandler<CompositionEvent>>,
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>,
 ) -> Element {
-    let controlled_prop = value();
-    let controlled = controlled_prop.is_some();
-    let initial_finite = finite_opt(default_value);
-    let mut internal = use_signal(|| initial_finite);
-    let current = match controlled_prop {
-        Some(v) => v,
-        None => internal(),
-    };
-    let finite = finite_opt(current);
+    let controlled = value.is_controlled();
+    let initial_finite = use_hook(|| finite_opt(default_value));
+    let (current, set_value, reset) = crate::controlled::use_controlled_resettable(
+        value,
+        initial_finite,
+        on_value_change.unwrap_or_default(),
+    );
+    let finite = finite_opt(current());
 
     let initial_draft = raw_text(finite, &locale);
     let mut draft = use_signal(move || initial_draft);
@@ -295,48 +273,48 @@ pub fn NumberInput(
     let mut invalid = use_signal(|| false);
     let mut scrubbing = use_signal(|| false);
 
-    let mut previous = use_hook(|| CopyValue::new((finite, locale.clone())));
+    let mut previous = use_hook(|| CopyValue::new((finite, locale.clone(), controlled)));
     let gesture = use_hook(|| Rc::new(Cell::new(None::<ScrubGesture>)));
     let suppress_click = use_hook(|| Rc::new(Cell::new(false)));
 
+    let mut host = use_signal(|| None::<web_sys::HtmlElement>);
     #[cfg(target_arch = "wasm32")]
-    let input_ref = use_signal(|| None::<HtmlInputElement>);
+    let input_ref = use_memo(move || host()?.dyn_into::<HtmlInputElement>().ok());
     #[cfg(target_arch = "wasm32")]
     let scrub_ref = use_signal(|| None::<web_sys::Element>);
 
     // Sync draft when controlled value or locale changes externally.
     {
-        let (prev_val, prev_locale) = previous.read().clone();
-        if !same_number(prev_val, finite) || prev_locale != locale {
+        let (prev_val, prev_locale, was_controlled) = previous.read().clone();
+        if !same_number(prev_val, finite) || prev_locale != locale || was_controlled != controlled {
             let current_draft = draft.peek().clone();
             let parsed_matches = matches!(
                 parse_number_input(&current_draft, &locale),
                 Some(parsed) if same_number(parsed, finite)
             );
             let locale_changed = prev_locale != locale;
-            if !*focused.peek() || !parsed_matches || locale_changed {
+            if locale_changed
+                || was_controlled != controlled
+                || (controlled && (!*focused.peek() || !parsed_matches))
+            {
                 let next_draft = raw_text(finite, &locale);
                 draft.set(next_draft);
                 invalid.set(false);
             }
-            previous.set((finite, locale.clone()));
+            previous.set((finite, locale.clone(), controlled));
         }
     }
 
     let draft_text = draft();
-    let locale_for_effect = locale.clone();
     #[cfg(target_arch = "wasm32")]
-    use_effect(use_reactive(
-        (&draft_text, &locale_for_effect),
-        move |(draft_text, locale)| {
-            sync_input_dom(&input_ref(), &draft_text, &locale);
-        },
-    ));
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (&draft_text, &locale_for_effect);
+    use_effect(use_reactive((&draft_text, &locale), move |(_, locale)| {
+        sync_input_dom(&input_ref.peek(), &draft.peek(), &locale);
+    }));
 
     let (outer_attrs, inner_attrs) = split_outer_inner(attributes);
-    let is_disabled = disabled || attr_is_true(&inner_attrs, "disabled");
+    let attr_disabled = attr_is_true(&inner_attrs, "disabled");
+    let is_disabled = disabled() || attr_disabled;
+    let blocked = move || *disabled.peek() || attr_disabled;
     let is_readonly = readonly || attr_is_true(&inner_attrs, "readonly");
     let caller_invalid = attr_text(&inner_attrs, "aria-invalid");
     let caller_invalid_true = caller_invalid.as_deref() == Some("true");
@@ -365,18 +343,13 @@ pub fn NumberInput(
     let locale_for_scrub_move = locale.clone();
 
     let commit = use_callback(move |next: Option<f64>| {
-        if !controlled {
-            internal.set(next);
-        }
-        if !same_number(next, finite)
-            && let Some(handler) = on_value_change
-        {
-            handler.call(next);
+        if !same_number(next, finite_opt(*current.peek())) {
+            set_value.call(next);
         }
     });
 
     let step_value = use_callback(move |direction: i8| {
-        if is_disabled || is_readonly {
+        if blocked() || is_readonly {
             return;
         }
         let Some(parsed) = parse_number_input(&draft.peek(), &locale_for_step) else {
@@ -400,67 +373,32 @@ pub fn NumberInput(
         sync_input_dom(&input_ref.peek(), &next_draft, &locale_for_commit);
     });
 
-    let mount_input = {
+    let restore = use_callback(move |()| {
+        reset.call(());
+        let text = raw_text(finite_opt(*current.peek()), &locale_for_reset);
+        draft.set(text.clone());
+        invalid.set(false);
         #[cfg(target_arch = "wasm32")]
-        let mut input_ref = input_ref;
-        let locale_for_reset = locale_for_reset.clone();
-        use_behaviour(move |el| {
-            #[cfg(target_arch = "wasm32")]
-            {
-                let input = el.dyn_into::<HtmlInputElement>().ok();
-                input_ref.set(input.clone());
-                let pending_reset: Rc<RefCell<Option<timer::Timer>>> = Rc::new(RefCell::new(None));
-                let reset_listener = if !controlled {
-                    input.as_ref().and_then(|node| {
-                        let form = node.form()?;
-                        let pending_reset = Rc::clone(&pending_reset);
-                        let locale = locale_for_reset.clone();
-                        let input_ref = input_ref;
-                        let mut internal = internal;
-                        let mut draft = draft;
-                        let mut invalid = invalid;
-                        Some(dom::listen(&form, "reset", move |event: web_sys::Event| {
-                            let pending_inner = Rc::downgrade(&pending_reset);
-                            let locale = locale.clone();
-                            let timer = timer::after(0.0, move || {
-                                if let Some(slot) = pending_inner.upgrade() {
-                                    *slot.borrow_mut() = None;
-                                } else {
-                                    return;
-                                }
-                                if event.default_prevented() {
-                                    return;
-                                }
-                                let next = finite_opt(default_value);
-                                let next_draft = raw_text(next, &locale);
-                                let _ = internal.try_write().map(|mut v| *v = next);
-                                let _ = draft.try_write().map(|mut v| *v = next_draft.clone());
-                                let _ = invalid.try_write().map(|mut v| *v = false);
-                                if let Ok(el) = input_ref.try_read() {
-                                    sync_input_dom(&el, &next_draft, &locale);
-                                }
-                            });
-                            *pending_reset.borrow_mut() = Some(timer);
-                        }))
-                    })
-                } else {
-                    None
-                };
-                if let Some(node) = &input {
-                    sync_input_dom(&Some(node.clone()), &draft.peek(), &locale_for_reset);
-                }
-                InputMountGuard {
-                    _reset_listener: reset_listener,
-                    _pending_reset: pending_reset,
-                    _lost_capture: None,
-                }
+        sync_input_dom(&input_ref.peek(), &text, &locale_for_reset);
+    });
+    crate::form::use_form_reset(host.into(), attr_text(&inner_attrs, "form"), restore);
+    #[cfg(target_arch = "wasm32")]
+    let mount_locale = locale.clone();
+    let mount_input = use_behaviour(move |el| {
+        host.set(Some(el));
+        #[cfg(target_arch = "wasm32")]
+        // Preserve edits made before hydration, including a cleared initial value.
+        if !controlled
+            && let Some(input) = input_ref.peek().as_ref()
+            && input.value() != *draft.peek()
+        {
+            let text = input.value();
+            draft.set(text.clone());
+            if let Some(next) = parse_number_input(&text, &mount_locale) {
+                commit.call(next);
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                let _ = (el, crate::motion::BROWSER, &locale_for_reset);
-            }
-        })
-    };
+        }
+    });
 
     let gesture_down = Rc::clone(&gesture);
     let suppress_down = Rc::clone(&suppress_click);
@@ -482,15 +420,10 @@ pub fn NumberInput(
                 scrub_ref.set(Some(el.clone().into()));
                 let gesture_lost = Rc::clone(&gesture_lost);
                 let mut scrubbing = scrubbing;
-                let listener = dom::listen(&el, "lostpointercapture", move |_: web_sys::Event| {
+                dom::listen(&el, "lostpointercapture", move |_: web_sys::Event| {
                     gesture_lost.set(None);
                     scrubbing.set(false);
-                });
-                InputMountGuard {
-                    _reset_listener: None,
-                    _pending_reset: Rc::new(RefCell::new(None)),
-                    _lost_capture: Some(listener),
-                }
+                })
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -539,17 +472,13 @@ pub fn NumberInput(
         aria_invalid: aria_invalid_value,
         onmounted: mount_input,
         oninput: move |event: FormEvent| {
+            if blocked() {
+                return;
+            }
             if let Some(handler) = oninput {
                 handler.call(event.clone());
             }
-            #[cfg(target_arch = "wasm32")]
-            let web_prevented = event
-                .data()
-                .downcast::<web_sys::Event>()
-                .is_some_and(web_event_prevented);
-            #[cfg(not(target_arch = "wasm32"))]
-            let web_prevented = false;
-            if !event.default_action_enabled() || web_prevented {
+            if super::event_helpers::is_form_default_prevented(&event) {
                 return;
             }
             let text = event.value();
@@ -570,6 +499,9 @@ pub fn NumberInput(
             }
         },
         oncompositionend: move |event: CompositionEvent| {
+            if blocked() {
+                return;
+            }
             if let Some(handler) = oncompositionend {
                 handler.call(event.clone());
             }
@@ -627,20 +559,14 @@ pub fn NumberInput(
             }
         },
         onkeydown: move |event: KeyboardEvent| {
+            if blocked() {
+                return;
+            }
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
             let mods = event.modifiers();
-            #[cfg(target_arch = "wasm32")]
-            let web_prevented = event
-                .data()
-                .downcast::<web_sys::KeyboardEvent>()
-                .is_some_and(|e| e.default_prevented());
-            #[cfg(not(target_arch = "wasm32"))]
-            let web_prevented = false;
-            if !event.default_action_enabled()
-                || web_prevented
-                || is_disabled
+            if super::event_helpers::is_key_default_prevented(&event)
                 || is_readonly
                 || event.is_composing()
                 || mods.alt()
@@ -687,13 +613,17 @@ pub fn NumberInput(
     if let Some(onchange) = onchange {
         input_base.extend(attributes!(input { onchange }));
     }
-    #[cfg(target_arch = "wasm32")]
-    input_base.extend(attributes!(input {
-        initial_value: draft_text.clone(),
-        value: draft_text.clone(),
-    }));
-    #[cfg(not(target_arch = "wasm32"))]
-    input_base.push(Attribute::new("value", draft_text.clone(), None, false));
+    if controlled {
+        input_base.extend(attributes!(input { value: draft_text }));
+    } else if initial_finite.is_some() {
+        let initial_text = raw_text(initial_finite, &locale);
+        #[cfg(target_arch = "wasm32")]
+        input_base.extend(attributes!(input {
+            initial_value: initial_text
+        }));
+        #[cfg(not(target_arch = "wasm32"))]
+        input_base.push(Attribute::new("value", initial_text, None, false));
+    }
 
     let mut inner_filtered = inner_attrs;
     // Our aria-invalid merges invalid state with caller override above.
@@ -707,7 +637,7 @@ pub fn NumberInput(
             aria_describedby: aria_describedby.clone(),
             onmounted: mount_scrub,
             onpointerdown: move |event: PointerEvent| {
-                if is_disabled
+                if blocked()
                     || is_readonly
                     || parse_number_input(&draft.peek(), &locale_for_scrub_down).is_none()
                     || event.data().trigger_button() != Some(dioxus::html::input_data::MouseButton::Primary)
@@ -739,7 +669,7 @@ pub fn NumberInput(
                 let Some(mut drag) = gesture_move.get() else {
                     return;
                 };
-                if is_disabled || is_readonly {
+                if blocked() || is_readonly {
                     return;
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -787,6 +717,7 @@ pub fn NumberInput(
                 scrubbing.set(false);
             },
             onkeydown: move |event: KeyboardEvent| {
+                if blocked() || is_readonly { return; }
                 match event.key() {
                     Key::ArrowLeft => {
                         event.prevent_default();

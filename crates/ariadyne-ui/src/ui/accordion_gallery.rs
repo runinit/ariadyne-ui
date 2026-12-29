@@ -5,11 +5,8 @@ use crate::attributes::merge;
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
-
-static NEXT_GALLERY_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// An image and its expandable story.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,7 +26,7 @@ pub struct AccordionGalleryItem {
 }
 
 /// Panel arrangement above the mobile breakpoint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AccordionGalleryOrientation {
     /// Expand panels side by side.
     #[default]
@@ -55,12 +52,7 @@ pub fn AccordionGallery(
     orientation: AccordionGalleryOrientation,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| {
-        format!(
-            "cojeev-gallery-{}",
-            NEXT_GALLERY_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let id = crate::id::use_instance_id("cojeev-gallery");
     let (mount, stage) = crate::motion::use_motion_visibility();
     let panels = items.read();
     let count = panels.len();

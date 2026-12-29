@@ -10,7 +10,7 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Semantic tone of an [`Alert`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AlertVariant {
     /// Neutral beige surface.
     #[default]
@@ -52,7 +52,7 @@ impl AlertVariant {
 }
 
 /// Optional layout composition for an [`Alert`]. Omitting it keeps the default stamped card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AlertPresentation {
     /// Bordered note with an accent start rail.
     Note,
@@ -254,7 +254,7 @@ pub fn AlertActions(
 /// Dismiss button pinned to the corner of an [`Alert`].
 #[component]
 pub fn AlertClose(
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// Runs when clicked while enabled.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element.
@@ -274,7 +274,7 @@ pub fn AlertClose(
     if r#as.is_none() {
         base.extend(attributes!(button {
             r#type: "button",
-            disabled
+            disabled: disabled()
         }));
     }
     let merged = merge(vec![base, attributes]);

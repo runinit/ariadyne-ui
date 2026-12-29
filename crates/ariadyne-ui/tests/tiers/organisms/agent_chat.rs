@@ -161,6 +161,17 @@ fn options_require_valid_enabled_choice_before_confirming() {
     fn none_selected() -> Element {
         rsx! { AgentChatOptions { title: "Choose a format", options: sample_options() } }
     }
+    fn controlled_empty() -> Element {
+        let mut value = use_signal(|| None::<String>);
+        rsx! {
+            AgentChatOptions {
+                title: "Choose a format",
+                options: sample_options(),
+                value,
+                on_value_change: move |next: Option<String>| value.set(next),
+            }
+        }
+    }
     fn disabled_selected() -> Element {
         rsx! { AgentChatOptions { title: "Choose a format", options: sample_options(), value: Some("full".to_string()) } }
     }
@@ -172,7 +183,8 @@ fn options_require_valid_enabled_choice_before_confirming() {
     }
 
     for (name, app) in [
-        ("none", none_selected as fn() -> Element),
+        ("uncontrolled", none_selected as fn() -> Element),
+        ("controlled empty", controlled_empty),
         ("full", disabled_selected),
         ("missing", missing_selected),
     ] {

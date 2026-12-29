@@ -4,12 +4,13 @@
 //! [`PopoverPortal`] and [`PopoverTrigger`], plus [`Side`], [`Align`], [`Sticky`] and [`Padding`]
 //! re-exported from [`crate::position`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` rather than
+//! Per D5 and D6, this module uses the shared controlled state hook rather than
 //! wrapping `dioxus_primitives::popover::PopoverRoot`. `PopoverRoot` inserts an extra wrapper
 //! `<div>`, defaults to `is_modal = true`, forces `aria-modal="true"` and `aria-labelledby`, uses
 //! `document::eval` for focus trapping, and lacks `PopoverAnchor`, `PopoverClose`, `as` slot
 //! forwarding, collision-aware positioning, and top-layer (`popover="manual"`) presentation.
 
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -23,15 +24,13 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 pub use crate::position::{Align, Padding, Side, Sticky};
 
 const BROWSER: bool = cfg!(target_arch = "wasm32");
-static NEXT_POPOVER_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[derive(Clone, Copy)]
 struct PopoverContext {
@@ -60,7 +59,8 @@ fn state_str(open: bool) -> &'static str {
 #[component]
 pub fn Popover(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -72,12 +72,9 @@ pub fn Popover(
     modal: bool,
     children: Element,
 ) -> Element {
-    let content_id = use_hook(|| {
-        let id = NEXT_POPOVER_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-popover-{id}")
-    });
+    let content_id = crate::id::use_instance_id("cojeev-popover");
     let content_id = use_memo(move || content_id.clone());
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let toggle = use_callback(move |()| {
         let next = !*open.peek();
         set_open.call(next);
@@ -107,6 +104,11 @@ pub fn Popover(
 /// Button that opens and closes the popover, acting as its default anchor.
 #[component]
 pub fn PopoverTrigger(
+    /// Block activation while disabled.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Runs before toggling. Prevent the default action to cancel.
+    onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, receiving slot attributes and children.
     r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
@@ -123,12 +125,16 @@ pub fn PopoverTrigger(
             .map(|el| el.clone().unchecked_into::<HtmlElement>());
         ctx.trigger.set(el);
     });
-    let on_click = use_callback(move |_: MouseEvent| {
+    let on_click = use_callback(move |event: MouseEvent| {
+        if !super::dialog::allow_dialog_click(disabled, onclick, event) {
+            return;
+        }
         ctx.toggle.call(());
     });
 
     let base = attributes!(button {
         r#type: "button",
+        disabled: disabled(),
         aria_haspopup: "dialog",
         aria_expanded: if is_open { "true" } else { "false" },
         aria_controls: controls,

@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface emphasis of a [`Card`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CardVariant {
     /// Standard elevated paper surface.
     #[default]
@@ -55,7 +55,7 @@ impl CardVariant {
 }
 
 /// Padding and corner density of a [`Card`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CardSize {
     /// Standard card padding and radius.
     #[default]
@@ -65,7 +65,7 @@ pub enum CardSize {
 }
 
 /// Structural layout composition of a [`Card`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardAppearance {
     /// Two-column cover paired with reading detail.
     Editorial,
@@ -267,7 +267,7 @@ pub fn CardAction(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]
     r#type: ButtonType,

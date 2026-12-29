@@ -59,7 +59,7 @@ fn default_pages_mode_renders_seven_slot_window_and_boundaries() {
 fn middle_and_end_pages_shift_window_and_disable_next_at_end() {
     let middle = render(|| {
         rsx! {
-            Pagination { page: 6, total_pages: 12 }
+            Pagination { page: 6usize, total_pages: 12 }
         }
     });
     assert_has(
@@ -81,7 +81,7 @@ fn middle_and_end_pages_shift_window_and_disable_next_at_end() {
 
     let end = render(|| {
         rsx! {
-            Pagination { page: 12, total_pages: 12 }
+            Pagination { page: 12usize, total_pages: 12 }
         }
     });
     assert_has(
@@ -100,7 +100,7 @@ fn middle_and_end_pages_shift_window_and_disable_next_at_end() {
 fn zero_total_pages_clamps_to_one_and_disables_both_arrows() {
     let html = render(|| {
         rsx! {
-            Pagination { page: 5, total_pages: 0 }
+            Pagination { page: 5usize, total_pages: 0 }
         }
     });
     assert_has(&html, &[r#"data-pages="1""#, r#"data-page="1""#]);
@@ -112,7 +112,7 @@ fn chapter_appearance_renders_padded_progress_readout() {
     let html = render(|| {
         rsx! {
             Pagination {
-                page: 3,
+                page: 3usize,
                 total_pages: 12,
                 appearance: PaginationAppearance::Chapter,
             }

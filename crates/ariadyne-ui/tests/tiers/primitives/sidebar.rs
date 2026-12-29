@@ -179,11 +179,38 @@ fn provider_shares_state_with_sidebar_and_hook() {
 }
 
 #[test]
+fn sidebar_inherits_controlled_closed_provider_with_disabled_trigger() {
+    let html = render(|| {
+        let open = use_signal(|| false);
+        let disabled = use_signal(|| true);
+        rsx! {
+            SidebarProvider { open,
+                Sidebar {
+                    SidebarTrigger { disabled }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-state="collapsed""#,
+            r#"data-slot="sidebar-trigger""#,
+            r#"aria-expanded="false""#,
+            r#"aria-label="Expand the rail""#,
+            r#"data-state="disabled""#,
+            r#"aria-disabled="true""#,
+            " disabled=true",
+        ],
+    );
+}
+
+#[test]
 fn controlled_sidebar_and_caller_overrides() {
     fn app() -> Element {
         rsx! {
             Sidebar {
-                open: Some(false),
+                open: false,
                 id: "custom-rail",
                 class: "my-rail",
                 SidebarContent { aria_label: "Custom nav",

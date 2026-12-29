@@ -13,7 +13,7 @@ fn input_otp_renders_slots_separator_and_input_attributes() {
             InputOTP {
                 id: "otp",
                 max_length: 6,
-                default_value: "123".to_string(),
+                default_value: "123",
                 "aria-label": "Verification code",
                 InputOTPGroup {
                     InputOTPSlot { index: 0 }
@@ -64,6 +64,27 @@ fn input_otp_renders_slots_separator_and_input_attributes() {
         !html.contains("data-input-otp-placeholder-shown"),
         "non-empty input must omit data-input-otp-placeholder-shown: {html}"
     );
+}
+
+#[test]
+fn controlled_empty_code_overrides_default() {
+    let html = render(|| {
+        let mut value = use_signal(String::new);
+        rsx! {
+            InputOTP {
+                max_length: 4,
+                value,
+                default_value: "1234",
+                on_value_change: move |next: String| value.set(next),
+                aria_label: "Verification code",
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[r#"value="""#, r#"data-input-otp-placeholder-shown="true""#],
+    );
+    assert_lacks(&html, &[r#"value="1234""#]);
 }
 
 #[test]

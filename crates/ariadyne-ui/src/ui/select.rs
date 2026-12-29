@@ -4,7 +4,7 @@
 //! [`SelectScrollDownButton`], [`SelectScrollUpButton`], [`SelectSeparator`], [`SelectTrigger`],
 //! and [`SelectValue`], plus [`SelectPosition`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::select::Select`. Primitives' `Select` requires explicit `index`
 //! props on every option, wraps the root in a `<div>`, lacks top-layer (`popover="manual"`)
 //! collision-aware positioning, omits `data-slot`/`data-part`/`data-highlighted`/`data-placeholder`
@@ -20,9 +20,10 @@
 //! than arbitrary rich JSX nodes.
 
 use super::{
-    AnimatedIcon, ControlRadius, FieldAppearance, Icon, IconMotion, IconSize, ItemAdornment,
-    ItemAdornmentValue, ScrollAreaList, ScrollDirection, StateChevron, icons,
+    AnimatedIcon, ControlRadius, Direction, FieldAppearance, Icon, IconMotion, IconSize,
+    ItemAdornment, ItemAdornmentValue, ScrollAreaList, StateChevron, icons,
 };
+use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -35,8 +36,7 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, Node};
 
@@ -44,8 +44,6 @@ use web_sys::{HtmlElement, Node};
 use crate::motion::browser::{dom, timer};
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
-#[cfg(target_arch = "wasm32")]
-use web_sys::HtmlFormElement;
 
 const BROWSER: bool = cfg!(target_arch = "wasm32");
 const SELECT_VIEWPORT_STYLE_CSS: &str = "[data-radix-select-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-select-viewport]::-webkit-scrollbar{display:none}";
@@ -55,7 +53,6 @@ const TYPEAHEAD_TIMEOUT_MS: f64 = 1000.0;
 const SCROLL_STEP_PX: f64 = 5.0;
 #[cfg(target_arch = "wasm32")]
 const SCROLL_INTERVAL_MS: f64 = 50.0;
-static NEXT_SELECT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Placement strategy for [`SelectContent`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -67,7 +64,7 @@ pub enum SelectPosition {
     ItemAligned,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum OpenEdge {
     SelectedOrFirst,
     Last,
@@ -98,7 +95,7 @@ struct SelectContext {
     disabled: ReadSignal<bool>,
     required: bool,
     has_name: bool,
-    dir: ScrollDirection,
+    dir: Memo<Direction>,
     pointer: Signal<bool>,
     trigger_width: Signal<i32>,
     trigger_el: Signal<Option<HtmlElement>>,
@@ -108,7 +105,6 @@ struct SelectContext {
     highlighted: Signal<Option<String>>,
     open_edge: Signal<OpenEdge>,
     interacted_outside: Signal<bool>,
-    resetting: Signal<bool>,
     handled_pointer_down: Signal<bool>,
     typeahead_buffer: Signal<String>,
     #[cfg(target_arch = "wasm32")]
@@ -126,21 +122,6 @@ struct ScrollStateContext {
     viewport: Signal<Option<HtmlElement>>,
     can_scroll_up: Signal<bool>,
     can_scroll_down: Signal<bool>,
-}
-
-#[cfg(target_arch = "wasm32")]
-struct FormResetGuard {
-    _listener: dom::Listener,
-    timer: Rc<RefCell<Option<timer::Timer>>>,
-    resetting: Signal<bool>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for FormResetGuard {
-    fn drop(&mut self) {
-        self.timer.borrow_mut().take();
-        let _ = self.resetting.try_write().map(|mut r| *r = false);
-    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -301,13 +282,6 @@ fn find_typeahead_match(
 
 fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
-}
-
-fn dir_str(dir: ScrollDirection) -> &'static str {
-    match dir {
-        ScrollDirection::Ltr => "ltr",
-        ScrollDirection::Rtl => "rtl",
-    }
 }
 
 fn register_label(mut labels: Signal<Vec<(String, String)>>, value: &str, label: &str) {
@@ -562,9 +536,10 @@ fn clear_typeahead(mut ctx: SelectContext) {
 }
 
 fn select_value_and_close(mut ctx: SelectContext, next: String) {
-    if !*ctx.resetting.peek() && next != *ctx.value.peek() {
-        ctx.set_value.call(next);
+    if *ctx.disabled.peek() {
+        return;
     }
+    ctx.set_value.call(next);
     ctx.handled_pointer_down.set(false);
     ctx.interacted_outside.set(false);
     ctx.set_open.call(false);
@@ -661,17 +636,17 @@ fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
 #[component]
 pub fn Select(
     /// Controlled selected value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
     #[props(default, into)]
     default_value: Option<String>,
     /// Called when the selected value changes.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Controlled open state.
-    #[props(default)]
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -692,35 +667,21 @@ pub fn Select(
     form: Option<String>,
     /// Writing direction for trigger, popup, and scrollport.
     #[props(default)]
-    dir: ScrollDirection,
+    dir: Option<Direction>,
     /// Attributes forwarded to the `span.v-menuhost` root container.
     #[props(default)]
     container_attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let content_id_str = use_hook(|| {
-        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-select-{id}")
-    });
+    let dir = super::menu_shared::use_menu_direction(dir);
+    let content_id_str = crate::id::use_instance_id("cojeev-select");
     let content_id = use_memo(move || content_id_str.clone());
 
-    let initial_value = use_hook(|| {
-        value
-            .peek()
-            .clone()
-            .or_else(|| default_value.clone())
-            .unwrap_or_default()
-    });
-    #[cfg(target_arch = "wasm32")]
-    let initial_value_for_reset = initial_value.clone();
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = initial_value;
-    #[cfg(target_arch = "wasm32")]
-    let is_controlled_value = value.peek().is_some();
-
-    let (current_value, set_value_inner) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
-    let (is_open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (selected, set_value_inner, reset) =
+        use_controlled_resettable(value, default_value, on_value_change);
+    let current_value = use_memo(move || selected().unwrap_or_default());
+    let (is_open, set_open) =
+        super::menu_shared::use_menu_open(open, default_open, on_open_change, disabled);
 
     let pointer = use_signal(|| false);
     let trigger_width = use_signal(|| 0i32);
@@ -731,21 +692,17 @@ pub fn Select(
     let highlighted = use_signal(|| None::<String>);
     let open_edge = use_signal(|| OpenEdge::SelectedOrFirst);
     let interacted_outside = use_signal(|| false);
-    let resetting = use_signal(|| false);
     let handled_pointer_down = use_signal(|| false);
     let typeahead_buffer = use_signal(String::new);
     #[cfg(target_arch = "wasm32")]
     let typeahead_timer = use_signal(|| None::<Rc<RefCell<Option<timer::Timer>>>>);
 
     let mut host_el = use_signal(|| None::<HtmlElement>);
-    #[cfg_attr(not(target_arch = "wasm32"), expect(unused_mut))]
-    let mut is_form_control = use_signal(|| false);
-
     let set_value = use_callback(move |next: String| {
-        if *resetting.peek() || next == *current_value.peek() {
+        if *disabled.peek() || next == *current_value.peek() {
             return;
         }
-        set_value_inner.call(next);
+        set_value_inner.call(Some(next));
     });
 
     let has_name = name.is_some();
@@ -768,7 +725,6 @@ pub fn Select(
         highlighted,
         open_edge,
         interacted_outside,
-        resetting,
         handled_pointer_down,
         typeahead_buffer,
         #[cfg(target_arch = "wasm32")]
@@ -783,64 +739,8 @@ pub fn Select(
         }
     });
 
-    // Associate with the enclosing or referenced HTML form for reset restoration and FormData.
-    #[cfg(target_arch = "wasm32")]
-    let form_id = form.clone();
-    let mut reset_guard = use_hook(|| CopyValue::new(None::<ResetGuardHolder>));
-    use_effect(move || {
-        reset_guard.set(None);
-        let Some(_host) = host_el() else {
-            return;
-        };
-        #[cfg(target_arch = "wasm32")]
-        if BROWSER {
-            let form_node = if let Some(ref fid) = form_id {
-                dom::document().and_then(|d| d.get_element_by_id(fid))
-            } else {
-                _host.closest("form").ok().flatten()
-            };
-            let form_el = form_node.and_then(|n| n.dyn_into::<HtmlFormElement>().ok());
-            let has_form = form_el.is_some();
-            if *is_form_control.peek() != has_form {
-                is_form_control.set(has_form);
-            }
-            if let Some(form_el) = form_el {
-                let timer_slot: Rc<RefCell<Option<timer::Timer>>> = Rc::default();
-                let timer_for_listener = timer_slot.clone();
-                let initial = initial_value_for_reset.clone();
-                let mut resetting_sig = ctx.resetting;
-                let current_val_sig = ctx.value;
-                let set_val = set_value_inner;
-                let controlled = is_controlled_value;
-                let on_change = on_value_change;
-                let listener = dom::listen(&form_el, "reset", move |event: web_sys::Event| {
-                    let _ = resetting_sig.try_write().map(|mut r| *r = true);
-                    timer_for_listener.borrow_mut().take();
-                    let event_copy = event.clone();
-                    let initial = initial.clone();
-                    let slot_inner = timer_for_listener.clone();
-                    *timer_for_listener.borrow_mut() = Some(timer::after(0.0, move || {
-                        if !event_copy.default_prevented()
-                            && current_val_sig.peek().as_str() != initial.as_str()
-                        {
-                            if !controlled {
-                                set_val.call(initial.clone());
-                            } else {
-                                on_change.call(initial.clone());
-                            }
-                        }
-                        let _ = resetting_sig.try_write().map(|mut r| *r = false);
-                        slot_inner.borrow_mut().take();
-                    }));
-                });
-                reset_guard.set(Some(ResetGuardHolder(FormResetGuard {
-                    _listener: listener,
-                    timer: timer_slot,
-                    resetting: ctx.resetting,
-                })));
-            }
-        }
-    });
+    let reset_host = use_hook(|| ReadSignal::from(host_el));
+    crate::form::use_form_reset(reset_host, form.clone(), reset);
 
     let mount_host = use_callback(move |event: MountedEvent| {
         let el = event
@@ -850,7 +750,6 @@ pub fn Select(
         host_el.set(el);
     });
 
-    let show_hidden_select = name.is_some() && (form.is_some() || is_form_control());
     let registered_options = (ctx.options)();
     let selected_val = (ctx.value)();
     let base = attributes!(span {
@@ -866,7 +765,7 @@ pub fn Select(
         span { ..merged,
             {children}
         }
-        if show_hidden_select {
+        if name.is_some() {
             select {
                 "aria-hidden": "true",
                 tabindex: "-1",
@@ -876,6 +775,9 @@ pub fn Select(
                 form: form.clone(),
                 value: selected_val.clone(),
                 style: "position:absolute;border:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;overflow-wrap:normal",
+                if selected_val.is_empty() {
+                    option { value: "", selected: true, disabled: true }
+                }
                 if registered_options.is_empty() && !selected_val.is_empty() {
                     option { value: selected_val.clone(), selected: true, "{selected_val}" }
                 } else {
@@ -893,14 +795,6 @@ pub fn Select(
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-struct ResetGuardHolder(
-    #[expect(dead_code, reason = "keeps form reset listener alive")] FormResetGuard,
-);
-
-#[cfg(not(target_arch = "wasm32"))]
-struct ResetGuardHolder;
-
 /// Button that opens and closes the select menu, acting as its positioning anchor.
 #[component]
 pub fn SelectTrigger(
@@ -912,11 +806,11 @@ pub fn SelectTrigger(
     #[props(default)]
     disabled: ReadSignal<bool>,
     /// Optional pointer-down handler chained before the trigger's open logic.
-    on_pointer_down: Option<EventHandler<PointerEvent>>,
+    onpointerdown: Option<EventHandler<PointerEvent>>,
     /// Optional key-down handler chained before the trigger's keyboard logic.
-    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Optional click handler chained before the trigger's toggle logic.
-    on_click: Option<EventHandler<MouseEvent>>,
+    onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -967,8 +861,19 @@ pub fn SelectTrigger(
     });
 
     let handle_pointer_down = use_callback(move |event: PointerEvent| {
-        if let Some(handler) = on_pointer_down {
+        if *ctx.disabled.peek() || *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onpointerdown {
             handler.call(event.clone());
+        }
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            super::menu_shared::suppress_trailing_click(
+                &event,
+                ctx.handled_pointer_down,
+                reset_guard,
+            );
+            return;
         }
         let pointer_type = event.pointer_type();
         let mut state = TriggerGestureState {
@@ -979,9 +884,6 @@ pub fn SelectTrigger(
             if *ctx.handled_pointer_down.peek() {
                 ctx.handled_pointer_down.set(false);
             }
-        }
-        if !event.propagates() {
-            return;
         }
         let primary = event
             .trigger_button()
@@ -1018,8 +920,14 @@ pub fn SelectTrigger(
     });
 
     let handle_click = use_callback(move |event: MouseEvent| {
-        if let Some(handler) = on_click {
+        if *ctx.disabled.peek() || *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onclick {
             handler.call(event.clone());
+        }
+        if super::event_helpers::is_mouse_default_prevented(&event) {
+            return;
         }
         let mut state = TriggerGestureState {
             handled_pointer_down: *ctx.handled_pointer_down.peek(),
@@ -1040,16 +948,19 @@ pub fn SelectTrigger(
     });
 
     let handle_key_down = use_callback(move |event: KeyboardEvent| {
-        if let Some(handler) = on_key_down {
+        if *ctx.disabled.peek() || *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onkeydown {
             handler.call(event.clone());
+        }
+        if super::event_helpers::is_key_default_prevented(&event) {
+            return;
         }
         ctx.pointer.set(false);
         if *ctx.handled_pointer_down.peek() {
             ctx.handled_pointer_down.set(false);
             reset_guard.set(None);
-        }
-        if is_disabled {
-            return;
         }
         if *ctx.open.peek() {
             if matches!(event.key(), Key::Tab) {
@@ -1132,7 +1043,7 @@ pub fn SelectTrigger(
         aria_expanded: if is_open { "true" } else { "false" },
         aria_required: ctx.required.then_some("true"),
         aria_autocomplete: "none",
-        dir: dir_str(ctx.dir),
+        dir: (ctx.dir)().as_str(),
         "data-state": state_str(is_open),
         disabled: is_disabled,
         "data-disabled": is_disabled.then_some("true"),
@@ -1237,9 +1148,9 @@ pub fn SelectContent(
     #[props(default)]
     force_mount: bool,
     /// Optional key-down handler invoked before internal keyboard navigation.
-    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Optional pointer-move handler invoked before updating pointer interaction mode.
-    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -1272,8 +1183,8 @@ pub fn SelectContent(
             sticky,
             hide_when_detached,
             force_mount,
-            on_key_down,
-            on_pointer_move,
+            onkeydown,
+            onpointermove,
             on_exit_complete: move |()| {
                 if !force_mount && !*ctx.open.peek() {
                     mounted.set(false);
@@ -1296,8 +1207,8 @@ fn SelectContentInner(
     sticky: Sticky,
     hide_when_detached: bool,
     force_mount: bool,
-    on_key_down: Option<EventHandler<KeyboardEvent>>,
-    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
     on_exit_complete: Callback<()>,
     attributes: Vec<Attribute>,
     children: Element,
@@ -1330,7 +1241,7 @@ fn SelectContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: ctx.dir == ScrollDirection::Rtl,
+        rtl: (ctx.dir)() == Direction::Rtl,
     });
 
     use_overlay_position(
@@ -1492,8 +1403,14 @@ fn SelectContentInner(
     );
 
     let handle_key_down = use_callback(move |event: KeyboardEvent| {
-        if let Some(handler) = on_key_down {
+        if *ctx.disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onkeydown {
             handler.call(event.clone());
+        }
+        if super::event_helpers::is_key_default_prevented(&event) {
+            return;
         }
         ctx.pointer.set(false);
         if matches!(event.key(), Key::Tab) {
@@ -1505,8 +1422,14 @@ fn SelectContentInner(
     });
 
     let handle_pointer_move = use_callback(move |event: PointerEvent| {
-        if let Some(handler) = on_pointer_move {
+        if *ctx.disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onpointermove {
             handler.call(event.clone());
+        }
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            return;
         }
         if event.pointer_type() == "mouse" && !*ctx.pointer.peek() {
             ctx.pointer.set(true);
@@ -1535,7 +1458,7 @@ fn SelectContentInner(
         id: (ctx.content_id)(),
         role: "listbox",
         tabindex: "-1",
-        dir: dir_str(ctx.dir),
+        dir: (ctx.dir)().as_str(),
         "data-slot": "select-content",
         "data-part": "content",
         "data-state": state_str(is_open),
@@ -1568,14 +1491,14 @@ fn SelectContentInner(
     rsx! {
         div {
             "data-radix-popper-content-wrapper": "",
-            dir: dir_str(ctx.dir),
+            dir: (ctx.dir)().as_str(),
             popover: "manual",
             onmounted: on_wrapper_mount,
             div { ..merged,
                 SelectScrollUpButton {}
                 ScrollAreaList {
                     max_height: "min(320px, calc(var(--radix-select-content-available-height, 60dvh) - 24px))".to_string(),
-                    dir: ctx.dir,
+                    dir: (ctx.dir)(),
                     viewport_attributes: vp_attrs,
                     viewport_wrapper: Some(viewport_wrapper),
                     {children}
@@ -1620,33 +1543,33 @@ pub fn SelectItem(
     #[props(default, into)]
     description: Option<String>,
     /// Optional pointer-move handler chained before highlight updates.
-    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
     /// Optional pointer-up handler chained before selection commit.
-    on_pointer_up: Option<EventHandler<PointerEvent>>,
+    onpointerup: Option<EventHandler<PointerEvent>>,
     /// Optional click handler chained before selection commit.
-    on_click: Option<EventHandler<MouseEvent>>,
+    onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let mut ctx = use_context::<SelectContext>();
     let morph_mount = use_morph(MorphCategory::Nav);
 
+    let id = crate::id::use_instance_uid();
     let (text_id, desc_id) = use_hook(|| {
-        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
         (
             format!("cojeev-select-item-text-{id}"),
             format!("cojeev-select-item-desc-{id}"),
         )
     });
 
-    let is_disabled = disabled();
+    let is_disabled = (ctx.disabled)() || disabled();
     let is_selected = (ctx.value)() == value;
     let is_highlighted = (ctx.highlighted)().as_deref() == Some(value.as_str());
     let has_description = description.is_some();
 
     let mut item_el = use_signal(|| None::<HtmlElement>);
     let mut text_el = use_signal(|| None::<HtmlElement>);
-    let mut pointer_committed = use_hook(|| CopyValue::new(false));
+    let mut suppress_click = use_hook(|| CopyValue::new(false));
 
     let item_value_for_reg = value.clone();
     let explicit_label = text_value.clone();
@@ -1723,10 +1646,16 @@ pub fn SelectItem(
 
     let value_for_move = value.clone();
     let handle_pointer_move = use_callback(move |event: PointerEvent| {
-        if let Some(handler) = on_pointer_move {
+        if *ctx.disabled.peek() || *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onpointermove {
             handler.call(event.clone());
         }
-        if is_disabled || event.pointer_type() != "mouse" {
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            return;
+        }
+        if event.pointer_type() != "mouse" {
             return;
         }
         if !*ctx.pointer.peek() {
@@ -1752,24 +1681,30 @@ pub fn SelectItem(
 
     let value_for_up = value.clone();
     let handle_pointer_up = use_callback(move |event: PointerEvent| {
-        if let Some(handler) = on_pointer_up {
-            handler.call(event.clone());
-        }
-        if is_disabled {
+        if *ctx.disabled.peek() || *disabled.peek() {
             return;
         }
-        if event.pointer_type() == "mouse" {
-            pointer_committed.set(true);
+        if let Some(handler) = onpointerup {
+            handler.call(event.clone());
+        }
+        let vetoed = super::event_helpers::is_pointer_default_prevented(&event);
+        let mouse = event.pointer_type() == "mouse";
+        suppress_click.set(vetoed || mouse);
+        if mouse && !vetoed {
             select_value_and_close(ctx, value_for_up.clone());
         }
     });
 
     let value_for_click = value.clone();
     let handle_click = use_callback(move |event: MouseEvent| {
-        if let Some(handler) = on_click {
+        if *ctx.disabled.peek() || *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onclick {
             handler.call(event.clone());
         }
-        if pointer_committed.replace(false) || is_disabled {
+        if suppress_click.replace(false) || super::event_helpers::is_mouse_default_prevented(&event)
+        {
             return;
         }
         select_value_and_close(ctx, value_for_click.clone());
@@ -1833,10 +1768,7 @@ pub fn SelectGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let label_id_str = use_hook(|| {
-        let id = NEXT_SELECT_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-select-group-{id}")
-    });
+    let label_id_str = crate::id::use_instance_id("cojeev-select-group");
     let label_id = use_memo(move || label_id_str.clone());
     use_context_provider(|| GroupContext { label_id });
 
@@ -2013,6 +1945,35 @@ struct ScrollTimerHolder;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controlled_empty_uses_placeholder_and_inherits_direction_unless_overridden() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                crate::ui::DirectionProvider { dir: Direction::Rtl,
+                    Select { value: Controlled::Value(None::<String>), default_value: "daily",
+                        SelectTrigger { SelectValue { placeholder: "Choose a day" } }
+                    }
+                    Select { dir: Direction::Ltr, default_value: "daily",
+                        SelectTrigger { SelectValue {} }
+                    }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let mut triggers = html.split("<button").skip(1);
+        let inherited = triggers.next().unwrap();
+        assert!(
+            inherited.contains(r#"dir="rtl""#) && inherited.contains("Choose a day"),
+            "{html}"
+        );
+        let local = triggers.next().unwrap();
+        assert!(
+            local.contains(r#"dir="ltr""#) && local.contains("daily"),
+            "{html}"
+        );
+    }
     use crate::ui::ItemAdornmentConfig;
 
     #[test]

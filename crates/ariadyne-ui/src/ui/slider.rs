@@ -1,13 +1,15 @@
 //! Adjusts one or more numeric values by moving labeled thumbs along a track.
 //!
-//! Uses [`dioxus_primitives::use_controlled`] directly instead of wrapping
+//! Uses the shared resettable state hook with a custom track instead of wrapping
 //! `dioxus_primitives::slider`, because the primitive emits a `<div role="group">` with
 //! `<button>` thumbs limited to 1–2 values and omits Radix's `<span>` DOM structure,
 //! `minStepsBetweenThumbs`, RTL/inversion math, `Home`/`End`/`PageUp`/`PageDown` navigation,
 //! thumb edge-offset transforms, and hidden `<input>` form controls.
 
 use crate::{
+    Controlled,
     attributes::merge,
+    controlled::use_controlled_resettable,
     motion::{
         BROWSER,
         animation::Transition,
@@ -19,10 +21,15 @@ use crate::{
         shapes::push_short,
         use_behaviour, use_choreography, use_motion_visibility,
     },
-    ui::progress::organic_line_path,
+    ui::{
+        Direction,
+        event_helpers::{is_key_default_prevented, is_pointer_default_prevented},
+        progress::organic_line_path,
+        resolve_direction, use_direction,
+    },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -31,7 +38,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{FocusOptions, HtmlElement};
 
 /// Fill colour variant of a [`Slider`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SliderVariant {
     /// Standard pink filled rail with ink thumb (pink in dark mode).
     #[default]
@@ -50,7 +57,7 @@ impl SliderVariant {
 }
 
 /// Visual geometry of a [`Slider`] track.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SliderAppearance {
     /// Filled organic pill contour that flexes with travel speed.
     #[default]
@@ -75,7 +82,7 @@ impl SliderAppearance {
 }
 
 /// Axis along which a [`Slider`] moves.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SliderOrientation {
     /// Left-to-right (or right-to-left in RTL) horizontal track.
     #[default]
@@ -93,22 +100,66 @@ impl SliderOrientation {
     }
 }
 
-/// Reading direction of a horizontal [`Slider`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SliderDir {
-    /// Left to right.
-    #[default]
-    Ltr,
-    /// Right to left.
-    Rtl,
+/// Inclusive bounds and step size for a [`Slider`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderRange {
+    min: f64,
+    max: f64,
+    step: f64,
 }
 
-impl SliderDir {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
+impl SliderRange {
+    /// Orders the endpoints, replacing non-finite bounds with 0 and 100 respectively.
+    #[must_use]
+    pub fn new(min: f64, max: f64) -> Self {
+        let (min, max) = normalize_bounds(min, max);
+        Self {
+            min,
+            max,
+            step: 1.0,
         }
+    }
+
+    /// Sets the increment. A non-positive or non-finite step falls back to 1.
+    #[must_use]
+    pub fn with_step(self, step: f64) -> Self {
+        let step = if step.is_finite() && step > 0.0 {
+            step
+        } else {
+            1.0
+        };
+        Self { step, ..self }
+    }
+
+    /// Lowest selectable value.
+    #[must_use]
+    pub const fn min(self) -> f64 {
+        self.min
+    }
+
+    /// Highest selectable value.
+    #[must_use]
+    pub const fn max(self) -> f64 {
+        self.max
+    }
+
+    /// Increment relative to the lower bound.
+    #[must_use]
+    pub const fn step(self) -> f64 {
+        self.step
+    }
+}
+
+impl Default for SliderRange {
+    fn default() -> Self {
+        Self::new(0.0, 100.0)
+    }
+}
+
+impl From<std::ops::RangeInclusive<f64>> for SliderRange {
+    fn from(bounds: std::ops::RangeInclusive<f64>) -> Self {
+        let (min, max) = bounds.into_inner();
+        Self::new(min, max)
     }
 }
 
@@ -282,14 +333,14 @@ pub(crate) fn slider_rubber_path(width: f64, height: f64, extent: f64, velocity:
 pub(crate) fn slider_screen_velocity(
     velocity: f64,
     orientation: SliderOrientation,
-    dir: SliderDir,
+    dir: Direction,
     inverted: bool,
 ) -> f64 {
     let axis = match orientation {
         SliderOrientation::Vertical => -1.0,
         SliderOrientation::Horizontal => match dir {
-            SliderDir::Rtl => -1.0,
-            SliderDir::Ltr => 1.0,
+            Direction::Rtl => -1.0,
+            Direction::Ltr => 1.0,
         },
     };
     clamp_finite(velocity, -1.0, 1.0) * axis * if inverted { -1.0 } else { 1.0 }
@@ -760,8 +811,8 @@ impl<T: 'static> Drop for ClearSignalOnDrop<T> {
 #[component]
 pub fn Slider(
     /// Controlled thumb values.
-    #[props(default)]
-    value: ReadSignal<Option<Vec<f64>>>,
+    #[props(default, into)]
+    value: Controlled<Vec<f64>>,
     /// Initial thumb values when uncontrolled.
     #[props(default = vec![50.0])]
     default_value: Vec<f64>,
@@ -771,15 +822,9 @@ pub fn Slider(
     /// Called when a drag ends or a keyboard step commits.
     #[props(default)]
     on_value_commit: Callback<Vec<f64>>,
-    /// Minimum allowed value.
-    #[props(default = 0.0)]
-    min: f64,
-    /// Maximum allowed value.
-    #[props(default = 100.0)]
-    max: f64,
-    /// Step granularity between values.
-    #[props(default = 1.0)]
-    step: f64,
+    /// Bounds and increment. Accepts an inclusive range such as `0.0..=100.0`.
+    #[props(default, into)]
+    range: SliderRange,
     /// Minimum number of steps required between adjacent thumbs.
     #[props(default = 0.0)]
     min_steps_between_thumbs: f64,
@@ -788,13 +833,13 @@ pub fn Slider(
     orientation: SliderOrientation,
     /// Reading direction override for horizontal sliders.
     #[props(default)]
-    dir: Option<SliderDir>,
+    dir: Option<Direction>,
     /// Reverses the visual direction of values along the track.
     #[props(default)]
     inverted: bool,
     /// Prevents user interaction and renders the slider in its still disabled state.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Track fill colour variant.
     #[props(default)]
     variant: SliderVariant,
@@ -805,43 +850,42 @@ pub fn Slider(
     #[props(default)]
     thumb_label: Option<SliderThumbLabel>,
     /// Form field name. Multi-thumb sliders append `[]` matching Radix form submission.
-    #[props(default)]
+    #[props(default, into)]
     name: Option<String>,
     /// Associated `<form>` element id when rendered outside the form.
-    #[props(default)]
+    #[props(default, into)]
     form: Option<String>,
     /// Optional caller handler invoked before internal pointer-down handling.
     #[props(default)]
-    on_pointer_down: Option<EventHandler<PointerEvent>>,
+    onpointerdown: Option<EventHandler<PointerEvent>>,
     /// Optional caller handler invoked before internal pointer-move handling.
     #[props(default)]
-    on_pointer_move: Option<EventHandler<PointerEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
     /// Optional caller handler invoked before internal pointer-up handling.
     #[props(default)]
-    on_pointer_up: Option<EventHandler<PointerEvent>>,
+    onpointerup: Option<EventHandler<PointerEvent>>,
     /// Optional caller handler invoked before internal pointer-cancel handling.
     #[props(default)]
-    on_pointer_cancel: Option<EventHandler<PointerEvent>>,
+    onpointercancel: Option<EventHandler<PointerEvent>>,
     /// Optional caller handler invoked before internal lost-pointer-capture handling.
     #[props(default)]
-    on_lost_pointer_capture: Option<EventHandler<PointerEvent>>,
+    onlostpointercapture: Option<EventHandler<PointerEvent>>,
     /// Optional caller handler invoked before internal key-down handling.
     #[props(default)]
-    on_key_down: Option<EventHandler<KeyboardEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Additional attributes forwarded to the slider root `<span>`.
     #[props(extends = GlobalAttributes, extends = span)]
     attributes: Vec<Attribute>,
 ) -> Element {
-    let (min, max) = normalize_bounds(min, max);
-    let step = if step.is_finite() && step > 0.0 {
-        step
-    } else {
-        1.0
-    };
-    let (values_sig, set_values) = use_controlled(value, default_value, on_value_change);
+    let SliderRange { min, max, step } = range;
+    let uncontrolled = value.is_uncontrolled();
+    let (values_sig, set_values, reset) =
+        use_controlled_resettable(value, default_value, on_value_change);
     let values = values_sig();
     let vertical = orientation == SliderOrientation::Vertical;
-    let is_ltr = dir.unwrap_or(SliderDir::Ltr) == SliderDir::Ltr;
+    let show_dir = !vertical || dir.is_some();
+    let dir = resolve_direction(dir, use_direction());
+    let is_ltr = dir == Direction::Ltr;
     let start_from_default = if vertical {
         !inverted
     } else {
@@ -861,11 +905,13 @@ pub fn Slider(
 
     let choreography = use_choreography();
     let (watch_vis, stage) = use_motion_visibility();
-    let still = choreography().quiet || !stage().enabled || !stage().in_view || disabled;
+    let still = choreography().quiet || !stage().enabled || !stage().in_view || disabled();
 
     let mut pressed = use_signal(|| false);
     let mut moving_index = use_signal(|| 0usize);
     let mut root_el = use_signal(|| None::<HtmlElement>);
+    let reset_host = use_hook(|| ReadSignal::from(root_el));
+    crate::form::use_form_reset(reset_host, form.clone(), reset);
     let mut track_el = use_signal(|| None::<HtmlElement>);
     let mut is_form_control = use_signal(|| form.is_some());
     let thumb_sizes = use_signal(Vec::<f64>::new);
@@ -970,7 +1016,6 @@ pub fn Slider(
             let active_index = active_index.clone();
             let energy_lane = energy_lane.clone();
             let paint = paint.clone();
-            let root_el = root_el;
             move |(values, still, orientation, dir, inverted, min, max)| {
                 let prev = previous_values.replace(values.clone());
                 let changed: Vec<usize> = values
@@ -1003,22 +1048,8 @@ pub fn Slider(
                     lane.jump(0.0);
                     return;
                 }
-                let resolved_dir = dir.unwrap_or_else(|| {
-                    if BROWSER
-                        && let Some(el) = root_el.peek().as_ref()
-                        && el.computed("direction") == "rtl"
-                    {
-                        SliderDir::Rtl
-                    } else {
-                        SliderDir::Ltr
-                    }
-                });
-                let v = slider_screen_velocity(
-                    delta / (max - min) * 5.0,
-                    orientation,
-                    resolved_dir,
-                    inverted,
-                );
+                let v =
+                    slider_screen_velocity(delta / (max - min) * 5.0, orientation, dir, inverted);
                 lane.set(v);
                 let (stiffness, damping, mass) = RESPONSIVE;
                 lane.to(0.0, Transition::spring(stiffness, damping, mass), || {});
@@ -1060,7 +1091,9 @@ pub fn Slider(
                     .unwrap_or(at_index);
                 active_index.set(new_index);
                 if next != prev {
-                    *latest_values.borrow_mut() = next.clone();
+                    if uncontrolled {
+                        *latest_values.borrow_mut() = next.clone();
+                    }
                     focus_thumb(new_index, focus_visible);
                     set_values.call(next.clone());
                     if commit {
@@ -1182,8 +1215,14 @@ pub fn Slider(
         let update_values = update_values.clone();
         let value_from_pointer = value_from_pointer.clone();
         move |event: PointerEvent| {
-            if let Some(cb) = &on_pointer_down {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onpointerdown {
                 cb.call(event.clone());
+            }
+            if is_pointer_default_prevented(&event) {
+                return;
             }
             let data = event.data();
             let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
@@ -1200,11 +1239,8 @@ pub fn Slider(
             {
                 active_index.set(idx);
             }
-            if !pe.default_prevented() && !disabled && pe.button() == 0 {
+            if pe.button() == 0 {
                 pressed.set(true);
-            }
-            if disabled {
-                return;
             }
             if let Some(root) = root_el.peek().as_ref() {
                 let _ = root.set_pointer_capture(pe.pointer_id());
@@ -1238,10 +1274,16 @@ pub fn Slider(
         let update_values = update_values.clone();
         let value_from_pointer = value_from_pointer.clone();
         move |event: PointerEvent| {
-            if let Some(cb) = &on_pointer_move {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onpointermove {
                 cb.call(event.clone());
             }
-            if disabled || !drag_active.get() {
+            if is_pointer_default_prevented(&event) {
+                return;
+            }
+            if !drag_active.get() {
                 return;
             }
             let data = event.data();
@@ -1298,8 +1340,14 @@ pub fn Slider(
     let onpointerup = {
         let mut finish_pointer = finish_pointer.clone();
         move |event: PointerEvent| {
-            if let Some(cb) = &on_pointer_up {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onpointerup {
                 cb.call(event.clone());
+            }
+            if is_pointer_default_prevented(&event) {
+                return;
             }
             finish_pointer(&event, true);
         }
@@ -1308,8 +1356,14 @@ pub fn Slider(
     let onpointercancel = {
         let mut finish_pointer = finish_pointer.clone();
         move |event: PointerEvent| {
-            if let Some(cb) = &on_pointer_cancel {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onpointercancel {
                 cb.call(event.clone());
+            }
+            if is_pointer_default_prevented(&event) {
+                return;
             }
             finish_pointer(&event, false);
         }
@@ -1318,8 +1372,14 @@ pub fn Slider(
     let onlostpointercapture = {
         let mut finish_pointer = finish_pointer.clone();
         move |event: PointerEvent| {
-            if let Some(cb) = &on_lost_pointer_capture {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onlostpointercapture {
                 cb.call(event.clone());
+            }
+            if is_pointer_default_prevented(&event) {
+                return;
             }
             finish_pointer(&event, false);
         }
@@ -1330,10 +1390,13 @@ pub fn Slider(
         let latest_values = latest_values.clone();
         let update_values = update_values.clone();
         move |event: KeyboardEvent| {
-            if let Some(cb) = &on_key_down {
+            if *disabled.peek() {
+                return;
+            }
+            if let Some(cb) = &onkeydown {
                 cb.call(event.clone());
             }
-            if disabled {
+            if is_key_default_prevented(&event) {
                 return;
             }
             let key = event.key();
@@ -1402,11 +1465,8 @@ pub fn Slider(
     let caller_aria_describedby = attr_text(&attributes, "aria-describedby");
     let caller_aria_invalid = attr_text(&attributes, "aria-invalid");
 
-    let dir_attr = match (orientation, dir) {
-        (SliderOrientation::Horizontal, d) => Some(d.unwrap_or(SliderDir::Ltr).name()),
-        (SliderOrientation::Vertical, Some(d)) => Some(d.name()),
-        (SliderOrientation::Vertical, None) => None,
-    };
+    let dir_attr = show_dir.then_some(dir.as_str());
+    let disabled = disabled();
 
     // Truncate stale thumb slots if the number of thumbs shrinks.
     if thumb_els.borrow().len() > values.len() {
@@ -1614,7 +1674,8 @@ pub fn Slider(
                         if form_control {
                             input {
                                 key: "input-{index}",
-                                style: "display:none",
+                                r#type: "hidden",
+                                disabled,
                                 name: resolved_name.clone(),
                                 form: form.clone(),
                                 value: "{val_text}",
@@ -1751,27 +1812,27 @@ mod tests {
     #[test]
     fn slider_travel_follows_screen_direction_across_orientation_rtl_and_inversion() {
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Horizontal, SliderDir::Ltr, false),
+            slider_screen_velocity(0.4, SliderOrientation::Horizontal, Direction::Ltr, false),
             0.4
         );
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Horizontal, SliderDir::Rtl, false),
+            slider_screen_velocity(0.4, SliderOrientation::Horizontal, Direction::Rtl, false),
             -0.4
         );
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Horizontal, SliderDir::Ltr, true),
+            slider_screen_velocity(0.4, SliderOrientation::Horizontal, Direction::Ltr, true),
             -0.4
         );
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Horizontal, SliderDir::Rtl, true),
+            slider_screen_velocity(0.4, SliderOrientation::Horizontal, Direction::Rtl, true),
             0.4
         );
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Vertical, SliderDir::Ltr, false),
+            slider_screen_velocity(0.4, SliderOrientation::Vertical, Direction::Ltr, false),
             -0.4
         );
         assert_eq!(
-            slider_screen_velocity(0.4, SliderOrientation::Vertical, SliderDir::Rtl, true),
+            slider_screen_velocity(0.4, SliderOrientation::Vertical, Direction::Rtl, true),
             0.4
         );
     }
@@ -1811,6 +1872,39 @@ mod tests {
                     "length={length} extent={extent} shape=({w}, {h})"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn ranges_normalize_bounds_and_steps() {
+        let range = SliderRange::from(10.0..=2.0).with_step(0.25);
+        assert_eq!((range.min(), range.max(), range.step()), (2.0, 10.0, 0.25));
+        for invalid in [f64::NAN, f64::INFINITY, -1.0, 0.0] {
+            assert_eq!(
+                SliderRange::new(f64::NAN, f64::INFINITY).with_step(invalid),
+                SliderRange::default()
+            );
+        }
+    }
+
+    #[test]
+    fn inherits_direction_and_accepts_inclusive_ranges() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                crate::ui::DirectionProvider { dir: Direction::Rtl,
+                    Slider { range: 2.0..=10.0, default_value: vec![5.0], name: "speed", form: "settings" }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        for part in [
+            r#"dir="rtl""#,
+            r#"aria-valuemin="2""#,
+            r#"aria-valuemax="10""#,
+            r#"name="speed""#,
+        ] {
+            assert!(html.contains(part), "{html}");
         }
     }
 

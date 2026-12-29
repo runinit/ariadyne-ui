@@ -76,6 +76,14 @@ fn attr_is_true(attributes: &[Attribute], name: &str) -> bool {
         })
 }
 
+pub(super) fn controlled_text(value: crate::Controlled<String>) -> Option<String> {
+    match value {
+        crate::Controlled::Uncontrolled => None,
+        crate::Controlled::Value(text) => Some(text),
+        crate::Controlled::Signal(source) => Some(source()),
+    }
+}
+
 struct NativeInputProps {
     disabled: bool,
     current_value: Option<String>,
@@ -144,8 +152,8 @@ pub fn Input(
     #[props(default)]
     disabled: ReadSignal<bool>,
     /// Controlled text value. Omit for an uncontrolled `<input>`.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial value when uncontrolled.
     #[props(into)]
     default_value: Option<String>,
@@ -186,7 +194,7 @@ pub fn Input(
         &mut base,
         NativeInputProps {
             disabled,
-            current_value: value(),
+            current_value: controlled_text(value),
             default_value,
             oninput,
             onchange,
@@ -267,8 +275,8 @@ pub fn InputControl(
     #[props(default)]
     disabled: ReadSignal<bool>,
     /// Controlled text value. Omit for an uncontrolled `<input>`.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial value when uncontrolled.
     #[props(into)]
     default_value: Option<String>,
@@ -292,7 +300,7 @@ pub fn InputControl(
         &mut base,
         NativeInputProps {
             disabled: disabled(),
-            current_value: value(),
+            current_value: controlled_text(value),
             default_value,
             oninput,
             onchange,
@@ -343,7 +351,7 @@ pub fn InputAffix(
 pub fn InputClear(
     /// Disables the clear button.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Called after `onclick` unless `event.prevent_default()` was invoked.
     on_clear: Option<EventHandler<()>>,
     /// Called when the button is activated.
@@ -355,15 +363,7 @@ pub fn InputClear(
         if let Some(onclick) = onclick {
             onclick.call(event.clone());
         }
-        #[cfg(target_arch = "wasm32")]
-        let web_prevented = event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented());
-        #[cfg(not(target_arch = "wasm32"))]
-        let web_prevented = false;
-        if event.default_action_enabled()
-            && !web_prevented
+        if !super::event_helpers::is_mouse_default_prevented(&event)
             && let Some(on_clear) = on_clear
         {
             on_clear.call(());
@@ -387,5 +387,45 @@ pub fn InputClear(
             attributes: merge(vec![base, attributes]),
             {content}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Controlled,
+        ui::{NumberInput, Textarea},
+    };
+
+    #[test]
+    fn native_editors_distinguish_omitted_and_controlled_empty() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                Input {}
+                InputControl { value: "", default_value: "ignored" }
+                Textarea {}
+                Textarea { value: Controlled::Value(String::new()) }
+                NumberInput {}
+                NumberInput { value: Controlled::Value(None), default_value: 3.0 }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let editors: Vec<_> = html
+            .split('<')
+            .filter(|tag| tag.starts_with("input ") || tag.starts_with("textarea "))
+            .map(|tag| {
+                tag.split(" value=\"")
+                    .nth(1)
+                    .and_then(|s| s.split('"').next())
+            })
+            .collect();
+        assert_eq!(
+            editors,
+            [None, Some(""), None, Some(""), None, Some("")],
+            "{html}"
+        );
+        assert!(!html.contains("ignored") && !html.contains("aria-valuenow=\"3\""));
     }
 }

@@ -4,7 +4,7 @@
 //! [`DrawerFooter`], [`DrawerHeader`], [`DrawerOverlay`], [`DrawerPortal`], [`DrawerTitle`] and
 //! [`DrawerTrigger`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::dialog::DialogRoot`, keeping exact Radix DOM, top-layer
 //! (`popover="manual"`) presentation, `SlideBlock`/`Fade` flow motion, shared LIFO overlay stack
 //! routing, modal focus trapping and return, and ref-counted body scroll locking.
@@ -15,6 +15,7 @@
 //! close/unmount), and mark the scrim with `aria-hidden="true"` and `data-aria-hidden="true"`.
 
 use super::modal_shared::{ModalLifecycleConfig, use_modal_lifecycle};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -22,12 +23,9 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
-
-static NEXT_DRAWER_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[derive(Clone, Copy)]
 struct DrawerContext {
@@ -70,7 +68,8 @@ fn attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
 #[component]
 pub fn Drawer(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -83,13 +82,13 @@ pub fn Drawer(
     modal: bool,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_DRAWER_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-drawer-{base_id}"));
     let default_title_id = use_memo(move || format!("cojeev-drawer-{base_id}-title"));
     let default_description_id = use_memo(move || format!("cojeev-drawer-{base_id}-description"));
     let title_ids = use_signal(Vec::<String>::new);
     let description_ids = use_signal(Vec::<String>::new);
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let toggle = use_callback(move |()| {
         let next = !*open.peek();
         set_open.call(next);

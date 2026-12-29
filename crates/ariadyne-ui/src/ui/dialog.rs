@@ -4,7 +4,7 @@
 //! [`DialogFooter`], [`DialogHeader`], [`DialogOverlay`], [`DialogPortal`], [`DialogTitle`] and
 //! [`DialogTrigger`], plus [`DialogAppearance`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::dialog::DialogRoot`. `DialogRoot` inserts an extra wrapper `<div>`,
 //! forces `aria-labelledby`/`aria-describedby` unconditionally, loads a JavaScript focus trap via
 //! `document::Script` and `document::eval`, and lacks `DialogTrigger`, `DialogOverlay`,
@@ -17,10 +17,11 @@
 //! close/unmount), and mark the scrim with `aria-hidden="true"` and `data-aria-hidden="true"`.
 
 use super::{
-    Button, ButtonVariant, Icon, ScrollArea, ScrollAreaType, ScrollAreaVariant, ScrollDirection,
+    Button, ButtonVariant, Direction, Icon, ScrollArea, ScrollAreaType, ScrollAreaVariant,
     ScrollbarVariant, icons,
     modal_shared::{ModalLifecycleConfig, use_modal_lifecycle},
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -31,15 +32,12 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-static NEXT_DIALOG_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Visual surface approach for [`DialogContent`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DialogAppearance {
     /// Compact warm-paper slip for confirming a single choice.
     Confirmation,
@@ -100,7 +98,8 @@ fn attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
 #[component]
 pub fn Dialog(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -113,13 +112,13 @@ pub fn Dialog(
     modal: bool,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_DIALOG_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-dialog-{base_id}"));
     let default_title_id = use_memo(move || format!("cojeev-dialog-{base_id}-title"));
     let default_description_id = use_memo(move || format!("cojeev-dialog-{base_id}-description"));
     let title_ids = use_signal(Vec::<String>::new);
     let description_ids = use_signal(Vec::<String>::new);
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let toggle = use_callback(move |()| {
         let next = !*open.peek();
         set_open.call(next);
@@ -144,9 +143,29 @@ pub fn Dialog(
     rsx! { {children} }
 }
 
+pub(super) fn allow_dialog_click(
+    disabled: ReadSignal<bool>,
+    onclick: Option<EventHandler<MouseEvent>>,
+    event: MouseEvent,
+) -> bool {
+    if *disabled.peek() {
+        event.prevent_default();
+        return false;
+    }
+    if let Some(handler) = onclick {
+        handler.call(event.clone());
+    }
+    !super::event_helpers::is_mouse_default_prevented(&event) && !*disabled.peek()
+}
+
 /// Button that opens and closes the dialog.
 #[component]
 pub fn DialogTrigger(
+    /// Block activation while disabled.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Runs before toggling. Prevent the default action to cancel.
+    onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, receiving slot attributes and children.
     r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
@@ -163,7 +182,10 @@ pub fn DialogTrigger(
             .map(|el| el.clone().unchecked_into::<HtmlElement>());
         ctx.trigger.set(el);
     });
-    let on_click = use_callback(move |_: MouseEvent| {
+    let on_click = use_callback(move |event: MouseEvent| {
+        if !allow_dialog_click(disabled, onclick, event) {
+            return;
+        }
         if !*ctx.open.peek() && BROWSER {
             ctx.opener_focus.set(capture_active_element());
         }
@@ -172,6 +194,7 @@ pub fn DialogTrigger(
 
     let base = attributes!(button {
         r#type: "button",
+        disabled: disabled(),
         aria_haspopup: "dialog",
         aria_expanded: if is_open { "true" } else { "false" },
         aria_controls: controls,
@@ -449,7 +472,7 @@ fn DialogContentInner(
 pub fn DialogBody(
     #[props(default = ScrollAreaVariant::Plain)] variant: ScrollAreaVariant,
     #[props(default = ScrollAreaType::Always)] r#type: ReadSignal<ScrollAreaType>,
-    #[props(default)] dir: ReadSignal<ScrollDirection>,
+    #[props(default)] dir: Option<Direction>,
     /// Delay in milliseconds before scroll/hover scrollbars hide.
     #[props(default = 600)]
     scroll_hide_delay: u32,
@@ -474,6 +497,7 @@ pub fn DialogBody(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let dir = super::resolve_direction(dir, super::use_direction());
     let mut vp_attrs = viewport_attributes;
     if !vp_attrs.iter().any(|attr| attr.name == "tabindex") {
         vp_attrs.insert(0, Attribute::new("tabindex", "-1", None, false));
@@ -655,5 +679,73 @@ pub fn DialogClose(
             children,
         }),
         None => rsx! { button { ..merged, {children} } },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dioxus::html::{
+        HasMouseData, InteractionElementOffset, InteractionLocation, ModifiersInteraction,
+        PointerInteraction,
+        geometry::{ClientPoint, ElementPoint, PagePoint, ScreenPoint},
+        input_data::{MouseButton, MouseButtonSet},
+    };
+
+    struct Click;
+    impl InteractionLocation for Click {
+        fn client_coordinates(&self) -> ClientPoint {
+            ClientPoint::zero()
+        }
+        fn screen_coordinates(&self) -> ScreenPoint {
+            ScreenPoint::zero()
+        }
+        fn page_coordinates(&self) -> PagePoint {
+            PagePoint::zero()
+        }
+    }
+    impl InteractionElementOffset for Click {
+        fn element_coordinates(&self) -> ElementPoint {
+            ElementPoint::zero()
+        }
+    }
+    impl ModifiersInteraction for Click {
+        fn modifiers(&self) -> Modifiers {
+            Modifiers::empty()
+        }
+    }
+    impl PointerInteraction for Click {
+        fn trigger_button(&self) -> Option<MouseButton> {
+            Some(MouseButton::Primary)
+        }
+        fn held_buttons(&self) -> MouseButtonSet {
+            MouseButtonSet::empty()
+        }
+    }
+    impl HasMouseData for Click {
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    #[test]
+    fn disabled_blocks_caller_and_enabled_caller_can_veto_activation() {
+        let mut dom = VirtualDom::new(|| {
+            let mut disabled = use_signal(|| false);
+            let blocked = use_hook(|| ReadSignal::from(disabled));
+            let mut calls = use_signal(|| 0);
+            let veto = use_callback(move |event: MouseEvent| {
+                calls += 1;
+                event.prevent_default();
+            });
+            let click = || MouseEvent::new(std::rc::Rc::new(MouseData::new(Click)), true);
+            assert!(allow_dialog_click(blocked, None, click()));
+            assert!(!allow_dialog_click(blocked, Some(veto), click()));
+            disabled.set(true);
+            assert!(!allow_dialog_click(blocked, Some(veto), click()));
+            assert_eq!(*calls.peek(), 1);
+            rsx! {}
+        });
+        dom.rebuild_in_place();
     }
 }

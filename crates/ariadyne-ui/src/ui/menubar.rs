@@ -4,11 +4,11 @@
 //! Exports [`Menubar`], [`MenubarCheckboxItem`], [`MenubarContent`], [`MenubarGroup`],
 //! [`MenubarItem`], [`MenubarLabel`], [`MenubarMenu`], [`MenubarPortal`], [`MenubarRadioGroup`],
 //! [`MenubarRadioItem`], [`MenubarSeparator`], [`MenubarShortcut`], [`MenubarSub`],
-//! [`MenubarSubContent`], [`MenubarSubTrigger`] and [`MenubarTrigger`], plus [`MenubarDir`],
+//! [`MenubarSubContent`], [`MenubarSubTrigger`] and [`MenubarTrigger`], plus [`enum@Direction`],
 //! [`MenubarItemVariant`], [`CheckboxState`], and [`Side`], [`Align`], [`Sticky`], [`Padding`]
 //! re-exported from [`crate::position`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::menubar::Menubar`. The primitive emits Rust `bool` on
 //! `data-disabled` (which still matches `[data-disabled]` selectors), requires explicit `index`
 //! props on every menu and item, lacks `MenubarPortal`, `MenubarGroup`, `MenubarLabel`,
@@ -21,23 +21,25 @@
 //! root menu (returning focus to its `MenubarTrigger`). Outside pointer-downs inside an ancestor
 //! menu content close only the submenu; outside the whole menu tree close the root menu too.
 
+use super::Direction;
 use super::{
     animated_icon::{StateChevron, StateChevronDirection},
     icon::icons,
     item_adornment::{ItemAdornmentValue, adorn_item, adorn_menu_item},
     menu_shared::{
         MenuPortalContext, MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TypeaheadOptions,
-        active_item_index, aria_checked_str, arm_pointer_gesture_reset_for_pointer,
-        checked_state_str, direct_owned_elements, focus_menu_item_in_viewport, is_el_disabled,
-        is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
-        item_variant_class, menu_overlay_layer_config, mounted_html_element, next_enabled_index,
-        next_uid, render_menu_group, render_menu_item_indicator, render_menu_label,
-        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, render_slot_div,
-        resolve_force_mount, resolve_item_identity, state_str, sub_preferred_side,
-        toggle_checkbox_state, typeahead_match as shared_typeahead_match, use_menu_open_focus,
-        use_menu_presence, use_menu_surface_motion, use_window_pointerdown_capture,
+        active_item_index, aria_checked_str, checked_state_str, direct_owned_elements,
+        focus_menu_item_in_viewport, is_el_disabled, is_key_default_prevented,
+        is_mouse_default_prevented, is_self_key_event, item_variant_class,
+        menu_overlay_layer_config, mounted_html_element, next_enabled_index, render_menu_group,
+        render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
+        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
+        resolve_item_identity, state_str, sub_preferred_side, toggle_checkbox_state,
+        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_prefixed_id,
+        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
     },
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -53,7 +55,7 @@ use crate::{
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{FocusEvent as WebFocusEvent, HtmlElement, Node};
@@ -71,27 +73,8 @@ struct MenubarMarker;
 type PortalContext = MenuPortalContext<MenubarMarker>;
 type MenubarRadioGroupContext = MenuRadioGroupContext<MenubarMarker>;
 
-/// Horizontal reading direction for Left/Right arrow navigation in [`Menubar`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum MenubarDir {
-    /// Left-to-right.
-    #[default]
-    Ltr,
-    /// Right-to-left.
-    Rtl,
-}
-
-impl MenubarDir {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-}
-
 /// Visual tone for [`MenubarItem`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MenubarItemVariant {
     /// Standard menu row.
     #[default]
@@ -100,7 +83,7 @@ pub enum MenubarItemVariant {
     Danger,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum MenuOpenFocus {
     Container,
     First,
@@ -130,7 +113,7 @@ struct MenubarContext {
     root_el: Signal<Option<HtmlElement>>,
     open_value: Memo<String>,
     set_open_value: Callback<String>,
-    dir: MenubarDir,
+    dir: Memo<Direction>,
     roving_loop: bool,
     current_tab_stop: Signal<Option<String>>,
     focused_trigger: Signal<Option<String>>,
@@ -189,8 +172,8 @@ enum TriggerNav {
 }
 
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-fn resolve_trigger_nav(key: &str, dir: MenubarDir) -> Option<TriggerNav> {
-    let rtl = dir == MenubarDir::Rtl;
+fn resolve_trigger_nav(key: &str, dir: Direction) -> Option<TriggerNav> {
+    let rtl = dir == Direction::Rtl;
     match key {
         "ArrowRight" => Some(TriggerNav::Step(if rtl { -1 } else { 1 })),
         "ArrowLeft" => Some(TriggerNav::Step(if rtl { 1 } else { -1 })),
@@ -219,7 +202,7 @@ fn next_typeahead_index(
 
 /// Pure classifier deciding what a submenu's outside pointer-down should close.
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum OutsideAction {
     /// Target is inside an ancestor menu content: close only this submenu.
     CloseSubOnly,
@@ -358,7 +341,7 @@ fn handle_panel_keydown(
     }
     let key = event.key();
     let mods = event.modifiers();
-    let rtl = bar_ctx.dir == MenubarDir::Rtl;
+    let rtl = (bar_ctx.dir)() == Direction::Rtl;
 
     if key == Key::Tab {
         bar_ctx.interacted_outside.set(true);
@@ -464,26 +447,29 @@ fn handle_panel_keydown(
 /// switching, and shared outside-pointer tracking.
 #[component]
 pub fn Menubar(
-    /// Controlled value of the currently open [`MenubarMenu`]. Use `""` for all closed.
-    value: ReadSignal<Option<String>>,
+    /// Controlled value of the currently open [`MenubarMenu`]. Use `None` for all closed.
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial open menu value when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
-    /// Called whenever the open menu changes (`""` when all close).
+    /// Called whenever the open menu changes (`None` when all close).
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Whether arrow navigation wraps from the last trigger back to the first.
     #[props(default = true)]
     roving_loop: bool,
     /// Horizontal reading direction for Left/Right arrow navigation.
     #[props(default)]
-    dir: MenubarDir,
+    dir: Option<Direction>,
     /// Optional mounted handler forwarded alongside internal morph and focus setup.
     onmounted: Option<EventHandler<MountedEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (open_value, set_open_raw) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
+    let dir = super::menu_shared::use_menu_direction(dir);
+    let (selection, set_open_raw) = use_controlled_state(value, default_value, on_value_change);
+    let open_value = use_memo(move || selection().unwrap_or_default());
     let mut root_el = use_signal(|| None::<HtmlElement>);
     let mut current_tab_stop = use_signal(|| None::<String>);
     let mut focused_trigger = use_signal(|| None::<String>);
@@ -503,7 +489,7 @@ pub fn Menubar(
             current_tab_stop.set(Some(next.clone()));
         }
         if *open_value.peek() != next {
-            set_open_raw.call(next);
+            set_open_raw.call((!next.is_empty()).then_some(next));
         }
     });
 
@@ -629,6 +615,7 @@ pub fn Menubar(
 
     let base = attributes!(div {
         role: "menubar",
+        dir: dir().as_str(),
         class: "v-menubar",
         tabindex: "0",
         "data-slot": "menubar",
@@ -667,7 +654,7 @@ pub fn MenubarMenu(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let generated = use_hook(|| format!("cojeev-menubar-menu-{}", next_uid()));
+    let generated = use_menu_prefixed_id("cojeev-menubar-menu");
     let menu_value = value.unwrap_or(generated);
     let value_memo = use_memo(move || menu_value.clone());
     let trigger_id = use_memo(move || format!("{}-trigger", value_memo()));
@@ -817,11 +804,16 @@ pub fn MenubarTrigger(
             }
         },
         onpointerdown: move |event: PointerEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onpointerdown {
                 handler.call(event.clone());
             }
+            if super::event_helpers::is_pointer_default_prevented(&event) {
+                super::menu_shared::suppress_trailing_click(&event, bar_ctx.handled_pointer_down, bar_ctx.pointer_reset_guard);
+                return;
+            }
             let pointer_type = event.data().pointer_type();
-            let pointer_id = event.data().pointer_id();
+
             let primary = event.trigger_button() == Some(MouseButton::Primary);
             let ctrl = event.modifiers().ctrl();
             let mut state = TriggerGestureState {
@@ -842,15 +834,7 @@ pub fn MenubarTrigger(
                 return;
             }
             event.prevent_default();
-            let mut guard = bar_ctx.pointer_reset_guard;
-            guard.set(None);
-            let mut handled = bar_ctx.handled_pointer_down;
-            guard.set(Some(arm_pointer_gesture_reset_for_pointer(
-                Some(pointer_id),
-                move || {
-                    let _ = handled.try_write().map(|mut v| *v = false);
-                },
-            )));
+            super::menu_shared::suppress_trailing_click(&event, bar_ctx.handled_pointer_down, bar_ctx.pointer_reset_guard);
             if *menu_ctx.is_open.peek() {
                 bar_ctx.set_open_value.call(String::new());
             } else {
@@ -860,14 +844,17 @@ pub fn MenubarTrigger(
             }
         },
         onpointerenter: move |event: PointerEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onpointerenter {
                 handler.call(event);
             }
         },
         onclick: move |event: MouseEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onclick {
                 handler.call(event.clone());
             }
+            if is_mouse_default_prevented(&event) { return; }
             let mut state = TriggerGestureState {
                 handled_pointer_down: *bar_ctx.handled_pointer_down.peek(),
             };
@@ -878,7 +865,7 @@ pub fn MenubarTrigger(
                 let mut reset = bar_ctx.pointer_reset_guard;
                 reset.set(None);
             }
-            if is_mouse_default_prevented(&event) || next.is_none() {
+            if next.is_none() {
                 return;
             }
             if *menu_ctx.is_open.peek() {
@@ -907,15 +894,14 @@ pub fn MenubarTrigger(
             }
         },
         onkeydown: move |event: KeyboardEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
+            if is_key_default_prevented(&event) { return; }
             if *bar_ctx.handled_pointer_down.peek() {
                 let mut handled = bar_ctx.handled_pointer_down;
                 handled.set(false);
-            }
-            if is_key_default_prevented(&event) || *disabled.peek() {
-                return;
             }
             let key = event.key();
             if key == Key::Enter || matches!(&key, Key::Character(ch) if ch == " ") || key == Key::ArrowDown {
@@ -939,7 +925,7 @@ pub fn MenubarTrigger(
                 Key::End => "End",
                 _ => return,
             };
-            let Some(nav) = resolve_trigger_nav(name, bar_ctx.dir) else {
+            let Some(nav) = resolve_trigger_nav(name, (bar_ctx.dir)()) else {
                 return;
             };
             let Some(root) = bar_ctx.root_el.peek().clone() else {
@@ -1059,7 +1045,7 @@ fn MenubarContentInner(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let menu_ctx = use_context::<MenubarMenuContext>();
-    let panel_id = use_hook(next_uid);
+    let panel_id = use_menu_uid();
     let is_open = (menu_ctx.is_open)();
     let open_signal: ReadSignal<bool> = menu_ctx.is_open.into();
 
@@ -1095,7 +1081,7 @@ fn MenubarContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: bar_ctx.dir == MenubarDir::Rtl,
+        rtl: (bar_ctx.dir)() == Direction::Rtl,
     });
     use_overlay_position(
         menu_ctx.trigger_el.into(),
@@ -1186,7 +1172,7 @@ fn MenubarContentInner(
     let base = attributes!(div {
         id: (menu_ctx.content_id)(),
         role: "menu",
-        dir: bar_ctx.dir.as_str(),
+        dir: (bar_ctx.dir)().as_str(),
         class: "v-menu",
         tabindex: "-1",
         style: "outline:none",
@@ -1204,7 +1190,7 @@ fn MenubarContentInner(
         onkeydown: on_keydown,
     });
     render_menu_popper_shell(
-        bar_ctx.dir.as_str(),
+        (bar_ctx.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merge(vec![base, attributes]),
@@ -1217,7 +1203,8 @@ fn MenubarContentInner(
 #[component]
 pub fn MenubarSub(
     /// Controlled open state of the submenu.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -1227,12 +1214,12 @@ pub fn MenubarSub(
     children: Element,
 ) -> Element {
     let mut parent_panel = use_context::<MenuPanelContext>();
-    let sub_id = use_hook(next_uid);
+    let sub_id = use_menu_uid();
     let base_id = use_hook(|| format!("cojeev-menubar-sub-{sub_id}"));
     let trigger_base = base_id.clone();
     let trigger_id = use_memo(move || format!("{trigger_base}-trigger"));
     let content_id = use_memo(move || format!("{base_id}-content"));
-    let (is_open, set_open_raw) = use_controlled(open, default_open, on_open_change);
+    let (is_open, set_open_raw) = use_controlled_state(open, default_open, on_open_change);
     let trigger_el = use_signal(|| None::<HtmlElement>);
     let content_el = use_signal(|| None::<HtmlElement>);
     let auto_focus = use_signal(|| MenuOpenFocus::Container);
@@ -1317,7 +1304,7 @@ pub fn MenubarSubTrigger(
     let bar_ctx = use_context::<MenubarContext>();
     let mut sub_ctx = use_context::<MenubarSubContext>();
     let mut panel_ctx = sub_ctx.parent_panel;
-    let item_id = use_hook(next_uid);
+    let item_id = use_menu_uid();
     let morph = use_morph(MorphCategory::Nav);
 
     let mount_item = use_behaviour(move |el| {
@@ -1427,7 +1414,7 @@ pub fn MenubarSubTrigger(
                 return;
             }
             let key = event.key();
-            let open_key = if bar_ctx.dir == MenubarDir::Rtl {
+            let open_key = if (bar_ctx.dir)() == Direction::Rtl {
                 Key::ArrowLeft
             } else {
                 Key::ArrowRight
@@ -1497,7 +1484,7 @@ pub fn MenubarSubContent(
     let sub_ctx = use_context::<MenubarSubContext>();
     let force_mount = resolve_force_mount::<MenubarMarker>(force_mount);
     let presence = use_menu_presence(sub_ctx.open, force_mount);
-    let portal_id = use_hook(next_uid);
+    let portal_id = use_menu_uid();
 
     let is_mounted = presence.should_mount;
     let on_exit_complete = presence.on_exit_complete;
@@ -1612,11 +1599,11 @@ fn MenubarSubContentInner(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let mut sub_ctx = use_context::<MenubarSubContext>();
-    let panel_id = use_hook(next_uid);
+    let panel_id = use_menu_uid();
     let parent_panel_id = Some(sub_ctx.parent_panel.panel_id);
     let is_open = (sub_ctx.open)();
     let open_signal: ReadSignal<bool> = sub_ctx.open.into();
-    let preferred_side = sub_preferred_side(bar_ctx.dir == MenubarDir::Rtl);
+    let preferred_side = sub_preferred_side((bar_ctx.dir)() == Direction::Rtl);
 
     let mut wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
@@ -1650,7 +1637,7 @@ fn MenubarSubContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: bar_ctx.dir == MenubarDir::Rtl,
+        rtl: (bar_ctx.dir)() == Direction::Rtl,
     });
     use_overlay_position(
         sub_ctx.trigger_el.into(),
@@ -1758,7 +1745,7 @@ fn MenubarSubContentInner(
     let base = attributes!(div {
         id: (sub_ctx.content_id)(),
         role: "menu",
-        dir: bar_ctx.dir.as_str(),
+        dir: (bar_ctx.dir)().as_str(),
         class: "v-menu",
         tabindex: "-1",
         style: "outline:none",
@@ -1779,7 +1766,7 @@ fn MenubarSubContentInner(
         },
     });
     render_menu_popper_shell(
-        bar_ctx.dir.as_str(),
+        (bar_ctx.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merge(vec![base, attributes]),
@@ -1834,7 +1821,7 @@ fn MenubarItemShell(
     children: Element,
 ) -> Element {
     let mut panel_ctx = use_context::<MenuPanelContext>();
-    let item_id = use_hook(next_uid);
+    let item_id = use_menu_uid();
     let mut item_el = use_signal(|| None::<HtmlElement>);
     let morph = use_morph(MorphCategory::Nav);
 
@@ -2037,7 +2024,8 @@ pub fn MenubarCheckboxItem(
     /// Render as another element, receiving slot attributes and children.
     r#as: Option<AsChild>,
     /// Controlled check state.
-    checked: ReadSignal<Option<CheckboxState>>,
+    #[props(default, into)]
+    checked: Controlled<CheckboxState>,
     /// Initial check state when uncontrolled.
     #[props(default = CheckboxState::Unchecked)]
     default_checked: CheckboxState,
@@ -2075,7 +2063,7 @@ pub fn MenubarCheckboxItem(
     children: Element,
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
-    let (state, set_state) = use_controlled(checked, default_checked, on_checked_change);
+    let (state, set_state) = use_controlled_state(checked, default_checked, on_checked_change);
     let current = state();
     let on_activate = use_callback(move |()| {
         let next = toggle_checkbox_state(*state.peek());
@@ -2121,17 +2109,18 @@ pub fn MenubarCheckboxItem(
 #[component]
 pub fn MenubarRadioGroup(
     /// Controlled selected value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
-    #[props(default)]
-    default_value: String,
+    #[props(default, into)]
+    default_value: Option<String>,
     /// Called when the selected radio item changes.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (current, set_value) = use_controlled(value, default_value, on_value_change);
+    let (current, set_value) = use_controlled_state(value, default_value, on_value_change);
     use_context_provider(|| MenubarRadioGroupContext::new(current, set_value));
     render_menu_group("menubar-radiogroup", attributes, children)
 }
@@ -2175,9 +2164,9 @@ pub fn MenubarRadioItem(
 ) -> Element {
     let bar_ctx = use_context::<MenubarContext>();
     let radio_ctx = use_context::<MenubarRadioGroupContext>();
-    let is_checked = (radio_ctx.value)() == value;
+    let is_checked = (radio_ctx.value)().as_ref() == Some(&value);
     let on_activate = use_callback(move |()| {
-        radio_ctx.set_value.call(value.clone());
+        radio_ctx.set_value.call(Some(value.clone()));
         on_select.call(());
         bar_ctx.close_all_menus.call(true);
     });
@@ -2248,30 +2237,30 @@ mod tests {
     #[test]
     fn trigger_nav_flips_horizontal_arrows_in_rtl() {
         assert!(matches!(
-            resolve_trigger_nav("ArrowRight", MenubarDir::Ltr),
+            resolve_trigger_nav("ArrowRight", Direction::Ltr),
             Some(TriggerNav::Step(1))
         ));
         assert!(matches!(
-            resolve_trigger_nav("ArrowLeft", MenubarDir::Ltr),
+            resolve_trigger_nav("ArrowLeft", Direction::Ltr),
             Some(TriggerNav::Step(-1))
         ));
         assert!(matches!(
-            resolve_trigger_nav("ArrowRight", MenubarDir::Rtl),
+            resolve_trigger_nav("ArrowRight", Direction::Rtl),
             Some(TriggerNav::Step(-1))
         ));
         assert!(matches!(
-            resolve_trigger_nav("ArrowLeft", MenubarDir::Rtl),
+            resolve_trigger_nav("ArrowLeft", Direction::Rtl),
             Some(TriggerNav::Step(1))
         ));
         assert!(matches!(
-            resolve_trigger_nav("Home", MenubarDir::Ltr),
+            resolve_trigger_nav("Home", Direction::Ltr),
             Some(TriggerNav::First)
         ));
         assert!(matches!(
-            resolve_trigger_nav("End", MenubarDir::Ltr),
+            resolve_trigger_nav("End", Direction::Ltr),
             Some(TriggerNav::Last)
         ));
-        assert!(resolve_trigger_nav("ArrowDown", MenubarDir::Ltr).is_none());
+        assert!(resolve_trigger_nav("ArrowDown", Direction::Ltr).is_none());
     }
 
     #[test]

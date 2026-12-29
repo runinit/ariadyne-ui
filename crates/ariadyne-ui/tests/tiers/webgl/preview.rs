@@ -3,7 +3,8 @@
 use crate::common;
 
 use ariadyne_ui::ui::{
-    Preview, PreviewBackgroundThumbnail, PreviewBackgroundVariant as Background,
+    Preview, PreviewBackgroundPicker, PreviewBackgroundThumbnail,
+    PreviewBackgroundVariant as Background,
 };
 use common::*;
 use dioxus::prelude::*;
@@ -65,6 +66,30 @@ fn fixed_background_overrides_initial_choice_and_disables_picker() {
         ],
     );
     assert_lacks(&html, &[r#"data-pattern="weave""#]);
+}
+
+#[test]
+fn background_picker_updates_its_trigger_when_disabled() {
+    let mut dom = VirtualDom::new(|| {
+        let disabled = use_signal(|| false);
+        provide_context(disabled);
+        rsx! {
+            PreviewBackgroundPicker {
+                value: Background::Grid,
+                on_value_change: |_: Background| {},
+                disabled,
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    assert_has(&dioxus_ssr::render(&dom), &["Choose a preview background"]);
+    let mut disabled = dom.in_scope(ScopeId::APP, consume_context::<Signal<bool>>);
+    dom.in_runtime(|| disabled.set(true));
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    assert_has(
+        &dioxus_ssr::render(&dom),
+        &[r#"aria-disabled="true""#, "Background is fixed here"],
+    );
 }
 
 #[test]

@@ -57,7 +57,7 @@ fn open_dialog_renders_overlay_content_close_and_appearance_attrs() {
                             DialogTitle { "Give this idea a home." }
                             DialogDescription { "Keep this note locally." }
                         }
-                        DialogBody { "aria-label": "Note detail",
+                        DialogBody { dir: Direction::Rtl, "aria-label": "Note detail",
                             p { "Body copy" }
                         }
                         DialogFooter {
@@ -101,6 +101,7 @@ fn open_dialog_renders_overlay_content_close_and_appearance_attrs() {
             r#"data-part="description""#,
             "v-body-2",
             "v-dialog__body",
+            r#"dir="rtl""#,
             r#"data-slot="scroll-area""#,
             r#"data-slot="scroll-area-viewport""#,
             r#"data-slot="dialog-footer""#,
@@ -120,7 +121,7 @@ fn open_dialog_renders_overlay_content_close_and_appearance_attrs() {
 fn plain_dialog_omits_morph_and_appearance_attributes() {
     let html = render(|| {
         rsx! {
-            Dialog { open: Some(true),
+            Dialog { open: true,
                 DialogTrigger { "Open" }
                 DialogContent {
                     id: "custom-dialog",

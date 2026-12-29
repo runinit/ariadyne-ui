@@ -15,27 +15,17 @@ use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
         BROWSER, FlowOptions, MorphCategory,
-        browser::{
-            dom::{self, Listener},
-            timer::{self, Timer},
-        },
+        browser::timer::{self, Timer},
         use_behaviour, use_flow_group, use_morph,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use wasm_bindgen::JsCast;
 use web_sys::{Event, HtmlElement, HtmlInputElement};
 
-static NEXT_GROUP_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Layout composition for a [`Questionnaire`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum QuestionnairePresentation {
     /// Full-width stacked cards.
     Stacked,
@@ -203,22 +193,8 @@ struct ChoiceContext {
     selector_indicator: SelectorIndicator,
     show_selector_indicator: bool,
     value: Memo<Option<String>>,
-    controlled: ReadSignal<Option<String>>,
     group_node: Signal<Option<HtmlElement>>,
-    change: Callback<String>,
-}
-
-struct ResetGuard {
-    _listener: Listener,
-    pending: Rc<RefCell<Option<Timer>>>,
-    group_node: Signal<Option<HtmlElement>>,
-}
-
-impl Drop for ResetGuard {
-    fn drop(&mut self) {
-        self.pending.borrow_mut().take();
-        let _ = self.group_node.try_write().map(|mut node| *node = None);
-    }
+    change: Callback<Option<String>>,
 }
 
 /// Radio group container sharing selector defaults and form-reset restoration across options.
@@ -232,85 +208,37 @@ pub fn QuestionnaireOptions(
     #[props(default)] selector_indicator: SelectorIndicator,
     #[props(default = true)] show_selector_indicator: bool,
     /// Controlled selected value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the user selects an option.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let generated_name = use_hook(|| {
-        format!(
-            "cojeev-quest-{}",
-            NEXT_GROUP_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
-    let default_copy = use_hook(|| CopyValue::new(default_value.clone()));
-    let mut local = use_signal(|| default_value);
+    let generated_name = crate::id::use_instance_id("cojeev-quest");
+    let (current, change, reset) =
+        crate::controlled::use_controlled_resettable(value, default_value, on_value_change);
     let mut group_node = use_signal(|| None::<HtmlElement>);
-
     let resolved_name = use_memo(move || name().unwrap_or_else(|| generated_name.clone()));
-    let current = use_memo(move || value().or_else(&*local));
-
-    let change = use_callback(move |next: String| {
-        if value.peek().is_none() {
-            local.set(Some(next.clone()));
-        }
-        on_value_change.call(next);
-    });
-
-    let reset_local = use_callback(move |()| {
-        if value.peek().is_none() {
-            local.set(default_copy.peek().clone());
-        }
-    });
-
     let flow = use_flow_group(FlowOptions::default());
-    let watch_reset = use_behaviour(move |node| -> Option<ResetGuard> {
-        if !BROWSER {
-            return None;
-        }
-        group_node.set(Some(node.clone()));
-        let input = node
+    let watch_reset = use_behaviour(move |node| group_node.set(Some(node)));
+    let form_id = use_memo(move || {
+        group_node()?
             .query_selector("input")
-            .ok()
-            .flatten()
-            .and_then(|el| el.dyn_into::<HtmlInputElement>().ok())?;
-        let form = input.form()?;
-        let pending: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
-        let pending_cb = pending.clone();
-        let node_cb = node.clone();
-        let listener = dom::listen(&form, "reset", move |event: Event| {
-            let pending_run = pending_cb.clone();
-            let node_run = node_cb.clone();
-            let timer = timer::after(0.0, move || {
-                pending_run.borrow_mut().take();
-                if event.default_prevented() {
-                    return;
-                }
-                let controlled = value.try_peek().ok().and_then(|v| v.clone());
-                let next = match controlled {
-                    Some(v) => Some(v),
-                    None => {
-                        reset_local.call(());
-                        default_copy.peek().clone()
-                    }
-                };
-                // The browser resets native checked properties even if props did not change.
-                // Restore only this group's owned radios after dispatch.
-                sync_owned_radios(&node_run, next.as_deref());
-            });
-            *pending_cb.borrow_mut() = Some(timer);
-        });
-        Some(ResetGuard {
-            _listener: listener,
-            pending,
-            group_node,
-        })
+            .ok()??
+            .get_attribute("form")
     });
+    let restore = use_callback(move |()| {
+        reset.call(());
+        if let Some(group) = group_node.peek().as_ref() {
+            sync_owned_radios(group, current.peek().as_deref());
+        }
+    });
+    crate::form::use_form_reset(group_node.into(), form_id(), restore);
 
     use_context_provider(|| ChoiceContext {
         name: resolved_name,
@@ -320,7 +248,6 @@ pub fn QuestionnaireOptions(
         selector_indicator,
         show_selector_indicator,
         value: current,
-        controlled: value,
         group_node,
         change,
     });
@@ -343,8 +270,9 @@ pub fn QuestionnaireOptions(
 #[component]
 pub fn QuestionnaireOption(
     /// Value submitted for this option when selected.
+    #[props(into)]
     value: String,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     selector_shape: Option<SelectorShape>,
     selector_tone: Option<SelectorTone>,
     selector_size: Option<SelectorSize>,
@@ -367,7 +295,7 @@ pub fn QuestionnaireOption(
     let size = selector_size.unwrap_or(context.selector_size);
     let indicator = selector_indicator.unwrap_or(context.selector_indicator);
     let show_indicator = show_selector_indicator.unwrap_or(context.show_selector_indicator);
-    let input_disabled = disabled || attr_bool(&input_attributes, "disabled");
+    let input_disabled = disabled() || attr_bool(&input_attributes, "disabled");
     let checked = (context.value)().as_deref() == Some(value.as_str());
     let initial_checked = use_hook(|| checked);
     let mount_input = use_behaviour(move |node| {
@@ -396,9 +324,10 @@ pub fn QuestionnaireOption(
         name: (context.name)(),
         value: value.clone(),
         checked: checked,
-        disabled: disabled,
+        disabled: disabled(),
         onmounted: move |event: MountedEvent| mount_input.call(event),
         onchange: move |event: FormEvent| {
+            if *disabled.peek() || super::event_helpers::is_form_default_prevented(&event) { return; }
             // Dioxus 0.7's FormData::checked() only special-cases checkboxes, not radios.
             let is_checked = if BROWSER {
                 event
@@ -413,17 +342,12 @@ pub fn QuestionnaireOption(
             if !is_checked {
                 return;
             }
-            context.change.call(opt_value.clone());
+            context.change.call(Some(opt_value.clone()));
             // Keep native radio properties aligned if a controlled caller declines the change.
-            if BROWSER
-                && context
-                    .controlled
-                    .try_peek()
-                    .ok()
-                    .is_some_and(|v| v.is_some())
+            if BROWSER && context.value.peek().as_ref() != Some(&opt_value)
                 && let Some(group) = context.group_node.try_peek().ok().and_then(|g| g.clone())
             {
-                let controlled = context.controlled;
+                let controlled = context.value;
                 let timer = timer::after(0.0, move || {
                     if let Ok(expected) = controlled.try_peek() {
                         sync_owned_radios(&group, expected.as_deref());

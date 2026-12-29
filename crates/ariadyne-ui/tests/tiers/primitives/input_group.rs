@@ -72,7 +72,7 @@ fn input_group_editorial_disables_motion_and_renders_all_group_parts() {
                 }
                 InputGroupInput {
                     id: "addr-input",
-                    value: Some("draft".to_string()),
+                    value: "draft",
                     placeholder: "slug",
                 }
                 InputGroupButton {
@@ -90,7 +90,7 @@ fn input_group_editorial_disables_motion_and_renders_all_group_parts() {
                     radius: ControlRadius::Round,
                     name: "body",
                     rows: 3,
-                    value: Some("Hello".to_string()),
+                    value: "Hello",
                 }
                 InputGroupButton {
                     id: "composer-send",

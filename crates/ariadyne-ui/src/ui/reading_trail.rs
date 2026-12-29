@@ -17,7 +17,6 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(target_arch = "wasm32")]
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]
@@ -25,8 +24,6 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 #[cfg(target_arch = "wasm32")]
 use web_sys::Element as WebElement;
 use web_sys::HtmlElement;
-
-static NEXT_READING_TRAIL_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// One chapter destination displayed by [`ReadingTrail`].
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +37,7 @@ pub struct ReadingTrailItem {
 }
 
 /// Optional visual composition for a [`ReadingTrail`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ReadingTrailPresentation {
     /// Connected vertical spine with a highlighted active row.
     #[default]
@@ -204,7 +201,7 @@ fn is_plain_primary_click(event: &MouseEvent) -> bool {
     !(modifiers.meta() || modifiers.ctrl() || modifiers.shift() || modifiers.alt())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 enum JumpDirection {
     Previous,
     Next,
@@ -732,10 +729,7 @@ pub fn ReadingTrail(
 ) -> Element {
     let timing = use_choreography();
     let (visibility_mount, stage) = use_motion_visibility();
-    let label_id = use_hook(|| {
-        let id = NEXT_READING_TRAIL_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-reading-trail-{id}")
-    });
+    let label_id = crate::id::use_instance_id("cojeev-reading-trail");
 
     let ids = use_memo(move || unique_ids(&items.read()));
     let mut state = use_signal(ReadingTrailState::default);
@@ -960,8 +954,6 @@ pub fn ReadingTrail(
         }
     });
 
-    let collapsible_open = use_memo(move || Some(contents_open()));
-
     let current_state = state();
     let current_ids = ids();
     let current_items = items();
@@ -1120,7 +1112,7 @@ pub fn ReadingTrail(
             }
             if bookmark {
                 Collapsible {
-                    open: collapsible_open,
+                    open: contents_open,
                     on_open_change: on_open_change,
                     attributes: attributes!(div { onkeydown: on_collapsible_keydown }),
                     div { class: "v-reading-trail__bookmark",

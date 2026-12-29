@@ -3,8 +3,6 @@
 //! Ported from `upstream/registry/cojeev/ui/image-masking.tsx` and
 //! `upstream/registry/cojeev/styles/image-masking.css`.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -15,7 +13,7 @@ use crate::{
 };
 
 /// How [`ImageMasking`] cuts the image frame into a signature shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ImageMaskingMethod {
     /// Uses CSS `mask-image` with an encoded inline SVG data URL.
     #[default]
@@ -35,7 +33,7 @@ impl ImageMaskingMethod {
 }
 
 /// How the image fills the masked square frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ImageMaskingFit {
     /// Crops to fill the entire frame.
     #[default]
@@ -52,11 +50,6 @@ impl ImageMaskingFit {
             Self::Contain => "contain",
         }
     }
-}
-
-fn next_mask_id() -> String {
-    static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
-    format!("image-mask-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed))
 }
 
 /// A square image cropped into a [`SignatureShape`] using either a CSS mask or an SVG clip path.
@@ -84,7 +77,7 @@ pub fn ImageMasking(
     image_position: String,
     #[props(extends = GlobalAttributes, extends = figure)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(next_mask_id);
+    let id = crate::id::use_instance_id("image-mask");
     let (watch, stage) = use_motion_visibility();
     let path = shape.path();
     let shape_style = match method {

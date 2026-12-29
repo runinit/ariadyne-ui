@@ -43,13 +43,14 @@ fn pressed_and_controlled_states_match_aria_and_data_state() {
         &[r#"aria-pressed="true""#, r#"data-state="on""#],
     );
 
-    let controlled_on = render(|| rsx! { Toggle { pressed: Some(true), "Pin" } });
+    let controlled_on = render(|| rsx! { Toggle { pressed: true, "Pin" } });
     assert_has(
         &controlled_on,
         &[r#"aria-pressed="true""#, r#"data-state="on""#],
     );
 
-    let controlled_off = render(|| rsx! { Toggle { pressed: Some(false), "Pin" } });
+    let controlled_off =
+        render(|| rsx! { Toggle { pressed: false, default_pressed: true, "Pin" } });
     assert_has(
         &controlled_off,
         &[r#"aria-pressed="false""#, r#"data-state="off""#],

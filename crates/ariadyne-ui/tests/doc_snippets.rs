@@ -440,12 +440,16 @@ fn overlays_tier_select_and_appearance_snippet() {
     };
 
     let html = common::render(|| {
+        let mut choice = use_signal(|| None::<String>);
         rsx! {
             AppearanceProvider {
                 Select {
+                    open: true,
+                    value: choice,
                     default_value: "daily",
+                    on_value_change: move |next| choice.set(next),
                     SelectTrigger {
-                        SelectValue { "Daily" }
+                        SelectValue { placeholder: "Choose a frequency" }
                     }
                     SelectContent {
                         SelectItem { value: "daily", "Daily" }
@@ -460,6 +464,8 @@ fn overlays_tier_select_and_appearance_snippet() {
         &[
             r#"data-slot="select""#,
             r#"data-slot="appearance-controls""#,
+            r#"role="listbox""#,
+            "Choose a frequency",
             "Daily",
         ],
     );
@@ -529,6 +535,8 @@ fn full_tier_composed_workspace_snippet() {
 
     let html = common::render(|| {
         let data = vec![ChartPoint::new("Now", [("req", Some(42.0))])];
+        let mut service = use_signal(|| Some("checkout".to_string()));
+        let disabled = use_memo(move || service().is_none());
         let series = vec![ChartSeries::new("req", "Requests").with_role(ChartRole::Series1)];
         rsx! {
             AriadyneStyles {}
@@ -539,7 +547,8 @@ fn full_tier_composed_workspace_snippet() {
                         DashboardToolbar {
                             trailing: rsx! {
                                 Select {
-                                    default_value: "checkout",
+                                    value: service,
+                                    on_value_change: move |next| service.set(next),
                                     SelectTrigger { SelectValue { "Checkout" } }
                                     SelectContent {
                                         SelectItem { value: "checkout", "Checkout" }
@@ -552,6 +561,7 @@ fn full_tier_composed_workspace_snippet() {
                         MetricCard { label: "Orders", value: "1,284" }
                     },
                     Button {
+                        disabled,
                         variant: ButtonVariant::Accent,
                         r#type: ButtonType::Submit,
                         surface: SurfaceStyle::cut_diagonal(8.0),
@@ -734,7 +744,7 @@ fn overlays_surface_inheritance_and_portaled_toast_snippet() {
                     motion: Some(MotionPolicy::Reduced),
                     surface: Some(SurfaceStyle::cut_diagonal(8.0)),
                     Dialog {
-                        open: Some(true),
+                        open: true,
                         DialogContent {
                             force_mount: Some(true),
                             DialogHeader {
@@ -744,7 +754,7 @@ fn overlays_surface_inheritance_and_portaled_toast_snippet() {
                         }
                     }
                     Popover {
-                        open: Some(true),
+                        open: true,
                         PopoverTrigger { "Open" }
                         PopoverContent {
                             force_mount: Some(true),
@@ -752,7 +762,7 @@ fn overlays_surface_inheritance_and_portaled_toast_snippet() {
                         }
                     }
                     DropdownMenu {
-                        open: Some(true),
+                        open: true,
                         DropdownMenuTrigger { "Menu" }
                         DropdownMenuContent {
                             force_mount: Some(true),
@@ -760,7 +770,7 @@ fn overlays_surface_inheritance_and_portaled_toast_snippet() {
                         }
                     }
                     Toast {
-                        open: Some(true),
+                        open: true,
                         ToastTitle { "Order filled" }
                     }
                 }
@@ -784,4 +794,232 @@ fn overlays_surface_inheritance_and_portaled_toast_snippet() {
             "--v-cut-se:8px;",
         ],
     );
+}
+
+#[test]
+fn wave_10d_empty_values_override_defaults_and_signals_remain_reactive() {
+    use ariadyne_ui::ui::{ToggleGroup, ToggleGroupItem, ToggleGroupMode};
+
+    let html = common::render(|| {
+        let mut draft = use_signal(|| "draft".to_string());
+        let preview = use_memo(move || draft().to_uppercase());
+        let locked = use_memo(move || !draft().is_empty());
+        rsx! {
+            Input { default_value: "local" }
+            Input { value: "", default_value: "ignored" }
+            Input { value: draft, oninput: move |event: FormEvent| draft.set(event.value()) }
+            Textarea { value: preview, disabled: locked }
+            ToggleGroup { value: None::<String>, default_value: "one",
+                ToggleGroupItem { value: "one", "Single" }
+            }
+            ToggleGroup {
+                mode: ToggleGroupMode::Multiple,
+                values: vec![],
+                default_values: vec!["two".to_string()],
+                ToggleGroupItem { value: "two", "Multiple" }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"value="local""#,
+            r#"value="""#,
+            r#"value="draft""#,
+            r#"value="DRAFT""#,
+            " disabled",
+            r#"data-disabled="true""#,
+            r#"data-state="disabled""#,
+            r#"aria-checked="false""#,
+            r#"aria-pressed="false""#,
+        ],
+    );
+    common::assert_lacks(&html, &["ignored", r#"data-state="on""#]);
+}
+
+#[test]
+fn wave_10d_direction_calendar_and_native_veto_handlers() {
+    use ariadyne_ui::ui::{
+        Calendar, CalendarDate, CalendarSelection, Checkbox, DateMatcher, Direction,
+    };
+
+    let html = common::render(|| {
+        let day = CalendarDate {
+            year: 2026,
+            month: 9,
+            day: 10,
+        };
+        rsx! {
+            Direction { dir: Direction::Rtl,
+                Checkbox {
+                    onclick: move |event: MouseEvent| event.prevent_default(),
+                    onkeydown: move |event: KeyboardEvent| event.prevent_default(),
+                    "Locked choice"
+                }
+                Calendar {
+                    default_month: day, today: day,
+                    selection: CalendarSelection::Single(Some(day)),
+                    disabled_dates: vec![DateMatcher::DaysOfWeek(vec![0, 6])],
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"dir="rtl""#,
+            r#"role="checkbox""#,
+            r#"data-selection-mode="single""#,
+            r#"aria-pressed="true""#,
+            r#"data-day="2026-09-12""#,
+            r#"data-disabled="true""#,
+        ],
+    );
+}
+
+#[cfg(feature = "core")]
+#[test]
+fn wave_10d_sidebar_inherits_controlled_state_and_shared_disabled_signal() {
+    use ariadyne_ui::ui::{DataTableFilterButton, Sidebar, SidebarProvider, SidebarTrigger};
+
+    let html = common::render(|| {
+        let mut expanded = use_signal(|| false);
+        let disabled = use_signal(|| true);
+        rsx! {
+            SidebarProvider { open: expanded, on_open_change: move |next| expanded.set(next),
+                Sidebar { SidebarTrigger { disabled } }
+            }
+            DataTableFilterButton { disabled, "Active only" }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-state="collapsed""#,
+            r#"aria-expanded="false""#,
+            r#"data-slot="data-table-filter-button""#,
+        ],
+    );
+    assert_eq!(html.matches(r#"aria-disabled="true""#).count(), 2, "{html}");
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn wave_10d_overlay_veto_handlers_and_toast_lifetime() {
+    use ariadyne_ui::ui::{
+        ContextMenu, ContextMenuTrigger, Select, SelectTrigger, SelectValue, Toast, ToastLifetime,
+        ToastProvider, ToastTitle, ToastViewport,
+    };
+
+    let html = common::render(|| {
+        let disabled = use_signal(|| true);
+        rsx! {
+            Select {
+                SelectTrigger {
+                    onpointerdown: move |event: PointerEvent| event.prevent_default(),
+                    SelectValue { placeholder: "Choose" }
+                }
+            }
+            ContextMenu {
+                ContextMenuTrigger {
+                    disabled,
+                    oncontextmenu: move |event: MouseEvent| event.prevent_default(),
+                    "Actions"
+                }
+            }
+            ToastProvider { lifetime: ToastLifetime::from_millis(2500),
+                Toast { open: true, lifetime: ToastLifetime::Persistent,
+                    ToastTitle { "Saved" }
+                }
+                ToastViewport {}
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="select-trigger""#,
+            r#"data-slot="context-menu-trigger""#,
+            r#"data-disabled="true""#,
+            r#"data-slot="toast""#,
+            "Saved",
+        ],
+    );
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn wave_10d_form_data_and_reset_share_one_external_form() {
+    use ariadyne_ui::ui::{
+        CalendarDate, CalendarSelection, Checkbox, CheckboxState, Combobox, ComboboxOption,
+        DatePicker, Slider, SliderRange, Switch,
+    };
+
+    let html = common::render(|| {
+        let mut submitted = use_signal(Vec::new);
+        rsx! {
+            form { id: "settings", onsubmit: move |event: FormEvent| {
+                event.prevent_default();
+                submitted.set(event.values());
+            },
+                button { r#type: "submit", "Save" }
+                button { r#type: "reset", "Reset" }
+            }
+            Checkbox { name: "policy", value: "yes", form: "settings", required: true,
+                default_checked: CheckboxState::Checked, "Accept" }
+            Switch { name: "alerts", form: "settings", default_checked: true, aria_label: "Alerts" }
+            Slider { name: "speed", form: "settings", range: SliderRange::new(0.0, 10.0).with_step(0.5),
+                default_value: vec![2.5] }
+            DatePicker { name: "start", form: "settings",
+                default_selection: CalendarSelection::Single(Some(CalendarDate { year: 2026, month: 9, day: 10 })) }
+            Combobox { name: "project", form: "settings", default_value: "notes",
+                options: vec![ComboboxOption::new("notes", "Personal notes")] }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"<form id="settings""#,
+            r#"type="reset""#,
+            r#"aria-valuenow="2.5""#,
+        ],
+    );
+    for (name, value) in [
+        ("policy", "yes"),
+        ("alerts", "on"),
+        ("speed", "2.5"),
+        ("start", "2026-09-10"),
+        ("project", "notes"),
+    ] {
+        let field = html
+            .split("<input ")
+            .skip(1)
+            .filter_map(|tag| tag.split('>').next())
+            .find(|tag| tag.contains(&format!(r#"name="{name}""#)))
+            .unwrap_or_else(|| panic!("missing {name} in {html}"));
+        assert_has(
+            field,
+            &[r#"form="settings""#, &format!(r#"value="{value}""#)],
+        );
+        if matches!(name, "policy" | "alerts") {
+            assert_has(field, &["checked"]);
+        }
+    }
+}
+
+#[cfg(feature = "charts")]
+#[test]
+fn wave_10d_chart_selector_reads_shared_disabled_signal() {
+    use ariadyne_ui::ui::{ChartDatasetOption, ChartDatasetSelect};
+
+    let html = common::render(|| {
+        let mut dataset = use_signal(|| "week".to_string());
+        let disabled = use_signal(|| true);
+        rsx! {
+            ChartDatasetSelect { value: dataset(), disabled,
+                options: vec![ChartDatasetOption::new("week", "This week")],
+                on_value_change: move |next| dataset.set(next) }
+        }
+    });
+    assert_has(&html, &["This week", r#"data-disabled="true""#]);
 }

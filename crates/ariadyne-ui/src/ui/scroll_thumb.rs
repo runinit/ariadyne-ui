@@ -1,6 +1,6 @@
 //! Scroll thumb contour geometry, velocity impulse, and Radix thumb math.
 
-use super::scroll_area::ScrollDirection;
+use super::Direction;
 use std::fmt::Write;
 use std::{cell::RefCell, rc::Rc};
 
@@ -216,7 +216,7 @@ pub(crate) fn get_scroll_position_from_pointer(
     pointer_pos: f64,
     pointer_offset: f64,
     sizes: &ThumbSizes,
-    dir: ScrollDirection,
+    dir: Direction,
 ) -> f64 {
     let thumb_size_px = get_thumb_size(sizes);
     let thumb_center = thumb_size_px / 2.0;
@@ -231,8 +231,8 @@ pub(crate) fn get_scroll_position_from_pointer(
         sizes.scrollbar.size - sizes.scrollbar.padding_end - thumb_offset_from_end;
     let max_scroll_pos = sizes.content - sizes.viewport;
     let scroll_range = match dir {
-        ScrollDirection::Ltr => (0.0, max_scroll_pos),
-        ScrollDirection::Rtl => (-max_scroll_pos, 0.0),
+        Direction::Ltr => (0.0, max_scroll_pos),
+        Direction::Rtl => (-max_scroll_pos, 0.0),
     };
     linear_scale(
         (min_pointer_pos, max_pointer_pos),
@@ -249,7 +249,7 @@ pub(crate) fn get_scroll_position_from_pointer(
 pub(crate) fn get_thumb_offset_from_scroll(
     scroll_pos: f64,
     sizes: &ThumbSizes,
-    dir: ScrollDirection,
+    dir: Direction,
 ) -> f64 {
     let thumb_size_px = get_thumb_size(sizes);
     let scrollbar_padding = sizes.scrollbar.padding_start + sizes.scrollbar.padding_end;
@@ -257,8 +257,8 @@ pub(crate) fn get_thumb_offset_from_scroll(
     let max_scroll_pos = sizes.content - sizes.viewport;
     let max_thumb_pos = scrollbar - thumb_size_px;
     let (min_clamp, max_clamp) = match dir {
-        ScrollDirection::Ltr => (0.0, max_scroll_pos),
-        ScrollDirection::Rtl => (-max_scroll_pos, 0.0),
+        Direction::Ltr => (0.0, max_scroll_pos),
+        Direction::Rtl => (-max_scroll_pos, 0.0),
     };
     let scroll_without_momentum =
         scroll_pos.clamp(min_clamp.min(max_clamp), min_clamp.max(max_clamp));
@@ -499,16 +499,14 @@ mod tests {
         };
         assert_eq!(get_thumb_size(&tiny), 18.0);
 
-        let ltr_offset = get_thumb_offset_from_scroll(400.0, &sizes, ScrollDirection::Ltr);
+        let ltr_offset = get_thumb_offset_from_scroll(400.0, &sizes, Direction::Ltr);
         assert!((ltr_offset - 80.0).abs() < 1e-12);
-        let rtl_offset = get_thumb_offset_from_scroll(-400.0, &sizes, ScrollDirection::Rtl);
+        let rtl_offset = get_thumb_offset_from_scroll(-400.0, &sizes, Direction::Rtl);
         assert!((rtl_offset + 80.0).abs() < 1e-12);
 
-        let scroll_ltr =
-            get_scroll_position_from_pointer(100.0, 20.0, &sizes, ScrollDirection::Ltr);
+        let scroll_ltr = get_scroll_position_from_pointer(100.0, 20.0, &sizes, Direction::Ltr);
         assert!((scroll_ltr - 400.0).abs() < 1e-12);
-        let scroll_rtl =
-            get_scroll_position_from_pointer(100.0, 20.0, &sizes, ScrollDirection::Rtl);
+        let scroll_rtl = get_scroll_position_from_pointer(100.0, 20.0, &sizes, Direction::Rtl);
         assert!((scroll_rtl + 400.0).abs() < 1e-12);
 
         assert!(is_scrolling_within_scrollbar_bounds(1.0, 100.0));

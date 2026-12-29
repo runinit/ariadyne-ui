@@ -103,9 +103,10 @@ fn labelled_controls_and_help_reference_their_own_elements() {
 #[test]
 fn disabled_viewport_and_buttons_keep_the_controlled_view() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             SculptureOrbit {
-                render: stage, disabled: true, label: "Model", value: view(-370.0, -90.0, 2.0),
+                render: stage, disabled, label: "Model", value: view(-370.0, -90.0, 2.0),
                 default_value: view(10.0, 20.0, 0.7),
             }
         }

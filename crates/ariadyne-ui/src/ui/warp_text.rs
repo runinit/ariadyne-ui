@@ -1,8 +1,6 @@
 //! Real SVG noise displacement of rendered glyphs ported from
 //! `upstream/registry/cojeev/ui/warp-text.tsx`.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -10,8 +8,6 @@ use crate::attributes::merge;
 use crate::ui::reference_text::{
     ReferenceTextSize, bounded, use_reference_clock, use_reference_text,
 };
-
-static NEXT_WARP_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// A real noise displacement of rendered glyphs; no WebGL context or foreign font needed.
 #[component]
@@ -34,10 +30,7 @@ pub fn WarpText(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let handle = use_reference_text(paused);
-    let filter_id = use_hook(|| {
-        let n = NEXT_WARP_ID.fetch_add(1, Ordering::Relaxed);
-        format!("warp-{n}")
-    });
+    let filter_id = crate::id::use_instance_id("warp");
     let pace = bounded(speed, 0.0, 3.0, 1.0);
     let scale = bounded(strength, 0.0, 24.0, 12.0);
     let replay_key = use_signal(|| 0_u64);

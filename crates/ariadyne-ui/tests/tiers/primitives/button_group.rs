@@ -78,6 +78,22 @@ fn button_group_controlled_value_and_caller_overrides() {
 }
 
 #[test]
+fn controlled_empty_selection_overrides_default() {
+    let html = render(|| {
+        let mut value = use_signal(|| None::<String>);
+        rsx! {
+            ButtonGroup {
+                value,
+                default_value: "week",
+                on_value_change: move |next: Option<String>| value.set(next),
+                ButtonGroupItem { value: "week", "Week" }
+            }
+        }
+    });
+    assert_has(&html, &[r#"aria-pressed="false""#, r#"data-state="off""#]);
+}
+
+#[test]
 fn button_group_utility_handles_shapes_and_items() {
     let html = render(|| {
         rsx! {

@@ -1,6 +1,8 @@
 //! Explicit orientation controls. The render prop receives the view and drag state.
 
-use super::{Button, ButtonSize, ButtonVariant, Icon, Label, Meta, Slider, SliderOutput, icons};
+use super::{
+    Button, ButtonSize, ButtonVariant, Icon, Label, Meta, Slider, SliderOutput, SliderRange, icons,
+};
 use crate::{
     AsChild, Slot,
     attributes::merge,
@@ -8,11 +10,8 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, FocusOptions, HtmlElement};
-
-static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Orientation in degrees and scale relative to the resting size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,7 +88,7 @@ impl Drop for Gesture {
 
 // Keep the mounted viewport because delegated events target the application root.
 fn use_drag(
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     latest: CopyValue<SculptureView>,
     change: Callback<SculptureView>,
 ) -> (Callback<MountedEvent>, bool) {
@@ -101,15 +100,15 @@ fn use_drag(
             interacting.set(false);
         }
     });
-    use_effect(use_reactive!(|disabled| {
-        if disabled {
+    use_effect(move || {
+        if disabled() {
             stop.call(());
         }
-    }));
+    });
 
     let down = use_callback(
         move |(viewport, event): (HtmlElement, web_sys::PointerEvent)| {
-            if disabled || event.button() != 0 || !event.is_primary() {
+            if *disabled.peek() || event.button() != 0 || !event.is_primary() {
                 return;
             }
             let touch = event.pointer_type() == "touch";
@@ -136,7 +135,7 @@ fn use_drag(
         let Some(current) = guard.as_mut() else {
             return;
         };
-        if disabled || current.id != event.pointer_id() {
+        if *disabled.peek() || current.id != event.pointer_id() {
             return;
         }
         let (x, y) = dom::position(&event);
@@ -228,7 +227,7 @@ fn use_drag(
         }
         listeners
     });
-    (mount, interacting() && !disabled)
+    (mount, interacting() && !disabled())
 }
 
 /// Rotate, tilt and zoom a rendered object with a pointer, keyboard or labelled controls.
@@ -242,16 +241,11 @@ pub fn SculptureOrbit(
     default_value: Option<SculptureView>,
     /// Receives each normalized edit.
     on_value_change: Option<EventHandler<SculptureView>>,
-    #[props(default)] disabled: bool,
-    #[props(default = "Sculpture view".to_string())] label: String,
+    #[props(default)] disabled: ReadSignal<bool>,
+    #[props(default = "Sculpture view".to_string(), into)] label: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| {
-        format!(
-            "sculpture-orbit-{}",
-            NEXT_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let id = crate::id::use_instance_id("sculpture-orbit");
     // Controlled edits must leave the uncontrolled fallback intact.
     let mut local = use_signal(move || normalize_sculpture_view(default_value.unwrap_or_default()));
     let view = normalize_sculpture_view(match value {
@@ -261,7 +255,7 @@ pub fn SculptureOrbit(
     let mut latest = use_hook(|| CopyValue::new(view));
     latest.set(view);
     let change = use_callback(move |next| {
-        if disabled {
+        if disabled() {
             return;
         }
         let next = normalize_sculpture_view(next);
@@ -276,7 +270,9 @@ pub fn SculptureOrbit(
     let (mount, interacting) = use_drag(disabled, latest, change);
     let keydown = use_callback(move |event: KeyboardEvent| {
         let mods = event.modifiers();
-        if disabled || mods.intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::META) {
+        if *disabled.peek()
+            || mods.intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::META)
+        {
             return;
         }
         let step = if mods.contains(Modifiers::SHIFT) {
@@ -301,7 +297,7 @@ pub fn SculptureOrbit(
     let base = attributes!(div {
         class: "v-sculpture-orbit",
         "data-slot": "sculpture-orbit",
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
         role: "group",
         "aria-label": label.clone(),
     });
@@ -321,8 +317,8 @@ pub fn SculptureOrbit(
                 role: "group",
                 "aria-label": "{label}: rotation",
                 "aria-describedby": "{id}-help",
-                "aria-disabled": disabled.then_some("true"),
-                tabindex: if disabled { "-1" } else { "0" },
+                "aria-disabled": disabled().then_some("true"),
+                tabindex: if disabled() { "-1" } else { "0" },
                 "data-dragging": interacting.then_some("true"),
                 onkeydown: keydown,
                 {render.call(SculptureOrbitState { turn: view.turn, pitch: view.pitch, zoom: view.zoom, interacting })}
@@ -353,7 +349,7 @@ pub fn SculptureOrbit(
                         "Zoom"
                     }
                     Slider {
-                        min: 0.6, max: 1.15, step: 0.05,
+                        range: SliderRange::new(0.6, 1.15).with_step(0.05),
                         value: vec![view.zoom],
                         on_value_change: move |v: Vec<f64>| {
                             let mut next = *latest.peek();

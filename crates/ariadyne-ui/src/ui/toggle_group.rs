@@ -1,10 +1,10 @@
 //! Group of pressable [`ToggleGroupItem`] buttons with single or multiple selection and roving focus.
 //!
 //! Exports [`ToggleGroup`], [`ToggleGroupItem`], [`ToggleGroupMode`],
-//! [`ToggleGroupOrientation`], [`ToggleGroupDirection`], and re-exports [`ToggleVariant`] from
+//! and [`ToggleGroupOrientation`]. Re-exports [`ToggleVariant`] from
 //! `toggle`.
 //!
-//! Per D5 and D6, this module uses [`dioxus_primitives::use_controlled`] rather than wrapping
+//! Per D5 and D6, this module uses `Controlled` rather than wrapping
 //! `dioxus_primitives::toggle_group::ToggleGroup`: the primitive uses `HashSet<usize>` with
 //! mandatory item indices instead of string values, emits `data-allow-multiple-pressed` instead of
 //! `data-togglegroup` / `data-flow`, omits `role="radiogroup"` / `role="toolbar"`, wraps
@@ -17,6 +17,7 @@
 
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
 pub use super::toggle::ToggleVariant;
+use super::{Direction, resolve_direction, use_direction};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -26,15 +27,12 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, Node};
 
-static NEXT_ITEM_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Selection mode of a [`ToggleGroup`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToggleGroupMode {
     /// At most one item is pressed at a time (`role="radiogroup"`, `data-togglegroup="single"`).
     #[default]
@@ -60,7 +58,7 @@ impl ToggleGroupMode {
 }
 
 /// Arrow-key orientation of a [`ToggleGroup`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToggleGroupOrientation {
     /// Left and right arrows navigate items.
     Horizontal,
@@ -73,25 +71,6 @@ impl ToggleGroupOrientation {
         match self {
             Self::Horizontal => "horizontal",
             Self::Vertical => "vertical",
-        }
-    }
-}
-
-/// Reading direction governing horizontal arrow keys in a [`ToggleGroup`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ToggleGroupDirection {
-    /// Left-to-right.
-    #[default]
-    Ltr,
-    /// Right-to-left.
-    Rtl,
-}
-
-impl ToggleGroupDirection {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
         }
     }
 }
@@ -114,7 +93,7 @@ fn next_item_index(
     enabled: &[bool],
     key: &str,
     orientation: Option<ToggleGroupOrientation>,
-    dir: ToggleGroupDirection,
+    dir: Direction,
     roving_loop: bool,
 ) -> Option<usize> {
     if enabled.is_empty() {
@@ -122,7 +101,7 @@ fn next_item_index(
     }
     let horizontal_ok = orientation != Some(ToggleGroupOrientation::Vertical);
     let vertical_ok = orientation != Some(ToggleGroupOrientation::Horizontal);
-    let rtl = dir == ToggleGroupDirection::Rtl;
+    let rtl = dir == Direction::Rtl;
     let step: isize = match key {
         "Home" | "PageUp" => return enabled.iter().position(|&on| on),
         "End" | "PageDown" => return enabled.iter().rposition(|&on| on),
@@ -210,12 +189,12 @@ fn key_name(key: &Key) -> Option<&'static str> {
 struct ToggleGroupContext {
     mode: ToggleGroupMode,
     variant: ToggleVariant,
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     roving_focus: bool,
     orientation: Option<ToggleGroupOrientation>,
-    dir: ToggleGroupDirection,
+    dir: Memo<Direction>,
     roving_loop: bool,
-    single: Memo<String>,
+    single: Memo<Option<String>>,
     multiple: Memo<Vec<String>>,
     toggle_value: Callback<(String, bool)>,
     root_el: Signal<Option<HtmlElement>>,
@@ -231,15 +210,18 @@ pub fn ToggleGroup(
     /// Single (`radiogroup`) or multiple (`toolbar`) selection mode.
     #[props(default)]
     mode: ToggleGroupMode,
-    /// Controlled selected value in [`ToggleGroupMode::Single`] mode (`""` means none).
-    value: ReadSignal<Option<String>>,
+    /// Controlled selected value in [`ToggleGroupMode::Single`] mode (`None` means none).
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Initial selected value in [`ToggleGroupMode::Single`] mode when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
-    /// Called with the next value (`""` when deselected) in [`ToggleGroupMode::Single`] mode.
+    /// Called with the next value (`None` when deselected) in [`ToggleGroupMode::Single`] mode.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Controlled selected values in [`ToggleGroupMode::Multiple`] mode.
-    values: ReadSignal<Option<Vec<String>>>,
+    #[props(default, into)]
+    values: crate::Controlled<Vec<String>>,
     /// Initial selected values in [`ToggleGroupMode::Multiple`] mode when uncontrolled.
     #[props(default)]
     default_values: Vec<String>,
@@ -251,14 +233,15 @@ pub fn ToggleGroup(
     variant: ToggleVariant,
     /// Disables every item in the group.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Enables roving tabindex and arrow-key navigation between items.
     #[props(default = true)]
     roving_focus: bool,
     /// Optional arrow-key axis restriction. When omitted, both axes navigate.
     orientation: Option<ToggleGroupOrientation>,
     /// Horizontal reading direction for left/right arrow keys.
-    dir: Option<ToggleGroupDirection>,
+    #[props(default)]
+    dir: Option<Direction>,
     /// Whether arrow navigation wraps from the last item back to the first.
     #[props(default = true)]
     roving_loop: bool,
@@ -275,22 +258,20 @@ pub fn ToggleGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let resolved_dir = dir.unwrap_or_default();
+    let resolved_dir = resolve_direction(dir, use_direction());
+    let dir = use_memo(use_reactive(&resolved_dir, |dir| dir));
     let (single, set_single) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
-    let (multiple, set_multiple) = use_controlled(values, default_values, on_values_change);
+        crate::controlled::use_controlled_state(value, default_value, on_value_change);
+    let (multiple, set_multiple) =
+        crate::controlled::use_controlled_state(values, default_values, on_values_change);
 
     let toggle_value = use_callback(move |(item_value, pressed): (String, bool)| {
-        if disabled {
+        if *disabled.peek() {
             return;
         }
         match mode {
             ToggleGroupMode::Single => {
-                if pressed {
-                    set_single.call(item_value);
-                } else {
-                    set_single.call(String::new());
-                }
+                set_single.call(pressed.then_some(item_value));
             }
             ToggleGroupMode::Multiple => {
                 let mut next = multiple.peek().clone();
@@ -319,7 +300,7 @@ pub fn ToggleGroup(
         disabled,
         roving_focus,
         orientation,
-        dir: resolved_dir,
+        dir,
         roving_loop,
         single,
         multiple,
@@ -345,8 +326,9 @@ pub fn ToggleGroup(
         }
         let mut listeners = Vec::with_capacity(3);
         let focus_root = el.clone();
-        listeners.push(dom::listen(&el, "mousedown", move |_: Event| {
-            is_click_focus.set(true);
+        listeners.push(dom::listen(&el, "mousedown", move |event: Event| {
+            // Child clicks bubble, but their focus never reaches the root's focus listener.
+            is_click_focus.set(event.target() == event.current_target());
         }));
         listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
             let is_self = event
@@ -398,7 +380,7 @@ pub fn ToggleGroup(
 
     let mut base = attributes!(div {
         role: mode.role(),
-        dir: resolved_dir.name(),
+        dir: resolved_dir.as_str(),
         tabindex: root_tabindex,
         "data-orientation": roving_focus.then_some(orientation.map(ToggleGroupOrientation::name)).flatten(),
         "data-slot": "toggle-group",
@@ -447,10 +429,11 @@ pub fn ToggleGroup(
 #[component]
 pub fn ToggleGroupItem(
     /// Value identifying this item within the group.
+    #[props(into)]
     value: String,
     /// Disables this individual item.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Visual variant override (inherits the group's variant when omitted).
     variant: Option<ToggleVariant>,
     /// Render as another element, omitting default toggle styling and press motion.
@@ -469,16 +452,17 @@ pub fn ToggleGroupItem(
     children: Element,
 ) -> Element {
     let mut ctx: ToggleGroupContext = use_context();
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
+    let item_id = crate::id::use_instance_uid();
     let morph = use_morph(MorphCategory::Buttons);
     let press = use_flow_press();
 
     let is_native = r#as.is_none();
-    let is_disabled = ctx.disabled || disabled;
+    let is_disabled = (ctx.disabled)() || disabled();
+    let blocked = move || *ctx.disabled.peek() || *disabled.peek();
     let is_pressed = match ctx.mode {
         ToggleGroupMode::Single => {
             let cur = (ctx.single)();
-            !cur.is_empty() && cur == value
+            cur.as_ref() == Some(&value)
         }
         ToggleGroupMode::Multiple => (ctx.multiple)().iter().any(|v| v == &value),
     };
@@ -486,7 +470,7 @@ pub fn ToggleGroupItem(
 
     let mut counted = use_hook(|| CopyValue::new(false));
     use_effect(move || {
-        let should_count = ctx.roving_focus && !is_disabled;
+        let should_count = ctx.roving_focus && !(ctx.disabled)() && !disabled();
         let was_counted = *counted.peek();
         if should_count && !was_counted {
             counted.set(true);
@@ -567,20 +551,19 @@ pub fn ToggleGroupItem(
             }
         },
         onmousedown: move |event: MouseEvent| {
+            if blocked() {
+                event.prevent_default();
+                return;
+            }
             if let Some(handler) = onmousedown {
                 handler.call(event.clone());
             }
-            if !ctx.roving_focus {
-                return;
-            }
-            if is_disabled {
-                event.prevent_default();
-            } else {
+            if ctx.roving_focus && !is_mouse_default_prevented(&event) {
                 ctx.current_tab_stop.set(Some(item_id));
             }
         },
         onclick: move |event: MouseEvent| {
-            if is_disabled {
+            if blocked() {
                 event.prevent_default();
                 event.stop_propagation();
                 return;
@@ -592,7 +575,7 @@ pub fn ToggleGroupItem(
                 let currently_pressed = match ctx.mode {
                     ToggleGroupMode::Single => {
                         let cur = ctx.single.peek();
-                        !cur.is_empty() && *cur == click_value
+                        cur.as_ref() == Some(&click_value)
                     }
                     ToggleGroupMode::Multiple => ctx.multiple.peek().iter().any(|v| v == &click_value),
                 };
@@ -600,14 +583,17 @@ pub fn ToggleGroupItem(
             }
         },
         onfocus: move |event: FocusEvent| {
+            if blocked() { return; }
             if let Some(handler) = onfocus {
-                handler.call(event);
+                handler.call(event.clone());
             }
-            if ctx.roving_focus && !is_disabled {
+            if !event.default_action_enabled() { return; }
+            if ctx.roving_focus {
                 ctx.current_tab_stop.set(Some(item_id));
             }
         },
         onkeydown: move |event: KeyboardEvent| {
+            if blocked() { return; }
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
@@ -639,7 +625,7 @@ pub fn ToggleGroupItem(
             };
             let enabled: Vec<bool> = items.iter().map(|el| !is_item_disabled(el)).collect();
             let Some(next_idx) =
-                next_item_index(current, &enabled, kname, ctx.orientation, ctx.dir, ctx.roving_loop)
+                next_item_index(current, &enabled, kname, ctx.orientation, *ctx.dir.peek(), ctx.roving_loop)
             else {
                 return;
             };
@@ -687,36 +673,15 @@ mod tests {
         let enabled = [true, false, true, true];
 
         assert_eq!(
-            next_item_index(
-                0,
-                &enabled,
-                "ArrowRight",
-                None,
-                ToggleGroupDirection::Ltr,
-                true
-            ),
+            next_item_index(0, &enabled, "ArrowRight", None, Direction::Ltr, true),
             Some(2)
         );
         assert_eq!(
-            next_item_index(
-                0,
-                &enabled,
-                "ArrowLeft",
-                None,
-                ToggleGroupDirection::Ltr,
-                true
-            ),
+            next_item_index(0, &enabled, "ArrowLeft", None, Direction::Ltr, true),
             Some(3)
         );
         assert_eq!(
-            next_item_index(
-                0,
-                &enabled,
-                "ArrowLeft",
-                None,
-                ToggleGroupDirection::Ltr,
-                false
-            ),
+            next_item_index(0, &enabled, "ArrowLeft", None, Direction::Ltr, false),
             None
         );
         assert_eq!(
@@ -725,7 +690,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 Some(ToggleGroupOrientation::Horizontal),
-                ToggleGroupDirection::Rtl,
+                Direction::Rtl,
                 true
             ),
             Some(3)
@@ -736,7 +701,7 @@ mod tests {
                 &enabled,
                 "ArrowDown",
                 Some(ToggleGroupOrientation::Horizontal),
-                ToggleGroupDirection::Ltr,
+                Direction::Ltr,
                 true
             ),
             None
@@ -747,7 +712,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 Some(ToggleGroupOrientation::Vertical),
-                ToggleGroupDirection::Ltr,
+                Direction::Ltr,
                 true
             ),
             None
@@ -758,50 +723,29 @@ mod tests {
                 &enabled,
                 "ArrowDown",
                 Some(ToggleGroupOrientation::Vertical),
-                ToggleGroupDirection::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_item_index(3, &enabled, "Home", None, ToggleGroupDirection::Ltr, false),
+            next_item_index(3, &enabled, "Home", None, Direction::Ltr, false),
             Some(0)
         );
         assert_eq!(
-            next_item_index(
-                3,
-                &enabled,
-                "PageUp",
-                None,
-                ToggleGroupDirection::Ltr,
-                false
-            ),
+            next_item_index(3, &enabled, "PageUp", None, Direction::Ltr, false),
             Some(0)
         );
         assert_eq!(
-            next_item_index(0, &enabled, "End", None, ToggleGroupDirection::Ltr, false),
+            next_item_index(0, &enabled, "End", None, Direction::Ltr, false),
             Some(3)
         );
         assert_eq!(
-            next_item_index(
-                0,
-                &enabled,
-                "PageDown",
-                None,
-                ToggleGroupDirection::Ltr,
-                false
-            ),
+            next_item_index(0, &enabled, "PageDown", None, Direction::Ltr, false),
             Some(3)
         );
         assert_eq!(
-            next_item_index(
-                0,
-                &[false, false],
-                "ArrowRight",
-                None,
-                ToggleGroupDirection::Ltr,
-                true
-            ),
+            next_item_index(0, &[false, false], "ArrowRight", None, Direction::Ltr, true),
             None
         );
     }

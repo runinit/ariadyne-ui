@@ -13,12 +13,9 @@ use super::{
 use crate::attributes::{Slot, merge};
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT_DROPZONE_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Layout density of a [`Dropzone`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DropzoneVariant {
     /// Centered silhouette with headline, action, and help copy.
     #[default]
@@ -50,7 +47,7 @@ pub struct DropzoneFile {
 }
 
 /// Machine-readable reason a file was rejected by a [`Dropzone`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DropzoneRejectionCode {
     /// The file did not match the `accept` filter.
     FileType,
@@ -269,10 +266,7 @@ pub fn Dropzone(
     /// text (such as icon-only markup), also pass `aria-label` or `aria-labelledby`.
     children: Option<Element>,
 ) -> Element {
-    let id = use_hook(|| {
-        let next = NEXT_DROPZONE_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-dropzone-{next}")
-    });
+    let id = crate::id::use_instance_id("cojeev-dropzone");
     let mut over = use_signal(|| false);
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
     let mut depth = use_hook(|| CopyValue::new(0i32));

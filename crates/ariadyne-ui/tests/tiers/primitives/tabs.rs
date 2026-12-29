@@ -3,7 +3,7 @@
 use crate::common;
 
 use ariadyne_ui::ui::{
-    SurfaceStyle, Tabs, TabsActivationMode, TabsContent, TabsDir, TabsList, TabsOrientation,
+    Direction, SurfaceStyle, Tabs, TabsActivationMode, TabsContent, TabsList, TabsOrientation,
     TabsTrigger, TabsVariant, ThemeScope,
 };
 use common::*;
@@ -176,7 +176,7 @@ fn supports_all_variants_vertical_rtl_and_force_mount() {
                 default_value: "one".to_string(),
                 variant: TabsVariant::Rail,
                 orientation: TabsOrientation::Vertical,
-                dir: TabsDir::Rtl,
+                dir: Direction::Rtl,
                 activation_mode: TabsActivationMode::Manual,
                 TabsList {
                     roving_loop: false,
@@ -266,7 +266,7 @@ fn list_and_trigger_share_action_geometry_but_only_the_trigger_paints() {
     let html = render(|| {
         rsx! {
             ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(32.0)),
-                Tabs { default_value: "a".to_string(), dir: TabsDir::Rtl,
+                Tabs { default_value: "a".to_string(), dir: Direction::Rtl,
                     TabsList { TabsTrigger { value: "a", "A" } }
                 }
             }

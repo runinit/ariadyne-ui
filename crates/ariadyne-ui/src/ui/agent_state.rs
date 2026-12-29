@@ -8,7 +8,6 @@ use crate::motion::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, frame, lane::LiveLane};
@@ -22,8 +21,6 @@ use web_sys::{
     IntersectionObserverInit,
 };
 
-static NEXT_AGENT_STATE_ID: AtomicUsize = AtomicUsize::new(1);
-
 const SILHOUETTE_IDLE: &str = "M90 24C116 17 151 32 153 60C157 84 139 96 124 116C111 135 81 141 59 126C34 113 22 85 32 61C43 36 65 31 90 24Z";
 const SILHOUETTE_THINKING: &str = "M90 18C120 27 132 19 148 51C163 78 141 92 135 116C127 146 94 137 68 129C40 123 18 98 30 70C40 48 66 7 90 18Z";
 const SILHOUETTE_WORKING: &str = "M90 17C114 11 156 41 151 65C146 85 165 110 134 123C106 140 85 121 61 131C34 140 17 94 30 71C44 47 68 25 90 17Z";
@@ -36,7 +33,7 @@ const FOLD_ROTATE_KEYS: &[f64] = &[0.0, 12.0, -6.0, 0.0];
 const FOLD_X_KEYS: &[f64] = &[0.0, 5.0, -3.0, 0.0];
 
 /// Current phase communicated by an [`AgentState`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AgentStatus {
     /// Waiting for the next prompt or action.
     #[default]
@@ -125,7 +122,7 @@ impl AgentStatus {
 }
 
 /// Visual size preset for an [`AgentState`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AgentStateSize {
     /// Compact inline indicator beside a task row.
     Sm,
@@ -490,12 +487,7 @@ pub fn AgentState(
     description: Option<String>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| {
-        format!(
-            "agent-state-{}",
-            NEXT_AGENT_STATE_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let id = crate::id::use_instance_id("agent-state");
     let choreography = use_choreography();
     let mut in_view = use_signal(|| false);
     let mut visible = use_signal(|| {

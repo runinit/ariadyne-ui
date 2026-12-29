@@ -9,7 +9,7 @@
 use super::{
     Align, AnimatedIcon, Button, ButtonSize, ButtonVariant, ItemAdornmentValue, Label, Popover,
     PopoverContent, PopoverTrigger, ScrollAreaList, Select, SelectContent, SelectItem,
-    SelectTrigger, SelectValue, Shape, ShapeName, Slider, SliderThumbLabel, Tooltip,
+    SelectTrigger, SelectValue, Shape, ShapeName, Slider, SliderRange, SliderThumbLabel, Tooltip,
     TooltipContent, TooltipProvider, TooltipTrigger, icons,
 };
 use crate::{
@@ -25,7 +25,6 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const SWATCH_SHAPES: [ShapeName; 4] = [
     ShapeName::PebbleSoft,
@@ -33,7 +32,6 @@ const SWATCH_SHAPES: [ShapeName; 4] = [
     ShapeName::ScallopedSquare,
     ShapeName::Petal7,
 ];
-static NEXT_APPEARANCE_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
@@ -448,10 +446,7 @@ pub fn AppearanceControls(
 ) -> Element {
     let ctx = use_theme();
     let mut standalone = use_signal(ThemePreferences::default);
-    let base_id = use_hook(|| {
-        let id = NEXT_APPEARANCE_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-appearance-{id}")
-    });
+    let base_id = crate::id::use_instance_id("cojeev-appearance");
     let palette_id = format!("{base_id}-palette");
     let contrast_id = format!("{base_id}-contrast");
 
@@ -540,7 +535,8 @@ pub fn AppearanceControls(
                 Label { r#for: "{palette_id}", "Colour palette" }
                 Select {
                     value: Some(select_slug.clone()),
-                    on_value_change: move |next_id: String| {
+                    on_value_change: move |next_id: Option<String>| {
+                        let Some(next_id) = next_id else { return; };
                         let mut next = ThemePreferences::for_theme(&next_id, clamped_contrast);
                         next.mode = prefs_mode;
                         next.density = prefs_density;
@@ -586,10 +582,8 @@ pub fn AppearanceControls(
                 Slider {
                     aria_labelledby: "{contrast_id}",
                     thumb_label: SliderThumbLabel::text("Contrast"),
-                    min: 0.0,
-                    max: 100.0,
-                    step: 5.0,
-                    value: Some(vec![clamped_contrast]),
+                    range: SliderRange::default().with_step(5.0),
+                    value: vec![clamped_contrast],
                     on_value_change: move |values: Vec<f64>| {
                         let contrast = values.first().copied().unwrap_or(clamped_contrast);
                         update(ThemePreferences {

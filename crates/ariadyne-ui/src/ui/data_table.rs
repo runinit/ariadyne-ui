@@ -28,7 +28,7 @@ use wasm_bindgen::JsCast;
 const INTERACTIVE_ROW_TARGET: &str = "button,a,input,select,textarea,summary,[role='button'],[role='link'],[role='checkbox'],[role='switch'],[role='radio'],[contenteditable='true'],[data-row-action]";
 
 /// Sort direction for a [`DataTable`] column.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DataTableSortDirection {
     /// Lowest to highest value.
     Asc,
@@ -366,8 +366,8 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
     #[props(default)]
     on_filter_change: Callback<String>,
     /// Controlled 1-indexed page number.
-    #[props(default)]
-    page: ReadSignal<Option<usize>>,
+    #[props(default, into)]
+    page: crate::Controlled<usize>,
     /// Initial 1-indexed page when uncontrolled.
     #[props(default = 1)]
     default_page: usize,
@@ -393,7 +393,8 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
 ) -> Element {
     let (active_filter_sig, set_raw_filter) =
         use_controlled(filter, default_filter, on_filter_change);
-    let (raw_page_sig, set_raw_page) = use_controlled(page, default_page, on_page_change);
+    let (raw_page_sig, set_raw_page) =
+        crate::controlled::use_controlled_state(page, default_page, on_page_change);
     let mut sort_state = use_signal(|| None::<DataTableSort>);
 
     let set_page = use_callback(move |next: usize| {
@@ -664,7 +665,7 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
                 }
                 if total_pages > 1 {
                     DataTablePagination {
-                        page: Some(current_page),
+                        page: current_page,
                         total_pages: Some(total_pages),
                         on_page_change: set_page,
                     }
@@ -832,7 +833,7 @@ pub fn DataTableFilterButton(
     pressed: Option<bool>,
     /// Disables the filter button.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Called when the filter button is clicked while enabled.
     #[props(default)]
     onclick: Option<EventHandler<MouseEvent>>,
@@ -868,8 +869,8 @@ pub fn DataTableFilterButton(
 #[component]
 pub fn DataTablePagination(
     /// Controlled current page (1-indexed).
-    #[props(default)]
-    page: ReadSignal<Option<usize>>,
+    #[props(default, into)]
+    page: crate::Controlled<usize>,
     /// Initial page when uncontrolled (1-indexed).
     #[props(default = 1)]
     default_page: usize,

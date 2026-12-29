@@ -120,7 +120,7 @@ fn controlled_open_reflects_caller_state() {
                 description: "Desc",
                 src: TEST_IMG,
                 alt: "Alt",
-                open: Some(false),
+                open: false,
                 default_open: true,
                 "Body"
             }
@@ -140,7 +140,7 @@ fn controlled_open_reflects_caller_state() {
                 description: "Desc",
                 src: TEST_IMG,
                 alt: "Alt",
-                open: Some(true),
+                open: true,
                 "Body"
             }
         }

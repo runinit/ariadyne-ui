@@ -9,10 +9,11 @@ use dioxus::prelude::*;
 #[test]
 fn command_renders_combobox_listbox_group_and_item_aria() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             Command {
                 label: "Actions".to_string(),
-                default_value: "new-note".to_string(),
+                default_value: "new-note",
                 CommandInput { placeholder: "Find an action…" }
                 CommandList {
                     CommandEmpty { "No matching action." }
@@ -24,7 +25,7 @@ fn command_renders_combobox_listbox_group_and_item_aria() {
                         }
                         CommandItem {
                             value: "archive".to_string(),
-                            disabled: true,
+                            disabled,
                             text_only: true,
                             adornment: ItemAdornmentValue::None,
                             "Archive"
@@ -200,7 +201,7 @@ fn command_dialog_wraps_dialog_with_sr_only_title_and_description() {
     let active_html = render(|| {
         rsx! {
             Command {
-                default_value: "new-note".to_string(),
+                value: Some("new-note".to_string()),
                 CommandInput { placeholder: "Find…" }
                 CommandList {
                     CommandEmpty { "No match." }
@@ -248,7 +249,7 @@ fn command_controlled_input_renders_passed_value() {
     let html = render(|| {
         rsx! {
             Command {
-                CommandInput { value: Some("zzzz".to_string()) }
+                CommandInput { value: "zzzz" }
                 CommandList {
                     CommandEmpty { "Nothing found." }
                     CommandGroup { heading: "Items".to_string(),

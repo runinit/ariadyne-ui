@@ -17,15 +17,9 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{FocusOptions, HtmlElement, PointerEvent};
-
-static NEXT_RESIZABLE_ID: AtomicUsize = AtomicUsize::new(1);
 
 const DEFAULT_MIN_SIZE: &str = "15%";
 const DEFAULT_MAX_SIZE: &str = "85%";
@@ -33,15 +27,8 @@ const DEFAULT_COLLAPSED_SIZE: &str = "0%";
 const KEYBOARD_STEP_PCT: f64 = 5.0;
 const KEYBOARD_LARGE_STEP_PCT: f64 = 15.0;
 
-fn next_id(prefix: &str) -> String {
-    format!(
-        "cojeev-resizable-{prefix}-{}",
-        NEXT_RESIZABLE_ID.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
 /// Axis along which panels inside a [`ResizablePanelGroup`] are arranged.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ResizableOrientation {
     /// Panels sit side by side; separators are vertically oriented.
     #[default]
@@ -131,7 +118,7 @@ fn set_global_cursor(orientation: Option<ResizableOrientation>) {
 }
 
 /// Source of a resize request, governing collapsible snapping behaviour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ResizeTrigger {
     /// Pointer drag on a handle.
     Pointer,
@@ -1114,7 +1101,7 @@ pub fn ResizablePanelGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let generated_id = use_hook(|| next_id("group"));
+    let generated_id = crate::id::use_instance_id("cojeev-resizable-group");
     let group_id = find_attr_text(&attributes, "id")
         .or(id)
         .unwrap_or(generated_id);
@@ -1221,12 +1208,12 @@ pub fn ResizablePanel(
     collapsed_size: Option<String>,
     /// Prevents user resizing of this panel.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let ctx = use_context::<ResizableContext>();
-    let generated_id = use_hook(|| next_id("panel"));
+    let generated_id = crate::id::use_instance_id("cojeev-resizable-panel");
     let panel_id = find_attr_text(&attributes, "id")
         .or(id)
         .unwrap_or(generated_id);
@@ -1243,7 +1230,7 @@ pub fn ResizablePanel(
         max_size: Some(resolved_max),
         collapsible,
         collapsed_size: Some(resolved_collapsed),
-        disabled,
+        disabled: disabled(),
     };
 
     // Register synchronously during first render so SSR handles see preceding panels.
@@ -1265,8 +1252,9 @@ pub fn ResizablePanel(
     });
 
     use_effect({
-        let entry = entry.clone();
+        let mut entry = entry.clone();
         move || {
+            entry.disabled = disabled();
             ctx.registry.peek().borrow_mut().upsert_panel(entry.clone());
             ctx.sync_from_dom();
         }
@@ -1281,7 +1269,7 @@ pub fn ResizablePanel(
         "data-slot": "resizable-panel",
         "data-part": "content",
         "data-testid": panel_id,
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
     });
     outer_base.push(style("min-height", "0"));
     outer_base.push(style("max-height", "100%"));
@@ -1366,27 +1354,27 @@ pub fn ResizableHandle(
     with_handle: bool,
     /// Disables pointer and keyboard resizing on this handle.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Disables double-clicking the handle to reset the preceding panel to its `default_size`.
     #[props(default)]
     disable_double_click: bool,
     /// Optional keyboard handler invoked alongside the handle's built-in resize keys.
     #[props(default)]
-    on_keydown: Option<EventHandler<KeyboardEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Optional focus handler invoked when the handle receives focus.
     #[props(default)]
-    on_focus: Option<EventHandler<FocusEvent>>,
+    onfocus: Option<EventHandler<FocusEvent>>,
     /// Optional blur handler invoked when the handle loses focus.
     #[props(default)]
-    on_blur: Option<EventHandler<FocusEvent>>,
+    onblur: Option<EventHandler<FocusEvent>>,
     /// Optional double-click handler invoked alongside default reset behaviour.
     #[props(default)]
-    on_double_click: Option<EventHandler<MouseEvent>>,
+    ondoubleclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
     let ctx = use_context::<ResizableContext>();
-    let generated_id = use_hook(|| next_id("handle"));
+    let generated_id = crate::id::use_instance_id("cojeev-resizable-handle");
     let handle_id = find_attr_text(&attributes, "id")
         .or(id)
         .unwrap_or(generated_id);
@@ -1396,7 +1384,7 @@ pub fn ResizableHandle(
 
     let entry = HandleEntry {
         id: handle_id.clone(),
-        disabled,
+        disabled: disabled(),
     };
     use_hook({
         let reg_rc = ctx.registry.peek().clone();
@@ -1419,8 +1407,9 @@ pub fn ResizableHandle(
     });
 
     use_effect({
-        let entry = entry.clone();
+        let mut entry = entry.clone();
         move || {
+            entry.disabled = disabled();
             ctx.registry
                 .peek()
                 .borrow_mut()
@@ -1458,14 +1447,7 @@ pub fn ResizableHandle(
                 return;
             }
             let reg_rc = ctx.registry.peek().clone();
-            let is_disabled = *ctx.group_disabled.peek()
-                || reg_rc
-                    .borrow()
-                    .handles
-                    .iter()
-                    .find(|h| h.id == handle_id)
-                    .is_some_and(|h| h.disabled);
-            if is_disabled {
+            if *disabled.peek() || *ctx.group_disabled.peek() {
                 return;
             }
             let Some(panel_idx) = reg_rc.borrow().panel_index_for_handle(&handle_id) else {
@@ -1506,7 +1488,10 @@ pub fn ResizableHandle(
             let panel_ids_move = panel_ids.clone();
 
             let move_listener = dom::listen(&win, "pointermove", move |move_evt: PointerEvent| {
-                if move_evt.pointer_id() != pointer_id {
+                if *disabled.peek()
+                    || *ctx.group_disabled.peek()
+                    || move_evt.pointer_id() != pointer_id
+                {
                     return;
                 }
                 let (x, y) = dom::position(&move_evt);
@@ -1561,7 +1546,7 @@ pub fn ResizableHandle(
         }
     });
 
-    let is_disabled = disabled || (ctx.group_disabled)();
+    let is_disabled = disabled() || (ctx.group_disabled)();
     let orientation = (ctx.orientation)();
     let (controls_id, aria_values) = ctx.separator_info(&handle_id);
 
@@ -1598,7 +1583,7 @@ pub fn ResizableHandle(
         onmounted: drag_behaviour,
         onpointerenter: move |_| {
             let _ = hovered.try_write().map(|mut h| *h = true);
-            if !is_disabled {
+            if !*disabled.peek() && !*ctx.group_disabled.peek() {
                 set_global_cursor(Some(*ctx.orientation.peek()));
             }
         },
@@ -1610,29 +1595,31 @@ pub fn ResizableHandle(
         },
         onfocus: move |evt| {
             let _ = focused.try_write().map(|mut f| *f = true);
-            if let Some(cb) = &on_focus {
+            if let Some(cb) = &onfocus {
                 cb.call(evt);
             }
         },
         onblur: move |evt| {
             let _ = focused.try_write().map(|mut f| *f = false);
-            if let Some(cb) = &on_blur {
+            if let Some(cb) = &onblur {
                 cb.call(evt);
             }
         },
-        ondoubleclick: move |evt| {
-            if let Some(cb) = &on_double_click {
-                cb.call(evt);
+        ondoubleclick: move |evt: MouseEvent| {
+            if *disabled.peek() || *ctx.group_disabled.peek() { return; }
+            if let Some(cb) = &ondoubleclick {
+                cb.call(evt.clone());
             }
-            if !is_disabled && !disable_double_click {
+            if !super::event_helpers::is_mouse_default_prevented(&evt) && !disable_double_click {
                 ctx.reset_by_handle(&handle_id_dbl);
             }
         },
         onkeydown: move |evt: KeyboardEvent| {
-            if let Some(cb) = &on_keydown {
+            if *disabled.peek() || *ctx.group_disabled.peek() { return; }
+            if let Some(cb) = &onkeydown {
                 cb.call(evt.clone());
             }
-            if is_disabled {
+            if super::event_helpers::is_key_default_prevented(&evt) {
                 return;
             }
             let mods = evt.modifiers();

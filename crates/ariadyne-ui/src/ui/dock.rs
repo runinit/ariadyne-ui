@@ -5,7 +5,7 @@
 use crate::{
     attributes::{merge, style},
     motion::{BROWSER, browser::dom, use_behaviour, use_choreography},
-    ui::{ScrollArea, ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation},
+    ui::{Direction, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation},
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -24,7 +24,7 @@ const MIN_MAGNIFICATION: f64 = 1.0;
 const MAX_MAGNIFICATION: f64 = 2.0;
 
 /// Layout and interaction variant of a [`Dock`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DockVariant {
     /// Floating horizontal bar with a magnifying glass lens.
     #[default]
@@ -264,10 +264,10 @@ pub fn Dock(
     #[props(default)]
     variant: DockVariant,
     /// Controlled selected item value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial selected item value when uncontrolled.
-    #[props(default)]
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called with the selected item's value when an enabled item is activated.
     #[props(default)]
@@ -290,12 +290,17 @@ pub fn Dock(
     let item_count = items.len();
     let disabled_flags: Vec<bool> = items.iter().map(|item| item.disabled).collect();
 
-    let mut uncontrolled_value = use_signal(|| {
+    let initial = use_hook(|| {
         default_value
-            .clone()
             .or_else(|| first_enabled_value(&items))
+            .unwrap_or_default()
     });
-    let active_value = value().or_else(|| uncontrolled_value.read().clone());
+    let (active, change) = crate::controlled::use_controlled_state(
+        value,
+        initial,
+        on_value_change.unwrap_or_default(),
+    );
+    let active_value = active();
 
     let mut focus_index = use_signal(|| None::<usize>);
     let mut pointer_index = use_signal(|| None::<usize>);
@@ -311,18 +316,12 @@ pub fn Dock(
     let choreography = use_choreography();
     let quiet = choreography().quiet;
 
-    let explicit_dir = find_attr_text(&attributes, "dir").and_then(|dir| match dir.as_str() {
-        "rtl" => Some(ScrollDirection::Rtl),
-        "ltr" => Some(ScrollDirection::Ltr),
-        _ => None,
-    });
-    let inherited_dir = use_signal(|| ScrollDirection::Ltr);
-    let scroll_dir = use_memo(use_reactive!(|(explicit_dir,)| {
-        match explicit_dir {
-            Some(dir) => dir,
-            None => inherited_dir(),
-        }
-    }));
+    let explicit_dir = find_attr_text(&attributes, "dir")
+        .as_deref()
+        .and_then(Direction::parse);
+    let inherited = super::use_direction();
+    let inherited_dir = use_signal(|| None::<Direction>);
+    let scroll_dir = super::resolve_direction(explicit_dir.or(inherited_dir()), inherited);
 
     let mut root_el = use_signal(|| None::<HtmlElement>);
     let pointer_press = use_hook(|| Rc::new(Cell::new(false)));
@@ -422,12 +421,12 @@ pub fn Dock(
             move || {
                 use dom::ElementExt;
                 let next = if el.computed("direction") == "rtl" {
-                    ScrollDirection::Rtl
+                    Direction::Rtl
                 } else {
-                    ScrollDirection::Ltr
+                    Direction::Ltr
                 };
-                if *inherited.peek() != next {
-                    inherited.set(next);
+                if *inherited.peek() != Some(next) {
+                    inherited.set(Some(next));
                 }
             }
         };
@@ -551,7 +550,7 @@ pub fn Dock(
 
     let tab_value = items
         .iter()
-        .find(|item| !item.disabled && active_value.as_deref() == Some(item.value.as_str()))
+        .find(|item| !item.disabled && active_value == item.value)
         .map(|item| item.value.clone())
         .or_else(|| first_enabled_value(&items));
 
@@ -569,6 +568,9 @@ pub fn Dock(
             format!("{}px", reserved_lift(item_size, magnification)),
         ),
     ];
+    if inherited == Direction::Rtl && explicit_dir.is_none() {
+        base.push(Attribute::new("dir", inherited.as_str(), None, false));
+    }
     if !has_aria_label && !has_aria_labelledby {
         base.push(Attribute::new("aria-label", "Dock", None, false));
     }
@@ -625,7 +627,7 @@ pub fn Dock(
                                 let scale = item_scale_for_variant(proximity_scale, variant);
                                 let lift = item_lift(scale, item_size, variant);
                                 let z_index = (scale * 100.0).round() as i32;
-                                let is_active = active_value.as_deref() == Some(item.value.as_str());
+                                let is_active = active_value == item.value;
                                 let engaged = current_pointer == Some(index) || current_focus == Some(index);
                                 let is_tab_stop = !item.disabled && tab_value.as_deref() == Some(item.value.as_str());
                                 let item_value = item.value.clone();
@@ -649,12 +651,7 @@ pub fn Dock(
                                                 if item_disabled {
                                                     return;
                                                 }
-                                                if value.peek().is_none() {
-                                                    uncontrolled_value.set(Some(item_value.clone()));
-                                                }
-                                                if let Some(cb) = on_value_change {
-                                                    cb.call(item_value.clone());
-                                                }
+                                                change.call(item_value.clone());
                                                 if let Some(cb) = item_on_select {
                                                     cb.call(item_value.clone());
                                                 }

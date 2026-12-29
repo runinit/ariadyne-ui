@@ -5,7 +5,7 @@
 //! Exports [`LinearModal`], plus [`LinearModalVariant`].
 //!
 //! Reuses [`Button`], [`Icon`] and [`ScrollArea`]. Per D5 and D6, this module uses
-//! `dioxus_primitives::use_controlled` directly (because `dialog.rs`'s `DialogContext` is private
+//! the shared controlled state hook directly (because `dialog.rs`'s `DialogContext` is private
 //! and `LinearModal` mounts its own `.v-linear-modal__overlay` and `.v-linear-modal__detail`
 //! surfaces without `data-slot="dialog-overlay"` or `data-slot="dialog-content"`). Both surfaces
 //! present in the browser top layer (`popover="manual"`) with the overlay strictly before the
@@ -18,6 +18,7 @@
 //! Off, hidden tabs, or when the card is offscreen.
 
 use super::{Button, ButtonVariant, Icon, ScrollArea, ScrollAreaType, ScrollAreaVariant, icons};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::merge,
     motion::{
@@ -36,16 +37,10 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
-
-static NEXT_LINEAR_MODAL_ID: AtomicUsize = AtomicUsize::new(1);
 
 const CARD_RADIUS: f64 = 24.0;
 const DETAIL_RADIUS: f64 = 28.0;
@@ -56,7 +51,7 @@ const CONTENT_ENTER_Y: f64 = 16.0;
 const CONTENT_EXIT_Y: f64 = 8.0;
 
 /// Layout variant for [`LinearModal`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LinearModalVariant {
     /// Full-width preview card opening an edge-to-edge hero detail.
     #[default]
@@ -750,7 +745,8 @@ pub fn LinearModal(
     /// Optional uppercase edition or study label shown above the card title.
     eyebrow: Option<String>,
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -763,12 +759,12 @@ pub fn LinearModal(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_LINEAR_MODAL_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-linear-modal-{base_id}"));
     let title_id = use_memo(move || format!("cojeev-linear-modal-{base_id}-title"));
     let description_id = use_memo(move || format!("cojeev-linear-modal-{base_id}-description"));
 
-    let (is_open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (is_open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let mut mounted = use_signal(|| *is_open.peek());
     let timing = use_choreography();
     let quiet = timing().quiet;

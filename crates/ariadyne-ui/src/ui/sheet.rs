@@ -4,7 +4,7 @@
 //! [`SheetHeader`], [`SheetOverlay`], [`SheetPortal`], [`SheetTitle`] and [`SheetTrigger`], plus
 //! [`SheetSide`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::dialog::DialogRoot`, rendering the scrim and panel in the browser
 //! top layer (`popover="manual"`) with overlay stacked strictly before content, modal `Tab`
 //! trapping, ref-counted scroll locking, body `pointer-events: none` while open, `aria-modal="true"`,
@@ -12,10 +12,11 @@
 //! [`use_direction`] and [`resolve_direction`].
 
 use super::{
-    TextDirection,
+    Direction,
     modal_shared::{ModalLifecycleConfig, use_modal_lifecycle},
     resolve_direction, use_direction,
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -23,15 +24,12 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-static NEXT_SHEET_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Logical viewport edge from which [`SheetContent`] enters and to which it is anchored.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SheetSide {
     /// Inline start edge (left in LTR, right in RTL).
     Start,
@@ -91,7 +89,8 @@ fn attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
 #[component]
 pub fn Sheet(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -104,13 +103,13 @@ pub fn Sheet(
     modal: bool,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_SHEET_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-sheet-{base_id}"));
     let default_title_id = use_memo(move || format!("cojeev-sheet-{base_id}-title"));
     let default_description_id = use_memo(move || format!("cojeev-sheet-{base_id}-description"));
     let title_ids = use_signal(Vec::<String>::new);
     let description_ids = use_signal(Vec::<String>::new);
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let toggle = use_callback(move |()| {
         let next = !*open.peek();
         set_open.call(next);
@@ -305,7 +304,7 @@ pub fn SheetContent(
     side: SheetSide,
     /// Explicit reading direction overriding any surrounding [`DirectionProvider`](super::DirectionProvider).
     #[props(default)]
-    dir: ReadSignal<Option<TextDirection>>,
+    dir: ReadSignal<Option<Direction>>,
     /// Override [`SheetPortal`]'s `force_mount` setting.
     force_mount: Option<bool>,
     /// Present the scrim and panel in the browser top layer (`popover="manual"`).
@@ -351,7 +350,7 @@ pub fn SheetContent(
 fn SheetContentInner(
     show_close_button: bool,
     side: SheetSide,
-    dir: ReadSignal<Option<TextDirection>>,
+    dir: ReadSignal<Option<Direction>>,
     force_mount: bool,
     portal: bool,
     on_exit_complete: Callback<()>,

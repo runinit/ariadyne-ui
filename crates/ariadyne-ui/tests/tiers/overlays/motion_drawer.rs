@@ -227,7 +227,7 @@ fn stack_panels_render_folder_handles_active_heading_and_mounted_inactive_panes(
 fn direction_provider_and_explicit_dir_resolve_physical_side() {
     let rtl_start = render(|| {
         rsx! {
-            DirectionProvider { dir: TextDirection::Rtl,
+            DirectionProvider { dir: Direction::Rtl,
                 MotionDrawer {
                     title: "RTL Drawer",
                     side: MotionDrawerSide::Start,
@@ -241,7 +241,7 @@ fn direction_provider_and_explicit_dir_resolve_physical_side() {
 
     let rtl_override = render(|| {
         rsx! {
-            DirectionProvider { dir: TextDirection::Rtl,
+            DirectionProvider { dir: Direction::Rtl,
                 MotionDrawer {
                     title: "LTR Override",
                     side: MotionDrawerSide::End,

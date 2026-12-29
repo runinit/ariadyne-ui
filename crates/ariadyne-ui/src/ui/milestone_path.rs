@@ -27,19 +27,13 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    cell::RefCell,
-    collections::HashSet,
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT_MILESTONE_ID: AtomicUsize = AtomicUsize::new(1);
+use std::{cell::RefCell, collections::HashSet};
 
 const VERTICAL_PATH: &str = "M18 0 C18 26 21 31 18 50 C15 69 18 75 18 100";
 const HORIZONTAL_PATH: &str = "M0 18 C26 18 31 21 50 18 C69 15 75 18 100 18";
 
 /// Layout presentation for [`MilestonePath`]. Omit for the original vertical composition.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MilestonePresentation {
     /// Top-level steps sit in cards along a vertical spine; nested steps stay compact.
     Journey,
@@ -60,7 +54,7 @@ impl MilestonePresentation {
 }
 
 /// Lifecycle state of a single [`Milestone`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MilestoneState {
     /// Work finished.
     Complete,
@@ -243,7 +237,7 @@ impl Milestone {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Axis {
     X,
     Y,
@@ -456,7 +450,7 @@ fn Duration(item: Milestone) -> Element {
 fn Step(item: Milestone, index: usize, last: bool, axis: Axis, breathe: bool) -> Element {
     let value = use_context::<ReadSignal<usize>>()();
     let shared = use_context::<Signal<Shared>>()();
-    let row_id = use_hook(|| format!("mp-{}", NEXT_MILESTONE_ID.fetch_add(1, Ordering::Relaxed)));
+    let row_id = crate::id::use_instance_id("mp");
     let morph = use_morph(MorphCategory::Buttons);
 
     let step = index + 1;
@@ -614,12 +608,7 @@ struct TravelSync {
 fn Steps(items: Vec<Milestone>, axis: Axis, #[props(default)] nested: bool) -> Element {
     let shared = use_context::<Signal<Shared>>()();
     let rows: Vec<Milestone> = items.into_iter().filter(usable).collect();
-    let goo_id = use_hook(|| {
-        format!(
-            "mp-goo-{}",
-            NEXT_MILESTONE_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let goo_id = crate::id::use_instance_id("mp-goo");
 
     let sync_data = TravelSync {
         ids: rows.iter().map(|item| item.id.clone()).collect(),
@@ -742,12 +731,7 @@ pub fn MilestonePath(
     travel: ReadSignal<MilestoneTravel>,
     #[props(extends = GlobalAttributes, extends = section)] attributes: Vec<Attribute>,
 ) -> Element {
-    let title_id = use_hook(|| {
-        format!(
-            "mp-title-{}",
-            NEXT_MILESTONE_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let title_id = crate::id::use_instance_id("mp-title");
     let choreo = use_choreography();
     let (watch_vis, stage) = use_motion_visibility();
     let local_quiet = use_signal(|| false);

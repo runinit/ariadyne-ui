@@ -419,7 +419,7 @@ fn primitives_ssr_structural_determinism() {
                     CardHeader { CardTitle { "Summary" } }
                     CardContent { "Body" }
                 }
-                Progress { value: 42.0, max: 100.0, aria_label: "Upload progress" }
+                Progress { value: Some(42.0), max: 100.0, aria_label: "Upload progress" }
                 Separator {}
                 Icon { icon: icons::CHECK_CIRCLE, size: IconSize::Sm }
                 Shape { name: ShapeName::Hex }

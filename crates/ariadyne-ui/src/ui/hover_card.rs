@@ -4,7 +4,7 @@
 //! [`HoverCardAppearance`]. Positioning uses [`Side`], [`Align`], [`Sticky`], and [`Padding`]
 //! from [`crate::position`] (re-exported at the crate UI root by `popover`).
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` rather than wrapping
+//! Per D5 and D6, this module uses the shared controlled state hook rather than wrapping
 //! `dioxus_primitives::hover_card::HoverCard`. The primitive inserts an extra wrapper `<div>`,
 //! renders its trigger as a `<div>` with `role="button"` and `tabindex="0"`, assigns
 //! `role="tooltip"` to content, and lacks open/close delay timers, selection containment,
@@ -13,6 +13,7 @@
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, timer};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -23,7 +24,7 @@ use crate::{
     ui::{ScrollArea, ScrollAreaVariant},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
@@ -36,7 +37,7 @@ const DEFAULT_SIDE_OFFSET: f64 = 8.0;
 const DEFAULT_COLLISION_PADDING: f64 = 8.0;
 
 /// Visual surface variant for [`HoverCardContent`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HoverCardAppearance {
     /// Identity card sized for a person or author preview.
     Identity,
@@ -214,7 +215,8 @@ fn disable_tabbable_descendants(container: &HtmlElement) {
 #[component]
 pub fn HoverCard(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -229,7 +231,7 @@ pub fn HoverCard(
     close_delay: ReadSignal<f64>,
     children: Element,
 ) -> Element {
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let trigger = use_signal(|| None::<HtmlElement>);
     let has_selection = use_signal(|| false);
     let is_pointer_down_on_content = use_signal(|| false);

@@ -72,12 +72,13 @@ fn root_list_item_group_label_count_and_link_emit_expected_contract() {
 #[test]
 fn triggers_and_content_emit_aria_and_never_boolean_false_data_disabled() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             NavigationMenu {
                 orientation: NavigationMenuOrientation::Horizontal,
-                dir: NavigationMenuDir::Rtl,
+                dir: Direction::Rtl,
                 appearance: NavigationMenuAppearance::Shelf,
-                default_value: "collections".to_string(),
+                default_value: "collections",
                 NavigationMenuList {
                     NavigationMenuItem { value: "collections",
                         NavigationMenuTrigger {
@@ -92,7 +93,7 @@ fn triggers_and_content_emit_aria_and_never_boolean_false_data_disabled() {
                     NavigationMenuItem { value: "locked",
                         NavigationMenuTrigger {
                             id: "trig-locked",
-                            disabled: true,
+                            disabled,
                             chevron: false,
                             adornment: ItemAdornmentValue::None,
                             "Locked"

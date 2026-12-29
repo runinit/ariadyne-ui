@@ -14,7 +14,7 @@ use super::{
 };
 
 /// Shape of the radar profiles and their reference grid.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RadarChartVariant {
     /// Connect observations with straight segments.
     #[default]

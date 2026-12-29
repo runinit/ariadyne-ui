@@ -22,7 +22,7 @@ use dioxus_primitives::dioxus_attributes::attributes;
 struct ButtonGroupContext {
     surface: Memo<Option<SurfaceStyle>>,
     value: Memo<Option<String>>,
-    change: Callback<String>,
+    change: Callback<Option<String>>,
 }
 
 /// Groups related buttons and tracks one selected value.
@@ -32,29 +32,21 @@ pub fn ButtonGroup(
     #[props(default)]
     surface: Option<SurfaceStyle>,
     /// Controlled selected item value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Initial selected item value when uncontrolled.
-    #[props(default)]
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called with an item's value whenever the user activates it.
     #[props(default)]
-    on_value_change: Option<Callback<String>>,
+    on_value_change: Callback<Option<String>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let surface = use_resolved_surface(surface, None, SurfaceRole::Action);
     let group_surface = use_memo(use_reactive(&surface, |surface| surface));
-    let mut local = use_signal(move || default_value.clone());
-    let current = use_memo(move || value().or_else(|| local.read().clone()));
-    let change = use_callback(move |next: String| {
-        if value.peek().is_none() {
-            local.set(Some(next.clone()));
-        }
-        if let Some(on_value_change) = on_value_change {
-            on_value_change.call(next);
-        }
-    });
+    let (current, change) =
+        crate::controlled::use_controlled_state(value, default_value, on_value_change);
 
     use_context_provider(|| ButtonGroupContext {
         surface: group_surface,
@@ -102,7 +94,7 @@ pub fn ButtonGroupItem(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]
     r#type: ButtonType,
@@ -150,32 +142,15 @@ pub fn ButtonGroupItem(
                 if let Some(onclick) = onclick {
                     onclick.call(event.clone());
                 }
-                if !is_default_prevented(&event)
+                if !super::event_helpers::is_mouse_default_prevented(&event)
                     && let Some(group) = group
                 {
-                    group.change.call(item_value.clone());
+                    group.change.call(Some(item_value.clone()));
                 }
             },
             attributes: merge(vec![base, attributes]),
             {children}
         }
-    }
-}
-
-fn is_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 

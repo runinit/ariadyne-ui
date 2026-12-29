@@ -149,7 +149,7 @@ fn rapid_fix_menus_single_adornment_checkbox_radio_and_as_child() {
                     MenubarContent {
                         MenubarItem { text_value: "Save", "Save" }
                         MenubarCheckboxItem {
-                            checked: Some(CheckboxState::Checked),
+                            checked: CheckboxState::Checked,
                             text_value: "Show notes",
                             "Show notes"
                         }

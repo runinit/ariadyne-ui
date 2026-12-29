@@ -88,7 +88,7 @@ fn default_open_exposes_controls_and_disclosure_inner() {
 fn controlled_open_and_disabled_attributes() {
     let html = render(|| {
         rsx! {
-            Collapsible { open: Some(true), disabled: true,
+            Collapsible { open: true, disabled: true,
                 CollapsibleTrigger { "Locked" }
                 CollapsibleContent { "Body" }
             }

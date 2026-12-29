@@ -2,9 +2,9 @@
 //! travelling flow selection paint, morphing triggers, and cross-fading managed panels.
 //!
 //! Exports [`Tabs`], [`TabsList`], [`TabsTrigger`], [`TabsContent`], [`TabsVariant`],
-//! [`TabsOrientation`], [`TabsActivationMode`], and [`TabsDir`].
+//! [`TabsOrientation`], and [`TabsActivationMode`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses `Controlled` directly rather than
 //! wrapping `dioxus_primitives::tabs::Tabs`: the primitive emits Rust `bool` on `data-disabled`
 //! (rendering `"false"` which still matches `[data-disabled]`), omits `aria-orientation` and
 //! `data-orientation` on `TabsList` and `TabsTrigger`, omits `dir`, `activation_mode`,
@@ -13,6 +13,7 @@
 //! prop on every trigger and panel. Upstream Radix's `loop` prop on `TabsList` is named
 //! `roving_loop` to match `dioxus_primitives::tabs` and avoid the Rust keyword.
 
+use super::{Direction, resolve_direction, use_direction};
 use super::{
     event_helpers::{is_key_default_prevented, is_mouse_default_prevented, is_self_key_event},
     presence::{MotionPresence, MotionSurface, PresencePreset},
@@ -30,13 +31,9 @@ use crate::{
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, Node};
-
-static NEXT_TABS_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_TRIGGER_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Visual appearance of a [`Tabs`] set.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -109,25 +106,6 @@ pub enum TabsActivationMode {
     Manual,
 }
 
-/// Horizontal reading direction for Left/Right arrow navigation in [`Tabs`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum TabsDir {
-    /// Left-to-right.
-    #[default]
-    Ltr,
-    /// Right-to-left.
-    Rtl,
-}
-
-impl TabsDir {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct TabsContext {
     base_id: Memo<String>,
@@ -136,7 +114,7 @@ struct TabsContext {
     value: Memo<String>,
     set_value: Callback<String>,
     orientation: Memo<TabsOrientation>,
-    dir: TabsDir,
+    dir: Memo<Direction>,
     activation_mode: TabsActivationMode,
 }
 
@@ -183,13 +161,13 @@ fn next_tab_index(
     enabled: &[bool],
     key: &str,
     orientation: TabsOrientation,
-    dir: TabsDir,
+    dir: Direction,
     roving_loop: bool,
 ) -> Option<usize> {
     if enabled.is_empty() {
         return None;
     }
-    let rtl = dir == TabsDir::Rtl;
+    let rtl = dir == Direction::Rtl;
     let step: isize = match key {
         "Home" | "PageUp" => return enabled.iter().position(|&on| on),
         "End" | "PageDown" => return enabled.iter().rposition(|&on| on),
@@ -277,8 +255,8 @@ pub fn Tabs(
     #[props(default)]
     surface: Option<SurfaceStyle>,
     /// Controlled value of the active tab.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial active tab value when uncontrolled.
     #[props(default, into)]
     default_value: Option<String>,
@@ -293,20 +271,22 @@ pub fn Tabs(
     orientation: TabsOrientation,
     /// Horizontal reading direction for Left/Right arrow navigation.
     #[props(default)]
-    dir: TabsDir,
+    dir: Option<Direction>,
     /// Whether focusing a tab with the keyboard selects it immediately.
     #[props(default)]
     activation_mode: TabsActivationMode,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| {
-        let id = NEXT_TABS_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-tabs-{id}")
-    });
+    let resolved_dir = resolve_direction(dir, use_direction());
+    let dir = use_memo(use_reactive(&resolved_dir, |dir| dir));
+    let base_id = crate::id::use_instance_id("cojeev-tabs");
     let base_id = use_memo(move || base_id.clone());
-    let (selected, set_selected) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
+    let (selected, set_selected) = crate::controlled::use_controlled_state(
+        value,
+        default_value.unwrap_or_default(),
+        on_value_change,
+    );
     let set_value = use_callback(move |next: String| {
         if *selected.peek() != next {
             set_selected.call(next);
@@ -359,7 +339,7 @@ pub fn Tabs(
 
     let base = attributes!(div {
         class: "v-tabs-root",
-        dir: dir.as_str(),
+        dir: resolved_dir.as_str(),
         "data-slot": "tabs",
         "data-tabs-appearance": variant.as_str(),
         "data-orientation": effective_orientation().as_str(),
@@ -530,6 +510,20 @@ pub fn TabsList(
     }
 }
 
+fn allow_focus(
+    disabled: ReadSignal<bool>,
+    handler: Option<EventHandler<FocusEvent>>,
+    event: FocusEvent,
+) -> bool {
+    if *disabled.peek() {
+        return false;
+    }
+    if let Some(handler) = handler {
+        handler.call(event.clone());
+    }
+    event.default_action_enabled()
+}
+
 /// Interactive tab button that selects its matching [`TabsContent`] panel.
 #[component]
 pub fn TabsTrigger(
@@ -554,7 +548,7 @@ pub fn TabsTrigger(
 ) -> Element {
     let ctx = use_context::<TabsContext>();
     let mut list_ctx = use_context::<TabsListContext>();
-    let item_id = use_hook(|| NEXT_TRIGGER_ID.fetch_add(1, Ordering::Relaxed));
+    let item_id = crate::id::use_instance_uid();
 
     let morph = use_morph(MorphCategory::Nav);
     let mut button_el = use_signal(|| None::<HtmlElement>);
@@ -643,6 +637,7 @@ pub fn TabsTrigger(
             }
         },
         onmousedown: move |event: MouseEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onmousedown {
                 handler.call(event.clone());
             }
@@ -650,7 +645,7 @@ pub fn TabsTrigger(
                 return;
             }
             let primary = event.trigger_button() == Some(MouseButton::Primary);
-            if !*disabled.peek() && primary && !event.modifiers().ctrl() {
+            if primary && !event.modifiers().ctrl() {
                 list_ctx.current_tab_stop.set(Some(item_id));
                 ctx.set_value.call(down_value.clone());
             } else {
@@ -658,22 +653,18 @@ pub fn TabsTrigger(
             }
         },
         onclick: move |event: MouseEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onclick {
                 handler.call(event.clone());
             }
-            if is_mouse_default_prevented(&event) || *disabled.peek() {
+            if is_mouse_default_prevented(&event) {
                 return;
             }
             list_ctx.current_tab_stop.set(Some(item_id));
             ctx.set_value.call(click_value.clone());
         },
         onfocus: move |event: FocusEvent| {
-            if let Some(handler) = onfocus {
-                handler.call(event);
-            }
-            if *disabled.peek() {
-                return;
-            }
+            if !allow_focus(disabled, onfocus, event) { return; }
             list_ctx.current_tab_stop.set(Some(item_id));
             if ctx.activation_mode == TabsActivationMode::Automatic
                 && *ctx.value.peek() != focus_value
@@ -682,10 +673,11 @@ pub fn TabsTrigger(
             }
         },
         onkeydown: move |event: KeyboardEvent| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
-            if is_key_default_prevented(&event) || *disabled.peek() {
+            if is_key_default_prevented(&event) {
                 return;
             }
             let key = event.key();
@@ -726,7 +718,7 @@ pub fn TabsTrigger(
                 &enabled,
                 name,
                 *ctx.orientation.peek(),
-                ctx.dir,
+                *ctx.dir.peek(),
                 list_ctx.roving_loop,
             ) {
                 event.prevent_default();
@@ -809,6 +801,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn disabled_blocks_the_caller_and_prevent_default_vetoes_activation() {
+        struct Focus;
+        impl dioxus::html::HasFocusData for Focus {
+            fn as_any(&self) -> &dyn std::any::Any {
+                self
+            }
+        }
+        let mut dom = VirtualDom::new(|| {
+            let disabled = use_signal(|| true);
+            let mut calls = use_signal(|| 0);
+            let veto = use_callback(move |event: FocusEvent| {
+                calls += 1;
+                event.prevent_default();
+            });
+            provide_context((disabled, calls, veto));
+            rsx! {}
+        });
+        dom.rebuild_in_place();
+        type Controls = (Signal<bool>, Signal<i32>, Callback<FocusEvent>);
+        let (mut disabled, calls, veto) = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+        dom.in_scope(ScopeId::APP, || {
+            let disabled_read = ReadSignal::from(disabled);
+            let event = || FocusEvent::new(std::rc::Rc::new(FocusData::new(Focus)), true);
+            assert!(!allow_focus(disabled_read, Some(veto), event()));
+            assert_eq!(calls(), 0);
+            disabled.set(false);
+            assert!(!allow_focus(disabled_read, Some(veto), event()));
+            assert_eq!(calls(), 1);
+            assert!(allow_focus(disabled_read, None, event()));
+        });
+    }
+
+    #[test]
     fn horizontal_navigation_skips_disabled_and_loops() {
         let enabled = [true, false, true, true];
         assert_eq!(
@@ -817,7 +842,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(2)
@@ -828,7 +853,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(0)
@@ -839,7 +864,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 false
             ),
             None
@@ -850,7 +875,7 @@ mod tests {
                 &enabled,
                 "ArrowLeft",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(3)
@@ -861,7 +886,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 TabsOrientation::Horizontal,
-                TabsDir::Rtl,
+                Direction::Rtl,
                 true
             ),
             Some(3)
@@ -872,7 +897,7 @@ mod tests {
                 &enabled,
                 "ArrowLeft",
                 TabsOrientation::Horizontal,
-                TabsDir::Rtl,
+                Direction::Rtl,
                 true
             ),
             Some(2)
@@ -888,7 +913,7 @@ mod tests {
                 &enabled,
                 "ArrowDown",
                 TabsOrientation::Vertical,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(3)
@@ -899,7 +924,7 @@ mod tests {
                 &enabled,
                 "ArrowUp",
                 TabsOrientation::Vertical,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             Some(3)
@@ -910,7 +935,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 TabsOrientation::Vertical,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             None
@@ -921,7 +946,7 @@ mod tests {
                 &enabled,
                 "ArrowDown",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 true
             ),
             None
@@ -932,7 +957,7 @@ mod tests {
                 &enabled,
                 "Home",
                 TabsOrientation::Horizontal,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 false
             ),
             Some(1)
@@ -943,7 +968,7 @@ mod tests {
                 &enabled,
                 "End",
                 TabsOrientation::Vertical,
-                TabsDir::Ltr,
+                Direction::Ltr,
                 false
             ),
             Some(3)

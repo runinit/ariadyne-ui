@@ -26,13 +26,9 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT_FIELD_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_DESCRIPTION_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Visual validation variant of a [`Field`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FieldVariant {
     /// Standard resting appearance.
     #[default]
@@ -42,7 +38,7 @@ pub enum FieldVariant {
 }
 
 /// Placement of supporting copy relative to the control inside a [`Field`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldLayout {
     /// Label, control, and message stacked vertically.
     Stacked,
@@ -134,10 +130,7 @@ pub fn Field(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let generated_id = use_hook(|| {
-        let n = NEXT_FIELD_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-field-{n}")
-    });
+    let generated_id = crate::id::use_instance_id("cojeev-field");
     let id = use_memo(use_reactive((&control_id,), move |(control_id,)| {
         control_id
             .filter(|value| !value.is_empty())
@@ -231,10 +224,7 @@ pub fn FieldDescription(
 ) -> Element {
     let field = try_use_context::<FieldContext>();
     let supplied_id = attr_text(&attributes, "id");
-    let generated_suffix = use_hook(|| {
-        let n = NEXT_DESCRIPTION_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-field-desc-{n}")
-    });
+    let generated_suffix = crate::id::use_instance_id("cojeev-field-desc");
     let id = match supplied_id.clone() {
         Some(id) => id,
         None => {

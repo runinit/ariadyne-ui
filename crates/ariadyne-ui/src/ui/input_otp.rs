@@ -15,7 +15,7 @@ use crate::{
     motion::{FlowKind, FlowOptions, MorphCategory, use_flow_group, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Pattern allowing ASCII digits only (`0-9`).
 pub const REGEXP_ONLY_DIGITS: &str = r"^\d+$";
@@ -25,7 +25,7 @@ pub const REGEXP_ONLY_CHARS: &str = r"^[a-zA-Z]+$";
 pub const REGEXP_ONLY_DIGITS_AND_CHARS: &str = r"^[a-zA-Z0-9]+$";
 
 /// Horizontal text alignment of the hidden native input overlay.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OtpTextAlign {
     /// Align hidden text to the left edge.
     #[default]
@@ -47,7 +47,7 @@ impl OtpTextAlign {
 }
 
 /// How [`InputOTP`] handles password-manager autofill icons overlapping the right edge.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PushPasswordManagerStrategy {
     /// Widen the input by 40px and clip the extra region when focused and space allows.
     #[default]
@@ -545,20 +545,24 @@ mod browser {
 #[component]
 pub fn InputOTP(
     /// Controlled code string.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial code string when uncontrolled.
-    #[props(default)]
+    #[props(default, into)]
     default_value: String,
     /// Called whenever the accepted code value changes.
     #[props(default)]
-    on_change: Callback<String>,
+    on_value_change: Callback<String>,
     /// Called when the code length transitions to `max_length`.
     on_complete: Option<Callback<String>>,
     /// Total number of character slots.
     max_length: usize,
     /// Disables interaction and switches container cursor to default.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
+    /// ID of an external form to associate with.
+    #[props(default, into)]
+    form: Option<String>,
     /// Alignment of the invisible input text.
     #[props(default)]
     text_align: OtpTextAlign,
@@ -590,7 +594,8 @@ pub fn InputOTP(
     /// Usually one or more [`InputOTPGroup`] and [`InputOTPSeparator`] elements.
     children: Element,
 ) -> Element {
-    let (controlled, set_controlled) = use_controlled(value, default_value, on_change);
+    let (controlled, set_controlled, reset) =
+        crate::controlled::use_controlled_resettable(value, default_value, on_value_change);
     let mut is_focused = use_signal(|| false);
     let mut sel_start = use_signal(|| None::<usize>);
     let mut sel_end = use_signal(|| None::<usize>);
@@ -603,10 +608,11 @@ pub fn InputOTP(
     #[cfg(target_arch = "wasm32")]
     let mut container_el = use_signal(|| None::<web_sys::HtmlElement>);
     #[cfg(target_arch = "wasm32")]
-    let mut input_el = use_signal(|| None::<web_sys::HtmlInputElement>);
-    #[cfg(target_arch = "wasm32")]
     let mut driver = use_hook(|| CopyValue::new(None::<std::rc::Rc<browser::OtpDriver>>));
 
+    let mut host = use_signal(|| None);
+    let mount_input = crate::motion::use_behaviour(move |el| host.set(Some(el)));
+    crate::form::use_form_reset(host.into(), form.clone(), reset);
     let current = controlled();
     let placeholder_value = placeholder();
     use_context_provider(|| OtpContext {
@@ -658,7 +664,11 @@ pub fn InputOTP(
         });
 
         use_effect(move || {
-            let (Some(container), Some(input)) = (container_el(), input_el()) else {
+            use wasm_bindgen::JsCast;
+            let (Some(container), Some(input)) = (
+                container_el(),
+                host().and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok()),
+            ) else {
                 driver.set(None);
                 return;
             };
@@ -700,7 +710,7 @@ pub fn InputOTP(
         Some(extra) if !extra.is_empty() => format!("v-otp {extra}"),
         _ => "v-otp".to_string(),
     };
-    let cursor = if disabled { "default" } else { "text" };
+    let cursor = if disabled() { "default" } else { "text" };
     let container_style = format!(
         "position:relative;cursor:{cursor};user-select:none;-webkit-user-select:none;pointer-events:none;"
     );
@@ -720,23 +730,14 @@ pub fn InputOTP(
         maxlength: max_length.to_string(),
         value: current.clone(),
         spellcheck: if spell_check { "true" } else { "false" },
-        disabled: disabled,
+        disabled: disabled(),
+        form: form,
         style: "position:absolute;inset:0;height:100%;display:flex;opacity:1;color:transparent;pointer-events:all;background:transparent;caret-color:transparent;border:0 solid transparent;outline:0 solid transparent;box-shadow:none;line-height:1;letter-spacing:-.5em;font-size:var(--root-height, 16px);font-family:monospace;font-variant-numeric:tabular-nums;",
-        onmounted: move |_event: MountedEvent| {
-            #[cfg(target_arch = "wasm32")]
-            {
-                use wasm_bindgen::JsCast;
-                input_el.set(
-                    _event
-                        .data()
-                        .downcast::<web_sys::Element>()
-                        .and_then(|el| el.clone().dyn_into::<web_sys::HtmlInputElement>().ok()),
-                );
-            }
-        },
+        onmounted: mount_input,
         oninput: {
             let pattern = pattern.clone();
             move |event: FormEvent| {
+                if *disabled.peek() || super::event_helpers::is_form_default_prevented(&event) { return; }
                 let raw = event.value();
                 let next = truncate_value(&raw, max_length);
                 let prev = controlled.peek().clone();
@@ -787,6 +788,7 @@ pub fn InputOTP(
         onpaste: {
             let pattern = pattern.clone();
             move |_event: ClipboardEvent| {
+                if *disabled.peek() { return; }
                 #[cfg(target_arch = "wasm32")]
                 {
                     if paste_transformer.is_none() && !browser::is_ios() {

@@ -1,10 +1,10 @@
 //! Single-choice radio group with roving keyboard focus, organic selector glyphs, and flow motion.
 //!
 //! Exports [`RadioGroup`], [`RadioGroupItem`], [`RadioGroupBody`], [`RadioGroupAppearance`],
-//! [`RadioGroupOrientation`], and [`RadioGroupDirection`], plus re-exports [`SelectorShape`],
+//! and [`RadioGroupOrientation`]. Re-exports [`SelectorShape`],
 //! [`SelectorTone`], [`SelectorSize`], and [`SelectorIndicator`] from `selector`.
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses `Controlled` directly rather than
 //! wrapping `dioxus_primitives::radio_group::RadioGroup`: the primitive emits Rust `bool` on
 //! `data-disabled` (which renders `"false"` and still matches `[data-disabled]`), omits selection
 //! on `Home`/`End`, restricts arrow axes when no orientation is specified, and requires an explicit
@@ -15,6 +15,7 @@ pub use super::button::ControlRadius;
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
 use super::selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles};
 pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
+use super::{Direction, resolve_direction, use_direction};
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -24,15 +25,12 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, HtmlInputElement, Node};
 
-static NEXT_ITEM_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Layout composition for a [`RadioGroup`] or individual [`RadioGroupItem`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RadioGroupAppearance {
     /// Full-width bottom-ruled list row.
     Row,
@@ -53,7 +51,7 @@ impl RadioGroupAppearance {
 }
 
 /// Arrow-key orientation of a [`RadioGroup`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RadioGroupOrientation {
     /// Left and right arrows navigate items.
     Horizontal,
@@ -70,25 +68,6 @@ impl RadioGroupOrientation {
     }
 }
 
-/// Reading direction governing horizontal arrow keys in a [`RadioGroup`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RadioGroupDirection {
-    /// Left-to-right.
-    #[default]
-    Ltr,
-    /// Right-to-left.
-    Rtl,
-}
-
-impl RadioGroupDirection {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct RadioGroupContext {
     appearance: Option<RadioGroupAppearance>,
@@ -98,13 +77,13 @@ struct RadioGroupContext {
     size: Option<SelectorSize>,
     indicator: SelectorIndicator,
     show_indicator: bool,
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     required: bool,
     name: Signal<Option<String>>,
     form: Signal<Option<String>>,
-    in_form: Signal<bool>,
+    in_form: Memo<bool>,
     orientation: Option<RadioGroupOrientation>,
-    dir: RadioGroupDirection,
+    dir: Memo<Direction>,
     roving_loop: bool,
     selected: Memo<Option<String>>,
     select_value: Callback<String>,
@@ -122,7 +101,7 @@ fn next_radio_index(
     enabled: &[bool],
     key: &str,
     orientation: Option<RadioGroupOrientation>,
-    dir: RadioGroupDirection,
+    dir: Direction,
     roving_loop: bool,
 ) -> Option<usize> {
     if enabled.is_empty() {
@@ -130,7 +109,7 @@ fn next_radio_index(
     }
     let horizontal_ok = orientation != Some(RadioGroupOrientation::Vertical);
     let vertical_ok = orientation != Some(RadioGroupOrientation::Horizontal);
-    let rtl = dir == RadioGroupDirection::Rtl;
+    let rtl = dir == Direction::Rtl;
     let step: isize = match key {
         "Home" => return enabled.iter().position(|&is_on| is_on),
         "End" => return enabled.iter().rposition(|&is_on| is_on),
@@ -207,45 +186,35 @@ fn key_name(key: &Key) -> Option<&'static str> {
     }
 }
 
-fn resolve_form(el: &HtmlElement, form_id: Option<&str>) -> Option<web_sys::HtmlFormElement> {
-    if let Some(id) = form_id {
-        return el
-            .owner_document()?
-            .get_element_by_id(id)?
-            .dyn_into::<web_sys::HtmlFormElement>()
-            .ok();
-    }
-    el.closest("form")
-        .ok()
-        .flatten()?
-        .dyn_into::<web_sys::HtmlFormElement>()
-        .ok()
-}
-
 /// Group of mutually exclusive [`RadioGroupItem`] choices.
 #[component]
 pub fn RadioGroup(
     /// Controlled selected value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the user selects a different option.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Disables the entire group and every item within it.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Marks selection as required for form validation.
     #[props(default)]
     required: bool,
     /// Field name used when rendered inside a `<form>`.
+    #[props(default, into)]
     name: Option<String>,
     /// External `<form>` element ID to associate with.
+    #[props(default, into)]
     form: Option<String>,
     /// Optional arrow-key axis restriction. When omitted, both vertical and horizontal arrows work.
     orientation: Option<RadioGroupOrientation>,
     /// Horizontal reading direction for left/right arrow keys.
-    dir: Option<RadioGroupDirection>,
+    #[props(default)]
+    dir: Option<Direction>,
     /// Whether arrow navigation wraps from the last option back to the first.
     #[props(default = true)]
     roving_loop: bool,
@@ -281,30 +250,19 @@ pub fn RadioGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let resolved_dir = dir.unwrap_or_default();
+    let resolved_dir = resolve_direction(dir, use_direction());
+    let dir = use_memo(use_reactive(&resolved_dir, |dir| dir));
     let pictographic_group = pictographic && appearance.is_none();
-    let initial = use_hook(|| value.peek().clone().or_else(|| default_value.clone()));
-    let initial_value = use_signal(|| initial.clone());
-    let has_default = default_value.is_some();
-    let mut interacted = use_signal(move || has_default);
-    let (raw_value, set_raw) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
-    let selected = use_memo(move || {
-        if value().is_some() || interacted() {
-            Some(raw_value())
-        } else {
-            None
-        }
-    });
+    let (selected, set_selected, reset) =
+        crate::controlled::use_controlled_resettable(value, default_value, on_value_change);
     let select_value = use_callback(move |next: String| {
-        if disabled {
+        if *disabled.peek() {
             return;
         }
         if selected.peek().as_deref() == Some(next.as_str()) {
             return;
         }
-        interacted.set(true);
-        set_raw.call(next);
+        set_selected.call(Some(next));
     });
 
     let mut name_sig = use_signal(|| name.clone());
@@ -316,8 +274,12 @@ pub fn RadioGroup(
         form_sig.set(form.clone());
     }
 
-    let mut in_form = use_signal(|| form.is_some());
     let mut root_el = use_signal(|| None::<HtmlElement>);
+    crate::form::use_form_reset(root_el.into(), form, reset);
+    let in_form = use_memo(move || {
+        form_sig().is_some()
+            || root_el().is_some_and(|el| crate::form::resolve_associated_form(&el, None).is_some())
+    });
     let item_els = use_signal(Vec::<(usize, HtmlElement)>::new);
     let current_tab_stop = use_signal(|| None::<usize>);
     let mut tabbing_back_out = use_signal(|| false);
@@ -338,7 +300,7 @@ pub fn RadioGroup(
         form: form_sig,
         in_form,
         orientation,
-        dir: resolved_dir,
+        dir,
         roving_loop,
         selected,
         select_value,
@@ -357,16 +319,11 @@ pub fn RadioGroup(
 
     let mount_root = use_behaviour(move |el| -> Option<Vec<Listener>> {
         root_el.set(Some(el.clone()));
-        let form_owner = resolve_form(&el, form_sig.peek().as_deref());
-        let has_form = form_sig.peek().is_some() || form_owner.is_some();
-        if *in_form.peek() != has_form {
-            in_form.set(has_form);
-        }
-
-        let mut listeners = Vec::with_capacity(4);
+        let mut listeners = Vec::with_capacity(3);
         let focus_root = el.clone();
-        listeners.push(dom::listen(&el, "mousedown", move |_: Event| {
-            is_click_focus.set(true);
+        listeners.push(dom::listen(&el, "mousedown", move |event: Event| {
+            // Child clicks bubble, but their focus never reaches the root's focus listener.
+            is_click_focus.set(event.target() == event.current_target());
         }));
         listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
             let is_self = event
@@ -405,30 +362,6 @@ pub fn RadioGroup(
             }
         }));
 
-        if let Some(form_el) = form_owner {
-            let reset_raw = set_raw;
-            let mut reset_interacted = interacted;
-            let reset_initial = initial_value;
-            let reset_controlled = value;
-            listeners.push(dom::listen(&form_el, "reset", move |event: Event| {
-                if event.default_prevented() {
-                    return;
-                }
-                if reset_controlled.peek().is_some() {
-                    return;
-                }
-                let target = reset_initial.peek().clone();
-                match target {
-                    Some(v) => {
-                        reset_interacted.set(true);
-                        reset_raw.call(v);
-                    }
-                    None => {
-                        reset_interacted.set(false);
-                    }
-                }
-            }));
-        }
         Some(listeners)
     });
 
@@ -451,11 +384,11 @@ pub fn RadioGroup(
         role: "radiogroup",
         class: class,
         tabindex: root_tabindex,
-        dir: resolved_dir.name(),
+        dir: resolved_dir.as_str(),
         "aria-required": if required { "true" } else { "false" },
         "aria-orientation": orientation.map(RadioGroupOrientation::name),
         "data-orientation": orientation.map(RadioGroupOrientation::name),
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
         "data-slot": "radio-group",
         "data-part": "root",
         "data-appearance": appearance.map(RadioGroupAppearance::name),
@@ -500,10 +433,11 @@ pub fn RadioGroup(
 #[component]
 pub fn RadioGroupItem(
     /// Value emitted when this option is selected.
+    #[props(into)]
     value: String,
     /// Disables this individual option.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Optional composition override (`row`, `card`, or `chip`).
     appearance: Option<RadioGroupAppearance>,
     /// Corner radius override.
@@ -522,6 +456,8 @@ pub fn RadioGroupItem(
     show_indicator: Option<bool>,
     /// Optional click handler forwarded before internal selection.
     onclick: Option<EventHandler<MouseEvent>>,
+    /// Runs before changing the roving tab stop.
+    onmousedown: Option<EventHandler<MouseEvent>>,
     /// Optional keydown handler forwarded before internal arrow navigation.
     onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Optional focus handler forwarded before internal roving-focus tracking.
@@ -530,9 +466,10 @@ pub fn RadioGroupItem(
     children: Element,
 ) -> Element {
     let mut ctx: RadioGroupContext = use_context();
-    let item_id = use_hook(|| NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed));
+    let item_id = crate::id::use_instance_uid();
 
-    let is_disabled = ctx.disabled || disabled;
+    let is_disabled = (ctx.disabled)() || disabled();
+    let blocked = move || *ctx.disabled.peek() || *disabled.peek();
     let effective_appearance = appearance.or(ctx.appearance);
     let icon = effective_appearance.is_none() && pictographic.unwrap_or(ctx.pictographic);
     let selected_shape = shape.unwrap_or(ctx.shape);
@@ -551,7 +488,7 @@ pub fn RadioGroupItem(
 
     let mut counted = use_hook(|| CopyValue::new(false));
     use_effect(move || {
-        let should_count = !is_disabled;
+        let should_count = !(ctx.disabled)() && !disabled();
         let was_counted = *counted.peek();
         if should_count && !was_counted {
             counted.set(true);
@@ -618,33 +555,40 @@ pub fn RadioGroupItem(
         "data-pictographic": icon.then_some("true"),
         onmounted: move |event: MountedEvent| mount_item.call(event),
         onmousedown: move |event: MouseEvent| {
-            if is_disabled {
+            if blocked() {
                 event.prevent_default();
-            } else {
+                return;
+            }
+            if let Some(handler) = onmousedown {
+                handler.call(event.clone());
+            }
+            if !is_mouse_default_prevented(&event) {
                 ctx.current_tab_stop.set(Some(item_id));
             }
         },
         onclick: move |event: MouseEvent| {
+            if blocked() { return; }
             if let Some(handler) = onclick {
                 handler.call(event.clone());
             }
-            if !is_disabled && !is_mouse_default_prevented(&event) {
+            if !is_mouse_default_prevented(&event) {
                 ctx.select_value.call(click_value.clone());
             }
         },
         onfocus: move |event: FocusEvent| {
+            if blocked() { return; }
             if let Some(handler) = onfocus {
-                handler.call(event);
+                handler.call(event.clone());
             }
-            if !is_disabled {
-                ctx.current_tab_stop.set(Some(item_id));
-            }
+            if !event.default_action_enabled() { return; }
+            ctx.current_tab_stop.set(Some(item_id));
         },
         onkeydown: move |event: KeyboardEvent| {
+            if blocked() { return; }
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
-            if is_key_default_prevented(&event) || is_disabled {
+            if is_key_default_prevented(&event) {
                 return;
             }
             let key = event.key();
@@ -676,7 +620,7 @@ pub fn RadioGroupItem(
             };
             let enabled: Vec<bool> = radios.iter().map(|el| !is_radio_disabled(el)).collect();
             let Some(next_idx) =
-                next_radio_index(current, &enabled, kname, ctx.orientation, ctx.dir, ctx.roving_loop)
+                next_radio_index(current, &enabled, kname, ctx.orientation, *ctx.dir.peek(), ctx.roving_loop)
             else {
                 return;
             };
@@ -748,6 +692,7 @@ pub fn RadioGroupItem(
                 required: ctx.required,
                 disabled: is_disabled,
                 checked: checked,
+                initial_checked: cfg!(target_arch = "wasm32").then_some(checked),
                 style: "position:absolute;pointer-events:none;opacity:0;margin:0;width:0;height:0;transform:translateX(-100%)",
                 onmounted: move |event: MountedEvent| {
                     if let Some(el) = event
@@ -784,43 +729,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_choice_and_local_direction_override_inherited_defaults() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                crate::ui::DirectionProvider { dir: Direction::Rtl,
+                    RadioGroup { name: "plan", form: "profile", value: None, default_value: "daily",
+                        RadioGroupItem { value: "daily", "Daily" }
+                    }
+                    RadioGroup { dir: Direction::Ltr, default_value: "daily",
+                        RadioGroupItem { value: "daily", "Daily" }
+                    }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let (inherited, local) = html.split_once("dir=\"ltr\"").unwrap();
+        assert!(
+            inherited.contains("dir=\"rtl\"") && inherited.contains("aria-checked=\"false\""),
+            "{html}"
+        );
+        assert!(
+            inherited.contains("form=\"profile\"") && inherited.contains("name=\"plan\""),
+            "{html}"
+        );
+        assert!(local.contains("aria-checked=\"true\""), "{html}");
+    }
+
+    #[test]
     fn arrow_navigation_skips_disabled_and_loops() {
         let enabled = [true, false, true];
         assert_eq!(
-            next_radio_index(
-                0,
-                &enabled,
-                "ArrowDown",
-                None,
-                RadioGroupDirection::Ltr,
-                true
-            ),
+            next_radio_index(0, &enabled, "ArrowDown", None, Direction::Ltr, true),
             Some(2)
         );
         assert_eq!(
-            next_radio_index(
-                2,
-                &enabled,
-                "ArrowDown",
-                None,
-                RadioGroupDirection::Ltr,
-                true
-            ),
+            next_radio_index(2, &enabled, "ArrowDown", None, Direction::Ltr, true),
             Some(0)
         );
         assert_eq!(
-            next_radio_index(
-                2,
-                &enabled,
-                "ArrowDown",
-                None,
-                RadioGroupDirection::Ltr,
-                false
-            ),
+            next_radio_index(2, &enabled, "ArrowDown", None, Direction::Ltr, false),
             None
         );
         assert_eq!(
-            next_radio_index(0, &enabled, "ArrowUp", None, RadioGroupDirection::Ltr, true),
+            next_radio_index(0, &enabled, "ArrowUp", None, Direction::Ltr, true),
             Some(2)
         );
     }
@@ -834,7 +786,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 Some(RadioGroupOrientation::Vertical),
-                RadioGroupDirection::Ltr,
+                Direction::Ltr,
                 true,
             ),
             None
@@ -845,7 +797,7 @@ mod tests {
                 &enabled,
                 "ArrowDown",
                 Some(RadioGroupOrientation::Horizontal),
-                RadioGroupDirection::Ltr,
+                Direction::Ltr,
                 true,
             ),
             None
@@ -856,7 +808,7 @@ mod tests {
                 &enabled,
                 "ArrowRight",
                 Some(RadioGroupOrientation::Horizontal),
-                RadioGroupDirection::Rtl,
+                Direction::Rtl,
                 true,
             ),
             Some(2)
@@ -867,7 +819,7 @@ mod tests {
                 &enabled,
                 "ArrowLeft",
                 Some(RadioGroupOrientation::Horizontal),
-                RadioGroupDirection::Rtl,
+                Direction::Rtl,
                 true,
             ),
             Some(1)
@@ -878,22 +830,15 @@ mod tests {
     fn home_and_end_pick_extreme_enabled_items() {
         let enabled = [false, true, true, false];
         assert_eq!(
-            next_radio_index(2, &enabled, "Home", None, RadioGroupDirection::Ltr, false),
+            next_radio_index(2, &enabled, "Home", None, Direction::Ltr, false),
             Some(1)
         );
         assert_eq!(
-            next_radio_index(1, &enabled, "End", None, RadioGroupDirection::Ltr, false),
+            next_radio_index(1, &enabled, "End", None, Direction::Ltr, false),
             Some(2)
         );
         assert_eq!(
-            next_radio_index(
-                0,
-                &[false, false],
-                "Home",
-                None,
-                RadioGroupDirection::Ltr,
-                true
-            ),
+            next_radio_index(0, &[false, false], "Home", None, Direction::Ltr, true),
             None
         );
     }

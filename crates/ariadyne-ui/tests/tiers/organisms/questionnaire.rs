@@ -113,6 +113,23 @@ fn renders_all_parts_roles_and_radio_attributes() {
 }
 
 #[test]
+fn controlled_empty_selection_overrides_the_default_radio() {
+    let html = render(|| {
+        rsx! {
+            QuestionnaireOptions {
+                value: None::<String>,
+                default_value: Some("daily".to_string()),
+                on_value_change: |_: Option<String>| {},
+                QuestionnaireOption { value: "daily", "Daily" }
+            }
+        }
+    });
+
+    assert_has(&html, &[r#"type="radio""#, r#"data-state="unchecked""#]);
+    assert_lacks(&html, &[r#"data-state="checked""#, "checked=true"]);
+}
+
+#[test]
 fn supports_presentations_and_custom_progress_children() {
     let html = render(|| {
         rsx! {

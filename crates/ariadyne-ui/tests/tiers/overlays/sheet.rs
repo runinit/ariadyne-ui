@@ -113,8 +113,8 @@ fn open_sheet_renders_overlay_content_close_and_default_end_side() {
 fn sheet_follows_direction_provider_and_explicit_dir_override() {
     let inherited = render(|| {
         rsx! {
-            DirectionProvider { dir: TextDirection::Rtl,
-                Sheet { open: Some(true),
+            DirectionProvider { dir: Direction::Rtl,
+                Sheet { open: true,
                     SheetContent { side: SheetSide::Start,
                         SheetTitle { "RTL Start" }
                     }
@@ -126,11 +126,11 @@ fn sheet_follows_direction_provider_and_explicit_dir_override() {
 
     let overridden = render(|| {
         rsx! {
-            DirectionProvider { dir: TextDirection::Rtl,
-                Sheet { open: Some(true),
+            DirectionProvider { dir: Direction::Rtl,
+                Sheet { open: true,
                     SheetContent {
                         side: SheetSide::End,
-                        dir: TextDirection::Ltr,
+                        dir: Direction::Ltr,
                         SheetTitle { "LTR override" }
                     }
                 }

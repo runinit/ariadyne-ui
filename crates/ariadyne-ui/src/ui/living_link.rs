@@ -13,7 +13,7 @@ use dioxus_primitives::dioxus_attributes::attributes;
 use std::rc::Rc;
 
 /// Arrow orientation of a [`LivingLink`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LivingLinkDirection {
     /// Diagonal external/accent arrow.
     #[default]
@@ -39,7 +39,7 @@ impl LivingLinkDirection {
 }
 
 /// Visual reveal style of a [`LivingLink`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LivingLinkTreatment {
     /// Drawn resting ink contour that extends on hover/focus.
     #[default]
@@ -70,7 +70,7 @@ impl LivingLinkTreatment {
 }
 
 /// Pigment hue used by wash treatments on [`LivingLink`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LivingLinkTone {
     /// Blue.
     #[default]
@@ -143,7 +143,7 @@ pub fn LivingLink(
     href: String,
     /// Keeps an announced, unavailable label without navigation or tab stop.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     #[props(default)] direction: LivingLinkDirection,
     #[props(default)] treatment: LivingLinkTreatment,
     #[props(default)] tone: LivingLinkTone,
@@ -174,7 +174,8 @@ pub fn LivingLink(
         Some(Guard(live, lane))
     });
 
-    let blocked = disabled || has_aria_disabled(&attributes);
+    let aria_disabled = has_aria_disabled(&attributes);
+    let blocked = disabled() || aria_disabled;
     let active = !blocked && (hovered() || focused());
     let still = choreography().quiet || local_quiet() || !stage().enabled || !stage().in_view;
     let transition = choreography().transition;
@@ -221,7 +222,7 @@ pub fn LivingLink(
     if blocked || onclick.is_some() {
         base.extend(attributes!(a {
             onclick: move |event: MouseEvent| {
-                if blocked {
+                if *disabled.peek() || aria_disabled {
                     event.prevent_default();
                     event.stop_propagation();
                 } else if let Some(onclick) = onclick {

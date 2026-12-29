@@ -5,10 +5,12 @@ pub(crate) use super::event_helpers::{
     is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
 };
 use super::{
-    CheckboxState,
+    CheckboxState, Direction,
     animated_icon::{AnimatedIcon, IconMotion},
     icon::IconData,
+    resolve_direction,
     scroll_area::ScrollAreaList,
+    use_direction,
 };
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -21,25 +23,46 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    marker::PhantomData,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::marker::PhantomData;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement, Node};
 
 pub(crate) const SUB_OPEN_DELAY_MS: f64 = 100.0;
 pub(crate) const MENU_CONTENT_SELECTOR: &str = "[data-radix-menu-content]";
 
-static NEXT_MENU_UID: AtomicUsize = AtomicUsize::new(1);
-
-pub(crate) fn next_uid() -> usize {
-    NEXT_MENU_UID.fetch_add(1, Ordering::Relaxed)
+pub(crate) fn use_menu_uid() -> usize {
+    crate::id::use_instance_uid()
 }
 
-pub(crate) fn next_prefixed_id(prefix: &str) -> String {
-    let id = next_uid();
-    format!("{prefix}-{id}")
+pub(crate) fn use_menu_prefixed_id(prefix: &str) -> String {
+    crate::id::use_instance_id(prefix)
+}
+
+pub(crate) fn use_menu_direction(dir: Option<Direction>) -> Memo<Direction> {
+    let resolved = resolve_direction(dir, use_direction());
+    use_memo(use_reactive(&resolved, |direction| direction))
+}
+
+pub(crate) fn use_menu_open(
+    open: crate::Controlled<bool>,
+    default_open: bool,
+    on_open_change: Callback<bool>,
+    disabled: ReadSignal<bool>,
+) -> (Memo<bool>, Callback<bool>) {
+    let (open, set_open) =
+        crate::controlled::use_controlled_state(open, default_open, on_open_change);
+    let visible = use_memo(move || !disabled() && open());
+    use_effect(move || {
+        if disabled() && *open.peek() {
+            set_open.call(false);
+        }
+    });
+    let change = use_callback(move |next| {
+        if !*disabled.peek() {
+            set_open.call(next);
+        }
+    });
+    (visible, change)
 }
 
 /// Collision-safe portal context parameterized by a per-component zero-sized marker `M`.
@@ -72,13 +95,13 @@ pub(crate) fn resolve_force_mount<M: 'static>(prop: Option<bool>) -> bool {
 
 /// Collision-safe radio-group context parameterized by a per-component zero-sized marker `M`.
 pub(crate) struct MenuRadioGroupContext<M> {
-    pub(crate) value: Memo<String>,
-    pub(crate) set_value: Callback<String>,
+    pub(crate) value: Memo<Option<String>>,
+    pub(crate) set_value: Callback<Option<String>>,
     _marker: PhantomData<fn() -> M>,
 }
 
 impl<M> MenuRadioGroupContext<M> {
-    pub(crate) fn new(value: Memo<String>, set_value: Callback<String>) -> Self {
+    pub(crate) fn new(value: Memo<Option<String>>, set_value: Callback<Option<String>>) -> Self {
         Self {
             value,
             set_value,
@@ -97,16 +120,6 @@ impl<M> Copy for MenuRadioGroupContext<M> {}
 
 pub(crate) fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
-}
-
-pub(crate) fn checkbox_state_from_bool(checked: bool, indeterminate: bool) -> CheckboxState {
-    if indeterminate {
-        CheckboxState::Indeterminate
-    } else if checked {
-        CheckboxState::Checked
-    } else {
-        CheckboxState::Unchecked
-    }
 }
 
 pub(crate) fn checked_state_str(state: CheckboxState) -> &'static str {
@@ -187,7 +200,7 @@ pub(crate) fn is_sub_close_key(key: &str, rtl: bool) -> bool {
 }
 
 /// Vertical navigation command shared across menu panels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum MenuNavKey {
     Up,
     Down,
@@ -448,12 +461,21 @@ pub(crate) fn focus_menu_item_in_viewport(el: &HtmlElement) {
     }
 }
 
-/// Arms a gesture reset guard for one pointer, or for any pointer when `None`.
-pub(crate) fn arm_pointer_gesture_reset_for_pointer(
-    pointer_id: Option<i32>,
-    clear: impl FnMut() + 'static,
-) -> PointerGestureResetGuard {
-    PointerGestureResetGuard::arm_for_pointer(pointer_id, clear)
+/// A click can follow a handled or cancelled pointer-down even after prevent_default.
+pub(crate) fn suppress_trailing_click(
+    event: &PointerEvent,
+    mut handled: Signal<bool>,
+    mut guard: CopyValue<Option<PointerGestureResetGuard>>,
+) {
+    if !*handled.peek() {
+        handled.set(true);
+    }
+    guard.set(Some(PointerGestureResetGuard::arm_for_pointer(
+        Some(event.data().pointer_id()),
+        move || {
+            let _ = handled.try_write().map(|mut v| *v = false);
+        },
+    )));
 }
 
 pub(crate) fn is_el_disabled(el: &HtmlElement) -> bool {
@@ -758,6 +780,38 @@ pub(crate) fn render_slot_div(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabling_hides_the_popup_and_blocks_pending_changes_before_rerender() {
+        let mut dom = VirtualDom::new(|| {
+            let disabled = use_signal(|| false);
+            let mut calls = use_signal(Vec::new);
+            let change = use_callback(move |next| calls.write().push(next));
+            let (visible, set) = use_menu_open(
+                crate::Controlled::Value(true),
+                false,
+                change,
+                disabled.into(),
+            );
+            provide_context((disabled, visible, set, calls));
+            rsx! {}
+        });
+        dom.rebuild_in_place();
+        type Controls = (Signal<bool>, Memo<bool>, Callback<bool>, Signal<Vec<bool>>);
+        let (mut disabled, visible, set, calls) =
+            dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+        dom.in_runtime(|| {
+            assert!(visible());
+            disabled.set(true);
+            assert!(!visible());
+            set.call(true);
+            set.call(false);
+            assert!(calls.peek().is_empty());
+            disabled.set(false);
+            set.call(false);
+            assert_eq!(&*calls.peek(), &[false]);
+        });
+    }
 
     #[test]
     fn roving_index_respects_bounds_and_looping() {

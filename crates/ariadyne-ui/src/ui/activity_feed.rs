@@ -7,7 +7,6 @@
 //! [`crate::ui::milestone_travel`] for the four-point brand star geometry.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -21,14 +20,12 @@ use super::{
 use crate::attributes::{Slot, merge};
 use crate::motion::{BROWSER, use_choreography, use_motion_visibility};
 
-static NEXT_FEED_ID: AtomicUsize = AtomicUsize::new(1);
-
 const BURST_SPAN_MS: f64 = 30.0 * 60.0 * 1000.0;
 #[cfg(target_arch = "wasm32")]
 const UNFURL_MAX: usize = 3;
 
 /// Visual presentation of an [`ActivityFeed`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ActivityFeedVariant {
     /// One row per entry on a living thread; arriving entries bloom from a seed into the star or avatar.
     #[default]
@@ -2505,7 +2502,7 @@ pub fn ActivityFeed(
     #[props(extends = GlobalAttributes, extends = section)]
     attributes: Vec<Attribute>,
 ) -> Element {
-    let feed_id = use_hook(|| NEXT_FEED_ID.fetch_add(1, Ordering::Relaxed));
+    let feed_id = crate::id::use_instance_uid();
     let title_id = format!("activity-feed-title-{feed_id}");
     let list_id = format!("activity-feed-list-{feed_id}");
 

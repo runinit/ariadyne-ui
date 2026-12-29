@@ -48,6 +48,28 @@ fn single_mode_emits_radiogroup_and_radio_items_with_flow_off_without_v_seg() {
 }
 
 #[test]
+fn controlled_empty_selections_override_single_and_multiple_defaults() {
+    let html = render(|| {
+        rsx! {
+            ToggleGroup { value: None::<String>, default_value: "a",
+                ToggleGroupItem { value: "a", "A" }
+            }
+            ToggleGroup {
+                mode: ToggleGroupMode::Multiple,
+                values: Vec::<String>::new(),
+                default_values: vec!["b".to_string()],
+                ToggleGroupItem { value: "b", "B" }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[r#"aria-checked="false""#, r#"aria-pressed="false""#],
+    );
+    assert_lacks(&html, &[r#"data-state="on""#]);
+}
+
+#[test]
 fn single_mode_with_v_seg_omits_data_flow_and_only_matches_standalone_token() {
     let seg_html = render(|| {
         rsx! {
@@ -83,7 +105,7 @@ fn multiple_mode_emits_toolbar_aria_pressed_and_forces_flow_off_even_with_v_seg(
                 class: "v-seg",
                 default_values: vec!["bold".to_string()],
                 orientation: ToggleGroupOrientation::Horizontal,
-                dir: ToggleGroupDirection::Rtl,
+                dir: Direction::Rtl,
                 aria_label: "Text formatting",
                 ToggleGroupItem { value: "bold", "B" }
                 ToggleGroupItem { value: "italic", "I" }

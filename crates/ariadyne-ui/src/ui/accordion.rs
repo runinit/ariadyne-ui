@@ -4,7 +4,7 @@
 //! [`AccordionTrigger`], [`AccordionAppearance`], [`AccordionMode`], and
 //! [`AccordionOrientation`].
 //!
-//! Per D5, this module uses [`dioxus_primitives::use_controlled`] rather than wrapping
+//! Per D5, this module uses `Controlled` rather than wrapping
 //! `dioxus_primitives::accordion::Accordion`, which lacks controlled values, emits `data-open`
 //! instead of Radix's `data-state="open"|"closed"`, omits the `<h3>` header element required by
 //! the stylesheet, drops closed content immediately instead of retaining it for the exit height
@@ -15,7 +15,7 @@
 //! `on_values_change`.
 
 use super::{
-    Icon, TextDirection, event_helpers::is_mouse_default_prevented, icons, resolve_direction,
+    Direction, Icon, event_helpers::is_mouse_default_prevented, icons, resolve_direction,
     use_direction,
 };
 use crate::{
@@ -23,16 +23,13 @@ use crate::{
     motion::{BROWSER, MorphCategory, use_choreography, use_disclosure_height, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-static NEXT_ACCORDION_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Optional structural composition for an [`Accordion`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AccordionAppearance {
     /// Quiet question cards with plus/minus indicators.
     Faq,
@@ -53,7 +50,7 @@ impl AccordionAppearance {
 }
 
 /// Expansion model for an [`Accordion`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AccordionMode {
     /// At most one item may be open at a time.
     #[default]
@@ -63,7 +60,7 @@ pub enum AccordionMode {
 }
 
 /// Layout and arrow-key navigation axis for an [`Accordion`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AccordionOrientation {
     /// Vertical stack navigated with Up and Down arrow keys.
     #[default]
@@ -85,8 +82,8 @@ impl AccordionOrientation {
 struct AccordionContext {
     mode: AccordionMode,
     collapsible: ReadSignal<bool>,
-    single_value: Memo<String>,
-    set_single_value: Callback<String>,
+    single_value: Memo<Option<String>>,
+    set_single_value: Callback<Option<String>>,
     multi_values: Memo<Vec<String>>,
     set_multi_values: Callback<Vec<String>>,
     disabled: ReadSignal<bool>,
@@ -107,21 +104,22 @@ fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
 }
 
-fn is_item_open(mode: AccordionMode, single: &str, multi: &[String], value: &str) -> bool {
-    if value.is_empty() {
-        return false;
-    }
+fn is_item_open(mode: AccordionMode, single: Option<&str>, multi: &[String], value: &str) -> bool {
     match mode {
-        AccordionMode::Single => single == value,
+        AccordionMode::Single => single == Some(value),
         AccordionMode::Multiple => multi.iter().any(|item| item == value),
     }
 }
 
-fn next_single_value(current: &str, item: &str, collapsible: bool) -> Option<String> {
-    if current == item {
-        collapsible.then(String::new)
+fn next_single_value(
+    current: Option<&str>,
+    item: &str,
+    collapsible: bool,
+) -> Option<Option<String>> {
+    if current == Some(item) {
+        collapsible.then_some(None)
     } else {
-        Some(item.to_string())
+        Some(Some(item.to_string()))
     }
 }
 
@@ -215,9 +213,6 @@ fn handle_roving_key(
     rtl: bool,
 ) {
     let Some(root) = root else { return };
-    if !event.default_action_enabled() {
-        return;
-    }
     let key = match event.key() {
         Key::Home => "Home",
         Key::End => "End",
@@ -231,9 +226,6 @@ fn handle_roving_key(
     let Some(web_ev) = data.downcast::<web_sys::KeyboardEvent>() else {
         return;
     };
-    if web_ev.default_prevented() {
-        return;
-    }
     let Some(target) = web_ev
         .target()
         .and_then(|t| t.dyn_into::<HtmlElement>().ok())
@@ -273,14 +265,17 @@ pub fn Accordion(
     #[props(default)]
     collapsible: ReadSignal<bool>,
     /// Controlled open item value in single mode.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Initial open item value in single mode when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
-    /// Called with the newly open item value in single mode (`""` when collapsed).
+    /// Called with the newly open item value in single mode (`None` when collapsed).
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Controlled open item values in multiple mode.
-    values: ReadSignal<Option<Vec<String>>>,
+    #[props(default, into)]
+    values: crate::Controlled<Vec<String>>,
     /// Initial open item values in multiple mode when uncontrolled.
     default_values: Option<Vec<String>>,
     /// Called with the updated open item values in multiple mode.
@@ -293,7 +288,8 @@ pub fn Accordion(
     #[props(default)]
     orientation: ReadSignal<AccordionOrientation>,
     /// Reading direction overriding the nearest [`super::DirectionProvider`].
-    dir: Option<TextDirection>,
+    #[props(default)]
+    dir: Option<Direction>,
     /// Optional structural composition (`faq`, `chapters`, or `editorial`). Omit for painted cards.
     appearance: Option<AccordionAppearance>,
     /// Caller keydown handler invoked before accordion roving focus.
@@ -304,9 +300,12 @@ pub fn Accordion(
     let timing = use_choreography();
     let direction = resolve_direction(dir, use_direction());
     let (single_value, set_single_value) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
-    let (multi_values, set_multi_values) =
-        use_controlled(values, default_values.unwrap_or_default(), on_values_change);
+        crate::controlled::use_controlled_state(value, default_value, on_value_change);
+    let (multi_values, set_multi_values) = crate::controlled::use_controlled_state(
+        values,
+        default_values.unwrap_or_default(),
+        on_values_change,
+    );
     let root_el = use_signal(|| None::<HtmlElement>);
 
     use_context_provider(|| AccordionContext {
@@ -336,10 +335,13 @@ pub fn Accordion(
     });
 
     let on_key_down = use_callback(move |event: KeyboardEvent| {
+        if *disabled.peek() {
+            return;
+        }
         if let Some(handler) = onkeydown.as_ref() {
             handler.call(event.clone());
         }
-        if *disabled.peek() {
+        if super::event_helpers::is_key_default_prevented(&event) {
             return;
         }
         let el = root_el.peek().clone();
@@ -347,7 +349,7 @@ pub fn Accordion(
             &event,
             el.as_ref(),
             *orientation.peek(),
-            direction == TextDirection::Rtl,
+            direction == Direction::Rtl,
         );
     });
 
@@ -375,6 +377,7 @@ pub fn Accordion(
 #[component]
 pub fn AccordionItem(
     /// Unique value identifying this item within the [`Accordion`].
+    #[props(into)]
     value: String,
     /// Disables toggling this item.
     #[props(default)]
@@ -389,13 +392,9 @@ pub fn AccordionItem(
         value_signal.set(value);
     }
 
-    let (default_trigger_id, default_content_id) = use_hook(|| {
-        let id = NEXT_ACCORDION_ID.fetch_add(1, Ordering::Relaxed);
-        (
-            format!("cojeev-accordion-trigger-{id}"),
-            format!("cojeev-accordion-content-{id}"),
-        )
-    });
+    let id = crate::id::use_instance_uid();
+    let default_trigger_id = format!("cojeev-accordion-trigger-{id}");
+    let default_content_id = format!("cojeev-accordion-content-{id}");
     let trigger_id = use_signal(move || default_trigger_id.clone());
     let content_id = use_signal(move || default_content_id.clone());
 
@@ -403,7 +402,7 @@ pub fn AccordionItem(
         let current = value_signal();
         is_item_open(
             ctx.mode,
-            &(ctx.single_value)(),
+            ctx.single_value.read().as_deref(),
             &(ctx.multi_values)(),
             &current,
         )
@@ -482,20 +481,22 @@ pub fn AccordionTrigger(
     let controls = is_open.then(|| (item.content_id)());
 
     let on_click = use_callback(move |event: MouseEvent| {
+        if *item.disabled.peek() {
+            return;
+        }
         if let Some(handler) = onclick.as_ref() {
             handler.call(event.clone());
         }
-        if is_mouse_default_prevented(&event) || *item.disabled.peek() {
+        if is_mouse_default_prevented(&event) {
             return;
         }
         let key = item.value.peek().clone();
-        if key.is_empty() {
-            return;
-        }
         match ctx.mode {
             AccordionMode::Single => {
                 let current = ctx.single_value.peek().clone();
-                if let Some(next) = next_single_value(&current, &key, *ctx.collapsible.peek()) {
+                if let Some(next) =
+                    next_single_value(current.as_deref(), &key, *ctx.collapsible.peek())
+                {
                     ctx.set_single_value.call(next);
                 }
             }
@@ -661,22 +662,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn controlled_empty_overrides_defaults_and_ids_repeat_per_tree() {
+        fn render() -> String {
+            let mut dom = VirtualDom::new(|| {
+                rsx! {
+                    Accordion { value: crate::Controlled::Value(None), default_value: "a",
+                        AccordionItem { value: "a", AccordionTrigger { "One" } }
+                    }
+                    Accordion { mode: AccordionMode::Multiple,
+                        values: crate::Controlled::Value(vec![]), default_values: vec!["b".to_owned()],
+                        AccordionItem { value: "b", AccordionTrigger { "Two" } }
+                    }
+                }
+            });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+        let html = render();
+        assert_eq!(html, render());
+        assert_eq!(html.matches("aria-expanded=\"false\"").count(), 2, "{html}");
+        assert!(
+            html.contains("cojeev-accordion-trigger-0")
+                && html.contains("cojeev-accordion-trigger-1"),
+            "{html}"
+        );
+    }
+
+    #[test]
     fn single_and_multiple_open_matching() {
-        assert!(!is_item_open(AccordionMode::Single, "", &[], ""));
-        assert!(!is_item_open(AccordionMode::Single, "a", &[], "b"));
-        assert!(is_item_open(AccordionMode::Single, "a", &[], "a"));
+        assert!(!is_item_open(AccordionMode::Single, None, &[], ""));
+        assert!(is_item_open(AccordionMode::Single, Some(""), &[], ""));
+        assert!(!is_item_open(AccordionMode::Single, Some("a"), &[], "b"));
+        assert!(is_item_open(AccordionMode::Single, Some("a"), &[], "a"));
 
         let multi = vec!["a".to_string(), "c".to_string()];
-        assert!(is_item_open(AccordionMode::Multiple, "", &multi, "a"));
-        assert!(!is_item_open(AccordionMode::Multiple, "", &multi, "b"));
-        assert!(is_item_open(AccordionMode::Multiple, "", &multi, "c"));
+        assert!(is_item_open(AccordionMode::Multiple, None, &multi, "a"));
+        assert!(!is_item_open(AccordionMode::Multiple, None, &multi, "b"));
+        assert!(is_item_open(AccordionMode::Multiple, None, &multi, "c"));
     }
 
     #[test]
     fn single_toggle_respects_collapsible() {
-        assert_eq!(next_single_value("a", "b", false), Some("b".to_string()));
-        assert_eq!(next_single_value("a", "a", false), None);
-        assert_eq!(next_single_value("a", "a", true), Some(String::new()));
+        assert_eq!(
+            next_single_value(Some("a"), "b", false),
+            Some(Some("b".to_string()))
+        );
+        assert_eq!(next_single_value(Some("a"), "a", false), None);
+        assert_eq!(next_single_value(Some("a"), "a", true), Some(None));
     }
 
     #[test]

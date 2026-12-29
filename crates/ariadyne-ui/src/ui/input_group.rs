@@ -68,10 +68,10 @@ pub fn InputGroupAddon(
 pub fn InputGroupInput(
     /// Disables editing on the inner input.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Controlled text value. Omit for an uncontrolled `<input>`.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Initial value when uncontrolled.
     #[props(into)]
     default_value: Option<String>,
@@ -109,13 +109,16 @@ pub fn InputGroupInput(
 /// Multiline `<textarea>` placed inside an [`InputGroup`].
 #[component]
 pub fn InputGroupTextarea(
+    /// Disables native editing and focus.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Surface treatment (`contour`, `editorial`, or `inset`).
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
     radius: Option<ControlRadius>,
     /// Controlled text value. Omit for an uncontrolled `<textarea>`.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Called on every input edit.
     oninput: Option<EventHandler<FormEvent>>,
     /// Called when the textarea commits a change.
@@ -129,6 +132,7 @@ pub fn InputGroupTextarea(
 
     rsx! {
         Textarea {
+            disabled,
             appearance,
             radius,
             value,
@@ -156,7 +160,7 @@ pub fn InputGroupButton(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]
     r#type: ButtonType,

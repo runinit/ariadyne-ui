@@ -13,17 +13,12 @@ use crate::motion::{
 };
 use crate::{attributes::merge, motion::use_motion_visibility};
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::collections::{HashMap, HashSet};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
 use web_sys::HtmlElement;
-
-static NEXT_SWAPY_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Cubic Bézier curve matching upstream's `motion.li` layout transition (`[0.22, 1, 0.36, 1]`).
 #[cfg(target_arch = "wasm32")]
@@ -43,7 +38,7 @@ pub struct SwapyItem {
 }
 
 /// Layout mode of [`Swapy`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SwapyVariant {
     /// Responsive two-column card grid (single column below `480px`).
     #[default]
@@ -240,7 +235,8 @@ pub fn Swapy(
     /// Cards available to arrange.
     items: Vec<SwapyItem>,
     /// Controlled order of item ids (reconciled with `items`).
-    order: ReadSignal<Option<Vec<String>>>,
+    #[props(default, into)]
+    order: crate::Controlled<Vec<String>>,
     /// Initial order when uncontrolled.
     #[props(default)]
     default_order: Vec<String>,
@@ -252,7 +248,7 @@ pub fn Swapy(
     variant: SwapyVariant,
     /// Disables dragging and reorder buttons.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Extra attributes forwarded to the root `<div>`.
     #[props(extends = GlobalAttributes, extends = div)]
     attributes: Vec<Attribute>,
@@ -260,16 +256,12 @@ pub fn Swapy(
     let (watch, stage) = use_motion_visibility();
     #[cfg(not(target_arch = "wasm32"))]
     let _ = stage;
-    let (raw_order, set_raw_order) = use_controlled(order, default_order, on_order_change);
+    let (raw_order, set_raw_order) =
+        crate::controlled::use_controlled_state(order, default_order, on_order_change);
     let mut dragged = use_signal(|| None::<String>);
     let mut target = use_signal(|| None::<String>);
     let mut announcement = use_signal(String::new);
-    let instructions_id = use_hook(|| {
-        format!(
-            "cojeev-swapy-instructions-{}",
-            NEXT_SWAPY_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let instructions_id = crate::id::use_instance_id("cojeev-swapy-instructions");
 
     #[cfg(target_arch = "wasm32")]
     let mut host_el = use_hook(|| CopyValue::new(None::<HtmlElement>));
@@ -311,7 +303,7 @@ pub fn Swapy(
     });
 
     let perform_swap = use_callback(move |(first, second): (String, String)| {
-        if disabled || first == second {
+        if *disabled.peek() || first == second {
             return;
         }
         let ids = latest_ids.peek().clone();
@@ -382,7 +374,7 @@ pub fn Swapy(
         class: "v-swapy",
         "data-slot": "swapy",
         "data-variant": variant.as_str(),
-        "data-disabled": if disabled { "true" } else { "false" },
+        "data-disabled": if disabled() { "true" } else { "false" },
         onmounted: on_root_mounted,
     });
 
@@ -477,7 +469,7 @@ pub fn Swapy(
                                     strong { "{label}" }
                                     button {
                                         r#type: "button",
-                                        disabled: disabled || count < 2,
+                                        disabled: disabled() || count < 2,
                                         class: "v-swapy__handle",
                                         aria_label: "{move_label}",
                                         aria_describedby: "{instructions_id}",
@@ -513,7 +505,7 @@ pub fn Swapy(
                                             ));
                                         },
                                         onpointerdown: move |event: PointerEvent| {
-                                            if disabled
+                                            if *disabled.peek()
                                                 || event.data().trigger_button()
                                                     != Some(dioxus::html::input_data::MouseButton::Primary)
                                             {
@@ -627,7 +619,7 @@ pub fn Swapy(
                                     button {
                                         r#type: "button",
                                         aria_label: "{earlier_label}",
-                                        disabled: disabled || index == 0,
+                                        disabled: disabled() || index == 0,
                                         onclick: move |_| {
                                             if let Some(prev) = &prev_id {
                                                 perform_swap
@@ -640,7 +632,7 @@ pub fn Swapy(
                                     button {
                                         r#type: "button",
                                         aria_label: "{later_label}",
-                                        disabled: disabled || index + 1 == count,
+                                        disabled: disabled() || index + 1 == count,
                                         onclick: move |_| {
                                             if let Some(next) = &next_id {
                                                 perform_swap

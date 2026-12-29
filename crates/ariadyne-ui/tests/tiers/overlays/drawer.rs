@@ -118,7 +118,7 @@ fn open_drawer_renders_overlay_content_parts_and_close_button() {
 fn caller_overrides_and_as_child_forwarding_work() {
     let html = render(|| {
         rsx! {
-            Drawer { open: Some(true),
+            Drawer { open: true,
                 DrawerTrigger {
                     r#as: |slot: Slot| rsx! { a { href: "#reflect", ..slot.attributes, {slot.children} } },
                     "Reflect"

@@ -13,6 +13,7 @@ use super::scroll_thumb::{
     is_scrolling_within_scrollbar_bounds, js_fixed_3, page_scroll_geometry, parse_px_int,
     scroll_thumb_path, scroll_velocity,
 };
+use super::{Direction, resolve_direction, use_direction};
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -43,7 +44,7 @@ const DEFAULT_LIST_MAX_HEIGHT: &str = "var(--list-scroll-max-height, min(320px, 
 const VIEWPORT_STYLE_CSS: &str = "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}";
 
 /// Visual surface variant of a [`ScrollArea`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ScrollAreaVariant {
     /// Standard canvas surface with hairline border.
     #[default]
@@ -65,7 +66,7 @@ impl ScrollAreaVariant {
 }
 
 /// Visual paint style for scrollbar thumbs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ScrollbarVariant {
     /// Deforming organic SVG contour with grip dots.
     #[default]
@@ -87,7 +88,7 @@ impl ScrollbarVariant {
 }
 
 /// Scrollbar visibility policy matching Radix ScrollArea.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ScrollAreaType {
     /// Visible whenever content overflows on that axis.
     #[default]
@@ -101,7 +102,7 @@ pub enum ScrollAreaType {
 }
 
 /// Axis of a [`ScrollBar`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ScrollOrientation {
     /// Up-and-down scrollbar on the inline-end edge.
     #[default]
@@ -120,25 +121,6 @@ impl ScrollOrientation {
 
     fn is_vertical(self) -> bool {
         self == Self::Vertical
-    }
-}
-
-/// Writing direction controlling which side vertical scrollbars and horizontal scroll start sit on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ScrollDirection {
-    /// Left-to-right layout.
-    #[default]
-    Ltr,
-    /// Right-to-left layout.
-    Rtl,
-}
-
-impl ScrollDirection {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
     }
 }
 
@@ -309,7 +291,7 @@ pub fn ScrollbarProvider(
 #[derive(Clone, Copy)]
 struct ScrollAreaContext {
     scroll_type: ReadSignal<ScrollAreaType>,
-    dir: ReadSignal<ScrollDirection>,
+    dir: ReadSignal<Direction>,
     scroll_hide_delay: ReadSignal<u32>,
     scroll_area: Signal<Option<HtmlElement>>,
     viewport: Signal<Option<HtmlElement>>,
@@ -717,7 +699,7 @@ fn normalize_overflow_attrs(attrs: Vec<Attribute>) -> Vec<Attribute> {
 pub fn ScrollArea(
     #[props(default)] variant: ScrollAreaVariant,
     #[props(default)] r#type: ReadSignal<ScrollAreaType>,
-    #[props(default)] dir: ReadSignal<ScrollDirection>,
+    #[props(default)] dir: Option<Direction>,
     /// Delay in milliseconds before scroll/hover scrollbars hide.
     #[props(default = 600)]
     scroll_hide_delay: u32,
@@ -793,7 +775,7 @@ pub fn ScrollAreaList(
     max_height: String,
     #[props(default)] variant: ScrollAreaVariant,
     #[props(default)] r#type: ReadSignal<ScrollAreaType>,
-    #[props(default)] dir: ReadSignal<ScrollDirection>,
+    #[props(default)] dir: Option<Direction>,
     #[props(default = 600)] scroll_hide_delay: u32,
     #[props(default)] scrollbar_size: Option<f64>,
     #[props(default)] scrollbar_color: Option<String>,
@@ -844,7 +826,7 @@ pub fn ScrollAreaList(
 fn ScrollAreaCore(
     variant: ScrollAreaVariant,
     r#type: ReadSignal<ScrollAreaType>,
-    dir: ReadSignal<ScrollDirection>,
+    dir: Option<Direction>,
     scroll_hide_delay: u32,
     scrollbar_size: Option<f64>,
     scrollbar_color: Option<String>,
@@ -855,6 +837,8 @@ fn ScrollAreaCore(
     attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let direction = resolve_direction(dir, use_direction());
+    let dir = use_memo(use_reactive(&direction, |dir| dir));
     let inherited = use_inherited_appearance();
     let appearance = use_memo(move || {
         resolve_appearance(
@@ -881,7 +865,7 @@ fn ScrollAreaCore(
 
     let ctx = use_context_provider(|| ScrollAreaContext {
         scroll_type: r#type,
-        dir,
+        dir: dir.into(),
         scroll_hide_delay: hide_delay.into(),
         scroll_area,
         viewport,
@@ -1066,10 +1050,10 @@ fn ScrollAreaCorner() -> Element {
     }
     let dir = (ctx.dir)();
     let inline_style = match dir {
-        ScrollDirection::Ltr => {
+        Direction::Ltr => {
             format!("width:{width}px;height:{height}px;position:absolute;right:0;bottom:0")
         }
-        ScrollDirection::Rtl => {
+        Direction::Rtl => {
             format!("width:{width}px;height:{height}px;position:absolute;left:0;bottom:0")
         }
     };
@@ -1586,8 +1570,8 @@ pub fn ScrollBar(
     if vertical {
         base.push(style("top", "0"));
         match dir {
-            ScrollDirection::Ltr => base.push(style("right", "0")),
-            ScrollDirection::Rtl => base.push(style("left", "0")),
+            Direction::Ltr => base.push(style("right", "0")),
+            Direction::Rtl => base.push(style("left", "0")),
         }
         base.push(style("bottom", "var(--radix-scroll-area-corner-height)"));
         base.push(style(
@@ -1597,11 +1581,11 @@ pub fn ScrollBar(
     } else {
         base.push(style("bottom", "0"));
         match dir {
-            ScrollDirection::Ltr => {
+            Direction::Ltr => {
                 base.push(style("left", "0"));
                 base.push(style("right", "var(--radix-scroll-area-corner-width)"));
             }
-            ScrollDirection::Rtl => {
+            Direction::Rtl => {
                 base.push(style("left", "var(--radix-scroll-area-corner-width)"));
                 base.push(style("right", "0"));
             }
@@ -1773,18 +1757,6 @@ pub fn ScrollBar(
     }
 }
 
-thread_local! {
-    static NEXT_SCROLL_ID: Cell<usize> = const { Cell::new(0) };
-}
-
-fn next_generated_scroll_id() -> String {
-    NEXT_SCROLL_ID.with(|c| {
-        let id = c.get();
-        c.set(id + 1);
-        format!("page-scroll-{id}")
-    })
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct OwnedMetrics {
     max_scroll: f64,
@@ -1882,7 +1854,7 @@ fn OwnedScrollBar(
         scrollbar_variant,
         &inherited,
     );
-    let generated_id = use_hook(next_generated_scroll_id);
+    let generated_id = crate::id::use_instance_id("page-scroll");
     let controlled_id = use_signal(|| generated_id.clone());
     let metrics = use_signal(OwnedMetrics::default);
     let mut rail_el = use_signal(|| None::<HtmlElement>);

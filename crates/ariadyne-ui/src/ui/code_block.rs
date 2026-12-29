@@ -14,10 +14,9 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Presentation of the source and its header.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CodeBlockVariant {
     /// Ordinary source text.
     #[default]
@@ -27,7 +26,7 @@ pub enum CodeBlockVariant {
 }
 
 /// Outcome reported without disclosing clipboard contents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CopyResult {
     /// The browser accepted the copy.
     Success,
@@ -35,7 +34,7 @@ pub enum CopyResult {
     Failure,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum State {
     Idle,
     Copying,
@@ -55,14 +54,13 @@ pub fn CopyButton(
     #[props(default)] full_width: bool,
     #[props(default)] loading: ReadSignal<bool>,
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     onclick: Option<EventHandler<MouseEvent>>,
     r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
-    static NEXT: AtomicUsize = AtomicUsize::new(1);
-    let id = use_hook(|| format!("copy-status-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let id = crate::id::use_instance_id("copy-status");
     let mut trigger = use_hook(|| CopyValue::new(None));
     let mount = use_behaviour(move |el| trigger.set(Some(el)));
     let mut result = use_signal(|| None::<(String, State)>);
@@ -90,7 +88,7 @@ pub fn CopyButton(
             }
     });
     let click = use_callback(move |event: MouseEvent| {
-        if aria_disabled {
+        if *disabled.peek() || *loading.peek() || aria_disabled {
             event.prevent_default();
             event.stop_propagation();
             return;
@@ -99,11 +97,7 @@ pub fn CopyButton(
             handler.call(event.clone());
         }
         if !BROWSER
-            || !event.default_action_enabled()
-            || event
-                .data()
-                .downcast::<web_sys::MouseEvent>()
-                .is_some_and(|e| e.default_prevented())
+            || super::event_helpers::is_mouse_default_prevented(&event)
             || matches!(&*result.peek(), Some((_, State::Copying)))
         {
             return;

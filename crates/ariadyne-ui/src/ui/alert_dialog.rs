@@ -5,13 +5,14 @@
 //! [`AlertDialogDescription`], [`AlertDialogFooter`], [`AlertDialogHeader`],
 //! [`AlertDialogOverlay`], [`AlertDialogPortal`], [`AlertDialogTitle`] and [`AlertDialogTrigger`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::alert_dialog::AlertDialogRoot`. The primitive relies on
 //! `document::eval` for focus trapping, injects an extra wrapper `<div>`, omits trigger/overlay/
 //! portal/header/footer subparts, and does not integrate with the shared LIFO overlay stack,
 //! scroll lock, flow appearance transitions, or browser top layer (`popover="manual"`).
 
 use super::{Button, ButtonVariant};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -21,13 +22,11 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 const BROWSER: bool = cfg!(target_arch = "wasm32");
-static NEXT_ALERT_DIALOG_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[derive(Clone, Copy)]
 struct AlertDialogContext {
@@ -60,7 +59,8 @@ fn state_str(open: bool) -> &'static str {
 #[component]
 pub fn AlertDialog(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -69,11 +69,11 @@ pub fn AlertDialog(
     on_open_change: Callback<bool>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_ALERT_DIALOG_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-alert-dialog-{base_id}"));
     let title_id = use_memo(move || format!("cojeev-alert-dialog-title-{base_id}"));
     let description_id = use_memo(move || format!("cojeev-alert-dialog-description-{base_id}"));
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let trigger = use_signal(|| None::<HtmlElement>);
     let return_focus = use_signal(|| None::<HtmlElement>);
     let overlay_el = use_signal(|| None::<HtmlElement>);
@@ -97,6 +97,9 @@ pub fn AlertDialog(
 /// Button that opens the alert dialog.
 #[component]
 pub fn AlertDialogTrigger(
+    /// Block activation while disabled.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Optional click handler run alongside opening the dialog.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, receiving slot attributes and children.
@@ -116,8 +119,8 @@ pub fn AlertDialogTrigger(
         ctx.trigger.set(el);
     });
     let on_click = use_callback(move |event: MouseEvent| {
-        if let Some(cb) = onclick {
-            cb.call(event);
+        if !super::dialog::allow_dialog_click(disabled, onclick, event) {
+            return;
         }
         if BROWSER {
             let active = ctx.trigger.peek().clone().or_else(capture_active_element);
@@ -128,6 +131,7 @@ pub fn AlertDialogTrigger(
 
     let base = attributes!(button {
         r#type: "button",
+        disabled: disabled(),
         aria_haspopup: "dialog",
         aria_expanded: if is_open { "true" } else { "false" },
         aria_controls: controls,
@@ -494,6 +498,9 @@ pub fn AlertDialogDescription(
 /// Primary confirmation button inside [`AlertDialogFooter`]. Closes the dialog when clicked.
 #[component]
 pub fn AlertDialogAction(
+    /// Block activation while disabled.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Optional click handler run when confirming.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, receiving slot attributes and children.
@@ -503,20 +510,21 @@ pub fn AlertDialogAction(
 ) -> Element {
     let ctx = use_context::<AlertDialogContext>();
     let on_click = use_callback(move |event: MouseEvent| {
-        ctx.set_open.call(false);
-        if let Some(cb) = onclick {
-            cb.call(event);
+        if !super::dialog::allow_dialog_click(disabled, onclick, event) {
+            return;
         }
+        ctx.set_open.call(false);
     });
 
     match r#as {
         Some(render) => {
             let base = attributes!(button {
-                r#type: "button",
-                "data-slot": "alert-dialog-action",
-                "data-part": "action",
-                onclick: on_click,
-            });
+                    r#type: "button",
+            disabled: disabled(),
+                    "data-slot": "alert-dialog-action",
+                    "data-part": "action",
+                    onclick: on_click,
+                });
             render.call(Slot {
                 attributes: merge(vec![base, attributes]),
                 children,
@@ -529,6 +537,7 @@ pub fn AlertDialogAction(
             });
             rsx! {
                 Button {
+                    disabled,
                     variant: ButtonVariant::Danger,
                     onclick: on_click,
                     attributes: merge(vec![base, attributes]),
@@ -543,6 +552,9 @@ pub fn AlertDialogAction(
 /// opens and closes the dialog when clicked.
 #[component]
 pub fn AlertDialogCancel(
+    /// Block activation while disabled.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Optional click handler run when cancelling.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, receiving slot attributes and children.
@@ -552,20 +564,21 @@ pub fn AlertDialogCancel(
 ) -> Element {
     let ctx = use_context::<AlertDialogContext>();
     let on_click = use_callback(move |event: MouseEvent| {
-        ctx.set_open.call(false);
-        if let Some(cb) = onclick {
-            cb.call(event);
+        if !super::dialog::allow_dialog_click(disabled, onclick, event) {
+            return;
         }
+        ctx.set_open.call(false);
     });
 
     match r#as {
         Some(render) => {
             let base = attributes!(button {
-                r#type: "button",
-                "data-slot": "alert-dialog-cancel",
-                "data-part": "action",
-                onclick: on_click,
-            });
+                    r#type: "button",
+            disabled: disabled(),
+                    "data-slot": "alert-dialog-cancel",
+                    "data-part": "action",
+                    onclick: on_click,
+                });
             render.call(Slot {
                 attributes: merge(vec![base, attributes]),
                 children,
@@ -578,6 +591,7 @@ pub fn AlertDialogCancel(
             });
             rsx! {
                 Button {
+                    disabled,
                     variant: ButtonVariant::Secondary,
                     onclick: on_click,
                     attributes: merge(vec![base, attributes]),

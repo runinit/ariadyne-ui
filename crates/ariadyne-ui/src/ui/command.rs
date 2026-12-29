@@ -14,7 +14,7 @@
 //! - Pass `value` (or `adornment_id`) on `CommandItem` when deterministic SSR adornments and
 //!   initial filtering are desired; when `value` is omitted, the browser mount reads `textContent`
 //!   as a fallback.
-//! - `Command`'s `on_select` / filtering / keyboard callbacks use `Callback` and `use_controlled`.
+//! - `Command`'s `on_select` / filtering / keyboard callbacks use `Callback` and `Controlled`.
 //! - When filtering is active, matching items and groups are visually ordered via CSS `order` so
 //!   Dioxus's DOM node ownership remains intact while keyboard navigation follows the ranked order.
 
@@ -22,6 +22,7 @@ use super::{
     Dialog, DialogContent, DialogDescription, DialogTitle, Icon, ItemAdornmentValue,
     ScrollAreaList, adorn_item, icons,
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -36,17 +37,14 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{HtmlElement, MutationObserver, MutationObserverInit};
-
-static NEXT_COMMAND_ID: AtomicUsize = AtomicUsize::new(1);
 
 const LABEL_SR_ONLY_STYLE: &str = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0";
 
@@ -404,7 +402,7 @@ pub(crate) fn visible_separators(slots: &[(bool, bool)]) -> Vec<bool> {
 pub type CommandFilter = Callback<(String, String, Vec<String>), f64>;
 
 /// Visual tone for [`CommandItem`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CommandItemVariant {
     /// Standard command row.
     #[default]
@@ -419,7 +417,7 @@ struct RegisteredItem {
     value: String,
     keywords: Vec<String>,
     group_id: Option<String>,
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     force_mount: bool,
     dom_order: usize,
     on_select: Callback<String>,
@@ -469,7 +467,7 @@ impl CommandContext {
             .ordered_items
             .iter()
             .filter_map(|id| by_id.get(id.as_str()).copied())
-            .filter(|item| !item.disabled)
+            .filter(|item| !(item.disabled)())
             .cloned()
             .collect()
     }
@@ -628,7 +626,9 @@ impl CommandContext {
             .peek()
             .iter()
             .find(|item| {
-                !item.disabled && item.value == current && filtered.visible_items.contains(&item.id)
+                !(item.disabled)()
+                    && item.value == current
+                    && filtered.visible_items.contains(&item.id)
             })
             .map(|item| (item.on_select, item.value.clone()));
         if let Some((cb, val)) = found {
@@ -777,14 +777,17 @@ pub fn use_command_results_motion() -> Mount {
 pub fn Command(
     /// Accessible label rendered inside the hidden `<label cmdk-label>`. Falls back to
     /// `aria-label` in `attributes`.
+    #[props(default, into)]
     label: Option<String>,
     /// Controlled selected item value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected item value when uncontrolled.
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the highlighted/selected item value changes.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Custom filter scoring function `(value, search, keywords) -> score`.
     filter: Option<CommandFilter>,
     /// Automatically filter and rank items against the search query.
@@ -804,14 +807,18 @@ pub fn Command(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_COMMAND_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let input_id = use_memo(move || format!("cojeev-command-{base_id}-input"));
     let list_id = use_memo(move || format!("cojeev-command-{base_id}-list"));
     let label_id = use_memo(move || format!("cojeev-command-{base_id}-label"));
 
     let search = use_signal(String::new);
-    let (selected_value, set_selected_value) =
-        use_controlled(value, default_value.unwrap_or_default(), on_value_change);
+    let controlled = value.is_controlled();
+    let (selection, change) = use_controlled_state(value, default_value, on_value_change);
+    let selected_value = use_memo(move || selection().unwrap_or_default());
+    let set_selected_value = use_callback(move |next: String| {
+        change.call((!next.is_empty()).then_some(next));
+    });
     let items = use_signal(Vec::<RegisteredItem>::new);
     let groups = use_signal(Vec::<RegisteredGroup>::new);
     let mut items_ready = use_signal(|| false);
@@ -889,7 +896,7 @@ pub fn Command(
 
     // Mark items ready on the client and keep a valid non-disabled selection whenever search or
     // registered items change (matching `cmdk`'s `W()`).
-    use_effect(move || {
+    use_effect(use_reactive(&controlled, move |controlled| {
         let _ = search();
         let filtered_now = filtered();
         let all_items = items();
@@ -899,18 +906,18 @@ pub fn Command(
         let current = selected_value.peek().clone();
         let current_valid = !current.is_empty()
             && all_items.iter().any(|item| {
-                !item.disabled
+                !(item.disabled)()
                     && item.value == current
                     && filtered_now.visible_items.contains(&item.id)
             });
-        if !current_valid {
+        if !current_valid && !controlled {
             let by_id: HashMap<&str, &RegisteredItem> =
                 all_items.iter().map(|i| (i.id.as_str(), i)).collect();
             let first_enabled = filtered_now
                 .ordered_items
                 .iter()
                 .filter_map(|id| by_id.get(id.as_str()).copied())
-                .find(|item| !item.disabled);
+                .find(|item| !(item.disabled)());
             if let Some(first) = first_enabled {
                 if current != first.value {
                     set_selected_value.call(first.value.clone());
@@ -919,7 +926,7 @@ pub fn Command(
                 set_selected_value.call(String::new());
             }
         }
-    });
+    }));
 
     let morph_mount = use_morph(MorphCategory::Surfaces);
     let label_text = label.or_else(|| attr_text(&attributes, "aria-label"));
@@ -928,7 +935,7 @@ pub fn Command(
         if let Some(caller) = onkeydown {
             caller.call(event.clone());
         }
-        if event.is_composing() {
+        if super::event_helpers::is_key_default_prevented(&event) || event.is_composing() {
             return;
         }
         let mods = event.modifiers();
@@ -1022,7 +1029,8 @@ pub fn Command(
 #[component]
 pub fn CommandDialog(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -1070,7 +1078,8 @@ pub fn CommandDialog(
 #[component]
 pub fn CommandInput(
     /// Controlled search query.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<String>,
     /// Called whenever the search query changes.
     #[props(default)]
     on_value_change: Callback<String>,
@@ -1085,16 +1094,14 @@ pub fn CommandInput(
     let mut ctx = use_context::<CommandContext>();
     let wrapper_mount = use_morph(MorphCategory::Inputs);
 
-    let controlled_now = value();
+    let (query, change) = use_controlled_state(value, ctx.search.peek().clone(), on_value_change);
     use_effect(move || {
-        if let Some(controlled) = value()
-            && *ctx.search.peek() != controlled
-        {
-            ctx.search.set(controlled);
+        let next = query();
+        if *ctx.search.peek() != next {
+            ctx.search.set(next);
         }
     });
-
-    let input_value = controlled_now.clone().unwrap_or_else(|| (ctx.search)());
+    let input_value = query();
     let active_descendant = (ctx.selected_item_id)();
 
     let value_attr = input_value.clone();
@@ -1118,11 +1125,9 @@ pub fn CommandInput(
         if let Some(caller) = oninput {
             caller.call(event.clone());
         }
-        let next = event.value();
-        if value.peek().is_none() {
-            ctx.search.set(next.clone());
+        if !super::event_helpers::is_form_default_prevented(&event) {
+            change.call(event.value());
         }
-        on_value_change.call(next);
     });
 
     let base = attributes!(input {
@@ -1168,7 +1173,7 @@ pub fn CommandInput(
 #[component]
 pub fn CommandList(
     /// Accessible label for the command listbox.
-    #[props(default = "Suggestions".to_string())]
+    #[props(default = "Suggestions".to_string(), into)]
     label: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
@@ -1278,8 +1283,8 @@ pub fn CommandGroup(
     children: Element,
 ) -> Element {
     let mut ctx = use_context::<CommandContext>();
+    let id = crate::id::use_instance_uid();
     let (group_id, heading_id, dom_order) = use_hook(|| {
-        let id = NEXT_COMMAND_ID.fetch_add(1, Ordering::Relaxed);
         (
             format!("cojeev-command-group-{id}"),
             format!("cojeev-command-group-{id}-heading"),
@@ -1373,7 +1378,7 @@ pub fn CommandItem(
     keywords: Vec<String>,
     /// Prevents pointer hover, clicking, and keyboard navigation from selecting this item.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Keep the item mounted even when the current search does not match.
     #[props(default)]
     force_mount: bool,
@@ -1404,10 +1409,9 @@ pub fn CommandItem(
     let group_id = group_ctx.as_ref().map(|g| g.id.clone());
     let effective_force_mount = force_mount || group_ctx.as_ref().is_some_and(|g| g.force_mount);
 
-    let (auto_item_id, dom_order) = use_hook(|| {
-        let id = NEXT_COMMAND_ID.fetch_add(1, Ordering::Relaxed);
-        (format!("cojeev-command-item-{id}"), ctx.alloc_order())
-    });
+    let id = crate::id::use_instance_uid();
+    let (auto_item_id, dom_order) =
+        use_hook(|| (format!("cojeev-command-item-{id}"), ctx.alloc_order()));
     let item_id = attr_text(&attributes, "id").unwrap_or(auto_item_id);
 
     let mut dom_text = use_signal(String::new);
@@ -1500,27 +1504,38 @@ pub fn CommandItem(
 
     let value_for_move = resolved_value.clone();
     let on_pointer_move = use_callback(move |event: PointerEvent| {
-        if let Some(caller) = onpointermove {
-            caller.call(event);
+        if *disabled.peek() {
+            return;
         }
-        if !disabled && !ctx.disable_pointer_selection && !value_for_move.is_empty() {
+        if let Some(caller) = onpointermove {
+            caller.call(event.clone());
+        }
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            return;
+        }
+        if !ctx.disable_pointer_selection && !value_for_move.is_empty() {
             ctx.select_item_value(value_for_move.clone(), false);
         }
     });
 
     let value_for_click = resolved_value.clone();
     let on_click = use_callback(move |event: MouseEvent| {
+        if *disabled.peek() {
+            return;
+        }
         if let Some(caller) = onclick {
-            caller.call(event);
+            caller.call(event.clone());
         }
-        if !disabled {
-            if !value_for_click.is_empty() {
-                ctx.select_item_value(value_for_click.clone(), false);
-            }
-            on_select.call(value_for_click.clone());
+        if super::event_helpers::is_mouse_default_prevented(&event) {
+            return;
         }
+        if !value_for_click.is_empty() {
+            ctx.select_item_value(value_for_click.clone(), false);
+        }
+        on_select.call(value_for_click.clone());
     });
 
+    let is_disabled = disabled();
     if !visible {
         return rsx! {};
     }
@@ -1539,13 +1554,13 @@ pub fn CommandItem(
         class,
         id: item_id,
         role: "option",
-        aria_disabled: if disabled { "true" } else { "false" },
+        aria_disabled: if is_disabled { "true" } else { "false" },
         aria_selected: if selected { "true" } else { "false" },
         "data-slot": "command-item",
         "data-part": "item",
         "data-text-only": text_only.then_some(""),
         // Emit presence-style data attributes as Option<&str> so false omits them (never Rust bool).
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": is_disabled.then_some("true"),
         "data-selected": selected.then_some("true"),
         "data-value": (!resolved_value.is_empty()).then_some(resolved_value.clone()),
         "cmdk-item": "",

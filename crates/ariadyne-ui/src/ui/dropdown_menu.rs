@@ -7,7 +7,7 @@
 //! [`DropdownMenuSubTrigger`], and [`DropdownMenuTrigger`], plus [`DropdownMenuItemVariant`] and
 //! [`Side`], [`Align`], [`Sticky`], and [`Padding`] re-exported from [`crate::position`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::dropdown_menu::DropdownMenu`. The primitive renders
 //! `role="listbox"` / `role="option"` with an extra wrapper `<div>`, omits checkbox items, radio
 //! groups, submenus, typeahead, `Escape` single-layer dismissal, collision-aware positioning, and
@@ -26,6 +26,7 @@
 
 #[cfg(test)]
 use super::item_adornment::{ItemAdornmentConfig, menu_adornment};
+use super::{CheckboxState, Direction};
 use super::{
     animated_icon::{StateChevron, StateChevronDirection},
     icon::icons,
@@ -33,16 +34,16 @@ use super::{
     menu_shared::{
         MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
         SUB_OPEN_DELAY_MS, TypeaheadOptions, active_item_index, aria_checked_str,
-        arm_pointer_gesture_reset_for_pointer, checkbox_state_from_bool, checked_state_str,
-        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key, item_variant_class,
-        menu_overlay_layer_config, mounted_html_element, next_prefixed_id, next_uid,
-        render_menu_group, render_menu_item_indicator, render_menu_label,
-        render_menu_popper_shell_with_surface, render_menu_separator, render_menu_shortcut,
-        render_slot_div, resolve_force_mount, resolve_item_identity, roving_index, state_str,
-        sub_preferred_side, use_menu_open_focus, use_menu_presence, use_menu_surface_motion,
+        checked_state_str, direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
+        item_variant_class, menu_overlay_layer_config, mounted_html_element, render_menu_group,
+        render_menu_item_indicator, render_menu_label, render_menu_popper_shell_with_surface,
+        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
+        resolve_item_identity, roving_index, state_str, sub_preferred_side, use_menu_open_focus,
+        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
         use_window_pointerdown_capture,
     },
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -56,7 +57,7 @@ use crate::{
     surface::{SurfaceRole, SurfaceStyle, surface_attributes, use_resolved_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use web_sys::{HtmlElement, Node};
 
@@ -71,7 +72,7 @@ type PortalContext = MenuPortalContext<DropdownMenuMarker>;
 type RadioGroupContext = MenuRadioGroupContext<DropdownMenuMarker>;
 
 /// Visual tone for [`DropdownMenuItem`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DropdownMenuItemVariant {
     /// Standard action item.
     #[default]
@@ -89,7 +90,7 @@ struct RootContext {
     toggle: Callback<()>,
     trigger: Signal<Option<HtmlElement>>,
     modal: bool,
-    dir: Memo<String>,
+    dir: Memo<Direction>,
     is_using_keyboard: CopyValue<bool>,
     handled_pointer_down: Signal<bool>,
     interacted_outside: Signal<bool>,
@@ -142,10 +143,6 @@ struct SubPortalEntry {
     on_exit_complete: Callback<()>,
     attributes: Vec<Attribute>,
     children: Element,
-}
-
-fn next_menu_id(prefix: &str) -> String {
-    next_prefixed_id(&format!("cojeev-dropdown-menu-{prefix}"))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -375,7 +372,7 @@ fn handle_menu_keydown(
                 "ArrowRight"
             };
             if let Some(sub) = sub_ctx
-                && is_sub_close_key(key_str, (root_ctx.dir)() == "rtl")
+                && is_sub_close_key(key_str, (root_ctx.dir)() == Direction::Rtl)
             {
                 event.prevent_default();
                 event.stop_propagation();
@@ -455,32 +452,29 @@ fn unregister_menu_content(mut root_ctx: RootContext, id: usize) {
 #[component]
 pub fn DropdownMenu(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
     /// Called whenever the menu opens or closes.
     #[props(default)]
     on_open_change: Callback<bool>,
-    /// Text direction (`"ltr"` or `"rtl"`). Defaults to `"ltr"`.
-    #[props(default = "ltr".to_string())]
-    dir: String,
+    /// Reading direction, inherited when omitted.
+    #[props(default)]
+    dir: Option<Direction>,
     /// When `true` (default), locks document scrolling while the menu is open.
     #[props(default = true)]
     modal: bool,
     children: Element,
 ) -> Element {
-    let trigger_id = use_hook(|| next_menu_id("trigger"));
-    let content_id = use_hook(|| next_menu_id("content"));
+    let trigger_id = use_menu_prefixed_id("cojeev-dropdown-menu-trigger");
+    let content_id = use_menu_prefixed_id("cojeev-dropdown-menu-content");
     let trigger_id = use_memo(move || trigger_id.clone());
     let content_id = use_memo(move || content_id.clone());
-    let mut dir_sig = use_signal(|| dir.clone());
-    if *dir_sig.peek() != dir {
-        dir_sig.set(dir);
-    }
-    let dir_memo = use_memo(move || dir_sig.read().clone());
+    let dir = super::menu_shared::use_menu_direction(dir);
 
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let toggle = use_callback(move |()| {
         let next = !*open.peek();
         set_open.call(next);
@@ -502,7 +496,7 @@ pub fn DropdownMenu(
         toggle,
         trigger,
         modal,
-        dir: dir_memo,
+        dir,
         is_using_keyboard,
         handled_pointer_down,
         interacted_outside,
@@ -572,6 +566,12 @@ pub fn DropdownMenuTrigger(
     /// Disables the trigger button.
     #[props(default)]
     disabled: ReadSignal<bool>,
+    /// Runs before the pointer gesture opens or closes the menu.
+    onpointerdown: Option<EventHandler<PointerEvent>>,
+    /// Runs before click activation.
+    onclick: Option<EventHandler<MouseEvent>>,
+    /// Runs before keyboard navigation.
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
     /// Render as another element, receiving slot attributes and children.
     r#as: Option<AsChild>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
@@ -590,8 +590,21 @@ pub fn DropdownMenuTrigger(
         reset_guard.set(None);
     });
     let on_pointer_down = use_callback(move |event: PointerEvent| {
+        if *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onpointerdown {
+            handler.call(event.clone());
+        }
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            super::menu_shared::suppress_trailing_click(
+                &event,
+                root_ctx.handled_pointer_down,
+                reset_guard,
+            );
+            return;
+        }
         let pointer_type = event.data().pointer_type();
-        let pointer_id = event.data().pointer_id();
         let mods = event.modifiers();
         let primary =
             event.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary);
@@ -615,20 +628,26 @@ pub fn DropdownMenuTrigger(
         let mut kb = root_ctx.is_using_keyboard;
         kb.set(false);
         let was_open = *root_ctx.open.peek();
-        reset_guard.set(None);
-        let mut handled = root_ctx.handled_pointer_down;
-        reset_guard.set(Some(arm_pointer_gesture_reset_for_pointer(
-            Some(pointer_id),
-            move || {
-                let _ = handled.try_write().map(|mut v| *v = false);
-            },
-        )));
+        super::menu_shared::suppress_trailing_click(
+            &event,
+            root_ctx.handled_pointer_down,
+            reset_guard,
+        );
         root_ctx.toggle.call(());
         if !was_open {
             event.prevent_default();
         }
     });
-    let on_click = use_callback(move |_: MouseEvent| {
+    let on_click = use_callback(move |event: MouseEvent| {
+        if *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onclick {
+            handler.call(event.clone());
+        }
+        if super::event_helpers::is_mouse_default_prevented(&event) {
+            return;
+        }
         let mut state = TriggerGestureState {
             handled_pointer_down: *root_ctx.handled_pointer_down.peek(),
         };
@@ -645,13 +664,19 @@ pub fn DropdownMenuTrigger(
         }
     });
     let on_key_down = use_callback(move |event: KeyboardEvent| {
+        if *disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onkeydown {
+            handler.call(event.clone());
+        }
+        if super::event_helpers::is_key_default_prevented(&event) {
+            return;
+        }
         if *root_ctx.handled_pointer_down.peek() {
             let mut handled = root_ctx.handled_pointer_down;
             handled.set(false);
             reset_guard.set(None);
-        }
-        if is_disabled {
-            return;
         }
         let key = event.key();
         match key {
@@ -854,7 +879,7 @@ fn DropdownMenuContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: (root_ctx.dir)() == "rtl",
+        rtl: (root_ctx.dir)() == Direction::Rtl,
     });
 
     use_overlay_position(
@@ -1009,7 +1034,7 @@ fn DropdownMenuContentInner(
         role: "menu",
         aria_orientation: "vertical",
         aria_labelledby: (root_ctx.trigger_id)(),
-        dir: (root_ctx.dir)(),
+        dir: (root_ctx.dir)().as_str(),
         tabindex: "-1",
         "data-slot": "dropdown-menu-content",
         "data-part": "content",
@@ -1036,7 +1061,7 @@ fn DropdownMenuContentInner(
     ]);
 
     render_menu_popper_shell_with_surface(
-        &(root_ctx.dir)(),
+        (root_ctx.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merged,
@@ -1049,7 +1074,8 @@ fn DropdownMenuContentInner(
 #[component]
 pub fn DropdownMenuSub(
     /// Controlled open state for this submenu.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -1060,12 +1086,12 @@ pub fn DropdownMenuSub(
 ) -> Element {
     let root_ctx = use_context::<RootContext>();
     let parent_menu = use_context::<MenuContentContext>();
-    let trigger_id = use_hook(|| next_menu_id("sub-trigger"));
-    let content_id = use_hook(|| next_menu_id("sub-content"));
+    let trigger_id = use_menu_prefixed_id("cojeev-dropdown-menu-sub-trigger");
+    let content_id = use_menu_prefixed_id("cojeev-dropdown-menu-sub-content");
     let trigger_id = use_memo(move || trigger_id.clone());
     let content_id = use_memo(move || content_id.clone());
 
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let trigger = use_signal(|| None::<HtmlElement>);
     let content = use_signal(|| None::<HtmlElement>);
     let opened_by_keyboard = use_hook(|| CopyValue::new(false));
@@ -1124,7 +1150,7 @@ pub fn DropdownMenuSubTrigger(
     let root_ctx = use_context::<RootContext>();
     let mut sub_ctx = use_context::<SubContext>();
     let mut parent_menu = sub_ctx.parent_menu;
-    let item_id = use_hook(next_uid);
+    let item_id = use_menu_uid();
     let is_disabled = disabled();
     let is_open = (sub_ctx.open)();
     let is_highlighted = (parent_menu.highlighted_id)() == Some(item_id);
@@ -1233,8 +1259,8 @@ pub fn DropdownMenuSubTrigger(
             return;
         }
         let open_key = match event.key() {
-            Key::ArrowRight => (root_ctx.dir)() != "rtl",
-            Key::ArrowLeft => (root_ctx.dir)() == "rtl",
+            Key::ArrowRight => (root_ctx.dir)() != Direction::Rtl,
+            Key::ArrowLeft => (root_ctx.dir)() == Direction::Rtl,
             Key::Enter => true,
             Key::Character(ref ch) if ch == " " && parent_menu.typeahead.peek().is_empty() => true,
             _ => false,
@@ -1344,8 +1370,9 @@ pub fn DropdownMenuSubContent(
     let mut root_ctx = use_context::<RootContext>();
     let sub_ctx = use_context::<SubContext>();
     let force_mount = resolve_force_mount::<DropdownMenuMarker>(force_mount);
-    let portal_id = use_hook(next_uid);
-    let resolved_side = side.unwrap_or_else(|| sub_preferred_side(*root_ctx.dir.peek() == "rtl"));
+    let portal_id = use_menu_uid();
+    let resolved_side =
+        side.unwrap_or_else(|| sub_preferred_side((root_ctx.dir)() == Direction::Rtl));
 
     let presence = use_menu_presence(sub_ctx.open, force_mount);
     let should_mount = presence.should_mount;
@@ -1507,7 +1534,7 @@ fn SubContentInner(
         sticky,
         arrow_width: 0.0,
         arrow_height: 0.0,
-        rtl: (root_ctx.dir)() == "rtl",
+        rtl: (root_ctx.dir)() == Direction::Rtl,
     });
 
     use_overlay_position(
@@ -1655,7 +1682,7 @@ fn SubContentInner(
         role: "menu",
         aria_orientation: "vertical",
         aria_labelledby: (sub_ctx.trigger_id)(),
-        dir: (root_ctx.dir)(),
+        dir: (root_ctx.dir)().as_str(),
         tabindex: "-1",
         "data-slot": "dropdown-menu-sub-content",
         "data-part": "content",
@@ -1682,7 +1709,7 @@ fn SubContentInner(
     ]);
 
     render_menu_popper_shell_with_surface(
-        &(root_ctx.dir)(),
+        (root_ctx.dir)().as_str(),
         portal,
         on_wrapper_mount,
         merged,
@@ -1712,7 +1739,7 @@ fn DropdownMenuItemShell(
     children: Element,
 ) -> Element {
     let mut menu_ctx = use_context::<MenuContentContext>();
-    let item_id = use_hook(next_uid);
+    let item_id = use_menu_uid();
     let is_disabled = disabled();
     let is_highlighted = (menu_ctx.highlighted_id)() == Some(item_id);
     let mut self_el = use_signal(|| None::<HtmlElement>);
@@ -1881,16 +1908,14 @@ pub fn DropdownMenuItem(
 #[component]
 pub fn DropdownMenuCheckboxItem(
     /// Controlled checked state.
-    checked: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    checked: Controlled<CheckboxState>,
     /// Initial checked state when uncontrolled.
+    #[props(default = CheckboxState::Unchecked)]
+    default_checked: CheckboxState,
+    /// Called with the next checked state when toggled.
     #[props(default)]
-    default_checked: bool,
-    /// Render the mixed (`indeterminate`) state.
-    #[props(default)]
-    indeterminate: bool,
-    /// Called with the next checked boolean when toggled.
-    #[props(default)]
-    on_checked_change: Callback<bool>,
+    on_checked_change: Callback<CheckboxState>,
     /// Optional adornment override (`Auto`, `None`, `Config`, or `Custom`).
     #[props(default)]
     adornment: Option<ItemAdornmentValue>,
@@ -1917,18 +1942,13 @@ pub fn DropdownMenuCheckboxItem(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (checked, set_checked) = use_controlled(checked, default_checked, on_checked_change);
-    let is_checked = checked();
-    let state = checkbox_state_from_bool(is_checked, indeterminate);
+    let (checked, set_checked) = use_controlled_state(checked, default_checked, on_checked_change);
+    let state = checked();
     let data_state = checked_state_str(state);
 
     let on_activate = use_callback(move |()| {
         on_select.call(());
-        let next = if indeterminate {
-            true
-        } else {
-            !*checked.peek()
-        };
+        let next = super::menu_shared::toggle_checkbox_state(*checked.peek());
         set_checked.call(next);
     });
 
@@ -1948,7 +1968,7 @@ pub fn DropdownMenuCheckboxItem(
             close_on_select,
             trailing: Some(render_menu_item_indicator(
                 "dropdown-menu-item-indicator",
-                is_checked || indeterminate,
+                state != CheckboxState::Unchecked,
                 data_state,
                 icons::CHECK,
             )),
@@ -1964,17 +1984,18 @@ pub fn DropdownMenuCheckboxItem(
 #[component]
 pub fn DropdownMenuRadioGroup(
     /// Controlled selected value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
-    #[props(default)]
-    default_value: String,
+    #[props(default, into)]
+    default_value: Option<String>,
     /// Called when a radio item is chosen.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let (value, set_value) = use_controlled(value, default_value, on_value_change);
+    let (value, set_value) = use_controlled_state(value, default_value, on_value_change);
     use_context_provider(|| RadioGroupContext::new(value, set_value));
     render_menu_group("dropdown-menu-radiogroup", attributes, children)
 }
@@ -2012,13 +2033,17 @@ pub fn DropdownMenuRadioItem(
     children: Element,
 ) -> Element {
     let radio_ctx = use_context::<RadioGroupContext>();
-    let is_checked = (radio_ctx.value)() == value;
-    let state = checkbox_state_from_bool(is_checked, false);
+    let is_checked = (radio_ctx.value)().as_ref() == Some(&value);
+    let state = if is_checked {
+        CheckboxState::Checked
+    } else {
+        CheckboxState::Unchecked
+    };
     let value_for_select = value.clone();
 
     let on_activate = use_callback(move |()| {
         on_select.call(());
-        radio_ctx.set_value.call(value_for_select.clone());
+        radio_ctx.set_value.call(Some(value_for_select.clone()));
     });
 
     rsx! {

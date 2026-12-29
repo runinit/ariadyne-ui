@@ -36,9 +36,10 @@ fn closed_trigger_exposes_state_and_omits_content() {
 #[test]
 fn disabled_trigger_emits_data_disabled() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             ContextMenu {
-                ContextMenuTrigger { disabled: true, "Locked" }
+                ContextMenuTrigger { disabled, "Locked" }
                 ContextMenuContent {
                     ContextMenuItem { "Edit" }
                 }
@@ -85,11 +86,11 @@ fn open_menu_renders_items_checkbox_radio_shortcut_separator_and_single_layer_ad
                             "Show notes"
                         }
                         ContextMenuCheckboxItem {
-                            default_checked: CheckboxState::Indeterminate,
+                            checked: CheckboxState::Indeterminate,
                             text_value: "Partial".to_string(),
                             "Partial"
                         }
-                        ContextMenuRadioGroup { default_value: "weekly".to_string(),
+                        ContextMenuRadioGroup { default_value: "weekly",
                             ContextMenuRadioItem {
                                 value: "weekly",
                                 text_value: "Weekly".to_string(),
@@ -203,8 +204,10 @@ fn open_submenu_renders_trigger_and_content_aria_relationship() {
 fn caller_overrides_and_as_child_and_inline_mode() {
     let html = render(|| {
         rsx! {
-            ContextMenu { open: Some(true),
+            ContextMenu { open: true,
                 ContextMenuTrigger {
+                    oncontextmenu: |_: MouseEvent| {},
+                    onkeydown: |_: KeyboardEvent| {},
                     r#as: |slot: Slot| rsx! { div { class: "custom-zone", ..slot.attributes, {slot.children} } },
                     "Zone"
                 }

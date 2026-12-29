@@ -134,7 +134,7 @@ fn open_alert_dialog_renders_overlay_content_aria_links_and_buttons() {
 fn show_close_button_renders_cancel_button_with_aria_label() {
     let html = render(|| {
         rsx! {
-            AlertDialog { open: Some(true),
+            AlertDialog { open: true,
                 AlertDialogTrigger { "Open" }
                 AlertDialogContent { show_close_button: true,
                     AlertDialogHeader {
@@ -160,7 +160,7 @@ fn show_close_button_renders_cancel_button_with_aria_label() {
 fn as_child_forwarding_and_caller_overrides() {
     let html = render(|| {
         rsx! {
-            AlertDialog { open: Some(true),
+            AlertDialog { open: true,
                 AlertDialogTrigger {
                     r#as: |slot: Slot| rsx! { a { href: "#archive", ..slot.attributes, {slot.children} } },
                     "Archive"

@@ -23,8 +23,8 @@ fn single_calendar_renders_roles_aria_marks_week_numbers_and_disabled() {
                 "aria-label": "Appointment calendar",
                 default_month: d(2026, 9, 1),
                 today: d(2026, 9, 10),
-                default_selected: d(2026, 9, 12),
-                disabled: vec![DateMatcher::Date(d(2026, 9, 20))],
+                default_selection: CalendarSelection::from(d(2026, 9, 12)),
+                disabled_dates: vec![DateMatcher::Date(d(2026, 9, 20))],
                 marks,
                 show_week_number: true,
             }
@@ -88,12 +88,12 @@ fn single_calendar_renders_roles_aria_marks_week_numbers_and_disabled() {
 #[test]
 fn range_calendar_emits_range_attributes_and_omits_week_numbers() {
     let html = render(|| {
+        let range = DateRange::new(Some(d(2026, 9, 22)), Some(d(2026, 9, 25)));
         rsx! {
             Calendar {
-                mode: CalendarMode::Range,
                 default_month: d(2026, 9, 1),
                 today: d(2026, 9, 10),
-                default_selected_range: DateRange::new(Some(d(2026, 9, 22)), Some(d(2026, 9, 25))),
+                default_selection: CalendarSelection::from(range),
                 show_week_number: false,
             }
         }
@@ -124,12 +124,11 @@ fn multiple_calendar_marks_selected_days_and_required_attribute() {
     let html = render(|| {
         rsx! {
             Calendar {
-                mode: CalendarMode::Multiple,
                 required: true,
                 show_outside_days: true,
                 default_month: d(2026, 9, 1),
                 today: d(2026, 9, 10),
-                default_selected_dates: vec![d(2026, 9, 8), d(2026, 9, 15)],
+                default_selection: CalendarSelection::multiple(vec![d(2026, 9, 8), d(2026, 9, 15)]),
             }
         }
     });
@@ -147,6 +146,7 @@ fn multiple_calendar_marks_selected_days_and_required_attribute() {
             r#"data-date="2026-09-15""#,
         ],
     );
+    assert_eq!(html.matches(r#"aria-selected="true""#).count(), 2, "{html}");
 }
 
 #[test]
@@ -156,8 +156,8 @@ fn caller_class_and_style_override_merge_on_root() {
             Calendar {
                 class: "custom-cal",
                 style: "max-width:320px",
-                default_month: d(2026, 9, 1),
-                today: d(2026, 9, 10),
+                month: d(2026, 9, 1),
+                today: d(2026, 10, 10),
             }
         }
     });
@@ -166,6 +166,7 @@ fn caller_class_and_style_override_merge_on_root() {
         &html,
         &[
             r#"class="v-cal custom-cal""#,
+            r#"aria-label="September 2026""#,
             "max-width:320px",
             "--v-calendar-duration:",
             "--v-calendar-ease:",

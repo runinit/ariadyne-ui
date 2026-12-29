@@ -17,22 +17,13 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    cell::Cell,
-    collections::{HashMap, HashSet},
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::collections::{HashMap, HashSet};
 use web_sys::HtmlElement;
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::{dom, timer};
-#[cfg(target_arch = "wasm32")]
-use std::cell::RefCell;
+use crate::motion::browser::dom;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, closure::Closure};
-
-static NEXT_MULTI_SELECT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// One selectable choice inside a [`MultiSelect`].
 #[derive(Clone, Debug, PartialEq)]
@@ -72,7 +63,7 @@ impl MultiSelectOption {
 }
 
 /// Visual presentation for the same [`MultiSelect`] selection state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MultiSelectPresentation {
     /// Trigger paired with individually removable token badges below.
     #[default]
@@ -99,21 +90,6 @@ struct PopoverState {
     open: bool,
     disabled: bool,
     presentation: MultiSelectPresentation,
-}
-
-#[cfg(target_arch = "wasm32")]
-struct ResetGuard {
-    _listener: Option<dom::Listener>,
-    _timer: Rc<RefCell<Option<timer::Timer>>>,
-    resetting: Rc<Cell<bool>>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for ResetGuard {
-    fn drop(&mut self) {
-        self._timer.borrow_mut().take();
-        self.resetting.set(false);
-    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -307,8 +283,8 @@ pub fn MultiSelect(
     #[props(default)]
     adornment: ItemAdornmentValue,
     /// Controlled selected values. Values absent from `options` remain removable.
-    #[props(default)]
-    value: ReadSignal<Option<Vec<String>>>,
+    #[props(default, into)]
+    value: crate::Controlled<Vec<String>>,
     /// Initial selection when `value` is omitted.
     #[props(default)]
     default_value: Vec<String>,
@@ -318,6 +294,9 @@ pub fn MultiSelect(
     /// Submits one hidden form entry per selected value.
     #[props(into)]
     name: Option<String>,
+    /// Explicit HTML form ID for submission and reset.
+    #[props(default, into)]
+    form: Option<String>,
     /// Explicit HTML id for the trigger or inline search input.
     #[props(into)]
     id: Option<String>,
@@ -344,13 +323,13 @@ pub fn MultiSelect(
     no_results_message: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let generated_id = use_hook(|| {
-        let n = NEXT_MULTI_SELECT_ID.fetch_add(1, Ordering::Relaxed);
-        format!("multi-select-{n}")
-    });
+    let generated_id = crate::id::use_instance_id("multi-select");
     let control_id = id.unwrap_or(generated_id);
-    let initial_defaults = use_hook(|| unique_values(&default_value));
-    let mut internal_value = use_signal(|| initial_defaults.clone());
+    let (values, set_values, reset) = crate::controlled::use_controlled_resettable(
+        value,
+        unique_values(&default_value),
+        on_value_change,
+    );
     let mut popover = use_signal(|| PopoverState {
         open: false,
         disabled: *disabled.peek(),
@@ -360,7 +339,6 @@ pub fn MultiSelect(
     let mut root_el = use_signal(|| None::<HtmlElement>);
     let mut trigger_el = use_signal(|| None::<HtmlElement>);
     let mut choices_el = use_signal(|| None::<HtmlElement>);
-    let resetting = use_hook(|| Rc::new(Cell::new(false)));
     #[cfg(target_arch = "wasm32")]
     let pending_focus = use_hook(|| CopyValue::new(None::<PendingFocus>));
 
@@ -394,64 +372,16 @@ pub fn MultiSelect(
         }
     });
 
-    let reset_defaults = initial_defaults.clone();
-    let on_reset = use_callback(move |()| {
-        if value.peek().is_none() {
-            internal_value.set(reset_defaults.clone());
-        }
-    });
-
-    let mount_root = {
-        let resetting = Rc::clone(&resetting);
-        use_behaviour(move |el: HtmlElement| {
-            root_el.set(Some(el.clone()));
-            #[cfg(target_arch = "wasm32")]
-            {
-                let timer_slot: Rc<RefCell<Option<timer::Timer>>> = Rc::new(RefCell::new(None));
-                let listener = el.closest("form").ok().flatten().map(|form| {
-                    let resetting = Rc::clone(&resetting);
-                    let timer_slot = Rc::clone(&timer_slot);
-                    dom::capture(&form, "reset", move |event: web_sys::Event| {
-                        resetting.set(true);
-                        timer_slot.borrow_mut().take();
-                        let event_clone = event.clone();
-                        let resetting_done = Rc::clone(&resetting);
-                        // Defer beyond the entire reset dispatch so a bubbling handler can prevent it.
-                        *timer_slot.borrow_mut() = Some(timer::after(0.0, move || {
-                            if !event_clone.default_prevented() {
-                                on_reset.call(());
-                            }
-                            resetting_done.set(false);
-                        }));
-                    })
-                });
-                ResetGuard {
-                    _listener: listener,
-                    _timer: timer_slot,
-                    resetting: Rc::clone(&resetting),
-                }
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                let _ = (el, &resetting, on_reset);
-            }
-        })
-    };
-
-    let selected_memo = use_memo(move || {
-        let current = value();
-        match current {
-            Some(values) => unique_values(&values),
-            None => unique_values(&internal_value()),
-        }
-    });
+    let mount_root = use_behaviour(move |el| root_el.set(Some(el)));
+    let reset_host = use_hook(|| ReadSignal::from(root_el));
+    crate::form::use_form_reset(reset_host, form.clone(), reset);
+    let selected_memo = use_memo(move || unique_values(&values.read()));
     let indexed_memo = use_memo(move || index_options(&options.read()));
     let filtered_memo = use_memo(move || filter_options(&indexed_memo.read(), &query.read()));
     let unavailable_memo =
         use_memo(move || unavailable_values(&selected_memo.read(), &indexed_memo.read()));
     let summary_line_memo =
         use_memo(move || summary_names(&selected_memo.read(), &indexed_memo.read()));
-    let query_opt = use_memo(move || Some(query()));
 
     let selected = selected_memo();
     let indexed = indexed_memo();
@@ -459,18 +389,11 @@ pub fn MultiSelect(
     let unavailable = unavailable_memo();
     let summary_line = summary_line_memo();
 
-    let change = {
-        let resetting = Rc::clone(&resetting);
-        use_callback(move |next: Vec<String>| {
-            if *disabled.peek() || resetting.get() {
-                return;
-            }
-            if value.peek().is_none() {
-                internal_value.set(next.clone());
-            }
-            on_value_change.call(next);
-        })
-    };
+    let change = use_callback(move |next: Vec<String>| {
+        if !*disabled.peek() {
+            set_values.call(next);
+        }
+    });
 
     let toggle = use_callback(
         move |(opt_value, opt_disabled, checked): (String, bool, bool)| {
@@ -499,6 +422,9 @@ pub fn MultiSelect(
     );
 
     let remove_item = use_callback(move |item: String| {
+        if *disabled.peek() {
+            return;
+        }
         let current = selected_memo.peek();
         let index = current.iter().position(|entry| entry == &item).unwrap_or(0);
         let next: Vec<String> = current
@@ -597,8 +523,8 @@ pub fn MultiSelect(
             radius,
             r#type: "search",
             size: InputSize::Sm,
-            disabled: is_disabled,
-            value: query_opt,
+            disabled,
+            value: query,
             oninput: move |event: FormEvent| query.set(event.value()),
             placeholder: search_placeholder,
             aria_label: search_label,
@@ -690,7 +616,7 @@ pub fn MultiSelect(
                                 "data-selected": is_selected.then_some("true"),
                                 Checkbox {
                                     id: option_id.clone(),
-                                    checked: Some(check_state),
+                                    checked: check_state,
                                     disabled: is_disabled || opt_disabled,
                                     on_checked_change: move |next: CheckboxState| {
                                         toggle.call((
@@ -774,9 +700,10 @@ pub fn MultiSelect(
             if current_presentation == MultiSelectPresentation::Checklist {
                 div { class: "v-multi-select__checklist", {choices_content} }
             } else {
-                Popover { open: Some(is_open), on_open_change: change_open,
+                Popover { open: is_open, on_open_change: change_open,
                     PopoverAnchor {
                         PopoverTrigger {
+                            disabled,
                             r#as: {
                                 let trigger_id = control_id.clone();
                                 let trigger_label_id = label_id.clone();
@@ -883,6 +810,7 @@ pub fn MultiSelect(
                         key: "{item}",
                         r#type: "hidden",
                         name: name.clone(),
+                        form: form.clone(),
                         value: item.clone(),
                         disabled: is_disabled,
                     }
@@ -895,6 +823,26 @@ pub fn MultiSelect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controlled_empty_omits_default_form_entries() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                MultiSelect {
+                    label: "Tags",
+                    options: vec![MultiSelectOption::new("work", "Work")],
+                    name: "tags",
+                    form: "settings",
+                    default_value: vec!["work".to_string()],
+                    value: crate::Controlled::Value(Vec::<String>::new()),
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("Choose options"), "{html}");
+        assert!(!html.contains(r#"name="tags""#), "{html}");
+    }
 
     #[test]
     fn unique_values_preserves_first_occurrence_order() {

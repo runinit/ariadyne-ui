@@ -15,14 +15,8 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{
-    cell::Cell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{cell::Cell, rc::Rc};
 use web_sys::{FocusOptions, HtmlElement, WheelEvent};
-
-static NEXT_WHEEL_ID: AtomicUsize = AtomicUsize::new(1);
 
 const ARC_SLOTS: &[isize] = &[-2, -1, 0, 1, 2];
 const COMPACT_SLOTS: &[isize] = &[0];
@@ -39,7 +33,7 @@ pub struct OptionWheelItem {
 }
 
 /// Side of the stage occupied by the dial and marker.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OptionWheelSide {
     /// Dial on the left, labels extend to the right.
     #[default]
@@ -58,7 +52,7 @@ impl OptionWheelSide {
 }
 
 /// Layout arrangement for the same [`OptionWheel`] selection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OptionWheelPresentation {
     /// Five projected slots around a rotary dial.
     #[default]
@@ -162,12 +156,7 @@ pub fn OptionWheel(
     presentation: OptionWheelPresentation,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| {
-        format!(
-            "cojeev-wheel-{}",
-            NEXT_WHEEL_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let id = crate::id::use_instance_id("cojeev-wheel");
     let (watch_vis, stage_vis) = use_motion_visibility();
     let mut local = use_signal(move || default_index);
     let mut stage_el = use_signal(|| None::<HtmlElement>);

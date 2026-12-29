@@ -41,7 +41,7 @@ fn sibling_toast_renders_inside_viewport_with_radix_attributes() {
                     default_open: true,
                     variant: ToastVariant::Cream,
                     appearance: ToastAppearance::Actionable,
-                    durable: true,
+                    lifetime: ToastLifetime::Persistent,
                     class: "custom-toast",
                     id: "t1",
                     ToastIndicator {}

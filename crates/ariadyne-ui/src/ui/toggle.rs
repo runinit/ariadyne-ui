@@ -2,7 +2,7 @@
 //!
 //! Exports [`Toggle`], [`ToggleWell`], [`ToggleVariant`] and [`ToggleAppearance`].
 //!
-//! Per D5, this module uses [`dioxus_primitives::use_controlled`] rather than wrapping
+//! Per D5, this module uses `Controlled` rather than wrapping
 //! `dioxus_primitives::toggle::Toggle`, which emits `data-disabled="false"` when enabled, omits
 //! button-specific attribute extension, forces callback props instead of optional event handlers,
 //! and does not guard `onclick` against disabled state.
@@ -13,10 +13,10 @@ use crate::{
     motion::{MorphCategory, use_flow_press, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Visual treatment of a [`Toggle`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToggleVariant {
     /// Resting canvas surface that fills with ink when pressed.
     #[default]
@@ -42,7 +42,7 @@ impl ToggleVariant {
 }
 
 /// Structural layout of a [`Toggle`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToggleAppearance {
     /// Inline toolbar action with horizontal padding and optional divider.
     Tool,
@@ -66,7 +66,8 @@ impl ToggleAppearance {
 #[component]
 pub fn Toggle(
     /// Controlled pressed state.
-    pressed: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    pressed: crate::Controlled<bool>,
     /// Initial pressed state when uncontrolled.
     #[props(default)]
     default_pressed: bool,
@@ -92,7 +93,8 @@ pub fn Toggle(
 ) -> Element {
     let morph = use_morph(MorphCategory::Buttons);
     let press = use_flow_press();
-    let (current, set_pressed) = use_controlled(pressed, default_pressed, on_pressed_change);
+    let (current, set_pressed) =
+        crate::controlled::use_controlled_state(pressed, default_pressed, on_pressed_change);
     let is_pressed = current();
     let is_disabled = disabled();
 
@@ -117,10 +119,9 @@ pub fn Toggle(
             }
         },
         onclick: move |event: MouseEvent| {
-            if !*disabled.peek() {
-                if let Some(handler) = onclick {
-                    handler.call(event);
-                }
+            if *disabled.peek() { return; }
+            if let Some(handler) = onclick { handler.call(event.clone()); }
+            if !super::event_helpers::is_mouse_default_prevented(&event) {
                 let next = !*current.peek();
                 set_pressed.call(next);
             }

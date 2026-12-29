@@ -1,12 +1,8 @@
 //! Decorative background pattern layers that sit behind an isolated surface.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 
 use crate::attributes::{merge, style as attr_style};
-
-static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Visual pattern rendered by [`PatternBackground`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -172,10 +168,7 @@ pub struct PatternBackgroundProps {
 /// Place inside a positioned, isolated surface. Never captures input or adds layout.
 #[component]
 pub fn PatternBackground(props: PatternBackgroundProps) -> Element {
-    let instance_id = use_hook(|| {
-        let n = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        format!("pb{n}")
-    });
+    let instance_id = format!("pb{}", crate::id::use_instance_uid());
 
     let pattern = props.variant;
     let safe_spacing = clamp_spacing(props.spacing);

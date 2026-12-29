@@ -129,7 +129,7 @@ fn anchor_and_as_child_forwarding_and_inline_mode() {
 fn caller_overrides_win_on_content() {
     let html = render(|| {
         rsx! {
-            Popover { open: Some(true),
+            Popover { open: true,
                 PopoverTrigger { "Open" }
                 PopoverContent {
                     id: "caller-id",

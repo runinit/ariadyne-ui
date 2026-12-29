@@ -77,11 +77,7 @@ fn summary_presentation_formats_selected_names_and_overflow_count() {
                 label: "Tags",
                 presentation: MultiSelectPresentation::Summary,
                 options: sample_options(),
-                value: Some(vec![
-                    "writing".into(),
-                    "research".into(),
-                    "retired".into(),
-                ]),
+                value: vec!["writing".to_owned(), "research".to_owned(), "retired".to_owned()],
             }
         }
     });

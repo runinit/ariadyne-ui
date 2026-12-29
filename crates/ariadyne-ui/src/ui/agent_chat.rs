@@ -22,7 +22,6 @@ use super::{
 use crate::attributes::{Slot, merge};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::dom;
@@ -125,12 +124,10 @@ fn ComposerSendButton(disabled: bool) -> Element {
     }
 }
 
-static NEXT_AGENT_CHAT_ID: AtomicUsize = AtomicUsize::new(1);
-
 const DEFAULT_MAX_LENGTH: usize = 12_000;
 
 /// Sender side of an [`AgentChatMessage`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AgentChatMessageFrom {
     /// Message authored by the agent.
     #[default]
@@ -163,7 +160,7 @@ pub struct AgentChatAttachment {
 }
 
 /// Explicit consent state of an [`AgentChatPermission`] card.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AgentChatPermissionDecision {
     /// Waiting for an explicit allow or deny action.
     #[default]
@@ -199,7 +196,7 @@ pub struct AgentChatOption {
 }
 
 /// Lifecycle state of an [`AgentChatStep`] in [`AgentChatProgress`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AgentChatStepStatus {
     /// Not started yet.
     #[default]
@@ -277,11 +274,6 @@ fn is_valid_option(options: &[AgentChatOption], value: Option<&str>) -> bool {
             .iter()
             .any(|option| option.value == selected && !option.disabled)
     })
-}
-
-fn next_id(prefix: &str) -> String {
-    let next = NEXT_AGENT_CHAT_ID.fetch_add(1, Ordering::Relaxed);
-    format!("{prefix}-{next}")
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -559,7 +551,7 @@ pub fn AgentChatComposer(
     accept: Option<String>,
     /// Disables drafting, attaching, removing, retrying, and sending/stopping.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Placeholder text shown when the draft is empty.
     #[props(into, default = "Ask, explore, or make something…".to_string())]
     placeholder: String,
@@ -579,7 +571,7 @@ pub fn AgentChatComposer(
     #[props(extends = GlobalAttributes, extends = form)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
-    let id = use_hook(|| next_id("agent-chat"));
+    let id = crate::id::use_instance_id("agent-chat");
     let draft_id = format!("{id}-draft");
     let hint_id = format!("{id}-hint");
     let error_id = format!("{id}-error");
@@ -604,7 +596,7 @@ pub fn AgentChatComposer(
         &current_value,
         current_attachments.len(),
         status,
-        disabled,
+        disabled(),
         max_length,
     );
 
@@ -655,13 +647,11 @@ pub fn AgentChatComposer(
     };
     let displayed_error = current_error.or_else(&*last_error);
 
-    let textarea_value = use_memo(move || Some(value()));
     let textarea_attrs = attributes!(textarea {
         id: draft_id.clone(),
         class: "v-agent-chat__input",
         rows: "3",
         maxlength: max_length.to_string(),
-        disabled: disabled,
         placeholder: placeholder,
         "aria-invalid": has_error.then_some("true"),
         "aria-describedby": described_by,
@@ -687,7 +677,7 @@ pub fn AgentChatComposer(
                 &value.peek(),
                 attachments.peek().len(),
                 status,
-                disabled,
+                *disabled.peek(),
                 max_length,
             );
             if event.key() == Key::Enter
@@ -731,7 +721,7 @@ pub fn AgentChatComposer(
                 &value.peek(),
                 attachments.peek().len(),
                 status,
-                disabled,
+                *disabled.peek(),
                 max_length,
             );
             if allowed {
@@ -785,7 +775,7 @@ pub fn AgentChatComposer(
                                     if let Some(on_remove) = on_remove_attachment {
                                         AttachmentActions {
                                             AttachmentAction {
-                                                disabled: disabled || running,
+                                                disabled: disabled() || running,
                                                 "aria-label": remove_label,
                                                 onclick: move |_| on_remove.call(file_id.clone()),
                                                 Icon { icon: icons::X, style: "width:16px;height:16px" }
@@ -813,7 +803,7 @@ pub fn AgentChatComposer(
                         Button {
                             variant: ButtonVariant::Secondary,
                             size: ButtonSize::Sm,
-                            disabled: disabled || running,
+                            disabled: disabled() || running,
                             onclick: move |_| on_retry.call(()),
                             "Retry"
                         }
@@ -822,7 +812,8 @@ pub fn AgentChatComposer(
             }
             InputGroup { class: "v-agent-chat__draft",
                 InputGroupTextarea {
-                    value: textarea_value,
+                    value,
+                    disabled,
                     oninput: move |event: FormEvent| {
                         if let Some(on_value_change) = on_value_change {
                             on_value_change.call(event.value());
@@ -833,7 +824,7 @@ pub fn AgentChatComposer(
                 InputGroupAddon { class: "v-agent-chat__composer-bar",
                     if let Some(on_attach) = on_attach {
                         Input {
-                            disabled: disabled || running,
+                            disabled: disabled() || running,
                             onchange: move |_event: FormEvent| {
                                 #[cfg(target_arch = "wasm32")]
                                 if let Some(input) = file_input_el.peek().as_ref() {
@@ -853,7 +844,7 @@ pub fn AgentChatComposer(
                         InputGroupButton {
                             variant: ButtonVariant::Ghost,
                             class: "v-agent-chat__attach-button",
-                            disabled: disabled || running,
+                            disabled: disabled() || running,
                             "aria-label": "Attach files",
                             onclick: move |_| {
                                 #[cfg(target_arch = "wasm32")]
@@ -873,7 +864,7 @@ pub fn AgentChatComposer(
                     }
                     if running {
                         ComposerStopButton {
-                            disabled,
+                            disabled: disabled(),
                             on_stop,
                             focus_textarea,
                             stop_had_focus,
@@ -916,7 +907,7 @@ pub fn AgentChatPermission(
     on_decision: Option<EventHandler<AgentChatPermissionDecision>>,
     /// Disables the Allow and Deny buttons while pending.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Label on the primary Allow button.
     #[props(into, default = "Allow once".to_string())]
     allow_label: String,
@@ -925,7 +916,7 @@ pub fn AgentChatPermission(
     deny_label: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| next_id("agent-chat-permission"));
+    let id = crate::id::use_instance_id("agent-chat-permission");
     let title_id = format!("{id}-title");
     let description_id = format!("{id}-description");
     let base = attributes!(div {
@@ -1003,26 +994,26 @@ pub fn AgentChatOptions(
     #[props(default)]
     options: Vec<AgentChatOption>,
     /// Currently selected option value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<String>>,
     /// Called when the user chooses an option.
-    on_value_change: Option<EventHandler<String>>,
+    #[props(default)]
+    on_value_change: Callback<Option<String>>,
     /// Called when the user confirms a valid enabled choice.
     on_confirm: Option<EventHandler<String>>,
     /// Disables the entire question and confirm button.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Label on the confirmation button.
     #[props(into, default = "Continue".to_string())]
     confirm_label: String,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| next_id("agent-chat-options"));
+    let id = crate::id::use_instance_id("agent-chat-options");
     let title_id = format!("{id}-title");
+    let (value, change) = crate::controlled::use_controlled_state(value, None, on_value_change);
     let current_value = value();
     let valid = is_valid_option(&options, current_value.as_deref());
-    // Keep QuestionnaireOptions controlled even when `value` is None so declined changes cannot drift.
-    let controlled_value = use_memo(move || Some(value().unwrap_or_default()));
     let options_for_confirm = options.clone();
     let group_name = use_memo(move || Some(id.clone()));
     let base = attributes!(div {
@@ -1031,21 +1022,17 @@ pub fn AgentChatOptions(
     });
     rsx! {
         Questionnaire { attributes: merge(vec![base, attributes]),
-            QuestionnaireQuestion { disabled,
+            QuestionnaireQuestion { disabled: disabled(),
                 legend { id: title_id.clone(), "{title}" }
                 QuestionnaireOptions {
                     name: group_name,
-                    value: controlled_value,
-                    on_value_change: move |next: String| {
-                        if let Some(on_value_change) = on_value_change {
-                            on_value_change.call(next);
-                        }
-                    },
+                    value,
+                    on_value_change: change,
                     "aria-labelledby": &title_id,
                     for option in options {
                         {
                             let opt_value = option.value.clone();
-                            let opt_disabled = disabled || option.disabled;
+                            let opt_disabled = disabled() || option.disabled;
                             let opt_label = option.label.clone();
                             let opt_description = option.description.clone();
                             rsx! {
@@ -1073,7 +1060,7 @@ pub fn AgentChatOptions(
                 }
             }
             Button {
-                disabled: disabled || !valid,
+                disabled: disabled() || !valid,
                 onclick: move |_| {
                     let current = value.peek().clone();
                     if is_valid_option(&options_for_confirm, current.as_deref())

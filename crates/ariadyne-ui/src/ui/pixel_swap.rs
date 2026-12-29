@@ -4,9 +4,6 @@ use crate::attributes::merge;
 use crate::ui::reference_effect_geometry::bounded_count;
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
 fn extent(value: f64, count: usize) -> f64 {
     (value / count as f64 + if value == 0.0 { 0.0 } else { 0.001 }).max(0.0)
@@ -31,7 +28,7 @@ pub fn PixelSwap(
     #[props(extends = GlobalAttributes, extends = div)]
     attributes: Vec<Attribute>,
 ) -> Element {
-    let id = use_hook(|| NEXT_ID.fetch_add(1, Ordering::Relaxed));
+    let id = crate::id::use_instance_uid();
     let active = active();
     let initial = use_hook(|| active);
     let n = bounded_count(columns, 10, 20);

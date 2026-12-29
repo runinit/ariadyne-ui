@@ -2,7 +2,7 @@
 
 use crate::common;
 
-use ariadyne_ui::{Slot, ui::*};
+use ariadyne_ui::{Controlled, Slot, ui::*};
 use common::*;
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -62,7 +62,7 @@ fn open_single_picker_renders_dialog_scroll_area_calendar_and_footer() {
         rsx! {
             DatePicker {
                 default_open: true,
-                default_date: d(2026, 9, 12),
+                default_selection: CalendarSelection::Single(Some(d(2026, 9, 12))),
                 calendar_props: DatePickerCalendarProps {
                     default_month: Some(d(2026, 9, 1)),
                     today: Some(d(2026, 9, 10)),
@@ -99,9 +99,8 @@ fn range_and_multiple_modes_render_summaries_and_footer_controls() {
     let range_html = render(|| {
         rsx! {
             DatePicker {
-                mode: CalendarMode::Range,
                 default_open: true,
-                default_range: DateRange::new(Some(d(2026, 9, 29)), Some(d(2026, 10, 3))),
+                default_selection: DateRange::new(Some(d(2026, 9, 29)), Some(d(2026, 10, 3))).into(),
                 calendar_props: DatePickerCalendarProps {
                     default_month: Some(d(2026, 9, 1)),
                     today: Some(d(2026, 9, 10)),
@@ -123,9 +122,8 @@ fn range_and_multiple_modes_render_summaries_and_footer_controls() {
     let multiple_html = render(|| {
         rsx! {
             DatePicker {
-                mode: CalendarMode::Multiple,
                 default_open: true,
-                default_dates: vec![d(2026, 9, 8), d(2026, 9, 15)],
+                default_selection: CalendarSelection::Multiple(vec![d(2026, 9, 8), d(2026, 9, 15)]),
                 done_label: "Apply".to_string(),
                 clear_label: "Reset".to_string(),
                 calendar_props: DatePickerCalendarProps {
@@ -160,7 +158,7 @@ fn disabled_picker_stays_closed_even_with_default_open() {
             DatePicker {
                 disabled: true,
                 default_open: true,
-                default_date: d(2026, 9, 12),
+                default_selection: CalendarSelection::Single(Some(d(2026, 9, 12))),
             }
         }
     });
@@ -186,16 +184,16 @@ fn disabling_closes_an_open_picker_until_explicitly_reopened() {
         dom.render_immediate(&mut dioxus::core::NoOpMutations);
     }
 
-    type Controls = (Signal<bool>, Signal<Option<bool>>, Signal<Vec<bool>>);
+    type Controls = (Signal<bool>, Signal<Controlled<bool>>, Signal<Vec<bool>>);
     let mut dom = VirtualDom::new(|| {
         let disabled = use_signal(|| false);
-        let open = use_signal(|| None::<bool>);
+        let open = use_signal(Controlled::<bool>::uncontrolled);
         let mut changes = use_signal(Vec::<bool>::new);
         provide_context((disabled, open, changes));
         rsx! {
             DatePicker {
                 disabled,
-                open,
+                open: open(),
                 default_open: true,
                 on_open_change: move |next| changes.write().push(next),
             }
@@ -217,7 +215,7 @@ fn disabling_closes_an_open_picker_until_explicitly_reopened() {
     dom.in_runtime(|| disabled.set(false));
     flush(&mut dom);
     assert_has(&dioxus_ssr::render(&dom), &[r#"aria-expanded="false""#]);
-    dom.in_runtime(|| open.set(Some(true)));
+    dom.in_runtime(|| open.set(Controlled::Value(true)));
     flush(&mut dom);
     assert_has(&dioxus_ssr::render(&dom), &[r#"aria-expanded="true""#]);
     dom.in_runtime(|| assert_eq!(changes.peek().as_slice(), &[false]));

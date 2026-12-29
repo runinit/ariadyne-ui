@@ -6,8 +6,6 @@
 mod frame;
 pub use frame::*;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -22,8 +20,7 @@ use crate::{
 };
 
 fn use_chart_id() -> String {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    use_hook(|| format!("cojeev-chart-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+    crate::id::use_instance_id("cojeev-chart")
 }
 
 /// One selectable dataset and its display name.
@@ -53,7 +50,7 @@ pub fn ChartDatasetSelect(
     on_value_change: Callback<String>,
     options: Vec<ChartDatasetOption>,
     #[props(default = "Sample data".to_string(), into)] label: String,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let id = use_chart_id();
@@ -67,7 +64,10 @@ pub fn ChartDatasetSelect(
     rsx! {
         div { ..merge(vec![base, attributes]),
             Label { id: "{id}-label", r#for: "{id}", "{label}" }
-            Select { value: Some(value), on_value_change, disabled,
+            Select { value: Some(value), disabled,
+                on_value_change: move |next: Option<String>| {
+                    if let Some(next) = next { on_value_change.call(next); }
+                },
                 SelectTrigger { id: "{id}", aria_labelledby: "{id}-label",
                     SelectValue { {selected} }
                 }

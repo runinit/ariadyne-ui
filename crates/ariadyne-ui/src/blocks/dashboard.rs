@@ -2,6 +2,7 @@
 //! deterministic interval series helpers.
 
 use crate::{
+    Controlled,
     attributes::merge,
     theme::ChartRole,
     ui::{ButtonGroup, ButtonGroupItem, Card, CardTitle, Input},
@@ -185,7 +186,7 @@ pub fn DashboardToolbar(
             Input {
                 class: "v-block-search", id: search_id, "data-testid": search_test_id,
                 aria_label: search_aria_label, placeholder: search_placeholder,
-                value: search_value,
+                value: search_value().map_or(Controlled::Uncontrolled, Controlled::Value),
                 oninput: move |event: FormEvent| {
                     if let Some(change) = on_search_change {
                         change.call(event.value());
@@ -252,8 +253,8 @@ pub fn SwitchableMetricsPanel(
                 if chart_slot.is_some() {
                     ButtonGroup {
                         aria_label: switcher_aria_label, value: Some(mode().as_str().to_owned()),
-                        on_value_change: move |raw: String| {
-                            if let Some(next) = MetricsViewMode::parse(&raw) {
+                        on_value_change: move |raw: Option<String>| {
+                            if let Some(next) = raw.as_deref().and_then(MetricsViewMode::parse) {
                                 set_mode.call(next);
                             }
                         },
@@ -344,6 +345,19 @@ mod tests {
         ] {
             assert!(html.contains(part), "missing {part} in {html}");
         }
+    }
+
+    #[test]
+    fn toolbar_leaves_omitted_search_uncontrolled_but_forwards_empty_text() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                DashboardToolbar {}
+                DashboardToolbar { search_value: Some(String::new()) }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert_eq!(html.matches(r#" value="""#).count(), 1, "{html}");
     }
 
     #[test]

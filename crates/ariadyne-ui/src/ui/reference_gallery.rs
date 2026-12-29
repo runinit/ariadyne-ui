@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 use crate::motion::browser::{dom, frame};
 
 /// Which scene-transition opacity curve [`transition_layers`] computes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TransitionKind {
     /// Soft crossfade tucked beneath a grain cover.
     Grain,
@@ -159,11 +159,11 @@ pub(crate) fn use_gallery_selection(
     count: usize,
     initial: usize,
     value: Option<usize>,
-    on_change: Option<Callback<usize>>,
+    on_index_change: Option<Callback<usize>>,
 ) -> (isize, Callback<usize>) {
     let mut local = use_signal(|| initial);
-    let mut latest = use_hook(|| CopyValue::new((count, value, on_change)));
-    latest.set((count, value, on_change));
+    let mut latest = use_hook(|| CopyValue::new((count, value, on_index_change)));
+    latest.set((count, value, on_index_change));
     let selected = gallery_index(value.unwrap_or_else(&*local) as f64, count);
     let select = use_callback(move |index: usize| {
         let (cnt, controlled, cb) = *latest.peek();

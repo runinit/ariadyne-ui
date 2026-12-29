@@ -6,7 +6,7 @@
 //! [`ButtonOpeningVariant`], [`MotionDrawerAnimationConfig`], [`MotionDrawerPanel`] and
 //! [`MotionDrawerEvent`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly and renders its
+//! Per D5 and D6, this module uses the shared controlled state hook directly and renders its
 //! scrim and panel in the browser top layer (`popover="manual"`) with overlay stacked strictly
 //! before content, shared LIFO overlay stack routing (single-layer `Escape` dismissal for nested
 //! stacked drawers), modal `Tab` trapping, ref-counted scroll locking, body `pointer-events: none`
@@ -17,9 +17,10 @@
 //! `lib/stack-outline.ts` and `lib/reference-layouts.ts`.
 
 use super::{
-    Button, ButtonVariant, Icon, IconSize, ScrollArea, ScrollAreaVariant, TextDirection, icons,
+    Button, ButtonVariant, Direction, Icon, IconSize, ScrollArea, ScrollAreaVariant, icons,
     resolve_direction, use_direction,
 };
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -36,16 +37,13 @@ use crate::{
     ui::ElementScrollBar,
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, PointerEvent};
-
-static NEXT_MOTION_DRAWER_ID: AtomicUsize = AtomicUsize::new(1);
 
 const INTERACTIVE_SELECTOR: &str = "button, a, input, select, textarea, [contenteditable], [role=button], [role=slider], [data-no-drawer-drag]";
 
@@ -88,7 +86,7 @@ impl Drop for OpenPanelGuard {
 }
 
 /// Structural layout variant of [`MotionDrawer`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MotionDrawerVariant {
     /// Edge-aligned 300px navigation drawer.
     #[default]
@@ -131,7 +129,7 @@ impl MotionDrawerVariant {
 }
 
 /// Logical edge against which [`MotionDrawer`] opens, resolved against text direction.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MotionDrawerSide {
     /// Inline start edge (left in LTR, right in RTL).
     #[default]
@@ -141,7 +139,7 @@ pub enum MotionDrawerSide {
 }
 
 /// Physical horizontal edge after resolving logical side against reading direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum MotionDrawerPhysicalSide {
     Left,
     Right,
@@ -157,7 +155,7 @@ impl MotionDrawerPhysicalSide {
 }
 
 /// How the launcher control responds as the drawer opens.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ButtonOpeningVariant {
     /// Travels toward the drawer's close control and scales down while fading.
     #[default]
@@ -240,10 +238,10 @@ impl MotionDrawerEvent {
 /// Resolves a logical edge against the active reading direction.
 pub(crate) const fn resolve_physical_side(
     side: MotionDrawerSide,
-    direction: TextDirection,
+    direction: Direction,
 ) -> MotionDrawerPhysicalSide {
     let is_start = matches!(side, MotionDrawerSide::Start);
-    let is_rtl = matches!(direction, TextDirection::Rtl);
+    let is_rtl = matches!(direction, Direction::Rtl);
     if is_start != is_rtl {
         MotionDrawerPhysicalSide::Left
     } else {
@@ -738,7 +736,8 @@ pub fn MotionDrawer(
     #[props(default = "Open navigation".to_string())]
     trigger_label: String,
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -770,13 +769,14 @@ pub fn MotionDrawer(
     #[props(default)]
     panels: Option<Vec<MotionDrawerPanel>>,
     /// Controlled active panel value for [`MotionDrawerVariant::Stack`].
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial active panel value when uncontrolled.
-    #[props(default)]
+    #[props(default, into)]
     default_value: Option<String>,
     /// Called when the user selects another stack panel.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Delay in seconds between staggered stack card entrances (`0..=0.25`).
     #[props(default = 0.09)]
     stack_stagger: f64,
@@ -795,17 +795,17 @@ pub fn MotionDrawer(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_MOTION_DRAWER_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let content_id = use_memo(move || format!("cojeev-motion-drawer-{base_id}"));
     let title_id = use_memo(move || format!("cojeev-motion-drawer-{base_id}-title"));
     let description_id = use_memo(move || format!("cojeev-motion-drawer-{base_id}-description"));
 
-    let (is_open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (is_open, set_open) = use_controlled_state(open, default_open, on_open_change);
     let (visibility_mount, stage) = use_motion_visibility();
     let motion_enabled = use_memo(move || stage().enabled);
 
     let inherited_dir = use_direction();
-    let explicit_dir = attr_text(&attributes, "dir").and_then(|d| TextDirection::parse(&d));
+    let explicit_dir = attr_text(&attributes, "dir").and_then(|d| Direction::parse(&d));
     let direction = resolve_direction(explicit_dir, inherited_dir);
     let physical = resolve_physical_side(side, direction);
 
@@ -1060,7 +1060,7 @@ fn MotionDrawerLayer(
     motion_enabled: ReadSignal<bool>,
     variant: MotionDrawerVariant,
     side: MotionDrawerPhysicalSide,
-    direction: TextDirection,
+    direction: Direction,
     width: f64,
     enable_drag: bool,
     threshold: f64,
@@ -1068,9 +1068,9 @@ fn MotionDrawerLayer(
     stagger: f64,
     has_stack_panels: bool,
     panels: Option<Vec<MotionDrawerPanel>>,
-    panel_value: ReadSignal<Option<String>>,
+    panel_value: Controlled<Option<String>>,
     default_panel_value: Option<String>,
-    on_panel_value_change: Callback<String>,
+    on_panel_value_change: Callback<Option<String>>,
     close_label: String,
     trigger_el: Signal<Option<HtmlElement>>,
     opener_focus: Signal<Option<HtmlElement>>,
@@ -1734,58 +1734,39 @@ fn DrawerBody(children: Element) -> Element {
 fn StackPanels(
     group_id: String,
     panels: Vec<MotionDrawerPanel>,
-    value: ReadSignal<Option<String>>,
+    value: Controlled<Option<String>>,
     default_value: Option<String>,
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     motion_enabled: ReadSignal<bool>,
     animation_config: Option<MotionDrawerAnimationConfig>,
     stagger: f64,
-    direction: TextDirection,
+    direction: Direction,
     physical: MotionDrawerPhysicalSide,
     close_label: String,
     dismiss: Callback<()>,
 ) -> Element {
-    let panel_meta: Vec<(String, bool)> = panels
+    let fallback = panels
+        .iter()
+        .find(|panel| !panel.disabled)
+        .map(|panel| panel.value.clone());
+    let initial = default_value
+        .filter(|value| {
+            panels
+                .iter()
+                .any(|panel| !panel.disabled && panel.value == *value)
+        })
+        .or_else(|| fallback.clone());
+    let (selection, set_value) = use_controlled_state(value, initial, on_value_change);
+    let panel_meta: Vec<_> = panels
         .iter()
         .map(|p| (p.value.clone(), p.disabled))
         .collect();
-    let fallback = panel_meta.iter().find(|(_, d)| !*d).map(|(v, _)| v.clone());
-    let initial_local = match &default_value {
-        Some(v) if panel_meta.iter().any(|(pv, d)| !*d && pv == v) => Some(v.clone()),
-        _ => fallback.clone(),
-    };
-    let mut local_value = use_signal(move || initial_local);
-
-    let panel_values_memo: Vec<String> = panel_meta.iter().map(|(v, _)| v.clone()).collect();
-    let fallback_memo = fallback.clone();
-    let active_value_memo = use_memo(move || {
-        let controlled = value();
-        match controlled {
-            Some(ref v) if panel_values_memo.iter().any(|pv| pv == v) => Some(v.clone()),
-            _ => {
-                let local = local_value();
-                match local {
-                    Some(ref v) if panel_values_memo.iter().any(|pv| pv == v) => Some(v.clone()),
-                    _ => fallback_memo.clone(),
-                }
-            }
-        }
-    });
-    let panel_values_idx: Vec<String> = panel_meta.iter().map(|(v, _)| v.clone()).collect();
-    let active_index_memo = use_memo(move || {
-        active_value_memo()
-            .as_ref()
-            .and_then(|v| panel_values_idx.iter().position(|pv| pv == v))
-            .unwrap_or(0)
-    });
-    let active_value = active_value_memo();
-    let active_index = active_index_memo();
-    let active_panel_disabled = panels.get(active_index).is_some_and(|p| p.disabled);
-    let focus_value = if active_panel_disabled {
-        fallback.clone()
-    } else {
-        active_value.clone()
-    };
+    let active_index = selection().and_then(|value| panels.iter().position(|p| p.value == value));
+    let focus_value = active_index
+        .and_then(|index| panels.get(index))
+        .filter(|panel| !panel.disabled)
+        .map(|panel| panel.value.clone())
+        .or(fallback);
 
     let mut deck_el = use_signal(|| None::<HtmlElement>);
     let mut deck_size = use_signal(|| (0.0_f64, 0.0_f64, 48.0_f64));
@@ -1860,13 +1841,13 @@ fn StackPanels(
     });
 
     // Drive card entrance and active-switch spring animations directly on DOM.
-    use_effect(move || {
+    use_effect(use_reactive(&active_index, move |active_index| {
         if !BROWSER {
             return;
         }
         let enabled_now = motion_enabled();
         let revealed = revealed_count();
-        let cur_active_index = active_index_memo();
+        let cur_active_index = active_index.unwrap_or_default();
         let (dw, dh, _) = deck_size();
         let transition = spring_transition(animation_config, enabled_now);
         let edge = match physical {
@@ -1880,7 +1861,7 @@ fn StackPanels(
             let Some(el) = el_opt else {
                 continue;
             };
-            let is_active = idx == cur_active_index;
+            let is_active = Some(idx) == active_index;
             let entered = stack_card_pose(
                 idx,
                 cur_active_index,
@@ -1912,23 +1893,16 @@ fn StackPanels(
             anim.to(target, transition, None);
         }
         card_anims.set(anims);
-    });
+    }));
 
-    let panel_values_and_disabled: Vec<(String, bool)> = panels
-        .iter()
-        .map(|p| (p.value.clone(), p.disabled))
-        .collect();
     let select_panel = use_callback(move |(idx, target_val): (usize, String)| {
-        let Some((v, disabled)) = panel_values_and_disabled.get(idx) else {
+        let Some((v, disabled)) = panel_meta.get(idx) else {
             return;
         };
         if *disabled || v != &target_val {
             return;
         }
-        if value.peek().is_none() {
-            local_value.set(Some(target_val.clone()));
-        }
-        on_value_change.call(target_val);
+        set_value.call(Some(target_val));
     });
 
     let (deck_w, deck_h, tab_h) = deck_size();
@@ -1948,10 +1922,10 @@ fn StackPanels(
                 onmounted: on_deck_mount,
                 for (index, item) in panels.into_iter().enumerate() {
                     {
-                        let active = active_value.as_deref() == Some(item.value.as_str());
+                        let active = active_index == Some(index);
                         let tab_id = format!("{group_id}-tab-{index}");
                         let pane_id = format!("{group_id}-pane-{index}");
-                        let safe_active = active_index.min(panel_count.saturating_sub(1));
+                        let safe_active = active_index.unwrap_or_default();
                         let raw_depth = if panel_count == 0 {
                             0
                         } else {
@@ -1972,7 +1946,7 @@ fn StackPanels(
                         let card_style = format!(
                             "--stack-tab-index:{index};--stack-tab-count:{panel_count}"
                         );
-                        let outline_index = if direction == TextDirection::Rtl {
+                        let outline_index = if direction == Direction::Rtl {
                             panel_count - 1 - index
                         } else {
                             index
@@ -2067,7 +2041,7 @@ fn StackPanels(
                                         select_panel.call((index, item_value_click.clone()));
                                     },
                                     onkeydown: move |event: KeyboardEvent| {
-                                        let rtl_step: isize = if direction == TextDirection::Rtl { -1 } else { 1 };
+                                        let rtl_step: isize = if direction == Direction::Rtl { -1 } else { 1 };
                                         let target_idx = match event.key() {
                                             Key::ArrowDown => next_enabled_index(&disabled_flags_key, index, 1),
                                             Key::ArrowUp => next_enabled_index(&disabled_flags_key, index, -1),
@@ -2190,19 +2164,19 @@ mod tests {
     #[test]
     fn physical_side_resolves_logical_edge_against_direction() {
         assert_eq!(
-            resolve_physical_side(MotionDrawerSide::Start, TextDirection::Ltr),
+            resolve_physical_side(MotionDrawerSide::Start, Direction::Ltr),
             MotionDrawerPhysicalSide::Left
         );
         assert_eq!(
-            resolve_physical_side(MotionDrawerSide::End, TextDirection::Ltr),
+            resolve_physical_side(MotionDrawerSide::End, Direction::Ltr),
             MotionDrawerPhysicalSide::Right
         );
         assert_eq!(
-            resolve_physical_side(MotionDrawerSide::Start, TextDirection::Rtl),
+            resolve_physical_side(MotionDrawerSide::Start, Direction::Rtl),
             MotionDrawerPhysicalSide::Right
         );
         assert_eq!(
-            resolve_physical_side(MotionDrawerSide::End, TextDirection::Rtl),
+            resolve_physical_side(MotionDrawerSide::End, Direction::Rtl),
             MotionDrawerPhysicalSide::Left
         );
     }

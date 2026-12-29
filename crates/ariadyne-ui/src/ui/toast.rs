@@ -2,9 +2,9 @@
 //!
 //! Exports [`Toast`], [`ToastAction`], [`ToastClose`], [`ToastDescription`], [`ToastIndicator`],
 //! [`ToastProvider`], [`ToastTitle`], [`ToastViewport`], plus [`ToastVariant`],
-//! [`ToastAppearance`], [`ToastSwipeDirection`] and [`ToastAnnounceType`].
+//! [`ToastAppearance`], [`ToastSwipeDirection`], [`ToastLifetime`] and [`ToastAnnounceType`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` rather than wrapping
+//! The shared controlled state hook manages declarative toasts independently of
 //! `dioxus_primitives::toast::ToastProvider`. The primitive requires an imperative `add_toast`
 //! queue (`use_toast`), uses `F6` instead of `F8`, wraps items in `div[role="alertdialog"]`,
 //! and omits controlled `open`/`default_open`/`on_open_change`, `ToastAction`, `ToastIndicator`,
@@ -12,18 +12,21 @@
 //! contract expected by `styles/toast.css`.
 
 use super::{
-    Button, ButtonSize, ButtonVariant, Icon, IconSize, event_helpers::is_key_default_prevented,
+    Button, ButtonSize, ButtonVariant, Icon, IconSize,
+    event_helpers::{is_key_default_prevented, is_pointer_default_prevented},
     icons,
 };
 use crate::{
+    Controlled,
     attributes::{AsChild, Slot, merge, style},
+    controlled::use_controlled_state,
     motion::{FlowAppearanceKind, MorphCategory, use_flow_appearance, use_morph},
     surface::BridgedSurfaceContext,
     theme::{ThemeScopePresentation, use_theme_scope_presentation},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{cell::Cell, rc::Rc};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::{cell::Cell, rc::Rc, time::Duration};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element as WebElement, HtmlElement};
 
@@ -34,12 +37,11 @@ use crate::motion::browser::{
 };
 
 const BROWSER: bool = cfg!(target_arch = "wasm32");
-const DEFAULT_DURATION_MS: f64 = 5000.0;
 const DEFAULT_SWIPE_THRESHOLD: f64 = 50.0;
 const FOCUS_PROXY_STYLE: &str = "position: fixed; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;";
 
 /// Surface tone of a [`Toast`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToastVariant {
     /// Ink surface with light text.
     #[default]
@@ -61,7 +63,7 @@ impl ToastVariant {
 }
 
 /// Structured layout arrangement of a [`Toast`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToastAppearance {
     /// Single-row pill acknowledgement with indicator, title and close control.
     Compact,
@@ -82,7 +84,7 @@ impl ToastAppearance {
 }
 
 /// Direction a user swipes to dismiss a [`Toast`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToastSwipeDirection {
     /// Swipe towards the right edge.
     #[default]
@@ -107,7 +109,7 @@ impl ToastSwipeDirection {
 }
 
 /// Live-region urgency for screen-reader announcements.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToastAnnounceType {
     /// Urgent notification announced assertively.
     #[default]
@@ -126,20 +128,49 @@ impl ToastAnnounceType {
     }
 }
 
-// Pure helpers (unit-tested natively).
+/// How long a toast stays open before automatic dismissal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ToastLifetime {
+    /// Dismiss after this much unpaused time. Zero schedules immediate dismissal.
+    AutoDismiss(Duration),
+    /// Remain open until explicitly dismissed.
+    Persistent,
+}
+
+impl ToastLifetime {
+    /// Five seconds of unpaused display time.
+    pub const DEFAULT: Self = Self::AutoDismiss(Duration::from_millis(5000));
+
+    /// Dismiss after the given number of milliseconds.
+    #[must_use]
+    pub const fn from_millis(ms: u64) -> Self {
+        Self::AutoDismiss(Duration::from_millis(ms))
+    }
+
+    /// Dismiss after the given number of seconds.
+    #[must_use]
+    pub const fn from_secs(secs: u64) -> Self {
+        Self::AutoDismiss(Duration::from_secs(secs))
+    }
+}
+
+impl Default for ToastLifetime {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl From<Duration> for ToastLifetime {
+    fn from(duration: Duration) -> Self {
+        Self::AutoDismiss(duration)
+    }
+}
 
 #[cfg(any(target_arch = "wasm32", test))]
-pub(crate) fn effective_duration(
-    durable: bool,
-    toast_duration: Option<f64>,
-    provider_duration: f64,
-) -> f64 {
-    if durable {
-        return f64::INFINITY;
-    }
-    match toast_duration {
-        Some(ms) if ms > 0.0 => ms,
-        Some(_) | None => provider_duration,
+fn effective_duration(lifetime: Option<ToastLifetime>, provider: ToastLifetime) -> f64 {
+    match lifetime.unwrap_or(provider) {
+        ToastLifetime::Persistent => f64::INFINITY,
+        ToastLifetime::AutoDismiss(duration) => duration.as_secs_f64() * 1000.0,
     }
 }
 
@@ -191,16 +222,15 @@ struct ToastSlotState {
     present: bool,
     variant: ToastVariant,
     appearance: Option<ToastAppearance>,
-    durable: bool,
-    duration: Option<f64>,
+    lifetime: Option<ToastLifetime>,
     announce_type: ToastAnnounceType,
     on_escape_key_down: Option<EventHandler<KeyboardEvent>>,
     on_pause: Option<EventHandler<()>>,
     on_resume: Option<EventHandler<()>>,
-    on_keydown: Option<EventHandler<KeyboardEvent>>,
-    on_pointerdown: Option<EventHandler<PointerEvent>>,
-    on_pointermove: Option<EventHandler<PointerEvent>>,
-    on_pointerup: Option<EventHandler<PointerEvent>>,
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    onpointerdown: Option<EventHandler<PointerEvent>>,
+    onpointermove: Option<EventHandler<PointerEvent>>,
+    onpointerup: Option<EventHandler<PointerEvent>>,
     attributes: Vec<Attribute>,
     children: Element,
     scope_presentation: Option<ThemeScopePresentation>,
@@ -214,7 +244,7 @@ struct ToastProviderCtx {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     label: Signal<String>,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    duration: Signal<f64>,
+    lifetime: Signal<ToastLifetime>,
     swipe_direction: Signal<ToastSwipeDirection>,
     swipe_threshold: Signal<f64>,
     viewport: Signal<Option<HtmlElement>>,
@@ -292,9 +322,9 @@ pub fn ToastProvider(
     /// Accessible prefix announced before a toast message.
     #[props(default = "Notification".to_owned())]
     label: String,
-    /// Default auto-dismiss delay in milliseconds.
-    #[props(default = DEFAULT_DURATION_MS)]
-    duration: f64,
+    /// Default lifetime for toasts that do not specify their own.
+    #[props(default)]
+    lifetime: ToastLifetime,
     /// Swipe direction that dismisses toasts.
     #[props(default)]
     swipe_direction: ToastSwipeDirection,
@@ -308,9 +338,9 @@ pub fn ToastProvider(
     if *label_sig.peek() != label {
         label_sig.set(label);
     }
-    let mut duration_sig = use_signal(|| duration);
-    if (*duration_sig.peek() - duration).abs() > f64::EPSILON {
-        duration_sig.set(duration);
+    let mut lifetime_sig = use_signal(|| lifetime);
+    if *lifetime_sig.peek() != lifetime {
+        lifetime_sig.set(lifetime);
     }
     let mut direction_sig = use_signal(|| swipe_direction);
     if *direction_sig.peek() != swipe_direction {
@@ -331,7 +361,7 @@ pub fn ToastProvider(
     use_context_provider(|| ToastProviderCtx {
         scope_id,
         label: label_sig,
-        duration: duration_sig,
+        lifetime: lifetime_sig,
         swipe_direction: direction_sig,
         swipe_threshold: threshold_sig,
         viewport,
@@ -663,7 +693,8 @@ fn ToastSlotHost(slot: Signal<ToastSlotState>) -> Element {
 #[component]
 pub fn Toast(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default = true)]
     default_open: bool,
@@ -678,11 +709,9 @@ pub fn Toast(
     variant: ToastVariant,
     /// Structured layout arrangement.
     appearance: Option<ToastAppearance>,
-    /// Disables auto-dismissal (`duration = Infinity`).
+    /// Overrides the provider's lifetime. Omit to inherit it.
     #[props(default)]
-    durable: bool,
-    /// Auto-dismiss duration in milliseconds. Defaults to the provider's duration.
-    duration: Option<f64>,
+    lifetime: Option<ToastLifetime>,
     /// Announcement urgency for assistive technology.
     #[props(default)]
     r#type: ToastAnnounceType,
@@ -692,16 +721,20 @@ pub fn Toast(
     on_pause: Option<EventHandler<()>>,
     /// Called when the dismiss timer resumes.
     on_resume: Option<EventHandler<()>>,
-    on_keydown: Option<EventHandler<KeyboardEvent>>,
-    on_pointerdown: Option<EventHandler<PointerEvent>>,
-    on_pointermove: Option<EventHandler<PointerEvent>>,
-    on_pointerup: Option<EventHandler<PointerEvent>>,
+    /// Called before Escape handling. Prevent the default action to veto dismissal.
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    /// Called before starting a swipe.
+    onpointerdown: Option<EventHandler<PointerEvent>>,
+    /// Called before moving a swipe.
+    onpointermove: Option<EventHandler<PointerEvent>>,
+    /// Called before completing a swipe.
+    onpointerup: Option<EventHandler<PointerEvent>>,
     #[props(extends = GlobalAttributes, extends = li)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let provider = use_context::<ToastProviderCtx>();
     let scope_presentation = use_theme_scope_presentation();
-    let (open_memo, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open_memo, set_open) = use_controlled_state(open, default_open, on_open_change);
     let is_open = open_memo();
     let mut exiting = use_signal(|| false);
     let mut prev_open = use_hook(|| CopyValue::new(is_open));
@@ -725,16 +758,15 @@ pub fn Toast(
         present,
         variant,
         appearance,
-        durable,
-        duration,
+        lifetime,
         announce_type: r#type,
         on_escape_key_down,
         on_pause,
         on_resume,
-        on_keydown,
-        on_pointerdown,
-        on_pointermove,
-        on_pointerup,
+        onkeydown,
+        onpointerdown,
+        onpointermove,
+        onpointerup,
         attributes,
         children,
         scope_presentation,
@@ -764,22 +796,21 @@ fn ToastPortalSlot(state: ToastSlotState) -> Element {
     // On wasm, dioxus-core's `load_placeholders` instantiates dynamic nodes in a template in
     // reverse order, so inserting at index 0 during initial render preserves source order; SSR
     // walks templates forward.
-    let toast_scope_id = use_hook(dioxus::core::current_scope_id);
+    let slot_id = crate::id::use_instance_uid();
     let mut registered = use_hook(|| CopyValue::new(false));
-    let (slot_id, slot_sig) = use_hook(|| {
-        let id = toast_scope_id.0;
+    let slot_sig = use_hook(|| {
         let sig = Signal::new_in_scope(state.clone(), provider.scope_id);
         if state.present {
             let _ = provider.slots.try_write().map(|mut list| {
                 if BROWSER {
-                    list.insert(0, (id, sig));
+                    list.insert(0, (slot_id, sig));
                 } else {
-                    list.push((id, sig));
+                    list.push((slot_id, sig));
                 }
             });
             registered.set(true);
         }
-        (id, sig)
+        sig
     });
     let _guard = use_hook(|| {
         CopyValue::new(SlotRegistrationGuard {
@@ -903,28 +934,17 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         let mut last_duration = use_hook(|| CopyValue::new(0.0f64));
         let on_pause = state.on_pause;
         let on_resume = state.on_resume;
-        let durable_val = state.durable;
-        let durable_sig = use_memo(use_reactive(&durable_val, |d| d));
-        let toast_duration_val = state.duration;
-        let duration_sig = use_memo(use_reactive(&toast_duration_val, |d| d));
+        let lifetime = use_memo(use_reactive(&state.lifetime, |value| value));
 
         use_effect(move || {
             let is_open = open_sig();
-            let durable = durable_sig();
-            let toast_duration = duration_sig();
-            let provider_duration = (provider.duration)();
-            let effective = effective_duration(durable, toast_duration, provider_duration);
+            let effective = effective_duration(lifetime(), (provider.lifetime)());
             let p_gen = (provider.pause_gen)();
             let r_gen = (provider.resume_gen)();
             let paused = *provider.is_close_paused.peek();
 
             let open_changed = *last_open.peek() != is_open;
-            let prev = *last_duration.peek();
-            let duration_changed = if prev.is_infinite() || effective.is_infinite() {
-                prev.is_infinite() != effective.is_infinite()
-            } else {
-                (prev - effective).abs() > f64::EPSILON
-            };
+            let duration_changed = *last_duration.peek() != effective;
 
             if open_changed || duration_changed {
                 last_open.set(is_open);
@@ -1053,13 +1073,13 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         flow.call(event);
     });
 
-    let caller_keydown = state.on_keydown;
+    let caller_keydown = state.onkeydown;
     let on_escape = state.on_escape_key_down;
-    let on_keydown = use_callback(move |event: KeyboardEvent| {
+    let onkeydown = use_callback(move |event: KeyboardEvent| {
         if let Some(cb) = caller_keydown {
             cb.call(event.clone());
         }
-        if event.key() == Key::Escape {
+        if event.key() == Key::Escape && !is_key_default_prevented(&event) {
             if let Some(cb) = on_escape {
                 cb.call(event.clone());
             }
@@ -1070,11 +1090,14 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         }
     });
 
-    let caller_pdown = state.on_pointerdown;
+    let caller_pdown = state.onpointerdown;
     let p_start_down = pointer_start.clone();
-    let on_pointerdown = use_callback(move |event: PointerEvent| {
+    let onpointerdown = use_callback(move |event: PointerEvent| {
         if let Some(cb) = caller_pdown {
             cb.call(event.clone());
+        }
+        if is_pointer_default_prevented(&event) {
+            return;
         }
         if event.trigger_button() != Some(dioxus::html::input_data::MouseButton::Primary) {
             return;
@@ -1083,12 +1106,15 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         p_start_down.set(Some((coords.x, coords.y)));
     });
 
-    let caller_pmove = state.on_pointermove;
+    let caller_pmove = state.onpointermove;
     let p_start_move = pointer_start.clone();
     let s_delta_move = swipe_delta.clone();
-    let on_pointermove = use_callback(move |event: PointerEvent| {
+    let onpointermove = use_callback(move |event: PointerEvent| {
         if let Some(cb) = caller_pmove {
             cb.call(event.clone());
+        }
+        if is_pointer_default_prevented(&event) {
+            return;
         }
         let Some((sx, sy)) = p_start_move.get() else {
             return;
@@ -1112,13 +1138,16 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         }
     });
 
-    let caller_pup = state.on_pointerup;
+    let caller_pup = state.onpointerup;
     let p_start_up = pointer_start.clone();
     let s_delta_up = swipe_delta.clone();
     let sup_click_up = suppress_click.clone();
-    let on_pointerup = use_callback(move |event: PointerEvent| {
+    let onpointerup = use_callback(move |event: PointerEvent| {
         if let Some(cb) = caller_pup {
             cb.call(event.clone());
+        }
+        if is_pointer_default_prevented(&event) {
+            return;
         }
         release_capture(toast_el.peek().as_ref(), event.pointer_id());
         let delta = s_delta_up.take();
@@ -1157,10 +1186,10 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         "data-radix-collection-item": "",
         tabindex: "0",
         onmounted: on_mount,
-        onkeydown: on_keydown,
-        onpointerdown: on_pointerdown,
-        onpointermove: on_pointermove,
-        onpointerup: on_pointerup,
+        onkeydown: onkeydown,
+        onpointerdown: onpointerdown,
+        onpointermove: onpointermove,
+        onpointerup: onpointerup,
         onpointercancel: on_pointercancel,
     });
     if let Some(ref origin_scope) = state.scope_presentation
@@ -1537,14 +1566,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn effective_duration_handles_durable_override_and_default() {
+    fn lifetime_inherits_and_can_override_persistence_in_both_directions() {
+        let default = ToastLifetime::default();
+        let persistent = ToastLifetime::Persistent;
+        assert_eq!(effective_duration(None, default), 5000.0);
+        assert_eq!(effective_duration(Some(persistent), default), f64::INFINITY);
+        assert_eq!(effective_duration(None, persistent), f64::INFINITY);
         assert_eq!(
-            effective_duration(true, Some(1000.0), 5000.0),
-            f64::INFINITY
+            effective_duration(Some(ToastLifetime::from_secs(2)), persistent),
+            2000.0
         );
-        assert_eq!(effective_duration(false, Some(2500.0), 5000.0), 2500.0);
-        assert_eq!(effective_duration(false, Some(0.0), 5000.0), 5000.0);
-        assert_eq!(effective_duration(false, None, 5000.0), 5000.0);
+        assert_eq!(
+            effective_duration(Some(ToastLifetime::from_millis(0)), default),
+            0.0
+        );
+        assert_eq!(
+            effective_duration(Some(Duration::from_millis(2500).into()), default),
+            2500.0
+        );
     }
 
     #[test]

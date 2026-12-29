@@ -139,6 +139,7 @@ fn caller_attributes_merge_onto_root() {
         rsx! {
             BentoBuilder {
                 initial_layout: compact_layout(),
+                on_value_change: |_: BentoBuilderValue| {},
                 id: "builder-root",
                 class: "extra-root",
                 style: "gap: 16px;",

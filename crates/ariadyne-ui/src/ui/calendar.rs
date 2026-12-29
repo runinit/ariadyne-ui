@@ -5,19 +5,15 @@
 //! [`DateMatcher`], [`DateRange`], [`CalendarMonth`], [`CalendarWeek`], [`CalendarDay`], and
 //! [`CalendarModifiers`].
 //!
-//! This module implements a zero-dependency Gregorian [`CalendarDate`] and uses
-//! `dioxus_primitives::use_controlled` for the displayed month directly rather than wrapping
-//! `dioxus_primitives::calendar`, because `dioxus-primitives` depends on `time` (not a dependency
-//! of `ariadyne-ui`) and emits different DOM structure, classes, and state attributes from
-//! upstream's `react-day-picker` grid.
-//!
-//! Single, range, and multiple controlled selection props (`selected`, `selected_range`,
-//! `selected_dates`) accept `Option<ReadSignal<...>>` so callers can unambiguously pass a
-//! controlled empty selection (`None` / `vec![]`) without falling back to internal state.
+//! The Gregorian grid supports the calendar's native markup and motion. A
+//! [`CalendarSelection`] replaces the separate mode, selected date, range and dates props.
+//! Omit `selection` for local state, or pass a value or signal to control it.
 
 use super::{Icon, IconButton, IconButtonSize, icons};
 use crate::{
+    Controlled,
     attributes::{merge, style},
+    controlled::use_controlled_state,
     motion::{
         MorphCategory,
         choreography::{duration, ease},
@@ -25,7 +21,7 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use std::{collections::BTreeMap, fmt};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
@@ -376,7 +372,7 @@ impl fmt::Display for CalendarDate {
 }
 
 /// Colour tone for a dot indicator on a calendar day.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CalendarMark {
     /// Pink mark dot.
     #[default]
@@ -405,7 +401,7 @@ impl CalendarMark {
 }
 
 /// Selection mode for [`Calendar`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CalendarMode {
     /// Choose one day.
     #[default]
@@ -458,6 +454,135 @@ impl DateRange {
         } else {
             date >= start && date <= end
         }
+    }
+}
+
+/// Selection and mode of a calendar, including an empty selection in each mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CalendarSelection {
+    /// One optional date.
+    Single(Option<CalendarDate>),
+    /// An optional range, possibly awaiting an end date.
+    Range(Option<DateRange>),
+    /// Separate dates in selection order.
+    Multiple(Vec<CalendarDate>),
+}
+
+impl Default for CalendarSelection {
+    fn default() -> Self {
+        Self::Single(None)
+    }
+}
+
+impl CalendarSelection {
+    /// Selects one day or starts in empty single-date mode.
+    #[must_use]
+    pub const fn single(date: Option<CalendarDate>) -> Self {
+        Self::Single(date)
+    }
+
+    /// Selects a range or starts in empty range mode.
+    #[must_use]
+    pub const fn range(range: Option<DateRange>) -> Self {
+        Self::Range(range)
+    }
+
+    /// Selects zero or more separate days.
+    #[must_use]
+    pub fn multiple(dates: Vec<CalendarDate>) -> Self {
+        Self::Multiple(dates)
+    }
+
+    /// Returns the selection mode even when no day is selected.
+    #[must_use]
+    pub const fn mode(&self) -> CalendarMode {
+        match self {
+            Self::Single(_) => CalendarMode::Single,
+            Self::Range(_) => CalendarMode::Range,
+            Self::Multiple(_) => CalendarMode::Multiple,
+        }
+    }
+
+    /// Returns whether there is no selected day or range start.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.first().is_none()
+    }
+
+    /// Returns the selected day in single-date mode.
+    #[must_use]
+    pub const fn as_single(&self) -> Option<CalendarDate> {
+        if let Self::Single(date) = self {
+            *date
+        } else {
+            None
+        }
+    }
+
+    /// Returns the current range in range mode.
+    #[must_use]
+    pub const fn as_range(&self) -> Option<DateRange> {
+        if let Self::Range(range) = self {
+            *range
+        } else {
+            None
+        }
+    }
+
+    /// Borrows the selected days in multiple mode, or an empty slice in other modes.
+    #[must_use]
+    pub fn as_multiple(&self) -> &[CalendarDate] {
+        if let Self::Multiple(dates) = self {
+            dates
+        } else {
+            &[]
+        }
+    }
+
+    fn first(&self) -> Option<CalendarDate> {
+        match self {
+            Self::Single(date) => *date,
+            Self::Range(range) => range.and_then(|r| r.from),
+            Self::Multiple(dates) => dates.first().copied(),
+        }
+    }
+
+    fn contains(&self, date: CalendarDate) -> bool {
+        match self {
+            Self::Single(selected) => *selected == Some(date),
+            Self::Range(range) => range.is_some_and(|r| r.includes(date, false)),
+            Self::Multiple(dates) => dates.contains(&date),
+        }
+    }
+}
+
+impl From<CalendarDate> for CalendarSelection {
+    fn from(date: CalendarDate) -> Self {
+        Self::Single(Some(date))
+    }
+}
+
+impl From<Option<CalendarDate>> for CalendarSelection {
+    fn from(date: Option<CalendarDate>) -> Self {
+        Self::Single(date)
+    }
+}
+
+impl From<DateRange> for CalendarSelection {
+    fn from(range: DateRange) -> Self {
+        Self::Range(Some(range))
+    }
+}
+
+impl From<Option<DateRange>> for CalendarSelection {
+    fn from(range: Option<DateRange>) -> Self {
+        Self::Range(range)
+    }
+}
+
+impl From<Vec<CalendarDate>> for CalendarSelection {
+    fn from(dates: Vec<CalendarDate>) -> Self {
+        Self::Multiple(dates)
     }
 }
 
@@ -890,7 +1015,6 @@ fn is_focusable_day(modifiers: CalendarModifiers) -> bool {
 fn calculate_focus_target(
     months: &[CalendarMonth],
     get_modifiers: impl Fn(CalendarDay) -> CalendarModifiers,
-    is_selected: impl Fn(CalendarDate) -> bool,
     last_focused: Option<CalendarDate>,
 ) -> Option<CalendarDate> {
     let mut target: Option<CalendarDate> = None;
@@ -911,7 +1035,7 @@ fn calculate_focus_target(
                 {
                     target = Some(day.date);
                     best_priority = FocusPriority::LastFocused as i32;
-                } else if is_selected(day.date) && best_priority < FocusPriority::Selected as i32 {
+                } else if mods.selected && best_priority < FocusPriority::Selected as i32 {
                     target = Some(day.date);
                     best_priority = FocusPriority::Selected as i32;
                 } else if mods.today && best_priority < FocusPriority::Today as i32 {
@@ -946,7 +1070,7 @@ struct CalendarContext {
         not(target_arch = "wasm32"),
         expect(dead_code, reason = "used on wasm for FLIP selection animation")
     )]
-    mode: CalendarMode,
+    selection: Memo<CalendarSelection>,
     quiet: ReadSignal<bool>,
     animate: bool,
     marks: Memo<BTreeMap<String, CalendarMark>>,
@@ -996,39 +1120,18 @@ fn measure_relative_to_root(root: &HtmlElement, el: &HtmlElement, day: u8) -> Se
 /// day marks, disabled date matchers, keyboard grid navigation, and contour morph motion.
 #[component]
 pub fn Calendar(
-    /// Selection mode (`single`, `range`, or `multiple`).
+    /// Caller-owned selection. Its variant determines the selection mode, even when empty.
+    #[props(default, into)]
+    selection: Controlled<CalendarSelection>,
+    /// Initial selection and mode when uncontrolled.
     #[props(default)]
-    mode: CalendarMode,
-    /// Controlled selected date for `single` mode.
-    /// Passing `Some(signal)` puts single selection under caller control even when `*signal == None`.
+    default_selection: CalendarSelection,
+    /// Receives changes in the current selection mode.
     #[props(default)]
-    selected: Option<ReadSignal<Option<CalendarDate>>>,
-    /// Initial selected date for uncontrolled `single` mode.
-    #[props(default)]
-    default_selected: Option<CalendarDate>,
-    /// Called when the single selection changes.
-    #[props(default)]
-    on_select: Callback<Option<CalendarDate>>,
-    /// Controlled selected range for `range` mode.
-    #[props(default)]
-    selected_range: Option<ReadSignal<Option<DateRange>>>,
-    /// Initial selected range for uncontrolled `range` mode.
-    #[props(default)]
-    default_selected_range: Option<DateRange>,
-    /// Called when the range selection changes.
-    #[props(default)]
-    on_select_range: Callback<Option<DateRange>>,
-    /// Controlled selected dates for `multiple` mode.
-    #[props(default)]
-    selected_dates: Option<ReadSignal<Vec<CalendarDate>>>,
-    /// Initial selected dates for uncontrolled `multiple` mode.
-    #[props(default)]
-    default_selected_dates: Option<Vec<CalendarDate>>,
-    /// Called when the multiple selection changes.
-    #[props(default)]
-    on_select_dates: Callback<Vec<CalendarDate>>,
+    on_selection_change: Callback<CalendarSelection>,
     /// Controlled displayed month.
-    month: ReadSignal<Option<CalendarDate>>,
+    #[props(default, into)]
+    month: Controlled<CalendarDate>,
     /// Initial displayed month when uncontrolled.
     #[props(default)]
     default_month: Option<CalendarDate>,
@@ -1073,7 +1176,10 @@ pub fn Calendar(
     reset_on_select: bool,
     /// Matchers for dates that cannot be selected.
     #[props(default)]
-    disabled: Vec<DateMatcher>,
+    disabled_dates: Vec<DateMatcher>,
+    /// Disables date selection and navigation for the entire calendar.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Colour dot marks keyed by ISO date (`YYYY-MM-DD`).
     #[props(default)]
     marks: BTreeMap<String, CalendarMark>,
@@ -1088,44 +1194,14 @@ pub fn Calendar(
     let quiet = use_memo(move || choreography().quiet);
     let today_date = today.unwrap_or_else(CalendarDate::today_local);
 
+    let (current, change) = use_controlled_state(selection, default_selection, on_selection_change);
     let initial_month = default_month
-        .or_else(|| match mode {
-            CalendarMode::Single => selected.and_then(|s| *s.peek()).or(default_selected),
-            CalendarMode::Range => selected_range
-                .and_then(|s| *s.peek())
-                .or(default_selected_range)
-                .and_then(|r| r.from),
-            CalendarMode::Multiple => selected_dates
-                .and_then(|s| s.peek().first().copied())
-                .or_else(|| {
-                    default_selected_dates
-                        .as_ref()
-                        .and_then(|v| v.first().copied())
-                }),
-        })
+        .or_else(|| current.peek().first())
         .unwrap_or(today_date)
         .start_of_month();
-
     let (displayed_month_raw, set_displayed_month) =
-        use_controlled(month, initial_month, on_month_change);
+        use_controlled_state(month, initial_month, on_month_change);
     let displayed_month = use_memo(move || displayed_month_raw().start_of_month());
-
-    let mut internal_single = use_signal(move || default_selected);
-    let mut internal_range = use_signal(move || default_selected_range);
-    let mut internal_dates = use_signal(move || default_selected_dates.clone().unwrap_or_default());
-
-    let current_single = use_memo(move || match selected {
-        Some(sig) => sig(),
-        None => internal_single(),
-    });
-    let current_range = use_memo(move || match selected_range {
-        Some(sig) => sig(),
-        None => internal_range(),
-    });
-    let current_dates = use_memo(move || match selected_dates {
-        Some(sig) => sig(),
-        None => internal_dates(),
-    });
 
     let mut focused_day = use_signal(|| None::<CalendarDate>);
     let last_focused = use_signal(|| None::<CalendarDate>);
@@ -1137,13 +1213,7 @@ pub fn Calendar(
     let mut anim_seq = use_signal(|| 0u64);
 
     let marks_memo = use_memo(use_reactive(&marks, |m| m));
-    let disabled_sig = use_signal(|| disabled.clone());
-    let mut disabled_store = disabled_sig;
-    use_effect(use_reactive(&disabled, move |next| {
-        if *disabled_store.peek() != next {
-            disabled_store.set(next);
-        }
-    }));
+    let disabled_store = use_memo(use_reactive(&disabled_dates, |dates| dates));
 
     let month_count = number_of_months.max(1);
     let months = use_memo(move || build_months(displayed_month(), month_count, week_starts_on));
@@ -1152,6 +1222,9 @@ pub fn Calendar(
     let max_month = end_month.map(CalendarDate::start_of_month);
 
     let previous_month = use_memo(move || {
+        if disabled() {
+            return None;
+        }
         let prev = displayed_month().add_months(-1);
         match min_month {
             Some(bound) if prev < bound => None,
@@ -1159,6 +1232,9 @@ pub fn Calendar(
         }
     });
     let next_month = use_memo(move || {
+        if disabled() {
+            return None;
+        }
         let cur = displayed_month();
         let next = cur.add_months(1);
         let last_shown = cur.add_months(month_count as i32);
@@ -1169,6 +1245,9 @@ pub fn Calendar(
     });
 
     let go_to_month = use_callback(move |target: CalendarDate| {
+        if *disabled.peek() {
+            return;
+        }
         let mut next = target.start_of_month();
         if let Some(bound) = min_month
             && next < bound
@@ -1189,41 +1268,29 @@ pub fn Calendar(
         }
     });
 
-    let is_selected_reactive = move |date: CalendarDate| match mode {
-        CalendarMode::Single => current_single() == Some(date),
-        CalendarMode::Range => current_range().is_some_and(|range| range.includes(date, false)),
-        CalendarMode::Multiple => current_dates().contains(&date),
-    };
-
     let select_day = use_callback(move |clicked: CalendarDate| {
-        if is_disabled(&disabled_store.peek(), clicked) {
+        if *disabled.peek() || is_disabled(&disabled_store.peek(), clicked) {
             return;
         }
-        // Snapshot the currently visible single selection rect before Dioxus replaces it.
-        if mode == CalendarMode::Single {
-            let prev = if let (Some(root), Some(el), Some(prev_date)) = (
-                root_el.peek().as_ref(),
-                selection_el.peek().as_ref(),
-                *current_single.peek(),
-            ) {
-                Some(measure_relative_to_root(root, el, prev_date.day))
-            } else {
-                *last_selection.peek()
-            };
-            pending_flip.set(prev);
-        }
-        match mode {
-            CalendarMode::Single => {
-                let next = select_single(*current_single.peek(), clicked, required);
-                if selected.is_none() {
-                    internal_single.set(next);
-                }
-                on_select.call(next);
+        let next = match &*current.peek() {
+            CalendarSelection::Single(single) => {
+                // Snapshot the single selection before Dioxus replaces its contour.
+                let prev = if let (Some(root), Some(el), Some(prev_date)) = (
+                    root_el.peek().as_ref(),
+                    selection_el.peek().as_ref(),
+                    *single,
+                ) {
+                    Some(measure_relative_to_root(root, el, prev_date.day))
+                } else {
+                    *last_selection.peek()
+                };
+                pending_flip.set(prev);
+                CalendarSelection::Single(select_single(*single, clicked, required))
             }
-            CalendarMode::Range => {
+            CalendarSelection::Range(range) => {
                 let matchers = disabled_store.peek();
-                let next = select_range(
-                    *current_range.peek(),
+                CalendarSelection::Range(select_range(
+                    *range,
                     clicked,
                     required,
                     min.unwrap_or(0),
@@ -1231,26 +1298,22 @@ pub fn Calendar(
                     exclude_disabled,
                     reset_on_select,
                     |d| is_disabled(&matchers, d),
-                );
-                if selected_range.is_none() {
-                    internal_range.set(next);
-                }
-                on_select_range.call(next);
+                ))
             }
-            CalendarMode::Multiple => {
-                if let Some(next) =
-                    select_multiple(&current_dates.peek(), clicked, required, min, max)
-                {
-                    if selected_dates.is_none() {
-                        internal_dates.set(next.clone());
-                    }
-                    on_select_dates.call(next);
-                }
+            CalendarSelection::Multiple(dates) => {
+                let Some(next) = select_multiple(dates, clicked, required, min, max) else {
+                    return;
+                };
+                CalendarSelection::Multiple(next)
             }
-        }
+        };
+        change.call(next);
     });
 
     let move_focus = use_callback(move |(from, step): (CalendarDate, FocusStep)| {
+        if *disabled.peek() {
+            return;
+        }
         let matchers = disabled_store.peek();
         let Some(to) = next_focusable_date(from, step, week_starts_on, &matchers) else {
             return;
@@ -1268,18 +1331,13 @@ pub fn Calendar(
 
     let modifiers_for = move |day: CalendarDay,
                               focused: Option<CalendarDate>,
-                              single: Option<CalendarDate>,
-                              range: Option<DateRange>,
-                              dates: &[CalendarDate],
-                              matchers: &[DateMatcher]| {
+                              selection: &CalendarSelection,
+                              matchers: &[DateMatcher],
+                              disabled: bool| {
         let date = day.date;
-        let selected = match mode {
-            CalendarMode::Single => single == Some(date),
-            CalendarMode::Range => range.is_some_and(|r| r.includes(date, false)),
-            CalendarMode::Multiple => dates.contains(&date),
-        };
-        let (range_start, range_end, range_middle) = match (mode, range) {
-            (CalendarMode::Range, Some(r)) => match (r.from, r.to) {
+        let selected = selection.contains(date);
+        let (range_start, range_end, range_middle) = match selection.as_range() {
+            Some(r) => match (r.from, r.to) {
                 (Some(from), Some(to)) => {
                     let (a, b) = if from <= to { (from, to) } else { (to, from) };
                     (date == a, date == b, date > a && date < b)
@@ -1292,7 +1350,7 @@ pub fn Calendar(
             selected,
             today: date == today_date,
             outside: day.outside,
-            disabled: is_disabled(matchers, date),
+            disabled: disabled || is_disabled(matchers, date),
             hidden: !show_outside_days && day.outside,
             focused: !(!show_outside_days && day.outside) && focused == Some(date),
             range_start,
@@ -1304,25 +1362,18 @@ pub fn Calendar(
     let focus_target = use_memo(move || {
         let list = months();
         let focused = focused_day();
-        let single = current_single();
-        let range = current_range();
-        let dates = current_dates();
-        let matchers = disabled_store();
-        let last = last_focused();
+        let selection = current.read();
+        let matchers = disabled_store.read();
+        let disabled = disabled();
         calculate_focus_target(
             &list,
-            |day| modifiers_for(day, focused, single, range, &dates, &matchers),
-            |date| match mode {
-                CalendarMode::Single => single == Some(date),
-                CalendarMode::Range => range.is_some_and(|r| r.includes(date, false)),
-                CalendarMode::Multiple => dates.contains(&date),
-            },
-            last,
+            |day| modifiers_for(day, focused, &selection, &matchers, disabled),
+            last_focused(),
         )
     });
 
     use_context_provider(|| CalendarContext {
-        mode,
+        selection: current,
         quiet: quiet.into(),
         animate,
         marks: marks_memo,
@@ -1362,8 +1413,13 @@ pub fn Calendar(
         ease::ENTER[3]
     );
 
+    let selection = current.read();
+    let mode = selection.mode();
+    let disabled = disabled();
     let mut base = attributes!(div {
         class: "v-cal",
+        "aria-disabled": disabled.then_some("true"),
+        "data-disabled": disabled.then_some("true"),
         lang: "en-US",
         "data-slot": "calendar",
         "data-selection-mode": mode.as_str(),
@@ -1387,10 +1443,7 @@ pub fn Calendar(
 
     let current_months = months();
     let focused = focused_day();
-    let single = current_single();
-    let range = current_range();
-    let dates = current_dates();
-    let matchers = disabled_store();
+    let matchers = disabled_store.read();
 
     let weeks_anim_class = if is_animated && dir != 0 {
         if dir > 0 {
@@ -1447,12 +1500,12 @@ pub fn Calendar(
                                             if show_week_number {
                                                 CalendarWeekNumber {
                                                     week_number: week.week_number,
-                                                    active: week.days.iter().any(|d| is_selected_reactive(d.date)),
+                                                    active: week.days.iter().any(|d| selection.contains(d.date)),
                                                 }
                                             }
                                             for day in week.days.iter().copied() {
                                                 {
-                                                    let mods = modifiers_for(day, focused, single, range, &dates, &matchers);
+                                                    let mods = modifiers_for(day, focused, &selection, &matchers, disabled);
                                                     let cell_key = format!("{}_{}", day.date.to_iso(), day.display_month.month_id());
                                                     let month_attr = day.outside.then(|| day.date.month_id());
                                                     rsx! {
@@ -1748,10 +1801,11 @@ pub fn CalendarDayButton(
                 return;
             };
             let Some(c) = ctx else { return };
+            let single = c.selection.peek().mode() == CalendarMode::Single;
             let mut sel_el = c.selection_el;
             let mut last_sel = c.last_selection;
             let mut pending = c.pending_flip;
-            if c.mode == CalendarMode::Single {
+            if single {
                 sel_el.set(Some(el.clone()));
             }
             let target_contour = SELECTION_CONTOUR_VALUES[(date.day as usize) % 4];
@@ -1760,16 +1814,10 @@ pub fn CalendarDayButton(
                 .peek()
                 .as_ref()
                 .map(|root| measure_relative_to_root(root, &el, date.day));
-            let prev_snap = pending.take().or_else(|| {
-                if c.mode == CalendarMode::Single {
-                    *last_sel.peek()
-                } else {
-                    None
-                }
-            });
-            if c.mode == CalendarMode::Single
-                && let Some(snap) = now_snap
-            {
+            let prev_snap = pending
+                .take()
+                .or_else(|| if single { *last_sel.peek() } else { None });
+            if single && let Some(snap) = now_snap {
                 last_sel.set(Some(snap));
             }
 
@@ -1785,7 +1833,7 @@ pub fn CalendarDayButton(
 
             let transition = Transition::tween(duration::ENTER, ease::ENTER);
 
-            if c.mode == CalendarMode::Single
+            if single
                 && let (Some(prev), Some(curr)) = (prev_snap, now_snap)
                 && (prev.day != curr.day
                     || (prev.left - curr.left).abs() > 0.5
@@ -1959,6 +2007,43 @@ mod tests {
 
     fn d(year: i32, month: u8, day: u8) -> CalendarDate {
         CalendarDate { year, month, day }
+    }
+
+    #[test]
+    fn controlled_selection_drives_mode_even_when_empty_and_after_changes() {
+        let mut dom = VirtualDom::new(|| {
+            let selection = use_signal(|| CalendarSelection::range(None));
+            let month = use_signal(|| d(2026, 9, 1));
+            use_context_provider(|| (selection, month));
+            rsx! {
+                Calendar {
+                    selection,
+                    default_selection: CalendarSelection::from(d(2026, 9, 12)),
+                    month,
+                    disabled_dates: vec![d(2026, 9, 15).into()],
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(r#"data-selection-mode="range""#));
+        assert!(!html.contains(r#"aria-selected="true""#));
+        assert!(html.contains(r#"data-day="2026-09-15" data-disabled="true""#));
+
+        type Sources = (Signal<CalendarSelection>, Signal<CalendarDate>);
+        let (mut selection, mut month) = dom.in_scope(ScopeId::APP, consume_context::<Sources>);
+        dom.in_runtime(|| {
+            month.set(d(2026, 10, 1));
+            selection.set(CalendarSelection::multiple(vec![
+                d(2026, 10, 2),
+                d(2026, 10, 5),
+            ]));
+        });
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(r#"data-selection-mode="multiple""#));
+        assert!(html.contains(r#"data-day="2026-10-05""#));
+        assert_eq!(html.matches(r#"aria-selected="true""#).count(), 2);
     }
 
     #[test]

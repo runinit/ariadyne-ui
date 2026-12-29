@@ -1,8 +1,8 @@
-//! Server-rendered markup and context propagation of [`Direction`] and [`DirectionProvider`].
+//! Server-rendered markup and context propagation of [`fn@Direction`] and [`DirectionProvider`].
 
 use crate::common;
 
-use ariadyne_ui::ui::{Direction, DirectionProvider, TextDirection, use_direction};
+use ariadyne_ui::ui::{Direction, DirectionProvider, use_direction};
 use common::*;
 use dioxus::prelude::*;
 
@@ -41,9 +41,9 @@ fn supports_ltr_provider_nesting_and_root_fallback() {
     let html = render(|| {
         rsx! {
             ReadDir { id: "root" }
-            DirectionProvider { dir: TextDirection::Rtl,
+            DirectionProvider { dir: Direction::Rtl,
                 ReadDir { id: "outer" }
-                Direction { dir: TextDirection::Ltr, id: "nested",
+                Direction { dir: Direction::Ltr, id: "nested",
                     ReadDir { id: "inner" }
                 }
                 ReadDir { id: "after" }
@@ -75,7 +75,7 @@ fn merges_caller_attributes_and_lang() {
     let html = render(|| {
         rsx! {
             Direction {
-                dir: TextDirection::Rtl,
+                dir: Direction::Rtl,
                 id: "custom",
                 class: "extra",
                 lang: "ar",

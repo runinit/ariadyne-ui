@@ -22,12 +22,8 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::{cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
@@ -253,7 +249,8 @@ fn focus_choice_button(_container: Option<HtmlElement>, _index: usize) {}
 #[component]
 pub fn OrganismAssembly(
     /// Controlled composition kind.
-    value: ReadSignal<Option<OrganismKind>>,
+    #[props(default, into)]
+    value: crate::Controlled<OrganismKind>,
     /// Initial composition kind when uncontrolled.
     #[props(default)]
     default_value: OrganismKind,
@@ -272,7 +269,8 @@ pub fn OrganismAssembly(
     composition_props: Option<OrganismAssemblyCompositionProps>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let (current_kind, set_kind) = use_controlled(value, default_value, on_value_change);
+    let (current_kind, set_kind) =
+        crate::controlled::use_controlled_state(value, default_value, on_value_change);
     let current_kind = current_kind();
     let choice_kind = choice_kind_for(current_kind);
     let choices = filter_choices(compositions.as_deref());
@@ -282,11 +280,7 @@ pub fn OrganismAssembly(
     let mut settled = use_signal(|| default_assembled);
     let mut auto_started = use_hook(|| CopyValue::new(false));
     let timer_slot = use_hook(TimerSlot::new);
-    let comp_id = use_hook(|| {
-        static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        format!("organism-assembly-{id}")
-    });
+    let comp_id = crate::id::use_instance_id("organism-assembly");
 
     let timing = use_choreography();
     let quiet = timing().quiet;

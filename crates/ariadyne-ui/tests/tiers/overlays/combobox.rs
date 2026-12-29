@@ -12,6 +12,8 @@ fn combobox_options_closed_renders_contract_attributes() {
         rsx! {
             Combobox {
                 id: "combo-main",
+                name: "collection",
+                form: "settings",
                 default_value: "notes",
                 "aria-label": "Choose a collection",
                 placeholder: "Search collections…",
@@ -33,6 +35,10 @@ fn combobox_options_closed_renders_contract_attributes() {
             r#"data-part="root""#,
             r#"data-combo="""#,
             r#"data-state="closed""#,
+            r#"type="hidden""#,
+            r#"name="collection""#,
+            r#"form="settings""#,
+            r#"value="notes""#,
             r#"cmdk-root="""#,
             r#"cmdk-label="""#,
             r#"data-slot="input""#,
@@ -59,10 +65,11 @@ fn combobox_options_closed_renders_contract_attributes() {
 #[test]
 fn combobox_composed_open_renders_listbox_groups_indicators_and_presence_attrs() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             Combobox {
-                default_open: true,
-                default_value: "notes",
+                open: true,
+                value: Some("notes".to_string()),
                 "aria-label": "Pick a collection",
                 ComboboxInput { placeholder: "Filter…" }
                 ComboboxList {
@@ -87,7 +94,7 @@ fn combobox_composed_open_renders_listbox_groups_indicators_and_presence_attrs()
                         ComboboxItem {
                             value: "archive",
                             label: "Archive",
-                            disabled: true,
+                            disabled,
                             "Archive"
                         }
                     }

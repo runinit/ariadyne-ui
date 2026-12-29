@@ -8,15 +8,12 @@
 use super::{Button, ButtonType, ButtonVariant, Icon, IconSize, Input, icons};
 use crate::attributes::{AsChild, merge, style};
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 
-static NEXT_PAGINATION_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Presentation of a [`Pagination`] bar's built-in center controls.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PaginationAppearance {
     /// Fixed seven-slot row of direct page buttons.
     #[default]
@@ -106,8 +103,8 @@ fn validate_jump_page(value: f64, total: usize) -> Result<usize, String> {
 #[component]
 pub fn Pagination(
     /// Controlled current page (1-indexed).
-    #[props(default)]
-    page: ReadSignal<Option<usize>>,
+    #[props(default, into)]
+    page: crate::Controlled<usize>,
     /// Initial page when uncontrolled (1-indexed).
     #[props(default = 1)]
     default_page: usize,
@@ -125,7 +122,8 @@ pub fn Pagination(
     children: Option<Element>,
 ) -> Element {
     let total_memo = use_memo(move || total_pages().unwrap_or(1).max(1));
-    let (raw_page, set_raw_page) = use_controlled(page, default_page, on_page_change);
+    let (raw_page, set_raw_page) =
+        crate::controlled::use_controlled_state(page, default_page, on_page_change);
     let current_memo = use_memo(move || raw_page().clamp(1, total_memo()));
 
     let change = use_callback(move |next: usize| {
@@ -204,7 +202,7 @@ pub fn Pagination(
                         PaginationJump {
                             current: current_memo,
                             total: total_memo,
-                            on_change: change,
+                            on_page_change: change,
                         }
                     },
                 }
@@ -227,14 +225,9 @@ pub fn Pagination(
 fn PaginationJump(
     current: ReadSignal<usize>,
     total: ReadSignal<usize>,
-    on_change: Callback<usize>,
+    on_page_change: Callback<usize>,
 ) -> Element {
-    let id = use_hook(|| {
-        format!(
-            "v-pager-jump-{}",
-            NEXT_PAGINATION_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let id = crate::id::use_instance_id("v-pager-jump");
     let hint_id = format!("{id}-hint");
     let mut error = use_signal(String::new);
     #[cfg(target_arch = "wasm32")]
@@ -264,7 +257,7 @@ fn PaginationJump(
             match validate_jump_page(raw, max) {
                 Ok(page) => {
                     error.set(String::new());
-                    on_change.call(page);
+                    on_page_change.call(page);
                 }
                 Err(message) => {
                     error.set(message);
@@ -374,7 +367,7 @@ pub fn PaginationLink(
     variant: Option<ButtonVariant>,
     /// Disables interaction.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Called when activated while enabled.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.
@@ -423,7 +416,7 @@ pub fn PaginationPrevious(
     variant: Option<ButtonVariant>,
     /// Disables navigation when on the first page.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Called when activated while enabled.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.
@@ -464,7 +457,7 @@ pub fn PaginationNext(
     variant: Option<ButtonVariant>,
     /// Disables navigation when on the last page.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Called when activated while enabled.
     onclick: Option<EventHandler<MouseEvent>>,
     /// Render as another element, such as a link.

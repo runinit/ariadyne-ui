@@ -12,7 +12,7 @@ use crate::ui::{
 };
 
 /// Interpolation variant for [`LineChart`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LineChartVariant {
     /// Straight segments between observations.
     #[default]

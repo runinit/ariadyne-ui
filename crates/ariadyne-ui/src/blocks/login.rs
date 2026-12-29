@@ -2,6 +2,7 @@
 //! authentication state management.
 
 use crate::{
+    Controlled,
     attributes::merge,
     surface::SurfaceStyle,
     ui::{
@@ -177,8 +178,8 @@ pub fn PasswordField(
     #[props(default = "At least 8 characters".to_string(), into)]
     placeholder: String,
     /// Controlled password value.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<String>,
     /// Disables the input and reveal button.
     #[props(default)]
     disabled: ReadSignal<bool>,
@@ -200,26 +201,25 @@ pub fn PasswordField(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let mut revealed = use_signal(|| false);
-    let mut prev_controlled_non_empty =
-        use_hook(|| CopyValue::new(value.peek().as_deref().is_some_and(|v| !v.is_empty())));
+    let non_empty = match &value {
+        Controlled::Uncontrolled => None,
+        Controlled::Value(text) => Some(!text.is_empty()),
+        Controlled::Signal(source) => Some(!source.read().is_empty()),
+    };
+    let uncontrolled = value.is_uncontrolled();
+    let mut prev_controlled_non_empty = use_hook(|| CopyValue::new(non_empty));
     let mut prev_uncontrolled_non_empty = use_hook(|| CopyValue::new(false));
-    use_effect(move || {
-        let current = value();
-        if let Some(current_str) = current.as_deref() {
-            let was_non_empty = prev_controlled_non_empty.replace(!current_str.is_empty());
-            if was_non_empty && current_str.is_empty() && *revealed.peek() {
-                revealed.set(false);
-            }
-        } else {
-            prev_controlled_non_empty.set(false);
+    use_effect(use_reactive(&non_empty, move |next| {
+        let previous = prev_controlled_non_empty.replace(next);
+        if previous == Some(true) && next == Some(false) && *revealed.peek() {
+            revealed.set(false);
         }
-    });
+    }));
 
     #[cfg(test)]
     if let Some(slot) = try_consume_context::<tests::RevealSlot>() {
         slot.set(Some(revealed));
     }
-    let current_value = value();
 
     let revealed_now = revealed();
     let disabled_now = disabled();
@@ -249,13 +249,13 @@ pub fn PasswordField(
                 r#type: input_type,
                 autocomplete: autocomplete,
                 placeholder: placeholder,
-                value: current_value,
+                value,
                 disabled: disabled_now,
                 aria_invalid: invalid_now.then_some("true"),
                 aria_describedby: described_by,
                 "data-testid": input_test_id,
                 oninput: move |event: FormEvent| {
-                    if value.peek().is_none() {
+                    if uncontrolled {
                         let is_non_empty = !event.value().is_empty();
                         let was_non_empty = prev_uncontrolled_non_empty.replace(is_non_empty);
                         if was_non_empty && !is_non_empty && *revealed.peek() {
@@ -283,6 +283,9 @@ pub fn PasswordField(
 }
 
 /// Accessible authentication card shell with replaceable slots and ephemeral credential handling.
+///
+/// When mounting multiple forms, give each its own `identifier_id`, `password_id` and
+/// `error_summary_id` so labels, hydration and focus resolve to the intended fields.
 #[component]
 pub fn LoginBlock(
     /// Caller-owned auth lifecycle state.
@@ -356,12 +359,37 @@ pub fn LoginBlock(
 ) -> Element {
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
     let mut hydrated = use_signal(|| false);
-    use_effect(move || {
-        #[cfg(target_arch = "wasm32")]
-        hydrated.set(true);
-    });
     let mut identifier = use_signal(String::new);
     let mut password = use_signal(String::new);
+    let password_value = use_hook(|| ReadSignal::from(password));
+    #[cfg(target_arch = "wasm32")]
+    let fields = [
+        (identifier_id.clone(), identifier),
+        (password_id.clone(), password),
+    ];
+    use_effect(move || {
+        #[cfg(target_arch = "wasm32")]
+        {
+            use wasm_bindgen::JsCast;
+            // Adopt edits made before hydration without writing to the inputs or moving focus.
+            if let Some(doc) = crate::motion::browser::dom::document() {
+                for (id, field) in &fields {
+                    if field.peek().is_empty()
+                        && let Some(input) = doc
+                            .get_element_by_id(id)
+                            .and_then(|node| node.dyn_into::<web_sys::HtmlInputElement>().ok())
+                    {
+                        let value = input.value();
+                        if !value.is_empty() {
+                            let mut field = *field;
+                            field.set(value);
+                        }
+                    }
+                }
+            }
+            hydrated.set(true);
+        }
+    });
     let mut validation = use_signal(|| None::<LoginValidation>);
 
     let effect_error_summary_id = error_summary_id.clone();
@@ -570,7 +598,7 @@ pub fn LoginBlock(
                                     autocomplete: "username",
                                     placeholder: identifier_placeholder.clone(),
                                     "data-testid": prefixed_test_id(prefix, "email"),
-                                    value: Some(identifier()),
+                                    value: identifier,
                                     disabled: is_pending,
                                     aria_invalid: identifier_invalid.then_some("true"),
                                     aria_describedby: identifier_invalid.then(|| format!("{identifier_id}-error")),
@@ -605,7 +633,7 @@ pub fn LoginBlock(
                                     name: "password",
                                     autocomplete: "current-password",
                                     placeholder: password_placeholder.clone(),
-                                    value: Some(password()),
+                                    value: password_value,
                                     disabled: is_pending,
                                     invalid: password_invalid,
                                     described_by: password_invalid.then(|| format!("{password_id}-error")),
@@ -805,19 +833,22 @@ mod tests {
         reveal_password(&mut dom);
         dom.in_runtime(|| INVALID.signal().set(true));
         assert_password_state(&mut dom, true);
-        assert!(dioxus_ssr::render(&dom).contains(r#"aria-invalid="true""#));
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(r#"aria-invalid="true""#));
+        assert!(!html.contains(" value="), "{html}");
     }
 
     #[test]
     fn controlled_password_hides_only_when_cleared() {
-        static VALUE: GlobalSignal<Option<String>> = Signal::global(|| Some("secret".into()));
+        static VALUE: GlobalSignal<String> = Signal::global(|| "secret".into());
         let mut dom =
             VirtualDom::new(|| rsx! { PasswordField { id: "controlled", value: VALUE.signal() } });
         reveal_password(&mut dom);
-        dom.in_runtime(|| VALUE.signal().set(Some("changed".into())));
+        dom.in_runtime(|| VALUE.signal().set("changed".into()));
         assert_password_state(&mut dom, true);
-        dom.in_runtime(|| VALUE.signal().set(Some(String::new())));
+        dom.in_runtime(|| VALUE.signal().set(String::new()));
         assert_password_state(&mut dom, false);
+        assert!(dioxus_ssr::render(&dom).contains(r#"value="""#));
     }
 
     #[test]

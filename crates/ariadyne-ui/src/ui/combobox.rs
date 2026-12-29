@@ -3,7 +3,7 @@
 //! Exports [`Combobox`], [`ComboboxContent`], [`ComboboxEmpty`], [`ComboboxGroup`],
 //! [`ComboboxInput`], [`ComboboxItem`], [`ComboboxList`], and [`ComboboxOption`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` and the shared overlay,
+//! Per D5 and D6, this module uses the shared controlled state hook and the shared overlay,
 //! positioning, flow, morph, and command-filtering engines instead of wrapping
 //! `dioxus_primitives::combobox` (which uses a substring filter and a different DOM structure from
 //! upstream's `cmdk` + Radix `Popover` composition).
@@ -23,6 +23,7 @@ use super::{
     IconMotion, InputControl, InputWrapper, ItemAdornmentValue, ScrollAreaList, adorn_menu_item,
     command_score, filter_command_entries, icons, use_command_results_motion,
 };
+use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -32,18 +33,13 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    collections::HashMap,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::collections::HashMap;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::dom::{self, ElementExt, StyleExt};
-
-static NEXT_COMBOBOX_ID: AtomicUsize = AtomicUsize::new(1);
 
 const LABEL_SR_ONLY_STYLE: &str = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0";
 const LIST_MAX_HEIGHT: &str =
@@ -93,7 +89,7 @@ struct RegisteredItem {
     label: String,
     keywords: Vec<String>,
     group_id: Option<String>,
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     force_mount: bool,
     dom_order: usize,
     on_select: Callback<String>,
@@ -120,9 +116,10 @@ struct ComboboxContext {
     has_label: Memo<bool>,
     open: Memo<bool>,
     set_open: Callback<bool>,
+    disabled: ReadSignal<bool>,
     selected: Memo<String>,
     selection_key: Memo<String>,
-    set_selected: Callback<String>,
+    set_selected: Callback<Option<String>>,
     query: Memo<String>,
     search_state: Signal<SearchState>,
     options: Memo<Vec<ComboboxOption>>,
@@ -177,7 +174,7 @@ impl ComboboxContext {
             selection_key: next_key,
             query: next_label,
         });
-        self.set_selected.call(next_value);
+        self.set_selected.call(Some(next_value));
         self.set_open.call(false);
         self.focus_input_without_reopen();
     }
@@ -204,7 +201,7 @@ impl ComboboxContext {
             .ordered_items
             .iter()
             .filter_map(|id| by_id.get(id.as_str()).copied())
-            .filter(|item| !item.disabled)
+            .filter(|item| !(item.disabled)())
             .cloned()
             .collect()
     }
@@ -320,7 +317,7 @@ impl ComboboxContext {
                 .peek()
                 .iter()
                 .find(|item| {
-                    !item.disabled
+                    !(item.disabled)()
                         && item.value == current
                         && filtered.visible_items.contains(&item.id)
                 })
@@ -422,21 +419,32 @@ fn element_from_mounted(event: &MountedEvent) -> Option<HtmlElement> {
 #[component]
 pub fn Combobox(
     /// Controlled selected value.
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial selected value when uncontrolled.
     #[props(into, default)]
-    default_value: String,
+    default_value: Option<String>,
     /// Called when the user commits a new selection.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Controlled popup open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial popup open state when uncontrolled.
     #[props(default)]
     default_open: bool,
     /// Called whenever the popup opens or closes.
     #[props(default)]
     on_open_change: Callback<bool>,
+    /// Disables the input and closes the popup.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
+    /// Form field containing the committed value, independent of the search text.
+    #[props(default, into)]
+    name: Option<String>,
+    /// Explicit HTML form ID for submission and reset.
+    #[props(default, into)]
+    form: Option<String>,
     /// Options rendered inside the default popup when `children` is omitted.
     #[props(default)]
     options: Option<Vec<ComboboxOption>>,
@@ -469,13 +477,17 @@ pub fn Combobox(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
-    let base_id = use_hook(|| NEXT_COMBOBOX_ID.fetch_add(1, Ordering::Relaxed));
+    let base_id = crate::id::use_instance_uid();
     let input_id = use_memo(move || format!("cojeev-combobox-{base_id}-input"));
     let list_id = use_memo(move || format!("cojeev-combobox-{base_id}-list"));
     let label_id = use_memo(move || format!("cojeev-combobox-{base_id}-label"));
 
-    let (selected, set_selected) = use_controlled(value, default_value, on_value_change);
-    let (is_open, set_open) = use_controlled(open, default_open, on_open_change);
+    let uncontrolled = value.is_uncontrolled();
+    let (selection, set_selected, reset) =
+        use_controlled_resettable(value, default_value, on_value_change);
+    let selected = use_memo(move || selection().unwrap_or_default());
+    let (is_open, set_open) =
+        super::menu_shared::use_menu_open(open, default_open, on_open_change, disabled);
 
     let has_options = options.is_some();
     let options_list = options.clone().unwrap_or_default();
@@ -492,7 +504,7 @@ pub fn Combobox(
 
     let selected_label = use_memo(move || selected_label_for(&selected(), &options_memo()));
     let selection_key = use_memo(move || selection_key_for(&selected(), &selected_label()));
-    let search_state = use_signal(|| SearchState {
+    let mut search_state = use_signal(|| SearchState {
         selection_key: selection_key.peek().clone(),
         query: selected_label.peek().clone(),
     });
@@ -511,6 +523,17 @@ pub fn Combobox(
     let mut active_value = use_signal(String::new);
     let next_order = use_hook(|| CopyValue::new(0usize));
     let mut root_el = use_signal(|| None::<HtmlElement>);
+    let reset_host = use_hook(|| ReadSignal::from(root_el));
+    let reset_query = use_callback(move |()| {
+        if uncontrolled {
+            reset.call(());
+            search_state.set(SearchState {
+                selection_key: selection_key(),
+                query: selected_label(),
+            });
+        }
+    });
+    crate::form::use_form_reset(reset_host, form.clone(), reset_query);
     let anchor_el = use_signal(|| None::<HtmlElement>);
     let input_el = use_signal(|| None::<HtmlElement>);
     let suppress_focus_open = use_hook(|| CopyValue::new(false));
@@ -563,7 +586,7 @@ pub fn Combobox(
             .read()
             .iter()
             .find(|item| {
-                !item.disabled
+                !(item.disabled)()
                     && item.value == *val
                     && filtered_now.visible_items.contains(&item.id)
             })
@@ -581,6 +604,7 @@ pub fn Combobox(
         label_id,
         has_label,
         open: is_open,
+        disabled,
         set_open,
         selected,
         selection_key,
@@ -623,7 +647,7 @@ pub fn Combobox(
         let current = active_value.peek().clone();
         let current_valid = !current.is_empty()
             && all_items.iter().any(|item| {
-                !item.disabled
+                !(item.disabled)()
                     && item.value == current
                     && filtered_now.visible_items.contains(&item.id)
             });
@@ -634,7 +658,7 @@ pub fn Combobox(
                 .ordered_items
                 .iter()
                 .filter_map(|id| by_id.get(id.as_str()).copied())
-                .find(|item| !item.disabled);
+                .find(|item| !(item.disabled)());
             if let Some(first) = first_enabled {
                 if current != first.value {
                     active_value.set(first.value.clone());
@@ -650,10 +674,13 @@ pub fn Combobox(
     });
 
     let on_key_down = use_callback(move |event: KeyboardEvent| {
+        if *disabled.peek() {
+            return;
+        }
         if let Some(caller) = onkeydown {
             caller.call(event.clone());
         }
-        if event.is_composing() {
+        if super::event_helpers::is_key_default_prevented(&event) || event.is_composing() {
             return;
         }
         let mods = event.modifiers();
@@ -729,6 +756,7 @@ pub fn Combobox(
         "data-slot": "combobox",
         "data-part": "root",
         "data-combo": "",
+        "data-disabled": disabled().then_some("true"),
         "data-state": state_str(is_open()),
         "cmdk-root": "",
         tabindex: "-1",
@@ -739,6 +767,9 @@ pub fn Combobox(
 
     rsx! {
         div { ..merge(vec![base, attributes]),
+            if let Some(name) = name {
+                input { r#type: "hidden", name, form, value: selected(), disabled: disabled() }
+            }
             label {
                 "cmdk-label": "",
                 r#for: (ctx.input_id)(),
@@ -783,7 +814,7 @@ pub fn ComboboxInput(
     wrapper_attributes: Vec<Attribute>,
     /// Called with the updated query string whenever the user types.
     on_value_change: Option<EventHandler<String>>,
-    /// Called on every native input edit after updating the query.
+    /// Called before updating the query. Prevent the default action to veto the edit.
     oninput: Option<EventHandler<FormEvent>>,
     /// Called when the input receives focus after opening the popup.
     onfocus: Option<EventHandler<FocusEvent>>,
@@ -805,18 +836,27 @@ pub fn ComboboxInput(
     });
 
     let handle_input = use_callback(move |event: FormEvent| {
+        if *ctx.disabled.peek() {
+            return;
+        }
+        if let Some(cb) = oninput {
+            cb.call(event.clone());
+        }
+        if super::event_helpers::is_form_default_prevented(&event) {
+            return;
+        }
         let next = event.value();
         ctx.set_query(next.clone());
         ctx.set_open.call(true);
         if let Some(cb) = on_value_change {
             cb.call(next);
         }
-        if let Some(cb) = oninput {
-            cb.call(event);
-        }
     });
 
     let handle_focus = use_callback(move |event: FocusEvent| {
+        if *ctx.disabled.peek() {
+            return;
+        }
         if *ctx.suppress_focus_open.peek() {
             ctx.suppress_focus_open.set(false);
         } else {
@@ -828,10 +868,13 @@ pub fn ComboboxInput(
     });
 
     let handle_keydown = use_callback(move |event: KeyboardEvent| {
+        if *ctx.disabled.peek() {
+            return;
+        }
         if let Some(cb) = onkeydown {
             cb.call(event.clone());
         }
-        if !event.default_action_enabled() {
+        if super::event_helpers::is_key_default_prevented(&event) {
             return;
         }
         match event.key() {
@@ -867,7 +910,6 @@ pub fn ComboboxInput(
         "cmdk-input": "",
         onmounted: on_input_mount,
     });
-    let query_signal: ReadSignal<Option<String>> = use_memo(move || Some((ctx.query)())).into();
 
     rsx! {
         InputWrapper {
@@ -880,7 +922,8 @@ pub fn ComboboxInput(
                 }
             }
             InputControl {
-                value: query_signal,
+                value: ctx.query,
+                disabled: ctx.disabled,
                 oninput: handle_input,
                 onfocus: handle_focus,
                 onkeydown: handle_keydown,
@@ -1153,7 +1196,7 @@ pub fn ComboboxItem(
     keywords: Vec<String>,
     /// Prevents hover, click, and keyboard selection of this option.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Keep the item mounted even when the current query does not match.
     #[props(default)]
     force_mount: bool,
@@ -1182,10 +1225,9 @@ pub fn ComboboxItem(
     let group_id = group_ctx.as_ref().map(|g| g.id.clone());
     let effective_force_mount = force_mount || group_ctx.as_ref().is_some_and(|g| g.force_mount);
 
-    let (auto_item_id, dom_order) = use_hook(|| {
-        let id = NEXT_COMBOBOX_ID.fetch_add(1, Ordering::Relaxed);
-        (format!("cojeev-combobox-item-{id}"), ctx.alloc_order())
-    });
+    let id = crate::id::use_instance_uid();
+    let (auto_item_id, dom_order) =
+        use_hook(|| (format!("cojeev-combobox-item-{id}"), ctx.alloc_order()));
     let item_id = attr_text(&attributes, "id").unwrap_or(auto_item_id);
 
     let mut dom_text = use_signal(String::new);
@@ -1316,17 +1358,29 @@ pub fn ComboboxItem(
 
     let value_for_move = resolved_value.clone();
     let on_pointer_move = use_callback(move |event: PointerEvent| {
-        if let Some(caller) = onpointermove {
-            caller.call(event);
+        if *disabled.peek() || *ctx.disabled.peek() {
+            return;
         }
-        if !disabled && !ctx.disable_pointer_selection && !value_for_move.is_empty() {
+        if let Some(caller) = onpointermove {
+            caller.call(event.clone());
+        }
+        if super::event_helpers::is_pointer_default_prevented(&event) {
+            return;
+        }
+        if !ctx.disable_pointer_selection && !value_for_move.is_empty() {
             ctx.set_active_value(value_for_move.clone(), false);
         }
     });
 
     let on_mouse_down = use_callback(move |event: MouseEvent| {
+        if *disabled.peek() || *ctx.disabled.peek() {
+            return;
+        }
         if let Some(caller) = onmousedown {
             caller.call(event.clone());
+        }
+        if super::event_helpers::is_mouse_default_prevented(&event) {
+            return;
         }
         // Keep focus inside the input while selecting an option with the pointer.
         event.prevent_default();
@@ -1335,16 +1389,23 @@ pub fn ComboboxItem(
     let value_for_click = resolved_value.clone();
     let label_for_click = resolved_label.clone();
     let on_click = use_callback(move |event: MouseEvent| {
-        if let Some(caller) = onclick {
-            caller.call(event);
+        if *disabled.peek() || *ctx.disabled.peek() {
+            return;
         }
-        if !disabled && !value_for_click.is_empty() {
+        if let Some(caller) = onclick {
+            caller.call(event.clone());
+        }
+        if super::event_helpers::is_mouse_default_prevented(&event) {
+            return;
+        }
+        if !value_for_click.is_empty() {
             ctx.set_active_value(value_for_click.clone(), false);
             ctx.select(value_for_click.clone(), label_for_click.clone());
             on_select.call(value_for_click.clone());
         }
     });
 
+    let is_disabled = disabled() || (ctx.disabled)();
     if !visible {
         return rsx! {};
     }
@@ -1372,12 +1433,12 @@ pub fn ComboboxItem(
         class: "v-menu__item",
         id: item_id,
         role: "option",
-        aria_disabled: if disabled { "true" } else { "false" },
+        aria_disabled: if is_disabled { "true" } else { "false" },
         aria_selected: if is_highlighted { "true" } else { "false" },
         "data-slot": "combobox-item",
         "data-part": "item",
         // Emit presence-style data attributes as Option<&str> so false omits them (never Rust bool).
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": is_disabled.then_some("true"),
         "data-selected": is_highlighted.then_some("true"),
         "data-selected-option": is_selected_option.then_some("true"),
         "data-value": (!resolved_value.is_empty()).then_some(resolved_value.clone()),
@@ -1440,8 +1501,8 @@ pub fn ComboboxGroup(
     children: Element,
 ) -> Element {
     let mut ctx = use_context::<ComboboxContext>();
+    let id = crate::id::use_instance_uid();
     let (group_id, heading_id, dom_order) = use_hook(|| {
-        let id = NEXT_COMBOBOX_ID.fetch_add(1, Ordering::Relaxed);
         (
             format!("cojeev-combobox-group-{id}"),
             format!("cojeev-combobox-group-{id}-heading"),
@@ -1527,6 +1588,37 @@ pub fn ComboboxGroup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_combobox_hides_controlled_popup_and_excludes_empty_form_field() {
+        let mut dom = VirtualDom::new(|| {
+            rsx! {
+                Combobox {
+                    value: Controlled::Value(None::<String>),
+                    default_value: "work",
+                    name: "project", form: "settings",
+                    open: true, disabled: true,
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let hidden = html
+            .split("<input")
+            .find(|part| part.contains(r#"name="project""#))
+            .unwrap();
+        let field = hidden.split('>').next().unwrap();
+        for attribute in [
+            r#"type="hidden""#,
+            r#"form="settings""#,
+            r#"value="""#,
+            "disabled",
+        ] {
+            assert!(field.contains(attribute), "{html}");
+        }
+        assert!(html.contains(r#"aria-expanded="false""#), "{html}");
+        assert!(!html.contains("work"), "{html}");
+    }
 
     #[test]
     fn selection_key_avoids_delimiter_collisions() {

@@ -29,7 +29,7 @@ fn input_renders_variants_sizes_appearances_radius_and_states() {
                 id: "inset",
                 appearance: FieldAppearance::Inset,
                 radius: ControlRadius::Round,
-                value: Some("Controlled".to_string()),
+                value: "Controlled",
             }
             Input {
                 id: "invalid",
@@ -97,7 +97,7 @@ fn input_wrapper_and_composed_parts_render_contract_and_overrides() {
             }
             InputWrapper {
                 id: "wrap-div",
-                InputControl { id: "query", value: Some("Draft".to_string()) }
+                InputControl { id: "query", value: "Draft" }
                 InputClear { id: "clear-btn", class: "custom-clear" }
             }
             InputWrapper {

@@ -136,6 +136,32 @@ fn data_table_renders_filters_sort_aria_caption_and_pagination() {
 }
 
 #[test]
+fn controlled_page_drives_visible_rows_and_pager() {
+    let html = render(|| {
+        let mut page = use_signal(|| 2_usize);
+        rsx! {
+            DataTable {
+                data: sample_rows(),
+                columns: vec![DataTableColumn::new(
+                    "name",
+                    "Note",
+                    Callback::new(|row: Row| rsx! { "{row.name}" }),
+                )],
+                page_size: 2,
+                page,
+                on_page_change: move |next| page.set(next),
+            }
+        }
+    });
+
+    assert_has(
+        &html,
+        &[r#"data-page="2""#, "Project ideas", "Weekend plan"],
+    );
+    assert_lacks(&html, &["Morning notes", "Reading list"]);
+}
+
+#[test]
 fn data_table_renders_filtered_empty_state_with_clear_button() {
     let html = render(|| {
         let columns = vec![DataTableColumn::new(

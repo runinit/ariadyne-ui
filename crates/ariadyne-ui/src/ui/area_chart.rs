@@ -8,7 +8,7 @@ use super::{
 };
 
 /// How the chart joins observations and positions each series.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AreaChartVariant {
     /// Connect adjacent values with straight lines.
     #[default]

@@ -1,7 +1,5 @@
 //! A soft-focus scene exchange under a grainy pigment wash.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -38,10 +36,7 @@ pub fn GrainDissolve(
     let active = active();
     let (mount, progress, _) = use_gallery_transition(active, duration, paused);
     let layers = transition_layers(progress, TransitionKind::Grain);
-    let id = use_hook(|| {
-        static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
-        format!("grain-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed))
-    });
+    let id = crate::id::use_instance_id("grain");
     let mut base = attributes!(div {
         class: "v-grain-dissolve",
         "data-slot": "grain-dissolve",

@@ -6,7 +6,6 @@ use super::reference_text::{ReferenceTextSize, bounded, use_reference_clock, use
 use crate::{attributes::merge, motion::geometry::push_fixed};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(target_arch = "wasm32")]
 use std::{cell::Cell, rc::Rc};
 #[cfg(target_arch = "wasm32")]
@@ -27,8 +26,6 @@ const LENS_RADIUS: &str = "48";
 #[cfg(any(test, target_arch = "wasm32"))]
 const PULSE_DURATION_MS: f64 = 1400.0;
 const DUST_COUNT: usize = 22;
-
-static NEXT_VORTEX_ID: AtomicUsize = AtomicUsize::new(1);
 
 fn ring_count(rings: f64) -> usize {
     bounded(rings, 3.0, 10.0, 7.0).floor() as usize
@@ -184,8 +181,7 @@ pub fn TypographyVortex(
     onpointerleave: Option<EventHandler<PointerEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let vortex_id =
-        use_hook(|| format!("vortex-{}", NEXT_VORTEX_ID.fetch_add(1, Ordering::Relaxed)));
+    let vortex_id = crate::id::use_instance_id("vortex");
     let vis = use_reference_text(paused);
     #[cfg(target_arch = "wasm32")]
     let mut host_el: Signal<Option<DomElement>> = use_signal(|| None);

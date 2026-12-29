@@ -48,7 +48,7 @@ fn disabled_select_and_selected_value_omit_placeholder() {
     let html = common::render(|| {
         rsx! {
             Select {
-                default_value: "daily".to_string(),
+                default_value: "daily",
                 disabled: true,
                 name: "rhythm",
                 form: "settings-form",
@@ -78,18 +78,27 @@ fn open_content_renders_listbox_groups_items_and_adornments() {
     let html = common::render(|| {
         rsx! {
             Select {
-                default_value: "weekly".to_string(),
+                default_value: "weekly",
                 default_open: true,
+                dir: Direction::Rtl,
                 SelectTrigger {
                     id: "open-trigger",
+                    onpointerdown: |_: PointerEvent| {},
+                    onkeydown: |_: KeyboardEvent| {},
+                    onclick: |_: MouseEvent| {},
                     SelectValue { "Weekly" }
                 }
                 SelectContent {
                     class: "caller-content",
+                    onkeydown: |_: KeyboardEvent| {},
+                    onpointermove: |_: PointerEvent| {},
                     SelectGroup {
                         SelectLabel { "Schedule" }
                         SelectItem {
                             value: "weekly",
+                            onpointermove: |_: PointerEvent| {},
+                            onpointerup: |_: PointerEvent| {},
+                            onclick: |_: MouseEvent| {},
                             show_indicator: true,
                             description: "Review the week together.",
                             "Weekly"
@@ -124,6 +133,7 @@ fn open_content_renders_listbox_groups_items_and_adornments() {
 
     assert!(html.contains(r#"aria-expanded="true""#), "{html}");
     assert!(html.contains(r#"aria-controls="cojeev-select-"#), "{html}");
+    assert!(html.contains(r#"dir="rtl""#), "{html}");
     assert!(html.contains(r#"data-state="open""#), "{html}");
     assert!(html.contains(r#"role="listbox""#), "{html}");
     assert!(html.contains(r#"popover="manual""#), "{html}");
@@ -167,7 +177,7 @@ fn selected_item_omits_indicator_by_default() {
     let html = common::render(|| {
         rsx! {
             Select {
-                default_value: "weekly".to_string(),
+                value: "weekly",
                 default_open: true,
                 SelectTrigger {
                     SelectValue { "Weekly" }

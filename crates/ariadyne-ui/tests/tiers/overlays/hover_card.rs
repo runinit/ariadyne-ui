@@ -91,15 +91,15 @@ fn open_plain_hover_card_renders_popover_wrapper_and_content_without_scroll_area
 fn appearance_variants_enable_morph_and_organic_scroll_area() {
     let html = render(|| {
         rsx! {
-            HoverCard { open: Some(true),
+            HoverCard { open: true,
                 HoverCardTrigger { "Identity trigger" }
                 HoverCardContent { appearance: HoverCardAppearance::Identity, "Identity details" }
             }
-            HoverCard { open: Some(true),
+            HoverCard { open: true,
                 HoverCardTrigger { "Preview trigger" }
                 HoverCardContent { appearance: HoverCardAppearance::Preview, "Preview details" }
             }
-            HoverCard { open: Some(true),
+            HoverCard { open: true,
                 HoverCardTrigger { "Media trigger" }
                 HoverCardContent { appearance: HoverCardAppearance::Media, "Media details" }
             }

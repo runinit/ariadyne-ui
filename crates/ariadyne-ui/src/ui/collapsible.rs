@@ -3,7 +3,7 @@
 //! Exports [`Collapsible`], [`CollapsibleContent`], [`CollapsibleIndicator`],
 //! [`CollapsibleTrigger`], and [`CollapsibleAppearance`].
 //!
-//! Per D5, this module uses [`dioxus_primitives::use_controlled`] rather than wrapping
+//! Per D5, this module uses `Controlled` rather than wrapping
 //! `dioxus_primitives::collapsible::Collapsible`, which emits `data-open` instead of Radix's
 //! `data-state="open"|"closed"`, drops closed content immediately without exit retention for the
 //! height animation, and lacks `inert` / `aria-hidden` synchronization on closed descendants.
@@ -14,10 +14,7 @@ use crate::{
     motion::{BROWSER, use_choreography, use_disclosure_height},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT_COLLAPSIBLE_ID: AtomicUsize = AtomicUsize::new(1);
+use dioxus_primitives::dioxus_attributes::attributes;
 
 #[derive(Clone, Copy)]
 struct CollapsibleContext {
@@ -32,7 +29,7 @@ fn state_str(open: bool) -> &'static str {
 }
 
 /// Optional layout composition for a [`Collapsible`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CollapsibleAppearance {
     /// Quiet detail framed by top and bottom hairlines.
     Inline,
@@ -56,7 +53,8 @@ impl CollapsibleAppearance {
 #[component]
 pub fn Collapsible(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: crate::Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -72,11 +70,9 @@ pub fn Collapsible(
     children: Element,
 ) -> Element {
     let timing = use_choreography();
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
-    let default_id = use_hook(|| {
-        let id = NEXT_COLLAPSIBLE_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-collapsible-{id}")
-    });
+    let (open, set_open) =
+        crate::controlled::use_controlled_state(open, default_open, on_open_change);
+    let default_id = crate::id::use_instance_id("cojeev-collapsible");
     let content_id = use_signal(move || default_id.clone());
 
     use_context_provider(|| CollapsibleContext {
@@ -116,6 +112,8 @@ pub fn CollapsibleTrigger(
     r#as: Option<AsChild>,
     /// Optional replacement for the default [`CollapsibleIndicator`]. Ignored when `r#as` is set.
     indicator: Option<Element>,
+    /// Runs before toggling. Prevent the default action to keep the current state.
+    onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -124,8 +122,14 @@ pub fn CollapsibleTrigger(
     let is_disabled = (ctx.disabled)();
     let controls = is_open.then(|| (ctx.content_id)());
 
-    let on_click = use_callback(move |_: MouseEvent| {
+    let on_click = use_callback(move |event: MouseEvent| {
         if *ctx.disabled.peek() {
+            return;
+        }
+        if let Some(handler) = onclick {
+            handler.call(event.clone());
+        }
+        if super::event_helpers::is_mouse_default_prevented(&event) {
             return;
         }
         let next = !*ctx.open.peek();

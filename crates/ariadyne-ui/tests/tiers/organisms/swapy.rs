@@ -104,6 +104,7 @@ fn empty_and_single_card_states_render_accurate_status_and_disabled_controls() {
 #[test]
 fn list_variant_disabled_state_and_caller_overrides_merge() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         rsx! {
             Swapy {
                 id: "my-swapy",
@@ -112,7 +113,7 @@ fn list_variant_disabled_state_and_caller_overrides_merge() {
                 "data-testid": "board",
                 items: sample_items(),
                 variant: SwapyVariant::List,
-                disabled: true,
+                disabled,
             }
         }
     });
@@ -127,6 +128,20 @@ fn list_variant_disabled_state_and_caller_overrides_merge() {
             "data-disabled=\"true\"",
         ],
     );
+}
+
+#[test]
+fn controlled_empty_order_uses_item_order_instead_of_the_default() {
+    let html = render(|| {
+        rsx! {
+            Swapy {
+                items: sample_items(),
+                order: Vec::<String>::new(),
+                default_order: vec!["c".to_string()],
+            }
+        }
+    });
+    assert_eq!(extract_swap_ids(&html), vec!["a", "b", "c"]);
 }
 
 #[test]

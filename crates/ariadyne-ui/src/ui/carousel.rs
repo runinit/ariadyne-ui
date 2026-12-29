@@ -4,8 +4,8 @@
 //! Uses [`ScrollArea`] and [`ScrollBar`] when `scrollbar` is enabled on [`CarouselContent`].
 
 use super::{
-    Button, ButtonType, ButtonVariant, Icon, IconButton, IconButtonSize, IconButtonVariant,
-    ScrollArea, ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation,
+    Button, ButtonType, ButtonVariant, Direction, Icon, IconButton, IconButtonSize,
+    IconButtonVariant, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
     event_helpers::is_mouse_default_prevented, icons,
 };
 #[cfg(target_arch = "wasm32")]
@@ -24,7 +24,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, HtmlElement, KeyboardEvent, ScrollBehavior, ScrollToOptions};
 
 /// Visual arrangement preset written to `data-presentation` on [`Carousel`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CarouselPresentation {
     /// Peeking horizontal shelf of cards.
     Shelf,
@@ -90,7 +90,7 @@ pub struct CarouselState {
     /// Presentation preset set on the enclosing [`Carousel`], if any.
     pub presentation: ReadSignal<Option<CarouselPresentation>>,
     /// Explicit writing direction set on the enclosing [`Carousel`], if any.
-    pub direction: ReadSignal<Option<ScrollDirection>>,
+    pub direction: ReadSignal<Option<Direction>>,
     runtime: CarouselRuntime,
 }
 
@@ -370,12 +370,8 @@ fn find_attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
     })
 }
 
-fn parse_direction(value: Option<&str>) -> Option<ScrollDirection> {
-    match value {
-        Some("rtl") => Some(ScrollDirection::Rtl),
-        Some("ltr") => Some(ScrollDirection::Ltr),
-        _ => None,
-    }
+fn parse_direction(value: Option<&str>) -> Option<Direction> {
+    value.and_then(Direction::parse)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -453,12 +449,8 @@ pub fn Carousel(
     let quiet = use_memo(move || choreography().quiet);
 
     let explicit_dir = parse_direction(find_attr_text(&attributes, "dir").as_deref());
-    let mut direction = use_signal(|| explicit_dir);
-    use_effect(use_reactive(&explicit_dir, move |next| {
-        if *direction.peek() != next {
-            direction.set(next);
-        }
-    }));
+    let inherited = super::use_direction();
+    let direction = use_memo(use_reactive(&explicit_dir, |dir| dir));
 
     let viewport = use_signal(|| None::<CarouselViewport>);
     let current_ref = use_hook(|| CopyValue::new(0usize));
@@ -511,6 +503,7 @@ pub fn Carousel(
 
     let base = attributes!(div {
         "data-slot": "carousel",
+        dir: (inherited == Direction::Rtl && explicit_dir.is_none()).then_some(inherited.as_str()),
         "data-part": "root",
         "data-carousel": "",
         "data-presentation": presentation().map(CarouselPresentation::as_str),
@@ -537,14 +530,17 @@ pub fn CarouselContent(
 ) -> Element {
     let carousel = use_carousel();
     let explicit_dir = parse_direction(find_attr_text(&attributes, "dir").as_deref());
-    let mut inherited_direction = use_signal(|| ScrollDirection::Ltr);
-    let effective_direction =
-        use_memo(
-            move || match explicit_dir.or_else(|| (carousel.direction)()) {
-                Some(dir) => dir,
-                None => inherited_direction(),
-            },
-        );
+    let inherited = super::use_direction();
+    let mut inherited_direction = use_signal(|| None::<Direction>);
+    let effective_direction = use_memo(use_reactive(
+        (&explicit_dir, &inherited),
+        move |(local, inherited)| {
+            super::resolve_direction(
+                local.or((carousel.direction)()).or(inherited_direction()),
+                inherited,
+            )
+        },
+    ));
 
     let viewport_sig = carousel.viewport_signal();
 
@@ -553,7 +549,7 @@ pub fn CarouselContent(
         use crate::motion::browser::dom::{ElementExt, Mutations, Resizes};
 
         let mut dir_guard = use_hook(|| CopyValue::new(None::<Mutations>));
-        use_effect(move || {
+        use_effect(use_reactive(&explicit_dir, move |explicit_dir| {
             dir_guard.set(None);
             if !BROWSER || !scrollbar || (carousel.direction)().is_some() || explicit_dir.is_some()
             {
@@ -566,12 +562,12 @@ pub fn CarouselContent(
             let read_root = root.clone();
             let mut read = move || {
                 let next = if read_root.computed("direction") == "rtl" {
-                    ScrollDirection::Rtl
+                    Direction::Rtl
                 } else {
-                    ScrollDirection::Ltr
+                    Direction::Ltr
                 };
-                if *inherited_direction.peek() != next {
-                    inherited_direction.set(next);
+                if *inherited_direction.peek() != Some(next) {
+                    inherited_direction.set(Some(next));
                 }
             };
             read();
@@ -583,7 +579,7 @@ pub fn CarouselContent(
                 }
             }
             dir_guard.set(observer);
-        });
+        }));
 
         struct ObserveGuard {
             _resizes: Rc<RefCell<Option<Resizes>>>,
@@ -775,7 +771,7 @@ pub fn CarouselContent(
         rsx! {
             ScrollArea {
                 variant: ScrollAreaVariant::Plain,
-                dir: effective_direction,
+                dir: effective_direction(),
                 viewport_class: Some("v-carousel__viewport".to_string()),
                 viewport_attributes,
                 viewport_wrapper,
@@ -838,23 +834,23 @@ pub fn CarouselNavigation(
 pub fn CarouselPrevious(
     #[props(default)] variant: IconButtonVariant,
     #[props(default)] size: IconButtonSize,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
     let carousel = use_carousel();
-    let is_disabled = disabled || !(carousel.can_previous)();
-    let mut base = attributes!(button {
+    let is_disabled = disabled() || !(carousel.can_previous)();
+    let base = attributes!(button {
         "data-slot": "carousel-previous",
         "data-part": "trigger",
         "aria-label": "Previous slide",
         "data-stable-hit": "",
     });
-    if is_disabled {
-        base.push(Attribute::new("disabled", true, None, false));
-    }
     let handle_click = move |event: MouseEvent| {
+        if *disabled.peek() || !*carousel.can_previous.peek() {
+            return;
+        }
         if let Some(onclick) = onclick {
             onclick.call(event.clone());
         }
@@ -866,6 +862,7 @@ pub fn CarouselPrevious(
         IconButton {
             variant,
             size,
+            disabled: is_disabled,
             onclick: handle_click,
             attributes: merge(vec![base, attributes]),
             {children.unwrap_or_else(|| rsx! { Icon { icon: icons::ARROW_LEFT } })}
@@ -878,23 +875,23 @@ pub fn CarouselPrevious(
 pub fn CarouselNext(
     #[props(default)] variant: IconButtonVariant,
     #[props(default)] size: IconButtonSize,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Option<Element>,
 ) -> Element {
     let carousel = use_carousel();
-    let is_disabled = disabled || !(carousel.can_next)();
-    let mut base = attributes!(button {
+    let is_disabled = disabled() || !(carousel.can_next)();
+    let base = attributes!(button {
         "data-slot": "carousel-next",
         "data-part": "trigger",
         "aria-label": "Next slide",
         "data-stable-hit": "",
     });
-    if is_disabled {
-        base.push(Attribute::new("disabled", true, None, false));
-    }
     let handle_click = move |event: MouseEvent| {
+        if *disabled.peek() || !*carousel.can_next.peek() {
+            return;
+        }
         if let Some(onclick) = onclick {
             onclick.call(event.clone());
         }
@@ -906,6 +903,7 @@ pub fn CarouselNext(
         IconButton {
             variant,
             size,
+            disabled: is_disabled,
             onclick: handle_click,
             attributes: merge(vec![base, attributes]),
             {children.unwrap_or_else(|| rsx! { Icon { icon: icons::ARROW_RIGHT } })}
@@ -947,7 +945,7 @@ pub fn CarouselDots(
 pub fn CarouselDot(
     /// Zero-based target slide index.
     index: usize,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Option<Element>,
@@ -955,7 +953,7 @@ pub fn CarouselDot(
     let carousel = use_carousel();
     let count = (carousel.count)();
     let is_current = (carousel.current)() == index;
-    let is_disabled = disabled || index >= count;
+    let is_disabled = disabled() || index >= count;
     let base = attributes!(button {
         "data-slot": "carousel-dot",
         "data-part": "indicator",
@@ -966,6 +964,9 @@ pub fn CarouselDot(
         class: "v-carousel__dot",
     });
     let handle_click = move |event: MouseEvent| {
+        if *disabled.peek() || index >= *carousel.count.peek() {
+            return;
+        }
         if let Some(onclick) = onclick {
             onclick.call(event.clone());
         }

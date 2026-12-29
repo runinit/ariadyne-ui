@@ -83,16 +83,20 @@ fn open_menu_renders_roles_aria_states_adornments_and_submenu() {
                             }
                         }
                         DropdownMenuCheckboxItem {
-                            default_checked: true,
+                            default_checked: CheckboxState::Checked,
                             adornment_id: "Pin note",
                             "Pin note"
                         }
                         DropdownMenuCheckboxItem {
-                            default_checked: false,
+                            default_checked: CheckboxState::Unchecked,
                             "Show preview"
                         }
+                        DropdownMenuCheckboxItem {
+                            checked: CheckboxState::Indeterminate,
+                            "Select all"
+                        }
                         DropdownMenuSeparator {}
-                        DropdownMenuRadioGroup { default_value: "cozy".to_string(),
+                        DropdownMenuRadioGroup { default_value: "cozy",
                             DropdownMenuRadioItem { value: "cozy", "Cozy" }
                             DropdownMenuRadioItem { value: "compact", "Compact" }
                         }
@@ -148,8 +152,10 @@ fn open_menu_renders_roles_aria_states_adornments_and_submenu() {
             r#"role="menuitemcheckbox""#,
             r#"aria-checked="true""#,
             r#"aria-checked="false""#,
+            r#"aria-checked="mixed""#,
             r#"data-state="checked""#,
             r#"data-state="unchecked""#,
+            r#"data-state="indeterminate""#,
             r#"role="separator""#,
             r#"aria-orientation="horizontal""#,
             r#"data-slot="dropdown-menu-separator""#,

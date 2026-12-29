@@ -5,7 +5,7 @@
 //! [`Sticky`] and [`Padding`] from [`crate::position`] (re-exported at the crate UI root by
 //! `popover`).
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` rather than wrapping
+//! Per D5 and D6, this module uses the shared controlled state hook rather than wrapping
 //! `dioxus_primitives::tooltip::Tooltip`. The primitive wraps everything in an extra `<div>`,
 //! renders its trigger as a `<div>` with `tabindex="0"`, lacks [`TooltipProvider`], shared
 //! delay/skip-delay timing, `delayed-open`/`instant-open` states, hoverable grace-area transit,
@@ -13,6 +13,7 @@
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, timer};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -22,8 +23,7 @@ use crate::{
     position::{Align, Padding, PositionOptions, Rect, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
@@ -31,10 +31,9 @@ use web_sys::HtmlElement;
 const BROWSER: bool = true;
 const DEFAULT_DELAY_DURATION: f64 = 220.0;
 const DEFAULT_SKIP_DELAY_DURATION: f64 = 300.0;
-static NEXT_TOOLTIP_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// Visual surface variant for [`TooltipContent`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TooltipAppearance {
     /// Ink callout with a hairline connector pointing toward the trigger.
     Callout,
@@ -65,7 +64,7 @@ struct Point {
 
 /// Side of a rect through which the pointer exited.
 #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ExitSide {
     Top,
     Bottom,
@@ -409,7 +408,8 @@ pub fn TooltipProvider(
 #[component]
 pub fn Tooltip(
     /// Controlled open state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: Controlled<bool>,
     /// Initial open state when uncontrolled.
     #[props(default)]
     default_open: bool,
@@ -433,7 +433,7 @@ pub fn Tooltip(
     );
     let provider = existing_provider.unwrap_or(fallback_provider);
 
-    let id = use_hook(|| NEXT_TOOLTIP_ID.fetch_add(1, Ordering::Relaxed));
+    let id = crate::id::use_instance_uid();
     let default_content_id = use_hook(|| format!("cojeev-tooltip-{id}"));
     let custom_content_id = use_signal(|| None::<String>);
     let content_id =
@@ -458,7 +458,7 @@ pub fn Tooltip(
         }
         on_open_change.call(next);
     });
-    let (open, set_open) = use_controlled(open, default_open, wrapped_on_change);
+    let (open, set_open) = use_controlled_state(open, default_open, wrapped_on_change);
 
     // Keep provider state and other open tooltips in sync when controlled `open` changes externally.
     let mut prev_open = use_hook(|| CopyValue::new(default_open));

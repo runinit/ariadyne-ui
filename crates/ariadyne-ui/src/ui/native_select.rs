@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface treatment shared by form controls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldAppearance {
     /// Organic morphing outline.
     Contour,
@@ -28,7 +28,7 @@ impl FieldAppearance {
 }
 
 /// Colour emphasis of a [`NativeSelect`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NativeSelectVariant {
     /// Beige surface with subtle edge.
     #[default]
@@ -41,6 +41,9 @@ pub enum NativeSelectVariant {
 #[component]
 pub fn NativeSelect(
     #[props(default)] variant: NativeSelectVariant,
+    /// Disables native editing and focus.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Surface treatment (`editorial` disables morph motion).
     appearance: Option<FieldAppearance>,
     /// Corner radius override.
@@ -63,6 +66,9 @@ pub fn NativeSelect(
         "data-appearance": appearance.map(FieldAppearance::name),
         "data-motion": (appearance == Some(FieldAppearance::Editorial)).then_some("off"),
         "data-part": "root",
+        disabled: disabled(),
+        "data-disabled": disabled().then_some("true"),
+        "data-state": if disabled() { "disabled" } else { "rest" },
         size: size.map(|n| n.to_string()),
         onmounted: morph,
     });

@@ -10,7 +10,7 @@ use crate::ui::{
 };
 
 /// Arc geometry for [`RadialChart`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RadialChartVariant {
     /// Complete concentric rings spanning 360 degrees.
     #[default]

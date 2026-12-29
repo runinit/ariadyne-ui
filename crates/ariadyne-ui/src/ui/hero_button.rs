@@ -162,7 +162,7 @@ mod keyframes {
 }
 
 /// Semantic surface emphasis of a [`HeroButton`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HeroButtonVariant {
     /// The primary ink face, or the appearance's authored default palette.
     #[default]
@@ -203,7 +203,7 @@ impl HeroButtonVariant {
 }
 
 /// Height and text scale of a [`HeroButton`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HeroButtonSize {
     /// Compact 48px hero action.
     Sm,
@@ -233,7 +233,7 @@ impl HeroButtonSize {
 }
 
 /// Resting rim silhouette of a [`HeroButton`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HeroButtonShape {
     /// Restrained living contour.
     #[default]
@@ -252,7 +252,7 @@ impl HeroButtonShape {
 }
 
 /// Authored material and interaction treatment of a [`HeroButton`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HeroButtonAppearance {
     /// Shared living contour and drawing arrow.
     #[default]
@@ -476,7 +476,7 @@ pub fn HeroButton(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]
     r#type: ButtonType,
@@ -499,10 +499,8 @@ pub fn HeroButton(
     let attr_busy = attr_is_true(&attributes, "aria-busy");
     let attr_disabled = attr_is_true(&attributes, "aria-disabled");
     let blocked = use_memo(use_reactive(
-        (&disabled, &attr_busy, &attr_disabled),
-        move |(disabled, attr_busy, attr_disabled)| {
-            disabled || loading() || attr_busy || attr_disabled
-        },
+        (&attr_busy, &attr_disabled),
+        move |(attr_busy, attr_disabled)| disabled() || loading() || attr_busy || attr_disabled,
     ));
     let active = use_memo(move || !blocked() && (hovered() || focused()));
     let quiet = choreography().quiet;

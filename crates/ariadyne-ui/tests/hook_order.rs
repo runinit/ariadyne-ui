@@ -19,6 +19,7 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_effect"
             | "use_callback"
             | "use_context"
+            | "try_use_context"
             | "use_try_context"
             | "use_context_provider"
             | "use_hook"
@@ -33,6 +34,13 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_living_shader"
             | "use_guidance_motion"
             | "use_controlled"
+            | "use_controlled_state"
+            | "use_controlled_resettable"
+            | "use_form_reset"
+            | "use_picker_selection"
+            | "use_direction"
+            | "use_instance_id"
+            | "use_instance_uid"
             | "use_unique_id"
             | "use_mounted"
             | "use_on_destroy"
@@ -49,7 +57,11 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_theme_transition"
             | "use_number_motion"
             | "use_surface"
+            | "use_menu_direction"
+            | "use_menu_open"
             | "use_menu_open_focus"
+            | "use_menu_prefixed_id"
+            | "use_menu_uid"
             | "use_modal_lifecycle"
             | "use_window_pointerdown_capture"
     )
@@ -289,6 +301,7 @@ fn detects_hooks_after_early_return_and_in_branches() {
         fn InsideBranch(flag: bool) -> Element {
             if flag {
                 let _s = use_signal(|| 1);
+                let _id = crate::id::use_instance_id("field");
             }
             rsx! {}
         }
@@ -314,6 +327,11 @@ fn detects_hooks_after_early_return_and_in_branches() {
             Violation {
                 component: "InsideBranch".to_owned(),
                 hook: "use_signal".to_owned(),
+                reason: "hook called inside conditional branch or loop",
+            },
+            Violation {
+                component: "InsideBranch".to_owned(),
+                hook: "use_instance_id".to_owned(),
                 reason: "hook called inside conditional branch or loop",
             },
         ]

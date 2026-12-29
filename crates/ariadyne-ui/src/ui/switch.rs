@@ -1,6 +1,6 @@
 //! Binary toggle switch with capsule, rocker, and latch appearances.
 //!
-//! Uses [`dioxus_primitives::use_controlled`] directly instead of wrapping
+//! Uses `Controlled` directly instead of wrapping
 //! `dioxus_primitives::switch::Switch` because the primitive emits `data-disabled="false"`,
 //! unconditionally renders a sibling hidden `<input>`, suppresses Enter-key toggling, and drops
 //! duplicate listeners via `merge_attributes` (decisions D5/D6 and D12).
@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{EventTarget, KeyboardEventInit};
 
@@ -31,7 +31,7 @@ const FORWARDED_EVENTS: [&str; 6] = [
 const FORWARDED_KEY_EVENTS: [&str; 2] = ["keydown", "keyup"];
 
 /// Visual form of a [`Switch`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SwitchAppearance {
     /// Sliding circular thumb inside a pill track.
     #[default]
@@ -83,7 +83,8 @@ fn face_class(attributes: &[Attribute]) -> String {
 #[component]
 pub fn Switch(
     /// Controlled checked state.
-    checked: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    checked: crate::Controlled<bool>,
     /// Initial checked state when uncontrolled.
     #[props(default)]
     default_checked: bool,
@@ -99,6 +100,9 @@ pub fn Switch(
     /// Form field name; when set, renders a hidden checkbox input for native `FormData`.
     #[props(default, into)]
     name: Option<String>,
+    /// ID of an external form to associate with.
+    #[props(default, into)]
+    form: Option<String>,
     /// Form submission value (defaults to `"on"`).
     #[props(default = "on".to_string(), into)]
     value: String,
@@ -111,7 +115,11 @@ pub fn Switch(
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
 ) -> Element {
-    let (checked, set_checked) = use_controlled(checked, default_checked, on_checked_change);
+    let (checked, set_checked, reset) =
+        crate::controlled::use_controlled_resettable(checked, default_checked, on_checked_change);
+    let mut host = use_signal(|| None);
+    let mount = use_behaviour(move |el| host.set(Some(el)));
+    crate::form::use_form_reset(host.into(), form.clone(), reset);
     let choreography = use_choreography();
     let morph = use_morph(MorphCategory::Controls);
     let forward = use_behaviour(move |surface| -> Option<Vec<Listener>> {
@@ -171,6 +179,8 @@ pub fn Switch(
         r#type: "button",
         role: "switch",
         value: value.clone(),
+        form: form.clone(),
+        onmounted: mount,
         "aria-checked": if is_checked { "true" } else { "false" },
         "aria-required": required.then_some("true"),
         "data-slot": "switch",
@@ -181,10 +191,9 @@ pub fn Switch(
         "data-motion-quiet": quiet.then_some("true"),
         disabled: is_disabled,
         onclick: move |event: MouseEvent| {
-            if !*disabled.peek() {
-                if let Some(handler) = onclick {
-                    handler.call(event);
-                }
+            if *disabled.peek() { return; }
+            if let Some(handler) = onclick { handler.call(event.clone()); }
+            if !super::event_helpers::is_mouse_default_prevented(&event) {
                 set_checked.call(!*checked.peek());
             }
         },
@@ -240,6 +249,9 @@ pub fn Switch(
                 name,
                 value,
                 checked: is_checked,
+                initial_checked: cfg!(target_arch = "wasm32").then_some(is_checked),
+                form,
+                required,
                 disabled: is_disabled,
                 style: "transform: translateX(-100%); position: absolute; pointer-events: none; opacity: 0; margin: 0; width: 0; height: 0;",
             }

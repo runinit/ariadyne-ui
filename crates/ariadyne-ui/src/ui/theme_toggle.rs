@@ -156,7 +156,7 @@ pub fn ThemeToggle(
     responsive: bool,
     /// Disables the underlying switch button.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Optional click handler run before toggling the mode.
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,

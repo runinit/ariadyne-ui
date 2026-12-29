@@ -12,7 +12,7 @@ fn ssr_exposes_real_spinbutton_input_and_two_disabled_step_buttons() {
     let html = render(|| {
         rsx! {
             NumberInput {
-                value: Some(Some(0.2)),
+                value: Some(0.2),
                 aria_label: "Quantity",
                 disabled: true,
             }
@@ -72,7 +72,7 @@ fn quantity_and_scrub_presentations_render_bounds_labels_and_ticks() {
                 id: "scrub",
                 presentation: NumberInputPresentation::Scrub,
                 appearance: FieldAppearance::Contour,
-                value: Some(Some(24.5)),
+                value: Some(24.5),
                 min: 0.0,
                 max: 500.0,
                 step: 0.5,
@@ -124,7 +124,7 @@ fn readonly_invalid_empty_and_overrides_follow_contract() {
         rsx! {
             NumberInput {
                 id: "ro",
-                value: Some(Some(8.0)),
+                value: Some(8.0),
                 readonly: true,
                 aria_label: "Read only",
             }
@@ -137,7 +137,8 @@ fn readonly_invalid_empty_and_overrides_follow_contract() {
             }
             NumberInput {
                 id: "empty",
-                value: Some(None),
+                value: None::<f64>,
+                default_value: 42.0,
                 placeholder: "—",
                 aria_label: "Empty",
             }
@@ -152,10 +153,13 @@ fn readonly_invalid_empty_and_overrides_follow_contract() {
             r#"id="inv""#,
             r#"data-invalid="true""#,
             r#"aria-invalid="true""#,
-            r#"id="empty""#,
-            r#"placeholder="—""#,
-            r#"value="""#,
         ],
     );
-    assert_lacks(&html, &[r#"id="empty" aria-valuenow"#, "data-scrubbing"]);
+    assert_lacks(&html, &["data-scrubbing"]);
+    let empty = html
+        .split('<')
+        .find(|tag| tag.starts_with("input ") && tag.contains(r#"id="empty""#))
+        .expect("empty numeric input");
+    assert_has(empty, &[r#"placeholder="—""#, r#"value="""#]);
+    assert_lacks(empty, &["aria-valuenow"]);
 }

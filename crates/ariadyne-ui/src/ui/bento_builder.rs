@@ -13,7 +13,6 @@ use super::{
 use crate::{attributes::merge, motion::use_top_layer};
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use web_sys::HtmlElement;
 #[cfg(target_arch = "wasm32")]
@@ -26,8 +25,6 @@ use {
     wasm_bindgen::JsCast,
     web_sys::{FocusOptions, HtmlElement},
 };
-
-static NEXT_BENTO_BUILDER_ID: AtomicUsize = AtomicUsize::new(1);
 
 const ALL_SIDES: [BentoSide; 4] = [
     BentoSide::Left,
@@ -245,7 +242,7 @@ pub fn BentoBuilder(
     initial_variant: ReadSignal<BentoVariant>,
     /// Called with the updated [`BentoBuilderValue`] after each completed edit or history change.
     #[props(default)]
-    on_change: Option<EventHandler<BentoBuilderValue>>,
+    on_value_change: Option<EventHandler<BentoBuilderValue>>,
     /// Keydown handler forwarded alongside the builder's Escape cancellation handler.
     #[props(default)]
     onkeydown: Option<EventHandler<KeyboardEvent>>,
@@ -253,12 +250,7 @@ pub fn BentoBuilder(
     #[props(extends = GlobalAttributes, extends = div)]
     attributes: Vec<Attribute>,
 ) -> Element {
-    let uid = use_hook(|| {
-        format!(
-            "bento-builder-{}",
-            NEXT_BENTO_BUILDER_ID.fetch_add(1, Ordering::Relaxed)
-        )
-    });
+    let uid = crate::id::use_instance_id("bento-builder");
     let initial_entry = use_hook(|| HistoryEntry {
         layout: initial_layout.unwrap_or_else(default_bento_layout),
         variant: *initial_variant.peek(),
@@ -319,9 +311,9 @@ pub fn BentoBuilder(
         let cur = cursor();
         let entry = history.read()[cur].clone();
         if validate_bento(&entry.layout).is_none()
-            && let Some(on_change) = on_change
+            && let Some(on_value_change) = on_value_change
         {
-            on_change.call(entry.to_value());
+            on_value_change.call(entry.to_value());
         }
     });
 
@@ -1214,7 +1206,7 @@ pub fn BentoBuilder(
                     Input {
                         id: "{label_id}",
                         maxlength: "180",
-                        value: Some(current_label.clone()),
+                        value: current_label.clone(),
                         oninput: move |event: FormEvent| {
                             label.set(event.value());
                         },

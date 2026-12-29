@@ -162,10 +162,10 @@ pub fn PreviewBackgroundPicker(
     /// Choice marked as pressed.
     value: PreviewBackgroundVariant,
     /// Report the selected background before closing the popover.
-    on_change: Callback<PreviewBackgroundVariant>,
+    on_value_change: Callback<PreviewBackgroundVariant>,
     /// Prevent the picker from opening.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
 ) -> Element {
     let mut open = use_signal(|| false);
     let choice = |item: Background| {
@@ -174,6 +174,7 @@ pub fn PreviewBackgroundPicker(
         rsx! {
             Button {
                 key: "{id}",
+                disabled,
                 shape: ButtonShape::Card,
                 variant: ButtonVariant::Ghost,
                 class: "v-preview-background-picker__choice",
@@ -181,7 +182,7 @@ pub fn PreviewBackgroundPicker(
                 aria_pressed: if selected { "true" } else { "false" },
                 title: item.description(),
                 onclick: move |_| {
-                    on_change.call(item);
+                    on_value_change.call(item);
                     open.set(false);
                 },
                 span { class: "v-preview-background-picker__swatch", aria_hidden: "true",
@@ -204,16 +205,17 @@ pub fn PreviewBackgroundPicker(
     };
     rsx! {
         Popover {
-            open: Some(open()),
+            open,
             on_open_change: move |next| open.set(next),
             PopoverTrigger {
+                disabled,
                 r#as: Some(AsChild::new(move |slot: crate::Slot| rsx! {
                     Button {
                         size: ButtonSize::Sm,
                         variant: ButtonVariant::Ghost,
                         disabled,
                         attributes: merge(vec![slot.attributes, attributes!(button {
-                            title: if disabled { "Background is fixed here, or switch to Preview to change it." } else { "Choose a preview background" },
+                            title: if disabled() { "Background is fixed here, or switch to Preview to change it." } else { "Choose a preview background" },
                         })]),
                         {slot.children}
                     }
@@ -302,7 +304,7 @@ pub fn Preview(
                 BodySecondary { "{text}" }
             }
             Tabs {
-                value: Some(view()),
+                value: view,
                 on_value_change: move |next| view.set(next),
                 variant: TabsVariant::Pills,
                 class: "v-preview__frame",
@@ -321,7 +323,7 @@ pub fn Preview(
                         if show_background_picker {
                             PreviewBackgroundPicker {
                                 value: selected(),
-                                on_change: change,
+                                on_value_change: change,
                                 disabled: view() != "preview" || fixed,
                             }
                         }

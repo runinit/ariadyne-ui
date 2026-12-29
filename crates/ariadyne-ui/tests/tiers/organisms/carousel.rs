@@ -120,6 +120,27 @@ fn carousel_scrollbar_wraps_scroll_area_and_items() {
 }
 
 #[test]
+fn carousel_and_scroll_area_inherit_direction_from_the_provider() {
+    let html = render(|| {
+        rsx! {
+            DirectionProvider { dir: Direction::Rtl,
+                Carousel {
+                    CarouselContent { scrollbar: true, CarouselItem { "One" } }
+                }
+            }
+        }
+    });
+
+    for slot in [r#"data-slot="carousel""#, r#"data-slot="scroll-area""#] {
+        assert!(
+            html.split('>')
+                .any(|tag| tag.contains(slot) && tag.contains(r#"dir="rtl""#)),
+            "missing RTL direction on {slot} in {html}"
+        );
+    }
+}
+
+#[test]
 fn carousel_scrollbar_defaults_role_and_label() {
     let html = render(|| {
         rsx! {

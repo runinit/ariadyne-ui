@@ -1,8 +1,6 @@
 //! Curved wave-wipe scene transition from upstream `wave-wipe.tsx`.
 //! The root forwards caller attributes, including `onmounted` in place of React's ref.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
@@ -38,10 +36,7 @@ pub fn WaveWipe(
 ) -> Element {
     let active = active();
     let (mount, progress, _) = use_gallery_transition(active, duration, paused);
-    let id = use_hook(|| {
-        static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
-        format!("wave-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed))
-    });
+    let id = crate::id::use_instance_id("wave");
     use std::fmt::Write as _;
     let mut points = String::with_capacity(33 * 16);
     let settled = progress == 0.0 || progress == 1.0;

@@ -160,6 +160,7 @@ fn ring_without_table_describes_shares_and_accepts_custom_center() {
 #[test]
 fn dataset_and_expanded_table_have_accessible_labels() {
     let html = render(|| {
+        let disabled = use_signal(|| true);
         let options = vec![ChartDatasetOption {
             label: "Week".into(),
             value: "week".into(),
@@ -169,7 +170,7 @@ fn dataset_and_expanded_table_have_accessible_labels() {
             ..ChartDatum::new("Sun", None)
         }];
         rsx! {
-            ChartDatasetSelect { value: "week", options, disabled: true, on_value_change: |_| {} }
+            ChartDatasetSelect { value: "week", options, disabled, on_value_change: |_: String| {} }
             ChartDataTable { data, caption: "Minutes", visually_hidden: false }
         }
     });

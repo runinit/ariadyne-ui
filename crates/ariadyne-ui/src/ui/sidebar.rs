@@ -15,7 +15,7 @@ use crate::{
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
+use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shared open state provided by [`SidebarProvider`] or [`Sidebar`].
 #[derive(Clone, Copy)]
@@ -78,7 +78,8 @@ impl SidebarAppearance {
 #[component]
 pub fn SidebarProvider(
     /// Controlled expanded state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: crate::Controlled<bool>,
     /// Initial expanded state when uncontrolled.
     #[props(default = true)]
     default_open: bool,
@@ -87,7 +88,8 @@ pub fn SidebarProvider(
     on_open_change: Callback<bool>,
     children: Element,
 ) -> Element {
-    let (open, set_open) = use_controlled(open, default_open, on_open_change);
+    let (open, set_open) =
+        crate::controlled::use_controlled_state(open, default_open, on_open_change);
     use_context_provider(|| SidebarContext { open, set_open });
     children
 }
@@ -97,7 +99,8 @@ pub fn SidebarProvider(
 #[component]
 pub fn Sidebar(
     /// Controlled expanded state.
-    open: ReadSignal<Option<bool>>,
+    #[props(default, into)]
+    open: crate::Controlled<bool>,
     /// Initial expanded state when uncontrolled.
     #[props(default = true)]
     default_open: bool,
@@ -112,7 +115,7 @@ pub fn Sidebar(
     children: Element,
 ) -> Element {
     let parent = try_use_context::<SidebarContext>();
-    let reuse_parent = parent.is_some() && open().is_none() && on_open_change.is_none();
+    let reuse_parent = parent.is_some() && open.is_uncontrolled() && on_open_change.is_none();
     if reuse_parent {
         rsx! {
             SidebarRail { layout, appearance, attributes, {children} }
@@ -179,6 +182,9 @@ pub fn SidebarHeader(
 /// Button that toggles the enclosing [`Sidebar`]'s expanded and collapsed states.
 #[component]
 pub fn SidebarTrigger(
+    /// Disables the trigger and suppresses its click handler.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Runs before toggling. Call `event.prevent_default()` to keep the current state.
     onclick: Option<EventHandler<MouseEvent>>,
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
@@ -214,11 +220,12 @@ pub fn SidebarTrigger(
         Button {
             variant: ButtonVariant::Ghost,
             r#type: ButtonType::Button,
+            disabled,
             onclick: move |event: MouseEvent| {
                 if let Some(onclick) = onclick {
                     onclick.call(event.clone());
                 }
-                if !is_default_prevented(&event) {
+                if !super::event_helpers::is_mouse_default_prevented(&event) {
                     let next = !*sidebar.open.peek();
                     sidebar.set_open.call(next);
                 }
@@ -226,23 +233,6 @@ pub fn SidebarTrigger(
             attributes: merge(vec![base, attributes]),
             {content}
         }
-    }
-}
-
-fn is_default_prevented(event: &MouseEvent) -> bool {
-    if !event.default_action_enabled() {
-        return true;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        event
-            .data()
-            .downcast::<web_sys::MouseEvent>()
-            .is_some_and(|e| e.default_prevented())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }
 

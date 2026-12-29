@@ -3,7 +3,7 @@
 //! [`TableContainer`] composes [`ScrollArea`] with a horizontal [`ScrollBar`] and updates
 //! `data-scrollable` (`"more"` or `"end"`) whenever the viewport resizes, mutates, or scrolls.
 
-use super::{ScrollArea, ScrollAreaVariant, ScrollBar, ScrollDirection, ScrollOrientation};
+use super::{Direction, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation};
 use crate::{
     attributes::merge,
     motion::{
@@ -20,7 +20,7 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{HtmlElement, MutationObserver, MutationObserverInit};
 
 /// Visual composition preset applied to a [`Table`] via `data-appearance`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TableAppearance {
     /// Compact register with tighter row height and thin dividers.
     Ledger,
@@ -64,17 +64,15 @@ pub(crate) fn scrollable_state(
     })
 }
 
-fn extract_dir(attrs: &[Attribute]) -> ScrollDirection {
+fn extract_dir(attrs: &[Attribute]) -> Option<Direction> {
     attrs
         .iter()
         .rev()
         .find(|attr| attr.name == "dir")
         .and_then(|attr| match &attr.value {
-            AttributeValue::Text(s) if s.eq_ignore_ascii_case("rtl") => Some(ScrollDirection::Rtl),
-            AttributeValue::Text(s) if s.eq_ignore_ascii_case("ltr") => Some(ScrollDirection::Ltr),
+            AttributeValue::Text(s) => Direction::parse(s),
             _ => None,
         })
-        .unwrap_or(ScrollDirection::Ltr)
 }
 
 fn read_scroll_left(el: &web_sys::Element) -> f64 {

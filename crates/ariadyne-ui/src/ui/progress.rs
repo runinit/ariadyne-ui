@@ -216,7 +216,7 @@ pub(crate) fn organic_orbit_path(ratio: f64, energy: f64) -> String {
 }
 
 /// Surface variant of a [`Progress`] bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProgressVariant {
     /// Standard beige track.
     #[default]
@@ -228,7 +228,7 @@ pub enum ProgressVariant {
 }
 
 /// Height or diameter scale of a [`Progress`] bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProgressSize {
     /// Standard track thickness.
     #[default]
@@ -240,7 +240,7 @@ pub enum ProgressSize {
 }
 
 /// Visual geometry of a [`Progress`] bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProgressAppearance {
     /// Filled organic pill band.
     #[default]
@@ -360,8 +360,8 @@ struct OrganicController {
 #[component]
 pub fn Progress(
     /// Current measured value. Omit or pass `None` when completion is unavailable.
-    #[props(default)]
-    value: ReadSignal<Option<f64>>,
+    #[props(default, into)]
+    value: crate::Controlled<Option<f64>>,
     /// Maximum value of the range. Defaults to `100.0`.
     #[props(default = 100.0)]
     max: f64,
@@ -382,7 +382,12 @@ pub fn Progress(
     } else {
         100.0
     };
-    let supplied = value().filter(|v| v.is_finite());
+    let supplied = match value {
+        crate::Controlled::Uncontrolled => None,
+        crate::Controlled::Value(value) => value,
+        crate::Controlled::Signal(value) => value(),
+    }
+    .filter(|v| v.is_finite());
     let current = supplied.map(|v| v.clamp(0.0, total));
     let unavailable = variant == ProgressVariant::Unavail || current.is_none();
     let ratio = if unavailable {

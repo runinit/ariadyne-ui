@@ -6,6 +6,11 @@
 mod attributes;
 #[cfg(feature = "primitives")]
 pub mod blocks;
+mod controlled;
+#[cfg(feature = "primitives")]
+mod form;
+#[cfg(feature = "primitives")]
+mod id;
 pub mod motion;
 pub mod position;
 mod styles;
@@ -14,10 +19,12 @@ pub mod theme;
 pub mod ui;
 
 pub use attributes::{AsChild, Slot};
+pub use controlled::Controlled;
 pub use styles::AriadyneStyles;
 
 /// Common crate-level types, theme helpers, block module, and stylesheet component for quick imports.
 pub mod prelude {
+    pub use crate::Controlled;
     pub use crate::attributes::{AsChild, Slot};
     #[cfg(feature = "primitives")]
     pub use crate::blocks;
@@ -34,6 +41,11 @@ pub mod prelude {
         ThemeScopePresentation, ThemeSpec, ThemeStorage, ThemeSurfaces, ThemeVariant, use_theme,
         use_theme_scope_presentation,
     };
+    #[cfg(feature = "overlays")]
+    pub use crate::ui::ToastLifetime;
     #[cfg(feature = "primitives")]
-    pub use crate::ui::{ChangeDirection, ChangeIndicator, NumericAlign, NumericText, NumericTone};
+    pub use crate::ui::{
+        CalendarSelection, ChangeDirection, ChangeIndicator, Direction, NumericAlign, NumericText,
+        NumericTone, SliderRange,
+    };
 }

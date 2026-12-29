@@ -22,7 +22,7 @@ const TYPING_DELAY_STEP_MS: f64 = 140.0;
 const TYPING_REST_OPACITY: f64 = 0.65;
 
 /// Sender alignment of a [`BubbleRow`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BubbleRowVariant {
     /// Incoming message row aligned to the inline start.
     #[default]
@@ -41,7 +41,7 @@ impl BubbleRowVariant {
 }
 
 /// Visual presentation of a [`BubbleContent`] surface.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BubbleContentVariant {
     /// Incoming message bubble surface.
     #[default]
@@ -257,7 +257,7 @@ pub fn BubbleReaction(
     loading: ReadSignal<bool>,
     /// Replaces the spinner shown while loading.
     loading_indicator: Option<Element>,
-    #[props(default)] disabled: bool,
+    #[props(default)] disabled: ReadSignal<bool>,
     /// The native button type. Use [`ButtonType::Submit`] inside a form.
     #[props(default)]
     r#type: ButtonType,

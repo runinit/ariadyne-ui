@@ -4,9 +4,9 @@
 //! [`NavigationMenuGroup`], [`NavigationMenuIndicator`], [`NavigationMenuItem`],
 //! [`NavigationMenuLabel`], [`NavigationMenuLink`], [`NavigationMenuList`],
 //! [`NavigationMenuTrigger`], and [`NavigationMenuViewport`], plus [`NavigationMenuAppearance`],
-//! [`NavigationMenuDir`], and [`NavigationMenuOrientation`].
+//! [`enum@Direction`], and [`NavigationMenuOrientation`].
 //!
-//! Per D5 and D6, this module uses `dioxus_primitives::use_controlled` directly rather than
+//! Per D5 and D6, this module uses the shared controlled state hook directly rather than
 //! wrapping `dioxus_primitives::navbar::Navbar` so the DOM, `data-*` attributes, hover delays,
 //! directional `data-motion`, focus proxy, indicator track, and viewport measurement match
 //! Radix `@radix-ui/react-navigation-menu` and upstream `navigation-menu.css`.
@@ -22,7 +22,9 @@
 //!   `LiveLane` (`opacity` and `scale`) and `use_flow_appearance` (`Fade`).
 //! - `NavigationMenuSub` is omitted because it is not listed in the inventory exports.
 
+use super::Direction;
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
+use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -44,23 +46,16 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use dioxus_primitives::dioxus_attributes::attributes;
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, HtmlElement, Node};
 
 const CLOSE_DELAY_MS: f64 = 150.0;
 const VISUALLY_HIDDEN_STYLE: &str = "position:absolute;border:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;word-wrap:normal";
 
-static NEXT_NAV_ID: AtomicUsize = AtomicUsize::new(1);
-static NEXT_ITEM_ID: AtomicUsize = AtomicUsize::new(1);
-
 /// Layout orientation of a [`NavigationMenu`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NavigationMenuOrientation {
     /// Stacked vertical rail (upstream default).
     #[default]
@@ -78,27 +73,8 @@ impl NavigationMenuOrientation {
     }
 }
 
-/// Writing direction controlling arrow navigation and directional `data-motion`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NavigationMenuDir {
-    /// Left-to-right.
-    #[default]
-    Ltr,
-    /// Right-to-left.
-    Rtl,
-}
-
-impl NavigationMenuDir {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-}
-
 /// Visual layout treatment of a [`NavigationMenu`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NavigationMenuAppearance {
     /// Visible grouped destination index.
     Directory,
@@ -118,7 +94,7 @@ impl NavigationMenuAppearance {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum FocusStep {
     Next,
     Prev,
@@ -140,13 +116,13 @@ fn open_state_str(open: bool) -> &'static str {
 
 fn motion_direction(
     items: &[String],
-    dir: NavigationMenuDir,
+    dir: Direction,
     current: &str,
     previous: &str,
     item_value: &str,
 ) -> Option<&'static str> {
     let mut ordered: Vec<&str> = items.iter().map(String::as_str).collect();
-    if dir == NavigationMenuDir::Rtl {
+    if dir == Direction::Rtl {
         ordered.reverse();
     }
     let index = ordered.iter().position(|v| *v == current);
@@ -193,30 +169,26 @@ fn key_dismissed_str(key: &str) -> Option<bool> {
     }
 }
 
-fn entry_key_matches(
-    orientation: NavigationMenuOrientation,
-    dir: NavigationMenuDir,
-    key: &Key,
-) -> bool {
+fn entry_key_matches(orientation: NavigationMenuOrientation, dir: Direction, key: &Key) -> bool {
     match (orientation, dir) {
         (NavigationMenuOrientation::Horizontal, _) => *key == Key::ArrowDown,
-        (NavigationMenuOrientation::Vertical, NavigationMenuDir::Ltr) => *key == Key::ArrowRight,
-        (NavigationMenuOrientation::Vertical, NavigationMenuDir::Rtl) => *key == Key::ArrowLeft,
+        (NavigationMenuOrientation::Vertical, Direction::Ltr) => *key == Key::ArrowRight,
+        (NavigationMenuOrientation::Vertical, Direction::Rtl) => *key == Key::ArrowLeft,
     }
 }
 
-fn focus_group_step(dir: NavigationMenuDir, key: &Key) -> Option<FocusStep> {
+fn focus_group_step(dir: Direction, key: &Key) -> Option<FocusStep> {
     match key {
         Key::Home => Some(FocusStep::First),
         Key::End => Some(FocusStep::Last),
         Key::ArrowDown => Some(FocusStep::Next),
         Key::ArrowUp => Some(FocusStep::Prev),
-        Key::ArrowRight => Some(if dir == NavigationMenuDir::Rtl {
+        Key::ArrowRight => Some(if dir == Direction::Rtl {
             FocusStep::Prev
         } else {
             FocusStep::Next
         }),
-        Key::ArrowLeft => Some(if dir == NavigationMenuDir::Rtl {
+        Key::ArrowLeft => Some(if dir == Direction::Rtl {
             FocusStep::Next
         } else {
             FocusStep::Prev
@@ -389,7 +361,7 @@ struct NavigationMenuContext {
     on_content_enter: Callback<()>,
     on_content_leave: Callback<()>,
     orientation: ReadSignal<NavigationMenuOrientation>,
-    dir: ReadSignal<NavigationMenuDir>,
+    dir: Memo<Direction>,
     root_el: Signal<Option<HtmlElement>>,
     has_viewport: Signal<bool>,
     item_order: Signal<Vec<String>>,
@@ -415,20 +387,21 @@ struct NavigationItemContext {
 /// directional transitions, and keyboard navigation.
 #[component]
 pub fn NavigationMenu(
-    /// Controlled active item value (`""` when all panels are closed).
-    value: ReadSignal<Option<String>>,
+    /// Controlled active item value (`None` when all panels are closed).
+    #[props(default, into)]
+    value: Controlled<Option<String>>,
     /// Initial active item value when uncontrolled.
-    #[props(default)]
-    default_value: String,
+    #[props(default, into)]
+    default_value: Option<String>,
     /// Called whenever the active item value changes.
     #[props(default)]
-    on_value_change: Callback<String>,
+    on_value_change: Callback<Option<String>>,
     /// Layout orientation (`vertical` by default).
     #[props(default)]
     orientation: ReadSignal<NavigationMenuOrientation>,
     /// Writing direction (`ltr` by default).
     #[props(default)]
-    dir: ReadSignal<NavigationMenuDir>,
+    dir: Option<Direction>,
     /// Visual layout treatment (`directory`, `shelf`, or `compact`).
     #[props(default)]
     appearance: Option<NavigationMenuAppearance>,
@@ -441,10 +414,8 @@ pub fn NavigationMenu(
     #[props(extends = GlobalAttributes, extends = nav)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let base_id = use_hook(|| {
-        let id = NEXT_NAV_ID.fetch_add(1, Ordering::Relaxed);
-        format!("cojeev-nav-{id}")
-    });
+    let dir = super::menu_shared::use_menu_direction(dir);
+    let base_id = crate::id::use_instance_id("cojeev-nav");
     let base_id = use_memo(move || base_id.clone());
 
     let mut dismissed = use_hook(|| CopyValue::new(false));
@@ -456,7 +427,9 @@ pub fn NavigationMenu(
     });
 
     let timers_for_change = timers.clone();
-    let wrapped_on_change = use_callback(move |next: String| {
+    let (selection, change) = use_controlled_state(value, default_value, on_value_change);
+    let raw_value = use_memo(move || selection().unwrap_or_default());
+    let set_value = use_callback(move |next: String| {
         let (accept, next_dismissed) = should_accept_value_change(&next, *dismissed.peek());
         dismissed.set(next_dismissed);
         if !accept {
@@ -477,10 +450,9 @@ pub fn NavigationMenu(
                 }));
             }
         }
-        on_value_change.call(next);
+        change.call(is_open.then_some(next));
     });
 
-    let (raw_value, set_value) = use_controlled(value, default_value, wrapped_on_change);
     let mut previous_value = use_signal(|| raw_value.peek().clone());
     let mut tracked_current = use_hook(|| CopyValue::new(raw_value.peek().clone()));
     let mut last_open_trigger = use_signal(|| None::<HtmlElement>);
@@ -511,14 +483,6 @@ pub fn NavigationMenu(
         }
     });
 
-    let apply_value = use_callback(move |next: String| {
-        let (accept, next_dismissed) = should_accept_value_change(&next, *dismissed.peek());
-        dismissed.set(next_dismissed);
-        if accept {
-            set_value.call(next);
-        }
-    });
-
     let set_dismissed = use_callback(move |flag: bool| {
         dismissed.set(flag);
     });
@@ -545,7 +509,7 @@ pub fn NavigationMenu(
         let timers = timers.clone();
         move |item_value: String| {
             timers.borrow_mut().close = None;
-            apply_value.call(item_value);
+            set_value.call(item_value);
         }
     });
 
@@ -566,7 +530,7 @@ pub fn NavigationMenu(
                 let timers_inner = timers.clone();
                 timers.borrow_mut().open = Some(timer::after(delay_duration, move || {
                     timers_inner.borrow_mut().close = None;
-                    apply_value.call(item_value);
+                    set_value.call(item_value);
                 }));
             }
         }
@@ -821,10 +785,7 @@ pub fn NavigationMenuItem(
     children: Element,
 ) -> Element {
     let mut ctx = use_context::<NavigationMenuContext>();
-    let auto_id = use_hook(|| {
-        let id = NEXT_ITEM_ID.fetch_add(1, Ordering::Relaxed);
-        format!("nav-item-{id}")
-    });
+    let auto_id = crate::id::use_instance_id("nav-item");
     let item_value = use_memo(move || {
         value
             .as_deref()
@@ -1018,7 +979,7 @@ pub fn NavigationMenuLabel(
 pub fn NavigationMenuTrigger(
     /// Disables pointer and keyboard activation.
     #[props(default)]
-    disabled: bool,
+    disabled: ReadSignal<bool>,
     /// Optional adornment override (`None` = auto adornment unless `has_visual` is `true`).
     #[props(default)]
     adornment: Option<ItemAdornmentValue>,
@@ -1124,11 +1085,11 @@ pub fn NavigationMenuTrigger(
         id: trig_id(),
         class: "v-nav__item",
         r#type: "button",
-        disabled: disabled,
+        disabled: disabled(),
         "data-slot": "navigation-menu-trigger",
         "data-part": "trigger",
         "data-radix-collection-item": "",
-        "data-disabled": disabled.then_some("true"),
+        "data-disabled": disabled().then_some("true"),
         "data-state": open_state_str(open),
         "aria-expanded": if open { "true" } else { "false" },
         "aria-controls": open.then_some(cont_id()),
@@ -1138,11 +1099,12 @@ pub fn NavigationMenuTrigger(
             item_ctx.was_escape_close.set(false);
         },
         onpointermove: move |event: Event<PointerData>| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onpointermove.as_ref() {
                 handler.call(event.clone());
             }
             if event.data().pointer_type() != "mouse"
-                || disabled
+                || super::event_helpers::is_pointer_default_prevented(&event)
                 || *was_click_close.peek()
                 || *item_ctx.was_escape_close.peek()
                 || *has_pointer_move_opened.peek()
@@ -1153,20 +1115,22 @@ pub fn NavigationMenuTrigger(
             has_pointer_move_opened.set(true);
         },
         onpointerleave: move |event: Event<PointerData>| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onpointerleave.as_ref() {
                 handler.call(event.clone());
             }
-            if event.data().pointer_type() != "mouse" || disabled {
+            if event.data().pointer_type() != "mouse" || super::event_helpers::is_pointer_default_prevented(&event) {
                 return;
             }
             ctx.on_trigger_leave.call(());
             has_pointer_move_opened.set(false);
         },
         onclick: move |event: Event<MouseData>| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onclick.as_ref() {
                 handler.call(event.clone());
             }
-            if disabled {
+            if is_mouse_default_prevented(&event) {
                 return;
             }
             let was_open = *is_open.peek();
@@ -1174,6 +1138,7 @@ pub fn NavigationMenuTrigger(
             was_click_close.set(was_open);
         },
         onkeydown: move |event: Event<KeyboardData>| {
+            if *disabled.peek() { return; }
             if let Some(handler) = onkeydown.as_ref() {
                 handler.call(event.clone());
             }
@@ -1222,6 +1187,7 @@ pub fn NavigationMenuTrigger(
                 style: VISUALLY_HIDDEN_STYLE,
                 onmounted: on_proxy_mount,
                 onfocus: move |event: Event<FocusData>| {
+            if *disabled.peek() { return; }
                     if !BROWSER {
                         return;
                     }
@@ -1901,40 +1867,34 @@ mod tests {
         let items = vec!["a".to_string(), "b".to_string(), "c".to_string()];
         // LTR moving forward a -> c
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "c", "a", "c"),
+            motion_direction(&items, Direction::Ltr, "c", "a", "c"),
             Some("from-end")
         );
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "c", "a", "a"),
+            motion_direction(&items, Direction::Ltr, "c", "a", "a"),
             Some("to-start")
         );
         // LTR moving backward c -> a
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "a", "c", "a"),
+            motion_direction(&items, Direction::Ltr, "a", "c", "a"),
             Some("from-start")
         );
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "a", "c", "c"),
+            motion_direction(&items, Direction::Ltr, "a", "c", "c"),
             Some("to-end")
         );
         // RTL reverses order
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Rtl, "c", "a", "c"),
+            motion_direction(&items, Direction::Rtl, "c", "a", "c"),
             Some("from-start")
         );
         assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Rtl, "c", "a", "a"),
+            motion_direction(&items, Direction::Rtl, "c", "a", "a"),
             Some("to-end")
         );
         // Opening from closed or closing to closed yields None
-        assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "a", "", "a"),
-            None
-        );
-        assert_eq!(
-            motion_direction(&items, NavigationMenuDir::Ltr, "", "a", "a"),
-            None
-        );
+        assert_eq!(motion_direction(&items, Direction::Ltr, "a", "", "a"), None);
+        assert_eq!(motion_direction(&items, Direction::Ltr, "", "a", "a"), None);
     }
 
     #[test]
@@ -1956,38 +1916,38 @@ mod tests {
     fn entry_key_and_focus_steps_respect_orientation_and_dir() {
         assert!(entry_key_matches(
             NavigationMenuOrientation::Horizontal,
-            NavigationMenuDir::Ltr,
+            Direction::Ltr,
             &Key::ArrowDown
         ));
         assert!(entry_key_matches(
             NavigationMenuOrientation::Vertical,
-            NavigationMenuDir::Ltr,
+            Direction::Ltr,
             &Key::ArrowRight
         ));
         assert!(entry_key_matches(
             NavigationMenuOrientation::Vertical,
-            NavigationMenuDir::Rtl,
+            Direction::Rtl,
             &Key::ArrowLeft
         ));
         assert!(!entry_key_matches(
             NavigationMenuOrientation::Vertical,
-            NavigationMenuDir::Ltr,
+            Direction::Ltr,
             &Key::ArrowLeft
         ));
         assert_eq!(
-            focus_group_step(NavigationMenuDir::Ltr, &Key::ArrowRight),
+            focus_group_step(Direction::Ltr, &Key::ArrowRight),
             Some(FocusStep::Next)
         );
         assert_eq!(
-            focus_group_step(NavigationMenuDir::Rtl, &Key::ArrowRight),
+            focus_group_step(Direction::Rtl, &Key::ArrowRight),
             Some(FocusStep::Prev)
         );
         assert_eq!(
-            focus_group_step(NavigationMenuDir::Ltr, &Key::Home),
+            focus_group_step(Direction::Ltr, &Key::Home),
             Some(FocusStep::First)
         );
         assert_eq!(
-            focus_group_step(NavigationMenuDir::Ltr, &Key::End),
+            focus_group_step(Direction::Ltr, &Key::End),
             Some(FocusStep::Last)
         );
     }

@@ -120,7 +120,7 @@ fn as_child_inline_mode_and_caller_overrides() {
     let html = render(|| {
         rsx! {
             TooltipProvider {
-                Tooltip { open: Some(true),
+                Tooltip { open: true,
                     TooltipTrigger {
                         r#as: |slot: Slot| rsx! { a { href: "#help", ..slot.attributes, {slot.children} } },
                         "Help"

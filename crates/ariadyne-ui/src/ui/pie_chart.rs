@@ -9,7 +9,7 @@ use crate::ui::{
 };
 
 /// Visual geometry of a [`PieChart`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PieChartVariant {
     /// Solid proportional wedges from the center.
     #[default]

@@ -22,7 +22,9 @@ fn items() -> Vec<AccordionGalleryItem> {
 
 #[test]
 fn invalid_controlled_index_keeps_one_story_open() {
-    let html = render(|| rsx! { AccordionGallery { items: items(), selected_index: 99 } });
+    let app = || rsx! { AccordionGallery { items: items(), selected_index: 99 } };
+    let html = render(app);
+    let second_render = render(app);
     assert_eq!(html.matches(r#"aria-expanded="true""#).count(), 1);
     assert_eq!(html.matches(" hidden=true").count(), 1, "{html}");
     assert_eq!(html.matches(r#"data-selected="true""#).count(), 1);
@@ -48,6 +50,7 @@ fn invalid_controlled_index_keeps_one_story_open() {
         let controls = panel.split_once("aria-controls=\"").unwrap().1;
         let target = controls.split_once('"').unwrap().0;
         assert!(panel.contains(&format!("id=\"{target}\"")));
+        assert!(second_render.contains(&format!("aria-controls=\"{target}\"")));
     }
 }
 

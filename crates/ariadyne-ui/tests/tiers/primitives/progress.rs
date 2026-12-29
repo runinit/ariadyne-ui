@@ -11,7 +11,7 @@ fn progress_exposes_progressbar_range_and_unavailable_state() {
     let determinate = render(|| {
         rsx! {
             Progress {
-                value: 45.0,
+                value: Some(45.0),
                 max: 100.0,
                 appearance: ProgressAppearance::Orbit,
                 aria_label: "Upload",
@@ -48,7 +48,7 @@ fn progress_exposes_progressbar_range_and_unavailable_state() {
 fn progress_supports_custom_indicator_children() {
     let html = render(|| {
         rsx! {
-            Progress { value: 60.0,
+            Progress { value: Some(60.0),
                 ProgressIndicator { style: "--p:60%;--c:var(--v-pink)" }
             }
         }

@@ -49,6 +49,9 @@ fn utf16_len(value: &str) -> usize {
 /// Styled native `<textarea>` control with optional field appearance and corner radius.
 #[component]
 pub fn Textarea(
+    /// Disables native editing and focus.
+    #[props(default)]
+    disabled: ReadSignal<bool>,
     /// Surface treatment (`contour`, `editorial`, or `inset`).
     appearance: Option<FieldAppearance>,
     /// Corner radius override via `--v-control-radius`.
@@ -57,8 +60,8 @@ pub fn Textarea(
     #[props(default)]
     surface: Option<SurfaceStyle>,
     /// Controlled text value. Omit for an uncontrolled `<textarea>`.
-    #[props(default)]
-    value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    value: crate::Controlled<String>,
     /// Called on every input edit.
     oninput: Option<EventHandler<FormEvent>>,
     /// Called when the textarea commits a change.
@@ -82,34 +85,25 @@ pub fn Textarea(
         }
     });
 
-    let mut prev_value = use_hook(|| CopyValue::new(None::<Option<String>>));
-    use_effect(move || {
-        let current = value();
-        let (should_update, changed) = {
-            let prev = prev_value.peek();
-            match prev.as_ref() {
-                None => (true, false),
-                Some(prev) if *prev == current => (false, false),
-                Some(_) => (true, true),
-            }
-        };
-        if should_update {
-            prev_value.set(Some(current));
-        }
-        if changed
+    let current_value = super::input::controlled_text(value);
+    let mut mounted = use_hook(|| CopyValue::new(false));
+    use_effect(use_reactive(&current_value, move |_| {
+        if *mounted.peek()
             && let Some(mut ctx) = scroll_ctx
             && let Ok(mut refresh) = ctx.refresh.try_write()
         {
             *refresh = refresh.wrapping_add(1);
         }
-    });
-
-    let current_value = value();
+        mounted.set(true);
+    }));
     let mut base = attributes!(textarea {
         class: "v-textarea",
         "data-slot": "textarea",
         "data-appearance": appearance.map(FieldAppearance::name),
         "data-part": "root",
+        disabled: disabled(),
+        "data-disabled": disabled().then_some("true"),
+        "data-state": if disabled() { "disabled" } else { "rest" },
         onmounted: mount,
     });
     if let Some(ref text) = current_value {
