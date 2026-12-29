@@ -1,17 +1,11 @@
-//! Global palette and contrast preferences with a reusable controls panel and header menu.
+//! Theme palette and contrast preferences with a reusable controls panel and header menu.
 //!
-//! Exports [`AppearanceControls`], [`AppearanceMenu`], [`AppearanceProvider`],
-//! [`AppearanceSettings`], [`Palette`], [`PaletteName`], [`appearance_tokens`],
-//! [`default_appearance`], [`normalize_appearance`], and [`palettes`].
+//! Exports [`AppearanceControls`], [`AppearanceMenu`], and [`AppearanceProvider`].
 //!
-//! Mount [`AppearanceProvider`] once above the application so computed tokens also reach
-//! portalled overlays.
+//! Powered directly by [`crate::theme`] data-driven [`ThemeSpec`] / [`ThemePreferences`] types,
+//! supporting the six built-in Cojeev palettes, Rosé Pine (Dawn / Main / Moon), and arbitrary
+//! caller-supplied custom themes.
 
-use super::appearance_tokens::find_palette;
-pub use super::appearance_tokens::{
-    AppearanceSettings, Palette, PaletteName, appearance_tokens, default_appearance,
-    normalize_appearance, palettes,
-};
 use super::{
     Align, AnimatedIcon, Button, ButtonSize, ButtonVariant, ItemAdornmentValue, Label, Popover,
     PopoverContent, PopoverTrigger, ScrollAreaList, Select, SelectContent, SelectItem,
@@ -20,16 +14,17 @@ use super::{
 };
 use crate::{
     attributes::{Slot, merge},
-    motion::geometry::js_round,
+    motion::{geometry::js_round, theme_transition::ThemeMode},
+    theme::{
+        ThemeContext, ThemePreferences, ThemeScopePresentation, ThemeSpec, ThemeStorage,
+        builtin_themes, fallback_resolved, find_theme, load_browser_preferences, resolve_effective,
+        save_browser_preferences, use_theme,
+    },
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-#[cfg(target_arch = "wasm32")]
-const STORAGE_KEY: &str = "cojeev-appearance";
-#[cfg(target_arch = "wasm32")]
-const SETTINGS_EVENT: &str = "cojeev:appearance-settings";
 const SWATCH_SHAPES: [ShapeName; 4] = [
     ShapeName::PebbleSoft,
     ShapeName::CloverSoft,
@@ -40,248 +35,333 @@ static NEXT_APPEARANCE_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use super::{
-        AppearanceSettings, SETTINGS_EVENT, STORAGE_KEY, appearance_tokens, default_appearance,
-        normalize_appearance,
+    use crate::{
+        motion::{
+            browser::dom::{self, Listener, Mutations, StyleExt},
+            theme_transition::ThemeMode,
+        },
+        theme::{LEGACY_APPEARANCE_STORAGE_KEY, THEME_STORAGE_KEY},
     };
-    use crate::motion::browser::dom::{self, Listener, Mutations, StyleExt};
     use std::{cell::RefCell, rc::Rc};
-    use wasm_bindgen::{JsCast, closure::Closure};
     use web_sys::{Event, StorageEvent};
 
-    thread_local! {
-        static SNAPSHOT: RefCell<Option<AppearanceSettings>> = const { RefCell::new(None) };
+    pub(super) const SETTINGS_EVENT: &str = "ariadyne:theme-settings";
+
+    pub(super) fn read_document_mode() -> ThemeMode {
+        dom::root()
+            .and_then(|root| root.get_attribute("data-mode"))
+            .and_then(|mode| ThemeMode::parse(&mode))
+            .unwrap_or(ThemeMode::Light)
     }
 
-    fn read_storage() -> AppearanceSettings {
-        let raw = dom::window()
-            .and_then(|w| w.local_storage().ok().flatten())
-            .and_then(|s| s.get_item(STORAGE_KEY).ok().flatten());
-        let Some(text) = raw else {
-            return default_appearance();
-        };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-            return default_appearance();
-        };
-        let Some(map) = value.as_object() else {
-            return default_appearance();
-        };
-        let palette = map.get("palette").and_then(serde_json::Value::as_str);
-        let contrast = map.get("contrast").and_then(serde_json::Value::as_f64);
-        normalize_appearance(palette, contrast)
-    }
-
-    pub(super) fn get_snapshot() -> AppearanceSettings {
-        SNAPSHOT.with(|cell| {
-            if let Some(current) = *cell.borrow() {
-                return current;
-            }
-            let next = read_storage();
-            *cell.borrow_mut() = Some(next);
-            next
-        })
-    }
-
-    pub(super) fn clear_snapshot() {
-        SNAPSHOT.with(|cell| {
-            *cell.borrow_mut() = None;
-        });
-    }
-
-    pub(super) fn set_appearance(value: AppearanceSettings) {
-        let normalized = normalize_appearance(Some(value.palette.id()), Some(value.contrast));
-        SNAPSHOT.with(|cell| {
-            *cell.borrow_mut() = Some(normalized);
-        });
-        if let Some(storage) = dom::window().and_then(|w| w.local_storage().ok().flatten()) {
-            let json = serde_json::json!({
-                "palette": normalized.palette.id(),
-                "contrast": normalized.contrast,
-            });
-            let _ = storage.set_item(STORAGE_KEY, &json.to_string());
-        }
-        dispatch_window_event(SETTINGS_EVENT);
-    }
-
-    fn dispatch_window_event(name: &str) {
-        if let (Some(window), Ok(event)) = (dom::window(), Event::new(name)) {
+    pub(super) fn dispatch_settings_event() {
+        if let (Some(window), Ok(event)) = (dom::window(), Event::new(SETTINGS_EVENT)) {
             let _ = window.dispatch_event(&event);
         }
     }
 
-    pub(super) fn subscribe(on_change: impl FnMut() + 'static) -> Vec<Listener> {
+    pub(super) fn dispatch_palette_events() {
+        if let Some(window) = dom::window() {
+            for name in ["v-palette", "cojeev:appearancechange"] {
+                if let Ok(event) = Event::new(name) {
+                    let _ = window.dispatch_event(&event);
+                }
+            }
+        }
+    }
+
+    pub(super) fn subscribe_mode(
+        mut on_mode: impl FnMut(ThemeMode) + 'static,
+    ) -> Option<Mutations> {
+        let root = dom::root()?;
+        let obs_root = root.clone();
+        let observer = Mutations::new(move |_| {
+            let next = obs_root
+                .get_attribute("data-mode")
+                .and_then(|mode| ThemeMode::parse(&mode))
+                .unwrap_or(ThemeMode::Light);
+            on_mode(next);
+        });
+        if let Some(ref obs) = observer {
+            obs.attributes(&root, &["data-mode"]);
+        }
+        observer
+    }
+
+    pub(super) fn subscribe_storage(
+        storage_key: String,
+        on_change: impl FnMut() + 'static,
+    ) -> Vec<Listener> {
         let Some(window) = dom::window() else {
             return Vec::new();
         };
-        let callback = Rc::new(RefCell::new(on_change));
-        let settings_cb = Rc::clone(&callback);
+        let cb = Rc::new(RefCell::new(on_change));
+        let settings_cb = Rc::clone(&cb);
         let settings_listener = dom::listen::<Event>(&window, SETTINGS_EVENT, move |_| {
             settings_cb.borrow_mut()();
         });
-        let storage_cb = Rc::clone(&callback);
+        let storage_cb = Rc::clone(&cb);
         let storage_listener = dom::listen::<StorageEvent>(&window, "storage", move |event| {
             let key = event.key();
-            if key.is_none() || key.as_deref() == Some(STORAGE_KEY) {
-                clear_snapshot();
+            if key.is_none()
+                || key.as_deref() == Some(storage_key.as_str())
+                || key.as_deref() == Some(THEME_STORAGE_KEY)
+                || key.as_deref() == Some(LEGACY_APPEARANCE_STORAGE_KEY)
+            {
                 storage_cb.borrow_mut()();
             }
         });
         vec![settings_listener, storage_listener]
     }
 
-    type RafCallback = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
-
-    pub(super) struct ProviderGuard {
+    pub(super) struct RootStyleGuard {
         previous: Rc<RefCell<Vec<(&'static str, String)>>>,
-        frame_id: Rc<RefCell<Option<i32>>>,
-        _raf_cb: RafCallback,
-        _listeners: Vec<Listener>,
-        _observer: Option<Mutations>,
     }
 
-    impl Drop for ProviderGuard {
-        fn drop(&mut self) {
-            if let (Some(window), Some(id)) = (dom::window(), self.frame_id.borrow_mut().take()) {
-                let _ = window.cancel_animation_frame(id);
+    impl RootStyleGuard {
+        pub(super) fn new() -> Self {
+            Self {
+                previous: Rc::new(RefCell::new(Vec::new())),
             }
+        }
+
+        pub(super) fn apply(
+            &self,
+            theme_id: &str,
+            variant_id: &str,
+            contrast: f64,
+            vars: &[(&'static str, String)],
+        ) {
+            let Some(root) = dom::root() else {
+                return;
+            };
+            let mut prev = self.previous.borrow_mut();
+            for (name, value) in vars {
+                if !prev.iter().any(|(existing, _)| *existing == *name) {
+                    prev.push((*name, root.inline(name)));
+                }
+                root.style_to(name, value);
+            }
+            drop(prev);
+            let _ = root.set_attribute("data-palette", theme_id);
+            let _ = root.set_attribute("data-variant", variant_id);
+            let _ = root.set_attribute("data-contrast", &contrast.to_string());
+            dispatch_palette_events();
+        }
+    }
+
+    impl Drop for RootStyleGuard {
+        fn drop(&mut self) {
             if let Some(root) = dom::root() {
                 for (name, value) in self.previous.borrow().iter() {
                     root.style_to(name, value);
                 }
                 let _ = root.remove_attribute("data-palette");
+                let _ = root.remove_attribute("data-variant");
                 let _ = root.remove_attribute("data-contrast");
             }
-            dispatch_window_event("v-palette");
+            dispatch_palette_events();
         }
-    }
-
-    pub(super) fn mount_provider() -> Option<ProviderGuard> {
-        let root = dom::root()?;
-        let previous: Rc<RefCell<Vec<(&'static str, String)>>> = Rc::new(RefCell::new(Vec::new()));
-        let frame_id: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(None));
-        let raf_cb: RafCallback = Rc::new(RefCell::new(None));
-
-        let apply_prev = Rc::clone(&previous);
-        let apply_root = root.clone();
-        let apply: Rc<dyn Fn()> = Rc::new(move || {
-            let settings = get_snapshot();
-            let dark = apply_root
-                .get_attribute("data-mode")
-                .is_some_and(|mode| mode == "dark");
-            let tokens = appearance_tokens(settings, dark);
-            let mut prev = apply_prev.borrow_mut();
-            for (name, value) in tokens {
-                if !prev.iter().any(|(existing, _)| *existing == name) {
-                    prev.push((name, apply_root.inline(name)));
-                }
-                apply_root.style_to(name, &value);
-            }
-            drop(prev);
-            let _ = apply_root.set_attribute("data-palette", settings.palette.id());
-            let _ = apply_root.set_attribute("data-contrast", &settings.contrast.to_string());
-            dispatch_window_event("v-palette");
-            dispatch_window_event("cojeev:appearancechange");
-        });
-
-        let sched_frame = Rc::clone(&frame_id);
-        let sched_cb = Rc::clone(&raf_cb);
-        let sched_apply = Rc::clone(&apply);
-        let listeners = subscribe(move || {
-            let Some(window) = dom::window() else {
-                return;
-            };
-            if let Some(id) = sched_frame.borrow_mut().take() {
-                let _ = window.cancel_animation_frame(id);
-            }
-            let inner_frame = Rc::clone(&sched_frame);
-            let inner_apply = Rc::clone(&sched_apply);
-            let closure = Closure::<dyn FnMut(f64)>::new(move |_ts: f64| {
-                *inner_frame.borrow_mut() = None;
-                inner_apply();
-            });
-            if let Ok(id) = window.request_animation_frame(closure.as_ref().unchecked_ref()) {
-                *sched_frame.borrow_mut() = Some(id);
-                *sched_cb.borrow_mut() = Some(closure);
-            }
-        });
-
-        // Theme changes must repaint in the same microtask, before a view-transition
-        // takes its new-theme snapshot. Slider changes are coalesced to one frame.
-        let obs_apply = Rc::clone(&apply);
-        let observer = Mutations::new(move |_| obs_apply());
-        if let Some(ref obs) = observer {
-            obs.attributes(&root, &["data-mode"]);
-        }
-
-        apply();
-
-        Some(ProviderGuard {
-            previous,
-            frame_id,
-            _raf_cb: raf_cb,
-            _listeners: listeners,
-            _observer: observer,
-        })
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 mod browser {
-    use super::{AppearanceSettings, default_appearance};
+    use crate::motion::theme_transition::ThemeMode;
 
-    pub(super) fn get_snapshot() -> AppearanceSettings {
-        default_appearance()
+    pub(super) fn read_document_mode() -> ThemeMode {
+        ThemeMode::Light
     }
 
-    pub(super) fn set_appearance(_value: AppearanceSettings) {}
+    pub(super) fn dispatch_settings_event() {}
 
-    pub(super) struct ProviderGuard;
+    pub(super) struct RootStyleGuard;
 
-    pub(super) fn mount_provider() -> Option<ProviderGuard> {
-        None
+    impl RootStyleGuard {
+        pub(super) fn new() -> Self {
+            Self
+        }
+
+        pub(super) fn apply(
+            &self,
+            _theme_id: &str,
+            _variant_id: &str,
+            _contrast: f64,
+            _vars: &[(&'static str, String)],
+        ) {
+        }
     }
 }
 
-/// Applies the shared palette and contrast tokens to `document.documentElement` while mounted.
-///
-/// Mount once above the application so portalled overlays inherit the active appearance.
+/// Applies resolved theme tokens to `document.documentElement` and provides the root
+/// [`ThemeContext`] without adding an extra DOM wrapper element.
 #[component]
-pub fn AppearanceProvider(children: Element) -> Element {
-    let _guard = use_hook(|| CopyValue::new(browser::mount_provider()));
-    rsx! { {children} }
-}
+pub fn AppearanceProvider(
+    /// Optional custom or replacement themes appended to [`builtin_themes`].
+    #[props(default)]
+    themes: ReadSignal<Vec<ThemeSpec>>,
+    /// Persistence backend policy (defaults to [`ThemeStorage::BrowserLocal`]).
+    #[props(default)]
+    storage: ThemeStorage,
+    /// Optional initial preferences before storage hydration runs.
+    #[props(default)]
+    initial: Option<ThemePreferences>,
+    /// Optional controlled preferences overriding local and stored preferences.
+    #[props(default)]
+    preferences: ReadSignal<Option<ThemePreferences>>,
+    /// Optional controlled light/dark mode override.
+    #[props(default)]
+    mode: ReadSignal<Option<ThemeMode>>,
+    children: Element,
+) -> Element {
+    let has_initial = initial.is_some();
+    let mut local_prefs = use_signal(move || initial.clone().unwrap_or_default());
+    let mut doc_mode = use_signal(browser::read_document_mode);
+    let root_guard = use_hook(|| CopyValue::new(browser::RootStyleGuard::new()));
 
-/// Reads the global appearance settings and subscribes to local and cross-tab updates.
-fn use_global_appearance() -> Signal<AppearanceSettings> {
-    let mut settings = use_signal(browser::get_snapshot);
+    // Keep storage key owned for post-mount hydration and cross-tab listeners.
+    let storage_for_load = storage.clone();
+    let mut loaded_once = use_hook(|| CopyValue::new(false));
+    use_effect(move || {
+        if *loaded_once.peek() {
+            return;
+        }
+        loaded_once.set(true);
+        if !has_initial
+            && preferences.peek().is_none()
+            && let Some(loaded) = load_browser_preferences(&storage_for_load)
+        {
+            local_prefs.set(loaded);
+        }
+    });
+
     #[cfg(target_arch = "wasm32")]
     {
-        let _listeners = use_hook(move || {
-            CopyValue::new(browser::subscribe(move || {
-                let next = browser::get_snapshot();
-                if settings.try_read().is_ok_and(|s| *s != next) {
-                    let _ = settings.try_write().map(|mut s| *s = next);
+        let _mode_observer = use_hook(move || {
+            CopyValue::new(browser::subscribe_mode(move |next| {
+                if doc_mode.try_read().is_ok_and(|cur| *cur != next) {
+                    let _ = doc_mode.try_write().map(|mut cur| *cur = next);
+                }
+            }))
+        });
+        let storage_for_sub = storage.clone();
+        let storage_key = match &storage {
+            ThemeStorage::CustomKey(k) => k.clone(),
+            _ => crate::theme::THEME_STORAGE_KEY.to_string(),
+        };
+        let _storage_listeners = use_hook(move || {
+            if matches!(storage_for_sub, ThemeStorage::None) {
+                return CopyValue::new(Vec::new());
+            }
+            CopyValue::new(browser::subscribe_storage(storage_key, move || {
+                if preferences.peek().is_some() {
+                    return;
+                }
+                if let Some(next) = load_browser_preferences(&storage_for_sub)
+                    && local_prefs.try_read().is_ok_and(|cur| *cur != next)
+                {
+                    let _ = local_prefs.try_write().map(|mut cur| *cur = next);
                 }
             }))
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = &mut settings;
-    settings
+    let _ = &mut doc_mode;
+
+    let effective_themes = use_memo(move || {
+        let mut list = builtin_themes();
+        for custom in themes() {
+            if let Some(existing) = list.iter_mut().find(|item| item.id == custom.id) {
+                *existing = custom;
+            } else {
+                list.push(custom);
+            }
+        }
+        list
+    });
+
+    let effective_prefs = use_memo(move || preferences().unwrap_or_else(&*local_prefs));
+    let effective_mode = use_memo(move || {
+        mode()
+            .or_else(|| preferences().and_then(|p| p.mode))
+            .unwrap_or_else(&*doc_mode)
+    });
+
+    let resolution = use_memo(move || {
+        let available = effective_themes();
+        let prefs = effective_prefs();
+        let active_mode = effective_mode();
+        resolve_effective(None, None, &available, &prefs, active_mode, None)
+    });
+
+    let active_theme_id = use_memo(move || resolution().0);
+    let resolved = use_memo(move || {
+        let (_, result) = resolution();
+        result.unwrap_or_else(|_| fallback_resolved(effective_mode(), effective_prefs().contrast))
+    });
+
+    // Apply tokens to `<html>` synchronously on mode/preference updates (before View Transitions capture).
+    use_effect(move || {
+        let current = resolved();
+        let theme_id = active_theme_id();
+        root_guard.read().apply(
+            &theme_id,
+            &current.variant_id,
+            current.contrast,
+            current.css_vars(),
+        );
+    });
+
+    let presentation = use_memo(move || {
+        let current = resolved();
+        ThemeScopePresentation {
+            mode: current.mode,
+            theme_id: active_theme_id(),
+            variant_id: current.variant_id.clone(),
+            contrast: current.contrast,
+            inline_style: current.inline_style().to_string(),
+        }
+    });
+
+    let storage_for_save = storage;
+    let update_preferences = use_callback(move |next: ThemePreferences| {
+        save_browser_preferences(&storage_for_save, &next);
+        local_prefs.set(next);
+        if !matches!(storage_for_save, ThemeStorage::None) {
+            browser::dispatch_settings_event();
+        }
+    });
+
+    use_context_provider(|| ThemeContext {
+        resolved,
+        preferences: effective_prefs,
+        mode: effective_mode,
+        themes: effective_themes,
+        active_theme_id,
+        update_preferences,
+        presentation,
+    });
+
+    rsx! { {children} }
 }
 
-/// Interactive controls for choosing a colour palette and adjusting reading contrast.
+/// Interactive controls for choosing a colour theme (built-in, Rosé Pine, or custom) and tuning
+/// reading contrast.
 #[component]
 pub fn AppearanceControls(
-    /// Controlled appearance settings. When omitted, reads and writes shared browser storage.
+    /// Controlled preferences. When omitted, reads and updates the nearest [`ThemeContext`].
     #[props(default)]
-    value: Option<AppearanceSettings>,
-    /// Called whenever the user picks a palette, drags contrast, or resets appearance.
+    value: Option<ThemePreferences>,
+    /// Called whenever the user picks a theme, adjusts contrast, or resets appearance.
     #[props(default)]
-    on_value_change: Option<Callback<AppearanceSettings>>,
+    on_value_change: Option<Callback<ThemePreferences>>,
+    /// Optional explicit theme list overriding the nearest [`ThemeContext`] list.
+    #[props(default)]
+    themes: Option<Vec<ThemeSpec>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let mut global_value = use_global_appearance();
+    let ctx = use_theme();
+    let mut standalone = use_signal(ThemePreferences::default);
     let base_id = use_hook(|| {
         let id = NEXT_APPEARANCE_ID.fetch_add(1, Ordering::Relaxed);
         format!("cojeev-appearance-{id}")
@@ -289,25 +369,65 @@ pub fn AppearanceControls(
     let palette_id = format!("{base_id}-palette");
     let contrast_id = format!("{base_id}-contrast");
 
+    let available = themes
+        .or_else(|| ctx.map(|c| (c.themes)()))
+        .unwrap_or_else(builtin_themes);
+    let active_mode = ctx.map(|c| (c.mode)()).unwrap_or(ThemeMode::Light);
     let controlled = value.is_some();
-    let raw = match value {
+    let prefs = match value {
         Some(v) => v,
-        None => global_value(),
+        None => ctx.map(|c| (c.preferences)()).unwrap_or_else(&*standalone),
     };
-    let settings = normalize_appearance(Some(raw.palette.id()), Some(raw.contrast));
-    let palette = find_palette(settings.palette);
-    let contrast_pct = js_round(settings.contrast) as i64;
+    let clamped_contrast = if prefs.contrast.is_finite() {
+        prefs.contrast.clamp(0.0, 100.0)
+    } else {
+        60.0
+    };
+    let active_id = prefs.theme_id();
+    let active_theme = find_theme(&available, &active_id)
+        .or_else(|| available.first())
+        .cloned();
+    let (theme_slug, theme_name, theme_desc, swatches, attribution) = match &active_theme {
+        Some(spec) => (
+            spec.id.clone(),
+            spec.name.clone(),
+            spec.description.clone(),
+            spec.swatches(active_mode).map(|c| c.to_hex()),
+            spec.attribution.clone(),
+        ),
+        None => (
+            "paper".to_string(),
+            "Paper".to_string(),
+            "Warm paper, crisp ink".to_string(),
+            [
+                "#f0a4cc".to_string(),
+                "#a8bc75".to_string(),
+                "#95bae8".to_string(),
+                "#f1d369".to_string(),
+            ],
+            None,
+        ),
+    };
+    let contrast_pct = js_round(clamped_contrast) as i64;
 
-    let mut update = move |next: AppearanceSettings| {
+    let mut update = move |next: ThemePreferences| {
+        let normalized = ThemePreferences {
+            contrast: if next.contrast.is_finite() {
+                next.contrast.clamp(0.0, 100.0)
+            } else {
+                60.0
+            },
+            ..next
+        };
         if !controlled {
-            browser::set_appearance(next);
-            global_value.set(normalize_appearance(
-                Some(next.palette.id()),
-                Some(next.contrast),
-            ));
+            if let Some(c) = ctx {
+                c.update_preferences.call(normalized.clone());
+            } else {
+                standalone.set(normalized.clone());
+            }
         }
         if let Some(cb) = on_value_change {
-            cb.call(next);
+            cb.call(normalized);
         }
     };
 
@@ -316,6 +436,11 @@ pub fn AppearanceControls(
         "data-slot": "appearance-controls",
     });
     let merged = merge(vec![base, attributes]);
+
+    let select_slug = theme_slug.clone();
+    let select_items = available.clone();
+    let prefs_mode = prefs.mode;
+    let prefs_for_slider = prefs.clone();
 
     rsx! {
         div { ..merged,
@@ -326,38 +451,39 @@ pub fn AppearanceControls(
             div { class: "v-appearance__field",
                 Label { r#for: "{palette_id}", "Colour palette" }
                 Select {
-                    value: Some(settings.palette.id().to_string()),
-                    on_value_change: move |name: String| {
-                        let next_palette = normalize_appearance(Some(&name), None).palette;
-                        update(AppearanceSettings {
-                            palette: next_palette,
-                            contrast: settings.contrast,
-                        });
+                    value: Some(select_slug.clone()),
+                    on_value_change: move |next_id: String| {
+                        let mut next = ThemePreferences::for_theme(&next_id, clamped_contrast);
+                        next.mode = prefs_mode;
+                        update(next);
                     },
                     SelectTrigger { id: "{palette_id}",
-                        SelectValue { "{palette.name}" }
+                        SelectValue { "{theme_name}" }
                     }
                     SelectContent {
-                        for p in palettes() {
+                        for spec in &select_items {
                             SelectItem {
-                                key: "{p.id.id()}",
-                                value: p.id.id().to_string(),
+                                key: "{spec.id}",
+                                value: spec.id.clone(),
                                 adornment: Some(ItemAdornmentValue::None),
-                                "{p.name}"
+                                "{spec.name}"
                             }
                         }
                     }
                 }
                 div { class: "v-appearance__swatches", "aria-hidden": "true",
-                    for (i, color) in palette.accents.iter().enumerate() {
+                    for (i, color) in swatches.iter().enumerate() {
                         Shape {
-                            key: "{palette.id.id()}-{i}",
+                            key: "{theme_slug}-{i}",
                             name: SWATCH_SHAPES[i],
                             style: "color:{color};--c:{color}",
                         }
                     }
                 }
-                p { class: "v-appearance__description", "{palette.description}" }
+                p { class: "v-appearance__description", "{theme_desc}" }
+                if let Some(attr) = attribution.as_deref().filter(|s| s.contains("Rosé Pine")) {
+                    p { class: "v-appearance__description", "{attr}" }
+                }
             }
             div { class: "v-appearance__field",
                 div { class: "v-appearance__label",
@@ -373,12 +499,12 @@ pub fn AppearanceControls(
                     min: 0.0,
                     max: 100.0,
                     step: 5.0,
-                    value: Some(vec![settings.contrast]),
+                    value: Some(vec![clamped_contrast]),
                     on_value_change: move |values: Vec<f64>| {
-                        let contrast = values.first().copied().unwrap_or(settings.contrast);
-                        update(AppearanceSettings {
-                            palette: settings.palette,
+                        let contrast = values.first().copied().unwrap_or(clamped_contrast);
+                        update(ThemePreferences {
                             contrast,
+                            ..prefs_for_slider.clone()
                         });
                     },
                 }
@@ -395,7 +521,7 @@ pub fn AppearanceControls(
             Button {
                 variant: ButtonVariant::Secondary,
                 size: ButtonSize::Sm,
-                onclick: move |_| update(default_appearance()),
+                onclick: move |_| update(ThemePreferences::default()),
                 AnimatedIcon { icon: icons::REFRESH_CW }
                 "Reset appearance"
             }
@@ -415,6 +541,9 @@ pub fn AppearanceMenu(
     /// Additional CSS classes applied to the trigger button.
     #[props(default, into)]
     class: Option<String>,
+    /// Optional explicit theme list forwarded to [`AppearanceControls`].
+    #[props(default)]
+    themes: Option<Vec<ThemeSpec>>,
 ) -> Element {
     let trigger_class = match class {
         Some(extra) if !extra.is_empty() => format!("v-appearance-trigger {extra}"),
@@ -494,7 +623,7 @@ pub fn AppearanceMenu(
                     aria_label: "Colours and contrast",
                     ScrollAreaList {
                         max_height: "min(620px, calc(var(--radix-popover-content-available-height, 80dvh) - 48px))",
-                        AppearanceControls {}
+                        AppearanceControls { themes }
                     }
                 }
             }

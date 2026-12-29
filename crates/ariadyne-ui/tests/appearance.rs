@@ -2,9 +2,7 @@
 
 mod common;
 
-use ariadyne_ui::ui::{
-    AppearanceControls, AppearanceMenu, AppearanceProvider, AppearanceSettings, PaletteName,
-};
+use ariadyne_ui::ui::{AppearanceControls, AppearanceMenu, AppearanceProvider, ThemePreferences};
 use dioxus::prelude::*;
 
 #[test]
@@ -46,15 +44,23 @@ fn appearance_controls_render_default_markup_and_forward_attributes() {
 #[test]
 fn appearance_controls_respect_controlled_value() {
     let html = common::render(|| {
-        let settings = AppearanceSettings {
-            palette: PaletteName::Tide,
-            contrast: 85.0,
-        };
+        let settings = ThemePreferences::for_theme("tide", 85.0);
         rsx! {
             AppearanceControls { value: Some(settings) }
         }
     });
     common::assert_has(&html, &["Tide", "Clear blue, sea glass", "85%"]);
+}
+
+#[test]
+fn appearance_controls_display_rose_pine_with_attribution() {
+    let html = common::render(|| {
+        let settings = ThemePreferences::for_theme("rose-pine", 60.0);
+        rsx! {
+            AppearanceControls { value: Some(settings) }
+        }
+    });
+    common::assert_has(&html, &["Rosé Pine", "MIT License"]);
 }
 
 #[test]
@@ -101,10 +107,7 @@ fn appearance_controls_split_contrast_output_and_key_swatches() {
     let html = common::render(|| {
         rsx! {
             AppearanceControls {
-                value: Some(AppearanceSettings {
-                    palette: PaletteName::Tide,
-                    contrast: 70.0,
-                }),
+                value: Some(ThemePreferences::for_theme("tide", 70.0)),
             }
         }
     });

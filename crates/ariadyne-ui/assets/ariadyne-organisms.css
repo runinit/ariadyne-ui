@@ -1009,7 +1009,7 @@
   background: var(--v-ink);
   color: var(--v-on-ink);
 }
-:root[data-mode="dark"] [data-slot="data-table-filters"] [data-glide-active] {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="data-table-filters"] [data-glide-active] {
   color: var(--v-on-accent);
 }
 
@@ -1024,7 +1024,7 @@
   font-size: var(--fs-control);
   max-width: 44ch;
 }
-:root[data-mode="dark"] [data-slot="data-table-empty"] .v-state__why {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="data-table-empty"] .v-state__why {
   color: var(--v-text-2);
 }
 [data-slot="questionnaire-progress"] b {
@@ -1104,14 +1104,14 @@
   color: var(--v-disabled-ink);
   cursor: not-allowed;
 }
-:root[data-mode="dark"] [data-slot="questionnaire-option"] {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="questionnaire-option"] {
   background: var(--v-beige);
 }
-:root[data-mode="dark"] [data-slot="questionnaire-option"] input {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="questionnaire-option"] input {
   border-color: var(--v-text-2);
   background: var(--v-beige-2);
 }
-:root[data-mode="dark"] [data-slot="questionnaire-option"] input:checked {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="questionnaire-option"] input:checked {
   background:
     radial-gradient(circle, var(--ink-fixed) 0 4px, transparent 4.6px),
     var(--v-pink);
@@ -1165,7 +1165,7 @@
     aspect-ratio: 1;
   }
 }
-:root[data-mode="dark"] [data-slot="questionnaire-weekday"] {
+:is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"]) [data-slot="questionnaire-weekday"] {
   background: var(--v-beige);
 }
 

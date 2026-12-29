@@ -18,6 +18,7 @@ use super::{
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{FlowAppearanceKind, MorphCategory, use_flow_appearance, use_morph},
+    theme::{ThemeScopePresentation, use_theme_scope_presentation},
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
@@ -201,6 +202,7 @@ struct ToastSlotState {
     on_pointerup: Option<EventHandler<PointerEvent>>,
     attributes: Vec<Attribute>,
     children: Element,
+    scope_presentation: Option<ThemeScopePresentation>,
     set_open: Callback<bool>,
     on_exit_complete: Callback<()>,
 }
@@ -697,6 +699,7 @@ pub fn Toast(
     children: Element,
 ) -> Element {
     let provider = use_context::<ToastProviderCtx>();
+    let scope_presentation = use_theme_scope_presentation();
     let (open_memo, set_open) = use_controlled(open, default_open, on_open_change);
     let is_open = open_memo();
     let mut exiting = use_signal(|| false);
@@ -733,6 +736,7 @@ pub fn Toast(
         on_pointerup,
         attributes,
         children,
+        scope_presentation,
         set_open,
         on_exit_complete,
     };
@@ -807,6 +811,7 @@ fn ToastPortalSlot(state: ToastSlotState) -> Element {
 #[component]
 fn ToastImpl(state: ToastSlotState) -> Element {
     let mut provider = use_context::<ToastProviderCtx>();
+    let viewport_scope = use_theme_scope_presentation();
     let mut toast_el = use_signal(|| None::<HtmlElement>);
     let is_open_val = state.is_open;
     let open_sig = use_memo(use_reactive(&is_open_val, |is_open| is_open));
@@ -1150,6 +1155,40 @@ fn ToastImpl(state: ToastSlotState) -> Element {
         onpointerup: on_pointerup,
         onpointercancel: on_pointercancel,
     });
+    if let Some(ref origin_scope) = state.scope_presentation
+        && viewport_scope.as_ref() != Some(origin_scope)
+    {
+        base.push(Attribute::new(
+            "data-theme",
+            origin_scope.theme_id.clone(),
+            None,
+            false,
+        ));
+        base.push(Attribute::new(
+            "data-variant",
+            origin_scope.variant_id.clone(),
+            None,
+            false,
+        ));
+        base.push(Attribute::new(
+            "data-mode",
+            origin_scope.mode.as_str(),
+            None,
+            false,
+        ));
+        base.push(Attribute::new(
+            "data-contrast",
+            origin_scope.contrast.to_string(),
+            None,
+            false,
+        ));
+        base.push(Attribute::new(
+            "style",
+            origin_scope.inline_style.clone(),
+            None,
+            false,
+        ));
+    }
     base.push(style("user-select", "none"));
     base.push(style("touch-action", "none"));
     let merged = merge(vec![base, state.attributes]);

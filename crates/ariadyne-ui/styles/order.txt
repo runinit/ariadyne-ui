@@ -145,3 +145,4 @@ guided-pointer
 glass-sculpture
 number-input
 control-appearance
+theme-scope

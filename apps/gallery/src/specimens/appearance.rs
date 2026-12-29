@@ -1,9 +1,9 @@
-use ariadyne_ui::ui::{AppearanceControls, AppearanceMenu, AppearanceProvider, default_appearance};
+use ariadyne_ui::ui::{AppearanceControls, AppearanceMenu, AppearanceProvider, ThemePreferences};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
-    let mut settings = use_signal(default_appearance);
+    let mut settings = use_signal(ThemePreferences::default);
 
     rsx! {
         AppearanceProvider {

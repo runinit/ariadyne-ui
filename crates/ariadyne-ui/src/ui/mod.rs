@@ -26,8 +26,6 @@ mod animated_icon;
 mod animated_number;
 #[cfg(feature = "overlays")]
 mod appearance;
-#[cfg(feature = "overlays")]
-mod appearance_tokens;
 #[cfg(feature = "charts")]
 mod area_chart;
 #[cfg(feature = "effects")]
@@ -385,6 +383,12 @@ mod writing_caret;
 #[cfg(feature = "effects")]
 mod zoom_words;
 
+pub use crate::theme::{
+    CHART_ROLES, ChartRole, ResolvedTheme, Rgb, Rgba, RoleOverrides, ThemeContext, ThemeError,
+    ThemePreferences, ThemeScope, ThemeScopePresentation, ThemeScopeProps, ThemeSpec, ThemeStorage,
+    ThemeVariant, builtin_themes, find_theme, paper_theme, resolve_theme, resolve_variant,
+    rose_pine_moon_theme, rose_pine_theme, use_theme, use_theme_scope_presentation,
+};
 #[cfg(feature = "primitives")]
 pub use accordion::*;
 #[cfg(feature = "effects")]
@@ -415,8 +419,7 @@ pub use animated_number::*;
 #[cfg(feature = "overlays")]
 pub use appearance::{
     AppearanceControls, AppearanceControlsProps, AppearanceMenu, AppearanceMenuProps,
-    AppearanceProvider, AppearanceProviderProps, AppearanceSettings, Palette, PaletteName,
-    appearance_tokens, default_appearance, normalize_appearance, palettes,
+    AppearanceProvider, AppearanceProviderProps,
 };
 #[cfg(feature = "charts")]
 pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};

@@ -55,7 +55,34 @@ pub(crate) fn merge(mut lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
         }
         lists.push(handlers);
     }
-    join_styles(merge_attributes(lists))
+    let mut joined_style: Option<String> = None;
+    let mut style_count = 0usize;
+    for attr in lists.iter().flatten() {
+        if let AttributeValue::Text(text) = &attr.value
+            && attr.name == "style"
+            && attr.namespace.is_none()
+        {
+            style_count += 1;
+            let trimmed = text.trim_end_matches(';');
+            if !trimmed.is_empty() {
+                match &mut joined_style {
+                    Some(existing) => {
+                        existing.push(';');
+                        existing.push_str(trimmed);
+                    }
+                    None => joined_style = Some(trimmed.to_string()),
+                }
+            }
+        }
+    }
+    let mut merged = merge_attributes(lists);
+    if style_count > 1
+        && let Some(joined) = joined_style
+    {
+        merged.retain(|attr| !(attr.name == "style" && attr.namespace.is_none()));
+        merged.push(Attribute::new("style", joined, None, false));
+    }
+    join_styles(merged)
 }
 
 /// Writing a `style` string clears properties that were set on their own, so when the caller passes
@@ -135,6 +162,33 @@ mod tests {
         assert_eq!(
             class_val,
             Some(&AttributeValue::Text("v-seg -pink".to_string()))
+        );
+    }
+
+    #[test]
+    fn multiple_style_strings_join_with_caller_last() {
+        let base = vec![Attribute::new(
+            "style",
+            "--v-canvas:#faf4ed;--v-text:#111;",
+            None,
+            false,
+        )];
+        let caller = vec![Attribute::new(
+            "style",
+            "display:grid;--v-text:#222",
+            None,
+            false,
+        )];
+        let merged = merge(vec![base, caller]);
+        let style_val = merged
+            .iter()
+            .find(|a| a.name == "style" && a.namespace.is_none())
+            .map(|a| &a.value);
+        assert_eq!(
+            style_val,
+            Some(&AttributeValue::Text(
+                "--v-canvas:#faf4ed;--v-text:#111;display:grid;--v-text:#222".to_string()
+            ))
         );
     }
 }

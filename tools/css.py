@@ -63,8 +63,16 @@ TIER_STEMS = {
 }
 
 
+SCOPED_DARK = re.compile(r':root\[data-mode="dark"\]')
+
+
+def scope_dark_selectors(text):
+    return SCOPED_DARK.sub(':is(:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"])', text)
+
+
 def layer(name, files):
-    return f"@layer {name} {{\n" + "".join(f.read_text().rstrip() + "\n" for f in files if f.exists()) + "}\n"
+    body = "".join(f.read_text().rstrip() + "\n" for f in files if f.exists())
+    return f"@layer {name} {{\n{scope_dark_selectors(body)}}}\n"
 
 
 def normalize_css(text):
