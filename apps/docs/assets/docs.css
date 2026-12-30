@@ -2272,6 +2272,20 @@ html:has(.docs-shell) {
   color: var(--v-text-2);
 }
 
+.wf-allocations .v-table {
+  table-layout: fixed;
+}
+
+.wf-allocations :is(th, td) {
+  white-space: normal;
+  padding-inline: var(--s-1);
+  overflow-wrap: anywhere;
+}
+
+.wf-allocations th:first-child { inline-size: 52px; }
+.wf-allocations th:last-child { inline-size: 30%; }
+.wf-allocations .v-check { min-inline-size: 44px; justify-content: center; }
+
 .wf-releases > .wf-row-between {
   padding-inline-end: var(--s-3);
 }

@@ -9,6 +9,10 @@ const inspector = '[data-slot="capacity-inspector"]';
 const meter = '[data-slot="meter"]';
 const search = "#resource-search";
 const limit = "#resource-limit";
+const bulk = "#resource-bulk-bar";
+const header = "#resource-select-visible";
+const promote = `${bulk} [data-part="select-all-matching"]`;
+const reset = `${bulk} [data-action-id="reset"]`;
 const view = "#resource-view";
 const filters = '[data-slot="applied-filters"]';
 const removeQuery = `${filters} [data-filter-id="query"]`;
@@ -273,6 +277,80 @@ describe("Resources", () => {
       await page.locator(`${scope}[data-density="standard"]`).waitFor();
     }));
 
+  test("bulk-action-bar resolves eligible allocations across pages without overwriting drafts", (t) =>
+    run(t, async (page) => {
+      const draft = page.locator(limit);
+      await draft.fill("123.");
+      const original = await draft.elementHandle();
+      const bar = page.locator(bulk);
+      await page.locator(header).press("Space");
+      await bar.getByText("3 allocations selected · 1 locked skipped", { exact: true }).waitFor();
+      await page.locator(promote).click();
+      await page.locator("#resource-next").click();
+      const locked = page.locator("#resource-select-audit");
+      assert.ok(await locked.isDisabled());
+      assert.equal(await locked.getAttribute("aria-checked"), "false");
+      await page.locator("#resource-select-research").click();
+      await bar.getByText(/4 of 5 matching allocations selected \(1 excluded\)/).waitFor();
+      await bar.getByRole("button", { name: "+10 GB" }).click();
+      await bar.locator('[data-part="confirm-bar"]').getByText(/4 of 5 matching allocations/).waitFor();
+      for (const [selector, state] of [
+        ['[data-preset="ledger"]', '[data-density="compact"]'],
+        ['[data-testid="wf-theme-tide"]', '[data-theme="tide"]'],
+        ['[data-preset="quiet"]', '[data-motion-policy="reduced"]'],
+      ]) {
+        await page.locator(selector).click();
+        await page.locator(`${scope}${state}`).waitFor();
+        assert.equal(await bar.getAttribute("data-state"), "confirming");
+        assert.ok(await draft.evaluate((node, old) => node === old, original));
+        assert.equal(await draft.inputValue(), "123.");
+      }
+      await bar.locator('[data-part="confirm-action"]').click();
+      await page.locator(`${meter}[max="110"]`).waitFor();
+      assert.equal(await draft.inputValue(), "123.");
+      assert.equal(await page.locator("#resource-bulk-status").textContent(), "Increased limits for 4 allocations.");
+      for (const [id, value] of [["archive", 60], ["research", 60], ["audit", 100]]) {
+        await page.locator(`[data-allocation="${id}"]`).getByText(`${value} GB`).waitFor();
+      }
+      await page.locator("#resource-previous").click();
+      await page.locator("#resource-select-design").click();
+      await page.locator(reset).press("Enter");
+      await page.locator(`${bulk} [data-part="cancel-confirm"]:focus`).waitFor();
+      assert.equal(await page.locator(meter).getAttribute("max"), "110");
+      await page.keyboard.press("Escape");
+      await page.locator(`${reset}:focus`).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator(`${search}:focus`).waitFor();
+      assert.ok(await bar.isHidden());
+      await page.locator("#resource-select-design").click();
+      await page.locator(reset).click();
+      await bar.getByRole("button", { name: "Confirm Reset limits" }).click();
+      await page.locator(`${meter}[max="100"]`).waitFor();
+      assert.equal(await draft.inputValue(), "123.");
+    }));
+
+  test("bulk-action-bar retains explicit picks through search and revokes all matching on a saved view change", (t) =>
+    run(t, async (page) => {
+      await page.locator("#resource-select-design").click();
+      await page.locator(search).fill("missing");
+      await page.getByText("No allocations match the active filters.").waitFor();
+      assert.ok(await page.locator(header).isDisabled());
+      await page.locator(bulk).getByText("1 allocation selected (1 outside current view)").waitFor();
+      await page.locator(view).selectOption("all");
+      await page.locator('#resource-select-design[aria-checked="true"]').waitFor();
+      await page.locator(header).click();
+      await page.locator(promote).click();
+      await page.locator(`${bulk}[data-scope="all-matching"]`).waitFor();
+      await page.locator(view).selectOption("full");
+      await page.locator(bulk).waitFor({ state: "hidden" });
+      assert.deepEqual(await page.locator("[data-allocation]").evaluateAll((rows) =>
+        rows.map((row) => row.dataset.allocation)), ["platform"]);
+      await page.locator(header).click();
+      await page.locator(bulk).getByRole("button", { name: "+10 GB" }).click();
+      await page.getByText("No allocations match the active filters.").waitFor();
+      assert.ok(await page.locator(bulk).isHidden());
+    }));
+
   for (const width of [390, 320]) {
     test(`resources respond to touch at ${width}px with reduced motion`, (t) =>
       run(t, async (page) => {
@@ -316,7 +394,19 @@ describe("Resources", () => {
           return [style.transitionDuration, style.animationDuration].every((times) =>
             times.split(",").every((duration) => parseFloat(duration) === 0));
         }), "reduced motion must disable record transitions and animations");
-        if (width === 390) await audit(page);
+        await page.locator(header).tap();
+        await page.locator(promote).waitFor();
+        await checkTouchTargets(page, 16);
+        await page.locator(promote).tap();
+        await page.locator("#resource-next").tap();
+        await page.locator(reset).tap();
+        await page.locator(`${bulk} [data-part="cancel-confirm"]:focus`).waitFor();
+        await checkTouchTargets(page, 14);
+        for (const selector of [scope, ".wf-allocations", "#resource-allocations", bulk]) {
+          assert.equal(await page.locator(selector).evaluate((el) => el.scrollWidth - el.clientWidth), 0, selector);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
+        await audit(page);
       }, width));
   }
 });

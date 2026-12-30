@@ -1,7 +1,5 @@
 //! Standard dashboard with local service data and an optional chart iframe.
 
-use std::collections::BTreeSet;
-
 use ariadyne_ui::blocks::dashboard::{
     DashboardLegendItem, DashboardShell, DashboardToolbar, MetricCard, MetricsViewMode,
     SwitchableMetricsPanel, build_interval_series,
@@ -187,19 +185,66 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
     let mut domain_tab = use_signal(|| "all".to_owned());
     let mut status_filter = use_signal(|| "all".to_owned());
     let mut query = use_signal(String::new);
-    let selected = use_signal(BTreeSet::<String>::new);
-    let action_status = use_signal(String::new);
+    let mut selected = use_signal(BulkSelection::empty);
+    let mut action_status = use_signal(String::new);
+    let filter_changed =
+        use_callback(move |()| selected.with_mut(|s| *s = s.on_filter_change(true)));
 
     let domain = domain_tab();
     let services = rows.read();
-    let visible = filter_rows(&services, &domain, &status_filter.read(), &query.read());
+    let visible = use_memo(move || {
+        filter_rows(
+            &rows.read(),
+            &domain_tab.read(),
+            &status_filter.read(),
+            &query.read(),
+        )
+    });
     let scoped = services
         .iter()
         .copied()
         .filter(|row| domain == "all" || row.domain.as_str() == domain)
         .collect::<Vec<_>>();
     let summary = compute_summary(&scoped);
-    let selected_count = selected.read().len();
+    let visible_items = use_memo(move || {
+        let services = rows.read();
+        visible
+            .read()
+            .iter()
+            .map(|&i| BulkSelectableItem::new(services[i].id))
+            .collect::<Vec<_>>()
+    });
+    let selection_summary = selected.read().summarize(&visible_items.read(), None);
+    let selected_count = selection_summary.selected_count;
+    let toggle_page = use_callback(move |()| {
+        selected.with_mut(|s| *s = s.toggle_visible(&visible_items.peek(), None))
+    });
+    let bulk_action = use_callback(move |request: BulkActionRequest| {
+        let matching = visible_items.peek();
+        let mut services = rows.write();
+        let catalog: Vec<_> = services
+            .iter()
+            .map(|row| BulkSelectableItem::new(row.id))
+            .collect();
+        let ids = request.selection.resolve_ids(&catalog, &matching);
+        for row in services
+            .iter_mut()
+            .filter(|row| ids.iter().any(|id| id == row.id))
+        {
+            match request.action_id.as_str() {
+                "flag" => row.flagged = true,
+                "archive" => row.archived = true,
+                _ => return,
+            }
+        }
+        let verb = if request.action_id == "flag" {
+            "Flagged"
+        } else {
+            "Archived"
+        };
+        action_status.set(format!("{verb} {} selected", ids.len()));
+        selected.set(BulkSelection::empty());
+    });
     let domains = [
         ServiceDomain::Checkout,
         ServiceDomain::Data,
@@ -219,7 +264,7 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                 div { class: "v-block-toolbar",
                     Tabs {
                         value: domain_tab, variant: TabsVariant::Lenses,
-                        on_value_change: move |value| domain_tab.set(value),
+                        on_value_change: move |value| { filter_changed.call(()); domain_tab.set(value); },
                         TabsList { aria_label: "Service domain", style: "flex-wrap:wrap",
                             TabsTrigger { value: "all", aria_controls: "wf-domain-panel", "All services" }
                             for item in domains {
@@ -267,11 +312,12 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                     search_aria_label: "Filter services",
                     search_placeholder: "Search service, ID, or region...",
                     search_value: query,
-                    on_search_change: move |value| query.set(value),
+                    on_search_change: move |value| { filter_changed.call(()); query.set(value); },
                     leading: rsx! {
                         ButtonGroup {
                             aria_label: "Service status", value: Some(status_filter()),
                             on_value_change: move |value: Option<String>| {
+                                filter_changed.call(());
                                 status_filter.set(value.unwrap_or_else(|| "all".to_owned()));
                             },
                             ButtonGroupItem { value: "all", "All" }
@@ -289,12 +335,25 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                 p { class: "v-block-status-line", role: "status", aria_live: "polite",
                     "data-testid": "dashboard-action-status", "{action_status}"
                 }
+                BulkActionBar {
+                    id: "wf-dashboard-bulk-bar", label: "Service actions",
+                    item_singular: "service", item_plural: "services", return_focus_id: "wf-dashboard-search",
+                    visible_items, selection: selected, on_selection_change: move |next| selected.set(next),
+                    actions: vec![BulkAction::new("flag", "Flag"), BulkAction::destructive("archive", "Archive")],
+                    on_action: bulk_action,
+                }
                 TableContainer {
                     Table { appearance: Some(TableAppearance::Ledger), "data-testid": "dashboard-rows-table",
                         TableCaption { "Services in the selected domain and status" }
                         TableHeader {
                             TableRow {
-                                TableHead { "Select" }
+                                TableHead {
+                                    BulkSelectAllCheckbox {
+                                        "data-testid": "dashboard-select-visible",
+                                        label: "Select all visible services", summary: selection_summary,
+                                        on_toggle: toggle_page,
+                                    }
+                                }
                                 TableHead { "Service" }
                                 TableHead { "Domain" }
                                 TableHead { "Region" }
@@ -306,10 +365,10 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                             }
                         }
                         TableBody {
-                            if visible.is_empty() {
+                            if visible.read().is_empty() {
                                 TableRow { TableCell { colspan: "9", "No services match these filters." } }
                             }
-                            for row in visible.iter().map(|&index| services[index]) {
+                            for row in visible.read().iter().map(|&index| services[index]) {
                                 ServiceTableRow { key: "{row.id}", row, rows, selected, action_status }
                             }
                         }
@@ -376,10 +435,10 @@ fn MetricsPanel(domain_tab: String, tick: u32) -> Element {
 fn ServiceTableRow(
     row: ServiceRow,
     rows: Signal<Vec<ServiceRow>>,
-    mut selected: Signal<BTreeSet<String>>,
+    mut selected: Signal<BulkSelection>,
     action_status: Signal<String>,
 ) -> Element {
-    let is_selected = selected.read().contains(row.id);
+    let is_selected = selected.read().contains(row.id, false);
     let tone = match row.status {
         ServiceStatus::Healthy => BadgeVariant::Olive,
         ServiceStatus::Degraded => BadgeVariant::Yellow,
@@ -402,13 +461,7 @@ fn ServiceTableRow(
                     "data-testid": format!("dashboard-select-{}", row.id),
                     aria_label: format!("Select {}", row.name),
                     checked: if is_selected { CheckboxState::Checked } else { CheckboxState::Unchecked },
-                    on_checked_change: move |state| {
-                        if state == CheckboxState::Checked {
-                            selected.write().insert(row.id.to_owned());
-                        } else {
-                            selected.write().remove(row.id);
-                        }
-                    },
+                    on_checked_change: move |_| selected.with_mut(|s| *s = s.toggle_item(row.id, false, None)),
                 }
             }
             TableCell {
@@ -554,7 +607,7 @@ mod tests {
     #[test]
     fn filters_recover_selected_ids() {
         let rows = initial_rows();
-        let selected = BTreeSet::from(["svc-auth".to_owned(), "svc-ingest".to_owned()]);
+        let selected = BulkSelection::items(["svc-auth", "svc-ingest"]).on_filter_change(true);
         let ids = |domain: &str, status: &str, query: &str| {
             filter_rows(&rows, domain, status, query)
                 .into_iter()
@@ -568,11 +621,11 @@ mod tests {
         assert!(
             ids("checkout", "all", "")
                 .iter()
-                .all(|id| !selected.contains(*id))
+                .all(|id| !selected.contains(id, false))
         );
         let restored = ids("all", "all", "")
             .into_iter()
-            .filter(|id| selected.contains(*id))
+            .filter(|id| selected.contains(id, false))
             .collect::<Vec<_>>();
         assert_eq!(restored, ["svc-auth", "svc-ingest"]);
     }

@@ -8,8 +8,10 @@ use ariadyne_ui::{
         Density, MotionPolicy, PresentationPreset, SurfaceStyle, ThemeScope, use_persisted_preset,
     },
     ui::{
-        ActivityCalendar, AppliedFilter, AppliedFilters, BorderBeam, Button, CalendarDate, Card,
-        CardSize, CircuitBoard, CodeComparison, ColorField, Input, Label, Rating,
+        ActivityCalendar, AppliedFilter, AppliedFilters, BorderBeam, BulkAction, BulkActionBar,
+        BulkActionRequest, BulkSelectAllCheckbox, BulkSelectableItem, BulkSelection, Button,
+        CalendarDate, Card, CardSize, Checkbox, CheckboxState, CircuitBoard, CodeComparison,
+        ColorField, Input, Label, Rating,
     },
 };
 use dioxus::prelude::*;
@@ -167,6 +169,7 @@ fn Expansion() -> Element {
                     limit: 100_u32,
                 }
             }
+            HydratedBulkSelection {}
             Rating {
                 id: "hydrate-readonly-rating",
                 label: "Hydrated score",
@@ -197,6 +200,54 @@ fn Expansion() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+#[component]
+fn HydratedBulkSelection() -> Element {
+    let mut selection = use_signal(BulkSelection::empty);
+    let mut archived = use_signal(|| 0usize);
+    let visible = use_signal(|| {
+        vec![
+            BulkSelectableItem::new("a"),
+            BulkSelectableItem::new("b"),
+            BulkSelectableItem::new("locked").with_disabled(true),
+        ]
+    });
+    rsx! {
+        section { aria_label: "Team selection",
+            BulkSelectAllCheckbox {
+                id: "hydrate-bulk-select-all", show_label: true,
+                summary: selection.read().summarize(&visible.read(), Some(4)),
+                on_toggle: move |_| selection.with_mut(|s| *s = s.toggle_visible(&visible.peek(), Some(4))),
+            }
+            for item in visible.read().iter() {
+                {
+                    let id = item.id.clone();
+                    let locked = item.disabled;
+                    rsx! {
+                        Checkbox {
+                            key: "{item.id}", id: "hydrate-bulk-row-{item.id}", disabled: locked,
+                            checked: if selection.read().contains(&item.id, locked) { CheckboxState::Checked } else { CheckboxState::Unchecked },
+                            on_checked_change: move |_| selection.with_mut(|s| *s = s.toggle_item(&id, locked, Some(4))),
+                            "Team {item.id}"
+                        }
+                    }
+                }
+            }
+            BulkActionBar {
+                id: "hydrate-bulk-bar", visible_items: visible, matching_count: Some(4usize),
+                item_singular: "team", item_plural: "teams", return_focus_id: "hydrate-bulk-select-all",
+                selection, on_selection_change: move |next| selection.set(next),
+                actions: vec![BulkAction::destructive("archive", "Archive")],
+                on_action: move |request: BulkActionRequest| {
+                    if request.confirmed {
+                        archived.set(request.summary.selected_count);
+                    }
+                },
+            }
+            output { id: "hydrate-bulk-result", "Archived {archived} teams" }
         }
     }
 }

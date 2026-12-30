@@ -2,7 +2,7 @@
 
 The first slice helps an administrator find a team, inspect its allocation and change a limit without losing a draft. Open **Resources** on `/workflows` in the docs app. Search for `ops`, open **Platform Ops** and edit the limit. Try another team, a different palette and **Compact ledger**. The editor retains a draft for each team. Reloading restores the layout only. The four teams are sample data. **Apply limit** changes state in this tab.
 
-This work starts at `006f316a`. The [inventory](INVENTORY.md) covers the 172 TSX files under [Cojeev UI at 81f1bc03](https://github.com/luv-jeri/cojeev-ui/tree/81f1bc0331189b3d9729ed63609752332074228c/registry/cojeev/ui). The extensions here stay separate. The base [blocks](../crates/ariadyne-ui/src/blocks/mod.rs) cover login, orders, a form wizard, dashboard and virtual watchlist. The [theme resolver](../crates/ariadyne-ui/src/theme/scope.rs) already handles nested scopes, checked palettes, saved preferences and presentation axes. [Market roles](../crates/ariadyne-ui/src/theme/spec.rs) and [role-specific surfaces](../crates/ariadyne-ui/src/surface.rs) remain intact. All thirteen components and three blocks use Dioxus 0.7.10 and need only the `primitives` feature. The three workflows add no network client, animation loop, dependency or global default.
+This work starts at `006f316a`. The [inventory](INVENTORY.md) covers the 172 TSX files under [Cojeev UI at 81f1bc03](https://github.com/luv-jeri/cojeev-ui/tree/81f1bc0331189b3d9729ed63609752332074228c/registry/cojeev/ui). The extensions here stay separate. The base [blocks](../crates/ariadyne-ui/src/blocks/mod.rs) cover login, orders, a form wizard, dashboard and virtual watchlist. The [theme resolver](../crates/ariadyne-ui/src/theme/scope.rs) already handles nested scopes, checked palettes, saved preferences and presentation axes. [Market roles](../crates/ariadyne-ui/src/theme/spec.rs) and [role-specific surfaces](../crates/ariadyne-ui/src/surface.rs) remain intact. All expansion components and three blocks use Dioxus 0.7.10 and need only the `primitives` feature. The three workflows add no network client, animation loop, dependency or global default.
 
 ## First slice
 
@@ -69,6 +69,17 @@ In [Resources](../apps/docs/src/workflows/resources.rs), choose **Operations at 
 The [pinned TagGroup](https://github.com/DioxusLabs/components/blob/8db95e8d6e024f3181547100ba74724db0793780/primitives/src/tag_group.rs#L196-L302) tracks removed items internally. Removing an unselected tag can leave its selection callback silent. Filters need a single key and caller consent, so each criterion uses the existing `Button` with native focus and activation. `MultiSelect` remains available for choosing options.
 
 [`RecordsWorkspace`](../crates/ariadyne-ui/src/blocks/resources.rs) accepts an optional `has_active_filters` flag for criteria applied before text search. When the last team leaves **At capacity**, the workspace announces **No matching records** and keeps its inspector. Unfiltered empty collections still announce **No records yet**. Only committed limits affect results. See the [compiling example](../crates/ariadyne-ui/tests/doc_snippets.rs) and [hydration fixture](../apps/gallery/src/hydration_app.rs).
+
+## Fifth slice · Bulk selection and scoped actions
+
+In [Resources](../apps/docs/src/workflows/resources.rs), select the visible page under **Bulk team allocations**, promote to **Select all 5 matching**, move to page 2 and exclude **Research** while **Audit Vault** stays locked. Confirm **+10 GB** to update committed limits across pages without disturbing an unsaved draft in the inspector. In [Standard dashboard](../apps/docs/src/workflows/dashboard.rs), filter services while a row is selected to see the outside-current-view disclosure and confirm scoped **Flag** or destructive **Archive** actions.
+
+| Addition and gallery selector | Contract |
+| --- | --- |
+| [`ui::BulkActionBar`](../crates/ariadyne-ui/src/ui/bulk_action_bar.rs) · `?only=bulk-action-bar` | Uses `Controlled<BulkSelection>` (including controlled-empty `BulkSelection::empty()`), `ReadSignal<bool>` for `disabled`, deterministic `id.rs` IDs, `attributes::merge`, inherited `Direction` / `dir` override, and caller-first `onkeydown` veto. Separates explicit `BulkSelection::Items` (surfacing counts outside the current view) from query-wide `BulkSelection::AllMatching { excluded }` across pagination. Excludes locked/disabled records from counts and resolution. Inline confirmation requires explicit scope consent for destructive actions (`BulkActionConfirm::Always`) and expanded/all-matching scope (`BulkActionConfirm::ExpandedScope`), auto-invalidates on any selection or page-count change, focuses **Cancel** first, and guards auto-repeating `Enter`/`Escape`. `Escape` cancels confirmation first (restoring focus to the action), then clears selection (restoring focus to `return_focus_id` unless the caller declined or focus moved elsewhere). Execution and state remain with the caller. |
+| [`ui::BulkSelectAllCheckbox`](../crates/ariadyne-ui/src/ui/bulk_action_bar.rs) · `?only=bulk-action-bar` | Tri-state header checkbox wrapping `Checkbox` (`Unchecked` / `Indeterminate` / `Checked` from `BulkSelectionSummary`), disabled when no eligible items are visible. Preserves desktop table header density (`44px` standard, `36px` compact) inside `[data-slot="table-head"]` while enforcing `44×44` targets under `@media (pointer: coarse)` and outside table headers. |
+
+Pure helpers on `BulkSelection` (`toggle_item`, `toggle_visible`, `select_visible_only`, `on_filter_change`, `summarize`, `resolve_ids`) keep selection reconciliation testable natively and ensure `on_filter_change` revokes `AllMatching` consent synchronously when filter criteria change while optionally retaining explicit picks.
 
 ## Research and provenance
 
@@ -224,12 +235,40 @@ The saved-view example kept a 120 GB draft while the committed allocation stayed
 
 The initial release regression run timed out once while waiting for ArrowRight to scroll the archive in the existing ActivityCalendar specimen. The unchanged check passed in five isolated runs and the sequence succeeded on 40 fresh pages. `just verify --profile=release --resume` verified the earlier six stages, reran the full regression suite in 205.23 s and completed Pages smoke. The timeout's cause remains unconfirmed.
 
+## Fifth slice integration and measurements
+
+This slice builds on `e8b3b2e` (`track-expansion-bulk-selection`) with zero new Cargo dependencies, no upstream edits, and no breaking changes to existing public APIs. Both controls compile strictly under `--no-default-features --features primitives`. Their server markup tests share [the primitives test binary](../crates/ariadyne-ui/tests/tier_primitives.rs), and [the CSS tier map](../tools/css.py) assigns `bulk-action-bar` (`bulk-action-bar.base.css` + `bulk-action-bar.css`, `[dir="rtl"]`-safe with zero `:dir(`) to `primitives`.
+
+The full gallery exposes `?only=bulk-action-bar`, tested by [bulk_selection.gallery.mjs](../tools/perf/test/bulk_selection.gallery.mjs) (`7/7`, auto-discovered by `just perf-test-release`, `just verify`, and CI `perf-gallery`). [tools/smoke-run.mjs](../tools/smoke-run.mjs) maps `bulk-action-bar` to the `resources` suite. [hydration_app.rs](../apps/gallery/src/hydration_app.rs) and [ssr_hydration.test.mjs](../tools/perf/test/ssr_hydration.test.mjs) verify SSR node retention, zero duplicate/unresolved IDs, zero idle `rAF` frames, and post-hydration selection, scope promotion, confirmation, and `Escape` focus restoration.
+
+Local release measurements used Rust 1.98.0, Dioxus 0.7.10, `dx` 0.7.12, Node 26.15.1 and Chromium 159.0.8154.58 without `wasm-opt` (`wasmOptApplied: false`). Root docs, embed and gallery release Wasm measured 1,973,700, 2,295,289 and 3,089,080 bytes respectively at gzip level 9.
+
+| Stylesheet (vs `e8b3b2e`) | Base raw / gzip | Fifth slice raw / gzip | Change |
+| --- | ---: | ---: | ---: |
+| `ariadyne.css` | 918,746 / 141,616 | 920,590 / 142,044 | +1,844 / +428 |
+| `ariadyne-primitives.css` | 553,069 / 86,822 | 554,913 / 87,187 | +1,844 / +365 |
+
+Bytes above use Python gzip level 9 (`zlib-ng`) for both `e8b3b2e` and this slice. GNU `gzip -9` on stdin gave `+419` and `+359` bytes respectively. Both stylesheets remain well below the 1 KiB gzip growth budget.
+
+| `just wasm-budget --json` (`wasmOptApplied: false`) | Wasm raw / gzip | CSS raw / gzip | Gzip change vs Batch 4 (Wasm / CSS) |
+| --- | ---: | ---: | ---: |
+| `primitives-minimal` | 749,369 / 322,435 | 468,840 / 67,720 | -4 / +287 |
+| `core-minimal` | 742,642 / 320,494 | 566,974 / 83,360 | +4 / +287 |
+| `primitives-blocks-login` | 900,617 / 379,935 | 468,840 / 67,720 | +76 / +287 |
+
+| Gate | Result |
+| --- | --- |
+| `just check` | `1,398` passed, `1` ignored (existing `Field` doctest), 0 warnings (fmt, CSS/tokens/inventory/icons, native + `wasm32` Clippy `-D warnings`, rustdoc `-D warnings`). |
+| `just check-features` | All 7 native and 7 `wasm32` feature tiers passed (`-D warnings`). |
+| `just check-snippets` | `101` passed across `primitives` (`16`), `core` (`18`), `overlays` (`20`), `charts` (`22`), and `--all-features` (`25`). |
+| `just verify --profile=release` | All 8 stages passed with **0 skips**: `smoke-root` `42/42` (`48.58 s`), `smoke-hydration` `8/8` (`7.77 s`, 0 idle `rAF`), `perf-release` `159/159` (`224.54 s`), `smoke-pages` `42/42` (`48.12 s`). |
+| Focused suites inside `perf-release` | `bulk_selection.gallery.mjs` `7/7`, `resources.test.mjs` `12/12` (incl. 320px/390px touch targets, zero overflow, and axe), `reference_workflows.test.mjs` `7/7`, `surfaces_priority.test.mjs` `5/5` (compact & touch table density). |
+
 ## Prioritized follow-up
 
 | Priority | Next addition and value | Dependency, risk and acceptance |
 | --- | --- | --- |
-| 1 | Bulk selection summary and action bar for records and tables | Use the 10D controlled-empty conventions. Separate visible results from all matching records. Test filtering, pagination, disabled records, keyboard cancellation and explicit confirmation of scope. Keep execution with the caller. |
-| 2 | Preset import and preview for branded admin workspaces | First verify hydration, nested modes, portal inheritance and role contrast with a second app. Validate IDs and use typed theme inputs. Reject unsupported data without replacing a good choice. Benchmark startup before introducing any catalog. |
-| 3 | Capacity trend and threshold review block | Reuse the optional chart tier and bound sample count. Keep a text summary under `primitives`. Require keyboard inspection, equivalent tabular data, no live-region spam and zero idle frames after updates settle. |
-| 4 | Branded survey preset for customer-support and fulfillment teams | Extract a public block only after a second workflow needs the same survey structure. Test localized score labels, keyboard review and response edits without storing customer data. |
-| 5 | Continuous color editing for design tools | Require a use case beyond short palettes. Evaluate the pinned HSV area, lossless conversion, non-drag alternatives, gamut limits, keyboard parity and incremental Wasm cost before taking another dependency. |
+| 1 | Preset import and preview for branded admin workspaces | First verify hydration, nested modes, portal inheritance and role contrast with a second app. Validate IDs and use typed theme inputs. Reject unsupported data without replacing a good choice. Benchmark startup before introducing any catalog. |
+| 2 | Capacity trend and threshold review block | Reuse the optional chart tier and bound sample count. Keep a text summary under `primitives`. Require keyboard inspection, equivalent tabular data, no live-region spam and zero idle frames after updates settle. |
+| 3 | Branded survey preset for customer-support and fulfillment teams | Extract a public block only after a second workflow needs the same survey structure. Test localized score labels, keyboard review and response edits without storing customer data. |
+| 4 | Continuous color editing for design tools | Require a use case beyond short palettes. Evaluate the pinned HSV area, lossless conversion, non-drag alternatives, gamut limits, keyboard parity and incremental Wasm cost before taking another dependency. |

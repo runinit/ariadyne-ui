@@ -44,6 +44,8 @@ const selectors = {
   colorA: "#hydrate-color-a", colorB: "#hydrate-color-b",
   view: "#hydrate-view", filters: "#hydrate-filters",
   records: "#hydrate-records", resourceSearch: "#hydrate-resource-search", capacity: "#hydrate-capacity",
+  bulkHeader: "#hydrate-bulk-select-all", bulkA: "#hydrate-bulk-row-a", bulkB: "#hydrate-bulk-row-b",
+  bulkLocked: "#hydrate-bulk-row-locked", bulkBar: "#hydrate-bulk-bar",
   readonlyRating: "#hydrate-readonly-rating", activityCalendar: "#hydrate-activity-calendar",
   codeComparison: "#hydrate-code-comparison", borderBeam: "#hydrate-border-beam", circuitBoard: "#hydrate-circuit-board",
 };
@@ -53,7 +55,7 @@ function snapshot() {
   const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
   if (new Set(ids).size !== ids.length) throw new Error("Duplicate element ID");
   const references = ["for", "aria-controls", "aria-labelledby", "aria-describedby"];
-  const keys = [...references, "aria-expanded", "aria-label", "aria-pressed", "aria-required", "aria-autocomplete"];
+  const keys = [...references, "aria-checked", "aria-expanded", "aria-label", "aria-pressed", "aria-required", "aria-autocomplete"];
   const aria = [...document.querySelectorAll(keys.map((key) => `[${key}]`).join(","))].map((node) => {
     for (const key of references) {
       if (!node.hasAttribute(key)) continue;
@@ -77,6 +79,9 @@ async function inspect(page, touch, draft) {
     for (const [key, selector] of Object.entries(selectors)) {
       nodes[key] = document.querySelector(selector);
       if (!nodes[key]) throw new Error(`Missing SSR node: ${selector}`);
+    }
+    if (!nodes.bulkBar.hidden || !nodes.bulkLocked.disabled || nodes.bulkHeader.getAttribute("aria-checked") !== "false") {
+      throw new Error("Invalid initial bulk selection");
     }
     if (nodes.input.value !== "draft-0") throw new Error("Missing SSR draft");
     if (nodes.view.value !== "all" || !nodes.filters.hidden) throw new Error("Invalid initial team view");
@@ -208,6 +213,25 @@ async function exerciseExpansion(page, touch) {
   assert.equal(await search.inputValue(), "");
   assert.equal(await view.inputValue(), "all");
   assert.ok(await page.locator(selectors.filters).isHidden());
+
+  const bar = page.locator(selectors.bulkBar);
+  await activate(page.locator(selectors.bulkHeader));
+  await bar.getByText("2 teams selected · 1 locked skipped", { exact: true }).waitFor();
+  for (const row of [selectors.bulkHeader, selectors.bulkA, selectors.bulkB]) {
+    assert.equal(await page.locator(row).getAttribute("aria-checked"), "true");
+  }
+  assert.equal(await page.locator(selectors.bulkLocked).getAttribute("aria-checked"), "false");
+  await activate(bar.getByRole("button", { name: "Select all 4 matching" }));
+  await activate(bar.getByRole("button", { name: "Archive" }));
+  await bar.locator('[data-part="cancel-confirm"]:focus').waitFor();
+  await bar.locator('[data-part="confirm-bar"]').getByText(/All 4 matching teams selected/).waitFor();
+  await page.evaluate(snapshot);
+  if (touch) await assertFits(page);
+  await activate(bar.getByRole("button", { name: "Confirm Archive" }));
+  await page.locator("#hydrate-bulk-result").filter({ hasText: "Archived 4 teams" }).waitFor();
+  await bar.getByRole("button", { name: "Archive" }).press("Escape");
+  await page.locator(`${selectors.bulkHeader}:focus`).waitFor();
+  assert.ok(await bar.isHidden());
 
   const toggle = page.locator(selectors.codeComparison).getByRole("button", { name: "Changes only" });
   assert.equal(await toggle.getAttribute("aria-pressed"), "false");

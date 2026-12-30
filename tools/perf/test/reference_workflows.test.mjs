@@ -236,6 +236,38 @@ describe("Slice 3A reference workflows (/workflows)", () => {
     assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
   });
 
+  test("dashboard bulk actions retain filtered picks and apply to the intended service IDs", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const errors = [];
+    const { context, page } = await openWorkflows(browser, server.origin, "wf-dashboard-bulk", errors);
+    try {
+      const bar = page.locator("#wf-dashboard-bulk-bar");
+      const search = page.getByTestId("dashboard-search");
+      const header = page.getByTestId("dashboard-select-visible");
+      await page.getByTestId("dashboard-select-svc-ledger").click();
+      await page.locator('[data-testid="dashboard-select-visible"][aria-checked="mixed"]').waitFor();
+      await search.fill("checkout");
+      await bar.getByText("1 service selected (1 outside current view)").waitFor();
+      await header.click();
+      await page.getByTestId("dashboard-selected-count").filter({ hasText: "2 selected" }).waitFor();
+      await bar.getByRole("button", { name: "Flag" }).click();
+      await bar.getByRole("button", { name: "Confirm Flag" }).click();
+      await search.fill("");
+      for (const id of ["checkout", "ledger"]) {
+        await page.locator(`[data-row-id="svc-${id}"]`).getByText("Flagged").waitFor();
+      }
+      await header.click();
+      await bar.getByText("6 services selected").waitFor();
+      await bar.getByRole("button", { name: "Archive" }).click();
+      await bar.getByRole("button", { name: "Confirm Archive" }).click();
+      await bar.waitFor({ state: "hidden" });
+      assert.equal(await page.getByTestId("dashboard-rows-table").getByText("Archived", { exact: true }).count(), 6);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("dashboard live batch tick preserves row identity, open menu, selection, scroll, and table alternative renders cleanly", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
     const errors = [];
