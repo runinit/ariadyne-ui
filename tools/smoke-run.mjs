@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot, runScenarios, smokeOptions, usageError, verifiedBundle } from "./docs-smoke.mjs";
 
-// Only docs-backed suites belong here. phase92_corrections also requires a gallery build.
+// Only docs-backed suites belong here.
 export const suites = {
   overlay_regressions: [
     [["overlay", "overlays"]],

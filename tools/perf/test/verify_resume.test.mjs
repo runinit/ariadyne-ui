@@ -52,7 +52,7 @@ function setup(t) {
     "tools/package-lock.json", "tools/order_embed_css.py", "tools/dev-specimen.mjs", "tools/build-provenance.mjs",
     "tools/verify-run.mjs", "tools/docs-build.mjs", "tools/perf/test/ssr_hydration.test.mjs",
     "tools/perf/test/resources.test.mjs", "tools/perf/test/phase92_corrections.test.mjs",
-    "tools/perf/test/g.gallery.mjs", "tools/smoke/helpers.mjs",
+    "tools/perf/test/g.gallery.mjs", "tools/perf/test/embed_layout_shift.test.mjs", "tools/smoke/helpers.mjs",
   ]) write(file(name));
   write(file("tools/docs-smoke.mjs"), 'import "./smoke/helpers.mjs";');
   write(file("tools/perf/test/a.test.mjs"), `const fixture = 'import "./synthetic.mjs";';`);
@@ -73,15 +73,17 @@ function setup(t) {
       } else if (["test-docs", "perf-docs", "perf-release"].includes(stage)) {
         assert.equal(env.DOCS_REQUIRED, "1");
         assert.equal(env.DOCS_ALLOWED_PROFILES, settings.profile ?? "release");
-        assert.equal(env.DOCS_PUBLIC_DIR, outputs["build-root"].publicDir);
         const gallery = stage === "perf-release";
+        assert.equal(env.DOCS_PUBLIC_DIR, gallery ? undefined : outputs["build-root"].publicDir);
         assert.equal(env.GALLERY_PUBLIC_DIR, gallery ? outputs["build-gallery"].publicDir : undefined);
-        assert.ok(command.includes(
-          stage === "test-docs" || stage === "perf-release" ? "--test-concurrency=2" : "--test-concurrency=1",
-        ));
+        const functional = os.availableParallelism() >= 16 ? 3 : 2;
+        const workers = stage === "test-docs" ? functional : gallery ? 2 : 1;
+        assert.ok(command.includes(`--test-concurrency=${workers}`));
         assert.deepEqual(command.filter((arg) => arg.endsWith(".mjs")), gallery
-          ? ["tools/perf/test/g.gallery.mjs", "tools/perf/test/phase92_corrections.test.mjs"]
-          : [stage === "test-docs" ? "tools/perf/test/resources.test.mjs" : "tools/perf/test/a.test.mjs"]);
+          ? ["tools/perf/test/g.gallery.mjs"]
+          : stage === "test-docs"
+            ? ["tools/perf/test/phase92_corrections.test.mjs", "tools/perf/test/resources.test.mjs"]
+            : ["tools/perf/test/a.test.mjs", "tools/perf/test/embed_layout_shift.test.mjs"]);
       } else if (stage === "smoke-hydration") {
         assert.equal(env.HYDRATION_REQUIRED, "1");
         assert.equal(env.HYDRATION_PUBLIC_DIR, outputs["build-hydration"].publicDir);
@@ -110,7 +112,7 @@ test("stop after root smoke, resume remaining stages and persist no secrets", (t
     assert.ok(Object.keys(record.requiredEnv).every((key) =>
       ["BASE_PATH", "DOCS_REQUIRED", "DOCS_ALLOWED_PROFILES", "HYDRATION_REQUIRED"].includes(key)));
   }
-  assert.deepEqual(state().stages["perf-release"].features, { docs: null, "docs-embed": null, gallery: null });
+  assert.deepEqual(state().stages["perf-release"].features, { gallery: null });
 });
 
 test("only stages using changed test definitions rerun, including imported helpers", (t) => {
@@ -120,13 +122,26 @@ test("only stages using changed test definitions rerun, including imported helpe
   assert.deepEqual(run(), ["perf-docs"]);
   write(file("tools/perf/test/resources.test.mjs"), "v2");
   assert.deepEqual(run(), ["test-docs"]);
-  write(file("tools/perf/test/g.gallery.mjs"), "v2");
+  write(file("tools/perf/test/embed_layout_shift.test.mjs"), "v2");
+  assert.deepEqual(run(), ["perf-docs"]);
+  write(file("tools/perf/test/menu-viewport.mjs"), "v1");
+  write(file("tools/perf/test/phase92_corrections.test.mjs"), 'import "./menu-viewport.mjs";');
+  assert.deepEqual(run(), ["test-docs"]);
+  write(file("tools/perf/test/g.gallery.mjs"), 'import "./menu-viewport.mjs";');
   assert.deepEqual(run(), ["perf-release"]);
   assert.ok(log.includes("[RERUN] perf-release — testDefinitionsSha256 changed"));
+  write(file("tools/perf/test/menu-viewport.mjs"), "v2");
+  assert.deepEqual(run(), ["test-docs", "perf-release"]);
   write(file("tools/perf/test/ssr_hydration.test.mjs"), "v2");
   assert.deepEqual(run(), ["smoke-hydration"]);
   write(file("tools/smoke/helpers.mjs"), "v2");
   assert.deepEqual(run(), ["smoke-root", "smoke-pages"]);
+});
+
+test("a docs suite cannot mask a missing gallery test group", (t) => {
+  const { run, file } = setup(t);
+  fs.unlinkSync(file("tools/perf/test/g.gallery.mjs"));
+  assert.throws(() => run(), /No test suites for perf-release/);
 });
 
 test("changing gallery assets or docs sources reruns dependent builds and consumers", (t) => {
@@ -135,7 +150,7 @@ test("changing gallery assets or docs sources reruns dependent builds and consum
   write(file("apps/gallery/assets/a.css"));
   assert.deepEqual(run(), ["build-gallery", "perf-release", "build-hydration", "smoke-hydration"]);
   write(file("apps/docs/src/main.rs"));
-  assert.deepEqual(run(), ["build-root", "smoke-root", "test-docs", "perf-docs", "perf-release", "build-pages", "smoke-pages"]);
+  assert.deepEqual(run(), ["build-root", "smoke-root", "test-docs", "perf-docs", "build-pages", "smoke-pages"]);
 });
 
 test("profile, features and each tool version participate in fingerprints", (t) => {

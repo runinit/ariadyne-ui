@@ -8,12 +8,18 @@ This is the standing workflow for [Phase 10](PHASE_10.md) and later work. Use fo
 | --- | --- | --- |
 | Editing | Implementer | Run `just quick <name>` for the minimum-tier native tests and Wasm check. Use `--no-wasm` for a native-only iteration and record that limitation. Try `just dev <name>` for registered specimens. |
 | Feature ready | Implementer | Run `just smoke <selector...>` on verified inputs. Inspect `--list` first. Exercise affected consumers and batch upstream comparisons with `just parity <names...>`. Give original additions their own fixtures under [D17](PLAN.md#decisions). |
-| Integration | Wave owner | Run `just check` before every commit. Run `just check-features` and `just check-snippets` on the integrated candidate. Include shared control, theme, CSS and application consumers when they change. |
+| Integration | Wave owner | Run `just check` before every commit. Use `just verify-local [selectors...]` on the integrated candidate. Add selectors for affected controls and workflows. |
 | Release candidate | Wave owner and CI | Run `just verify` locally for root smoke, hydration, gallery-backed regressions and Pages-path smoke. Keep both optimized site checks in CI, the Composition menu clipping regression and zero skips. Record tool versions, optimization and bundle sizes. |
 
 Use `just mirror just …` for long worktree paths. A smoke selector identifies checks to execute. It does not narrow the build by itself. `--skip-build` is valid only for verified inputs. Keep `dev-web` for iteration and `release-fast` for intermediate checks. Local `release` can lack `wasm-opt`. Only report optimized release evidence when the tested artifact actually received `-Oz`.
 
-Before the integration checks, include the controls that contain the feature in the focused smoke. For example, use `just smoke --dev table resources` for a selection control inside a resources table. This also checks compact header height and touch targets. Run the tier and snippet matrices once on the integrated candidate. Keep the same checkout and mirror for release verification and retries. When modifying an existing workflow or shared control, run the affected cross-cutting selectors from `tools/smoke-run.mjs` and preserve public API conventions (`Hash` on unit/copy enums, `#[must_use]` on pure constructors and helpers).
+The manifest's `wasmOptApplied` tracks the builder's explicit pass after dx. The CLI can run its own Binaryen pass even when `wasm-opt` is absent from `PATH`. See the [verification audit](VERIFICATION_AUDIT.md) for the measurements behind the local and release gates.
+
+`just mirror just verify-local` runs `check`, `check-features`, `check-snippets`, then `smoke --dev desktop mobile reduced-motion select`. This covers the full root scenario matrix and the four Select checks, including Composition menu clipping at both widths. Extra selectors are additive. For a selection control inside a resources table, run `just mirror just verify-local table resources`. This also checks compact header height and touch targets. Use `just dev hydration --smoke` for affected SSR paths. The local checkpoint writes no release pass records. Keep `just verify` for candidates and `just wasm-budget` for size evidence.
+
+`just mirror just wasm-budget --require-wasm-opt --json` builds each consumer separately in a fresh temporary workspace. Cargo keeps intermediate files in `target/wasm-budget` across runs. For a clean comparison, set `CARGO_BUILD_BUILD_DIR` to an empty directory, or use a relative path such as `CARGO_BUILD_BUILD_DIR=./scratch` to keep intermediates inside the temporary workspace. See the [compiler measurements](VERIFICATION_AUDIT.md#consumer-compilation).
+
+Keep the same checkout and mirror for release verification and retries. When modifying an existing workflow or shared control, run the affected cross-cutting selectors from `tools/smoke-run.mjs` and preserve public API conventions (`Hash` on unit/copy enums, `#[must_use]` on pure constructors and helpers).
 
 One owner schedules heavy builds, browser timings and integration checks on the workstation. During verification, prepare the next change's contracts, fixtures, review and independent source work. Give each workstream separate files and identify one integrator for shared exports, selectors, CSS generation and registries. Hand off the slot as soon as the run finishes. Do not idle it for an unready branch. Keep one writer per mirror and retain warm targets within the disk budget. Reclaim inactive caches under the mirror lock when needed.
 
@@ -37,12 +43,14 @@ The docs builder rechecks current dependency lists. Isolated specimens and downl
 
 `just verify` resumes by default (`--resume`). Defaults are `release` and `/ariadyne-ui`. Use `--fast` for `release-fast` or `--base-path=<path>` to change the Pages path. `dev-web` is rejected. Each stage reports its elapsed time. The runner stops at the first failed stage.
 
-1. Build the root site and run `smoke-root`. Run independent functional files with two workers in `test-docs`. Run the remaining docs suites serially in `perf-docs`, including the Composition menu clipping regression. New `*.test.mjs` files run serially by default.
-2. Build the gallery and run `perf-release` with the root site and gallery. This covers `phase92_corrections.test.mjs` and every `*.gallery.mjs` file.
+1. Build the root site and run `smoke-root`. Run independent functional files in `test-docs` with three workers when Node reports at least 16 available CPUs and two otherwise. Run the remaining docs suites serially in `perf-docs`, including the Composition menu clipping regression. New `*.test.mjs` files run serially by default.
+2. Build the gallery and run `perf-release` with only the gallery. This covers every `*.gallery.mjs` file. The six Phase 9.2 docs interactions run in `test-docs`, the layout-shift measurement in `perf-docs`, and the four gallery cases in `perf-release`.
 3. Build the hydration fixture and run `smoke-hydration`.
 4. Build the Pages site and run `smoke-pages`. Recheck the artifacts and test definitions before reporting success.
 
-The [docs builder](../tools/docs-build.mjs) still calls `dx build --release` for each base path. It enables `debug-assertions` only for `dioxus-cli-config` in those two apps. This selects the [Dioxus 0.7.10 browser lookup](https://github.com/DioxusLabs/dioxus/blob/v0.7.10/packages/cli-config/src/lib.rs#L257-L272) for `DIOXUS_ASSET_ROOT`. The builder puts the path in the HTML head and omits the tag at the site root. Cargo can reuse compiled code while Dioxus generates the correct links for each deployment. Release optimization, gallery, hydration, minimal consumers and direct `dx` commands retain their existing settings.
+The [docs builder](../tools/docs-build.mjs) still calls `dx build --release` for each base path. It enables `debug-assertions` for `dioxus-cli-config` in both apps and the full gallery, so the gallery can reuse the embed library build. This selects the [Dioxus 0.7.10 browser lookup](https://github.com/DioxusLabs/dioxus/blob/v0.7.10/packages/cli-config/src/lib.rs#L257-L272) for `DIOXUS_ASSET_ROOT`. The builder puts the path in the HTML head and omits the tag at the site root. Cargo can reuse compiled code while Dioxus generates the correct links for each deployment. Release optimization, hydration, minimal consumers and direct `dx` commands retain their existing settings.
+
+[CI](../.github/workflows/ci.yml) compiles `docs` and `docs-embed` on separate runners. Each packages both base paths and uploads its app bundles and Cargo dependency record. The existing `build-docs-root` and `build-docs-pages` jobs each require both producers. Their [assembly step](../.github/actions/assemble-docs/action.yml) uses `--assemble-only --require-wasm-opt` to verify the apps, require matching toolchains and build a fresh site without invoking Rust. Missing or invalid inputs fail the job. The site artifact names, size reports, browser checks and deployment handoff stay the same.
 
 When upgrading Dioxus, check both sites from a clean target. Verify the host and embed paths separately, including a deep link and the Pages fallback. Confirm the second build reuses Cargo output and run both browser smokes. The builder and [provenance checks](../tools/build-provenance.mjs) must agree on the metadata before a cached package is eligible.
 
@@ -58,7 +66,9 @@ Each new interactive component or block ships with minimum-tier tests, a reusabl
 
 ### 5. Remove duplicate CI and cache work
 
-In [CI](../.github/workflows/ci.yml), root and Pages smoke each wait only for their own optimized release build. Root runs the docs regressions. Only `perf-gallery` waits for both root and gallery to run `phase92_corrections.test.mjs`. SSR hydration builds and tests independently. Each regression suite requires zero skips.
+In [CI](../.github/workflows/ci.yml), root and Pages smoke each wait only for their own optimized release build. Two runners download the same root artifact. `test-docs-root` runs smoke and functional tests, and `perf-docs-root` runs the serial measurements. The required `smoke-docs-root` job checks both results even if an upstream job failed or was skipped. Only two successes pass. `perf-gallery` waits only for the gallery build.
+
+CI, `just verify` and `just perf-test-release` share [suite selection and concurrency](../tools/verify-run.mjs). The standalone command requires explicit docs and a matching gallery, either supplied or resolved from the same build. SSR hydration has its own Cargo cache and forces a fresh fixture before testing. Each regression suite requires zero skips.
 
 Only a push to `main` uploads `pages-validated-<sha>` after Pages smoke. [Pages](../.github/workflows/pages.yml) accepts it only from a successful CI push in the same repository on `main` with automatic base path `/ariadyne-ui`. It checks the run ID, revision, base path, release profile, `-Oz` status, source inputs and Wasm hashes. Missing or invalid artifacts stop deployment. Pull request artifacts are ineligible.
 
@@ -148,7 +158,7 @@ Both app manifests used real Cargo `.d` files. The first `just mirror just docs-
 
 All eight stages finished with zero skips. The 11,463-byte state file was outside `public/`. Only the expected fields and environment keys were present. A scan found no credentials. Both smoke runs reported zero console or page errors. Composition's last option stayed above the scroll arrow at 1280 × 578 and 390 × 620.
 
-The [gallery regressions](../tools/perf/test/phase92_corrections.test.mjs) reproduced Tab stopping at the RadioGroup and ToggleGroup wrappers after an item click. With the root mouse handler restricted to its own target, Tab entered the selected item and ArrowRight reached its neighbour, including after clicking an already-focused item. In the radio form, ARIA, native checked inputs and `FormData` agreed on `daily/sketch` initially, `weekly/bare` after edits and a cancelled reset, then `weekly/sketch` after reset. The controlled value stayed selected and the uncontrolled group returned to its default.
+The [gallery regressions](../tools/perf/test/phase92_corrections.gallery.mjs) reproduced Tab stopping at the RadioGroup and ToggleGroup wrappers after an item click. With the root mouse handler restricted to its own target, Tab entered the selected item and ArrowRight reached its neighbour, including after clicking an already-focused item. In the radio form, ARIA, native checked inputs and `FormData` agreed on `daily/sketch` initially, `weekly/bare` after edits and a cancelled reset, then `weekly/sketch` after reset. The controlled value stayed selected and the uncontrolled group returned to its default.
 
 #### Minimal consumer release sizes
 
@@ -200,7 +210,7 @@ Measured serially in a single mirror (`16 CPUs`, `31 GiB RAM`, `rustc 1.98.0 (88
 | Unchanged `just verify --profile=release` | 1.06s | **0.95s** | All 10 stages reused via provenance |
 | `just check` (1,398 passed, 1 ignored) | 297.99s (cold) | **105.36s** (edit) / **27.75s** (warm) | Single-component edit (`bulk_action_bar.rs`) |
 | `just check-features` (7×2 tiers) | 292.28s (cold) / 106.29s (edit) | **87.51s** (edit) / **1.35s** (warm) | Targeted native test targets (eliminates 22 redundant test clips) |
-| `just check-snippets` (5 configs, 101 SSR tests) | 240.18s (cold) / 89.97s (edit) | **71.45s** (edit) | 5th run reuses `full` `.rlib` from `just check` |
+| `just check-snippets` (5 configs, 101 SSR tests) | 240.18s (cold) / 89.97s (edit) | **71.45s** (edit) | 5th run uses `full`. [Later measurements](VERIFICATION_AUDIT.md#local-integration-result) found a separate native dependency graph |
 | `just verify --profile=release` (258 checks, 0 skips) | **1,004.22s (16m 44s)** | **728.28s (12m 08s)** | Full `ariadyne-ui` + 4-binary fat-LTO rebuild (`-275.9s` / `-27.5%`) |
 | `just wasm-budget --json` | 217.66s | **207.55s** | `primitives-minimal` 322,435 B gz9; `core-minimal` 320,494 B gz9; `login` 379,935 B gz9 |
 

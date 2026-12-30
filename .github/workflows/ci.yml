@@ -157,10 +157,12 @@ jobs:
             cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
           done
 
-  build-docs-root:
+  compile-docs:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [docs, docs-embed]
     runs-on: ubuntu-latest
-    env:
-      BASE_PATH: ""
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -168,94 +170,63 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: docs-root
+          shared-key: release-${{ matrix.app }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: ./.github/actions/setup-dx
       - name: Install binaryen (wasm-opt)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
-      - name: Build optimized root site
-        run: node tools/docs-build.mjs --profile=release --base-path="" --require-wasm-opt --measure-gzip --json
-      - name: Report raw and optimized Wasm sizes from provenance
-        id: site
+      - name: Compile once and package both base paths
+        env:
+          APP: ${{ matrix.app }}
         run: |
-          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
-          import { appendFileSync, readFileSync } from "node:fs";
-          import { relative } from "node:path";
-          import { bundlePaths } from "./tools/build-provenance.mjs";
-          const basePath = process.env.BASE_PATH;
-          const site = bundlePaths(process.cwd(), { kind: "site", profile: "release", basePath });
-          const read = paths => JSON.parse(readFileSync(paths.manifestPath, "utf8"));
-          const { hostWasm, embedWasm } = read(site);
-          appendFileSync(process.env.GITHUB_OUTPUT, "bundle_dir=" + relative(process.cwd(), site.rootDir) + "\n");
-          console.log("### Docs release bundles (wasm-opt -Oz)\n");
-          console.log("| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |");
-          console.log("| --- | --- | --: | --: | --: | --: |");
-          for (const [app, suffix, published] of [["docs", "", hostWasm], ["docs-embed", "/embed", embedWasm]]) {
-            const paths = bundlePaths(process.cwd(), { kind: "app", app, profile: "release", basePath: basePath + suffix });
-            const { wasm } = read(paths);
-            const sizes = [wasm.rawBytes, wasm.gzip9Bytes, wasm.ozBytes, wasm.ozGzip9Bytes];
-            if (wasm.sha256 !== published.sha256 || !sizes.every(n => Number.isSafeInteger(n) && n > 0)) {
-              throw new Error("Missing or mismatched Oz measurements for " + app);
-            }
-            console.log("| " + [app, published.path, ...sizes].join(" | ") + " |");
-          }
-          NODE
+          for base in "" /ariadyne-ui; do
+            node tools/docs-build.mjs --app="$APP" --profile=release --base-path="$base" --require-wasm-opt --measure-gzip --json
+          done
+          test -s "target/wasm32-unknown-unknown/wasm-release/$APP.d"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-${{ matrix.app }}
+          path: |
+            target/bundles/apps/${{ matrix.app }}/release
+            target/wasm32-unknown-unknown/wasm-release/${{ matrix.app }}.d
+          include-hidden-files: true
+          if-no-files-found: error
+
+  build-docs-root:
+    needs: [compile-docs]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both docs compilers
+        run: test "${{ needs.compile-docs.result }}" = success
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/assemble-docs
+        id: site
+        with:
+          base-path: ""
       - uses: actions/upload-artifact@v4
         with:
           name: docs-bundle-root
-          path: target/bundles/sites/docs/release/root
+          path: ${{ steps.site.outputs.bundle_dir }}
           include-hidden-files: true
           if-no-files-found: error
 
   build-docs-pages:
+    needs: [compile-docs]
+    if: always()
     runs-on: ubuntu-latest
-    env:
-      BASE_PATH: /ariadyne-ui
     outputs:
       bundle_dir: ${{ steps.site.outputs.bundle_dir }}
     steps:
+      - name: Require both docs compilers
+        run: test "${{ needs.compile-docs.result }}" = success
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: docs-pages
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - uses: ./.github/actions/setup-dx
-      - name: Install binaryen (wasm-opt)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
-      - name: Build optimized Pages site
-        run: node tools/docs-build.mjs --profile=release --base-path="/ariadyne-ui" --require-wasm-opt --measure-gzip --json
-      - name: Report raw and optimized Wasm sizes from provenance
+      - uses: ./.github/actions/assemble-docs
         id: site
-        run: |
-          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
-          import { appendFileSync, readFileSync } from "node:fs";
-          import { relative } from "node:path";
-          import { bundlePaths } from "./tools/build-provenance.mjs";
-          const basePath = process.env.BASE_PATH;
-          const site = bundlePaths(process.cwd(), { kind: "site", profile: "release", basePath });
-          const read = paths => JSON.parse(readFileSync(paths.manifestPath, "utf8"));
-          const { hostWasm, embedWasm } = read(site);
-          appendFileSync(process.env.GITHUB_OUTPUT, "bundle_dir=" + relative(process.cwd(), site.rootDir) + "\n");
-          console.log("### Docs release bundles (wasm-opt -Oz)\n");
-          console.log("| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |");
-          console.log("| --- | --- | --: | --: | --: | --: |");
-          for (const [app, suffix, published] of [["docs", "", hostWasm], ["docs-embed", "/embed", embedWasm]]) {
-            const paths = bundlePaths(process.cwd(), { kind: "app", app, profile: "release", basePath: basePath + suffix });
-            const { wasm } = read(paths);
-            const sizes = [wasm.rawBytes, wasm.gzip9Bytes, wasm.ozBytes, wasm.ozGzip9Bytes];
-            if (wasm.sha256 !== published.sha256 || !sizes.every(n => Number.isSafeInteger(n) && n > 0)) {
-              throw new Error("Missing or mismatched Oz measurements for " + app);
-            }
-            console.log("| " + [app, published.path, ...sizes].join(" | ") + " |");
-          }
-          NODE
+        with:
+          base-path: "/ariadyne-ui"
       - uses: actions/upload-artifact@v4
         with:
           name: docs-bundle-pages
@@ -286,7 +257,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  smoke-docs-root:
+  test-docs-root:
     needs: [build-docs-root]
     runs-on: ubuntu-latest
     env:
@@ -309,37 +280,52 @@ jobs:
       - name: Smoke root site
         run: node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR" --profile=release
       - name: Run docs regressions without skips
-        shell: bash
         run: |
-          set -euo pipefail
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
-          functional=()
-          perf=()
-          for file in tools/perf/test/*.test.mjs; do
-            case "${file##*/}" in
-              phase92_corrections.test.mjs|ssr_hydration.test.mjs) continue ;;
-              build_provenance.test.mjs|mirror_preflight.test.mjs|verify_resume.test.mjs|reference_workflows.test.mjs|feedback.test.mjs|resources.test.mjs|releases.test.mjs|surfaces_density.test.mjs|theme_scope_hydration.test.mjs)
-                functional+=("$file")
-                ;;
-              *)
-                perf+=("$file")
-                ;;
-            esac
-          done
-          (( ${#functional[@]} > 0 && ${#perf[@]} > 0 ))
-          for mode in functional perf; do
-            if [[ "$mode" == "functional" ]]; then
-              node --test --test-concurrency=2 "${functional[@]}" | tee "$report"
-            else
-              node --test --test-concurrency=1 "${perf[@]}" | tee "$report"
-            fi
-            skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
-            if [[ "$skipped" != 0 ]]; then
-              echo "Expected zero skipped tests in $mode, got ${skipped:-no skip count}" >&2
-              exit 1
-            fi
-          done
+          node --input-type=module -e '
+            import { runReleaseTests } from "./tools/verify-run.mjs";
+            runReleaseTests("test-docs");
+          '
+
+  perf-docs-root:
+    needs: [build-docs-root]
+    runs-on: ubuntu-latest
+    env:
+      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
+      DOCS_REQUIRED: "1"
+      DOCS_ALLOWED_PROFILES: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-bundle-root
+          path: target/bundles/sites/docs/release/root
+      - name: Install Playwright tools
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+      - name: Run serial docs performance checks without skips
+        run: |
+          node --input-type=module -e '
+            import { runReleaseTests } from "./tools/verify-run.mjs";
+            runReleaseTests("perf-docs");
+          '
+
+  # Preserve the required status even when an upstream job is skipped or fails.
+  smoke-docs-root:
+    if: always()
+    needs: [test-docs-root, perf-docs-root]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both root jobs to pass
+        env:
+          FUNCTIONAL: ${{ needs.test-docs-root.result }}
+          PERFORMANCE: ${{ needs.perf-docs-root.result }}
+        run: |
+          echo "Functional $FUNCTIONAL, performance $PERFORMANCE"
+          test "$FUNCTIONAL" = success && test "$PERFORMANCE" = success
 
   smoke-docs-pages:
     needs: [build-docs-pages]
@@ -395,10 +381,9 @@ jobs:
           retention-days: 7
 
   perf-gallery:
-    needs: [build-docs-root, build-gallery]
+    needs: [build-gallery]
     runs-on: ubuntu-latest
     env:
-      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
       DOCS_REQUIRED: "1"
       DOCS_ALLOWED_PROFILES: release
       GALLERY_PUBLIC_DIR: target/bundles/apps/gallery/release/root/public
@@ -411,34 +396,16 @@ jobs:
           cache-dependency-path: tools/package-lock.json
       - uses: actions/download-artifact@v4
         with:
-          name: docs-bundle-root
-          path: target/bundles/sites/docs/release/root
-      - uses: actions/download-artifact@v4
-        with:
           name: gallery-bundle
           path: target/bundles/apps/gallery/release/root
       - name: Install Playwright tools
         run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
       - name: Run gallery regressions without skips
-        shell: bash
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          gallery_tests=(tools/perf/test/*.gallery.mjs)
-          if (( ${#gallery_tests[@]} == 0 )); then
-            echo "Expected at least one tools/perf/test/*.gallery.mjs suite" >&2
-            exit 1
-          fi
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
-          node --test --test-concurrency=2 \
-            tools/perf/test/phase92_corrections.test.mjs \
-            "${gallery_tests[@]}" | tee "$report"
-          skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
-          if [[ "$skipped" != 0 ]]; then
-            echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
-            exit 1
-          fi
+          node --input-type=module -e '
+            import { runReleaseTests } from "./tools/verify-run.mjs";
+            runReleaseTests("perf-release");
+          '
 
   ssr-hydration:
     runs-on: ubuntu-latest
@@ -447,6 +414,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: hydration-release
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -457,7 +427,7 @@ jobs:
         run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
       - name: Build release hydration specimen
         run: |
-          node tools/dev-specimen.mjs hydration --build-only --profile=release
+          node tools/dev-specimen.mjs hydration --build-only --profile=release --force
           shopt -s nullglob
           dirs=(target/bundles/apps/dev-specimen/release/*/public)
           if (( ${#dirs[@]} != 1 )); then
