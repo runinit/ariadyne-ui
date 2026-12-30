@@ -1,0 +1,37 @@
+name: Check optimized docs root
+description: Run one browser suite against the verified root artifact
+inputs:
+  suite:
+    description: Root smoke, functional tests or a serial performance shard
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: tools/package-lock.json
+    - uses: actions/download-artifact@v4
+      with:
+        name: docs-bundle-root
+        path: target/bundles/sites/docs/release/root
+    - name: Install Playwright tools
+      shell: bash
+      run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    - name: Run ${{ inputs.suite }}
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
+        DOCS_REQUIRED: "1"
+        DOCS_ALLOWED_PROFILES: release
+      run: |
+        if [[ "$SUITE" == smoke-root ]]; then
+          node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR" --profile=release
+        else
+          node --input-type=module -e '
+            import { runReleaseTests } from "./tools/verify-run.mjs";
+            runReleaseTests(process.env.SUITE);
+          '
+        fi

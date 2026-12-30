@@ -52,6 +52,10 @@ ${profiles.join("\n\n")}
 `;
   fs.writeFileSync(path.join(dir, "Cargo.toml"), workspace);
   fs.copyFileSync(path.join(root, "Cargo.lock"), path.join(dir, "Cargo.lock"));
+  // dx varies this unused metadata per binary, invalidating dioxus-cli-config and its dependents.
+  fs.mkdirSync(path.join(dir, ".cargo"));
+  fs.writeFileSync(path.join(dir, ".cargo/config.toml"),
+    '[env]\nDIOXUS_PRODUCT_NAME = { value = "AriadyneBudget", force = true }\n');
   for (const { name, feature, imports, render } of consumers) {
     const app = path.join(dir, name);
     fs.mkdirSync(path.join(app, "src"), { recursive: true });
@@ -154,7 +158,12 @@ function main() {
       ...(values["keep-temp"] && { tempDir: dir }),
     };
     if (!report.dryRun) {
-      const env = { ...process.env, CARGO_TARGET_DIR: path.join(dir, "target") };
+      // Reuse Cargo intermediates only. Each dx invocation still publishes into a fresh workspace.
+      const env = {
+        ...process.env,
+        CARGO_TARGET_DIR: path.join(dir, "target"),
+        CARGO_BUILD_BUILD_DIR: process.env.CARGO_BUILD_BUILD_DIR || path.join(root, "target/wasm-budget"),
+      };
       if (env.HOME) env.PATH = [env.PATH, `${env.HOME}/.cargo/bin`, `${env.HOME}/.local/bin`].join(path.delimiter);
       report.toolchain = { ...readToolchainVersions(env, !values["no-wasm-opt"]), node: process.version };
       const optimize = Boolean(report.toolchain.wasmOpt);

@@ -21,6 +21,7 @@ const { values: flags } = parseArgs({
     specimens: { type: "string" },
     slug: { type: "string" },
     "dep-info-path": { type: "string" },
+    "assemble-only": { type: "boolean" },
     force: { type: "boolean" },
     "no-wasm-opt": { type: "boolean" },
     "require-wasm-opt": { type: "boolean" },
@@ -30,6 +31,7 @@ const { values: flags } = parseArgs({
   },
 });
 const { profile } = flags;
+const assembleOnly = flags["assemble-only"];
 const basePath = normalizeBasePath(flags["base-path"]);
 const specimen = {
   features: flags.features?.split(","), specimens: flags.specimens?.split(","), slug: flags.slug,
@@ -177,6 +179,7 @@ function buildApp(app, config) {
     kind: "app", app, profile, basePath: app === "docs-embed" ? `${basePath}/embed` : basePath, ...specimen,
   });
   const start = performance.now();
+  if (assembleOnly) return { ...paths, manifest: verify(paths, paths.publicDir, config) };
   const cached = reuse(paths, config);
   if (cached) {
     log(`${app}: reused verified ${profile} bundle (${paths.baseSlug}) in ${elapsed(start)}s — ${describe(cached.wasm)}`);
@@ -204,7 +207,7 @@ function buildApp(app, config) {
 }
 
 function buildSite(paths, config) {
-  const cached = reuse(paths, config);
+  const cached = !assembleOnly && reuse(paths, config);
   if (cached) {
     log(`site: reused verified ${profile} bundle (${paths.baseSlug}) — 0 repackaging`);
     if (measure) {
@@ -215,6 +218,8 @@ function buildSite(paths, config) {
     return { ...paths, reused: true, manifest: cached };
   }
   const docs = buildApp("docs", config);
+  // Assembly runs without Rust. Require the embed to match the verified host toolchain.
+  config.toolchain ??= docs.manifest.toolchain;
   const embed = buildApp("docs-embed", config);
   const start = performance.now();
   const inputs = computeSiteInputDigests(repoRoot, { profile, basePath, wasmOptApplied: config.wasmOptApplied });
@@ -242,6 +247,9 @@ function main() {
     throw new Error("--require-wasm-opt requires release without --no-wasm-opt");
   }
   const site = flags.app === "site";
+  if (assembleOnly && (!site || flags.force || !flags["require-wasm-opt"])) {
+    throw new Error("--assemble-only requires a site with --require-wasm-opt and without --force");
+  }
   if (flags.app !== "dev-specimen" && Object.values(specimen).some((value) => value !== undefined)) {
     throw new Error("--features, --specimens and --slug require --app=dev-specimen");
   }
@@ -251,11 +259,11 @@ function main() {
   });
   const { HOME, PATH } = process.env;
   if (HOME) process.env.PATH = [PATH, `${HOME}/.cargo/bin`, `${HOME}/.local/bin`].join(path.delimiter);
-  const toolchain = readToolchainVersions(process.env, profile === "release" && !flags["no-wasm-opt"]);
-  if (flags["require-wasm-opt"] && !toolchain.wasmOpt) throw new Error("Required wasm-opt not found");
+  const toolchain = assembleOnly ? null : readToolchainVersions(process.env, profile === "release" && !flags["no-wasm-opt"]);
+  if (!assembleOnly && flags["require-wasm-opt"] && !toolchain.wasmOpt) throw new Error("Required wasm-opt not found");
   const config = {
     worktree: { sourceRoot: resolveSourceRoot(repoRoot) }, toolchain,
-    wasmOptApplied: profile === "release" && !flags["no-wasm-opt"] && Boolean(toolchain.wasmOpt),
+    wasmOptApplied: assembleOnly || (profile === "release" && !flags["no-wasm-opt"] && Boolean(toolchain.wasmOpt)),
   };
   const result = site ? buildSite(paths, config) : buildApp(flags.app, config);
   if (flags.json) console.log(JSON.stringify(result));

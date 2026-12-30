@@ -1,0 +1,53 @@
+name: Assemble optimized docs
+description: Verify both release apps and assemble the site for one deployment path
+inputs:
+  base-path:
+    description: Site prefix, empty at the root
+    required: true
+outputs:
+  bundle_dir:
+    description: Verified site directory, including private provenance
+    value: ${{ steps.site.outputs.bundle_dir }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - uses: actions/download-artifact@v4
+      with:
+        name: compiled-docs
+        path: target
+    - uses: actions/download-artifact@v4
+      with:
+        name: compiled-docs-embed
+        path: target
+    - name: Assemble site and report raw and optimized Wasm sizes
+      id: site
+      shell: bash
+      env:
+        BASE_PATH: ${{ inputs.base-path }}
+      run: |
+        node tools/docs-build.mjs --assemble-only --profile=release --base-path="$BASE_PATH" --require-wasm-opt --json
+        node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
+        import { appendFileSync, readFileSync } from "node:fs";
+        import { relative } from "node:path";
+        import { bundlePaths } from "./tools/build-provenance.mjs";
+        const basePath = process.env.BASE_PATH;
+        const site = bundlePaths(process.cwd(), { kind: "site", profile: "release", basePath });
+        const read = paths => JSON.parse(readFileSync(paths.manifestPath, "utf8"));
+        const { hostWasm, embedWasm } = read(site);
+        appendFileSync(process.env.GITHUB_OUTPUT, "bundle_dir=" + relative(process.cwd(), site.rootDir) + "\n");
+        console.log("### Docs release bundles (wasm-opt -Oz)\n");
+        console.log("| App | File | Raw bytes | gzip -9 bytes | Oz bytes | Oz gzip -9 bytes |");
+        console.log("| --- | --- | --: | --: | --: | --: |");
+        for (const [app, suffix, published] of [["docs", "", hostWasm], ["docs-embed", "/embed", embedWasm]]) {
+          const paths = bundlePaths(process.cwd(), { kind: "app", app, profile: "release", basePath: basePath + suffix });
+          const { wasm } = read(paths);
+          const sizes = [wasm.rawBytes, wasm.gzip9Bytes, wasm.ozBytes, wasm.ozGzip9Bytes];
+          if (wasm.sha256 !== published.sha256 || !sizes.every(n => Number.isSafeInteger(n) && n > 0)) {
+            throw new Error("Missing or mismatched Oz measurements for " + app);
+          }
+          console.log("| " + [app, published.path, ...sizes].join(" | ") + " |");
+        }
+        NODE

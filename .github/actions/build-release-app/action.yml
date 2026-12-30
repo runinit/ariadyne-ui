@@ -1,0 +1,53 @@
+name: Build release app
+description: Build or verify the release packages for one docs app or the gallery
+inputs:
+  app:
+    description: docs, docs-embed or gallery
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - uses: ./.github/actions/setup-dx
+    - name: Install binaryen (wasm-opt)
+      if: inputs.app != 'gallery'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
+    - name: Fingerprint release inputs before restoring Cargo dependency records
+      id: inputs
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+      run: |
+        node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
+        import { createHash } from "node:crypto";
+        import { computeAppInputDigest, readToolchainVersions } from "./tools/build-provenance.mjs";
+        const { digest } = computeAppInputDigest(process.cwd(), process.env.APP, { saved: { mode: "broad" } });
+        const inputs = JSON.stringify([digest, readToolchainVersions(), process.version]);
+        console.log("digest=" + createHash("sha256").update(inputs).digest("hex"));
+        NODE
+    - uses: actions/cache@v4
+      id: app-cache
+      with:
+        key: docs-v1-${{ inputs.app }}-${{ steps.inputs.outputs.digest }}-${{ hashFiles('rust-toolchain.toml', '.cargo/**', 'tools/build-provenance.mjs', 'tools/css.py') }}
+        path: |
+          target/bundles/apps/${{ inputs.app }}/release
+          target/wasm32-unknown-unknown/wasm-release/${{ inputs.app }}.d
+    - name: Build or verify ${{ inputs.app }}
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
+      run: |
+        flags=(--app="$APP" --profile=release --json)
+        if [[ "$GITHUB_REF" == refs/heads/main || "$CACHE_HIT" != true ]]; then flags+=(--force); fi
+        if [[ "$APP" == gallery ]]; then
+          node tools/docs-build.mjs "${flags[@]}"
+        else
+          for base in "" /ariadyne-ui; do
+            node tools/docs-build.mjs "${flags[@]}" --base-path="$base" --require-wasm-opt --measure-gzip
+          done
+        fi
+        test -s "target/wasm32-unknown-unknown/wasm-release/$APP.d"

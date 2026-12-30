@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -18,20 +19,46 @@ const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gal
 // Only independent functional tests share the browser slot. New measurements run alone.
 const functional = new Set(["build_provenance.test.mjs", "mirror_preflight.test.mjs", "verify_resume.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
-  "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs"]);
+  "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs"]);
 
 function releaseSuites(repoRoot) {
   const suites = { "test-docs": [], "perf-docs": [], "perf-release": [] };
   for (const file of fs.readdirSync(path.join(repoRoot, "tools/perf/test")).sort()) {
     const name = `tools/perf/test/${file}`;
     if (name === hydrationTest) continue;
-    if (file.endsWith(".gallery.mjs") || file === "phase92_corrections.test.mjs") {
+    if (file.endsWith(".gallery.mjs")) {
       suites["perf-release"].push(name);
     } else if (file.endsWith(".test.mjs")) {
       suites[functional.has(file) ? "test-docs" : "perf-docs"].push(name);
     }
   }
   return suites;
+}
+
+function testCommand(suites, stage) {
+  const shard = /^perf-docs-([12])$/.exec(stage);
+  if (shard) stage = "perf-docs";
+  if (!suites[stage]?.length) throw new Error(`No test suites for ${stage}`);
+  // The three-worker trial covered a 16-CPU host. Keep smaller runners at two.
+  const workers = {
+    "test-docs": availableParallelism() >= 16 ? 3 : 2,
+    "perf-docs": 1,
+    "perf-release": 2,
+  };
+  return ["node", "--test", "--test-reporter=tap", `--test-concurrency=${workers[stage]}`,
+    ...(shard ? [`--test-shard=${shard[1]}/2`] : []), ...suites[stage]];
+}
+
+// CI and perf-test-release consume already built bundles without writing resume state.
+export function runReleaseTests(...groups) {
+  const suites = releaseSuites(root);
+  if (!groups.length) throw new Error("Expected a release test group");
+  for (const stage of groups) {
+    const { skipped } = execute({
+      command: testCommand(suites, stage), repoRoot: root, env: { ...process.env, DOCS_REQUIRED: "1" },
+    });
+    if (skipped !== 0) throw new Error(`${stage} skipped=${skipped}`);
+  }
 }
 
 function digestFiles(dir, files) {
@@ -143,32 +170,24 @@ export function runVerify({
   for (const stage of stages) {
     const build = stage.startsWith("build-");
     const galleryTests = stage === "perf-release";
-    const target = suites[stage] ? "root" : stage.split("-")[1];
+    const target = galleryTests ? "gallery" : suites[stage] ? "root" : stage.split("-")[1];
     const bundle = bundles[target];
     const requiredEnv = { BASE_PATH: bundle.basePath };
     const dirs = {};
     const profileArg = `--profile=${profile}`;
-    const command = ["node"];
+    let command = ["node"];
     if (build) {
       if (target === "hydration") command.push("tools/dev-specimen.mjs", "hydration", "--build-only", profileArg);
       else command.push("tools/docs-build.mjs", profileArg,
         target === "gallery" ? "--app=gallery" : `--base-path=${bundle.basePath}`);
-    } else if (suites[stage] || target === "hydration") {
-      command.push("--test", "--test-reporter=tap");
-      if (suites[stage]) {
-        if (!suites[stage].length) throw new Error(`No test suites for ${stage}`);
-        command.push(
-          stage === "test-docs" || stage === "perf-release" ? "--test-concurrency=2" : "--test-concurrency=1",
-          ...suites[stage],
-        );
-        Object.assign(requiredEnv, { DOCS_REQUIRED: "1", DOCS_ALLOWED_PROFILES: profile });
-        dirs.DOCS_PUBLIC_DIR = bundle.publicDir;
-        if (galleryTests) dirs.GALLERY_PUBLIC_DIR = bundles.gallery.publicDir;
-      } else {
-        command.push(hydrationTest);
-        requiredEnv.HYDRATION_REQUIRED = "1";
-        dirs.HYDRATION_PUBLIC_DIR = bundle.publicDir;
-      }
+    } else if (suites[stage]) {
+      command = testCommand(suites, stage);
+      Object.assign(requiredEnv, { DOCS_REQUIRED: "1", DOCS_ALLOWED_PROFILES: profile });
+      dirs[galleryTests ? "GALLERY_PUBLIC_DIR" : "DOCS_PUBLIC_DIR"] = bundle.publicDir;
+    } else if (target === "hydration") {
+      command.push("--test", "--test-reporter=tap", hydrationTest);
+      requiredEnv.HYDRATION_REQUIRED = "1";
+      dirs.HYDRATION_PUBLIC_DIR = bundle.publicDir;
     } else {
       command.push("tools/docs-smoke.mjs", `--dir=${bundle.publicDir}`, profileArg);
       if (target === "pages") command.push(`--base-path=${basePath}`);
@@ -179,9 +198,7 @@ export function runVerify({
     };
     const inspect = () => {
       const selections = {};
-      const artifactHashes = Object.fromEntries((galleryTests ? ["root", "gallery"] : [target]).map((key) => [
-        key, artifacts(bundles[key], expected, selections),
-      ]));
+      const artifactHashes = { [target]: artifacts(bundle, expected, selections) };
       return { features: features ?? selections, artifactHashes };
     };
     const previous = state.stages[stage];

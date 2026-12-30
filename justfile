@@ -118,7 +118,7 @@ docs-build *ARGS:
         node tools/docs-build.mjs --profile=release "${extra[@]}"
     fi
 
-# Fast release-like docs bundle using `release-fast` (thin LTO + 16 codegen units, no debug symbols, no wasm-opt)
+# Fast release-like docs bundle using `release-fast` (thin LTO + 16 codegen units, no extra wasm-opt pass)
 [positional-arguments]
 docs-build-fast *ARGS:
     #!/usr/bin/env bash
@@ -136,7 +136,7 @@ docs-build-fast *ARGS:
         node tools/docs-build.mjs --profile=release-fast "${extra[@]}"
     fi
 
-# Incremental local dev Wasm docs bundle using `dev-web` (opt-level=0, lto=off, incremental=true, no wasm-opt/gzip)
+# Incremental local dev Wasm docs bundle using `dev-web` (opt-level=0, lto=off, no extra wasm-opt or gzip by default)
 [positional-arguments]
 docs-build-dev *ARGS:
     #!/usr/bin/env bash
@@ -238,6 +238,7 @@ docs-smoke *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     skip_build=0
+    list_only=0
     profile="release"
     profile_set=0
     bp=""
@@ -252,6 +253,7 @@ docs-smoke *ARGS:
             --dev) profile="dev-web"; profile_set=1 ;;
             --fast) profile="release-fast"; profile_set=1 ;;
             --release) profile="release"; profile_set=1 ;;
+            --list|--help|-h) list_only=1; pass+=("$arg") ;;
             --base-path=*) bp="${arg#--base-path=}"; pass+=("$arg") ;;
             --base-path)
                 i=$((i + 1))
@@ -273,6 +275,10 @@ docs-smoke *ARGS:
         esac
         i=$((i + 1))
     done
+    if (( list_only )); then
+        node tools/docs-smoke.mjs "${pass[@]}"
+        exit 0
+    fi
     if [ -n "$dir_override" ]; then
         node tools/preflight.mjs --browser
         dir="$dir_override"
@@ -293,8 +299,16 @@ docs-smoke *ARGS:
 
 # Run browser regression tests for overlays, embed startup, idle stillness and preview switching
 perf-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
     node tools/preflight.mjs --browser
-    node --test --test-concurrency=2 tools/perf/test/*.test.mjs
+    # Preserve the four optional gallery cases that used to share the docs file.
+    GALLERY_PUBLIC_DIR=$(node --input-type=module -e '
+        import { resolveDocsBundle, resolveGalleryBundle } from "./tools/perf/bundle_provenance.mjs";
+        console.log(resolveGalleryBundle({ docsBundle: resolveDocsBundle() })?.dir ?? "");
+    ')
+    export GALLERY_PUBLIC_DIR
+    node --test --test-concurrency=2 tools/perf/test/*.test.mjs ${GALLERY_PUBLIC_DIR:+tools/perf/test/phase92_corrections.gallery.mjs}
 
 # Explicit release validation: requires DOCS_PUBLIC_DIR, fails closed on wrong/missing bundle or any skipped test
 perf-test-release:
@@ -305,30 +319,26 @@ perf-test-release:
         exit 2
     fi
     node tools/preflight.mjs --browser
-    out=$(mktemp)
-    trap 'rm -f "$out"' EXIT
     export DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}"
-    if [[ ! -v GALLERY_PUBLIC_DIR ]]; then
-        if gallery_dir=$(node --input-type=module -e '
-            import { resolveDocsBundle, resolveGalleryBundle } from "./tools/perf/bundle_provenance.mjs";
-            const gallery = resolveGalleryBundle({ docsBundle: resolveDocsBundle({ env: process.env }) });
-            console.log(gallery.dir);
-        '); then
-            export GALLERY_PUBLIC_DIR="$gallery_dir"
-        fi
-    fi
-    # Hydration has its own required bundle and stage in verify-run.
-    shopt -s nullglob
-    suites=()
-    for suite in tools/perf/test/*.test.mjs tools/perf/test/*.gallery.mjs; do
-        [[ "$suite" == */ssr_hydration.test.mjs ]] || suites+=("$suite")
-    done
-    node --test --test-concurrency=2 "${suites[@]}" | tee "$out"
-    skipped=$(awk '/^[#ℹ] skipped [0-9]+/ { print $NF }' "$out" | tail -n 1)
-    if [ "${skipped:-0}" -ne 0 ]; then
-        echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2
-        exit 1
-    fi
+    node --input-type=module -e '
+        import { resolveDocsBundle, resolveGalleryBundle } from "./tools/perf/bundle_provenance.mjs";
+        import { runReleaseTests } from "./tools/verify-run.mjs";
+        process.env.GALLERY_PUBLIC_DIR = resolveGalleryBundle({ docsBundle: resolveDocsBundle() }).dir;
+        runReleaseTests("test-docs", "perf-docs", "perf-release");
+    '
+
+# Routine integration with all root smoke scenarios and optional extra selectors
+[positional-arguments]
+verify-local *SELECTORS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    selectors=(desktop mobile reduced-motion select "$@")
+    node tools/smoke-run.mjs --validate-only -- "${selectors[@]}"
+    node tools/preflight.mjs --browser --build
+    just check
+    just check-features
+    just check-snippets
+    just smoke --dev "${selectors[@]}"
 
 # Resume verified docs, gallery and hydration stages, or use --fresh to rerun
 [positional-arguments]

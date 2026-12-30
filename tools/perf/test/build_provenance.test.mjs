@@ -1,5 +1,6 @@
 // Synthetic checkouts only. These tests also run in Rust-free browser jobs.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -105,6 +106,34 @@ test("profiles, sites and apps have isolated directories and private sibling man
   assert.throws(() => bundlePaths(root, { profile: "../debug" }), /profile/);
   assert.throws(() => bundlePaths(root, { kind: "app", app: "other" }), /app/);
   assert.throws(() => bundlePaths(root, { kind: "invalid" }), /kind/);
+});
+
+test("CI assembly requires two verified, matching optimized apps even with a cached site", (t) => {
+  const root = checkout(t);
+  for (const script of ["docs-build.mjs", "build-provenance.mjs"]) {
+    fs.copyFileSync(new URL(`../../${script}`, import.meta.url), path.join(root, "tools", script));
+  }
+  write(path.join(root, "tools/order_embed_css.py"), "# No CSS in this fixture");
+  const assemble = () => execFileSync(process.execPath, [
+    "tools/docs-build.mjs", "--assemble-only", "--require-wasm-opt", "--print-path",
+  ], { cwd: root, env: { PATH: process.env.PATH }, stdio: "pipe", encoding: "utf8" }).trim();
+  const host = fixture(root, { app: "docs" });
+  const embed = fixture(root, { app: "docs-embed", basePath: "/embed" });
+  assert.throws(assemble, /wasm-opt policy changed/);
+  for (const app of [host, embed]) {
+    app.manifest.wasmOptApplied = true;
+    app.manifest.toolchain = { ...toolchain, wasmOpt: "wasm-opt fixture" };
+    const { wasm } = app.manifest;
+    Object.assign(wasm, { gzip9Bytes: 10, ozBytes: wasm.bytes, ozGzip9Bytes: 8 });
+    app.save();
+  }
+  const site = verifySiteBundle(assemble(), { repoRoot: root, env: {}, expectedToolchain: host.manifest.toolchain });
+  assert.equal(site.wasmOptApplied, true);
+  embed.manifest.toolchain.dx = "other dx";
+  embed.save();
+  assert.throws(assemble, /toolchain mismatch/);
+  fs.unlinkSync(host.manifestPath);
+  assert.throws(assemble, /Missing or malformed provenance/);
 });
 
 test("input lists are POSIX sorted, content-addressed, and exclude tests and build products", (t) => {
