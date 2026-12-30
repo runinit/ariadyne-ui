@@ -2272,6 +2272,57 @@ html:has(.docs-shell) {
   color: var(--v-text-2);
 }
 
+.wf-releases > .wf-row-between {
+  padding-inline-end: var(--s-3);
+}
+
+.wf-releases .v-btn {
+  min-height: 44px;
+}
+
+.wf-release-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 30%);
+  gap: var(--s-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.wf-release-grid table {
+  width: 100%;
+}
+
+.wf-release-note {
+  margin: 0;
+  line-height: 1.8;
+}
+
+@media (max-width: 46rem) {
+  .wf-release-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wf-feedback-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--s-4);
+}
+
+/* Keep the five 44px choices on one line in the narrowest survey card. */
+@media (max-width: 360px) {
+  .wf-feedback-grid .wf-card { padding-inline: var(--s-2); }
+}
+
+.wf-feedback-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 6rem;
+  padding: var(--s-4);
+  border-radius: var(--r-card-sm);
+  font-size: var(--fs-reading);
+  font-weight: var(--fw-semibold);
+}
+
 .wf-order-line {
   box-sizing: border-box;
   display: grid;

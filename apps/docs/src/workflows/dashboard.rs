@@ -266,7 +266,7 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
                     search_test_id: "dashboard-search",
                     search_aria_label: "Filter services",
                     search_placeholder: "Search service, ID, or region...",
-                    search_value: Some(query()),
+                    search_value: query,
                     on_search_change: move |value| query.set(value),
                     leading: rsx! {
                         ButtonGroup {

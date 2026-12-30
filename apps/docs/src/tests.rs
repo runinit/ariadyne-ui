@@ -500,7 +500,7 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
 }
 
 #[test]
-fn workflows_route_renders_all_five_reference_workflows_via_ssr() {
+fn workflows_route_renders_all_eight_reference_workflows_via_ssr() {
     let html = render_route("/workflows");
     for expected in [
         r#"data-testid="wf-presentation-bar""#,
@@ -533,6 +533,29 @@ fn workflows_route_renders_all_five_reference_workflows_via_ssr() {
         r#"data-testid="watchlist-batch-tick""#,
         r#"data-testid="watchlist-stream-toggle""#,
         r#"data-testid="watchlist-order-price""#,
+        r#"data-testid="wf-tab-resources""#,
+        r#"data-slot="records-workspace""#,
+        r#"data-slot="capacity-inspector""#,
+        r#"aria-valuetext="72 of 100 GB""#,
+        r#"id="resource-limit""#,
+        r#"data-testid="wf-tab-feedback""#,
+        r#"data-slot="color-swatch-picker""#,
+        r#"data-slot="color-swatch""#,
+        r#"data-slot="color-field""#,
+        r#"id="feedback-hex""#,
+        r#"data-slot="color-contrast""#,
+        r#"data-slot="rating""#,
+        r#"aria-label="How was your pickup?""#,
+        "Northline Coffee",
+        r#"data-testid="wf-tab-releases""#,
+        r#"data-slot="code-comparison""#,
+        r#"data-slot="annotated-text""#,
+        r#"data-slot="activity-calendar""#,
+        r#"data-date="2026-06-28""#,
+        r#"data-slot="border-beam""#,
+        r#"data-slot="circuit-board""#,
+        r#"aria-label="Inputs to Release 1.8.0""#,
+        "cache_seconds = 300",
     ] {
         assert!(
             html.contains(expected),

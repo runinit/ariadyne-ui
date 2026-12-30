@@ -1,0 +1,61 @@
+// GALLERY_PUBLIC_DIR=... node --test tools/perf/test/releases.gallery.mjs
+import assert from "node:assert/strict";
+import { gallery } from "./gallery-fixture.mjs";
+
+gallery("activity-calendar", async (page) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const archive = page.getByRole("region", { name: "Archive updates" });
+  await archive.waitFor();
+  assert.equal(await archive.getByRole("cell").count(), 189);
+  assert.equal(await archive.locator("td[data-date]").count(), 181);
+  assert.ok(await archive.evaluate((el) => el.scrollWidth > el.clientWidth));
+  await archive.press("ArrowRight");
+  await page.waitForFunction(() => document.activeElement?.scrollLeft > 0);
+  assert.ok(await archive.evaluate((el) => el.matches(":focus-visible")));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.equal(await page.getByRole("region", { name: "Field notes" }).getAttribute("tabindex"), null);
+});
+
+gallery("annotated-text", async (page) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const wrapped = page.locator("#annotated-text-multiline");
+  assert.ok(await wrapped.evaluate((el) => el.getClientRects().length > 1));
+  assert.deepEqual(await page.locator("em[data-variant]").evaluateAll((marks) => marks.map((el) => el.dataset.variant)),
+    ["underline", "circle", "brackets", "underline"]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+});
+
+gallery("border-beam", async (page) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const input = page.getByRole("textbox", { name: "Review note" });
+  await input.fill("Keep my draft");
+  const original = await input.elementHandle();
+  const button = page.getByRole("button", { name: "Replay border" });
+  for (const key of [1, 2]) {
+    // Trigger a replay without moving focus out of the editable child.
+    await button.evaluate((el) => el.click());
+    await page.locator(`[data-slot="border-beam"][data-replay="${key}"] [data-part="beam"]`).waitFor();
+    assert.deepEqual(await input.evaluate((el, before) =>
+      [el === before, document.activeElement === el, el.value], original), [true, true, "Keep my draft"]);
+  }
+  await page.locator('[data-part="beam"]').waitFor({ state: "detached", timeout: 3000 });
+});
+
+gallery("code-comparison", async (page) => {
+  const buttons = page.getByRole("button", { name: "Changes only" });
+  await buttons.first().waitFor();
+  assert.deepEqual(await buttons.evaluateAll((items) => items.map((el) => el.disabled)), [false, true, true, true]);
+  await buttons.first().press("Space");
+  await page.getByRole("button", { name: "Changes only", pressed: true }).waitFor();
+  assert.equal(await page.getByRole("region", { name: "Unchanged" }).locator("tbody tr").count(), 1);
+});
+
+gallery("circuit-board", async (page) => {
+  const button = page.getByRole("button", { name: "Replay signal" });
+  await button.press("Enter");
+  assert.equal(await page.locator('[data-slot="circuit-board"][data-replay]').count(), 0);
+  const single = page.getByRole("group", { name: "Scheduled delivery" });
+  assert.equal(await single.locator('[data-part="input"]').count(), 0);
+  assert.equal(await single.locator('[data-part="output"]').count(), 2);
+  assert.equal(await page.getByRole("group", { name: "Weather readings" }).locator('[data-part="input"]').count(), 3);
+});

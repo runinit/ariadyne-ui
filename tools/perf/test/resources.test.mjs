@@ -1,0 +1,182 @@
+// Docs-backed scenarios shared by the resources, component and block selectors.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { workflowFixture } from "./workflow-fixture.mjs";
+
+const key = "ariadyne-preset:resources";
+const workspace = '[data-slot="records-workspace"]';
+const inspector = '[data-slot="capacity-inspector"]';
+const meter = '[data-slot="meter"]';
+const search = "#resource-search";
+const limit = "#resource-limit";
+
+describe("Resources", () => {
+  const { run, show, audit, checkTouchTargets, scope } =
+    workflowFixture("resources", `${workspace} ${inspector} ${meter}`);
+
+  test("search-highlight and records-workspace filter, activate and recover by keyboard", (t) =>
+    run(t, async (page) => {
+      const input = page.locator(search);
+      await input.fill("oPS");
+      const marks = page.locator(`${workspace} [data-slot="search-highlight"] mark`);
+      await marks.first().waitFor();
+      assert.deepEqual(await marks.allTextContents(), ["Ops", "Ops"]);
+      await input.press("Tab");
+      assert.equal(await page.locator(":focus").textContent(), "Clear search");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      assert.equal(await page.locator(":focus").getAttribute("data-record-id"), "platform");
+      assert.ok(await page.locator('[data-record-id="platform"]:focus-visible').isVisible());
+      await page.keyboard.press("Enter");
+      await page.locator(`${inspector}[data-state="full"]`).waitFor();
+      assert.equal(await page.locator('[aria-current="true"][data-record-id]').getAttribute("data-record-id"), "platform");
+      await input.fill("[.*");
+      await page.getByText("No matching records", { exact: false }).waitFor();
+      assert.equal(await page.locator("[data-record-id]").count(), 0);
+      assert.equal(await page.locator(inspector).getAttribute("aria-label"), "Platform Ops");
+      await input.press("Tab");
+      await page.keyboard.press("Space");
+      await page.locator('[data-record-id="archive"]').waitFor();
+      assert.equal(await input.inputValue(), "");
+      assert.ok(await input.evaluate((el) => el === document.activeElement));
+      await input.fill("fé");
+      await marks.first().waitFor();
+      assert.deepEqual(await marks.allTextContents(), ["fé"]);
+      await audit(page);
+    }));
+
+  test("meter and capacity-inspector preserve per-team drafts and commit only valid limits", (t) =>
+    run(t, async (page) => {
+      const draft = page.locator(limit);
+      const apply = page.getByTestId("save-limit");
+      const reading = page.getByRole("meter", { name: "Storage used" });
+      assert.equal(await reading.getAttribute("aria-valuetext"), "72 of 100 GB");
+      for (const value of ["", "71", "72.", "1001"]) {
+        await draft.fill(value);
+        await page.locator(`${limit}[aria-invalid="true"]`).waitFor();
+        assert.ok(await apply.isDisabled());
+        assert.equal(await reading.getAttribute("max"), "100");
+      }
+      await page.locator('[data-record-id="media"]').click();
+      await page.locator(`${meter}[max="200"]`).waitFor();
+      assert.equal(await draft.inputValue(), "200");
+      await page.locator('[data-record-id="design"]').click();
+      await page.locator(`${meter}[max="100"]`).waitFor();
+      assert.equal(await draft.inputValue(), "1001");
+      await draft.fill("120");
+      await apply.press("Enter");
+      await page.locator(`${meter}[max="120"]`).waitFor();
+      assert.equal(await reading.getAttribute("aria-valuetext"), "72 of 120 GB");
+      assert.ok(await page.getByText("48 GB available").isVisible());
+      assert.ok(await page.getByText("Limit applied to Design Ops.").isVisible());
+    }));
+
+  test("resources preserve editor identity and selection through scoped presets and live themes", (t) =>
+    run(t, async (page) => {
+      const outer = page.getByTestId("wf-theme-scope");
+      const inner = page.locator(scope);
+      await page.evaluate(() => localStorage.setItem("ariadyne-preset:billing", "quiet"));
+      await page.locator(search).fill("Ops");
+      await page.locator('[data-record-id="platform"]').click();
+      await page.locator(`${inspector}[data-state="full"]`).waitFor();
+      const draft = page.locator(limit);
+      await draft.fill("123.");
+      const original = await draft.elementHandle();
+      assert.ok(original);
+      await draft.evaluate((el) => el.setSelectionRange(1, 3, "backward"));
+      // Trigger the actual callbacks without transferring focus to the controls.
+      for (const [selector, ready] of [
+        ['[data-preset="ledger"]', `${scope}[data-density="compact"] [data-surface-corners="square"]`],
+        ['[data-testid="wf-theme-tide"]', `${scope}[data-theme="tide"]`],
+        ['[data-testid="wf-mode-dark"]', `${scope}[data-mode="dark"]`],
+        ['[data-testid="wf-surface-scope-cut"]', '[data-testid="wf-tab-resources"][data-surface-cut="true"]'],
+      ]) {
+        await page.locator(selector).evaluate((el) => el.click());
+        await page.locator(ready).first().waitFor();
+        const state = await draft.evaluate((el, before) => [
+          el === before, el === document.activeElement, el.value,
+          el.selectionStart, el.selectionEnd, el.selectionDirection,
+        ], original);
+        assert.deepEqual(state, [true, true, "123.", 1, 3, "backward"]);
+        assert.equal(await page.locator(search).inputValue(), "Ops");
+        assert.equal(await page.locator(inspector).getAttribute("aria-label"), "Platform Ops");
+      }
+      assert.equal(await outer.getAttribute("data-density"), "standard");
+      assert.equal(await inner.getAttribute("data-density"), "compact");
+      const surface = page.locator(`[data-slot="input-surface"]:has(> ${limit})`);
+      assert.equal(await surface.getAttribute("data-surface-corners"), "square");
+      assert.equal(await draft.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), "0px");
+      const active = page.locator('[data-record-id="platform"]');
+      assert.equal(await active.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), "0px");
+      assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), "ledger");
+      await audit(page);
+      await show(page);
+      await page.locator(`${scope}[data-density="compact"]`).waitFor();
+      assert.equal(await draft.inputValue(), "100");
+      await page.locator('[data-preset="quiet"]').click();
+      await page.locator(`${scope}[data-motion-policy="reduced"][data-density="standard"]`).waitFor();
+      await page.locator('[data-preset="inherit"]').click();
+      await page.locator(`${scope}[data-motion-policy="inherit"]`).waitFor();
+      assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), null);
+      assert.equal(await page.evaluate(() => localStorage.getItem("ariadyne-preset:billing")), "quiet");
+    }));
+
+  test("resources tolerate missing, malformed and retired presets and blocked storage", (t) =>
+    run(t, async (page) => {
+      for (const id of [null, "bad id", "retired"]) {
+        if (id !== null) {
+          await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, id]);
+          await show(page);
+        }
+        await page.locator('[data-preset="inherit"][aria-pressed="true"]').waitFor();
+        assert.equal(await page.locator(scope).getAttribute("data-density"), "standard");
+        assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), id);
+      }
+      // Blocking just this key avoids affecting unrelated docs settings.
+      await page.addInitScript((key) => {
+        for (const method of ["getItem", "setItem", "removeItem"]) {
+          const original = Storage.prototype[method];
+          Storage.prototype[method] = function (k, ...args) {
+            if (k === key) throw new DOMException("Storage denied", "SecurityError");
+            return original.call(this, k, ...args);
+          };
+        }
+      }, key);
+      await show(page);
+      await page.locator('[data-preset="ledger"]').click();
+      await page.locator(`${scope}[data-density="compact"]`).waitFor();
+      await page.locator('[data-preset="inherit"]').click();
+      await page.locator(`${scope}[data-density="standard"]`).waitFor();
+    }));
+
+  for (const width of [390, 320]) {
+    test(`resources respond to touch at ${width}px with reduced motion`, (t) =>
+      run(t, async (page) => {
+        await page.locator(search).fill("ops");
+        const clear = page.locator(`${workspace} [data-part="clear-search"]`);
+        await clear.waitFor();
+        await checkTouchTargets(page, 9);
+        await clear.tap();
+        await page.locator('[data-record-id="media"]').waitFor();
+        await page.locator('[data-preset="ledger"]').tap();
+        await page.locator(`${scope}[data-density="compact"]`).waitFor();
+        const record = page.locator('[data-record-id="media"]');
+        await record.tap();
+        await page.locator(`${meter}[value="144"]`).waitFor();
+        await page.locator(limit).fill("240");
+        await page.getByTestId("save-limit").tap();
+        await page.locator(`${meter}[max="240"]`).waitFor();
+        assert.ok(await page.getByText("96 GB available").isVisible());
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
+        assert.equal(await page.locator(scope).evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+        await checkTouchTargets(page, 10);
+        assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches));
+        assert.ok(await record.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [style.transitionDuration, style.animationDuration].every((times) =>
+            times.split(",").every((duration) => parseFloat(duration) === 0));
+        }), "reduced motion must disable record transitions and animations");
+        if (width === 390) await audit(page);
+      }, width));
+  }
+});

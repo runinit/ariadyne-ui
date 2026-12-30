@@ -1,9 +1,12 @@
 //! Slice 3A reference workflows showcase hosted at `/workflows` under one live `ThemeScope`.
 
 mod dashboard;
+mod feedback;
 mod login;
 mod multi_step_form;
 mod order;
+mod releases;
+mod resources;
 mod watchlist;
 
 use crate::{
@@ -44,7 +47,7 @@ impl WorkflowThemeChoice {
     }
 }
 
-/// Top-level `/workflows` route wrapping all five reference workflows in a live `ThemeScope`.
+/// Top-level `/workflows` route wrapping the reference workflows in a live `ThemeScope`.
 #[component]
 pub(crate) fn Workflows() -> Element {
     let custom_spec = use_hook(workflow_custom_theme);
@@ -77,7 +80,7 @@ pub(crate) fn Workflows() -> Element {
                     Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Slice 3A · Reference apps" }
                     h1 { class: "wf-title", "Reference workflows" }
                     p { class: "wf-subtitle",
-                        "Five end-to-end applications built directly on ThemeScope, Density, MotionPolicy, and SurfaceStyle. Switch any axis below mid-edit without remounting drafts, menus, focus, or selection."
+                        "Try eight workflows with live theme, density, motion and surface controls. Switch settings while editing to see how drafts and selections persist."
                     }
                 }
 
@@ -346,6 +349,21 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                     value: "watchlist".to_string(),
                     "Watchlist (10k)"
                 }
+                TabsTrigger {
+                    "data-testid": "wf-tab-resources",
+                    value: "resources",
+                    "Resources"
+                }
+                TabsTrigger {
+                    "data-testid": "wf-tab-feedback",
+                    value: "feedback",
+                    "Feedback"
+                }
+                TabsTrigger {
+                    "data-testid": "wf-tab-releases",
+                    value: "releases",
+                    "Releases"
+                }
             }
 
             TabsContent {
@@ -382,6 +400,27 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                 force_mount: true,
                 hidden: current != "watchlist",
                 watchlist::WatchlistWorkflow { cut_primary, active: current == "watchlist" }
+            }
+            TabsContent {
+                class: "wf-tab-panel",
+                value: "resources",
+                force_mount: true,
+                hidden: current != "resources",
+                resources::ResourcesWorkflow {}
+            }
+            TabsContent {
+                class: "wf-tab-panel",
+                value: "feedback",
+                force_mount: true,
+                hidden: current != "feedback",
+                feedback::FeedbackWorkflow { cut_primary }
+            }
+            TabsContent {
+                class: "wf-tab-panel",
+                value: "releases",
+                force_mount: true,
+                hidden: current != "releases",
+                releases::ReleasesWorkflow {}
             }
         }
 
