@@ -49,7 +49,7 @@ function setup(t) {
     ...["docs", "docs-embed", "gallery", "dev-specimen"].map((app) => `apps/${app}/Cargo.toml`),
     "tools/package-lock.json", "tools/order_embed_css.py", "tools/dev-specimen.mjs", "tools/build-provenance.mjs",
     "tools/verify-run.mjs", "tools/docs-build.mjs", "tools/perf/test/ssr_hydration.test.mjs",
-    "tools/perf/test/a.test.mjs", "tools/smoke/helpers.mjs",
+    "tools/perf/test/a.test.mjs", "tools/perf/test/g.gallery.mjs", "tools/smoke/helpers.mjs",
   ]) write(file(name));
   write(file("tools/docs-smoke.mjs"), 'import "./smoke/helpers.mjs";');
   write(file("tools/perf/test/a.test.mjs"), `const fixture = 'import "./synthetic.mjs";';`);
@@ -72,6 +72,7 @@ function setup(t) {
         assert.equal(env.DOCS_ALLOWED_PROFILES, settings.profile ?? "release");
         assert.equal(env.GALLERY_PUBLIC_DIR, outputs["build-gallery"].publicDir);
         assert.equal(env.DOCS_PUBLIC_DIR, outputs["build-root"].publicDir);
+        assert.ok(command.includes("tools/perf/test/g.gallery.mjs"));
         assert.ok(!command.some((arg) => arg.includes("ssr_hydration")));
       } else if (stage === "smoke-hydration") {
         assert.equal(env.HYDRATION_REQUIRED, "1");
@@ -108,6 +109,9 @@ test("only stages using changed test definitions rerun, including imported helpe
   const { run, file, log } = setup(t);
   run();
   write(file("tools/perf/test/a.test.mjs"), "v2");
+  assert.deepEqual(run(), ["perf-release"]);
+  assert.ok(log.includes("[RERUN] perf-release — testDefinitionsSha256 changed"));
+  write(file("tools/perf/test/g.gallery.mjs"), "v2");
   assert.deepEqual(run(), ["perf-release"]);
   assert.ok(log.includes("[RERUN] perf-release — testDefinitionsSha256 changed"));
   write(file("tools/perf/test/ssr_hydration.test.mjs"), "v2");

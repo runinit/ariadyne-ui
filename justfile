@@ -289,12 +289,23 @@ perf-test-release:
     test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     out=$(mktemp)
     trap 'rm -f "$out"' EXIT
+    export DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}"
+    if [[ ! -v GALLERY_PUBLIC_DIR ]]; then
+        if gallery_dir=$(node --input-type=module -e '
+            import { resolveDocsBundle, resolveGalleryBundle } from "./tools/perf/bundle_provenance.mjs";
+            const gallery = resolveGalleryBundle({ docsBundle: resolveDocsBundle({ env: process.env }) });
+            console.log(gallery.dir);
+        '); then
+            export GALLERY_PUBLIC_DIR="$gallery_dir"
+        fi
+    fi
     # Hydration has its own required bundle and stage in verify-run.
+    shopt -s nullglob
     suites=()
-    for suite in tools/perf/test/*.test.mjs; do
+    for suite in tools/perf/test/*.test.mjs tools/perf/test/*.gallery.mjs; do
         [[ "$suite" == */ssr_hydration.test.mjs ]] || suites+=("$suite")
     done
-    DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}" node --test --test-concurrency=2 "${suites[@]}" | tee "$out"
+    node --test --test-concurrency=2 "${suites[@]}" | tee "$out"
     skipped=$(awk '/^[#ℹ] skipped [0-9]+/ { print $NF }' "$out" | tail -n 1)
     if [ "${skipped:-0}" -ne 0 ]; then
         echo "error: perf-test-release failed closed because ${skipped} test(s) were skipped" >&2

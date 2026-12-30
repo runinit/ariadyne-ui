@@ -11,6 +11,7 @@ import {
   verifyAppBundle, verifySiteBundle, parseDepInfo, manifestInputs,
 } from "../../build-provenance.mjs";
 import { parseAllowedProfiles, resolveDocsBundle, resolveGalleryBundle } from "../bundle_provenance.mjs";
+import { resolveRequiredGalleryBundle } from "./gallery-fixture.mjs";
 
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const toolchain = { rustc: "rustc fixture", dx: "dx fixture", wasmOpt: null };
@@ -318,6 +319,31 @@ test("unit discovery prefers this mirror's release, rejects stale candidates and
   assert.throws(() => resolve(), /Stale/);
   fs.unlinkSync(release.manifestPath);
   assert.throws(() => resolve(), /provenance.json/);
+});
+
+test("standalone gallery suites require an explicit, current bundle from this worktree and an allowed profile", (t) => {
+  const repoRoot = checkout(t);
+  const gallery = fixture(repoRoot, { app: "gallery" });
+  const resolve = (env) => resolveRequiredGalleryBundle({ repoRoot, env });
+  assert.throws(() => resolve({}), /Set GALLERY_PUBLIC_DIR to the built gallery/);
+  assert.throws(() => resolve({ GALLERY_PUBLIC_DIR: "  " }), /Set GALLERY_PUBLIC_DIR/);
+  assert.throws(() => resolve({ GALLERY_PUBLIC_DIR: path.join(repoRoot, "missing") }), /directory/);
+
+  const env = { GALLERY_PUBLIC_DIR: gallery.publicDir };
+  assert.equal(resolve(env).dir, gallery.publicDir);
+  assert.throws(() => resolve({ ...env, ARIADYNE_SOURCE_ROOT: path.join(repoRoot, "other") }), /worktree/);
+  fs.unlinkSync(gallery.manifestPath);
+  assert.throws(() => resolve(env), /provenance.json/);
+  write(gallery.manifestPath, "{");
+  assert.throws(() => resolve(env), /provenance.json/);
+  gallery.save();
+  write(path.join(repoRoot, "apps/gallery/src/x.rs"), "changed");
+  assert.throws(() => resolve(env), /Stale/);
+
+  const dev = fixture(repoRoot, { app: "gallery", profile: "dev-web" });
+  for (const policy of [{ DOCS_REQUIRED: "1" }, { DOCS_ALLOWED_PROFILES: "release" }]) {
+    assert.throws(() => resolve({ GALLERY_PUBLIC_DIR: dev.publicDir, ...policy }), /dev-web not allowed/);
+  }
 });
 
 test("gallery resolution requires the same profile and verifies explicit and sibling bundles", (t) => {

@@ -136,7 +136,8 @@ export function runVerify({
       command.push("--test", "--test-reporter=tap");
       if (perf) {
         const suites = fs.readdirSync(path.join(repoRoot, "tools/perf/test")).sort()
-          .filter((file) => file.endsWith(".test.mjs")).map((file) => `tools/perf/test/${file}`)
+          .filter((file) => file.endsWith(".test.mjs") || file.endsWith(".gallery.mjs"))
+          .map((file) => `tools/perf/test/${file}`)
           .filter((file) => file !== hydrationTest);
         if (!suites.length) throw new Error("No release test suites");
         command.push("--test-concurrency=1", ...suites);
