@@ -41,7 +41,7 @@ TIER_STEMS = {
         "accordion", "activity-calendar", "adjuster", "agent-state", "alert",
         "animated-icon", "animated-number", "annotated-text", "applied-filters", "aspect-ratio", "attachment",
         "avatar", "badge", "blocks", "border-beam", "breadcrumb",
-        "bubble", "button", "button-group", "buy-me-coffee", "calendar",
+        "bubble", "bulk-action-bar", "button", "button-group", "buy-me-coffee", "calendar",
         "card", "checkbox", "circuit-board", "code-block", "code-comparison",
         "collapsible", "color-contrast", "color-field", "color-swatch", "color-swatch-picker",
         "control-appearance", "density", "direction", "dock", "dropzone",

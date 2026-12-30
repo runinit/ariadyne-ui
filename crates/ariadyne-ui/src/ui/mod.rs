@@ -59,6 +59,8 @@ mod breadcrumb;
 #[cfg(feature = "primitives")]
 mod bubble;
 #[cfg(feature = "primitives")]
+mod bulk_action_bar;
+#[cfg(feature = "primitives")]
 mod button;
 #[cfg(feature = "primitives")]
 mod button_group;
@@ -490,6 +492,8 @@ pub use border_beam::*;
 pub use breadcrumb::*;
 #[cfg(feature = "primitives")]
 pub use bubble::*;
+#[cfg(feature = "primitives")]
+pub use bulk_action_bar::*;
 #[cfg(feature = "primitives")]
 pub use button::*;
 #[cfg(feature = "primitives")]

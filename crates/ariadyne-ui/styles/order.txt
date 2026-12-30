@@ -51,6 +51,7 @@ badge
 border-beam
 breadcrumb
 bubble
+bulk-action-bar
 button-group
 button
 calendar

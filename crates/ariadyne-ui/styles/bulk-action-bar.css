@@ -1,0 +1,34 @@
+/* deviates: original ARIADYNE bulk selection state rules; not in upstream cojeev-ui. */
+.v-bulk-bar[data-scope="all-matching"] {
+  border-inline-start-color: var(--v-ink);
+  background: var(--v-beige-2);
+}
+
+.v-bulk-bar[data-state="confirming"] {
+  border-inline-start-color: var(--v-danger-ink);
+}
+
+[dir="rtl"] .v-bulk-bar {
+  text-align: right;
+}
+
+[dir="rtl"] [dir="ltr"] .v-bulk-bar {
+  text-align: left;
+}
+
+.v-check[data-slot="checkbox"].v-bulk-select-all {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+[data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
+  min-block-size: 32px;
+  padding-block: 0;
+  vertical-align: middle;
+}
+
+@media (pointer: coarse) {
+  [data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
+    min-block-size: var(--hit-min, 44px);
+  }
+}

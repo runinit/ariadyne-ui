@@ -1434,6 +1434,43 @@ label:has(input:disabled) { cursor:not-allowed; }
   padding: var(--s-2) 0 2px 38px;
   font-variant-numeric: tabular-nums;
 }
+.v-bulk-bar:not([hidden]),
+.v-bulk-bar > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.v-bulk-bar:not([hidden]) {
+  padding: var(--s-3);
+  border: 1px solid var(--v-edge);
+  border-inline-start: 3px solid var(--v-accent-ink);
+  border-radius: var(--r-card-sm);
+  background: var(--card);
+  color: var(--v-text);
+  overflow-x: clip;
+}
+
+.v-bulk-bar__summary { flex: 1 1 auto; }
+.v-bulk-bar p { margin: 0; }
+.v-bulk-bar__count { font-variant-numeric: tabular-nums; }
+.v-bulk-bar__confirm-text { flex-basis: 100%; }
+
+.v-bulk-bar .v-btn[data-slot] {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  block-size: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  padding-block: var(--s-2);
+}
+
+.v-bulk-select-all[data-icon-only] { justify-content: center; }
 .v-seg[data-slot="button-group"] {
   display: inline-flex;
   flex-wrap: wrap;
@@ -6196,6 +6233,44 @@ div[data-slot="field-group"] {
 .v-bubble__typing[data-slot] { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; padding: var(--s-1) 2px; }
 .v-bubble__typing-dot { display: inline-block; width: 6px; height: 6px; border-radius: 42% 58% 48% 52%; background: currentColor; }
 .v-chat__row[data-slot] { min-width: 0; }
+/* deviates: original ARIADYNE bulk selection state rules; not in upstream cojeev-ui. */
+.v-bulk-bar[data-scope="all-matching"] {
+  border-inline-start-color: var(--v-ink);
+  background: var(--v-beige-2);
+}
+
+.v-bulk-bar[data-state="confirming"] {
+  border-inline-start-color: var(--v-danger-ink);
+}
+
+[dir="rtl"] .v-bulk-bar {
+  text-align: right;
+}
+
+[dir="rtl"] [dir="ltr"] .v-bulk-bar {
+  text-align: left;
+}
+
+.v-check[data-slot="checkbox"].v-bulk-select-all {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+[data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
+  min-block-size: 32px;
+  padding-block: 0;
+  vertical-align: middle;
+}
+}
+
+
+@media (pointer: coarse) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+[data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
+    min-block-size: var(--hit-min, 44px);
+  }
+}
+
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* deviates: WCAG 2.2 AA dark contrast — raise specificity of active ButtonGroupItem above button.css's (0,5,0) :is(.-ghost,.-outline) rule (upstream #f3f4f4 on #f0a4cc = 1.75:1); follow --v-control-radius on item focus rings. */
 [data-slot="button-group"] .v-btn {
   background: transparent;

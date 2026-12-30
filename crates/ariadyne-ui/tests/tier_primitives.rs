@@ -35,6 +35,8 @@ mod border_beam;
 mod breadcrumb;
 #[path = "tiers/primitives/bubble.rs"]
 mod bubble;
+#[path = "tiers/primitives/bulk_action_bar.rs"]
+mod bulk_action_bar;
 #[path = "tiers/primitives/button.rs"]
 mod button;
 #[path = "tiers/primitives/button_group.rs"]

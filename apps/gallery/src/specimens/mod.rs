@@ -71,6 +71,7 @@ specimens! {
     "border-beam" => border_beam,
     "breadcrumb" => breadcrumb,
     "bubble" => bubble,
+    "bulk-action-bar" => bulk_action_bar,
     "button" => button,
     "button-group" => button_group,
     "buy-me-coffee" => buy_me_coffee,

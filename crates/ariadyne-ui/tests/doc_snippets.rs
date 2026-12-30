@@ -1192,3 +1192,66 @@ fn wave_10d_expansion_primitives_snippet() {
         ],
     );
 }
+
+#[test]
+fn records_and_table_share_bulk_selection_under_primitives() {
+    use ariadyne_ui::blocks::{RecordSummary, RecordsWorkspace};
+    use ariadyne_ui::ui::{
+        BulkAction, BulkActionBar, BulkSelectAllCheckbox, BulkSelectableItem, BulkSelection, Table,
+        TableBody, TableCell, TableHead, TableHeader, TableRow, matches_search,
+    };
+
+    let html = common::render(|| {
+        let mut query = use_signal(String::new);
+        let mut current = use_signal(|| Some("ops".to_owned()));
+        let mut selected = use_signal(|| BulkSelection::items(["ops"]));
+        let visible = use_memo(move || {
+            ["ops", "media"]
+                .into_iter()
+                .filter(|name| matches_search(name, &query.read()))
+                .map(BulkSelectableItem::new)
+                .collect::<Vec<_>>()
+        });
+        rsx! {
+            RecordsWorkspace {
+                title: "Teams", search_id: "teams",
+                records: vec![RecordSummary::new("ops", "Ops"), RecordSummary::new("media", "Media")],
+                query, on_query_change: move |text| {
+                    selected.with_mut(|s| *s = s.on_filter_change(true));
+                    query.set(text);
+                },
+                selected_id: current, on_select: move |id| current.set(Some(id)),
+                Table {
+                    TableHeader { TableRow { TableHead {
+                        BulkSelectAllCheckbox {
+                            summary: selected.read().summarize(&visible.read(), None),
+                            on_toggle: move |_| selected.with_mut(|s| *s = s.toggle_visible(&visible.peek(), None)),
+                            show_label: true,
+                        }
+                    } } }
+                    TableBody {
+                        for team in visible.read().iter() {
+                            TableRow { key: "{team.id}", TableCell { "{team.id}" } }
+                        }
+                    }
+                }
+                BulkActionBar {
+                    selection: selected, on_selection_change: move |next| selected.set(next),
+                    visible_items: visible, return_focus_id: "teams",
+                    actions: vec![BulkAction::new("tag", "Tag")],
+                    on_action: move |_| selected.set(BulkSelection::empty()),
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="records-workspace""#,
+            r#"data-slot="table""#,
+            r#"aria-checked="mixed""#,
+            "1 record selected",
+            "Tag",
+        ],
+    );
+}
