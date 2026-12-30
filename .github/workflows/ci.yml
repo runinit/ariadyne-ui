@@ -411,12 +411,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          gallery_tests=(tools/perf/test/*.gallery.mjs)
+          if (( ${#gallery_tests[@]} == 0 )); then
+            echo "Expected at least one tools/perf/test/*.gallery.mjs suite" >&2
+            exit 1
+          fi
           report=$(mktemp)
           trap 'rm -f "$report"' EXIT
           node --test --test-concurrency=2 \
             tools/perf/test/phase92_corrections.test.mjs \
-            tools/perf/test/feedback.gallery.mjs \
-            tools/perf/test/releases.gallery.mjs | tee "$report"
+            "${gallery_tests[@]}" | tee "$report"
           skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
           if [[ "$skipped" != 0 ]]; then
             echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
