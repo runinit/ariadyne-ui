@@ -174,7 +174,7 @@
   "wave": 3,
   "phase": 5,
   "status": "done",
-  "note": "Write-only port awaiting coordinator compilation, SSR tests, parity and browser QA."
+  "note": ""
  },
  "agent-chat": {
   "category": "Conversation",
@@ -360,7 +360,7 @@
   "wave": 1,
   "phase": 5,
   "status": "done",
-  "note": "Pending coordinator compile, tests and browser parity including the explicit aria-hidden on the contour SVG."
+  "note": ""
  },
  "animated-icon": {
   "category": "Effects",
@@ -1199,7 +1199,7 @@
   "wave": 4,
   "phase": 5,
   "status": "done",
-  "note": "Write-only port awaiting coordinator compilation, SSR tests, parity and browser QA."
+  "note": ""
  },
  "checkbox": {
   "category": "Forms",

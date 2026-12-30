@@ -42,19 +42,19 @@ ARIADYNE is an independent Rust and Dioxus design system. Cojeev provides the vi
 
 ---
 
-## Six-slice execution & orchestration plan
+## Six-slice execution plan
 
-Merge each slice to `main` on completion. Use **core-first + disjoint parallel fan-out** with **no nested orchestrators**: one coordinator lands the shared Rust types/contracts first, then fans out disjoint file ownership across **native Flash workers**, **Pi DeepSeek V4.1 Flash (high)**, and **Codex Astra Medium** once the core compiles cleanly. Each wave thread reports completion back to the coordinator thread (`notifyOnCompletion: true` + `t3_thread_send`) so the next wave merges, pushes, and launches automatically.
+Merge each slice to `main` on completion. Land the shared Rust types and contracts first, then implement disjoint tracks in parallel once the core compiles cleanly.
 
-| Slice | Branch | Orchestration | Scope | Status |
-| --- | --- | --- | --- | --- |
-| **1 · Active motion** | `track-1-active-motion` | Solo | Fast `push_fixed2` serializer, zero-alloc `Body`/`Live` scratch, layer-scoped `FlowGroup`/`FlowPresence` | **Shipped (`abb0a1b`)** |
-| **2A · Themes & scope** | `track-2a-themes` | Core first → 3 parallel workers | `ariadyne_ui::theme`, `ThemeScope`, Rosé Pine + custom themes, `ChartRole`/`--chart-*`, typed `PreviewPresentation`, `tokens.py` drift guard, browser SSR hydration | **Shipped (`569d607`)** |
-| **2B · Surfaces, density & Rust exports** | `track-2b-surfaces` | Core first → mixed parallel workers | `CornerSpec`/`SurfaceStyle` contract, `flow_group` square-radius & style-update fixes, cut-corner `Button`, `ShapeMorph` `BlendedPath` scratch reuse, Bento layout validation, Rust/RSX exporters replacing React JSX in Bento & ShapeArtwork, independent density & motion presets | **Shipped (`9b87c51`)** |
-| **2C · Composition & Assembly smoothness** | `track-2c-composition-smoothness` | Core first → targeted parallel checks | Eliminate per-frame `AssemblyPart` layout reflows (GPU-composited `transform` travel), batch Canvas 2D particle rendering + shared numeric part poses, active `morph.rs` `shape-rendering` hint | **Shipped (`4726ea4`)** |
-| **3A · Reference workflows** | `track-3a-blocks` | Up to 4 mixed parallel workers (disjoint) | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | **Shipped (`5f85297`)** |
-| **3B · Blocks, API audit & release** | `track-3b-release` | Core first → targeted parallel polish | Reusable preset blocks (`ariadyne_ui::blocks`), idiomatic Rust/Dioxus 0.7 API audit (`API_MIGRATION.md`), compile-checked RSX doc snippets, minimal-consumer Wasm budget (`319 KB` gz9) + external consumer verification, D1/attribution check | **Shipped (`e78ed8f`)** |
-| **Docs (Parallel)** | — | Independent | Docs-site delivery and UX polish (`apps/docs`, `apps/docs-embed`); never blocks library slices | Ongoing |
+| Slice | Branch | Scope | Status |
+| --- | --- | --- | --- |
+| **1 · Active motion** | `track-1-active-motion` | Fast `push_fixed2` serializer, zero-alloc `Body`/`Live` scratch, layer-scoped `FlowGroup`/`FlowPresence` | **Shipped (`abb0a1b`)** |
+| **2A · Themes & scope** | `track-2a-themes` | `ariadyne_ui::theme`, `ThemeScope`, Rosé Pine + custom themes, `ChartRole`/`--chart-*`, typed `PreviewPresentation`, `tokens.py` drift guard, browser SSR hydration | **Shipped (`569d607`)** |
+| **2B · Surfaces, density & Rust exports** | `track-2b-surfaces` | `CornerSpec`/`SurfaceStyle` contract, `flow_group` square-radius & style-update fixes, cut-corner `Button`, `ShapeMorph` `BlendedPath` scratch reuse, Bento layout validation, Rust/RSX exporters replacing React JSX in Bento & ShapeArtwork, independent density & motion presets | **Shipped (`9b87c51`)** |
+| **2C · Composition & Assembly smoothness** | `track-2c-composition-smoothness` | Eliminate per-frame `AssemblyPart` layout reflows (GPU-composited `transform` travel), batch Canvas 2D particle rendering + shared numeric part poses, active `morph.rs` `shape-rendering` hint | **Shipped (`4726ea4`)** |
+| **3A · Reference workflows** | `track-3a-blocks` | Four real apps built once on Slice 2A/2B APIs: Standard Dashboard, Login, Order, Multi-Step Form | **Shipped (`5f85297`)** |
+| **3B · Blocks, API audit & release** | `track-3b-release` | Reusable preset blocks (`ariadyne_ui::blocks`), idiomatic Rust/Dioxus 0.7 API audit (`API_MIGRATION.md`), compile-checked RSX doc snippets, minimal-consumer Wasm budget (`319 KB` gz9) + external consumer verification, D1/attribution check | **Shipped (`e78ed8f`)** |
+| **Docs (Parallel)** | — | Docs-site delivery and UX polish (`apps/docs`, `apps/docs-embed`); never blocks library slices | Ongoing |
 
 ---
 
@@ -62,7 +62,7 @@ Merge each slice to `main` on completion. Use **core-first + disjoint parallel f
 
 Keep one crate, plain layered CSS, Rust geometry, pinned primitives where they fit, and Rust-owned browser rendering. Land the **final idiomatic Rust types directly** (no temporary legacy wrapper layer).
 
-### Core phase (coordinator owns shared types & contracts)
+### Core phase (shared types & contracts)
 
 1. **Checked colour & data-driven theme types:**
    - Checked `Rgb` / colour constructors with explicit validation errors (never silently turning malformed hex channels into `0`).
@@ -75,11 +75,11 @@ Keep one crate, plain layered CSS, Rust geometry, pinned primitives where they f
    - Bridge effective presentation across top-layer portals where needed.
    - Store compact versioned choices (variant IDs by mode, contrast, explicit preferences)—never resolved token maps—with legacy `cojeev-appearance` migration and caller-owned or opt-out storage.
 
-### Parallel fan-out (disjoint file ownership once core compiles)
+### Follow-through workstreams
 
-- **Worker A — Chart role migration:** Migrate [chart_geometry.rs](../crates/ariadyne-ui/src/ui/chart_geometry.rs) and chart consumers off decorative accents onto dedicated chart roles (`--chart-*` / `ChartRole`), aligning CSS aliases and Rust cycles, preserving tooltips, legends, inactive 48% opacity, and series identity.
-- **Worker B — Docs host/embed typed presentation & `docs.css` cleanup:** Share a typed, versioned, origin/source-validated presentation message across [apps/docs/src/examples/frame.rs](../apps/docs/src/examples/frame.rs) and [apps/docs-embed/src/main.rs](../apps/docs-embed/src/main.rs) (decoupled from demo reset keys so theme switches never remount examples); wire Rosé Pine & custom theme showcase; remove the duplicated/incomplete stage token blocks in [apps/docs/assets/docs.css](../apps/docs/assets/docs.css).
-- **Worker C — Drift guard & real browser SSR hydration test:** Add a permanent unit test verifying all 79 resolved Paper defaults in light and dark (plus all 21 contrast slider stops and fractional/boundary inputs) against [tokens.css](../crates/ariadyne-ui/styles/tokens.css) (and add generator support for default colour declarations while keeping spacing/type/cascade authored). Add a real browser hydration test verifying saved preferences, deterministic IDs/ARIA, and retained edits.
+- **Chart role migration:** Migrate [chart_geometry.rs](../crates/ariadyne-ui/src/ui/chart_geometry.rs) and chart consumers off decorative accents onto dedicated chart roles (`--chart-*` / `ChartRole`), aligning CSS aliases and Rust cycles, preserving tooltips, legends, inactive 48% opacity, and series identity.
+- **Docs host/embed typed presentation & `docs.css` cleanup:** Share a typed, versioned, origin/source-validated presentation message across [apps/docs/src/examples/frame.rs](../apps/docs/src/examples/frame.rs) and [apps/docs-embed/src/main.rs](../apps/docs-embed/src/main.rs) (decoupled from demo reset keys so theme switches never remount examples); wire Rosé Pine & custom theme showcase; remove the duplicated/incomplete stage token blocks in [apps/docs/assets/docs.css](../apps/docs/assets/docs.css).
+- **Drift guard & real browser SSR hydration test:** Add a permanent unit test verifying all 79 resolved Paper defaults in light and dark (plus all 21 contrast slider stops and fractional/boundary inputs) against [tokens.css](../crates/ariadyne-ui/styles/tokens.css) (and add generator support for default colour declarations while keeping spacing/type/cascade authored). Add a real browser hydration test verifying saved preferences, deterministic IDs/ARIA, and retained edits.
 
 ---
 
@@ -98,9 +98,9 @@ Keep three geometric concerns separate, landing final idiomatic Rust types (`Cor
 - **Cut & asymmetric corners:** Introduce `CornerSpec` / `SurfaceStyle` and prove it on `Button` (8 px top-end & bottom-start cuts: rigid non-interactive face, stable rectangular native hit bounds, conservative content padding, RTL mirroring, small-size clamping, unclipped focus rings, 44 px touch targets).
 - **`ShapeMorph` scratch reuse:** Reuse `BlendedPath` scratch buffers in [shape.rs](../crates/ariadyne-ui/src/ui/shape.rs) (matching `ShapeArtwork`) so active shape morphs avoid per-frame path reparsing.
 
-### Parallel fan-out
-- **Worker A — Bento validation & Rust/RSX exporters:** Validate Bento layouts before geometry allocation with unconditional hook order, and replace the legacy React JSX code generators in [bento_grid.rs](../crates/ariadyne-ui/src/ui/bento_grid.rs) (`BentoBuilder` Copy layout) and [shape_artwork.rs](../crates/ariadyne-ui/src/ui/shape_artwork.rs) with idiomatic Rust/Dioxus RSX exporters sharing the normalized data model.
-- **Worker B — Independent density & motion presets:** Compose colour theme, density (standard/compact), surface geometry, typography, and motion independently—changing one preserves the others and never resets drafts, focus, touch targets, or navigation history.
+### Follow-through workstreams
+- **Bento validation & Rust/RSX exporters:** Validate Bento layouts before geometry allocation with unconditional hook order, and replace the legacy React JSX code generators in [bento_grid.rs](../crates/ariadyne-ui/src/ui/bento_grid.rs) (`BentoBuilder` Copy layout) and [shape_artwork.rs](../crates/ariadyne-ui/src/ui/shape_artwork.rs) with idiomatic Rust/Dioxus RSX exporters sharing the normalized data model.
+- **Independent density & motion presets:** Compose colour theme, density (standard/compact), surface geometry, typography, and motion independently—changing one preserves the others and never resets drafts, focus, touch targets, or navigation history.
 
 ---
 

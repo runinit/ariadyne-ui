@@ -69,7 +69,7 @@ just docs-build      # build and optimize both static docs bundles
 just check-features  # verify all Cargo feature tiers on native + wasm32
 ```
 
-[AGENTS.md](AGENTS.md) is the working guide for people and coding agents.
+See [docs/DEVELOPER_WORKFLOW.md](docs/DEVELOPER_WORKFLOW.md) and [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) for the development workflow and coding standards.
 
 ## Licence
 

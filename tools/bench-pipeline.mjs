@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Coordinator-owned timing report for the full ARIADYNE integration pipeline.
+// Timing report for the full ARIADYNE integration pipeline.
 // Records toolchain versions, cache state, per-stage durations, test counts, skips, and bundle sizes.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
