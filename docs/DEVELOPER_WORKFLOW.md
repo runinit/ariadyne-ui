@@ -70,7 +70,7 @@ Each new interactive component or block ships with minimum-tier tests, a reusabl
 
 Native Clippy and snippet tests run in parallel with separate Cargo caches. The required `feature-tiers-native` job passes only when both `clippy-tiers-native` and `test-snippets` succeed.
 
-In [CI](../.github/workflows/ci.yml), root and Pages smoke each wait only for their own optimized release build. Two runners download the same root artifact. `test-docs-root` runs smoke and functional tests, and `perf-docs-root` runs the serial measurements. The required `smoke-docs-root` job checks both results even if an upstream job failed or was skipped. Only two successes pass. `perf-gallery` waits only for the gallery build.
+In [CI](../.github/workflows/ci.yml), root and Pages smoke each wait only for their own optimized release build. Four runners download the same root artifact. `smoke-root` exercises the site, `test-docs-root` runs functional tests, and `perf-docs-root` and `perf-docs-root-2` each run a serial half of the performance suite. The required `smoke-docs-root` job checks all four results, including failures, cancellations and skips. Only four successes pass. `perf-gallery` waits only for the gallery build.
 
 CI, `just verify` and `just perf-test-release` share [suite selection and concurrency](../tools/verify-run.mjs). The standalone command requires explicit docs and a matching gallery, either supplied or resolved from the same build. SSR hydration has its own Cargo cache and forces a fresh fixture before testing. Each regression suite requires zero skips.
 

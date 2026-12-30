@@ -301,75 +301,58 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  smoke-root:
+    needs: [build-docs-root]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/check-docs-root
+        with:
+          suite: smoke-root
+
   test-docs-root:
     needs: [build-docs-root]
     runs-on: ubuntu-latest
-    env:
-      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
-      DOCS_REQUIRED: "1"
-      DOCS_ALLOWED_PROFILES: release
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/check-docs-root
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: tools/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: docs-bundle-root
-          path: target/bundles/sites/docs/release/root
-      - name: Install Playwright tools
-        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-      - name: Smoke root site
-        run: node tools/docs-smoke.mjs --dir="$DOCS_PUBLIC_DIR" --profile=release
-      - name: Run docs regressions without skips
-        run: |
-          node --input-type=module -e '
-            import { runReleaseTests } from "./tools/verify-run.mjs";
-            runReleaseTests("test-docs");
-          '
+          suite: test-docs
 
   perf-docs-root:
     needs: [build-docs-root]
     runs-on: ubuntu-latest
-    env:
-      DOCS_PUBLIC_DIR: target/bundles/sites/docs/release/root/public
-      DOCS_REQUIRED: "1"
-      DOCS_ALLOWED_PROFILES: release
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/check-docs-root
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: tools/package-lock.json
-      - uses: actions/download-artifact@v4
+          suite: perf-docs-1
+
+  perf-docs-root-2:
+    needs: [build-docs-root]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/check-docs-root
         with:
-          name: docs-bundle-root
-          path: target/bundles/sites/docs/release/root
-      - name: Install Playwright tools
-        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
-      - name: Run serial docs performance checks without skips
-        run: |
-          node --input-type=module -e '
-            import { runReleaseTests } from "./tools/verify-run.mjs";
-            runReleaseTests("perf-docs");
-          '
+          suite: perf-docs-2
 
   # Preserve the required status even when an upstream job is skipped or fails.
   smoke-docs-root:
     if: always()
-    needs: [test-docs-root, perf-docs-root]
+    needs: [smoke-root, test-docs-root, perf-docs-root, perf-docs-root-2]
     runs-on: ubuntu-latest
     steps:
-      - name: Require both root jobs to pass
+      - name: Require all four root jobs to pass
         env:
+          SMOKE: ${{ needs.smoke-root.result }}
           FUNCTIONAL: ${{ needs.test-docs-root.result }}
-          PERFORMANCE: ${{ needs.perf-docs-root.result }}
+          PERF_ONE: ${{ needs.perf-docs-root.result }}
+          PERF_TWO: ${{ needs.perf-docs-root-2.result }}
         run: |
-          echo "Functional $FUNCTIONAL, performance $PERFORMANCE"
-          test "$FUNCTIONAL" = success && test "$PERFORMANCE" = success
+          echo "Smoke $SMOKE, functional $FUNCTIONAL, performance $PERF_ONE / $PERF_TWO"
+          test "$SMOKE" = success && test "$FUNCTIONAL" = success &&
+            test "$PERF_ONE" = success && test "$PERF_TWO" = success
 
   smoke-docs-pages:
     needs: [build-docs-pages]

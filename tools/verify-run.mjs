@@ -36,6 +36,8 @@ function releaseSuites(repoRoot) {
 }
 
 function testCommand(suites, stage) {
+  const shard = /^perf-docs-([12])$/.exec(stage);
+  if (shard) stage = "perf-docs";
   if (!suites[stage]?.length) throw new Error(`No test suites for ${stage}`);
   // The three-worker trial covered a 16-CPU host. Keep smaller runners at two.
   const workers = {
@@ -43,7 +45,8 @@ function testCommand(suites, stage) {
     "perf-docs": 1,
     "perf-release": 2,
   };
-  return ["node", "--test", "--test-reporter=tap", `--test-concurrency=${workers[stage]}`, ...suites[stage]];
+  return ["node", "--test", "--test-reporter=tap", `--test-concurrency=${workers[stage]}`,
+    ...(shard ? [`--test-shard=${shard[1]}/2`] : []), ...suites[stage]];
 }
 
 // CI and perf-test-release consume already built bundles without writing resume state.

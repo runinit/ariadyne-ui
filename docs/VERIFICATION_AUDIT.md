@@ -81,16 +81,15 @@ These are single local samples with Rust 1.98.0, dx 0.7.12, Node 26.15.1 and Bin
 
 ### Hosted critical path
 
-The [compilation matrix](../.github/workflows/ci.yml) splits host and embed across two runners. Each runs dx for both base paths with a shared Cargo target. [Assembly](../.github/actions/assemble-docs/action.yml) runs separately for each site and recomputes source digests from the uploaded Cargo records. Both existing build jobs run even after an unsuccessful matrix and require success before packaging. The build guards passed all eight local status cases.
+The [compilation matrix](../.github/workflows/ci.yml) splits host and embed across two runners. On a cache miss or a push to `main`, each runs dx for both base paths with a shared Cargo target. An exact branch cache hit still requires the builder to verify each optimized package and its Cargo dependency record. [Assembly](../.github/actions/assemble-docs/action.yml) runs separately for each site and recomputes source digests from the uploaded Cargo records. Both existing build jobs run even after an unsuccessful matrix and require success before packaging. The build guards passed all eight local status cases.
 
 The earlier empty-target root run spent 175.21 s in dx for the host and 185.47 s for the embed. Warm second-path packaging, including explicit optimization, measured 6.23 s and 7.84 s. A local model replaces roughly 366 s of serial release work with the longer embed path, about 185.47 + 2.48 + 7.84 + 0.36 = **196.15 s**. The potential **~170 s** saving assumes equal compiler speeds and immediate runner availability. Hosted queueing, independent dependency caches, transfers and setup for two extra jobs are unmeasured.
 
 I replayed the assembly step on Node 22.23.4 in two empty target directories with only the two app artifacts and their dependency files. It took 0.36 s per site and produced public trees byte-identical to the existing optimized releases. The [fixture test](../tools/perf/test/build_provenance.test.mjs) rejects unoptimized inputs, mismatched toolchains and a missing manifest even when a previous site exists.
 
+[CI #41](https://github.com/runinit/ariadyne-ui/actions/runs/52832123033) spent 141.2 s on combined root smoke and functional checks and 144.8 s on serial performance tests. Smoke and functional tests now have separate runners. Node splits the same sorted performance file list into two alternating groups on separate runners, each with one worker. This separates the two slowest files, composition smoothness (46.0 s) and overlay regressions (38.4 s). Local verification still runs the whole performance suite serially.
 
-The root artifact feeds two independent jobs. `test-docs-root` runs smoke and functional checks. `perf-docs-root` keeps timing-sensitive files serial on a separate machine. The required `smoke-docs-root` job waits for both. Its result check passed a local truth table covering all 16 pairs of success, failure, cancellation and skip. Only two successes returned zero.
-
-Using local stage timings with two functional workers, the same checks in sequence would take 25.68 + 51.79 + 98.97 = **176.44 s** after the build. The longer parallel path is **98.97 s**. The potential saving of **77.47 s** assumes both runners start immediately and excludes the second download, setup and final job. This is a scheduling estimate for the updated suites. Check runner queue time, billed minutes and the complete workflow duration on GitHub before drawing that conclusion.
+The [root browser jobs](../.github/actions/check-docs-root/action.yml) all consume the same optimized artifact. The required `smoke-docs-root` job passed a local check of all 256 combinations of success, failure, cancellation and skip. Only four successes passed. The split adds two runner setups and artifact downloads. Recheck the slowest job when adding performance files, since file order controls the split.
 
 ### Optimizer experiment
 
