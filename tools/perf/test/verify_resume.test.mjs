@@ -8,8 +8,8 @@ import test from "node:test";
 import { computeAppInputDigest, computeSiteInputDigests, manifestInputs, SCHEMA_VERSION } from "../../build-provenance.mjs";
 import { runVerify } from "../../verify-run.mjs";
 
-const builds = ["build-root", "build-gallery", "build-pages", "build-hydration"];
-const all = [...builds, "smoke-root", "smoke-hydration", "perf-release", "smoke-pages"];
+const all = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gallery", "perf-release",
+  "build-hydration", "smoke-hydration", "build-pages", "smoke-pages"];
 
 function write(name, data = "content") {
   fs.mkdirSync(path.dirname(name), { recursive: true });
@@ -24,7 +24,9 @@ function publish(root, bundle, toolchain) {
   };
   function wasm(prefix, data) {
     const name = `${prefix}assets/app.wasm`;
-    write(path.join(publicDir, prefix, "index.html"));
+    const base = basePath + (prefix ? "/embed" : "");
+    const tag = base ? `<meta name="DIOXUS_ASSET_ROOT" content="${base.slice(1)}">` : "";
+    write(path.join(publicDir, prefix, "index.html"), `<head>${tag}</head>`);
     write(path.join(publicDir, name), data);
     return { path: name, sha256: createHash("sha256").update(data).digest("hex"), bytes: data.length, gzip9Bytes: null };
   }
@@ -49,7 +51,8 @@ function setup(t) {
     ...["docs", "docs-embed", "gallery", "dev-specimen"].map((app) => `apps/${app}/Cargo.toml`),
     "tools/package-lock.json", "tools/order_embed_css.py", "tools/dev-specimen.mjs", "tools/build-provenance.mjs",
     "tools/verify-run.mjs", "tools/docs-build.mjs", "tools/perf/test/ssr_hydration.test.mjs",
-    "tools/perf/test/a.test.mjs", "tools/perf/test/g.gallery.mjs", "tools/smoke/helpers.mjs",
+    "tools/perf/test/resources.test.mjs", "tools/perf/test/phase92_corrections.test.mjs",
+    "tools/perf/test/g.gallery.mjs", "tools/smoke/helpers.mjs",
   ]) write(file(name));
   write(file("tools/docs-smoke.mjs"), 'import "./smoke/helpers.mjs";');
   write(file("tools/perf/test/a.test.mjs"), `const fixture = 'import "./synthetic.mjs";';`);
@@ -67,19 +70,24 @@ function setup(t) {
       if (stage.startsWith("build-")) {
         outputs[stage] = bundle;
         publish(repoRoot, bundle, settings.toolchain);
-      } else if (stage === "perf-release") {
+      } else if (["test-docs", "perf-docs", "perf-release"].includes(stage)) {
         assert.equal(env.DOCS_REQUIRED, "1");
         assert.equal(env.DOCS_ALLOWED_PROFILES, settings.profile ?? "release");
-        assert.equal(env.GALLERY_PUBLIC_DIR, outputs["build-gallery"].publicDir);
         assert.equal(env.DOCS_PUBLIC_DIR, outputs["build-root"].publicDir);
-        assert.ok(command.includes("tools/perf/test/g.gallery.mjs"));
-        assert.ok(!command.some((arg) => arg.includes("ssr_hydration")));
+        const gallery = stage === "perf-release";
+        assert.equal(env.GALLERY_PUBLIC_DIR, gallery ? outputs["build-gallery"].publicDir : undefined);
+        assert.ok(command.includes(
+          stage === "test-docs" || stage === "perf-release" ? "--test-concurrency=2" : "--test-concurrency=1",
+        ));
+        assert.deepEqual(command.filter((arg) => arg.endsWith(".mjs")), gallery
+          ? ["tools/perf/test/g.gallery.mjs", "tools/perf/test/phase92_corrections.test.mjs"]
+          : [stage === "test-docs" ? "tools/perf/test/resources.test.mjs" : "tools/perf/test/a.test.mjs"]);
       } else if (stage === "smoke-hydration") {
         assert.equal(env.HYDRATION_REQUIRED, "1");
         assert.equal(env.HYDRATION_PUBLIC_DIR, outputs["build-hydration"].publicDir);
         assert.ok(command.includes("tools/perf/test/ssr_hydration.test.mjs"));
       }
-      return results[stage] ?? { skipped: 0 };
+      return typeof results[stage] === "function" ? results[stage]() : results[stage] ?? { skipped: 0 };
     });
     return [...calls];
   }
@@ -90,9 +98,9 @@ function setup(t) {
 
 test("stop after root smoke, resume remaining stages and persist no secrets", (t) => {
   const { run, state, log } = setup(t);
-  assert.deepEqual(run({ stopAfter: "smoke-root" }), [...builds, "smoke-root"]);
-  assert.deepEqual(run(), ["smoke-hydration", "perf-release", "smoke-pages"]);
-  assert.equal(log.filter((line) => line.startsWith("[REUSED]")).length, 5);
+  assert.deepEqual(run({ stopAfter: "smoke-root" }), ["build-root", "smoke-root"]);
+  assert.deepEqual(run(), all.slice(2));
+  assert.equal(log.filter((line) => line.startsWith("[REUSED]")).length, 2);
   assert.deepEqual(run(), []);
   assert.doesNotMatch(JSON.stringify([state(), log]), /GITHUB_TOKEN|API_SECRET|github-test-secret|another-secret/);
   for (const record of Object.values(state().stages)) {
@@ -109,8 +117,9 @@ test("only stages using changed test definitions rerun, including imported helpe
   const { run, file, log } = setup(t);
   run();
   write(file("tools/perf/test/a.test.mjs"), "v2");
-  assert.deepEqual(run(), ["perf-release"]);
-  assert.ok(log.includes("[RERUN] perf-release — testDefinitionsSha256 changed"));
+  assert.deepEqual(run(), ["perf-docs"]);
+  write(file("tools/perf/test/resources.test.mjs"), "v2");
+  assert.deepEqual(run(), ["test-docs"]);
   write(file("tools/perf/test/g.gallery.mjs"), "v2");
   assert.deepEqual(run(), ["perf-release"]);
   assert.ok(log.includes("[RERUN] perf-release — testDefinitionsSha256 changed"));
@@ -124,9 +133,9 @@ test("changing gallery assets or docs sources reruns dependent builds and consum
   const { run, file } = setup(t);
   run();
   write(file("apps/gallery/assets/a.css"));
-  assert.deepEqual(run(), ["build-gallery", "build-hydration", "smoke-hydration", "perf-release"]);
+  assert.deepEqual(run(), ["build-gallery", "perf-release", "build-hydration", "smoke-hydration"]);
   write(file("apps/docs/src/main.rs"));
-  assert.deepEqual(run(), ["build-root", "build-pages", "smoke-root", "perf-release", "smoke-pages"]);
+  assert.deepEqual(run(), ["build-root", "smoke-root", "test-docs", "perf-docs", "perf-release", "build-pages", "smoke-pages"]);
 });
 
 test("profile, features and each tool version participate in fingerprints", (t) => {
@@ -180,11 +189,14 @@ test("missing or corrupt artifacts cause rebuilds, changed public assets invalid
 
 test("skips and failures during execution fail closed and are retried", (t) => {
   const { run, state } = setup(t);
-  assert.throws(() => run({}, { "smoke-hydration": { skipped: 1 } }), /skipped=1/);
-  assert.equal(state().stages["smoke-hydration"].status, "failed");
+  assert.throws(() => run({}, { "perf-docs": { skipped: 1 } }), /skipped=1/);
+  assert.equal(state().stages["perf-docs"].status, "failed");
+  assert.deepEqual(Object.keys(state().stages), all.slice(0, 4));
   assert.throws(() => run({}, { "perf-release": { status: "failed", skipped: 0 } }), /failed/);
   assert.throws(() => run({}, { "perf-release": {} }), /skipped/);
-  assert.deepEqual(run(), ["perf-release", "smoke-pages"]);
+  assert.throws(() => run({}, { "smoke-hydration": { skipped: 1 } }), /skipped=1/);
+  assert.equal(state().stages["smoke-hydration"].status, "failed");
+  assert.deepEqual(run(), ["smoke-hydration", "build-pages", "smoke-pages"]);
 });
 
 test("fresh and no-resume ignore all previous records", (t) => {
@@ -192,6 +204,18 @@ test("fresh and no-resume ignore all previous records", (t) => {
   run();
   assert.deepEqual(run({ fresh: true }), all);
   assert.deepEqual(run({ resume: false }), all);
+});
+
+test("late changes cannot pass against an earlier root smoke", (t) => {
+  const { run, outputs, file } = setup(t);
+  assert.throws(() => run({}, { "smoke-pages"() {
+    write(path.join(outputs["build-root"].publicDir, "index.html"), "changed");
+    return { skipped: 0 };
+  } }), /artifacts changed/);
+  assert.throws(() => run({ fresh: true }, { "smoke-pages"() {
+    write(file("tools/perf/test/new.test.mjs"));
+    return { skipped: 0 };
+  } }), /test list changed/);
 });
 
 test("reject development profiles and invalid controls before executing any stage", (t) => {

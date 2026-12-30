@@ -27,7 +27,7 @@ function checkout(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "build-provenance-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
-    "Cargo.toml", "Cargo.lock", "docs/inventory.json", "tools/order_embed_css.py",
+    "Cargo.toml", "Cargo.lock", "docs/inventory.json", "tools/order_embed_css.py", "tools/docs-build.mjs",
     "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs",
     `${shared}/Cargo.toml`, `${shared}/build.rs`, `${shared}/src/ui/button.rs`,
     `${shared}/styles/button.css`, `${shared}/assets/font.woff2`, "apps/docs/build.rs",
@@ -42,7 +42,9 @@ function fixture(root, { app, profile = "release", basePath = "", output = root,
   const { publicDir, manifestPath } = paths;
   function wasm(prefix, data) {
     const name = `${prefix}assets/${data}.wasm`;
-    write(path.join(publicDir, prefix, "index.html"), "<html></html>");
+    const base = paths.basePath + (prefix ? "/embed" : "");
+    const tag = base ? `<meta name="DIOXUS_ASSET_ROOT" content="${base.slice(1)}">` : "";
+    write(path.join(publicDir, prefix, "index.html"), `<head>${tag}</head>`);
     write(path.join(publicDir, name), data);
     return { path: name, bytes: data.length, sha256: hash(data), gzip9Bytes: null };
   }
@@ -114,7 +116,7 @@ test("input lists are POSIX sorted, content-addressed, and exclude tests and bui
     "apps/docs/Cargo.toml", "apps/docs/Dioxus.toml",
     "apps/docs/assets/x.css", "apps/docs/build.rs", "apps/docs/src/x.rs",
     `${shared}/Cargo.toml`, `${shared}/assets/font.woff2`, `${shared}/build.rs`,
-    `${shared}/src/ui/button.rs`, `${shared}/styles/button.css`, "docs/inventory.json",
+    `${shared}/src/ui/button.rs`, `${shared}/styles/button.css`, "docs/inventory.json", "tools/docs-build.mjs",
   ]);
   assert.equal(before.fileCount, names.length);
   const records = names.map((name) => `${name}\0${name.length}\0${hash(name)}\n`).join("");
@@ -142,6 +144,7 @@ for (const [name, changed] of [
   [`${shared}/styles/button.css`, apps],
   [`${shared}/assets/font.woff2`, apps],
   [`${shared}/tests/button.rs`, []],
+  ["tools/docs-build.mjs", ["docs", "docs-embed", "gallery"]],
   ["tools/order_embed_css.py", []],
 ]) {
   test(`only dependent apps and sites become stale after editing ${name}`, (t) => {
@@ -191,9 +194,10 @@ for (const app of [undefined, "gallery"]) {
     for (const record of app ? [b.manifest.wasm] : [b.manifest.hostWasm, b.manifest.embedWasm]) {
       const file = path.join(b.publicDir, record.path);
       const index = path.join(path.dirname(file), "../index.html");
+      const html = fs.readFileSync(index);
       fs.unlinkSync(index);
       assert.throws(() => b.verify(), /missing .*index.html/);
-      write(index, "index");
+      write(index, html);
       const original = fs.readFileSync(file);
       fs.unlinkSync(file);
       assert.throws(() => b.verify(), /exactly 1 .*wasm/);
@@ -232,6 +236,24 @@ for (const app of [undefined, "gallery"]) {
     b.verify({ env });
   });
 }
+
+test("release docs require the right runtime asset root for both indexes", (t) => {
+  const root = checkout(t);
+  for (const basePath of ["", "/nested/pages"]) {
+    for (const prefix of ["", "embed/"]) {
+      const b = fixture(root, { basePath });
+      b.verify();
+      const file = path.join(b.publicDir, prefix, "index.html");
+      const original = fs.readFileSync(file, "utf8");
+      write(file, original.replace("<head>", '<head><meta name="DIOXUS_ASSET_ROOT" content="wrong">'));
+      assert.throws(() => b.verify(), /asset root/);
+      if (prefix || basePath) {
+        write(file, "<head></head>");
+        assert.throws(() => b.verify(), /asset root/);
+      }
+    }
+  }
+});
 
 test("site requires each digest independently even if the other two are valid", (t) => {
   const b = fixture(checkout(t));

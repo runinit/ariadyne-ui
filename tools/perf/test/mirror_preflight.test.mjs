@@ -1,0 +1,193 @@
+// Isolated disposable-fixture regression tests for mirror npm isolation, preflight, and smoke expansion.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { resolveChromiumPath } from "../../browser.mjs";
+import {
+  checkBrowserPrereqs, checkBuildTools, ensureToolsDeps, runPreflight, toolsLockDigest,
+} from "../../preflight.mjs";
+import { planSmokeCommands } from "../../smoke-run.mjs";
+
+const realRepoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const realMirrorScript = path.join(realRepoRoot, "tools/mirror.sh");
+
+function write(file, content = "") {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function makeFakePkg(nmDir, name) {
+  write(path.join(nmDir, name, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+}
+
+function makeCheckout(t, { withPackages = true, lockVersion = "1" } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-preflight-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(path.join(root, "tools/package.json"), JSON.stringify({ name: "tools", devDependencies: {} }));
+  write(path.join(root, "tools/package-lock.json"), JSON.stringify({ lockfileVersion: 3, version: lockVersion }));
+  fs.copyFileSync(realMirrorScript, path.join(root, "tools/mirror.sh"));
+  fs.chmodSync(path.join(root, "tools/mirror.sh"), 0o755);
+  if (withPackages) {
+    const nm = path.join(root, "tools/node_modules");
+    makeFakePkg(nm, "playwright-core");
+    makeFakePkg(nm, "axe-core");
+    write(path.join(nm, "sentinel.txt"), "keep-source-safe");
+  }
+  return root;
+}
+
+function makeFakeBin(dir, name, body = "#!/bin/sh\nexit 0\n", executable = true) {
+  const file = path.join(dir, name);
+  write(file, body);
+  fs.chmodSync(file, executable ? 0o755 : 0o644);
+  return file;
+}
+
+test("mirror sync unlinks legacy tools/node_modules symlink without touching source dependencies", (t) => {
+  const source = makeCheckout(t);
+  const mirrorRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-mirror-root-"));
+  t.after(() => fs.rmSync(mirrorRoot, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    ARIADYNE_MIRROR_ROOT: mirrorRoot,
+    ARIADYNE_MIRROR_DISABLE_GC: "1",
+    ARIADYNE_MIRROR_ROOT_ACTIVE: "",
+  };
+  const mirrorPath = execFileSync("bash", [path.join(source, "tools/mirror.sh"), "--path"], {
+    cwd: source, env, encoding: "utf8",
+  }).trim();
+
+  // Simulate an older mirror whose tools/node_modules was symlinked to the source checkout.
+  fs.mkdirSync(path.join(mirrorPath, "tools"), { recursive: true });
+  fs.symlinkSync(path.join(source, "tools/node_modules"), path.join(mirrorPath, "tools/node_modules"));
+  assert.ok(fs.lstatSync(path.join(mirrorPath, "tools/node_modules")).isSymbolicLink());
+
+  execFileSync("bash", [path.join(source, "tools/mirror.sh"), "true"], { cwd: source, env });
+  assert.equal(fs.existsSync(path.join(mirrorPath, "tools/node_modules")), false);
+  assert.equal(fs.readFileSync(path.join(source, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
+});
+
+test("ensureToolsDeps refuses to run npm ci through a symlink and isolates mirror installs", (t) => {
+  const source = makeCheckout(t);
+  const mirror = makeCheckout(t, { withPackages: false });
+  const fakeBinDir = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-fake-npm-"));
+  t.after(() => fs.rmSync(fakeBinDir, { recursive: true, force: true }));
+
+  // Even a destructive npm ci (matching npm 12 deleting tools/node_modules/*) cannot touch source.
+  const fakeNpm = makeFakeBin(fakeBinDir, "npm", `#!/usr/bin/env bash
+set -euo pipefail
+rm -rf tools/node_modules/*
+mkdir -p tools/node_modules/playwright-core tools/node_modules/axe-core
+printf '{"name":"playwright-core"}' > tools/node_modules/playwright-core/package.json
+printf '{"name":"axe-core"}' > tools/node_modules/axe-core/package.json
+`);
+
+  fs.symlinkSync(path.join(source, "tools/node_modules"), path.join(mirror, "tools/node_modules"));
+  assert.throws(
+    () => ensureToolsDeps(mirror, { install: false, seedFrom: source }),
+    /Refusing symlinked tools\/node_modules/,
+  );
+
+  // Force the npm path (no seedFrom) while symlink exists: symlink must be unlinked first.
+  const installed = ensureToolsDeps(mirror, { install: true, seedFrom: "", npmBin: fakeNpm });
+  assert.equal(installed.status, "installed");
+  assert.ok(fs.lstatSync(path.join(mirror, "tools/node_modules")).isDirectory());
+  assert.equal(fs.lstatSync(path.join(mirror, "tools/node_modules")).isSymbolicLink(), false);
+  assert.equal(fs.readFileSync(path.join(source, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
+
+  // Re-running with unchanged lockfile reuses the private mirror install.
+  const reused = ensureToolsDeps(mirror, { install: true, seedFrom: "", npmBin: fakeNpm });
+  assert.equal(reused.status, "reused");
+
+  // Lockfile change invalidates the mirror install and re-installs cleanly.
+  write(path.join(mirror, "tools/package-lock.json"), JSON.stringify({ lockfileVersion: 3, version: "2" }));
+  assert.throws(() => ensureToolsDeps(mirror, { install: false, seedFrom: "" }), /Missing or stale/);
+  const updated = ensureToolsDeps(mirror, { install: true, seedFrom: "", npmBin: fakeNpm });
+  assert.equal(updated.status, "installed");
+  assert.equal(updated.lockSha256, toolsLockDigest(mirror));
+
+  // Matching source checkout seeds privately via copy without symlinking.
+  const seededMirror = makeCheckout(t, { withPackages: false });
+  const seeded = ensureToolsDeps(seededMirror, { install: true, seedFrom: source });
+  assert.equal(seeded.status, "seeded");
+  assert.equal(fs.lstatSync(path.join(seededMirror, "tools/node_modules")).isSymbolicLink(), false);
+  fs.rmSync(path.join(seededMirror, "tools/node_modules/sentinel.txt"));
+  assert.equal(fs.readFileSync(path.join(source, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
+});
+
+test("preflight rejects invalid CHROMIUM overrides, missing packages, and missing build tools", (t) => {
+  const repo = makeCheckout(t);
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-bin-"));
+  t.after(() => fs.rmSync(binDir, { recursive: true, force: true }));
+  const execChrome = makeFakeBin(binDir, "chromium");
+  const nonExecChrome = makeFakeBin(binDir, "chrome-noexec", "#!/bin/sh\n", false);
+  for (const tool of ["cargo", "rustc", "dx", "python3"]) makeFakeBin(binDir, tool);
+
+  // Valid explicit CHROMIUM + build tools pass.
+  const ok = runPreflight({
+    repoRoot: repo,
+    browser: true,
+    build: true,
+    install: false,
+    seedFrom: "",
+    env: { PATH: binDir, CHROMIUM: execChrome },
+  });
+  assert.equal(ok.browser.chromium, execChrome);
+  assert.equal(ok.buildTools.dx, path.join(binDir, "dx"));
+
+  // Missing, whitespace, directory, and non-executable CHROMIUM overrides all fail closed.
+  for (const bad of [path.join(binDir, "missing-chrome"), "   ", binDir, nonExecChrome]) {
+    assert.throws(() => resolveChromiumPath({ PATH: binDir, CHROMIUM: bad }));
+    assert.throws(() => checkBrowserPrereqs(repo, { PATH: binDir, CHROMIUM: bad }));
+  }
+
+  // Empty PATH with no Chromium fails.
+  assert.throws(() => checkBrowserPrereqs(repo, { PATH: "" }), /No Chromium\/Chrome/);
+
+  // Missing required npm package fails closed.
+  fs.rmSync(path.join(repo, "tools/node_modules/axe-core"), { recursive: true, force: true });
+  assert.throws(
+    () => runPreflight({ repoRoot: repo, browser: true, install: false, seedFrom: "", env: { PATH: binDir, CHROMIUM: execChrome } }),
+    /Missing or stale/,
+  );
+
+  // Missing build tool fails closed before compilation.
+  fs.rmSync(path.join(binDir, "dx"));
+  assert.throws(() => checkBuildTools({ PATH: binDir }), /Required executable 'dx'/);
+});
+
+test("smoke selector expansion covers bulk-action-bar affected consumers without duplicates", () => {
+  const bulkPlan = planSmokeCommands(["bulk-action-bar"], realRepoRoot);
+  assert.deepEqual(
+    bulkPlan.map((entry) => [entry.suite, entry.names]),
+    [
+      ["surfaces_priority", ["Table responds to Density::Compact while preserving touch-safe mobile targets"]],
+      ["reference_workflows", ["dashboard bulk actions retain filtered picks and apply to the intended service IDs"]],
+      ["resources", null],
+    ],
+  );
+
+  // Overlapping selectors deduplicate per-suite test names and whole-suite requests.
+  const combined = planSmokeCommands(["bulk-action-bar", "table", "workflows"], realRepoRoot);
+  assert.deepEqual(
+    combined.map((entry) => [entry.suite, entry.names]),
+    [
+      ["surfaces_priority", ["Table responds to Density::Compact while preserving touch-safe mobile targets"]],
+      ["reference_workflows", null],
+      ["resources", null],
+    ],
+  );
+
+  const checkboxPlan = planSmokeCommands(["checkbox"], realRepoRoot);
+  assert.deepEqual(
+    checkboxPlan.map((entry) => [entry.suite, entry.names]),
+    [
+      ["surfaces_priority", ["Table responds to Density::Compact while preserving touch-safe mobile targets"]],
+      ["reference_workflows", ["dashboard bulk actions retain filtered picks and apply to the intended service IDs"]],
+    ],
+  );
+});

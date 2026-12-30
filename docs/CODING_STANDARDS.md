@@ -27,6 +27,8 @@
 - **Copy the sidecar unchanged.** `cp upstream/registry/cojeev/styles/x.css crates/ariadyne-ui/styles/`. If it must differ, start it with `/* deviates: <reason> */`.
 - **Write the Tailwind classes as `x.base.css`.** `just tw x` prints the CSS behind them. Put shared declarations on `.v-x`, and each variant's on `.v-x.-variant` after it. A later class wins upstream, so its declaration replaces the earlier one.
 - Use the tokens in `styles/tokens.css`. No raw colours, font sizes or weights.
+- **Layer overrides without `!important`:** `<name>.base.css` loads in `@layer utilities`, which comes *before* wrapped primitives' `<name>.css` in `@layer cojeev-states` (for example `checkbox.css`). Override a wrapped primitive's state rule from `<name>.css` (`/* deviates: ... */` with higher selector specificity) rather than adding `!important` in `.base.css`, so unlayered application CSS retains top precedence.
+- **Desktop table-header density vs. touch targets:** interactive controls inside `[data-slot="table-head"]` must keep desktop headers at `--table-head` (`44px` Standard, `36px` Compact) while expanding to `>= 44×44` under `@media (pointer: coarse)` (for example, Batch 5's `BulkSelectAllCheckbox` uses `min-block-size: 32px; padding-block: 0; vertical-align: middle` on fine pointers and `var(--hit-min, 44px)` on coarse pointers).
 - Run `just css` after any change and commit the bundle with it.
 
 ## Reactivity

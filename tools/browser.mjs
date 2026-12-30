@@ -22,13 +22,40 @@ const MIME_TYPES = {
   ".woff2": "font/woff2",
 };
 
+/** Validate that a binary path exists, is a regular file, and is executable. */
+export function assertExecutableFile(candidate, label = "binary") {
+  const value = String(candidate ?? "").trim();
+  if (!value) {
+    throw new Error(`Invalid ${label}: empty path`);
+  }
+  let stat;
+  try {
+    stat = fs.statSync(value);
+  } catch {
+    throw new Error(`Missing ${label}: ${value}`);
+  }
+  if (!stat.isFile()) {
+    throw new Error(`Invalid ${label} (not a file): ${value}`);
+  }
+  try {
+    fs.accessSync(value, fs.constants.X_OK);
+  } catch {
+    throw new Error(`Non-executable ${label}: ${value}`);
+  }
+  return value;
+}
+
 /** Resolve the system Chromium/Chrome binary path (override with CHROMIUM env var). */
-export function resolveChromiumPath() {
-  if (process.env.CHROMIUM) return process.env.CHROMIUM;
+export function resolveChromiumPath(env = process.env) {
+  if (env.CHROMIUM !== undefined) {
+    return assertExecutableFile(env.CHROMIUM, "CHROMIUM override");
+  }
   for (const bin of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
     try {
-      const found = execFileSync("which", [bin], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-      if (found) return found;
+      const found = execFileSync("which", [bin], {
+        env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      if (found) return assertExecutableFile(found, `Chromium binary (${bin})`);
     } catch {
       // Try next candidate.
     }

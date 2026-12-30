@@ -318,11 +318,13 @@ else
       --exclude='/.git' --exclude='/target' --exclude='/upstream' \
       --exclude='/tools/node_modules' --exclude='/.ariadyne-mirror.json' \
       "$ROOT/" "$MIRROR/"
-    for link in upstream tools/node_modules; do
-      if [[ -d "$ROOT/$link" && ! -e "$MIRROR/$link" && ! -L "$MIRROR/$link" ]]; then
-        ln -s "$ROOT/$link" "$MIRROR/$link"
-      fi
-    done
+    # Never symlink tools/node_modules: npm ci follows symlinks and wipes the source checkout.
+    if [[ -L "$MIRROR/tools/node_modules" ]]; then
+      rm -f "$MIRROR/tools/node_modules"
+    fi
+    if [[ -d "$ROOT/upstream" && ! -e "$MIRROR/upstream" && ! -L "$MIRROR/upstream" ]]; then
+      ln -s "$ROOT/upstream" "$MIRROR/upstream"
+    fi
     mirror_cache sync
   fi
   flock -s 9

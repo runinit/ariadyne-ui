@@ -21,6 +21,14 @@ export function normalizeBasePath(raw = "") {
   return !value || value.startsWith("/") ? value : `/${value}`;
 }
 
+// An absent root means /assets. An empty meta value would resolve to //assets.
+export function assetRootMeta(basePath) {
+  if (!basePath) return "";
+  const value = basePath.slice(1).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return `<meta name="DIOXUS_ASSET_ROOT" content="${value}">`;
+}
+
 export function basePathSlug(raw) {
   const base = normalizeBasePath(raw);
   if (!base) return "root";
@@ -264,6 +272,9 @@ export function computeAppInputDigest(repoRoot, app, {
   features = selection(features === undefined ? appFeatures(repoRoot, app) : features);
   specimens = selection(specimens);
   const { mandatory, sources } = appFiles(repoRoot, app, features, specimens);
+  if (profile === "release" && (app === "docs" || app === "docs-embed" || app === "gallery")) {
+    mandatory.push("tools/docs-build.mjs");
+  }
   const cargoProfile = profile === "release" ? "wasm-release" : profile;
   const depName = app === "dev-specimen" ? "gallery" : app;
   const depFile = path.relative(repoRoot, path.resolve(repoRoot,
@@ -407,6 +418,14 @@ function readBundle(publicDir, kind, {
   }
   if (expectedBasePath !== null && basePath !== normalizeBasePath(expectedBasePath)) {
     throw new Error(`Bundle base path mismatch: expected ${expectedBasePath || "/"}, got ${basePath || "/"}`);
+  }
+  if (profile === "release" && (kind === "site" || app === "docs" || app === "docs-embed")) {
+    for (const index of indexes) {
+      const html = fs.readFileSync(path.join(dir, index), "utf8");
+      const expected = assetRootMeta(index === "index.html" ? basePath : `${basePath}/embed`);
+      const tags = html.match(/<meta\b[^>]*\bname\s*=\s*["']?DIOXUS_ASSET_ROOT\b[^>]*>/gi) ?? [];
+      if (tags.join("") !== expected) throw new Error(`Wrong Dioxus asset root in ${index}`);
+    }
   }
   if (checkWorktree && worktree.sourceRoot !== resolveSourceRoot(repoRoot, env)) {
     throw new Error(`Cross-worktree bundle mismatch: ${worktree.sourceRoot} in ${manifestPath}`);

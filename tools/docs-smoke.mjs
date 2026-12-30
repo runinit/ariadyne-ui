@@ -92,30 +92,58 @@ export async function runScenarios(selected, { dir, basePath }) {
   let browser;
   try {
     browser = await launchBrowser();
-    for (const [context, options] of Object.entries(contexts)) {
+    const runContext = async (context) => {
       const group = selected.filter((s) => s.context === context);
-      if (!group.length) continue;
-      const ctx = await browser.newContext(options);
+      if (!group.length) return { lines: [], errors: [], checks: 0, failures: 0 };
+      const lines = [];
+      const ctxErrors = [];
+      let ctxChecks = 0;
+      let ctxFailures = 0;
+      const ctxCheck = (name, ok, detail = "") => {
+        ctxChecks++;
+        if (!ok) ctxFailures++;
+        lines.push(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`);
+      };
+      const ctx = await browser.newContext(contexts[context]);
       try {
         const page = await ctx.newPage();
         page.setDefaultTimeout(15000);
-        attachErrors(page, context, errors);
+        attachErrors(page, context, ctxErrors);
         for (const { id, run } of group) {
           const start = performance.now();
-          const before = failures + errors.length;
-          const count = checks;
+          const before = ctxFailures + ctxErrors.length;
+          const count = ctxChecks;
           try {
-            await run({ page, base, check });
-            if (checks === count) throw new Error("No checks ran");
+            await run({ page, base, check: ctxCheck });
+            if (ctxChecks === count) throw new Error("No checks ran");
           } catch (error) {
-            check(id, false, error.stack);
+            ctxCheck(id, false, error.stack);
           }
-          const ok = before === failures + errors.length;
-          console.log(`[${ok ? "PASS" : "FAIL"}] ${id} (${Math.round(performance.now() - start)} ms)`);
+          const ok = before === ctxFailures + ctxErrors.length;
+          lines.push(`[${ok ? "PASS" : "FAIL"}] ${id} (${Math.round(performance.now() - start)} ms)`);
         }
       } finally {
         await ctx.close();
       }
+      return { lines, errors: ctxErrors, checks: ctxChecks, failures: ctxFailures };
+    };
+    // Run desktop in parallel with the mobile/reduced-motion lane (at most two contexts active)
+    // and replay output in canonical context order.
+    const [desktopResult, mobileResults] = await Promise.all([
+      runContext("desktop"),
+      (async () => {
+        const out = [];
+        for (const name of ["mobile", "mobile-320", "reduced-motion"]) {
+          out.push(await runContext(name));
+        }
+        return out;
+      })(),
+    ]);
+    for (const part of [desktopResult, ...mobileResults]) {
+      for (const line of part.lines) console.log(line);
+      errors.push(...part.errors);
+      checks += part.checks;
+      failures += part.failures;
     }
     check("zero console/page errors", errors.length === 0, errors.join(" | "));
   } finally {

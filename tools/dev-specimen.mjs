@@ -192,14 +192,18 @@ async function main() {
   const features = [...new Set(selected.flatMap((entry) => entry.features))].sort();
   const slug = selected.map((entry) => entry.slug).join("+");
   const paths = bundlePaths(repoRoot, { kind: "app", app, profile, slug, features, specimens });
+  const serve = flags.serve || !(flags.smoke || flags["build-only"] || flags.json || flags["print-path"]);
+  if (flags.smoke) {
+    const { runPreflight } = await import("./preflight.mjs");
+    runPreflight({ repoRoot, browser: true, build: !flags["skip-build"] });
+  } else if (serve) {
+    const { ensureToolsDeps } = await import("./preflight.mjs");
+    ensureToolsDeps(repoRoot);
+  }
   const reused = build(paths, hydration, flags);
   const { publicDir } = paths;
-  const serve = flags.serve || !(flags.smoke || flags["build-only"] || flags.json || flags["print-path"]);
   let url;
   if (serve || flags.smoke) {
-    if (!fs.existsSync(path.join(repoRoot, "tools/node_modules/playwright-core"))) {
-      run("npm", ["--prefix", "tools", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
-    }
     if (hydration && flags.smoke) {
       run(process.execPath, ["--test", "tools/perf/test/ssr_hydration.test.mjs"],
         { ...process.env, HYDRATION_REQUIRED: "1", HYDRATION_PUBLIC_DIR: publicDir });

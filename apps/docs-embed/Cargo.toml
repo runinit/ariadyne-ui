@@ -7,14 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ariadyne-ui.workspace = true
+# Match apps/gallery's `ariadyne-ui` (`full` without the `default` meta-feature) and `web-sys`
+# feature closure so release gallery builds reuse `docs-embed`'s compiled `ariadyne-ui` rlib.
+ariadyne-ui = { path = "../../crates/ariadyne-ui", default-features = false, features = ["full"] }
 dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
 serde_json.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = [
     "Blob", "Document", "Element", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "NodeList",
     "Location", "MediaQueryList", "MessageEvent", "MutationObserver", "MutationObserverInit",
-    "ResizeObserver", "ResizeObserverEntry", "Storage", "Window",
+    "ResizeObserver", "ResizeObserverEntry", "Storage", "UrlSearchParams", "Window", "console",
 ] }
 
 [dev-dependencies]

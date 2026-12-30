@@ -13,6 +13,8 @@ This is the standing workflow for [Phase 10](PHASE_10.md) and later work. Use fo
 
 Use `just mirror just …` for long worktree paths. A smoke selector identifies checks to execute. It does not narrow the build by itself. `--skip-build` is valid only for verified inputs. Keep `dev-web` for iteration and `release-fast` for intermediate checks. Local `release` can lack `wasm-opt`. Only report optimized release evidence when the tested artifact actually received `-Oz`.
 
+Before the integration checks, include the controls that contain the feature in the focused smoke. For example, use `just smoke --dev table resources` for a selection control inside a resources table. This also checks compact header height and touch targets. Run the tier and snippet matrices once on the integrated candidate. Keep the same checkout and mirror for release verification and retries. When delegating work that modifies an existing workflow or shared control, include the affected cross-cutting selectors from `tools/smoke-run.mjs` and applicable public API conventions (`Hash` on unit/copy enums, `#[must_use]` on pure constructors and helpers) in the worker brief.
+
 One owner schedules heavy builds, browser timings and integration checks on the workstation. During verification, prepare the next change's contracts, fixtures, review and independent source work. Give each workstream separate files and identify one integrator for shared exports, selectors, CSS generation and registries. Hand off the slot as soon as the run finishes. Do not idle it for an unready branch. Keep one writer per mirror and retain warm targets within the disk budget. Reclaim inactive caches under the mirror lock when needed.
 
 ## Delivery order and acceptance
@@ -33,11 +35,20 @@ The docs builder rechecks current dependency lists. Isolated specimens and downl
 
 ### 3. Resume interrupted verification alongside 10D
 
-`just verify` resumes by default (`--resume`). It builds the root site, gallery, Pages site and hydration fixture, then runs root smoke, hydration, release regressions and Pages smoke. Defaults are `release` and `/ariadyne-ui`. Use `--fast` for `release-fast` or `--base-path=<path>` to change the Pages path. `dev-web` is rejected.
+`just verify` resumes by default (`--resume`). Defaults are `release` and `/ariadyne-ui`. Use `--fast` for `release-fast` or `--base-path=<path>` to change the Pages path. `dev-web` is rejected. Each stage reports its elapsed time. The runner stops at the first failed stage.
+
+1. Build the root site and run `smoke-root`. Run independent functional files with two workers in `test-docs`. Run the remaining docs suites serially in `perf-docs`, including the Composition menu clipping regression. New `*.test.mjs` files run serially by default.
+2. Build the gallery and run `perf-release` with the root site and gallery. This covers `phase92_corrections.test.mjs` and every `*.gallery.mjs` file.
+3. Build the hydration fixture and run `smoke-hydration`.
+4. Build the Pages site and run `smoke-pages`. Recheck the artifacts and test definitions before reporting success.
+
+The [docs builder](../tools/docs-build.mjs) still calls `dx build --release` for each base path. It enables `debug-assertions` only for `dioxus-cli-config` in those two apps. This selects the [Dioxus 0.7.10 browser lookup](https://github.com/DioxusLabs/dioxus/blob/v0.7.10/packages/cli-config/src/lib.rs#L257-L272) for `DIOXUS_ASSET_ROOT`. The builder puts the path in the HTML head and omits the tag at the site root. Cargo can reuse compiled code while Dioxus generates the correct links for each deployment. Release optimization, gallery, hydration, minimal consumers and direct `dx` commands retain their existing settings.
+
+When upgrading Dioxus, check both sites from a clean target. Verify the host and embed paths separately, including a deep link and the Pages fallback. Confirm the second build reuses Cargo output and run both browser smokes. The builder and [provenance checks](../tools/build-provenance.mjs) must agree on the metadata before a cached package is eligible.
 
 The [runner](../tools/verify-run.mjs) atomically records each stage in `target/bundles/verify/<profile>/state.json` and logs each reuse or rerun reason. Only successes with zero skips qualify. The worktree, command, tool versions, profile, features, base path, required settings and test definitions must match. The runner rechecks bundle inputs and compares hashes of the manifest and all public files. Keep secrets out of records and logs.
 
-To exercise recovery, run `just verify --fresh --stop-after=smoke-root`, then `just verify --resume`. With unchanged inputs, the next stage is `smoke-hydration`. [Resume tests](../tools/perf/test/verify_resume.test.mjs) cover changed inputs, invalid records and missing outputs. `--fresh` and `--no-resume` ignore prior stage results and rerun every stage. Builders can still reuse verified bundles. Pre-commit `just check` and independent CI remain required.
+To exercise recovery, run `just verify --fresh --stop-after=smoke-root`, then `just verify --resume`. With unchanged inputs, the next stage is `test-docs`. [Resume tests](../tools/perf/test/verify_resume.test.mjs) cover changed inputs, invalid records and missing outputs. `--fresh` and `--no-resume` ignore prior stage results and rerun every stage. Builders can still reuse verified bundles. Pre-commit `just check` and independent CI remain required.
 
 ### 4. Make additions independently testable from the first expansion
 
@@ -56,6 +67,29 @@ Manual dispatch (including custom paths) and other automatic base paths build an
 Measure retained disk, warm dependency reuse and clean-checkout cost across two successive waves. Keep caches bounded, isolate writers and never reuse another worktree's app bundle. Compare cold and warm runs before changing eviction defaults. Revert changes that cost more than they save or weaken validation.
 
 ## Measurements and handoff
+
+### Release verification after Expansion Batch 4
+
+On 2026-12-30, a clean export of `e8b3b2e` with the verification changes and an empty target ran `just verify --profile=release`. The local tools were Rust 1.98.0, Dioxus 0.7.10, dx 0.7.12, Node 26.15.1 and Chromium 159.0.8154.58. The CLI warned about the version mismatch. No local `wasm-opt` was available.
+
+| Stage | Seconds | Result |
+| --- | ---: | --- |
+| Root build | 346.36 | Host and embed |
+| Root smoke | 47.92 | 42/42 |
+| Functional docs | 43.68 | 95/95 |
+| Serial docs | 84.18 | 31/31, including table density and Composition clipping |
+| Gallery build | 207.26 | All specimens |
+| Gallery and mixed regressions | 45.29 | 26/26 |
+| Hydration build | 158.30 | Wasm client and native SSR |
+| Hydration smoke | 7.04 | 8/8 |
+| Pages build | 11.29 | Separate host and embed packages under `/ariadyne-ui` |
+| Pages smoke | 48.61 | 42/42 |
+
+The successful stages totaled **16 min 40 s**. All 20 test files ran exactly once across those stages with zero skips. A missing `axe-core` interrupted the first attempt after root smoke. Installing the locked dependencies and resuming took the total elapsed time to **17 min 21 s**, including that interruption. The recipe now checks the browser dependencies before starting. An unchanged rerun validated and reused all ten stages in **1.31 s**. These times exclude the Rust integration gates and minimal-consumer budgets.
+
+The Node test reporter measured 43.57 s with two workers for the 95 functional tests. A serial rerun on the same bundle took 77.53 s with the same 95 passes and zero skips. Timing-sensitive suites stayed serial throughout.
+
+The host Wasm (5,396,994 bytes, 1,939,144 gzip -9) and embed Wasm (6,463,442 bytes, 2,295,459 gzip -9) each matched byte for byte across both sites. Both `404.html` files matched their respective host indexes. For context, the previous builder spent about 315 s on Pages during a Batch 5 retry. That was a different candidate and cache state.
 
 ### Wave 10D Stage 3 · local results
 
@@ -155,6 +189,36 @@ After restoring the source and refreshing the development bundles, all 18 app an
 The post-fix gates took 149,483 ms for `just check`, 190,628 ms for all seven native and Wasm feature tiers and 86,102 ms for the five snippet configurations. Automatic eviction failed while deleting another checkout's changing cache before the first feature check started. The retry and remaining checks used `ARIADYNE_MIRROR_DISABLE_GC=1` for those commands only.
 
 The mirror grew to 70,901,308 KiB during the gates. Removing only this mirror's native debug and wasm32 Clippy incremental directories under its exclusive lock brought it to **27G (27,416,764 KiB)**. All 18 bundles still validated, including both release sites and hydration. The `dev-web` incremental cache, compiled dependencies and verification state remained available. A later native or Clippy source edit will have to rebuild its incremental data.
+
+#### Batch 5 & Release Verification Pipeline Measurements (2026-12-30)
+
+Measured serially in a single mirror (`16 CPUs`, `31 GiB RAM`, `rustc 1.98.0 (88d9e12ae 2026-08-18)`, `dx 0.7.12 (a616002)` warning against pinned Dioxus `0.7.10`, `node v26.15.1`, `wasm-opt` and `sccache` unavailable locally) on Batch 5 (`d0d968d`) with `node tools/bench-pipeline.mjs`:
+
+| Measurement | Baseline (cold / pre-opt) | Optimized (warm / post-opt) | Notes |
+| --- | ---: | ---: | --- |
+| Focused smoke (`just smoke --dev bulk-action-bar`) | — | **36.99s** | 3 auto-expanded suites (`surfaces_priority`, `reference_workflows`, `resources`), 0 skips |
+| Unchanged `just verify --profile=release` | 1.06s | **0.95s** | All 10 stages reused via provenance |
+| `just check` (1,398 passed, 1 ignored) | 297.99s (cold) | **105.36s** (edit) / **27.75s** (warm) | Single-component edit (`bulk_action_bar.rs`) |
+| `just check-features` (7×2 tiers) | 292.28s (cold) / 106.29s (edit) | **87.51s** (edit) / **1.35s** (warm) | Targeted native test targets (eliminates 22 redundant test clips) |
+| `just check-snippets` (5 configs, 101 SSR tests) | 240.18s (cold) / 89.97s (edit) | **71.45s** (edit) | 5th run reuses `full` `.rlib` from `just check` |
+| `just verify --profile=release` (258 checks, 0 skips) | **1,004.22s (16m 44s)** | **728.28s (12m 08s)** | Full `ariadyne-ui` + 4-binary fat-LTO rebuild (`-275.9s` / `-27.5%`) |
+| `just wasm-budget --json` | 217.66s | **207.55s** | `primitives-minimal` 322,435 B gz9; `core-minimal` 320,494 B gz9; `login` 379,935 B gz9 |
+
+Verify sub-stage breakdown (full fat-LTO `codegen-units = 1`, `opt-level = "z"`, 0 skips):
+
+| Sub-stage | Baseline | Optimized | Delta | Cause |
+| --- | ---: | ---: | ---: | --- |
+| `build-root` (`docs` + `docs-embed`) | 360.52s | **305.14s** | -55.38s | Warm deps; still two serial single-threaded fat-LTO links |
+| `build-gallery` | 205.08s | **96.99s** | **-108.09s** | Reuses `docs-embed`'s `ariadyne-ui` rlib (`+3 B` gz9 on `docs-embed`) |
+| `build-hydration` | 143.72s | **90.80s** | -52.92s | Warm `ssr_render` + fat-LTO hydration Wasm |
+| `build-pages` | 11.83s | **10.60s** | -1.23s | Runtime `DIOXUS_ASSET_ROOT` meta tag; reuses root Wasm |
+| `smoke-root` + `smoke-pages` | 95.50s | **51.43s** | **-44.07s** | 2-lane `docs-smoke.mjs` (`desktop` ∥ `mobile`/`mobile-320`/`reduced-motion`) |
+| `perf-release` | 49.85s | **38.65s** | -11.20s | Matches CI `--test-concurrency=2`; `perf-docs` remains serial (`82.31s`) |
+
+**Rejected experiments (recorded to avoid repeat work):**
+- `CARGO_INCREMENTAL=0` on `check-features` nearly doubled warm component-edit time (`182.42s` vs `95.93s`).
+- `codegen-units = 16` in `[profile.wasm-release]` (even scoped to `package.ariadyne-ui` with binary `cgu = 1` + `lto = true`) cut compile time by ~60–150s but inflated `docs-embed` Wasm by `+78–88 KiB` `gzip -9` (`+215–245 KiB` raw); rejected to preserve production sizes (`docs` `1,975,387 B` gz9 exact, `docs-embed` `2,295,453 B` gz9 `+3 B`, `gallery` `3,089,725 B` gz9 `+645 B`, `hydration` `2,014,762 B` raw exact).
+- Shared CSS edits (`ariadyne*.css`) still trigger full Rust/Wasm rebuilds because `asset!()` hashes CSS files at compile time inside `crates/ariadyne-ui/src/styles.rs`.
 
 ### Earlier measurements and targets
 

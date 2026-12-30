@@ -12,8 +12,27 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const schemaVersion = 1;
 const hydrationTest = "tools/perf/test/ssr_hydration.test.mjs";
-const stages = ["build-root", "build-gallery", "build-pages", "build-hydration",
-  "smoke-root", "smoke-hydration", "perf-release", "smoke-pages"];
+const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gallery", "perf-release",
+  "build-hydration", "smoke-hydration", "build-pages", "smoke-pages"];
+
+// Only independent functional tests share the browser slot. New measurements run alone.
+const functional = new Set(["build_provenance.test.mjs", "mirror_preflight.test.mjs", "verify_resume.test.mjs",
+  "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
+  "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs"]);
+
+function releaseSuites(repoRoot) {
+  const suites = { "test-docs": [], "perf-docs": [], "perf-release": [] };
+  for (const file of fs.readdirSync(path.join(repoRoot, "tools/perf/test")).sort()) {
+    const name = `tools/perf/test/${file}`;
+    if (name === hydrationTest) continue;
+    if (file.endsWith(".gallery.mjs") || file === "phase92_corrections.test.mjs") {
+      suites["perf-release"].push(name);
+    } else if (file.endsWith(".test.mjs")) {
+      suites[functional.has(file) ? "test-docs" : "perf-docs"].push(name);
+    }
+  }
+  return suites;
+}
 
 function digestFiles(dir, files) {
   const hash = createHash("sha256");
@@ -119,10 +138,12 @@ export function runVerify({
       reset = "corrupt or incomplete state";
     }
   }
+  const suites = releaseSuites(repoRoot);
+  const expected = { repoRoot, env, expectedProfile: profile, expectedToolchain: toolchain };
   for (const stage of stages) {
     const build = stage.startsWith("build-");
-    const perf = stage === "perf-release";
-    const target = perf ? "root" : stage.split("-")[1];
+    const galleryTests = stage === "perf-release";
+    const target = suites[stage] ? "root" : stage.split("-")[1];
     const bundle = bundles[target];
     const requiredEnv = { BASE_PATH: bundle.basePath };
     const dirs = {};
@@ -132,17 +153,17 @@ export function runVerify({
       if (target === "hydration") command.push("tools/dev-specimen.mjs", "hydration", "--build-only", profileArg);
       else command.push("tools/docs-build.mjs", profileArg,
         target === "gallery" ? "--app=gallery" : `--base-path=${bundle.basePath}`);
-    } else if (perf || target === "hydration") {
+    } else if (suites[stage] || target === "hydration") {
       command.push("--test", "--test-reporter=tap");
-      if (perf) {
-        const suites = fs.readdirSync(path.join(repoRoot, "tools/perf/test")).sort()
-          .filter((file) => file.endsWith(".test.mjs") || file.endsWith(".gallery.mjs"))
-          .map((file) => `tools/perf/test/${file}`)
-          .filter((file) => file !== hydrationTest);
-        if (!suites.length) throw new Error("No release test suites");
-        command.push("--test-concurrency=1", ...suites);
+      if (suites[stage]) {
+        if (!suites[stage].length) throw new Error(`No test suites for ${stage}`);
+        command.push(
+          stage === "test-docs" || stage === "perf-release" ? "--test-concurrency=2" : "--test-concurrency=1",
+          ...suites[stage],
+        );
         Object.assign(requiredEnv, { DOCS_REQUIRED: "1", DOCS_ALLOWED_PROFILES: profile });
-        Object.assign(dirs, { DOCS_PUBLIC_DIR: bundle.publicDir, GALLERY_PUBLIC_DIR: bundles.gallery.publicDir });
+        dirs.DOCS_PUBLIC_DIR = bundle.publicDir;
+        if (galleryTests) dirs.GALLERY_PUBLIC_DIR = bundles.gallery.publicDir;
       } else {
         command.push(hydrationTest);
         requiredEnv.HYDRATION_REQUIRED = "1";
@@ -158,8 +179,7 @@ export function runVerify({
     };
     const inspect = () => {
       const selections = {};
-      const expected = { repoRoot, env, expectedProfile: profile, expectedToolchain: toolchain };
-      const artifactHashes = Object.fromEntries((perf ? ["root", "gallery"] : [target]).map((key) => [
+      const artifactHashes = Object.fromEntries((galleryTests ? ["root", "gallery"] : [target]).map((key) => [
         key, artifacts(bundles[key], expected, selections),
       ]));
       return { features: features ?? selections, artifactHashes };
@@ -179,6 +199,7 @@ export function runVerify({
       const record = { ...fingerprint, status: "running", skipped: null };
       state.stages[stage] = record;
       save(stateFile, state);
+      const start = performance.now();
       try {
         const result = executor({ stage, command, repoRoot, bundle, env: { ...env, ...requiredEnv, ...dirs } });
         record.skipped = result?.skipped;
@@ -195,11 +216,27 @@ export function runVerify({
         throw error;
       } finally {
         save(stateFile, state);
+        log(`[${record.status.toUpperCase()}] ${stage} in ${((performance.now() - start) / 1000).toFixed(2)}s`);
       }
     } else {
       log(`[REUSED] ${stage} — identical verified inputs, toolchain, tests, and artifacts`);
     }
     if (stopAfter === stage) break;
+  }
+  // Earlier checks can finish minutes before the last build. Don't pass a mixed revision.
+  if (!stopAfter || stopAfter === stages.at(-1)) {
+    if (!isDeepStrictEqual(releaseSuites(repoRoot), suites)) throw new Error("Release test list changed while running");
+    const current = {};
+    for (const stage of stages) {
+      const record = state.stages[stage];
+      if (definitions(repoRoot, record.command, stage) !== record.testDefinitionsSha256) {
+        throw new Error(`${stage} definitions changed while running`);
+      }
+      for (const [key, hashes] of Object.entries(record.artifactHashes)) {
+        current[key] ??= artifacts(bundles[key], expected, {});
+        if (!isDeepStrictEqual(current[key], hashes)) throw new Error(`${stage} artifacts changed while running`);
+      }
+    }
   }
   return state;
 }

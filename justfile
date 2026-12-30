@@ -52,10 +52,22 @@ check-features:
     #!/usr/bin/env bash
     set -euo pipefail
     tiers=(primitives organisms core overlays charts effects webgl)
+    # Clip `--lib` plus the integration tests newly enabled at each tier so
+    # primitives-only test binaries are not re-clipped seven times across native tiers.
+    declare -A native_targets=(
+        [primitives]="--lib --tests"
+        [organisms]="--lib --test tier_organisms"
+        [core]="--lib --test doc_snippets"
+        [overlays]="--lib --test tier_overlays --test doc_snippets"
+        [charts]="--lib --test tier_charts --test doc_snippets"
+        [effects]="--lib --test tier_effects"
+        [webgl]="--lib --test tier_webgl"
+    )
     (
         for tier in "${tiers[@]}"; do
             echo "=== native clippy ($tier) ==="
-            cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
+            # shellcheck disable=SC2086
+            cargo clippy -p ariadyne-ui ${native_targets[$tier]} --no-default-features --features "$tier" --locked -- -D warnings
         done
     ) &
     pid_native=$!
@@ -77,8 +89,8 @@ check-snippets:
         echo "=== doc_snippets ($tier) ==="; \
         cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked || exit 1; \
     done
-    @echo "=== doc_snippets (all-features) ==="
-    @cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
+    @echo "=== doc_snippets (full) ==="
+    @cargo test -p ariadyne-ui --test doc_snippets --locked
 
 # Serve the gallery
 gallery:
@@ -200,14 +212,17 @@ smoke *ARGS:
     fi
     node tools/smoke-run.mjs --validate-only "${pass[@]}"
     if [ -n "$dir_override" ]; then
+        node tools/preflight.mjs --browser
         dir="$dir_override"
     else
         if (( ! skip_build )); then
+            node tools/preflight.mjs --browser --build
             node tools/docs-build.mjs --profile="$profile" --base-path="$bp"
+        else
+            node tools/preflight.mjs --browser
         fi
         dir="$(node --input-type=module -e 'import { bundlePaths } from "./tools/build-provenance.mjs"; const [profile, basePath] = process.argv.slice(1); console.log(bundlePaths(process.cwd(), { kind: "site", profile, basePath }).publicDir);' "$profile" "$bp")"
     fi
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     smoke_args=("--dir=$dir")
     if (( profile_set )) || [ -z "$dir_override" ]; then
         smoke_args+=("--profile=$profile")
@@ -259,14 +274,17 @@ docs-smoke *ARGS:
         i=$((i + 1))
     done
     if [ -n "$dir_override" ]; then
+        node tools/preflight.mjs --browser
         dir="$dir_override"
     else
         if (( ! skip_build )); then
+            node tools/preflight.mjs --browser --build
             node tools/docs-build.mjs --profile="$profile" --base-path="$bp"
+        else
+            node tools/preflight.mjs --browser
         fi
         dir="$(node --input-type=module -e 'import { bundlePaths } from "./tools/build-provenance.mjs"; const [profile, basePath] = process.argv.slice(1); console.log(bundlePaths(process.cwd(), { kind: "site", profile, basePath }).publicDir);' "$profile" "$bp")"
     fi
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
     smoke_args=("--dir=$dir")
     if (( profile_set )) || [ -z "$dir_override" ]; then
         smoke_args+=("--profile=$profile")
@@ -275,7 +293,7 @@ docs-smoke *ARGS:
 
 # Run browser regression tests for overlays, embed startup, idle stillness and preview switching
 perf-test:
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/preflight.mjs --browser
     node --test --test-concurrency=2 tools/perf/test/*.test.mjs
 
 # Explicit release validation: requires DOCS_PUBLIC_DIR, fails closed on wrong/missing bundle or any skipped test
@@ -286,7 +304,7 @@ perf-test-release:
         echo "error: DOCS_PUBLIC_DIR must be set for perf-test-release" >&2
         exit 2
     fi
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/preflight.mjs --browser
     out=$(mktemp)
     trap 'rm -f "$out"' EXIT
     export DOCS_REQUIRED=1 DOCS_ALLOWED_PROFILES="${DOCS_ALLOWED_PROFILES:-release,release-fast}"
@@ -315,7 +333,7 @@ perf-test-release:
 # Resume verified docs, gallery and hydration stages, or use --fresh to rerun
 [positional-arguments]
 verify *ARGS:
-    test -d tools/node_modules || npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+    node tools/preflight.mjs --browser --build
     node tools/verify-run.mjs "$@"
 
 # Measure isolated minimal-consumer release Wasm bundles

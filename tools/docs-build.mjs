@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
-  SCHEMA_VERSION, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
+  SCHEMA_VERSION, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
   manifestInputs, normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
@@ -55,6 +55,11 @@ function buildDx({ app, basePath, features, specimens }) {
   const args = ["build", "--package", app, "--web"];
   if (profile === "release") args.push("--release");
   else args.push("--profile", profile, "--debug-symbols", "false");
+  // Dioxus 0.7.10 web_base_path reads a meta tag in this mode. Keep the base out of rustc's inputs
+  // and share the exact `dioxus-cli-config` profile with `gallery` so it reuses `docs-embed`'s rlib.
+  if (profile === "release" && (app === "docs" || app === "docs-embed" || app === "gallery")) {
+    args.push("--cargo-args=--config=profile.wasm-release.package.dioxus-cli-config.debug-assertions=true");
+  }
   if (basePath) args.push("--base-path", basePath);
   if (features?.length) args.push("--no-default-features", "--features", features.join(","));
   run("dx", args, specimens?.length ? { ...process.env, ARIADYNE_SPECIMENS: specimens.join(",") } : process.env);
@@ -187,6 +192,11 @@ function buildApp(app, config) {
   const packStart = performance.now();
   const manifest = publish(paths, config, (dir) => {
     fs.cpSync(output, dir, { recursive: true });
+    if (profile === "release" && paths.basePath) {
+      const index = path.join(dir, "index.html");
+      const html = fs.readFileSync(index, "utf8");
+      fs.writeFileSync(index, html.replace("</head>", () => assetRootMeta(paths.basePath) + "</head>"));
+    }
     return { inputs, wasm: stageWasm(dir, config.wasmOptApplied) };
   });
   log(`${app}: rebuilt ${profile} (${paths.baseSlug}) — build/link ${buildTime}s, wasm-opt/pack ${elapsed(packStart)}s, ${describe(manifest.wasm)}`);

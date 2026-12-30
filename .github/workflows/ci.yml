@@ -38,7 +38,7 @@ jobs:
         shell: bash
         run: |
           git ls-files -z 'tools/*.mjs' 'tools/**/*.mjs' | sort -zu | xargs -0 -n1 node --check
-          node --test tools/perf/test/build_provenance.test.mjs tools/perf/test/verify_resume.test.mjs
+          node --test tools/perf/test/build_provenance.test.mjs tools/perf/test/mirror_preflight.test.mjs tools/perf/test/verify_resume.test.mjs
           node tools/wasm-budget.mjs --dry-run
       - name: Validate workflows without YAML anchors or aliases
         run: |
