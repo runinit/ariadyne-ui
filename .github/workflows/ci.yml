@@ -185,8 +185,6 @@ jobs:
       matrix:
         app: [docs, docs-embed]
     runs-on: ubuntu-latest
-    env:
-      APP: ${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -195,40 +193,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-${{ matrix.app }}
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/build-release-app
         with:
-          node-version: "22"
-      - uses: ./.github/actions/setup-dx
-      - name: Install binaryen (wasm-opt)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binaryen
-      - name: Fingerprint release inputs before restoring Cargo dependency records
-        id: inputs
-        run: |
-          node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
-          import { createHash } from "node:crypto";
-          import { computeAppInputDigest, readToolchainVersions } from "./tools/build-provenance.mjs";
-          const { digest } = computeAppInputDigest(process.cwd(), process.env.APP, { saved: { mode: "broad" } });
-          const inputs = JSON.stringify([digest, readToolchainVersions(), process.version]);
-          console.log("digest=" + createHash("sha256").update(inputs).digest("hex"));
-          NODE
-      - uses: actions/cache@v4
-        id: app-cache
-        with:
-          key: docs-v1-${{ matrix.app }}-${{ steps.inputs.outputs.digest }}-${{ hashFiles('rust-toolchain.toml', '.cargo/**', 'tools/build-provenance.mjs', 'tools/css.py') }}
-          path: |
-            target/bundles/apps/${{ matrix.app }}/release
-            target/wasm32-unknown-unknown/wasm-release/${{ matrix.app }}.d
-      - name: Compile once and package both base paths
-        env:
-          CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
-        run: |
-          # Only exact hits outside main may reuse apps. The builder still verifies both paths.
-          flags=()
-          if [[ "$GITHUB_REF" == refs/heads/main || "$CACHE_HIT" != true ]]; then flags+=(--force); fi
-          for base in "" /ariadyne-ui; do
-            node tools/docs-build.mjs --app="$APP" --profile=release --base-path="$base" --require-wasm-opt --measure-gzip --json "${flags[@]}"
-          done
-          test -s "target/wasm32-unknown-unknown/wasm-release/$APP.d"
+          app: ${{ matrix.app }}
       - uses: actions/upload-artifact@v4
         with:
           name: compiled-${{ matrix.app }}
@@ -288,12 +255,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: gallery-release
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/build-release-app
         with:
-          node-version: "22"
-      - uses: ./.github/actions/setup-dx
-      - name: Build release gallery
-        run: node tools/docs-build.mjs --app=gallery --profile=release --json
+          app: gallery
       - uses: actions/upload-artifact@v4
         with:
           name: gallery-bundle
