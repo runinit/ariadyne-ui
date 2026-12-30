@@ -144,12 +144,86 @@ if mode == "status":
 if mode != "gc":
     sys.exit("mirror: invalid cache operation")
 
+def owned_marker(directory):
+    data = metadata(directory)
+    expected_hash = directory.name[2:] if directory.name.startswith("m-") else ""
+    source_root = data.get("sourceRoot")
+    epoch = data.get("lastUsedEpoch")
+    if (
+        not expected_hash
+        or data.get("hash") != expected_hash
+        or not isinstance(source_root, str)
+        or not source_root.startswith("/")
+        or type(epoch) not in (int, float)
+        or epoch < 0
+    ):
+        return None
+    return data
+
+def has_active_cargo_lock(directory):
+    target = directory / "target"
+    if target.is_symlink() or not target.is_dir():
+        return False
+    lock_names = (".cargo-lock", ".cargo-build-lock")
+    probe_dirs = [target]
+    try:
+        for child in target.iterdir():
+            if child.is_symlink() or not child.is_dir():
+                continue
+            probe_dirs.append(child)
+            try:
+                for grandchild in child.iterdir():
+                    if not grandchild.is_symlink() and grandchild.is_dir():
+                        probe_dirs.append(grandchild)
+            except OSError:
+                return True
+    except OSError:
+        return True
+    for probe_dir in probe_dirs:
+        for name in lock_names:
+            candidate = probe_dir / name
+            if candidate.is_symlink():
+                return True
+            if not candidate.is_file():
+                continue
+            try:
+                with candidate.open("rb") as handle:
+                    flock(handle, LOCK_EX | LOCK_NB)
+            except BlockingIOError:
+                return True
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+    return False
+
+def latest_activity(directory, used):
+    latest = max(used, directory.stat().st_mtime)
+    target = directory / "target"
+    if not target.is_symlink() and target.is_dir():
+        try:
+            latest = max(latest, target.stat().st_mtime)
+            for child in target.iterdir():
+                if child.is_symlink() or not child.is_dir():
+                    continue
+                latest = max(latest, child.stat().st_mtime)
+                for grandchild in child.iterdir():
+                    if not grandchild.is_symlink() and grandchild.is_dir():
+                        latest = max(latest, grandchild.stat().st_mtime)
+        except OSError:
+            return now
+    return latest
+
 def eligible(directory):
     if directory == active or directory.name.endswith(".lock") or Path(source).is_relative_to(directory):
         return None
-    mtime = directory.stat().st_mtime
-    used = last_used(metadata(directory), mtime)
-    if now - max(used, mtime) >= min_idle:
+    data = owned_marker(directory)
+    if data is None or data.get("sourceRoot") == source:
+        return None
+    if has_active_cargo_lock(directory):
+        return None
+    used = data["lastUsedEpoch"]
+    if now - latest_activity(directory, used) >= min_idle:
         return used
     return None
 
