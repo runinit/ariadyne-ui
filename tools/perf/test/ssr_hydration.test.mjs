@@ -125,6 +125,9 @@ async function assertRestingTraces(page) {
 async function assertNoIdleRaf(page) {
   const rafCalls = await page.evaluate(async () => {
     await document.fonts.ready;
+    const savedScrollY = window.scrollY;
+    // Scroll expansion controls into view so Button specimen's `loading: true` spinners are offscreen.
+    document.querySelector("#hydrate-expansion-section").scrollIntoView({ behavior: "instant" });
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const original = window.requestAnimationFrame;
     let calls = 0;
@@ -137,6 +140,7 @@ async function assertNoIdleRaf(page) {
       return calls;
     } finally {
       window.requestAnimationFrame = original;
+      window.scrollTo({ top: savedScrollY, behavior: "instant" });
     }
   });
   assert.equal(rafCalls, 0, "Unexpected animation frames while idle");
