@@ -1,6 +1,7 @@
 //! Clean 404 fallback for unmatched routes.
 
 use crate::{
+    inventory::total_count,
     route::{Route, route_slot},
     search::use_docs_search,
 };
@@ -29,7 +30,7 @@ pub(crate) fn NotFound(segments: Vec<String>) -> Element {
                 Empty {
                     EmptyTitle { "We couldn’t find {path}" }
                     EmptyDescription {
-                        "Try searching all 172 components or return to the catalog."
+                        "Try searching all {total_count()} components and blocks or return to the catalog."
                     }
                 }
                 div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);justify-content:center",

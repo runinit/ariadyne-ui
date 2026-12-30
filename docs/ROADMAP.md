@@ -7,7 +7,7 @@ Live component status is in [INVENTORY.md](INVENTORY.md). Architecture decisions
 - **Phases 0–8 complete.** All 172 Cojeev entries have live documentation. [PLAN.md](PLAN.md#phase-8-release-measurements) retains the historical measurements.
 - **Phases 9 & 10 + Expansion Batches 1–4 complete on `main`.** [Phase 9](PHASE_9.md) (`e78ed8f`), all six [Phase 10 waves](PHASE_10.md#completed-on-main) (`66110bb`..`98b838f`), and [Expansion Batches 1–4](EXPANSION.md) (`872558e`, `278ae70`: 13 `primitives`-only components, 3 blocks, `use_persisted_preset`, 3 `/workflows` tabs with applied filters & saved views, real Chromium SSR→hydration `8/8`, `149/149` release tests) are live on `main`.
 - **Next:** Subsequent prioritized additions in [EXPANSION.md](EXPANSION.md#prioritized-follow-up) and `just new <component>` scaffolding under [DEVELOPER_WORKFLOW.md](DEVELOPER_WORKFLOW.md).
-- The static site has two binaries. The host renders 47 inline examples. The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs).
+- The static site has two binaries. The host renders 70 inline examples (47 ported + 23 native ARIADYNE components and blocks). The embed renders 125 other examples plus widgets. See [host dispatch](../apps/docs/src/examples/mod.rs), [shared routing](../apps/docs-embed/src/routing.rs) and [embed tests](../apps/docs-embed/src/tests.rs).
 - `just docs` serves the host alone. For the full optimized site, run `just docs-build` (or pass a base path such as `just docs-build /ariadyne-ui`).
 
 ---

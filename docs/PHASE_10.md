@@ -1,6 +1,6 @@
 # Phase 10 · Trading-Scale Performance, Hardening & API 1.0
 
-**Status (2026-12-29)** — **Phase 10 is complete on `main`**: **Wave 10A** (`66110bb`), **Wave 10B** (`d55718e`), **Wave 10B-2** (`cfbeb0d`), **Wave 10C** (`3f6e449`), **Wave 10C-2** (`e1e1fd6`), and **Wave 10D (Pre-1.0 API 1.0 unification, real SSR→hydration & workflow follow-through)** (`98b838f`) are all shipped on `main`. Next up is integrating the parallel [component, block and theme expansion](ROADMAP.md#component-block-and-theme-expansion) (`track-expansion-components-blocks-themes`, Batches 1–3) onto the unified 10D APIs and continuing permanent workflow improvements under [DEVELOPER_WORKFLOW.md](DEVELOPER_WORKFLOW.md).
+**Status (2026-12-30)** — **Phase 10 is complete on `main`**: **Wave 10A** (`66110bb`), **Wave 10B** (`d55718e`), **Wave 10B-2** (`cfbeb0d`), **Wave 10C** (`3f6e449`), **Wave 10C-2** (`e1e1fd6`), and **Wave 10D (Pre-1.0 API 1.0 unification, real SSR→hydration & workflow follow-through)** (`98b838f`) are all shipped on `main`. The subsequent [component, block and theme expansion](EXPANSION.md) (Batches 1–4, `872558e`, `278ae70`) is also shipped on `main`; see [ROADMAP.md](ROADMAP.md) and [EXPANSION.md](EXPANSION.md#prioritized-follow-up) for next priorities and [DEVELOPER_WORKFLOW.md](DEVELOPER_WORKFLOW.md) for standing workflow practices.
 
 Phase 10 builds directly on the completed [Phase 9 foundation](PHASE_9.md) and incorporates every source-verified finding from the post-Phase-9 architecture/API review and whole-repo audit.
 

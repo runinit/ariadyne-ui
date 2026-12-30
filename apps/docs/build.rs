@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
     let mut entries: Vec<(&String, &Value)> = map.iter().collect();
     entries.sort_by_key(|(name, _)| *name);
 
-    let mut out = String::from("pub(crate) const INVENTORY: &[InventoryEntry] = &[\n");
+    let mut out = String::from("pub(crate) const PORTED_INVENTORY: &[InventoryEntry] = &[\n");
     for (name, val) in entries {
         let category = val
             .get("category")
@@ -41,9 +41,10 @@ fn run() -> Result<(), String> {
             Some(p) => format!("Some({p:?})"),
             None => "None".to_string(),
         };
+        let source_file = format!("crates/ariadyne-ui/src/ui/{}.rs", name.replace('-', "_"));
 
         out.push_str(&format!(
-            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n        primitive: {primitive},\n    }},\n"
+            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        origin: EntryOrigin::Ported,\n        module_path: \"ariadyne_ui::ui\",\n        source_file: {source_file:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n        primitive: {primitive},\n    }},\n"
         ));
     }
     out.push_str("];\n");

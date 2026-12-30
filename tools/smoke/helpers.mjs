@@ -36,8 +36,17 @@ export async function waitEmbeds(page, { onlyInView = false } = {}) {
   );
 }
 
-export async function untilReady(page, url, { home = false } = {}) {
+export async function untilReady(page, url, { home = false, catalog = false } = {}) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
+  if (catalog) {
+    await page.waitForFunction(
+      () => Boolean(document.querySelector(".docs-catalog-card")),
+      undefined,
+      { timeout: 15000 },
+    );
+    await page.evaluate(() => document.fonts.ready);
+    return;
+  }
   await page.waitForFunction(
     () =>
       Boolean(document.querySelector(".docs-preview-stage .docs-specimen, .launch-shape-studio-wrap")),

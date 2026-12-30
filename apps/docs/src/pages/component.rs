@@ -56,7 +56,7 @@ pub(crate) fn Component(name: String) -> Element {
                 header { class: "docs-intro",
                     div { class: "docs-title-row",
                         ariadyne_ui::ui::Display { "{title}" }
-                        Badge { variant: BadgeVariant::Cream, "{phase_label(entry.phase)}" }
+                        Badge { variant: BadgeVariant::Cream, "{phase_label(entry)}" }
                         Badge { variant: BadgeVariant::BlueSoft, "{entry.category}" }
                     }
                 }
@@ -130,10 +130,11 @@ pub(crate) fn Component(name: String) -> Element {
     };
 
     let imports_line = if guide.rust_exports.is_empty() {
-        "use ariadyne_ui::ui::*;".to_string()
+        format!("use {}::*;", entry.module_path)
     } else {
         format!(
-            "use ariadyne_ui::ui::{{{}}};",
+            "use {}::{{{}}};",
+            entry.module_path,
             guide.rust_exports.join(", ")
         )
     };
@@ -190,11 +191,11 @@ pub(crate) fn Component(name: String) -> Element {
                     div { class: "docs-title-row",
                         ariadyne_ui::ui::Display { "{title}" }
                         Badge { variant: BadgeVariant::PinkSoft, "{entry.category}" }
-                        Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry.phase)}" }
+                        Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry)}" }
                     }
                     BodySecondary { "{guide.description}" }
                     span { class: "docs-intro-meta",
-                        "Rust & Dioxus · ariadyne_ui::ui · light & dark themes · reduced motion ready"
+                        "Rust & Dioxus · {entry.module_path} · light & dark themes · reduced motion ready"
                     }
                     DocsIntroArtwork { shape:shape_for(guide.artwork_shape) }
                 }
@@ -227,14 +228,14 @@ pub(crate) fn Component(name: String) -> Element {
                 section { class: "docs-section", aria_labelledby: "api-heading",
                     h2 { id: "api-heading", "Rust API" }
                     p {
-                        "Import the exported components and configuration enums directly from "
-                        code { "ariadyne_ui::ui" }
+                        "Import the exported components and configuration types directly from "
+                        code { "{entry.module_path}" }
                         ". Every root forwards global and element attributes via "
                         code { "attributes::merge" }
                         ", chaining event listeners rather than overwriting them."
                     }
                     CodePanel {
-                        label: format!("crates/ariadyne-ui/src/ui/{}.rs", entry.name.replace('-', "_")),
+                        label: entry.source_file.to_string(),
                         code: imports_line,
                     }
                     TableContainer {
@@ -242,7 +243,7 @@ pub(crate) fn Component(name: String) -> Element {
                             TableHeader { TableRow { TableHead { "Export" } TableHead { "Module" } } }
                             TableBody {
                                 for sym in guide.rust_exports {
-                                    TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "ariadyne_ui::ui" } }
+                                    TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "{entry.module_path}" } }
                                 }
                             }
                         }

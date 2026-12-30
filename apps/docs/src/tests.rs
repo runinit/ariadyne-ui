@@ -2,7 +2,10 @@
 
 use crate::{
     examples,
-    inventory::{ComponentStatus, all_entries, done_count, total_count},
+    inventory::{
+        ComponentStatus, all_entries, block_count, done_count, extension_count, ported_count,
+        total_count,
+    },
     preview::PreviewConfig,
     route::Route,
     search::{DocsSearchContext, search_catalog},
@@ -83,14 +86,17 @@ fn render_route(path: &str) -> String {
 
 #[test]
 fn inventory_counts_match_all_ported() {
-    assert_eq!(total_count(), 172);
-    assert_eq!(done_count(), 172);
+    assert_eq!(ported_count(), 172);
+    assert_eq!(extension_count(), 23);
+    assert_eq!(block_count(), 8);
+    assert_eq!(total_count(), 195);
+    assert_eq!(done_count(), 195);
     assert_eq!(
         all_entries()
             .iter()
             .filter(|entry| entry.status == ComponentStatus::Done)
             .count(),
-        172
+        195
     );
 }
 
@@ -98,7 +104,7 @@ fn inventory_counts_match_all_ported() {
 fn every_component_has_complete_guide_code_and_ssr_example() {
     let mut inline = 0;
     let mut registered_count = 0;
-    for entry in all_entries() {
+    for &entry in all_entries() {
         let Some(guide) = examples::guide(entry.name) else {
             panic!("missing guide for {}", entry.name);
         };
@@ -192,8 +198,8 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 47);
-    assert_eq!(registered_count, 172);
+    assert_eq!(inline, 70);
+    assert_eq!(registered_count, 195);
 }
 
 #[test]
@@ -326,7 +332,7 @@ fn top_level_routes_render_via_ssr() {
     assert!(landing.contains("widget=shape-playground"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
-    assert!(landing.contains("172"), "landing missing live count");
+    assert!(landing.contains("195"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
     assert!(
@@ -350,12 +356,30 @@ fn top_level_routes_render_via_ssr() {
 
     let catalog = render_route("/docs");
     assert!(
-        catalog.contains("172 / 172 live"),
+        catalog.contains("195 / 195 live"),
         "catalog missing live badge"
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
+    for expected in [
+        "Meter",
+        "Applied Filters",
+        "Saved View Picker",
+        "Records Workspace",
+        "Code Comparison",
+        "Virtual Table",
+    ] {
+        assert!(catalog.contains(expected), "catalog missing {expected}");
+    }
 
-    for slug in ["button", "dialog"] {
+    for slug in [
+        "button",
+        "dialog",
+        "meter",
+        "applied-filters",
+        "saved-view-picker",
+        "records-workspace",
+        "virtual-table",
+    ] {
         let path = format!("/docs/{slug}");
         let page = render_route(&path);
         assert!(
@@ -368,15 +392,36 @@ fn top_level_routes_render_via_ssr() {
         );
         assert!(page.contains("Rust API"), "{path} missing Rust API section");
     }
+    let saved_view_page = render_route("/docs/saved-view-picker");
+    assert!(
+        saved_view_page.contains("ariadyne_ui::blocks"),
+        "block page missing ariadyne_ui::blocks module path"
+    );
 }
 
 #[test]
 fn search_ranks_exact_matches_first() {
-    for slug in ["button", "input", "multi-select"] {
+    for slug in [
+        "button",
+        "input",
+        "multi-select",
+        "meter",
+        "applied-filters",
+        "saved-view-picker",
+        "records-workspace",
+        "virtual-table",
+    ] {
         let hits = search_catalog(slug);
         assert!(!hits.is_empty(), "expected hits for {slug}");
         assert_eq!(hits[0].entry.name, slug, "exact match should rank first");
     }
+
+    let by_export = search_catalog("CapacityInspector");
+    assert_eq!(
+        by_export.first().map(|hit| hit.entry.name),
+        Some("capacity-inspector"),
+        "export search should find Ariadyne blocks"
+    );
 
     let empty = search_catalog("");
     assert!(!empty.is_empty());

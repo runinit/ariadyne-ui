@@ -5,6 +5,8 @@ mod batch_a;
 mod batch_b;
 mod batch_c;
 mod batch_d;
+mod blocks;
+mod extensions;
 mod phase3_overlays;
 mod phase4_content_a;
 mod phase4_content_b;
@@ -67,6 +69,8 @@ pub(crate) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         .or_else(|| batch_b::guide(name))
         .or_else(|| batch_c::guide(name))
         .or_else(|| batch_d::guide(name))
+        .or_else(|| extensions::guide(name))
+        .or_else(|| blocks::guide(name))
         .or_else(|| phase3_overlays::guide(name))
         .or_else(|| phase4_content_a::guide(name))
         .or_else(|| phase4_content_b::guide(name))
@@ -88,6 +92,8 @@ pub(crate) fn host_mode(name: &str) -> ExampleHostMode {
         || batch_b::guide(name).is_some()
         || batch_c::guide(name).is_some()
         || batch_d::guide(name).is_some()
+        || extensions::guide(name).is_some()
+        || blocks::guide(name).is_some()
     {
         ExampleHostMode::InlineCore
     } else if routing::INLINE_VIEWPORT_OVERLAYS.contains(&name) {
@@ -113,8 +119,12 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
                 batch_b::render(name, config, compact)
             } else if batch_c::guide(name).is_some() {
                 batch_c::render(name, config, compact)
-            } else {
+            } else if batch_d::guide(name).is_some() {
                 batch_d::render(name, config, compact)
+            } else if extensions::guide(name).is_some() {
+                extensions::render(name, config, compact)
+            } else {
+                blocks::render(name, config, compact)
             }
         }
         ExampleHostMode::InlineViewportOverlay => {
@@ -156,6 +166,10 @@ pub(crate) fn example_code(name: &str, config: &PreviewConfig) -> String {
         batch_c::code(name, config)
     } else if batch_d::guide(name).is_some() {
         batch_d::code(name, config)
+    } else if extensions::guide(name).is_some() {
+        extensions::code(name, config)
+    } else if blocks::guide(name).is_some() {
+        blocks::code(name, config)
     } else if phase3_overlays::guide(name).is_some() {
         phase3_overlays::code(name, config)
     } else if phase4_content_a::guide(name).is_some() {
@@ -221,11 +235,13 @@ mod tests {
     #[test]
     fn all_inventory_entries_have_guides_and_disjoint_late_routing() {
         let entries = crate::inventory::all_entries();
-        assert_eq!(entries.len(), 172);
+        assert_eq!(crate::inventory::ported_count(), 172);
+        assert_eq!(crate::inventory::extension_count(), 23);
+        assert_eq!(entries.len(), 195);
 
         let mut inline_late = std::collections::BTreeSet::new();
         let mut embed_late = std::collections::BTreeSet::new();
-        for entry in entries {
+        for &entry in entries {
             assert!(
                 guide(entry.name).is_some(),
                 "missing guide for inventory entry `{}`",

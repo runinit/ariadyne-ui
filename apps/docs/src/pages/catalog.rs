@@ -1,9 +1,10 @@
-//! Full 172-component catalog grouped by category and driven by `docs/inventory.json`.
+//! Full component & block catalog grouped by category.
 
 use crate::{
     examples,
     inventory::{
-        ComponentStatus, display_title, done_count, grouped_entries, phase_label, total_count,
+        ComponentStatus, EntryOrigin, block_count, display_title, done_count, extension_count,
+        grouped_entries, phase_label, total_count,
     },
     route::Route,
 };
@@ -17,18 +18,18 @@ use ariadyne_ui::ui::{
 use dioxus::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum StatusFilter {
+enum ScopeFilter {
     All,
-    Live,
-    Upcoming,
+    Ariadyne,
+    Blocks,
 }
 
-impl StatusFilter {
+impl ScopeFilter {
     fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
-            Self::Live => "live",
-            Self::Upcoming => "upcoming",
+            Self::Ariadyne => "ariadyne",
+            Self::Blocks => "blocks",
         }
     }
 }
@@ -36,17 +37,18 @@ impl StatusFilter {
 #[component]
 pub(crate) fn Catalog() -> Element {
     let mut filter = use_signal(String::new);
-    let mut status = use_signal(|| StatusFilter::All);
+    let mut scope = use_signal(|| ScopeFilter::All);
     let mut phase_filter = use_signal(|| None::<u8>);
 
     let live = done_count();
     let total = total_count();
-    let upcoming = total.saturating_sub(live);
+    let extensions = extension_count();
+    let blocks = block_count();
     let pct = (live as f64 / total.max(1) as f64) * 100.0;
     let groups = use_hook(grouped_entries);
 
     let needle = filter().trim().to_lowercase();
-    let active_status = status();
+    let active_scope = scope();
     let active_phase = phase_filter();
     let phase_value = active_phase.map_or_else(|| "all".to_string(), |p| p.to_string());
 
@@ -56,10 +58,10 @@ pub(crate) fn Catalog() -> Element {
             let visible: Vec<_> = entries
                 .iter()
                 .copied()
-                .filter(|entry| match active_status {
-                    StatusFilter::All => true,
-                    StatusFilter::Live => entry.status == ComponentStatus::Done,
-                    StatusFilter::Upcoming => entry.status != ComponentStatus::Done,
+                .filter(|entry| match active_scope {
+                    ScopeFilter::All => true,
+                    ScopeFilter::Ariadyne => entry.origin == EntryOrigin::Ariadyne,
+                    ScopeFilter::Blocks => entry.category == "Blocks",
                 })
                 .filter(|entry| active_phase.is_none_or(|p| entry.phase == p))
                 .filter(|entry| {
@@ -124,18 +126,18 @@ pub(crate) fn Catalog() -> Element {
                 }
                 div { class: "docs-filter-pills",
                     ButtonGroup {
-                        value: Some(active_status.as_str().to_string()),
-                        aria_label: "Status filter",
+                        value: Some(active_scope.as_str().to_string()),
+                        aria_label: "Library filter",
                         on_value_change: move |next: Option<String>| {
-                            status.set(match next.as_deref() {
-                                Some("live") => StatusFilter::Live,
-                                Some("upcoming") => StatusFilter::Upcoming,
-                                _ => StatusFilter::All,
+                            scope.set(match next.as_deref() {
+                                Some("ariadyne") => ScopeFilter::Ariadyne,
+                                Some("blocks") => ScopeFilter::Blocks,
+                                _ => ScopeFilter::All,
                             });
                         },
                         ButtonGroupItem { value: "all", "All ({total})" }
-                        ButtonGroupItem { value: "live", "Live ({live})" }
-                        ButtonGroupItem { value: "upcoming", "Upcoming ({upcoming})" }
+                        ButtonGroupItem { value: "ariadyne", "Ariadyne ({extensions})" }
+                        ButtonGroupItem { value: "blocks", "Blocks ({blocks})" }
                     }
                 }
                 div { class: "docs-filter-pills",
@@ -178,7 +180,7 @@ pub(crate) fn Catalog() -> Element {
                         size: ButtonSize::Sm,
                         onclick: move |_| {
                             filter.set(String::new());
-                            status.set(StatusFilter::All);
+                            scope.set(ScopeFilter::All);
                             phase_filter.set(None);
                         },
                         "Reset filters"
@@ -226,9 +228,13 @@ pub(crate) fn Catalog() -> Element {
                                                         CardTitle { "{title}" }
                                                     }
                                                     if is_done {
-                                                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
+                                                        if entry.origin == EntryOrigin::Ariadyne {
+                                                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry)}" }
+                                                        } else {
+                                                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
+                                                        }
                                                     } else {
-                                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry.phase)}" }
+                                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry)}" }
                                                     }
                                                 }
                                                 CardDescription { "{desc}" }

@@ -128,7 +128,7 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
                     SidebarMenuLabel { "Workflows" }
-                    SidebarMenuBadge { class: "docs-nav-phase", "4" }
+                    SidebarMenuBadge { class: "docs-nav-phase", "8" }
                 }
                 SidebarMenuButton {
                     is_active: is_catalog,
@@ -307,7 +307,7 @@ pub(crate) fn DocsLayout() -> Element {
                         if expanded() {
                             span { class: "docs-brand-name",
                                 "Ariadyne UI"
-                                small { "Cojeev port · Dioxus" }
+                                small { "Rust & Dioxus UI" }
                             }
                         }
                     }

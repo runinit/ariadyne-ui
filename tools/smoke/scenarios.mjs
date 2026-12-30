@@ -47,6 +47,41 @@ export const scenarios = [
     check("desktop Button activates once", (await status.innerText()).includes("Activations: 1 · State: ready"));
   }),
 
+  scenario("desktop", "ariadyne-extensions", ["catalog", "blocks"], async ({ page, base, check }) => {
+    // Catalog lists native Ariadyne extensions + blocks and filters them cleanly
+    await untilReady(page, `${base}/docs`, { catalog: true });
+    await page.getByRole("button", { name: "Blocks (8)", exact: true }).click();
+    await page.getByRole("link", { name: /Saved View Picker/ }).first().waitFor();
+    const blockCards = await page.locator(".docs-catalog-card").count();
+    check("desktop catalog Blocks filter shows 8 blocks", blockCards === 8, `count=${blockCards}`);
+
+    // Inline Ariadyne component guide renders interactively with zero embed iframes
+    await untilReady(page, `${base}/docs/applied-filters`);
+    const { scope } = await primaryScope(page);
+    const removeRegion = scope.getByRole("button", { name: /Remove Region: Europe/ }).first();
+    await removeRegion.waitFor();
+    await removeRegion.click();
+    await removeRegion.waitFor({ state: "detached" });
+    const iframeCount = await page.locator("iframe.docs-embed-frame").count();
+    check(
+      "desktop /docs/applied-filters removes criterion inline",
+      iframeCount === 0,
+      `iframes=${iframeCount}`,
+    );
+
+    // Inline reusable block guide shows ariadyne_ui::blocks API and interactive SavedViewPicker
+    await untilReady(page, `${base}/docs/saved-view-picker`);
+    const blockText = await page.locator("#docs-main").innerText();
+    const select = page.locator("#docs-saved-view").first();
+    await select.waitFor();
+    await select.selectOption("at-capacity");
+    check(
+      "desktop /docs/saved-view-picker renders inline block guide",
+      blockText.includes("ariadyne_ui::blocks") && (await select.inputValue()) === "at-capacity",
+      `value=${await select.inputValue()}`,
+    );
+  }),
+
   scenario("desktop", "button-group", [], async ({ page, base, check }) => {
     // ButtonGroup: .v-seg class & pill radius preserved when optional class=None
     await untilReady(page, `${base}/docs/button-group`);

@@ -77,7 +77,7 @@ pub(crate) fn Workflows() -> Element {
             SiteHeader {}
             main { id: "workflows-main", class: "wf-page",
                 header { class: "wf-hero",
-                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Slice 3A · Reference apps" }
+                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "8 interactive workflows" }
                     h1 { class: "wf-title", "Reference workflows" }
                     p { class: "wf-subtitle",
                         "Try eight workflows with live theme, density, motion and surface controls. Switch settings while editing to see how drafts and selections persist."

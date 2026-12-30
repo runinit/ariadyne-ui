@@ -78,7 +78,12 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
     if wanted.is_empty() {
         return STARTER_SLUGS
             .iter()
-            .filter_map(|slug| all_entries().iter().find(|entry| entry.name == *slug))
+            .filter_map(|slug| {
+                all_entries()
+                    .iter()
+                    .copied()
+                    .find(|entry| entry.name == *slug)
+            })
             .map(|entry| SearchResult {
                 entry,
                 title: display_title(entry.name),
@@ -88,7 +93,7 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
     }
 
     let mut ranked: Vec<(u8, u8, SearchResult)> = Vec::new();
-    for entry in all_entries() {
+    for &entry in all_entries() {
         let title = display_title(entry.name);
         let norm_slug = normalize(entry.name);
         let norm_title = normalize(&title);
@@ -143,7 +148,11 @@ fn description_for(entry: &InventoryEntry) -> String {
     if let Some(guide) = examples::guide(entry.name) {
         guide.description.to_string()
     } else {
-        format!("{} · Phase {}", entry.category, entry.phase)
+        format!(
+            "{} · {}",
+            entry.category,
+            crate::inventory::phase_label(entry)
+        )
     }
 }
 
