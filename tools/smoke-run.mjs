@@ -21,6 +21,7 @@ export const suites = {
     [["button"], "cut-corner Button preserves rigid polygon face, LTR/RTL mirroring, clamping, native hit box, focus ring, touch size, and reduced motion"],
     [["button-group", "tabs"], "ButtonGroup live soft-to-square radius toggle updates .v-glide__pill and Tabs keep Notebook/Underline indicators"],
     [["bento-grid"], "BentoBuilder edits tile label, exports Rust/Dioxus RSX without React JSX, and supports mobile touch swap"],
+    [["sidebar"], "Sidebar collapse/expand animates smoothly and nav flow pill tracks items without getting stuck"],
   ],
   surfaces_priority: [
     [["table", "checkbox", "bulk-action-bar"], "Table responds to Density::Compact while preserving touch-safe mobile targets"],

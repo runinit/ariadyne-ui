@@ -766,4 +766,228 @@ describe("Slice 2B surface geometry, live flow radius, bento RSX export, and den
 
     assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
   });
+
+  test("Sidebar collapse/expand animates smoothly and nav flow pill tracks items without getting stuck", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+
+    const errors = [];
+    const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
+    try {
+      const page = await context.newPage();
+      attachErrorCollectors(page, "sidebar-motion", errors);
+
+      // 1. Standalone Folio Sidebar on /docs/sidebar animates width and paints a single blue pill.
+      await page.goto(`${server.origin}/docs/sidebar`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
+      await page.waitForSelector('.docs-preview-stage [data-slot="sidebar"] [data-slot="sidebar-content"].v-glide', {
+        timeout: 10000,
+      });
+
+      const demo = await page.evaluate(async () => {
+        const rail = document.querySelector('.docs-preview-stage [data-slot="sidebar"]');
+        const nav = rail.querySelector('[data-slot="sidebar-content"]');
+        const trigger = rail.querySelector('[data-slot="sidebar-trigger"]');
+        const active = nav.querySelector('[aria-current="page"]');
+        const pill = nav.querySelector(".v-glide__pill");
+        const pillFace = nav.querySelector(".v-glide__pill > i");
+        const before = {
+          width: Math.round(rail.getBoundingClientRect().width),
+          transition: getComputedStyle(rail).transition,
+          itemBg: getComputedStyle(active).backgroundColor,
+          pillBg: getComputedStyle(pill).backgroundColor,
+          pillFaceBg: getComputedStyle(pillFace).backgroundColor,
+        };
+        const sample = async (ms) => {
+          const widths = [];
+          const t0 = performance.now();
+          while (performance.now() - t0 < ms) {
+            await new Promise((r) => requestAnimationFrame(r));
+            widths.push(Math.round(rail.getBoundingClientRect().width * 10) / 10);
+          }
+          return [...new Set(widths)];
+        };
+        trigger.click();
+        const collapseWidths = await sample(320);
+        trigger.click();
+        const expandWidths = await sample(320);
+        return { before, collapseWidths, expandWidths };
+      });
+
+      assert.match(demo.before.transition, /width/, `Expected sidebar width transition, got ${demo.before.transition}`);
+      assert.equal(demo.before.itemBg, "rgba(0, 0, 0, 0)", "Active Folio sidebar item must not double-paint behind .v-glide__pill");
+      assert.equal(demo.before.pillBg, "rgba(0, 0, 0, 0)", "Outer .v-glide__pill must stay transparent on Folio sidebar");
+      assert.notEqual(demo.before.pillFaceBg, "rgba(0, 0, 0, 0)", "Expected visible active pill face on Folio sidebar");
+      assert.notEqual(demo.before.pillFaceBg, "rgba(251, 244, 230, 0.1)", "Folio sidebar pill face must use light blue token, not dark rail ghost");
+      assert.ok(demo.collapseWidths.length >= 4, `Expected multi-frame collapse animation, got ${JSON.stringify(demo.collapseWidths)}`);
+      assert.ok(demo.expandWidths.length >= 4, `Expected multi-frame expand animation, got ${JSON.stringify(demo.expandWidths)}`);
+      assert.equal(demo.collapseWidths.at(-1), 134, "Folio sidebar should settle at 134px collapsed");
+      assert.equal(demo.expandWidths.at(-1), 240, "Folio sidebar should settle at 240px expanded");
+
+      // 2. Docs shell rail + main column animate smoothly in lockstep.
+      await page.goto(`${server.origin}/docs/button`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
+      await page.waitForSelector('#docs-navigation [data-slot="sidebar-content"].v-glide', { timeout: 10000 });
+      await page.waitForTimeout(250);
+
+      const shellAnim = await page.evaluate(async () => {
+        const rail = document.querySelector("#docs-navigation");
+        const main = document.querySelector("#docs-main");
+        const trigger = rail.querySelector('[data-slot="sidebar-trigger"]');
+        const sample = async (ms) => {
+          const railW = [];
+          const mainL = [];
+          const t0 = performance.now();
+          while (performance.now() - t0 < ms) {
+            await new Promise((r) => requestAnimationFrame(r));
+            railW.push(Math.round(rail.getBoundingClientRect().width * 10) / 10);
+            mainL.push(Math.round(main.getBoundingClientRect().left * 10) / 10);
+          }
+          return { railW: [...new Set(railW)], mainL: [...new Set(mainL)] };
+        };
+        trigger.click();
+        const collapsed = await sample(320);
+        trigger.click();
+        const expanded = await sample(320);
+        return { collapsed, expanded };
+      });
+      assert.ok(shellAnim.collapsed.railW.length >= 4, `Expected smooth docs rail collapse, got ${JSON.stringify(shellAnim.collapsed.railW)}`);
+      assert.ok(shellAnim.collapsed.mainL.length >= 4, `Expected smooth docs main shift on collapse, got ${JSON.stringify(shellAnim.collapsed.mainL)}`);
+      assert.ok(shellAnim.expanded.railW.length >= 4, `Expected smooth docs rail expand, got ${JSON.stringify(shellAnim.expanded.railW)}`);
+      assert.equal(shellAnim.collapsed.railW.at(-1), 164);
+      assert.equal(shellAnim.expanded.railW.at(-1), 276);
+
+      // 3. Hovering CollapsibleTrigger must not hijack .v-glide__hover; scrolling clears active hover.
+      const firstGroupBox = await page.locator("#docs-navigation .docs-library-trigger").first().boundingBox();
+      await page.mouse.move(firstGroupBox.x + firstGroupBox.width / 2, firstGroupBox.y + firstGroupBox.height / 2);
+      await page.waitForTimeout(140);
+      const triggerHoverOpacity = await page.evaluate(() =>
+        parseFloat(document.querySelector("#docs-navigation .v-glide__hover").style.getPropertyValue("--hov-o") || "0"),
+      );
+      assert.equal(triggerHoverOpacity, 0, "CollapsibleTrigger must not trigger nav .v-glide__hover");
+
+      const wfBox = await page.locator("#docs-navigation a.docs-nav-item", { hasText: /^Workflows/ }).first().boundingBox();
+      await page.mouse.move(wfBox.x + wfBox.width / 2, wfBox.y + wfBox.height / 2);
+      await page.waitForTimeout(200);
+      const hoverBeforeScroll = await page.evaluate(() =>
+        parseFloat(document.querySelector("#docs-navigation .v-glide__hover").style.getPropertyValue("--hov-o") || "0"),
+      );
+      assert.ok(hoverBeforeScroll > 0.5, `Expected .v-glide__hover visible on nav item, got ${hoverBeforeScroll}`);
+      await page.evaluate(() => {
+        document.querySelector('#docs-navigation [data-slot="scroll-area-viewport"]').scrollTop = 260;
+      });
+      await page.waitForFunction(
+        () => parseFloat(document.querySelector("#docs-navigation .v-glide__hover").style.getPropertyValue("--hov-o") || "0") === 0,
+        undefined,
+        { timeout: 1000 },
+      );
+
+      // 4. Collapsing a group above active keeps the pill locked; collapsing active's own group hides it.
+      const measureActiveDelta = () =>
+        page.evaluate(() => {
+          const nav = document.querySelector('#docs-navigation [data-slot="sidebar-content"]');
+          const pill = nav.querySelector(".v-glide__pill");
+          const act = nav.querySelector('[aria-current="page"]');
+          const actRect = act.getBoundingClientRect();
+          const navRect = nav.getBoundingClientRect();
+          const pillY = parseFloat(pill.style.getPropertyValue("--glide-y") || "0");
+          const pillH = parseFloat(pill.style.getPropertyValue("--glide-h") || "0");
+          const pillO = parseFloat(pill.style.getPropertyValue("--glide-o") || "0");
+          return {
+            pillO,
+            deltaY: Math.abs(pillY - (actRect.top - navRect.top)),
+            deltaH: Math.abs(pillH - actRect.height),
+            classes: [...pill.classList],
+          };
+        });
+
+      const foundationTrig = page.locator("#docs-navigation .docs-library-trigger", { hasText: "Foundation" }).first();
+      await foundationTrig.scrollIntoViewIfNeeded();
+      await foundationTrig.click();
+      await page.waitForTimeout(320);
+      const afterCollapseAbove = await measureActiveDelta();
+      assert.ok(afterCollapseAbove.deltaY <= 1.5, `Expected pill locked after collapsing group above, got deltaY=${afterCollapseAbove.deltaY}`);
+      await foundationTrig.click();
+      await page.waitForTimeout(340);
+      const afterExpandAbove = await measureActiveDelta();
+      assert.ok(afterExpandAbove.deltaY <= 1.5, `Expected pill locked after expanding group above, got deltaY=${afterExpandAbove.deltaY}`);
+
+      const ownGroupName = await page.evaluate(() => {
+        const act = document.querySelector('#docs-navigation [aria-current="page"]');
+        return act.closest(".docs-library-group").querySelector(".docs-library-trigger span").textContent;
+      });
+      const ownTrig = page.locator("#docs-navigation .docs-library-trigger", { hasText: ownGroupName }).first();
+      await ownTrig.scrollIntoViewIfNeeded();
+      await ownTrig.click();
+      await page.waitForFunction(
+        () => parseFloat(document.querySelector("#docs-navigation .v-glide__pill").style.getPropertyValue("--glide-o") || "0") === 0,
+        undefined,
+        { timeout: 1000 },
+      );
+      await ownTrig.click();
+      await page.waitForFunction(
+        () => parseFloat(document.querySelector("#docs-navigation .v-glide__pill").style.getPropertyValue("--glide-o") || "0") === 1,
+        undefined,
+        { timeout: 1500 },
+      );
+      await page.waitForTimeout(260);
+      const afterReopenOwn = await measureActiveDelta();
+      assert.equal(afterReopenOwn.pillO, 1, "Reopening active item's group must restore .v-glide__pill");
+      assert.ok(afterReopenOwn.deltaY <= 1.5, `Expected restored pill aligned, got deltaY=${afterReopenOwn.deltaY}`);
+
+      // 5. Rapid clicks across flow variants settle with exact alignment and zero idle mutations.
+      for (const variant of ["glide", "stretch", "drop"]) {
+        await page.evaluate((v) => document.documentElement.setAttribute("data-flow", v), variant);
+        await page.waitForTimeout(50);
+        for (const name of ["Alert", "Badge", "Dialog", "Button"]) {
+          const item = page.locator("#docs-navigation a.docs-nav-item", { hasText: new RegExp(`^${name}$`) }).first();
+          await item.scrollIntoViewIfNeeded();
+          await item.click();
+          await page.waitForTimeout(45);
+        }
+        await page.waitForTimeout(650);
+        const settled = await measureActiveDelta();
+        assert.equal(settled.pillO, 1, `${variant}: expected visible pill after rapid clicks`);
+        assert.ok(settled.deltaY <= 1.5, `${variant}: expected deltaY <= 1.5, got ${settled.deltaY}`);
+        assert.ok(settled.deltaH <= 1.5, `${variant}: expected deltaH <= 1.5, got ${settled.deltaH}`);
+        assert.deepEqual(settled.classes, ["v-glide__pill"], `${variant}: expected no stuck phase classes`);
+      }
+
+      const idleMutations = await page.evaluate(async () => {
+        const nav = document.querySelector('#docs-navigation [data-slot="sidebar-content"]');
+        let count = 0;
+        const obs = new MutationObserver((recs) => {
+          count += recs.length;
+        });
+        obs.observe(nav, { attributes: true, subtree: true, attributeFilter: ["style", "class"] });
+        await new Promise((r) => setTimeout(r, 300));
+        obs.disconnect();
+        return count;
+      });
+      assert.equal(idleMutations, 0, "Expected zero idle style/class mutations after sidebar glide settles");
+    } finally {
+      await context.close();
+    }
+
+    // 6. Reduced motion snaps sidebar transitions immediately.
+    const reducedCtx = await browser.newContext({
+      viewport: { width: 1280, height: 840 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await reducedCtx.newPage();
+      attachErrorCollectors(page, "sidebar-reduced-motion", errors);
+      await page.goto(`${server.origin}/docs/sidebar`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
+      const reducedTransition = await page.evaluate(() => ({
+        shell: getComputedStyle(document.querySelector(".docs-shell")).transitionDuration,
+        rail: getComputedStyle(document.querySelector('.docs-preview-stage [data-slot="sidebar"]')).transitionDuration,
+      }));
+      assert.equal(reducedTransition.shell, "0s", "Expected reduced-motion .docs-shell transitionDuration 0s");
+      assert.equal(reducedTransition.rail, "0s", "Expected reduced-motion sidebar transitionDuration 0s");
+    } finally {
+      await reducedCtx.close();
+    }
+
+    assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
+  });
 });

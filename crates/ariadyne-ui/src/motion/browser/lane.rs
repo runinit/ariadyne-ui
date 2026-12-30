@@ -34,6 +34,10 @@ impl LiveLane {
         self.0.lane.borrow().get()
     }
 
+    pub fn is_running(&self) -> bool {
+        self.0.lane.borrow().is_running()
+    }
+
     /// Shows `value` at once.
     pub fn jump(&self, value: f64) {
         self.0.complete.take();

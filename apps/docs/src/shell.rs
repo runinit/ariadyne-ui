@@ -58,7 +58,6 @@ fn save_nav_expanded(_expanded: bool) {
 fn NavigationEntry(
     entry: &'static InventoryEntry,
     is_active: bool,
-    expanded: bool,
     on_select: Option<Callback<()>>,
 ) -> Element {
     let title = display_title(entry.name);
@@ -75,7 +74,6 @@ fn NavigationEntry(
     rsx! {
         SidebarMenuButton {
             is_active,
-            label: (!expanded).then(|| title.clone()),
             class: "docs-nav-item",
             "data-status": if done { "done" } else { "upcoming" },
             r#as: link,
@@ -87,9 +85,10 @@ fn NavigationEntry(
     }
 }
 
-// Keep the route subscription here. Unchanged keyed entries retain their button and slot.
+// Keep the route subscription here. Unchanged keyed entries retain their button and slot, and
+// rail collapse/expand does not re-render the entire navigation tree.
 #[component]
-fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
+fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     let current = use_route::<Route>();
     let live_count = done_count();
     let total = total_count();
@@ -110,21 +109,18 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
             div { class: "docs-overview-links",
                 SidebarMenuButton {
                     is_active: is_home,
-                    label: (!expanded).then_some("Home".to_string()),
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
                     SidebarMenuLabel { "Home" }
                 }
                 SidebarMenuButton {
                     is_active: is_gs,
-                    label: (!expanded).then_some("Getting started".to_string()),
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
                     SidebarMenuLabel { "Getting started" }
                 }
                 SidebarMenuButton {
                     is_active: is_wf,
-                    label: (!expanded).then_some("Workflows".to_string()),
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
                     SidebarMenuLabel { "Workflows" }
@@ -132,7 +128,6 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
                 }
                 SidebarMenuButton {
                     is_active: is_catalog,
-                    label: (!expanded).then_some("All components".to_string()),
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
                     SidebarMenuLabel { "All components" }
@@ -161,7 +156,6 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
                                 key: "{entry.name}",
                                 entry: *entry,
                                 is_active: active_slug == Some(entry.name),
-                                expanded,
                                 on_select,
                             }
                         }
@@ -173,7 +167,7 @@ fn NavigationTree(expanded: bool, on_select: Option<Callback<()>>) -> Element {
 }
 
 #[component]
-fn MobileSidebar(expanded: bool, close: Callback<()>) -> Element {
+fn MobileSidebar(close: Callback<()>) -> Element {
     let live_count = done_count();
     let total = total_count();
     rsx! {
@@ -193,7 +187,7 @@ fn MobileSidebar(expanded: bool, close: Callback<()>) -> Element {
                 class: "docs-mobile-drawer-scroll",
                 r#type: ScrollAreaType::Auto,
                 variant: ScrollAreaVariant::Plain,
-                NavigationTree { expanded, on_select: close }
+                NavigationTree { on_select: close }
             }
             SidebarFooter {
                 Button {
@@ -343,7 +337,7 @@ pub(crate) fn DocsLayout() -> Element {
                             class: "docs-navigation-scroll",
                             r#type: ScrollAreaType::Auto,
                             variant: ScrollAreaVariant::Plain,
-                            NavigationTree { expanded: expanded() }
+                            NavigationTree {}
                         }
                     }
                 }
@@ -395,7 +389,7 @@ pub(crate) fn DocsLayout() -> Element {
                                 "Browse"
                             }
                         },
-                        MobileSidebar { expanded: expanded(), close }
+                        MobileSidebar { close }
                     }
                 }
             }

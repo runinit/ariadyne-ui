@@ -1,4 +1,4 @@
-/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -141,10 +141,20 @@
 }
 .v-nav[data-flow-owned].v-glide > .v-glide__pill {
   border-radius: var(--r-md);
-  background: rgba(251, 244, 230, 0.1);
+  background: var(--rail-pill-bg, rgba(251, 244, 230, 0.1));
 }
 .v-nav[data-flow-owned].v-glide .v-nav__item[data-glide-active] {
   color: var(--nav-active-ink, var(--v-pink));
+}
+.v-sidebar[data-slot][data-appearance]
+  [data-slot="sidebar-content"][data-flow-owned].v-glide
+  .v-nav__item {
+  transition: color var(--t-micro);
+}
+.v-sidebar[data-slot][data-appearance]
+  [data-slot="sidebar-content"][data-flow-owned].v-glide
+  .v-nav__item:hover {
+  background: transparent;
 }
 .v-nav[data-flow-owned][data-appearance] .v-nav__item {
   transition: background-color var(--t-flow-hover) ease;
@@ -1059,8 +1069,9 @@
   }
 }
 
-/* Source morph injects this after flow at specificity one. Keep stronger flow contexts intact. */
-[data-morph]:where([data-slot].v-morph-host) {
+/* Source morph injects this after flow at specificity one. Keep stronger flow contexts and
+   sidebar collapse/expand width/padding transitions intact. */
+[data-morph]:where([data-slot]:not([data-slot="sidebar"]).v-morph-host) {
   transition: transform 0s;
 }
 

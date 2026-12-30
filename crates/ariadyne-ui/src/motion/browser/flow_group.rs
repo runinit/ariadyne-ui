@@ -370,6 +370,29 @@ impl Layer {
     fn stop(&self) {
         self.lanes.iter().for_each(LiveLane::stop);
     }
+
+    fn is_running(&self) -> bool {
+        self.lanes[..4].iter().any(LiveLane::is_running)
+    }
+}
+
+/// Whether `item` is laid out, interactive, and not clipped out by a collapsing disclosure.
+fn item_visible(item: &Element) -> bool {
+    if item.get_client_rects().length() == 0
+        || item.within(r#"[inert],[aria-hidden="true"]"#).is_some()
+    {
+        return false;
+    }
+    if let Some(disclosure) =
+        item.within(r#"[data-slot="collapsible-content"],[data-slot="accordion-content"]"#)
+    {
+        let clip = disclosure.get_bounding_client_rect();
+        let rect = item.get_bounding_client_rect();
+        if rect.bottom() > clip.bottom() + 1.0 || rect.top() < clip.top() - 1.0 {
+            return false;
+        }
+    }
+    true
 }
 
 /// The give of the surface as it arrives. Dropping it puts the element back.
@@ -528,6 +551,7 @@ struct Group {
     reseat: Cell<bool>,
     initial: Cell<bool>,
     in_view: Cell<bool>,
+    pointer_down: Cell<bool>,
     guards: RefCell<Guards>,
 }
 
@@ -600,6 +624,7 @@ pub(crate) fn mount(el: HtmlElement, options: FlowOptions) -> Option<FlowGroup> 
         reseat: Cell::new(false),
         initial: Cell::new(true),
         in_view: Cell::new(true),
+        pointer_down: Cell::new(false),
         guards: RefCell::default(),
         el,
     });
@@ -691,12 +716,30 @@ impl Group {
         let (by_key, by_focus, by_blur, blurred) =
             (queue.clone(), queue.clone(), queue.clone(), unhover.clone());
         let (focused, touched, host) = (hover.clone(), unhover.clone(), el.clone());
-        let listeners = vec![
-            on("click", queue.clone()),
+        let on_pointer_down: Rc<dyn Fn()> = Rc::new(self.later(|group| {
+            group.pointer_down.set(true);
+            group.end_hover();
+        }));
+        let clear_pointer_down: Rc<dyn Fn()> =
+            Rc::new(self.later(|group| group.pointer_down.set(false)));
+        let on_pointer_leave: Rc<dyn Fn()> = Rc::new(self.later(|group| {
+            group.pointer_down.set(false);
+            group.end_hover();
+        }));
+        let on_click: Rc<dyn Fn()> = Rc::new(self.later(|group| {
+            group.pointer_down.set(false);
+            group.queue();
+        }));
+        let focus_group = self.this.clone();
+        let mut listeners = vec![
+            on("click", on_click),
             on("change", queue.clone()),
             on("input", queue.clone()),
-            on("pointerleave", unhover.clone()),
-            on("pointerdown", unhover),
+            on("pointerleave", on_pointer_leave),
+            on("pointerdown", on_pointer_down),
+            on("pointerup", clear_pointer_down.clone()),
+            on("pointercancel", clear_pointer_down.clone()),
+            on("keydown", clear_pointer_down),
             dom::listen(el, "keyup", move |e: KeyboardEvent| {
                 let key = e.key();
                 if key.contains("Arrow") || ["Home", "End", " ", "Enter"].contains(&key.as_str()) {
@@ -705,7 +748,12 @@ impl Group {
             }),
             dom::listen(el, "focusin", move |e: Event| {
                 by_focus();
-                focused(&e);
+                if focus_group
+                    .upgrade()
+                    .is_some_and(|group| !group.pointer_down.get())
+                {
+                    focused(&e);
+                }
             }),
             dom::listen(el, "focusout", move |e: FocusEvent| {
                 let next = e.related_target().and_then(|t| t.dyn_into::<Node>().ok());
@@ -721,7 +769,12 @@ impl Group {
                     hover(&e);
                 }
             }),
+            on("scroll", unhover.clone()),
         ];
+        for parent in el.ancestors() {
+            let unhover = unhover.clone();
+            listeners.push(dom::listen(&parent, "scroll", move |_: Event| unhover()));
+        }
 
         let group = self.this.clone();
         let own = Mutations::new(move |records| {
@@ -749,6 +802,8 @@ impl Group {
                     "data-no-glide",
                     "data-flow-hover",
                     "hidden",
+                    "inert",
+                    "aria-hidden",
                     "open",
                 ],
             );
@@ -805,6 +860,8 @@ impl Group {
             }
         }
         let resized = self.later(|group| {
+            group.end_hover();
+            group.place(false);
             if group.resized.borrow().is_none() {
                 let settle = group.later(|group| {
                     group.resized.take();
@@ -946,7 +1003,7 @@ impl Group {
         };
         (0..found.length())
             .filter_map(|i| found.item(i)?.dyn_into::<HtmlElement>().ok())
-            .filter(|item| self.owns(item) && (!visible || item.get_client_rects().length() > 0))
+            .filter(|item| self.owns(item) && (!visible || item_visible(item)))
             .collect()
     }
 
@@ -958,18 +1015,17 @@ impl Group {
                 .as_ref()
                 .is_some_and(|focus| item.contains(Some(focus)))
         };
-        let visible = |item: &HtmlElement| item.get_client_rects().length() > 0;
         if self.kind == FlowKind::Fill {
             let chosen = self.options.active.and_then(|selector| {
                 candidates
                     .iter()
-                    .find(|item| item.is(selector) && visible(item))
+                    .find(|item| item.is(selector) && item_visible(item))
                     .cloned()
             });
             return chosen.or_else(|| {
                 candidates
                     .iter()
-                    .find(|item| focused(item) && visible(item))
+                    .find(|item| focused(item) && item_visible(item))
                     .cloned()
             });
         }
@@ -980,7 +1036,7 @@ impl Group {
                     || (self.is_menu
                         && (focus.as_ref() == Some(&***item)
                             || item.has_attribute("data-highlighted")));
-                matches && visible(item)
+                matches && item_visible(item)
             })
             .cloned()
     }
@@ -1161,6 +1217,7 @@ impl Group {
                     && flow::variant(&self.el) != FlowVariant::Off
                     && self.el.contains(Some(item))
                     && self.owns(item)
+                    && item_visible(item)
                     && !item.has_attribute("data-glide-active")
                     && !item.is(DISABLED)
             });
@@ -1249,8 +1306,7 @@ impl Group {
         }
         let place = self.around(&active);
         let previous = self.previous.borrow().clone();
-        // A change of selection always travels, whatever noticed it.
-        let animate = animate || (previous.is_some() && last.is_some_and(|last| last != active));
+        let selection_changed = last.is_some_and(|last| last != active);
         let Some(previous) = previous else {
             self.end_phases();
             self.paint(&place, true);
@@ -1267,6 +1323,27 @@ impl Group {
             self.paint(&place, true);
             return;
         }
+        // Same active item moved by layout (e.g. a sibling Collapsible height animation or a
+        // Sidebar width transition): stay glued to the item when settled, or steer cleanly if a
+        // selection travel is still mid-flight.
+        if !selection_changed {
+            let in_flight = self.glide.is_running() || !self.phases.borrow().is_empty();
+            self.previous.replace(Some(place.clone()));
+            if !in_flight || !animate || self.quiet() {
+                self.end_phases();
+                self.paint(&place, true);
+            } else {
+                self.landing.take();
+                self.phases.take();
+                for phase in PHASES {
+                    let _ = self.layers[0].class_list().remove_1(phase);
+                }
+                self.paint(&place, false);
+            }
+            return;
+        }
+        // A change of selection always travels, whatever noticed it.
+        let animate = true;
         let variant = self
             .el
             .get_attribute("data-flow-v")

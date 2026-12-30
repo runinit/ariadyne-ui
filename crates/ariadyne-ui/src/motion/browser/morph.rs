@@ -1744,25 +1744,34 @@ impl Live {
         live.repaint_dirty.set(false);
         let el = &host.el;
         let need_fill = !live.resolved.explicit && live.resolved.mode != "stroke";
+        let freeze_transition =
+            need_fill && el.get_attribute("data-slot").as_deref() != Some("sidebar");
         let transition = if need_fill {
             // The stylesheet hides a host's background while it has a `svg.v-morph`, so take that
             // class off to read it, with transitions off to read where the colour is heading.
-            let style = el.style();
-            let saved = (
-                el.inline("transition-property"),
-                style.get_property_priority("transition-property"),
-            );
-            #[cfg(feature = "morph-metrics")]
-            if saved.0 != "none" || saved.1 != "important" {
-                crate::motion::metrics::record_layout_write();
-            }
-            let _ = style.set_property_with_priority("transition-property", "none", "important");
+            // Keep sidebar width/padding transitions running when its collapsed state toggles.
+            let saved = if freeze_transition {
+                let style = el.style();
+                let saved = (
+                    el.inline("transition-property"),
+                    style.get_property_priority("transition-property"),
+                );
+                #[cfg(feature = "morph-metrics")]
+                if saved.0 != "none" || saved.1 != "important" {
+                    crate::motion::metrics::record_layout_write();
+                }
+                let _ =
+                    style.set_property_with_priority("transition-property", "none", "important");
+                Some(saved)
+            } else {
+                None
+            };
             #[cfg(feature = "morph-metrics")]
             if live.svg.class_list().contains("v-morph") {
                 crate::motion::metrics::record_layout_write();
             }
             let _ = live.svg.class_list().remove_1("v-morph");
-            Some(saved)
+            saved
         } else {
             None
         };

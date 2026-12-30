@@ -916,9 +916,15 @@ html:has(.docs-shell) {
   isolation: isolate;
   display: grid;
   grid-template-columns: var(--docs-rail) minmax(0, 1fr);
+  transition: grid-template-columns var(--t-element) var(--enter);
   min-height: 100dvh;
   background: var(--v-canvas);
   color: var(--v-text);
+}
+
+:root[data-flow="off"] .docs-shell,
+:root[data-flow="off"] .docs-shell .docs-sidebar {
+  transition: none;
 }
 
 .docs-shell[data-navigation="collapsed"] {
@@ -939,10 +945,11 @@ html:has(.docs-shell) {
   z-index: var(--z-sticky);
   top: var(--s-3);
   margin: var(--s-3) 0 var(--s-3) var(--s-3);
-  width: calc(var(--docs-rail) - 12px);
+  width: calc(100% - var(--s-3));
   height: calc(100dvh - 24px);
   max-height: calc(100dvh - 24px);
   padding: var(--s-4) var(--s-3);
+  transition: padding-inline var(--t-element) var(--enter);
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
@@ -1048,6 +1055,55 @@ html:has(.docs-shell) {
   box-shadow: inset 2px 0 var(--v-pink);
   color: var(--v-text);
   font-weight: var(--fw-semibold);
+}
+
+[dir="rtl"] .docs-shell .docs-sidebar .v-nav__item.docs-nav-item[aria-current="page"],
+[dir="rtl"] .docs-mobile-sidebar .v-nav__item.docs-nav-item[aria-current="page"] {
+  box-shadow: inset -2px 0 var(--v-pink);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide {
+  --glide-hover-z: 0;
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__pill,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__pill {
+  background: transparent;
+  border-radius: var(--r-sm);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > :is(.v-glide__pill, .v-glide__trail) > i,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > :is(.v-glide__pill, .v-glide__trail) > i {
+  background: color-mix(in srgb, var(--v-pink) 26%, transparent);
+  box-shadow: inset 2px 0 var(--v-pink);
+}
+
+[dir="rtl"] .docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > :is(.v-glide__pill, .v-glide__trail) > i,
+[dir="rtl"] .docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > :is(.v-glide__pill, .v-glide__trail) > i {
+  box-shadow: inset -2px 0 var(--v-pink);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__hover,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__hover {
+  border-radius: var(--r-sm);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__hover > i,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in srgb, var(--v-blue) 12%, transparent);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide .v-nav__item.docs-nav-item[data-glide-active],
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide .v-nav__item.docs-nav-item[data-glide-active] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--v-text);
+}
+
+.docs-shell .docs-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide .v-nav__item.docs-nav-item:hover,
+.docs-mobile-sidebar [data-slot="sidebar-content"][data-flow-owned].v-glide .v-nav__item.docs-nav-item:hover {
+  background: transparent;
 }
 
 .docs-shell .docs-sidebar .v-nav__item.docs-nav-item[data-status="upcoming"],
@@ -2103,6 +2159,8 @@ html:has(.docs-shell) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .docs-shell,
+  .docs-shell .docs-sidebar,
   .docs-catalog-card,
   .docs-embed-frame,
   .docs-embed-activate,

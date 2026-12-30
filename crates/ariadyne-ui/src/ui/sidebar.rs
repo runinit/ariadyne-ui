@@ -242,7 +242,10 @@ pub fn SidebarContent(
     #[props(extends = GlobalAttributes, extends = nav)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let flow = use_flow_group(FlowOptions::default());
+    let flow = use_flow_group(FlowOptions {
+        items: Some(".v-nav__item"),
+        ..FlowOptions::default()
+    });
     let base = attributes!(nav {
         class: "v-nav",
         "data-slot": "sidebar-content",

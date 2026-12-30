@@ -1,5 +1,11 @@
+/* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion) and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
 [data-slot="sidebar"] {
-  transition: width var(--t-element) var(--enter);
+  transition:
+    width var(--t-element) var(--enter),
+    padding-inline var(--t-element) var(--enter);
+}
+[data-flow="off"] [data-slot="sidebar"] {
+  transition: none;
 }
 [data-slot="sidebar-trigger"] .v-icon {
   width: 18px;
@@ -143,7 +149,7 @@
   --glide-fg: var(--v-pink);
 }
 [data-slot="sidebar-content"].v-glide > .v-glide__pill {
-  background: rgba(251, 244, 230, 0.1);
+  background: var(--rail-pill-bg, rgba(251, 244, 230, 0.1));
 }
 
 [data-slot="sidebar"][data-layout="viewport"]:not(.-mini) {
@@ -245,6 +251,22 @@
   background: var(--v-blue-soft);
   box-shadow: inset 2px 0 var(--v-blue);
   font-weight: var(--fw-semibold);
+}
+[dir="rtl"] .v-sidebar[data-slot][data-appearance] .v-nav__item[aria-current] {
+  box-shadow: inset -2px 0 var(--v-blue);
+}
+.v-sidebar[data-slot][data-appearance] [data-slot="sidebar-content"] {
+  --rail-sel: var(--v-blue-soft);
+  --rail-hover: var(--v-beige);
+  --rail-pill-bg: transparent;
+  --glide-ring: inset 2px 0 var(--v-blue);
+  --glide-hover-z: 0;
+  --nav-active-ink: var(--v-text);
+}
+[dir="rtl"]
+  .v-sidebar[data-slot][data-appearance]
+  [data-slot="sidebar-content"] {
+  --glide-ring: inset -2px 0 var(--v-blue);
 }
 .v-sidebar[data-slot][data-appearance]
   .v-nav__item[aria-current]
