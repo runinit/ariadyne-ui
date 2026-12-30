@@ -195,7 +195,7 @@ The modeled difference is **802.83 s** including rounding and runner overhead. T
 
 ## CI and rollout
 
-[CI](../.github/workflows/ci.yml) runs on push and PR. The lint/static job checks generated files, syntax, workflow YAML, mirror eviction, three tooling files, the budget plan and both Clippy targets. Test/doc runs the workspace and rustdoc. The native tier job retains all-target Clippy and all-feature final snippets (including morph-metrics). The Wasm job checks all seven tiers. These differ from local targeting.
+[CI](../.github/workflows/ci.yml) runs on push and PR. The lint/static job checks generated files, syntax, workflow YAML, mirror eviction, three tooling files, the budget plan and both Clippy targets. Test/doc runs the workspace and rustdoc. The native tier gate requires both all-target Clippy across seven tiers and five snippet configurations, including the final all-features run with morph-metrics. These run on separate machines. The Wasm job checks all seven tiers. These differ from local targeting.
 
 Host, embed and gallery builds have separate runners and cache keys. Both docs compilers require Binaryen. Root and Pages assembly report per-app sizes. Their consumers smoke independently. At the audit baseline the root job ran all docs files at concurrency two and the gallery job waited for root and gallery. The current schedule is described above. Hydration builds separately. [Deployment](../.github/workflows/pages.yml#L29) already reuses a validated same-repository main push for the canonical path. Manual and other-path builds need their own checks.
 

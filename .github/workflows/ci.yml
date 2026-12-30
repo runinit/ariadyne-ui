@@ -118,7 +118,7 @@ jobs:
       - name: Check rustdoc (zero warnings)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
-  feature-tiers-native:
+  clippy-tiers-native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,12 +133,34 @@ jobs:
           for tier in primitives organisms core overlays charts effects webgl; do
             cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
           done
+
+  test-snippets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: doc-snippets
       - name: Compile-check RSX doc snippets
         run: |
           for tier in primitives core overlays charts; do
             cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked
           done
           cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
+
+  feature-tiers-native:
+    if: always()
+    needs: [clippy-tiers-native, test-snippets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require native Clippy and doc snippets to pass
+        env:
+          CLIPPY: ${{ needs.clippy-tiers-native.result }}
+          SNIPPETS: ${{ needs.test-snippets.result }}
+        run: |
+          echo "Clippy $CLIPPY, snippets $SNIPPETS"
+          test "$CLIPPY" = success && test "$SNIPPETS" = success
 
   feature-tiers-wasm:
     runs-on: ubuntu-latest
