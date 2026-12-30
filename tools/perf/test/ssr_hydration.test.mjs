@@ -40,7 +40,13 @@ const selectors = {
   root: "#hydration-root", input: "#hydrate-input", button: "#action", selectTrigger: "#sel-main",
   loginForm: '#hydrate-login-section form[method="post"]', loginEmail: '[data-testid="hydrate-login-email"]',
   loginPassword: '[data-testid="hydrate-login-password"]', loginSubmit: '[data-testid="hydrate-login-submit"]',
+  presetA: "#hydrate-preset-a", presetB: "#hydrate-preset-b",
+  colorA: "#hydrate-color-a", colorB: "#hydrate-color-b",
+  records: "#hydrate-records", resourceSearch: "#hydrate-resource-search", capacity: "#hydrate-capacity",
+  readonlyRating: "#hydrate-readonly-rating", activityCalendar: "#hydrate-activity-calendar",
+  codeComparison: "#hydrate-code-comparison", borderBeam: "#hydrate-border-beam", circuitBoard: "#hydrate-circuit-board",
 };
+const noteDraft = { key: "input", value: "hello world", start: 2, end: 7 };
 
 function snapshot() {
   const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
@@ -59,40 +65,48 @@ function snapshot() {
   return { ids, aria };
 }
 
-async function inspect(page, touch) {
+async function inspect(page, touch, draft) {
   await page.locator('#hydration-root[data-hydrated="false"]').waitFor();
   await page.locator('[data-testid="hydrate-login-submit"][disabled][aria-disabled="true"]').waitFor();
   const before = await page.evaluate(snapshot);
-  await page.evaluate((selectors) => {
+  await assertPresets(page);
+  await assertRestingTraces(page);
+  await page.evaluate(({ selectors, draft }) => {
     const nodes = window.__ssrNodes = {};
     for (const [key, selector] of Object.entries(selectors)) {
       nodes[key] = document.querySelector(selector);
       if (!nodes[key]) throw new Error(`Missing SSR node: ${selector}`);
     }
     if (nodes.input.value !== "draft-0") throw new Error("Missing SSR draft");
-    nodes.input.focus();
-    nodes.input.value = "hello world";
-    nodes.input.setSelectionRange(2, 7);
+    if (nodes.colorA.value !== "#265d83" || nodes.colorB.value !== "#20654a") throw new Error("Missing SSR colors");
+    const input = nodes[draft.key];
+    input.focus();
+    input.value = draft.value;
+    input.setSelectionRange(draft.start, draft.end);
+    if (input !== nodes.input) {
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: draft.value }));
+      return;
+    }
     // Native input events without moving focus away from the draft selection.
     for (const [field, value] of [[nodes.loginEmail, "ada@example.com"], [nodes.loginPassword, "correct-horse-8"]]) {
       field.value = value;
       field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
     }
-  }, selectors);
-  await assertDraft(page);
+  }, { selectors, draft });
+  await assertDraft(page, draft);
   if (touch) await assertFits(page);
   return before;
 }
 
-async function assertDraft(page) {
-  assert.deepEqual(await page.evaluate((selectors) => {
+async function assertDraft(page, { key, value, start, end }) {
+  assert.deepEqual(await page.evaluate(({ selectors, key: focused }) => {
     const nodes = window.__ssrNodes;
     for (const [key, selector] of Object.entries(selectors)) {
       if (nodes[key] !== document.querySelector(selector)) throw new Error(`Hydration replaced ${key}`);
     }
-    const { input } = nodes;
+    const input = nodes[focused];
     return [document.activeElement === input, input.value, input.selectionStart, input.selectionEnd];
-  }, selectors), [true, "hello world", 2, 7]);
+  }, { selectors, key }), [true, value, start, end]);
 }
 
 async function assertFits(page) {
@@ -100,29 +114,120 @@ async function assertFits(page) {
     "Horizontal overflow on mobile");
 }
 
-async function checkHydration(browser, origin, name, options) {
+async function assertRestingTraces(page) {
+  assert.equal(await page.locator('[data-slot="border-beam"][data-replay], [data-slot="circuit-board"][data-replay]').count(), 0);
+  assert.equal(await page.locator('[data-part="beam"], [data-part="pulse"]').count(), 0);
+  assert.deepEqual(await page.evaluate(() => document.getAnimations()
+    .filter((anim) => anim.playState === "running" && /^v-(border|circuit)-/.test(anim.animationName))
+    .map((anim) => anim.animationName)), []);
+}
+
+async function assertNoIdleRaf(page) {
+  const rafCalls = await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const original = window.requestAnimationFrame;
+    let calls = 0;
+    try {
+      window.requestAnimationFrame = (callback) => {
+        calls++;
+        return original.call(window, callback);
+      };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return calls;
+    } finally {
+      window.requestAnimationFrame = original;
+    }
+  });
+  assert.equal(rafCalls, 0, "Unexpected animation frames while idle");
+}
+
+async function assertPresets(page, ledger = false) {
+  if (ledger) await page.locator('#hydrate-preset-a[data-density="compact"]').waitFor();
+  assert.equal(await page.locator(selectors.presetA).getAttribute("data-density"), ledger ? "compact" : "standard");
+  assert.equal(await page.locator("#hydrate-preset-a-id").textContent(), ledger ? "ledger" : "inherit");
+  assert.equal(await page.locator(selectors.presetB).getAttribute("data-density"), "standard");
+  assert.equal(await page.locator("#hydrate-preset-b-id").textContent(), "inherit");
+}
+
+async function assertColors(page) {
+  const preview = page.locator('label:has(#hydrate-color-a) [data-slot="color-swatch"][aria-label="#70787c"]');
+  assert.equal(await preview.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(112, 120, 124)");
+  assert.equal(await page.locator(selectors.colorA).inputValue(), "#70787c");
+  assert.equal(await page.locator(selectors.colorB).inputValue(), "#20654a");
+}
+
+async function assertFiltered(page) {
+  const records = page.locator(selectors.records);
+  assert.equal(await records.locator("mark").textContent(), "Ops");
+  assert.equal(await records.locator("[data-record-id]").count(), 1);
+}
+
+async function exerciseExpansion(page, touch) {
+  const activate = (button) => touch ? button.tap() : button.click();
+  const rating = page.locator(selectors.readonlyRating);
+  assert.equal(await rating.getAttribute("data-readonly"), "true");
+  assert.match(await rating.textContent(), /4 out of 5 stars/);
+  assert.equal(await rating.locator('[role="radio"], input').count(), 0);
+  assert.equal(await page.locator(`${selectors.activityCalendar} td[data-count]`).count(), 14);
+
+  await page.locator(selectors.colorA).fill("#70787c");
+  await assertColors(page);
+  const search = page.locator(selectors.resourceSearch);
+  await search.fill("ops");
+  await assertFiltered(page);
+  if (touch) await assertFits(page);
+  await activate(page.locator(selectors.records).getByRole("button", { name: "Clear search" }));
+  await page.locator('#hydrate-records [data-record-id="archive"]').waitFor();
+  assert.equal(await search.inputValue(), "");
+  assert.ok(await search.evaluate((el) => el === document.activeElement));
+
+  const toggle = page.locator(selectors.codeComparison).getByRole("button", { name: "Changes only" });
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+  await activate(toggle);
+  await toggle.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await activate(page.locator("#hydrate-preset-a-ledger"));
+  await assertPresets(page, true);
+  assert.deepEqual(await page.evaluate(() => [
+    localStorage.getItem("ariadyne-preset:hydrate-a"), localStorage.getItem("ariadyne-preset:hydrate-b"),
+  ]), ["ledger", null]);
+  if (touch) await assertFits(page);
+}
+
+async function checkHydration(browser, origin, name, options, draft = noteDraft) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   const errors = [];
   attachErrors(page, name, errors);
   const { promise, resolve: release } = Promise.withResolvers();
   try {
+    if (draft.savedLedger) {
+      await page.addInitScript(() => localStorage.setItem("ariadyne-preset:hydrate-a", "ledger"));
+    }
     await page.route("**/*.wasm", async (route) => {
       await promise;
       await route.continue();
     });
     await Promise.all([page.waitForRequest("**/*.wasm"), page.goto(origin, { waitUntil: "commit" })]);
-    const before = await inspect(page, options.hasTouch);
+    const before = await inspect(page, options.hasTouch, draft);
     release();
     await page.locator('#hydration-root[data-hydrated="true"]').waitFor();
     await page.locator('[data-testid="hydrate-login-submit"]:enabled:not([aria-disabled="true"])').waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    await assertDraft(page);
-    assert.deepEqual(await page.evaluate(snapshot), before);
-    if (options.hasTouch) await assertFits(page);
-    await exerciseButton(page, options.hasTouch);
-    await exerciseSelect(page);
-    await submitLogin(page, options.hasTouch);
+    await assertPresets(page, draft.savedLedger);
+    await assertRestingTraces(page);
+    await assertNoIdleRaf(page);
+    if (draft.key === "colorA") await assertColors(page);
+    if (draft.key === "resourceSearch") await assertFiltered(page);
+    await assertDraft(page, draft);
+    const after = await page.evaluate(snapshot);
+    if (draft.key === "input") {
+      assert.deepEqual(after, before);
+      if (options.hasTouch) await assertFits(page);
+      await exerciseButton(page, options.hasTouch);
+      await exerciseSelect(page);
+      await submitLogin(page, options.hasTouch);
+      await exerciseExpansion(page, options.hasTouch);
+    }
     assert.equal(await page.evaluate(() => window.__ssrNodes.root === document.querySelector("#hydration-root")), true);
     assert.deepEqual(errors, []);
   } finally {
@@ -151,4 +256,10 @@ test("SSR markup hydrates in place", async (t) => {
   for (const [name, options] of Object.entries(contexts)) {
     await t.test(name, () => checkHydration(browser, server.origin, name, options));
   }
+  await t.test("saved-preset-and-focused-color-draft", (t) =>
+    checkHydration(browser, server.origin, t.name, contexts.desktop,
+      { key: "colorA", value: "#70787c", start: 1, end: 4, savedLedger: true }));
+  await t.test("focused-resource-search-draft", (t) =>
+    checkHydration(browser, server.origin, t.name, contexts.desktop,
+      { key: "resourceSearch", value: "ops", start: 1, end: 3 }));
 });
