@@ -1,0 +1,36 @@
+.v-meter {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  color: var(--v-text);
+  font-size: var(--fs-control);
+}
+.v-meter__heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.v-meter__control {
+  display: block;
+  width: 100%;
+  height: var(--s-3);
+}
+@media (forced-colors: none) {
+  .v-meter__control {
+    appearance: none;
+    border: 1px solid var(--v-edge);
+    border-radius: var(--r-pill);
+    overflow: hidden;
+    background: var(--v-beige);
+  }
+  .v-meter__control::-webkit-meter-bar {
+    border: 0;
+    background: transparent;
+    height: 100%;
+  }
+  .v-meter__control::-webkit-meter-optimum-value { background: var(--v-ink); }
+  .v-meter__control::-moz-meter-bar { background: var(--v-ink); }
+}

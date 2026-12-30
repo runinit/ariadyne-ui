@@ -36,10 +36,10 @@ pub mod prelude {
     };
     pub use crate::theme::{
         ChartRole, ColorParseError, Density, ExecutionTone, MarketRole, MotionPolicy,
-        PresentationPreset, ResolvedPresentation, ResolvedTheme, Rgb, Rgba, RoleOverrides,
-        ThemeAccents, ThemeContext, ThemeError, ThemeId, ThemeMode, ThemePreferences, ThemeScope,
-        ThemeScopePresentation, ThemeSpec, ThemeStorage, ThemeSurfaces, ThemeVariant, use_theme,
-        use_theme_scope_presentation,
+        PresentationPreset, PresetSelection, ResolvedPresentation, ResolvedTheme, Rgb, Rgba,
+        RoleOverrides, ThemeAccents, ThemeContext, ThemeError, ThemeId, ThemeMode,
+        ThemePreferences, ThemeScope, ThemeScopePresentation, ThemeSpec, ThemeStorage,
+        ThemeSurfaces, ThemeVariant, use_persisted_preset, use_theme, use_theme_scope_presentation,
     };
     #[cfg(feature = "overlays")]
     pub use crate::ui::ToastLifetime;

@@ -1023,3 +1023,126 @@ fn wave_10d_chart_selector_reads_shared_disabled_signal() {
     });
     assert_has(&html, &["This week", r#"data-disabled="true""#]);
 }
+
+#[test]
+fn wave_10d_expansion_primitives_snippet() {
+    use ariadyne_ui::Controlled;
+    use ariadyne_ui::blocks::{CapacityInspector, RecordSummary, RecordsWorkspace};
+    use ariadyne_ui::prelude::{PresetSelection, use_persisted_preset};
+    use ariadyne_ui::ui::{
+        ActivityCalendar, AnnotatedText, AnnotatedTextVariant, BorderBeam, CalendarDate,
+        CircuitBoard, CodeComparison, ColorContrast, ColorField, ColorSwatch, ColorSwatchPicker,
+        Meter, Rating, SearchHighlight, SwatchOption, matches_search,
+    };
+
+    assert!(matches_search("Café [OPS]", "ops"));
+
+    let html = common::render(|| {
+        let selection: PresetSelection =
+            use_persisted_preset("expansion-demo", |_| Some(PresentationPreset::default()));
+        let mut query = use_signal(|| "ops".to_string());
+        let mut selected = use_signal(|| Some("ops-eu".to_string()));
+        let accent = parse_rgb("#265d83");
+        let surface = parse_rgb("#ffffff");
+
+        rsx! {
+            ThemeScope {
+                preset: selection.preset,
+                RecordsWorkspace {
+                    title: "Workspaces",
+                    search_id: "workspace-filter",
+                    records: vec![RecordSummary::new("ops-eu", "Café [OPS]")],
+                    query,
+                    on_query_change: move |next| query.set(next),
+                    selected_id: selected,
+                    on_select: move |id| selected.set(Some(id)),
+                    CapacityInspector {
+                        title: "Café [OPS]",
+                        label: "Storage",
+                        unit: "GB",
+                        used: 72u32,
+                        limit: 100u32,
+                    }
+                }
+                Meter {
+                    label: "Bandwidth",
+                    value: 45.0,
+                    max: 100.0,
+                    value_text: "45 / 100 GB",
+                }
+                SearchHighlight {
+                    text: "Café [OPS]",
+                    query: "ops",
+                }
+                ColorSwatch {
+                    color: accent,
+                    label: "Ocean",
+                }
+                ColorContrast {
+                    foreground: accent,
+                    background: surface,
+                }
+                ColorSwatchPicker {
+                    label: "Accent",
+                    options: vec![SwatchOption::new("Ocean", accent)],
+                    value: Controlled::Value(Some(accent)),
+                    on_value_change: move |_: Option<Rgb>| {},
+                }
+                ColorField {
+                    label: "Hex color",
+                    value: "#265d83",
+                }
+                Rating {
+                    label: "Release quality",
+                    value: 4u8,
+                    on_value_change: move |_: u8| {},
+                }
+                AnnotatedText {
+                    variant: AnnotatedTextVariant::Brackets,
+                    "Verified release"
+                }
+                ActivityCalendar {
+                    label: "June activity",
+                    start: CalendarDate { year: 2026, month: 6, day: 1 },
+                    counts: vec![2, 0, 5],
+                }
+                CodeComparison {
+                    label: "Config diff",
+                    before: "cache_seconds = 60\n",
+                    after: "cache_seconds = 300\n",
+                }
+                BorderBeam {
+                    replay_key: 0u64,
+                    "Release ready"
+                }
+                CircuitBoard {
+                    label: "Release pipeline",
+                    inputs: vec!["Build".to_string()],
+                    hub: "Gate".to_string(),
+                    outputs: vec!["Prod".to_string()],
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="records-workspace""#,
+            r#"data-slot="capacity-inspector""#,
+            r#"data-slot="meter""#,
+            r#"data-slot="search-highlight""#,
+            "<mark>OPS</mark>",
+            r#"data-slot="color-swatch""#,
+            r#"data-slot="color-contrast""#,
+            r#"data-slot="color-swatch-picker""#,
+            r#"data-slot="color-field""#,
+            r#"data-slot="rating""#,
+            r#"data-slot="annotated-text""#,
+            r#"data-slot="activity-calendar""#,
+            r#"data-date="2026-06-01""#,
+            r#"data-slot="code-comparison""#,
+            r#"data-slot="border-beam""#,
+            r#"data-slot="circuit-board""#,
+        ],
+    );
+}

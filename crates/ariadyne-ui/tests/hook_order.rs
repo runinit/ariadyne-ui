@@ -64,6 +64,8 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_menu_uid"
             | "use_modal_lifecycle"
             | "use_window_pointerdown_capture"
+            | "use_persisted_preset"
+            | "use_trace_replay"
     )
 }
 

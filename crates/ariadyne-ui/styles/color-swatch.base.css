@@ -1,0 +1,9 @@
+.v-color-swatch {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  vertical-align: middle;
+  border: 1px solid var(--v-text-2);
+  border-radius: var(--r-sm);
+  forced-color-adjust: none;
+}

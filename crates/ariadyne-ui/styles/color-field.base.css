@@ -1,0 +1,20 @@
+.v-color-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--s-2);
+  color: var(--v-text);
+  font-size: var(--fs-control);
+}
+.v-color-field__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: var(--s-2);
+}
+.v-color-field [data-slot="input"] {
+  min-width: 0;
+  min-height: 44px;
+  font-size: var(--fs-reading);
+}
+.v-color-field__preview { display: grid; place-items: center; }
+.v-color-field__hint { color: var(--v-text-2); font-size: var(--fs-small); }

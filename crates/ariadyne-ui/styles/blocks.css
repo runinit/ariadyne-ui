@@ -269,6 +269,33 @@
   width: min(100%, 280px);
 }
 
+.v-block-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--s-4);
+  overflow-wrap: anywhere;
+}
+
+.v-block-records > *,
+.v-block-record-list > li {
+  min-width: 0;
+}
+
+.v-block-record-list {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.v-block-record-list .v-btn[data-record-id] {
+  justify-content: space-between;
+  height: auto;
+  min-height: max(44px, var(--table-row));
+  padding: var(--s-2) var(--s-4);
+  text-align: start;
+  white-space: normal;
+}
+
 .v-block-chart-shell {
   width: 100%;
   min-width: 0;

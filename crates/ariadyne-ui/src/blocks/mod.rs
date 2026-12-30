@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod form_wizard;
 pub mod login;
 pub mod order;
+pub mod resources;
 pub mod virtual_table;
 
 pub use dashboard::{
@@ -29,6 +30,7 @@ pub use order::{
     compute_bps_tax, compute_order_totals, format_money_cents, parse_money_cents,
     parse_quantity_in_range,
 };
+pub use resources::{CapacityInspector, RecordSummary, RecordsWorkspace};
 pub use virtual_table::{
     BasisPoints, DEFAULT_COMPACT_ROW_HEIGHT_PX, DEFAULT_OVERSCAN_ROWS,
     DEFAULT_STANDARD_ROW_HEIGHT_PX, DEFAULT_VIEWPORT_HEIGHT_PX, QuoteDirection, QuoteTick,

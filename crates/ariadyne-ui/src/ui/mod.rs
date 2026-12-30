@@ -6,6 +6,8 @@ mod accordion;
 mod accordion_gallery;
 #[cfg(feature = "organisms")]
 pub mod action_dock;
+#[cfg(feature = "primitives")]
+mod activity_calendar;
 #[cfg(feature = "organisms")]
 mod activity_feed;
 #[cfg(feature = "primitives")]
@@ -24,6 +26,8 @@ mod ambient_background;
 mod animated_icon;
 #[cfg(feature = "primitives")]
 mod animated_number;
+#[cfg(feature = "primitives")]
+mod annotated_text;
 #[cfg(feature = "overlays")]
 mod appearance;
 #[cfg(feature = "charts")]
@@ -46,6 +50,8 @@ mod bar_chart;
 mod bento_builder;
 #[cfg(feature = "organisms")]
 mod bento_grid;
+#[cfg(feature = "primitives")]
+mod border_beam;
 #[cfg(feature = "primitives")]
 mod breadcrumb;
 #[cfg(feature = "primitives")]
@@ -78,12 +84,24 @@ mod chart_mark_motion;
 mod chart_tooltip;
 #[cfg(feature = "primitives")]
 mod checkbox;
+#[cfg(feature = "primitives")]
+mod circuit_board;
 #[cfg(feature = "effects")]
 mod click_spark;
 #[cfg(feature = "primitives")]
 mod code_block;
 #[cfg(feature = "primitives")]
+mod code_comparison;
+#[cfg(feature = "primitives")]
 mod collapsible;
+#[cfg(feature = "primitives")]
+mod color_contrast;
+#[cfg(feature = "primitives")]
+mod color_field;
+#[cfg(feature = "primitives")]
+mod color_swatch;
+#[cfg(feature = "primitives")]
+mod color_swatch_picker;
 #[cfg(feature = "overlays")]
 mod combobox;
 #[cfg(feature = "overlays")]
@@ -206,6 +224,8 @@ mod message;
 mod message_scroller;
 #[cfg(feature = "effects")]
 mod meta_balls;
+#[cfg(feature = "primitives")]
+mod meter;
 #[cfg(feature = "organisms")]
 mod milestone_path;
 #[cfg(feature = "organisms")]
@@ -269,6 +289,8 @@ mod radial_chart;
 #[cfg(feature = "primitives")]
 mod radio_group;
 #[cfg(feature = "primitives")]
+mod rating;
+#[cfg(feature = "primitives")]
 mod reading_trail;
 #[cfg(feature = "effects")]
 pub(crate) mod reference_effect_geometry;
@@ -298,6 +320,8 @@ pub mod sculpture_core;
 mod sculpture_orbit;
 #[cfg(feature = "webgl")]
 mod sculpture_renderer;
+#[cfg(feature = "primitives")]
+mod search_highlight;
 #[cfg(feature = "overlays")]
 mod select;
 #[cfg(feature = "primitives")]
@@ -400,6 +424,8 @@ pub use accordion::*;
 pub use accordion_gallery::{
     AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, AccordionGalleryProps,
 };
+#[cfg(feature = "primitives")]
+pub use activity_calendar::*;
 #[cfg(feature = "organisms")]
 pub use activity_feed::{
     ActivityActor, ActivityBadge, ActivityEntry, ActivityFeed, ActivityFeedProps,
@@ -421,6 +447,8 @@ pub use ambient_background::{AmbientBackground, AmbientBackgroundProps, AmbientB
 pub use animated_icon::*;
 #[cfg(feature = "primitives")]
 pub use animated_number::*;
+#[cfg(feature = "primitives")]
+pub use annotated_text::*;
 #[cfg(feature = "overlays")]
 pub use appearance::{
     AppearanceControls, AppearanceControlsProps, AppearanceMenu, AppearanceMenuProps,
@@ -452,6 +480,8 @@ pub use bar_chart::{BarChart, BarChartProps, BarChartVariant};
 pub use bento_builder::*;
 #[cfg(feature = "organisms")]
 pub use bento_grid::*;
+#[cfg(feature = "primitives")]
+pub use border_beam::*;
 #[cfg(feature = "primitives")]
 pub use breadcrumb::*;
 #[cfg(feature = "primitives")]
@@ -495,6 +525,8 @@ pub use chart_tooltip::{
 };
 #[cfg(feature = "primitives")]
 pub use checkbox::*;
+#[cfg(feature = "primitives")]
+pub use circuit_board::*;
 #[cfg(feature = "effects")]
 pub use click_spark::{ClickSpark, ClickSparkProps};
 #[cfg(feature = "primitives")]
@@ -502,7 +534,17 @@ pub use code_block::{
     CodeBlock, CodeBlockProps, CodeBlockVariant, CopyButton, CopyButtonProps, CopyResult,
 };
 #[cfg(feature = "primitives")]
+pub use code_comparison::*;
+#[cfg(feature = "primitives")]
 pub use collapsible::*;
+#[cfg(feature = "primitives")]
+pub use color_contrast::*;
+#[cfg(feature = "primitives")]
+pub use color_field::*;
+#[cfg(feature = "primitives")]
+pub use color_swatch::*;
+#[cfg(feature = "primitives")]
+pub use color_swatch_picker::*;
 #[cfg(feature = "overlays")]
 pub use combobox::*;
 #[cfg(feature = "overlays")]
@@ -615,6 +657,8 @@ pub use message::*;
 pub use message_scroller::*;
 #[cfg(feature = "effects")]
 pub use meta_balls::{MetaBalls, MetaBallsProps};
+#[cfg(feature = "primitives")]
+pub use meter::*;
 #[cfg(feature = "organisms")]
 pub use milestone_path::{
     Milestone, MilestoneAction, MilestoneDuration, MilestonePath, MilestonePathProps,
@@ -675,6 +719,8 @@ pub use radial_chart::{RadialChart, RadialChartProps, RadialChartVariant};
 #[cfg(feature = "primitives")]
 pub use radio_group::*;
 #[cfg(feature = "primitives")]
+pub use rating::*;
+#[cfg(feature = "primitives")]
 pub use reading_trail::*;
 #[cfg(feature = "effects")]
 pub use reference_field::ReferenceFieldTone;
@@ -694,6 +740,8 @@ pub use scroll_organism::{ScrollOrganism, ScrollOrganismProps};
 pub use scroll_reveal::*;
 #[cfg(feature = "webgl")]
 pub use sculpture_orbit::*;
+#[cfg(feature = "primitives")]
+pub use search_highlight::*;
 #[cfg(feature = "overlays")]
 pub use select::*;
 #[cfg(feature = "effects")]

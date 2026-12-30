@@ -1,0 +1,82 @@
+.v-code-comparison {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  overflow: clip;
+  background: var(--v-paper);
+  color: var(--v-text);
+  font: var(--fs-small)/var(--lh-body) var(--font-text);
+  overflow-wrap: anywhere;
+}
+.v-code-comparison .v-comparison-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3);
+}
+.v-code-comparison strong {
+  margin-inline-end: auto;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+.v-code-comparison .v-btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.v-code-comparison table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.v-code-comparison th,
+.v-code-comparison td {
+  vertical-align: top;
+  text-align: center;
+  padding: var(--s-1) clamp(var(--s-1), 1.2vw, var(--s-2));
+}
+.v-code-comparison th {
+  background: var(--v-beige-2);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+.v-code-comparison :is(th,td):last-child {
+  text-align: start;
+  width: 100%;
+}
+.v-code-comparison :is(th,td):not(:last-child) {
+  white-space: nowrap;
+  user-select: none;
+}
+.v-code-comparison code {
+  font: inherit;
+  font-family: var(--font-mono);
+  white-space: break-spaces;
+  tab-size: 4;
+}
+.v-code-comparison small {
+  display: block;
+  font-size: var(--fs-meta);
+  font-style: italic;
+}
+.v-code-comparison [data-change="added"] {
+  background: var(--v-market-up-soft);
+  color: var(--v-market-up);
+}
+.v-code-comparison [data-change="removed"] {
+  background: var(--v-market-down-soft);
+  color: var(--v-market-down);
+}
+.v-code-comparison .v-comparison-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (forced-colors: active) {
+  .v-code-comparison [data-change="added"] { border-inline-start: 3px solid CanvasText; }
+  .v-code-comparison [data-change="removed"] { border-inline-start: 3px double CanvasText; }
+}

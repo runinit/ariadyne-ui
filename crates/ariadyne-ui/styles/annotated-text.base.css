@@ -1,0 +1,41 @@
+.v-annotated-text {
+  --pen: var(--v-accent-ink);
+  font-style: inherit;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.v-annotated-text[data-variant="underline"] {
+  border-bottom: 0.15em solid var(--pen);
+  border-radius: 0 0 62% 38% / 0 0 0.23em 0.14em;
+}
+
+.v-annotated-text[data-variant="circle"] {
+  padding: 0.04em 0.45em;
+  border: 0.13em solid var(--pen);
+  border-radius: 0.95em 1.2em 0.9em 1.3em / 55% 42% 58% 45%;
+}
+
+.v-annotated-text[data-variant="brackets"] {
+  padding-inline: 0.3em;
+  border-inline: 0.14em solid var(--pen);
+  background: linear-gradient(var(--pen) 0 0) top left,
+              linear-gradient(var(--pen) 0 0) bottom left,
+              linear-gradient(var(--pen) 0 0) top right,
+              linear-gradient(var(--pen) 0 0) bottom right;
+  background-size: 0.25em 0.12em;
+  background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+  .v-annotated-text {
+    --pen: CanvasText;
+    text-decoration: underline;
+  }
+
+  .v-annotated-text[data-variant] {
+    border: none;
+    background: none;
+  }
+}

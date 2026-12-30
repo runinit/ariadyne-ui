@@ -5,6 +5,8 @@ mod common;
 
 #[path = "tiers/primitives/accordion.rs"]
 mod accordion;
+#[path = "tiers/primitives/activity_calendar.rs"]
+mod activity_calendar;
 #[path = "tiers/primitives/adjuster.rs"]
 mod adjuster;
 #[path = "tiers/primitives/agent_state.rs"]
@@ -15,6 +17,8 @@ mod alert;
 mod animated_icon;
 #[path = "tiers/primitives/animated_number.rs"]
 mod animated_number;
+#[path = "tiers/primitives/annotated_text.rs"]
+mod annotated_text;
 #[path = "tiers/primitives/aspect_ratio.rs"]
 mod aspect_ratio;
 #[path = "tiers/primitives/attachment.rs"]
@@ -23,6 +27,8 @@ mod attachment;
 mod avatar;
 #[path = "tiers/primitives/badge.rs"]
 mod badge;
+#[path = "tiers/primitives/border_beam.rs"]
+mod border_beam;
 #[path = "tiers/primitives/breadcrumb.rs"]
 mod breadcrumb;
 #[path = "tiers/primitives/bubble.rs"]
@@ -39,10 +45,22 @@ mod calendar;
 mod card;
 #[path = "tiers/primitives/checkbox.rs"]
 mod checkbox;
+#[path = "tiers/primitives/circuit_board.rs"]
+mod circuit_board;
 #[path = "tiers/primitives/code_block.rs"]
 mod code_block;
+#[path = "tiers/primitives/code_comparison.rs"]
+mod code_comparison;
 #[path = "tiers/primitives/collapsible.rs"]
 mod collapsible;
+#[path = "tiers/primitives/color_contrast.rs"]
+mod color_contrast;
+#[path = "tiers/primitives/color_field.rs"]
+mod color_field;
+#[path = "tiers/primitives/color_swatch.rs"]
+mod color_swatch;
+#[path = "tiers/primitives/color_swatch_picker.rs"]
+mod color_swatch_picker;
 #[path = "tiers/primitives/direction.rs"]
 mod direction;
 #[path = "tiers/primitives/dock.rs"]
@@ -77,6 +95,8 @@ mod marker;
 mod message;
 #[path = "tiers/primitives/message_scroller.rs"]
 mod message_scroller;
+#[path = "tiers/primitives/meter.rs"]
+mod meter;
 #[path = "tiers/primitives/native_select.rs"]
 mod native_select;
 #[path = "tiers/primitives/number_input.rs"]
@@ -93,12 +113,18 @@ mod presentation_density;
 mod progress;
 #[path = "tiers/primitives/radio_group.rs"]
 mod radio_group;
+#[path = "tiers/primitives/rating.rs"]
+mod rating;
 #[path = "tiers/primitives/reading_trail.rs"]
 mod reading_trail;
 #[path = "tiers/primitives/resizable.rs"]
 mod resizable;
+#[path = "tiers/primitives/resources.rs"]
+mod resources;
 #[path = "tiers/primitives/scroll_area.rs"]
 mod scroll_area;
+#[path = "tiers/primitives/search_highlight.rs"]
+mod search_highlight;
 #[path = "tiers/primitives/separator.rs"]
 mod separator;
 #[path = "tiers/primitives/shape.rs"]

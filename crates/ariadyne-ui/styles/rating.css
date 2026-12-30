@@ -1,0 +1,27 @@
+/* deviates: Original ARIADYNE star treatment for the existing radio group. */
+.v-rating {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--v-text);
+  font-size: var(--fs-control);
+}
+.v-rating__heading { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+.v-rating__summary { color: var(--v-text-2); }
+.v-rating__stars,
+.v-rating .v-rating__group { display: flex; flex-wrap: wrap; gap: 0; }
+.v-rating .v-rating__item[data-slot] {
+  justify-content: center;
+  min-width: 44px;
+  padding: 0;
+  border-radius: var(--r-sm);
+}
+.v-rating__item [data-slot="radio-group-indicator"] { display: none; }
+.v-rating .v-icon { width: 26px; height: 26px; }
+.v-rating .v-icon[data-filled] { fill: currentColor; }
+.v-rating .v-rating__item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (forced-colors: active) {
+  .v-rating .v-rating__item:disabled { color: GrayText; }
+  .v-rating .v-rating__item:focus-visible { outline-color: Highlight; }
+}

@@ -1,0 +1,13 @@
+.v-search-highlight mark {
+  color: var(--v-on-ink);
+  background: var(--v-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+}
+
+@media (forced-colors: active) {
+  .v-search-highlight mark {
+    color: HighlightText;
+    background: Highlight;
+  }
+}

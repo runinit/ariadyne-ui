@@ -1,0 +1,14 @@
+.v-color-contrast {
+  display: inline-block;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--v-beige);
+  color: var(--v-text);
+  font-size: var(--fs-meta);
+}
+
+.v-color-contrast > [data-part="ratio"] {
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

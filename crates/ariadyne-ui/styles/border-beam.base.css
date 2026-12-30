@@ -1,0 +1,38 @@
+.v-border-beam {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--beam-radius, var(--r-card-sm));
+}
+
+.v-border-beam > [data-part="beam"] {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  fill: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .v-border-beam > [data-part="beam"] { display: block; }
+  .v-border-beam > [data-part="beam"] rect {
+    rx: var(--beam-radius, var(--r-card-sm));
+    stroke: var(--v-pink);
+    stroke-width: 6;
+    stroke-linecap: round;
+    animation: v-border-lap calc(var(--t-draw) + var(--t-max)) ease-in-out both;
+  }
+  .v-border-beam > [data-part="beam"] rect:last-child {
+    stroke: var(--v-accent-ink);
+    stroke-width: 5;
+    --beam-start: -10;
+  }
+}
+
+@keyframes v-border-lap {
+  from { opacity: 0; stroke-dashoffset: var(--beam-start, 0); }
+  12%, 82% { opacity: 1; }
+  to { opacity: 0; stroke-dashoffset: calc(var(--beam-start, 0) - 100); }
+}

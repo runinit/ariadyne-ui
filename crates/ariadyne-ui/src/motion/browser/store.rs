@@ -12,7 +12,10 @@ pub(crate) struct Page {
     announcing: Cell<bool>,
 }
 
-fn storage() -> Option<Storage> {
+pub(crate) fn storage() -> Option<Storage> {
+    if !crate::motion::BROWSER {
+        return None;
+    }
     dom::window()?.local_storage().ok()?
 }
 

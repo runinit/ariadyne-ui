@@ -152,8 +152,8 @@ pub fn MetricCard(
 #[component]
 pub fn DashboardToolbar(
     /// Controlled search query value.
-    #[props(default)]
-    search_value: ReadSignal<Option<String>>,
+    #[props(default, into)]
+    search_value: Controlled<String>,
     /// Called when the search input value changes.
     #[props(default)]
     on_search_change: Option<Callback<String>>,
@@ -186,7 +186,7 @@ pub fn DashboardToolbar(
             Input {
                 class: "v-block-search", id: search_id, "data-testid": search_test_id,
                 aria_label: search_aria_label, placeholder: search_placeholder,
-                value: search_value().map_or(Controlled::Uncontrolled, Controlled::Value),
+                value: search_value,
                 oninput: move |event: FormEvent| {
                     if let Some(change) = on_search_change {
                         change.call(event.value());
@@ -325,7 +325,7 @@ mod tests {
                 DashboardShell { class: "custom", panel_id: "panel", panel_aria_label: "Domain",
                     header: rsx! { "Header" },
                     metrics: rsx! { MetricCard { label: "RPM", value: "10", detail: "Active" } },
-                    DashboardToolbar { search_id: "filter", search_test_id: "search", search_value: Some("query".to_string()) }
+                    DashboardToolbar { search_id: "filter", search_test_id: "search", search_value: "query" }
                 }
             }
         });
@@ -352,7 +352,7 @@ mod tests {
         let mut dom = VirtualDom::new(|| {
             rsx! {
                 DashboardToolbar {}
-                DashboardToolbar { search_value: Some(String::new()) }
+                DashboardToolbar { search_value: "" }
             }
         });
         dom.rebuild_in_place();
