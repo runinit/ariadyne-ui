@@ -314,20 +314,32 @@ jobs:
           set -euo pipefail
           report=$(mktemp)
           trap 'rm -f "$report"' EXIT
-          tests=()
+          functional=()
+          perf=()
           for file in tools/perf/test/*.test.mjs; do
             case "${file##*/}" in
               phase92_corrections.test.mjs|ssr_hydration.test.mjs) continue ;;
+              build_provenance.test.mjs|mirror_preflight.test.mjs|verify_resume.test.mjs|reference_workflows.test.mjs|feedback.test.mjs|resources.test.mjs|releases.test.mjs|surfaces_density.test.mjs|theme_scope_hydration.test.mjs)
+                functional+=("$file")
+                ;;
+              *)
+                perf+=("$file")
+                ;;
             esac
-            tests+=("$file")
           done
-          (( ${#tests[@]} > 0 ))
-          node --test --test-concurrency=2 "${tests[@]}" | tee "$report"
-          skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
-          if [[ "$skipped" != 0 ]]; then
-            echo "Expected zero skipped tests, got ${skipped:-no skip count}" >&2
-            exit 1
-          fi
+          (( ${#functional[@]} > 0 && ${#perf[@]} > 0 ))
+          for mode in functional perf; do
+            if [[ "$mode" == "functional" ]]; then
+              node --test --test-concurrency=2 "${functional[@]}" | tee "$report"
+            else
+              node --test --test-concurrency=1 "${perf[@]}" | tee "$report"
+            fi
+            skipped=$(awk '/^(#|ℹ) skipped / {print $3}' "$report")
+            if [[ "$skipped" != 0 ]]; then
+              echo "Expected zero skipped tests in $mode, got ${skipped:-no skip count}" >&2
+              exit 1
+            fi
+          done
 
   smoke-docs-pages:
     needs: [build-docs-pages]

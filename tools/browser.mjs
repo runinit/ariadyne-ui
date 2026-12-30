@@ -8,7 +8,10 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { chromium } = require("./node_modules/playwright-core");
+
+function loadChromium() {
+  return require("./node_modules/playwright-core").chromium;
+}
 
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -66,7 +69,7 @@ export function resolveChromiumPath(env = process.env) {
 /** Launch headless Chromium with partial-raster disabled for deterministic frames. */
 export async function launchBrowser(options = {}) {
   const { args = [], ...rest } = options;
-  return chromium.launch({
+  return loadChromium().launch({
     executablePath: resolveChromiumPath(),
     args: ["--disable-partial-raster", ...args],
     ...rest,
