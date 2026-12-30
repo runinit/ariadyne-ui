@@ -91,6 +91,29 @@ I replayed the assembly step on Node 22.23.4 in two empty target directories wit
 
 The [root browser jobs](../.github/actions/check-docs-root/action.yml) all consume the same optimized artifact. The required `smoke-docs-root` job passed a local check of all 256 combinations of success, failure, cancellation and skip. Only four successes passed. The split adds two runner setups and artifact downloads. Recheck the slowest job when adding performance files, since file order controls the split.
 
+### Gallery compilation
+
+[CI #43](https://github.com/runinit/ariadyne-ui/actions/runs/52836063233) restored the gallery's Rust dependency cache. The 347 s build job still spent 157 s reaching the end of `ariadyne-ui` compilation, another 134 s compiling and linking the gallery and 19 s bundling it. Gallery checks then took 65 s. The required docs root gate had already passed at 220 s.
+
+The [shared release action](../.github/actions/build-release-app/action.yml) caches the gallery bundle and `gallery.d` independently of the docs apps. A mirror replay with just those files verified in 0.07 s and produced byte-identical output. Changing a gallery source invalidated only the gallery key. A shared Button or primitives CSS edit invalidated all three keys. Corrupt Wasm and a corrupt dependency record each triggered a rebuild. The 0.07 s excludes runner setup and transfers.
+
+[CI #44](https://github.com/runinit/ariadyne-ui/actions/runs/52852238572) missed the gallery bundle cache, built the full release fixture and saved the new entry. The job took 325.56 s including setup and upload. Its 8,991,578-byte Wasm matched #43 exactly (SHA-256 prefix `72221021a42dc262`). Both docs apps reused their existing bundles for both base paths.
+
+For a sense of which edits could benefit, I compared the current input paths against the 100 first-parent diffs ending at `7389c92`. Of those, 57 left gallery inputs unchanged, 42 touched both gallery and docs inputs, and only one touched gallery inputs alone. This describes change patterns. Actual cache hits depend on branch scope, tool versions and cache lifetime. Pushes to `main` always force compilation.
+
+On [CI #42](https://github.com/runinit/ariadyne-ui/actions/runs/52835029853), the gallery checks finished at 367 s, well before the docs gate at 505 s. Speeding up gallery alone would have saved runner time only. On #43, bringing gallery below the last other gate at 274 s could have saved up to 148 s of elapsed time. This estimate holds the other jobs and queue times fixed.
+
+I rebuilt the shared library and gallery with warm third-party dependencies in the mirror. Each pair used Rust 1.98.0, fat LTO, size optimization and one codegen unit for the binary. Only the shared library's parallelism varied within a pair. Both settings passed the same 26 Chromium checks with zero skips on each CLI version.
+
+| Dioxus CLI | Library codegen units | Through library | Binary and link | Total with packaging | Wasm gzip -9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.7.10 (CI pin) | 1 | 88.14 s | 91.38 s | 185.88 s | 3,118,776 B |
+| 0.7.10 (CI pin) | 16 | 47.47 s | 99.35 s | 154.01 s | 3,217,475 B |
+| 0.7.12 | 1 | 82.69 s | 82.27 s | 171.42 s | 3,118,780 B |
+| 0.7.12 | 16 | 39.70 s | 90.68 s | 136.91 s | 3,217,574 B |
+
+With the CI pin, 16 units saved 31.87 s of elapsed time but used 257 instead of 221 CPU seconds (user plus system) and added 96.4 KiB gzip to the test fixture. Repeating the 0.7.12 pair in reverse order on four CPU cores took 193.68 s with one unit and 147.35 s with 16. Each setting produced identical Wasm hashes across the two CPU configurations. The compiler override was confined to the experiment.
+
 ### Optimizer experiment
 
 I built the release root in the mirror with an empty release target and `--require-wasm-opt`. Local dx 0.7.12 warned about the workspace's 0.7.10 pin. CI installs the matching CLI. The explicit Binaryen executable reported version 127. Sizes are bytes. Hashes are SHA-256 prefixes from the dx output and the staged release file.
