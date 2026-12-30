@@ -123,6 +123,8 @@ mod reading_trail;
 mod resizable;
 #[path = "tiers/primitives/resources.rs"]
 mod resources;
+#[path = "tiers/primitives/saved_view_picker.rs"]
+mod saved_view_picker;
 #[path = "tiers/primitives/scroll_area.rs"]
 mod scroll_area;
 #[path = "tiers/primitives/search_highlight.rs"]

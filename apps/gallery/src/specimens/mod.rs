@@ -183,6 +183,7 @@ specimens! {
     "reading-trail" => reading_trail,
     "resizable" => resizable,
     "ripple-distortion" => ripple_distortion,
+    "saved-view-picker" => saved_view_picker,
     "scroll-area" => scroll_area,
     "scroll-expand" => scroll_expand,
     "scroll-organism" => scroll_organism,

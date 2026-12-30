@@ -2,6 +2,65 @@
 import assert from "node:assert/strict";
 import { gallery } from "./gallery-fixture.mjs";
 
+async function selected(select, value) {
+  await select.locator(`option[value="${value}"]:checked`).waitFor({ state: "attached" });
+  assert.equal(await select.inputValue(), value);
+}
+
+gallery("saved-view-picker", async (page) => {
+  const normal = page.locator("#view-normal");
+  const stale = page.locator("#view-stale");
+  const form = page.locator("#view-form");
+  await selected(normal, "all");
+  await selected(stale, "");
+  assert.ok(await stale.locator("option:checked").isDisabled());
+  await normal.selectOption("ops");
+  await selected(normal, "ops");
+  assert.deepEqual(await form.evaluate((el) => {
+    el.reset();
+    return [...new FormData(el)];
+  }), []);
+  await selected(normal, "ops");
+  await selected(stale, "");
+
+  await page.locator("#view-custom").click();
+  await selected(normal, "");
+  await stale.selectOption("ops");
+  await selected(stale, "ops");
+  await selected(normal, "");
+  await normal.selectOption("all");
+  await selected(normal, "all");
+  await selected(stale, "ops");
+}, "saved-view-picker preserves controlled selection on form reset and isolates custom and stale views");
+
+gallery("saved-view-picker", async (page) => {
+  const declined = page.locator("#view-declined");
+  const request = page.locator("#view-request");
+  await selected(declined, "all");
+  assert.equal(await request.textContent(), "none");
+  await declined.evaluate((el) => {
+    el.add(new Option("Retired", "retired"));
+    el.value = "retired";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await selected(declined, "all");
+  assert.equal(await request.textContent(), "none");
+  await declined.selectOption("ops");
+  await request.filter({ hasText: /^ops$/ }).waitFor();
+  await selected(declined, "all");
+  await selected(page.locator("#view-normal"), "all");
+  const locked = page.locator("#view-disabled");
+  assert.ok(await locked.isDisabled());
+  await locked.evaluate((el) => {
+    el.value = "all";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await selected(locked, "ops");
+  assert.equal(await request.textContent(), "ops");
+  await selected(page.locator("#view-empty"), "");
+  assert.ok(await page.locator("#view-empty").isDisabled());
+}, "saved-view-picker restores a declined choice and disables locked or empty lists");
+
 function removal(page, id) {
   const group = id === "owner" ? "#filters-deferred" : "#filters-active";
   return page.locator(`${group} button[data-filter-id="${id}"]`);

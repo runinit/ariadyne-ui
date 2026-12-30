@@ -15503,7 +15503,23 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   }
 }
 
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+.v-block-saved-view-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
+
+.v-block-saved-view-picker > .v-native {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+}
+}
+
 }
 @layer cojeev-flow {
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
