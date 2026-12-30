@@ -160,23 +160,34 @@ def owned_marker(directory):
         return None
     return data
 
+SKIP_TARGET_DIRS = frozenset({
+    "deps", "build", "incremental", ".fingerprint",
+    "doc", "examples", "bundles", "dx", "tmp",
+})
+
+def iter_target_probe_dirs(target):
+    yield target
+    for child in target.iterdir():
+        if child.is_symlink() or not child.is_dir() or child.name in SKIP_TARGET_DIRS:
+            continue
+        yield child
+        for grandchild in child.iterdir():
+            if grandchild.is_symlink() or not grandchild.is_dir() or grandchild.name in SKIP_TARGET_DIRS:
+                continue
+            yield grandchild
+            for greatgrandchild in grandchild.iterdir():
+                if (greatgrandchild.is_symlink() or not greatgrandchild.is_dir()
+                        or greatgrandchild.name in SKIP_TARGET_DIRS):
+                    continue
+                yield greatgrandchild
+
 def has_active_cargo_lock(directory):
     target = directory / "target"
     if target.is_symlink() or not target.is_dir():
         return False
     lock_names = (".cargo-lock", ".cargo-build-lock")
-    probe_dirs = [target]
     try:
-        for child in target.iterdir():
-            if child.is_symlink() or not child.is_dir():
-                continue
-            probe_dirs.append(child)
-            try:
-                for grandchild in child.iterdir():
-                    if not grandchild.is_symlink() and grandchild.is_dir():
-                        probe_dirs.append(grandchild)
-            except OSError:
-                return True
+        probe_dirs = list(iter_target_probe_dirs(target))
     except OSError:
         return True
     for probe_dir in probe_dirs:
@@ -202,14 +213,8 @@ def latest_activity(directory, used):
     target = directory / "target"
     if not target.is_symlink() and target.is_dir():
         try:
-            latest = max(latest, target.stat().st_mtime)
-            for child in target.iterdir():
-                if child.is_symlink() or not child.is_dir():
-                    continue
-                latest = max(latest, child.stat().st_mtime)
-                for grandchild in child.iterdir():
-                    if not grandchild.is_symlink() and grandchild.is_dir():
-                        latest = max(latest, grandchild.stat().st_mtime)
+            for probe_dir in iter_target_probe_dirs(target):
+                latest = max(latest, probe_dir.stat().st_mtime)
         except OSError:
             return now
     return latest

@@ -58,7 +58,7 @@ jobs:
           cache=$(mktemp -d)
           trap 'rm -rf -- "$cache"' EXIT
           export ARIADYNE_MIRROR_ROOT="$cache"
-          mkdir -p "$cache"/{m-stale,m-budget,m-recent,m-locked,m-unmarked/target/debug,m-malformed,m-foreign,m-cargolock/target/debug,m-wasmlock/target/wasm-check/debug,.mount_test,other}
+          mkdir -p "$cache"/{m-stale,m-budget,m-recent,m-locked,m-unmarked/target/debug,m-malformed,m-foreign,m-cargolock/target/debug,m-wasmlock/target/wasm-check/debug,m-wasmtriple/target/wasm-check/wasm32-unknown-unknown/debug,.mount_test,other}
           stale_epoch=$(( $(date +%s) - 10 * 86400 ))
           budget_epoch=$(( $(date +%s) - 86400 ))
           recent_epoch=$(( $(date +%s) - 60 ))
@@ -70,9 +70,11 @@ jobs:
           printf '{"sourceRoot":"/tmp/foreign-checkout","hash":"wrong","lastUsedEpoch":%s}\n' "$stale_epoch" > "$cache/m-foreign/.ariadyne-mirror.json"
           printf '{"sourceRoot":"/tmp/cargo-checkout","hash":"cargolock","lastUsedEpoch":%s}\n' "$stale_epoch" > "$cache/m-cargolock/.ariadyne-mirror.json"
           printf '{"sourceRoot":"/tmp/wasm-checkout","hash":"wasmlock","lastUsedEpoch":%s}\n' "$stale_epoch" > "$cache/m-wasmlock/.ariadyne-mirror.json"
+          printf '{"sourceRoot":"/tmp/wasmtriple-checkout","hash":"wasmtriple","lastUsedEpoch":%s}\n' "$stale_epoch" > "$cache/m-wasmtriple/.ariadyne-mirror.json"
           : > "$cache/m-cargolock/target/debug/.cargo-build-lock"
           : > "$cache/m-wasmlock/target/wasm-check/debug/.cargo-lock"
-          touch -d '10 days ago' "$cache"/{m-stale,m-locked,m-unmarked,m-unmarked/target,m-unmarked/target/debug,m-malformed,m-foreign,m-cargolock,m-cargolock/target,m-cargolock/target/debug,m-wasmlock,m-wasmlock/target,m-wasmlock/target/wasm-check,m-wasmlock/target/wasm-check/debug,.mount_test,other}
+          : > "$cache/m-wasmtriple/target/wasm-check/wasm32-unknown-unknown/debug/.cargo-build-lock"
+          touch -d '10 days ago' "$cache"/{m-stale,m-locked,m-unmarked,m-unmarked/target,m-unmarked/target/debug,m-malformed,m-foreign,m-cargolock,m-cargolock/target,m-cargolock/target/debug,m-wasmlock,m-wasmlock/target,m-wasmlock/target/wasm-check,m-wasmlock/target/wasm-check/debug,m-wasmtriple,m-wasmtriple/target,m-wasmtriple/target/wasm-check,m-wasmtriple/target/wasm-check/wasm32-unknown-unknown,m-wasmtriple/target/wasm-check/wasm32-unknown-unknown/debug,.mount_test,other}
           touch -d '1 day ago' "$cache/m-budget"
           exec 10>>"$cache/.m-locked.lock"
           flock -s 10
@@ -80,18 +82,23 @@ jobs:
           flock -x 11
           exec 12>>"$cache/m-wasmlock/target/wasm-check/debug/.cargo-lock"
           flock -s 12
+          exec 13>>"$cache/m-wasmtriple/target/wasm-check/wasm32-unknown-unknown/debug/.cargo-build-lock"
+          flock -x 13
           tools/mirror.sh true
           [[ ! -e "$cache/m-stale" && -d "$cache/m-budget" ]]
           ARIADYNE_MIRROR_MAX_GB=0 tools/mirror.sh true
           [[ ! -e "$cache/m-budget" && -f "$cache/.m-locked.lock" ]]
-          for dir in m-recent m-locked m-unmarked m-malformed m-foreign m-cargolock m-wasmlock .mount_test other; do
+          for dir in m-recent m-locked m-unmarked m-malformed m-foreign m-cargolock m-wasmlock m-wasmtriple .mount_test other; do
             test -d "$cache/$dir"
           done
           test -d "$cache/m-unmarked/target/debug"
           # Releasing Cargo's lock (leaving .cargo-build-lock on disk) must allow eviction.
           exec 11>&-
           tools/mirror.sh true
-          [[ ! -e "$cache/m-cargolock" && -d "$cache/m-wasmlock" ]]
+          [[ ! -e "$cache/m-cargolock" && -d "$cache/m-wasmlock" && -d "$cache/m-wasmtriple" ]]
+          exec 13>&-
+          tools/mirror.sh true
+          [[ ! -e "$cache/m-wasmtriple" && -d "$cache/m-wasmlock" ]]
           exec 10>&- 12>&-
       - name: Clippy (native)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
