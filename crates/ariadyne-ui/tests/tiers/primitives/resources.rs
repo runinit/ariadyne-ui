@@ -112,6 +112,30 @@ fn empty_collection_and_no_selection_leave_the_caller_placeholder_visible() {
 }
 
 #[test]
+fn an_external_filter_can_hide_all_records_without_emptying_the_source() {
+    let html = render(|| {
+        rsx! {
+            RecordsWorkspace {
+                title: "Teams", search_id: "team-search",
+                records: Vec::<RecordSummary>::new(), has_active_filters: true,
+                query: "", on_query_change: |_| {},
+                selected_id: Some("design".to_string()), on_select: |_| {},
+                p { "Draft for Design Ops" }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            "No matching records",
+            "Selection outside results",
+            "Draft for Design Ops",
+        ],
+    );
+    assert_lacks(&html, &["No records yet", "Clear search"]);
+}
+
+#[test]
 fn preset_inherits_on_the_server_before_browser_storage_is_available() {
     let html = render(|| {
         let choice = use_persisted_preset("seats", |_| Some(PresentationPreset::default()));

@@ -2,7 +2,7 @@
 
 The first slice helps an administrator find a team, inspect its allocation and change a limit without losing a draft. Open **Resources** on `/workflows` in the docs app. Search for `ops`, open **Platform Ops** and edit the limit. Try another team, a different palette and **Compact ledger**. The editor retains a draft for each team. Reloading restores the layout only. The four teams are sample data. **Apply limit** changes state in this tab.
 
-This work starts at `006f316a`. The [inventory](INVENTORY.md) covers the 172 TSX files under [Cojeev UI at 81f1bc03](https://github.com/luv-jeri/cojeev-ui/tree/81f1bc0331189b3d9729ed63609752332074228c/registry/cojeev/ui). The extensions here stay separate. The base [blocks](../crates/ariadyne-ui/src/blocks/mod.rs) cover login, orders, a form wizard, dashboard and virtual watchlist. The [theme resolver](../crates/ariadyne-ui/src/theme/scope.rs) already handles nested scopes, checked palettes, saved preferences and presentation axes. [Market roles](../crates/ariadyne-ui/src/theme/spec.rs) and [role-specific surfaces](../crates/ariadyne-ui/src/surface.rs) remain intact. All twelve components and both blocks use Dioxus 0.7.10 and need only the `primitives` feature. The three workflows add no network client, animation loop, dependency or global default.
+This work starts at `006f316a`. The [inventory](INVENTORY.md) covers the 172 TSX files under [Cojeev UI at 81f1bc03](https://github.com/luv-jeri/cojeev-ui/tree/81f1bc0331189b3d9729ed63609752332074228c/registry/cojeev/ui). The extensions here stay separate. The base [blocks](../crates/ariadyne-ui/src/blocks/mod.rs) cover login, orders, a form wizard, dashboard and virtual watchlist. The [theme resolver](../crates/ariadyne-ui/src/theme/scope.rs) already handles nested scopes, checked palettes, saved preferences and presentation axes. [Market roles](../crates/ariadyne-ui/src/theme/spec.rs) and [role-specific surfaces](../crates/ariadyne-ui/src/surface.rs) remain intact. All thirteen components and three blocks use Dioxus 0.7.10 and need only the `primitives` feature. The three workflows add no network client, animation loop, dependency or global default.
 
 ## First slice
 
@@ -57,12 +57,28 @@ For the diagram and border, change `replay_key` to a new positive integer to req
 
 The shortlist excludes a second dock, terminal, marquee and circular chart. Existing components already cover those jobs. A magnifier needs a keyboard-accessible inspection task first. A dotted world map would need a vetted geographic dataset and an equivalent location list. A flight card belongs in an application until a second workflow needs the same contract.
 
+## Fourth slice · Saved views and applied filters
+
+In [Resources](../apps/docs/src/workflows/resources.rs), choose **Operations at capacity**. The workspace shows Platform Ops. Removing **Search: Ops** keeps the capacity filter. Type `Plat` and choose **Save as My view**. Select **All teams**, change the layout, then choose **My view** to restore both criteria. Editing them offers **Replace My view**. **Forget My view** drops only the saved combination. The active filters, selected team and drafts stay put. This example keeps one custom view in memory until reload. Only the layout ID goes into the preset store.
+
+| Addition and gallery selector | Contract |
+| --- | --- |
+| [`ui::AppliedFilters` and `AppliedFilter`](../crates/ariadyne-ui/src/ui/applied_filters.rs) · `?only=applied-filters` | A named list of removal buttons for a short set of criteria. The caller updates the list by key and can decline a request. Enter, Space, Delete and Backspace remove one criterion. Modified Delete and Backspace events leave the list intact. Holding Enter, Delete or Backspace never removes a second filter. Locked items stay visible. With two or more removable items, an optional **Clear all** callback lets the caller clear the removable set. After removal, focus proceeds to the next enabled item, the preceding one or the supplied search field. Deferred approval respects focus moved elsewhere. |
+| [`blocks::SavedViewPicker`](../crates/ariadyne-ui/src/blocks/saved_view_picker.rs) · `?only=saved-view-picker` | Pair a visible label with a controlled `NativeSelect` and optional caller actions. Pass a short `RecordSummary` catalog and `selected_id`. Missing, invalid or duplicate keys resolve to **Custom**. The caller maps a valid selection to application data. A native choice made before hydration is offered to the caller on mount. A declined change and a native form reset preserve the controlled choice. The select contributes no form field. |
+
+The [pinned TagGroup](https://github.com/DioxusLabs/components/blob/8db95e8d6e024f3181547100ba74724db0793780/primitives/src/tag_group.rs#L196-L302) tracks removed items internally. Removing an unselected tag can leave its selection callback silent. Filters need a single key and caller consent, so each criterion uses the existing `Button` with native focus and activation. `MultiSelect` remains available for choosing options.
+
+[`RecordsWorkspace`](../crates/ariadyne-ui/src/blocks/resources.rs) accepts an optional `has_active_filters` flag for criteria applied before text search. When the last team leaves **At capacity**, the workspace announces **No matching records** and keeps its inspector. Unfiltered empty collections still announce **No records yet**. Only committed limits affect results. See the [compiling example](../crates/ariadyne-ui/tests/doc_snippets.rs) and [hydration fixture](../apps/gallery/src/hydration_app.rs).
+
 ## Research and provenance
 
 Three separate investigations covered missing UI, composed workflows and presentation. These are behavioural references for original Rust, CSS and example data. Links to immutable repository licenses identify the codebases checked on 2026-12-29. Documentation pages are live. Their text, demo data, images, icons, styles and source files were excluded from this implementation.
 
 | Primary reference | What informed the extensions | Repository license checked |
 | --- | --- | --- |
+| [React Aria TagGroup](https://react-aria.adobe.com/TagGroup) | Separate removing an item from selecting one. ARIADYNE uses ordinary buttons in a short list. | [Apache-2.0, 5b5b089](https://github.com/adobe/react-spectrum/blob/5b5b089cd856dbf76a2b893fb75a588fb381838c/LICENSE) |
+| [PatternFly Toolbar](https://www.patternfly.org/components/toolbar/) | Keep active criteria visible above the results and offer a way to clear them together. | [MIT, © 2019 Red Hat, Inc., e0fedb7](https://github.com/patternfly/patternfly-react/blob/e0fedb748b45c72799a8806150657a383f43cf0a/LICENSE) |
+| [React-admin saved queries](https://marmelab.com/react-admin/FilteringTutorial.html#saved-queries-let-users-save-filter-and-sort) | Name a reusable combination of filters. The application decides which values to keep and for how long. | [MIT, © 2016–present Francois Zaninotto, Marmelab, c197790](https://github.com/marmelab/react-admin/blob/c197790410ba36ca98335babdf8faf436c66b67a/LICENSE.md) |
 | [Mantine Highlight](https://mantine.dev/core/highlight/) and [colour scheme storage](https://mantine.dev/theming/color-schemes/) | Mark matching text in place and give stored choices their own key. ARIADYNE limits matching to the literal rules above. | [MIT, © 2021 Vitaly Rtishchev, 9c1cdf6](https://github.com/mantinedev/mantine/blob/9c1cdf60622a27f69e591c21a511682977e32490/LICENSE) |
 | [React Aria Meter](https://react-aria.adobe.com/Meter), [WAI meter pattern](https://www.w3.org/WAI/ARIA/apg/patterns/meter/) and [HTML meter](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter) | Use a bounded scalar, accessible name and human-readable units. Prefer the browser's native semantics. | [Adobe React Spectrum, Apache-2.0, 5b5b089](https://github.com/adobe/react-spectrum/blob/5b5b089cd856dbf76a2b893fb75a588fb381838c/LICENSE) |
 | [Carbon data table guidance](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines) | Keep collection search visible and place actions for a selected record in context. | [Carbon, Apache-2.0, 0498705](https://github.com/carbon-design-system/carbon/blob/049870581654d0e38b3ad06c6c45bd99a9da8ede/LICENSE) |
@@ -84,16 +100,19 @@ Run from this checkout after installing the locked tooling with `npm --prefix to
 
 ```sh
 export ARIADYNE_MIRROR_ROOT="$HOME/.cache/cj-exp"
-just mirror cargo test -p ariadyne-ui --locked --no-default-features --features primitives --lib --test meter --test search_highlight --test resources --test doc_snippets
-just mirror cargo test -p ariadyne-ui --locked --no-default-features --features primitives --test color_swatch --test color_swatch_picker --test color_field --test color_contrast --test rating
-just mirror cargo test -p ariadyne-ui --locked --no-default-features --features primitives --test activity_calendar --test code_comparison --test annotated_text --test border_beam --test circuit_board
+just mirror just quick applied-filters
+just mirror just quick saved-view-picker
+just mirror just quick resources
+just mirror just smoke --fast applied-filters saved-view-picker
+just mirror just dev hydration --profile=release-fast --smoke
 just mirror just check
-just mirror just docs-build-fast
-DOCS_REQUIRED=1 DOCS_PUBLIC_DIR="$(tools/mirror.sh --path)/target/dx/docs/release/web/public" node --test tools/perf/test/{resources,feedback,releases}.test.mjs
-just mirror dx build --package gallery --web --profile release-fast --debug-symbols false
-GALLERY_PUBLIC_DIR="$(tools/mirror.sh --path)/target/dx/gallery/release/web/public" node --test tools/perf/test/{feedback,releases}.gallery.mjs
+just mirror just check-features
+just mirror just check-snippets
+just mirror just verify --profile=release
+just mirror just wasm-budget --json
 ```
 
+* [View scenarios](../tools/perf/test/views.gallery.mjs) exercise controlled refusal, native reset, locked and stale keys, and focus after removals. Both new smoke selectors share the Resources suite. Test custom views through live theme changes, tab changes and reload. Verify that wrapping a 90-character label stays inside the button at 320px. The [hydration check](../tools/perf/test/ssr_hydration.test.mjs) must retain the original picker, filter list and focused search draft and apply a pre-Wasm view change. When both change before hydration, preserve the pending text and its selection. Investigate growth over 1 KiB gzip per stylesheet from `872558e`.
 * [Native contracts](../crates/ariadyne-ui/tests/tiers/primitives/resources.rs) cover a second use case with licence seats, filtered and empty results, current key, overrides, zero, full and over-capacity readings, and inherited layout in server markup. The [docs route test](../apps/docs/src/tests.rs) exercises the composed workflow.
 * [Chromium scenarios](../tools/perf/test/resources.test.mjs) exercise real filtering, keyboard selection, clearing, validation, applying a limit, independent drafts, reload, fallback, denied storage and live overrides. Require nonzero passes, no skips or page errors, preserved input node, value, focus and selection, no horizontal overflow at 390px and 320px, and 44px touch targets. Run axe on the visible workspace in light, dark and touch contexts. Automated checks alone cannot certify accessibility.
 * [Feedback scenarios](../tools/perf/test/feedback.test.mjs) cover keyboard focus, swatch selection, native input validation, both sides of the 4.5 threshold, the form payload, controlled clear, receipt and edit, forced colors, live scope changes and 320px and 390px touch. [Isolated gallery scenarios](../tools/perf/test/feedback.gallery.mjs) exercise disabled choices, RTL navigation and native form resets. Keep the same geometry, axe and no-skip criteria for the new workflow. Check the seven components across both batches without adding idle work. Investigate any second-batch increase above 1 KiB gzip per stylesheet relative to `15ce67c7`.
@@ -129,34 +148,9 @@ The combined workspace passed 1,335 tests in 292.48 seconds, with one existing i
 
 For in-page latency, alternate `#fff` and `#123456` and wait for the contrast class and preview ink to match. In Releases toggle **Changes only** and wait for three or eight rows. Measure from the input or click event to the first animation frame with the expected DOM. Discard two warm-ups, then take the 19th of 20 sorted values. The 95th percentiles on this machine were 13.4 ms and 13.1 ms for the survey at 1280×844 and 390×844 respectively, and 13.4 ms for both release views. The narrow run used Chromium touch emulation. These small local fixtures do not establish device latency or large-file throughput.
 
-### Integration dependency for radio groups
+### Radio group regressions on the original branch
 
-On the expansion base, run the five [Feedback gallery tests](../tools/perf/test/feedback.gallery.mjs) separately. The field and basic palette tests pass. Three checks reproduce shared `RadioGroup` behavior.
-
-* After a pointer selection in **Unselected**, focus **Reset defaults** and press Tab. Focus stops on the group root instead of the selected star.
-* Resetting the rating form leaves the visible controlled score at four but drops `score=4` from `FormData`. The uncontrolled RTL score correctly returns to three.
-* Resetting the palette form leaves Grove visibly checked but drops `accent=#367660` from `FormData`.
-
-The required shared fixes are in `f20a768316d1ec48d304c23cabc5d01abe85bd83`. In `src/ui/radio_group.rs` the mousedown flag now compares target with current target, and Wasm sets `initial_checked` alongside `checked`. The normal gallery build uses the unchanged older implementation. A separate disposable build with only those two changes passed all five Feedback and all five [Releases gallery tests](../tools/perf/test/releases.gallery.mjs), with zero skips in 5.43 seconds. Keep both changes during integration and rerun the tests after migrating the actual APIs. No component-level workaround or skipped case was added.
-
-## Integration with 10C-2 and 10D
-
-The branch keeps the test layout and toolchain of `006f316a`. Shared changes are additive in `src/ui/mod.rs`, `src/blocks/mod.rs`, theme exports, gallery specimens, the workflow tab, `styles/order.txt` and the two generated bundles. Merge the source registrations and run `just css` again if a stylesheet conflicts. Apply `ColorSwatch` before the picker and field, and `BorderBeam` before `CircuitBoard`. Both trace components share the same private replay hook and visibility checks.
-
-1. For 10C-2, remove the thirteen new standalone `[[test]]` entries in `crates/ariadyne-ui/Cargo.toml`. Move `tests/{search_highlight,meter,resources,color_swatch,color_swatch_picker,color_field,color_contrast,rating,activity_calendar,annotated_text,border_beam,circuit_board,code_comparison}.rs` under `tests/tiers/primitives/`, replace `mod common;` with `use crate::common;`, and register one `#[path = "tiers/primitives/<name>.rs"] mod <name>;` per file in `tests/tier_primitives.rs`. Confirm `just quick --list` finds all thirteen hyphenated names and library unit module `preset-selection`. Both block contracts run under `resources`. Keep `doc_snippets` standalone.
-2. Add the following entries to the 10C-2 `suites` object in `tools/smoke-run.mjs`. Each matching docs suite runs once even when several aliases match.
-
-   ```js
-   resources: [[["resources", "search-highlight", "meter", "records-workspace", "capacity-inspector"]]],
-   feedback: [[["feedback", "color-swatch", "color-swatch-picker", "color-field", "color-contrast", "rating"]]],
-   releases: [[["releases", "activity-calendar", "annotated-text", "border-beam", "circuit-board", "code-comparison"]]],
-   ```
-
-   Run `node tools/smoke-run.mjs --validate-only resources search-highlight meter records-workspace capacity-inspector feedback color-swatch color-swatch-picker color-field color-contrast rating releases activity-calendar annotated-text border-beam circuit-board code-comparison`, then run the same selectors against a verified docs build with `just smoke`. Keep `DOCS_REQUIRED=1` and the TAP no-skip guard. The [shared fixture](../tools/perf/test/workflow-fixture.mjs) opens `/workflows` through `wf-tab-{resources,feedback,releases}` and targets the corresponding `data-testid` on the visible panel. Component selectors match their `data-slot`. Text inputs use `#resource-search`, `#resource-limit` and `#feedback-hex`. Run `feedback.gallery.mjs` and `releases.gallery.mjs` separately against the gallery. During 10D integration, list both explicitly in gallery verification. The docs-only registry, `verify-run.mjs` and `justfile` do not discover `*.gallery.mjs` and the existing `perf-gallery` CI invocation names only `phase92_corrections.test.mjs`.
-3. In the 10D explicit CSS tier map, put `meter`, `search-highlight`, `color-contrast`, `color-field`, `color-swatch`, `color-swatch-picker`, `rating`, `annotated-text`, `activity-calendar`, `border-beam`, `circuit-board` and `code-comparison` alongside `blocks` in `primitives`. Preserve the picker and rating overrides in the same cascade layer as the base radio states. Rebuild via `just css`.
-4. Keep all twelve gallery entries in the full list in `apps/gallery/src/specimens/mod.rs`. The focused list, a matching specimen feature in `apps/gallery/Cargo.toml`, and an exercised entry in `tools/dev-specimen.mjs` are all needed for isolated `just dev` support. This branch provides the full gallery.
-5. On 10D at `43a031c9`, drop the `TextDirection` to `RadioGroupDirection` conversion. The shared group resolves `Direction` from context when `dir` is absent. Update the picker and rating to `RadioGroup.value: Controlled<Option<String>>` and `on_value_change: Callback<Option<String>>`. Treat a controlled empty value as no selection and reserve omission for local state. For the public rating, map zero to controlled empty and a cleared callback to zero. Keep an unlisted color unchecked. Recheck named payloads, disabled choices, and resets to both an empty rating and a nonzero default.
-6. Port the hex draft, resource search and quota editor to `Input.value: Controlled<String>`. Preserve an explicit empty string. Use `controlled::use_controlled_resettable` and `form::use_form_reset` for composites. Verify reset and cancellation before removing local reset handling. Keep the records inspector controlled when its selection is empty. Exercise absent and saved layout IDs, focused drafts, read-only results and instance isolation in the real hydration fixture. Add the release calendar and diff to hydration checks, with resting traces on both renders. This branch only establishes server markup and client rendering separately.
+On `006f316a`, forward Tab after pointer use stopped at the group root. Resetting a controlled rating or palette also lost the checked value in `FormData`. Wave 10D corrected the mousedown target check and added `initial_checked` in `f20a768`. The integrated [Feedback gallery tests](../tools/perf/test/feedback.gallery.mjs) exercise all three cases.
 
 ## Integrated on Wave 10D (`track-expansion-integration`)
 
@@ -193,13 +187,49 @@ Measured in short mirror `m-50358057` with Rust `1.98.0`, Dioxus `0.7.10` (`dx 0
 | `core-minimal` | 742,640 / 320,438 (`+12 B`) | 564,898 / 82,960 |
 | `primitives-blocks-login` | 900,612 / 379,875 (`-19 B`) | 466,764 / 67,320 |
 
+## Fourth slice integration and measurements
+
+This slice builds on `872558e` after the Wave 10D integration. The 172-entry Cojeev inventory, Cargo dependencies and existing theme defaults are unchanged. Both controls compile with only `primitives`. Their server tests share [the primitives test binary](../crates/ariadyne-ui/tests/tier_primitives.rs). The [CSS tier map](../tools/css.py) assigns `applied-filters` to that tier. The picker uses the existing blocks stylesheet.
+
+The full gallery exposes `?only=applied-filters` and `?only=saved-view-picker`. Both [smoke aliases](../tools/smoke-run.mjs) run Resources once. The local release runner discovers [views.gallery.mjs](../tools/perf/test/views.gallery.mjs) alongside Feedback and Releases. The hosted job at `e3cd555` lists only those two older suites. The integration owner should include `tools/perf/test/*.gallery.mjs` there.
+
+Local release measurements used Rust 1.98.0, Dioxus 0.7.10, `dx` 0.7.12, Node 26.15.1 and Chromium 159.0.8154.58. The CLI flagged the version mismatch. The builds completed without `wasm-opt`. Root docs, embed and gallery Wasm measured 1,937,589, 2,295,230 and 3,055,439 bytes respectively at gzip level 9.
+
+| Stylesheet | Base raw / gzip | Fourth slice raw / gzip | Change |
+| --- | ---: | ---: | ---: |
+| Full | 917,960 / 141,415 | 918,746 / 141,616 | +786 / +201 |
+| Primitives | 552,283 / 86,635 | 553,069 / 86,822 | +786 / +187 |
+
+Bytes above use Python gzip level 9 with zlib-ng 1.3.1 for both `872558e` and this slice. GNU gzip 1.15 with `gzip -9` on stdin gave +200 and +177 bytes respectively. Both methods put each stylesheet below the 1 KiB growth budget.
+
+The three `just wasm-budget --json` release examples omit both new controls. These are whole-app sizes in bytes without `wasm-opt`. The last column compares gzip level 9 with the Wave 10D integration measurements above.
+
+| Consumer | Wasm raw / gzip | CSS raw / gzip | Gzip change, Wasm / CSS |
+| --- | ---: | ---: | ---: |
+| `primitives-minimal` | 749,363 / 322,439 | 467,349 / 67,433 | -3 / +113 |
+| `core-minimal` | 742,634 / 320,490 | 565,483 / 83,073 | +52 / +113 |
+| `primitives-blocks-login` | 900,598 / 379,859 | 467,349 / 67,433 | -16 / +113 |
+
+In **Resources**, alternate **Operations at capacity** and **All teams** on four teams. Time the native change event to the first animation frame with the expected view key, query, filter count, result count and original limit input. After two warmups, 20 changes per viewport gave median / p95 of **12.9 / 15.8 ms** at 1280px and **12.0 / 14.1 ms** at 390px with touch and reduced motion. This local measurement covers DOM readiness. Physical-device latency and final screen paint can differ.
+
+The saved-view example kept a 120 GB draft while the committed allocation stayed at 80 GB. Light and dark geometry checks at 1280, 390 and 320px found no horizontal page overflow. The mobile controls met 44px in both dimensions. Axe found no violations in the restored desktop and mobile views across 24 passing rules each.
+
+| Gate | Result |
+| --- | --- |
+| `just check-features` | Seven native and seven Wasm configurations passed in 288.94 s. |
+| `cargo test -p ariadyne-ui --locked --no-default-features --features primitives --lib --tests` | 631 passed in 31.51 s, none ignored. |
+| `just check-snippets` | 96 passed in 213.05 s across primitives (15), core (17), overlays (19), charts (21) and all features (24). |
+| `just verify --profile=release` | All eight stages passed after resume. Root smoke 42/42, hydration 8/8, release regression 149/149 and Pages smoke 42/42. No skips. |
+| Focused browser coverage inside the release suite | Resources 10/10 and the isolated views gallery 5/5. Both existing Feedback and Releases galleries passed all five cases each. |
+
+The initial release regression run timed out once while waiting for ArrowRight to scroll the archive in the existing ActivityCalendar specimen. The unchanged check passed in five isolated runs and the sequence succeeded on 40 fresh pages. `just verify --profile=release --resume` verified the earlier six stages, reran the full regression suite in 205.23 s and completed Pages smoke. The timeout's cause remains unconfirmed.
+
 ## Prioritized follow-up
 
 | Priority | Next addition and value | Dependency, risk and acceptance |
 | --- | --- | --- |
-| 1 | Reusable applied filters and a saved-view picker for the same records workspace | Revisit [pinned TagGroup removal](https://github.com/DioxusLabs/components/blob/8db95e8d6e024f3181547100ba74724db0793780/primitives/src/tag_group.rs#L196-L302). Unselected removal can bypass selection changes. Require a reliable removal callback before wrapping. Test Delete, Backspace, focus after removal and stale saved view keys. |
-| 2 | Bulk selection summary and action bar for records and tables | Wait for 10D controlled-empty conventions. Separate visible results from all matching records. Test filtering, pagination, disabled records, keyboard cancellation and explicit confirmation of scope. Keep execution with the caller. |
-| 3 | Preset import and preview for branded admin workspaces | First verify hydration, nested modes, portal inheritance and role contrast with a second app. Validate IDs and use typed theme inputs. Reject unsupported data without replacing a good choice. Benchmark startup before introducing any catalog. |
-| 4 | Capacity trend and threshold review block | Reuse the optional chart tier and bound sample count. Keep a text summary under `primitives`. Require keyboard inspection, equivalent tabular data, no live-region spam and zero idle frames after updates settle. |
-| 5 | Branded survey preset for customer-support and fulfillment teams | Extract a public block only after a second workflow needs the same survey structure. Test localized score labels, keyboard review and response edits without storing customer data. |
-| 6 | Continuous color editing for design tools | Require a use case beyond short palettes. Evaluate the pinned HSV area, lossless conversion, non-drag alternatives, gamut limits, keyboard parity and incremental Wasm cost before taking another dependency. |
+| 1 | Bulk selection summary and action bar for records and tables | Use the 10D controlled-empty conventions. Separate visible results from all matching records. Test filtering, pagination, disabled records, keyboard cancellation and explicit confirmation of scope. Keep execution with the caller. |
+| 2 | Preset import and preview for branded admin workspaces | First verify hydration, nested modes, portal inheritance and role contrast with a second app. Validate IDs and use typed theme inputs. Reject unsupported data without replacing a good choice. Benchmark startup before introducing any catalog. |
+| 3 | Capacity trend and threshold review block | Reuse the optional chart tier and bound sample count. Keep a text summary under `primitives`. Require keyboard inspection, equivalent tabular data, no live-region spam and zero idle frames after updates settle. |
+| 4 | Branded survey preset for customer-support and fulfillment teams | Extract a public block only after a second workflow needs the same survey structure. Test localized score labels, keyboard review and response edits without storing customer data. |
+| 5 | Continuous color editing for design tools | Require a use case beyond short palettes. Evaluate the pinned HSV area, lossless conversion, non-drag alternatives, gamut limits, keyboard parity and incremental Wasm cost before taking another dependency. |

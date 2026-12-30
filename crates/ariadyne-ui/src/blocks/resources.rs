@@ -43,6 +43,9 @@ pub fn RecordsWorkspace(
     search_id: String,
     /// Current collection in display order.
     records: ReadSignal<Vec<RecordSummary>>,
+    /// Whether the caller already filtered the collection before passing it here.
+    #[props(default)]
+    has_active_filters: ReadSignal<bool>,
     /// Literal filter, shared by matching and highlighting.
     query: ReadSignal<String>,
     /// Receives the edited query, including the empty string on clear.
@@ -62,7 +65,7 @@ pub fn RecordsWorkspace(
         .filter(|record| matches_search(&record.label, &filter))
         .collect();
     let summary = match results.len() {
-        0 if filter.is_empty() => "No records yet".to_string(),
+        0 if filter.is_empty() && !has_active_filters() => "No records yet".to_string(),
         0 => "No matching records".to_string(),
         1 => "1 result".to_string(),
         count => format!("{count} results"),

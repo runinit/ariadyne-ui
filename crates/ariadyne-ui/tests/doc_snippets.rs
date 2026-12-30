@@ -1025,6 +1025,52 @@ fn wave_10d_chart_selector_reads_shared_disabled_signal() {
 }
 
 #[test]
+fn saved_views_and_applied_filters_share_the_query_under_primitives() {
+    use ariadyne_ui::blocks::{RecordSummary, SavedViewPicker};
+    use ariadyne_ui::ui::{AppliedFilter, AppliedFilters, Input};
+
+    let html = common::render(|| {
+        let mut query = use_signal(|| "Ops".to_string());
+        let current = use_memo(move || match query.read().as_str() {
+            "" => Some("all".to_string()),
+            "Ops" => Some("ops".to_string()),
+            _ => None,
+        });
+        let filters = use_memo(move || {
+            let text = query.read();
+            if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![AppliedFilter::new("query", format!("Search: {text}"))]
+            }
+        });
+        rsx! {
+            SavedViewPicker {
+                select_id: "team-view", label: "Team view",
+                views: vec![RecordSummary::new("all", "All teams"), RecordSummary::new("ops", "Operations")],
+                selected_id: current,
+                on_select: move |id: String| query.set(if id == "ops" { "Ops".into() } else { String::new() }),
+            }
+            AppliedFilters {
+                label: "Filters", items: filters, return_focus_id: "teams",
+                on_remove: move |_| query.set(String::new()),
+            }
+            Input { id: "teams", aria_label: "Search teams", value: query,
+                oninput: move |ev: FormEvent| query.set(ev.value()) }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"for="team-view""#,
+            "Operations",
+            r#"aria-label="Remove Search: Ops""#,
+            r#"value="Ops""#,
+        ],
+    );
+}
+
+#[test]
 fn wave_10d_expansion_primitives_snippet() {
     use ariadyne_ui::Controlled;
     use ariadyne_ui::blocks::{CapacityInspector, RecordSummary, RecordsWorkspace};

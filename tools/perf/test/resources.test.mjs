@@ -9,10 +9,134 @@ const inspector = '[data-slot="capacity-inspector"]';
 const meter = '[data-slot="meter"]';
 const search = "#resource-search";
 const limit = "#resource-limit";
+const view = "#resource-view";
+const filters = '[data-slot="applied-filters"]';
+const removeQuery = `${filters} [data-filter-id="query"]`;
+const removeFull = `${filters} [data-filter-id="full"]`;
+
+async function assertView(page, id, query, records) {
+  await page.locator(`${view} option[value="${id}"]:checked`).waitFor({ state: "attached" });
+  assert.equal(await page.locator(view).inputValue(), id);
+  assert.equal(await page.locator(search).inputValue(), query);
+  assert.deepEqual(await page.locator(`${workspace} [data-record-id]`).evaluateAll((rows) =>
+    rows.map((el) => el.dataset.recordId)), records);
+}
 
 describe("Resources", () => {
   const { run, show, audit, checkTouchTargets, scope } =
     workflowFixture("resources", `${workspace} ${inspector} ${meter}`);
+
+  test("applied-filters removes a single criterion or clears all and leaves the draft mounted", (t) =>
+    run(t, async (page) => {
+      const picker = page.locator(view);
+      const draft = page.locator(limit);
+      await draft.fill("123.");
+      const original = await draft.elementHandle();
+      await picker.press("End");
+      await assertView(page, "full-ops", "Ops", ["platform"]);
+      assert.ok(await page.getByText("Selection outside results", { exact: false }).isVisible());
+      assert.ok(await page.getByRole("button", { name: "Remove Search: Ops" }).isVisible());
+      await page.emulateMedia({ forcedColors: "active" });
+      assert.ok(await picker.evaluate((el) => el.matches(":focus-visible") && getComputedStyle(el).appearance === "auto"));
+      await page.locator(removeQuery).press("Delete");
+      await assertView(page, "full", "", ["platform"]);
+      await page.locator(`${removeFull}:focus`).waitFor();
+      assert.ok(await page.locator(removeFull).evaluate((el) =>
+        el.matches(":focus-visible") && parseFloat(getComputedStyle(el).outlineWidth) >= 2));
+      await page.keyboard.press("Backspace");
+      await page.locator(`${search}:focus`).waitFor();
+      await assertView(page, "all", "", ["design", "media", "platform", "archive"]);
+      await picker.selectOption("full-ops");
+      await page.locator(removeFull).press("Space");
+      await assertView(page, "ops", "Ops", ["design", "platform"]);
+      await page.locator(`${removeQuery}:focus`).waitFor();
+      await picker.selectOption("full-ops");
+      await page.locator(`${filters} [data-part="clear-all"]`).press("Enter");
+      await page.locator(`${search}:focus`).waitFor();
+      assert.ok(await page.locator(filters).isHidden());
+      await assertView(page, "all", "", ["design", "media", "platform", "archive"]);
+      assert.ok(await draft.evaluate((el, old) => el === old, original));
+      assert.equal(await draft.inputValue(), "123.");
+      assert.ok(await page.getByTestId("save-limit").isDisabled());
+    }));
+
+  test("saved-view-picker saves, replaces and forgets custom filters only in this session", (t) =>
+    run(t, async (page) => {
+      const picker = page.locator(view);
+      const save = page.getByTestId("resource-save-view");
+      assert.ok(await save.isDisabled());
+      await picker.selectOption("full");
+      await page.locator(search).fill("Plat");
+      await assertView(page, "", "Plat", ["platform"]);
+      await save.click();
+      await assertView(page, "mine", "Plat", ["platform"]);
+      await picker.selectOption("ops");
+      await assertView(page, "ops", "Ops", ["design", "platform"]);
+      await page.getByTestId("wf-tab-feedback").click();
+      await page.getByTestId("wf-tab-resources").click();
+      await picker.selectOption("mine");
+      await assertView(page, "mine", "Plat", ["platform"]);
+      assert.ok(await page.locator(removeFull).isVisible());
+      await page.locator(removeFull).click();
+      await page.locator(search).fill("Café");
+      await assertView(page, "", "Café", ["archive"]);
+      assert.equal(await save.textContent(), "Replace My view");
+      await save.click();
+      await picker.selectOption("all");
+      await picker.selectOption("mine");
+      await assertView(page, "mine", "Café", ["archive"]);
+      assert.equal(await page.locator(removeFull).count(), 0);
+      await save.click();
+      await assertView(page, "", "Café", ["archive"]);
+      assert.equal(await picker.locator('[value="mine"]').count(), 0);
+      await save.click();
+      await assertView(page, "mine", "Café", ["archive"]);
+      await page.locator('[data-preset="ledger"]').click();
+      await page.locator(`${scope}[data-density="compact"]`).waitFor();
+      await page.getByTestId("wf-mode-dark").click();
+      await page.locator(`${scope}[data-mode="dark"]`).waitFor();
+      await assertView(page, "mine", "Café", ["archive"]);
+      await audit(page);
+      await show(page);
+      await page.locator(`${scope}[data-density="compact"]`).waitFor();
+      await assertView(page, "all", "", ["design", "media", "platform", "archive"]);
+      assert.equal(await picker.locator('[value="mine"]').count(), 0);
+    }));
+
+  test("saved-view-picker uses committed capacity and distinguishes a filtered list from an empty source", (t) =>
+    run(t, async (page) => {
+      await page.locator(view).selectOption("full");
+      await page.locator('[data-record-id="platform"]').click();
+      await page.locator(limit).fill("95");
+      await assertView(page, "full", "", ["platform"]);
+      await page.getByTestId("save-limit").click();
+      await page.getByText("No matching records", { exact: false }).waitFor();
+      await assertView(page, "full", "", []);
+      assert.equal(await page.locator(inspector).getAttribute("aria-label"), "Platform Ops");
+      assert.equal(await page.locator(limit).inputValue(), "95");
+      await page.locator(removeFull).click();
+      await page.locator('[data-record-id="platform"][aria-current="true"]').waitFor();
+      assert.equal(await page.locator(meter).getAttribute("aria-valuetext"), "80 of 95 GB");
+    }));
+
+  test("holding Enter cannot undo a save or remove the next filter", (t) =>
+    run(t, async (page) => {
+      const save = page.getByTestId("resource-save-view");
+      await page.locator(search).fill("Plat");
+      await save.focus();
+      await page.keyboard.down("Enter");
+      await assertView(page, "mine", "Plat", ["platform"]);
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      assert.equal(await save.textContent(), "Forget My view");
+      await page.locator(view).selectOption("full-ops");
+      await page.locator(removeQuery).focus();
+      await page.keyboard.down("Enter");
+      await page.locator(`${removeFull}:focus`).waitFor();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await assertView(page, "full", "", ["platform"]);
+    }));
 
   test("search-highlight and records-workspace filter, activate and recover by keyboard", (t) =>
     run(t, async (page) => {
@@ -152,6 +276,22 @@ describe("Resources", () => {
   for (const width of [390, 320]) {
     test(`resources respond to touch at ${width}px with reduced motion`, (t) =>
       run(t, async (page) => {
+        await page.locator(view).selectOption("full-ops");
+        await assertView(page, "full-ops", "Ops", ["platform"]);
+        assert.ok(await page.locator(view).evaluate((el) => el.offsetWidth >= 44 && el.offsetHeight >= 44));
+        await checkTouchTargets(page, 10);
+        await page.locator(removeQuery).tap();
+        await assertView(page, "full", "", ["platform"]);
+        await page.locator(search).fill("x".repeat(90));
+        await page.locator(`${filters} [data-part="clear-all"]`).waitFor();
+        assert.equal(await page.locator(scope).evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+        assert.ok(await page.locator(removeQuery).evaluate((el) => {
+          const label = el.querySelector("span").getBoundingClientRect();
+          const button = el.getBoundingClientRect();
+          return label.top >= button.top && label.bottom <= button.bottom;
+        }), "the wrapped search text must stay inside its button");
+        await page.locator(`${filters} [data-part="clear-all"]`).tap();
+        await page.locator(`${search}:focus`).waitFor();
         await page.locator(search).fill("ops");
         const clear = page.locator(`${workspace} [data-part="clear-search"]`);
         await clear.waitFor();

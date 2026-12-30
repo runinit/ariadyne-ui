@@ -3,13 +3,13 @@
 use crate::specimens::{button, login_block, select};
 use ariadyne_ui::{
     AriadyneStyles,
-    blocks::{CapacityInspector, RecordSummary, RecordsWorkspace},
+    blocks::{CapacityInspector, RecordSummary, RecordsWorkspace, SavedViewPicker},
     prelude::{
         Density, MotionPolicy, PresentationPreset, SurfaceStyle, ThemeScope, use_persisted_preset,
     },
     ui::{
-        ActivityCalendar, BorderBeam, Button, CalendarDate, Card, CardSize, CircuitBoard,
-        CodeComparison, ColorField, Input, Label, Rating,
+        ActivityCalendar, AppliedFilter, AppliedFilters, BorderBeam, Button, CalendarDate, Card,
+        CardSize, CircuitBoard, CodeComparison, ColorField, Input, Label, Rating,
     },
 };
 use dioxus::prelude::*;
@@ -56,30 +56,57 @@ fn hydrate_preset(id: &str) -> Option<PresentationPreset> {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+fn search_draft() -> Option<String> {
+    use web_sys::wasm_bindgen::JsCast;
+
+    let input = web_sys::window()?
+        .document()?
+        .get_element_by_id("hydrate-resource-search")?
+        .dyn_into::<web_sys::HtmlInputElement>()
+        .ok()?;
+    let text = input.value();
+    (!text.is_empty()).then_some(text)
+}
+
 #[component]
 fn Expansion() -> Element {
     let preset_a = use_persisted_preset("hydrate-a", hydrate_preset);
     let preset_b = use_persisted_preset("hydrate-b", hydrate_preset);
     let mut query = use_signal(String::new);
+    let view = use_memo(move || match query.read().as_str() {
+        "" => Some("all".to_string()),
+        "ops" => Some("ops".to_string()),
+        _ => None,
+    });
+    let filters = use_memo(move || {
+        let text = query.read();
+        if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![AppliedFilter::new("query", format!("Search: {text}"))]
+        }
+    });
     let mut selected_id = use_signal(|| Some("design".to_string()));
     #[cfg(target_arch = "wasm32")]
     use_effect(move || {
-        use web_sys::wasm_bindgen::JsCast;
-
-        // Adopt the server-rendered input's draft without disturbing its focus or selection.
-        if !query.peek().is_empty() {
+        if query.peek().is_empty()
+            && let Some(text) = search_draft()
+        {
+            query.set(text);
+        }
+    });
+    let select_view = use_callback(move |id: String| {
+        // A pending search draft takes precedence over an early native view choice.
+        #[cfg(target_arch = "wasm32")]
+        if query.peek().is_empty() && search_draft().is_some() {
             return;
         }
-        if let Some(input) = web_sys::window()
-            .and_then(|w| w.document())
-            .and_then(|d| d.get_element_by_id("hydrate-resource-search"))
-            .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
-        {
-            let value = input.value();
-            if !value.is_empty() {
-                query.set(value);
-            }
-        }
+        query.set(if id == "ops" {
+            "ops".into()
+        } else {
+            String::new()
+        });
     });
 
     rsx! {
@@ -108,6 +135,17 @@ fn Expansion() -> Element {
             }
             ColorField { id: "hydrate-color-a", label: "Accent A", default_value: "#265d83" }
             ColorField { id: "hydrate-color-b", label: "Accent B", default_value: "#20654a" }
+            SavedViewPicker {
+                select_id: "hydrate-view", label: "Team view",
+                views: vec![RecordSummary::new("all", "All teams"), RecordSummary::new("ops", "Operations")],
+                selected_id: view,
+                on_select: select_view,
+            }
+            AppliedFilters {
+                id: "hydrate-filters", label: "Team filters", items: filters,
+                return_focus_id: "hydrate-resource-search",
+                on_remove: move |_| query.set(String::new()),
+            }
             RecordsWorkspace {
                 id: "hydrate-records",
                 title: "Teams",

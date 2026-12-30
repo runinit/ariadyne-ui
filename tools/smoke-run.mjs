@@ -31,7 +31,7 @@ const suites = {
   ],
   composition_smoothness: [[["composition"]]],
   reference_workflows: [[["workflows"]]],
-  resources: [[["resources", "search-highlight", "meter", "records-workspace", "capacity-inspector"]]],
+  resources: [[["resources", "search-highlight", "meter", "records-workspace", "capacity-inspector", "applied-filters", "saved-view-picker"]]],
   feedback: [[["feedback", "color-swatch", "color-swatch-picker", "color-field", "color-contrast", "rating"]]],
   releases: [[["releases", "activity-calendar", "annotated-text", "border-beam", "circuit-board", "code-comparison"]]],
   trading_streaming: [[["watchlist"]]],

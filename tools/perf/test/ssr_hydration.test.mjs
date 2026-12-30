@@ -42,6 +42,7 @@ const selectors = {
   loginPassword: '[data-testid="hydrate-login-password"]', loginSubmit: '[data-testid="hydrate-login-submit"]',
   presetA: "#hydrate-preset-a", presetB: "#hydrate-preset-b",
   colorA: "#hydrate-color-a", colorB: "#hydrate-color-b",
+  view: "#hydrate-view", filters: "#hydrate-filters",
   records: "#hydrate-records", resourceSearch: "#hydrate-resource-search", capacity: "#hydrate-capacity",
   readonlyRating: "#hydrate-readonly-rating", activityCalendar: "#hydrate-activity-calendar",
   codeComparison: "#hydrate-code-comparison", borderBeam: "#hydrate-border-beam", circuitBoard: "#hydrate-circuit-board",
@@ -78,10 +79,20 @@ async function inspect(page, touch, draft) {
       if (!nodes[key]) throw new Error(`Missing SSR node: ${selector}`);
     }
     if (nodes.input.value !== "draft-0") throw new Error("Missing SSR draft");
+    if (nodes.view.value !== "all" || !nodes.filters.hidden) throw new Error("Invalid initial team view");
     if (nodes.colorA.value !== "#265d83" || nodes.colorB.value !== "#20654a") throw new Error("Missing SSR colors");
+    if (draft.earlyView) {
+      nodes.view.focus();
+      nodes.view.value = draft.earlyView;
+      nodes.view.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     const input = nodes[draft.key];
     input.focus();
     input.value = draft.value;
+    if (input === nodes.view) {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     input.setSelectionRange(draft.start, draft.end);
     if (input !== nodes.input) {
       input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: draft.value }));
@@ -163,6 +174,8 @@ async function assertColors(page) {
 
 async function assertFiltered(page) {
   const records = page.locator(selectors.records);
+  await page.locator(`${selectors.filters} [data-filter-id="query"]`).waitFor();
+  assert.equal(await page.locator(selectors.view).inputValue(), "ops");
   assert.equal(await records.locator("mark").textContent(), "Ops");
   assert.equal(await records.locator("[data-record-id]").count(), 1);
 }
@@ -185,6 +198,16 @@ async function exerciseExpansion(page, touch) {
   await page.locator('#hydrate-records [data-record-id="archive"]').waitFor();
   assert.equal(await search.inputValue(), "");
   assert.ok(await search.evaluate((el) => el === document.activeElement));
+
+  const view = page.locator(selectors.view);
+  assert.equal(await view.inputValue(), "all");
+  await view.selectOption("ops");
+  await assertFiltered(page);
+  await activate(page.locator(`${selectors.filters} [data-filter-id="query"]`));
+  await page.locator(`${selectors.resourceSearch}:focus`).waitFor();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await view.inputValue(), "all");
+  assert.ok(await page.locator(selectors.filters).isHidden());
 
   const toggle = page.locator(selectors.codeComparison).getByRole("button", { name: "Changes only" });
   assert.equal(await toggle.getAttribute("aria-pressed"), "false");
@@ -221,7 +244,13 @@ async function checkHydration(browser, origin, name, options, draft = noteDraft)
     await assertRestingTraces(page);
     await assertNoIdleRaf(page);
     if (draft.key === "colorA") await assertColors(page);
-    if (draft.key === "resourceSearch") await assertFiltered(page);
+    if (draft.earlyView) {
+      assert.equal(await page.locator(selectors.view).inputValue(), "");
+      assert.equal(await page.locator(`${selectors.records} mark`).textContent(), draft.value);
+      assert.equal(await page.locator(`${selectors.records} [data-record-id]`).getAttribute("data-record-id"), "archive");
+    } else if (draft.key === "resourceSearch" || draft.key === "view") {
+      await assertFiltered(page);
+    }
     await assertDraft(page, draft);
     const after = await page.evaluate(snapshot);
     if (draft.key === "input") {
@@ -266,4 +295,9 @@ test("SSR markup hydrates in place", async (t) => {
   await t.test("focused-resource-search-draft", (t) =>
     checkHydration(browser, server.origin, t.name, contexts.desktop,
       { key: "resourceSearch", value: "ops", start: 1, end: 3 }));
+  await t.test("saved-view-selected-before-hydration", (t) =>
+    checkHydration(browser, server.origin, t.name, contexts.desktop, { key: "view", value: "ops" }));
+  await t.test("search draft takes precedence over an earlier view choice", (t) =>
+    checkHydration(browser, server.origin, t.name, contexts.desktop,
+      { key: "resourceSearch", value: "Café", earlyView: "ops", start: 1, end: 3 }));
 });
