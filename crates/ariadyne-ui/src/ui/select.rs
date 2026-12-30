@@ -46,7 +46,6 @@ use crate::motion::browser::{dom, timer};
 use std::{cell::RefCell, rc::Rc};
 
 const BROWSER: bool = cfg!(target_arch = "wasm32");
-const SELECT_VIEWPORT_STYLE_CSS: &str = "[data-radix-select-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-select-viewport]::-webkit-scrollbar{display:none}";
 #[cfg(target_arch = "wasm32")]
 const TYPEAHEAD_TIMEOUT_MS: f64 = 1000.0;
 #[cfg(target_arch = "wasm32")]
@@ -545,6 +544,31 @@ fn select_value_and_close(mut ctx: SelectContext, next: String) {
     ctx.set_open.call(false);
 }
 
+fn is_keyboard_interaction_key_parts(key: &Key, has_shortcut_modifier: bool) -> bool {
+    match key {
+        Key::ArrowDown
+        | Key::ArrowUp
+        | Key::ArrowLeft
+        | Key::ArrowRight
+        | Key::Home
+        | Key::End
+        | Key::PageUp
+        | Key::PageDown
+        | Key::Tab
+        | Key::Enter
+        | Key::Escape => true,
+        Key::Character(ch) => !has_shortcut_modifier && ch.chars().count() == 1,
+        _ => false,
+    }
+}
+
+/// Whether `event` is a real keyboard navigation, activation, or typeahead key rather than a
+/// bare modifier or OS/capture shortcut key (e.g. Shift, Control, Meta, Alt, PrintScreen).
+fn is_keyboard_interaction_key(event: &KeyboardEvent) -> bool {
+    let mods = event.modifiers();
+    is_keyboard_interaction_key_parts(&event.key(), mods.ctrl() || mods.meta() || mods.alt())
+}
+
 fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
     let key = event.key();
     let items = sorted_items(ctx.items);
@@ -957,7 +981,9 @@ pub fn SelectTrigger(
         if super::event_helpers::is_key_default_prevented(&event) {
             return;
         }
-        ctx.pointer.set(false);
+        if is_keyboard_interaction_key(&event) {
+            ctx.pointer.set(false);
+        }
         if *ctx.handled_pointer_down.peek() {
             ctx.handled_pointer_down.set(false);
             reset_guard.set(None);
@@ -1412,7 +1438,9 @@ fn SelectContentInner(
         if super::event_helpers::is_key_default_prevented(&event) {
             return;
         }
-        ctx.pointer.set(false);
+        if is_keyboard_interaction_key(&event) {
+            ctx.pointer.set(false);
+        }
         if matches!(event.key(), Key::Tab) {
             ctx.interacted_outside.set(true);
             ctx.set_open.call(false);
@@ -1481,13 +1509,6 @@ fn SelectContentInner(
     base.push(style("--select-anchor-width", format!("{trigger_width}px")));
     let merged = merge(vec![base, attributes]);
 
-    let viewport_wrapper = use_callback(move |vp: Element| {
-        rsx! {
-            style { "{SELECT_VIEWPORT_STYLE_CSS}" }
-            {vp}
-        }
-    });
-
     rsx! {
         div {
             "data-radix-popper-content-wrapper": "",
@@ -1500,7 +1521,6 @@ fn SelectContentInner(
                     max_height: "min(320px, calc(var(--radix-select-content-available-height, 60dvh) - 24px))".to_string(),
                     dir: (ctx.dir)(),
                     viewport_attributes: vp_attrs,
-                    viewport_wrapper: Some(viewport_wrapper),
                     {children}
                 }
                 SelectScrollDownButton {}
@@ -1563,8 +1583,15 @@ pub fn SelectItem(
     });
 
     let is_disabled = (ctx.disabled)() || disabled();
-    let is_selected = (ctx.value)() == value;
-    let is_highlighted = (ctx.highlighted)().as_deref() == Some(value.as_str());
+    let mut item_value_sig = use_signal(|| value.clone());
+    if *item_value_sig.peek() != value {
+        item_value_sig.set(value.clone());
+    }
+    let is_selected = use_memo(move || (ctx.value)() == *item_value_sig.read());
+    let is_highlighted =
+        use_memo(move || (ctx.highlighted)().as_deref() == Some(item_value_sig.read().as_str()));
+    let is_selected = is_selected();
+    let is_highlighted = is_highlighted();
     let has_description = description.is_some();
 
     let mut item_el = use_signal(|| None::<HtmlElement>);
@@ -2155,5 +2182,25 @@ mod tests {
         open = false;
         assert!(!open);
         assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn keyboard_interaction_key_ignores_bare_modifiers_and_shortcuts() {
+        assert!(is_keyboard_interaction_key_parts(&Key::ArrowDown, false));
+        assert!(is_keyboard_interaction_key_parts(&Key::Enter, false));
+        assert!(is_keyboard_interaction_key_parts(&Key::Tab, false));
+        assert!(is_keyboard_interaction_key_parts(
+            &Key::Character("p".into()),
+            false
+        ));
+        assert!(!is_keyboard_interaction_key_parts(&Key::Shift, false));
+        assert!(!is_keyboard_interaction_key_parts(&Key::Control, false));
+        assert!(!is_keyboard_interaction_key_parts(&Key::Meta, false));
+        assert!(!is_keyboard_interaction_key_parts(&Key::Alt, false));
+        assert!(!is_keyboard_interaction_key_parts(&Key::PrintScreen, false));
+        assert!(!is_keyboard_interaction_key_parts(
+            &Key::Character("s".into()),
+            true
+        ));
     }
 }

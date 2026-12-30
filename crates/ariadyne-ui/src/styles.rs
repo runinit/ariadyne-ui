@@ -42,6 +42,30 @@ static BRICOLAGE: Asset = asset!(
     AssetOptions::builder().with_hash_suffix(false)
 );
 
+fn has_static_head_link(_asset: &Asset) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let href = _asset.to_string();
+        let filename = href.rsplit('/').next().unwrap_or(&href);
+        if filename.is_empty() {
+            return false;
+        }
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return false;
+        };
+        let selector = format!(r#"link[rel="stylesheet"][href$="/{filename}"]"#);
+        if doc.query_selector(&selector).ok().flatten().is_some() {
+            return true;
+        }
+        let exact = format!(r#"link[rel="stylesheet"][href="{filename}"]"#);
+        doc.query_selector(&exact).ok().flatten().is_some()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
 /// Loads the library stylesheet(s) for enabled Cargo features and its two fonts. Render it once,
 /// near the root.
 ///
@@ -51,18 +75,28 @@ static BRICOLAGE: Asset = asset!(
 pub fn AriadyneStyles() -> Element {
     #[cfg(feature = "full")]
     {
+        let linked = use_hook(|| has_static_head_link(&BUNDLE));
+        if linked {
+            return rsx! {};
+        }
         rsx! {
             document::Stylesheet { href: BUNDLE }
         }
     }
     #[cfg(not(feature = "full"))]
     {
+        #[cfg(feature = "primitives")]
+        let primitives_linked = use_hook(|| has_static_head_link(&PRIMITIVES_BUNDLE));
         rsx! {
             if cfg!(feature = "primitives") {
                 {
                     #[cfg(feature = "primitives")]
                     {
-                        rsx! { document::Stylesheet { href: PRIMITIVES_BUNDLE } }
+                        if primitives_linked {
+                            rsx! {}
+                        } else {
+                            rsx! { document::Stylesheet { href: PRIMITIVES_BUNDLE } }
+                        }
                     }
                     #[cfg(not(feature = "primitives"))]
                     {

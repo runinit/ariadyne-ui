@@ -261,6 +261,21 @@ impl Mutations {
         let _ = self.observer.observe_with_options(target, &options);
     }
 
+    /// Watches named attributes across `target`'s subtree without observing child lists or text.
+    pub fn subtree_attributes(&self, target: &Element, names: &[&str]) {
+        let options = MutationObserverInit::new();
+        options.set_attributes(true);
+        options.set_attribute_old_value(true);
+        options.set_subtree(true);
+        options.set_attribute_filter(
+            &names
+                .iter()
+                .map(|n| JsValue::from_str(n))
+                .collect::<Array>(),
+        );
+        let _ = self.observer.observe_with_options(target, &options);
+    }
+
     /// Watches both direct children and the named attributes of `target`.
     pub fn attributes_and_children(&self, target: &Element, names: &[&str]) {
         let options = MutationObserverInit::new();
@@ -377,43 +392,282 @@ impl Drop for Resizes {
 }
 
 /// Reports whether an element is on screen until dropped.
+///
+/// Shares one `IntersectionObserver` per threshold across all active elements so pages with many
+/// cards or icons do not allocate hundreds of independent browser observers.
 pub(crate) struct Visibility {
+    threshold_bits: u64,
+    id: u64,
+    target: Element,
+}
+
+type VisibilityCallback = std::rc::Rc<std::cell::RefCell<Box<dyn FnMut(bool)>>>;
+
+struct VisibilityPoolEntry {
     observer: IntersectionObserver,
     _closure: Closure<dyn FnMut(Array)>,
+    targets: std::rc::Rc<std::cell::RefCell<Vec<(u64, Element, VisibilityCallback)>>>,
+}
+
+impl Drop for VisibilityPoolEntry {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
+thread_local! {
+    static NEXT_WATCH_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
+    static VISIBILITY_POOL: std::cell::RefCell<Vec<(u64, VisibilityPoolEntry)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static ANCESTOR_POOL: std::cell::RefCell<Vec<(&'static [&'static str], AncestorPoolEntry)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn next_watch_id() -> u64 {
+    NEXT_WATCH_ID.with(|cell| {
+        let id = cell.get();
+        cell.set(id.wrapping_add(1).max(1));
+        id
+    })
 }
 
 impl Visibility {
     /// `threshold` is the share of the element that must show.
-    pub fn new(
-        target: &Element,
-        threshold: f64,
-        mut f: impl FnMut(bool) + 'static,
-    ) -> Option<Self> {
-        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
-            if let Some(entry) = entries
-                .iter()
-                .last()
-                .and_then(|e| e.dyn_into::<IntersectionObserverEntry>().ok())
+    pub fn new(target: &Element, threshold: f64, f: impl FnMut(bool) + 'static) -> Option<Self> {
+        let threshold_bits = threshold.to_bits();
+        let id = next_watch_id();
+        let cb: VisibilityCallback = std::rc::Rc::new(std::cell::RefCell::new(Box::new(f)));
+
+        let ok = VISIBILITY_POOL.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            let entry = if let Some((_, existing)) =
+                pool.iter_mut().find(|(bits, _)| *bits == threshold_bits)
             {
-                f(entry.is_intersecting());
+                existing
+            } else {
+                let targets: std::rc::Rc<
+                    std::cell::RefCell<Vec<(u64, Element, VisibilityCallback)>>,
+                > = std::rc::Rc::default();
+                let targets_cb = std::rc::Rc::clone(&targets);
+                let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+                    // Keep the latest intersecting state per target element in this batch.
+                    let mut updates: Vec<(Element, bool)> = Vec::new();
+                    for raw in entries.iter() {
+                        let Ok(entry) = raw.dyn_into::<IntersectionObserverEntry>() else {
+                            continue;
+                        };
+                        let el = entry.target();
+                        let intersecting = entry.is_intersecting();
+                        if let Some((_, slot)) = updates.iter_mut().find(|(known, _)| *known == el)
+                        {
+                            *slot = intersecting;
+                        } else {
+                            updates.push((el, intersecting));
+                        }
+                    }
+                    let callbacks: Vec<(VisibilityCallback, bool)> = {
+                        let list = targets_cb.borrow();
+                        updates
+                            .into_iter()
+                            .flat_map(|(el, intersecting)| {
+                                list.iter()
+                                    .filter(move |(_, watched, _)| *watched == el)
+                                    .map(move |(_, _, cb)| (std::rc::Rc::clone(cb), intersecting))
+                            })
+                            .collect()
+                    };
+                    for (cb, intersecting) in callbacks {
+                        if let Ok(mut f) = cb.try_borrow_mut() {
+                            f(intersecting);
+                        }
+                    }
+                });
+                let options = IntersectionObserverInit::new();
+                options.set_threshold(&JsValue::from_f64(threshold));
+                let Ok(observer) = IntersectionObserver::new_with_options(
+                    closure.as_ref().unchecked_ref(),
+                    &options,
+                ) else {
+                    return false;
+                };
+                pool.push((
+                    threshold_bits,
+                    VisibilityPoolEntry {
+                        observer,
+                        _closure: closure,
+                        targets,
+                    },
+                ));
+                let Some((_, created)) = pool.last_mut() else {
+                    return false;
+                };
+                created
+            };
+            let already_observed = entry
+                .targets
+                .borrow()
+                .iter()
+                .any(|(_, watched, _)| *watched == *target);
+            entry.targets.borrow_mut().push((id, target.clone(), cb));
+            if !already_observed {
+                entry.observer.observe(target);
             }
+            true
         });
-        let options = IntersectionObserverInit::new();
-        options.set_threshold(&JsValue::from_f64(threshold));
-        let observer =
-            IntersectionObserver::new_with_options(closure.as_ref().unchecked_ref(), &options)
-                .ok()?;
-        observer.observe(target);
-        Some(Self {
-            observer,
-            _closure: closure,
+
+        ok.then(|| Self {
+            threshold_bits,
+            id,
+            target: target.clone(),
         })
     }
 }
 
 impl Drop for Visibility {
     fn drop(&mut self) {
-        self.observer.disconnect();
+        let _ = VISIBILITY_POOL.try_with(|pool| {
+            let Ok(mut pool) = pool.try_borrow_mut() else {
+                return;
+            };
+            let Some(pos) = pool
+                .iter()
+                .position(|(bits, _)| *bits == self.threshold_bits)
+            else {
+                return;
+            };
+            let empty = {
+                let entry = &pool[pos].1;
+                let mut targets = entry.targets.borrow_mut();
+                targets.retain(|(id, _, _)| *id != self.id);
+                let still_observed = targets
+                    .iter()
+                    .any(|(_, watched, _)| *watched == self.target);
+                if !still_observed {
+                    entry.observer.unobserve(&self.target);
+                }
+                targets.is_empty()
+            };
+            if empty {
+                pool.remove(pos);
+            }
+        });
+    }
+}
+
+type AncestorCallback = std::rc::Rc<std::cell::RefCell<Box<dyn FnMut()>>>;
+type AncestorEntry = (u64, Element, Option<Element>, AncestorCallback);
+
+struct AncestorPoolEntry {
+    _observer: Mutations,
+    entries: std::rc::Rc<std::cell::RefCell<Vec<AncestorEntry>>>,
+}
+
+/// Watches a set of attributes on `target`, its ancestors, and an optional associated element via
+/// one shared document-level `MutationObserver` per attribute set.
+pub(crate) struct AncestorWatch {
+    attrs: &'static [&'static str],
+    id: u64,
+}
+
+impl AncestorWatch {
+    pub fn new(
+        target: &Element,
+        associated: Option<Element>,
+        attrs: &'static [&'static str],
+        f: impl FnMut() + 'static,
+    ) -> Option<Self> {
+        let doc_root = root()?;
+        let id = next_watch_id();
+        let cb: AncestorCallback = std::rc::Rc::new(std::cell::RefCell::new(Box::new(f)));
+        let associated = associated.filter(|a| *a != *target);
+
+        let ok = ANCESTOR_POOL.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            let entry = if let Some((_, existing)) = pool.iter_mut().find(|(a, _)| *a == attrs) {
+                existing
+            } else {
+                let entries: std::rc::Rc<std::cell::RefCell<Vec<AncestorEntry>>> =
+                    std::rc::Rc::default();
+                let entries_cb = std::rc::Rc::clone(&entries);
+                let Some(observer) = Mutations::new(move |records| {
+                    let mut changed: Vec<Element> = Vec::new();
+                    for record in records {
+                        let Some(node) = record.target().and_then(|t| t.dyn_into::<Element>().ok())
+                        else {
+                            continue;
+                        };
+                        if !changed.contains(&node) {
+                            changed.push(node);
+                        }
+                    }
+                    if changed.is_empty() {
+                        return;
+                    }
+                    let callbacks: Vec<AncestorCallback> = {
+                        let list = entries_cb.borrow();
+                        list.iter()
+                            .filter(|(_, el, assoc, _)| {
+                                changed.iter().any(|t| {
+                                    *t == *el
+                                        || t.contains(Some(el))
+                                        || assoc
+                                            .as_ref()
+                                            .is_some_and(|a| *t == *a || t.contains(Some(a)))
+                                })
+                            })
+                            .map(|(_, _, _, cb)| std::rc::Rc::clone(cb))
+                            .collect()
+                    };
+                    for cb in callbacks {
+                        if let Ok(mut f) = cb.try_borrow_mut() {
+                            f();
+                        }
+                    }
+                }) else {
+                    return false;
+                };
+                observer.subtree_attributes(&doc_root, attrs);
+                pool.push((
+                    attrs,
+                    AncestorPoolEntry {
+                        _observer: observer,
+                        entries,
+                    },
+                ));
+                let Some((_, created)) = pool.last_mut() else {
+                    return false;
+                };
+                created
+            };
+            entry
+                .entries
+                .borrow_mut()
+                .push((id, target.clone(), associated, cb));
+            true
+        });
+
+        ok.then_some(Self { attrs, id })
+    }
+}
+
+impl Drop for AncestorWatch {
+    fn drop(&mut self) {
+        let _ = ANCESTOR_POOL.try_with(|pool| {
+            let Ok(mut pool) = pool.try_borrow_mut() else {
+                return;
+            };
+            let Some(pos) = pool.iter().position(|(a, _)| *a == self.attrs) else {
+                return;
+            };
+            let empty = {
+                let mut entries = pool[pos].1.entries.borrow_mut();
+                entries.retain(|(id, _, _, _)| *id != self.id);
+                entries.is_empty()
+            };
+            if empty {
+                pool.remove(pos);
+            }
+        });
     }
 }
 

@@ -9646,6 +9646,7 @@ div[data-slot="field-group"] {
 }
 }
 
+/* deviates: hide Radix scroll-area viewport scrollbars statically instead of injecting inline <style> tags on every mount. */
 /* Native overflow keeps its own scroll semantics while sharing the app's slim,
    theme-aware fallback. Managed controls below replace only the visible thumb. */
 html[data-scrollbar-policy="cojeev"] {
@@ -9697,6 +9698,8 @@ html[data-scrollbar-policy="cojeev"] {
   padding-right: var(--s-6);
 }
 [data-slot="scroll-area-viewport"]::-webkit-scrollbar { display:none; width:0; height:0; }
+[data-radix-scroll-area-viewport] { scrollbar-width:none; -ms-overflow-style:none; -webkit-overflow-scrolling:touch; }
+[data-radix-scroll-area-viewport]::-webkit-scrollbar { display:none; }
 [data-slot="scroll-area-viewport"]:focus-visible {
   outline: 2px solid var(--v-brand);
   outline-offset: -3px;
@@ -15598,7 +15601,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }
 @layer cojeev-flow {
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -15841,6 +15844,16 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-menu[data-flow-owned].v-glide > .v-glide__pill > i, .v-cmd__list[data-flow-owned].v-glide > .v-glide__pill > i {
   background: var(--v-beige);
 }
+}
+@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
+:scope[data-mode="dark"]
+  :is(.v-listbox, [data-slot="combobox-content"], .v-cmd__list)[data-flow-owned].v-glide
+  > .v-glide__pill
+  > i {
+  background: var(--v-beige-2);
+}
+}
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 .v-menu[data-flow-owned].v-glide > .v-glide__hover > i, .v-cmd__list[data-flow-owned].v-glide > .v-glide__hover > i {
   background: color-mix(in oklab, var(--v-ink) 4%, transparent);
 }

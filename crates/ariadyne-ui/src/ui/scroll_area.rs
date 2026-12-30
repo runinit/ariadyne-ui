@@ -41,7 +41,6 @@ use web_sys::{HtmlElement, ScrollBehavior, ScrollToOptions, WheelEvent};
 const DEFAULT_SCROLLBAR_SIZE: f64 = 6.0;
 const DEFAULT_SCROLLBAR_COLOR: &str = "var(--v-text-2)";
 const DEFAULT_LIST_MAX_HEIGHT: &str = "var(--list-scroll-max-height, min(320px, 60dvh))";
-const VIEWPORT_STYLE_CSS: &str = "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}";
 
 /// Visual surface variant of a [`ScrollArea`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -972,7 +971,6 @@ fn ScrollAreaCore(
     let normalized_vp_attrs = normalize_overflow_attrs(viewport_attributes);
 
     let viewport_el = rsx! {
-        style { "{VIEWPORT_STYLE_CSS}" }
         div { ..merge(vec![vp_merged_base, normalized_vp_attrs]),
             div {
                 style: "min-width:100%;display:table",

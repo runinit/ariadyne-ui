@@ -171,13 +171,15 @@ enum PendingClick {
 
 struct InteractionGuard {
     _listeners: Vec<Listener>,
-    _mutations: Option<Mutations>,
+    _window_listeners: Rc<RefCell<Vec<Listener>>>,
+    _mutations: Option<dom::AncestorWatch>,
     _release: Rc<RefCell<Option<Timer>>>,
 }
 
 impl Drop for InteractionGuard {
     fn drop(&mut self) {
         self._release.borrow_mut().take();
+        self._window_listeners.borrow_mut().clear();
     }
 }
 
@@ -218,17 +220,58 @@ fn attach_interactions(
 
     let pending: Rc<RefCell<Option<PendingClick>>> = Rc::default();
     let release: Rc<RefCell<Option<Timer>>> = Rc::default();
+    let window_listeners: Rc<RefCell<Vec<Listener>>> = Rc::default();
     let queue_release = {
         let pending = pending.clone();
         let release = release.clone();
+        let window_listeners = window_listeners.clone();
         move || {
             release.borrow_mut().take();
+            window_listeners.borrow_mut().clear();
             let pending = pending.clone();
             let release_slot = release.clone();
             *release.borrow_mut() = Some(timer::after(0.0, move || {
                 *pending.borrow_mut() = None;
                 release_slot.borrow_mut().take();
             }));
+        }
+    };
+    let arm_pointer_release = {
+        let pending = pending.clone();
+        let window_listeners = window_listeners.clone();
+        let queue_release = queue_release.clone();
+        move || {
+            let mut list = window_listeners.borrow_mut();
+            if !list.is_empty() {
+                return;
+            }
+            if let Some(window) = dom::window() {
+                list.push(dom::listen(&window, "pointerup", {
+                    let pending = pending.clone();
+                    let queue_release = queue_release.clone();
+                    move |_: PointerEvent| {
+                        if *pending.borrow() == Some(PendingClick::Pointer) {
+                            queue_release();
+                        }
+                    }
+                }));
+                list.push(dom::listen(&window, "pointercancel", {
+                    let pending = pending.clone();
+                    let window_listeners = window_listeners.clone();
+                    move |_: PointerEvent| {
+                        if *pending.borrow() == Some(PendingClick::Pointer) {
+                            *pending.borrow_mut() = None;
+                            window_listeners.borrow_mut().clear();
+                        }
+                    }
+                }));
+                list.push(dom::listen(&window, "blur", {
+                    let queue_release = queue_release.clone();
+                    move |_: web_sys::Event| {
+                        queue_release();
+                    }
+                }));
+            }
         }
     };
     let start_replay = {
@@ -240,7 +283,7 @@ fn attach_interactions(
         }
     };
 
-    let mut listeners = vec![
+    let listeners = vec![
         dom::listen(&node, "pointerenter", {
             let node = node.clone();
             move |event: PointerEvent| {
@@ -270,6 +313,7 @@ fn attach_interactions(
         dom::listen(&node, "pointerdown", {
             let pending = pending.clone();
             let release = release.clone();
+            let arm_pointer_release = arm_pointer_release.clone();
             let start_replay = start_replay.clone();
             move |event: PointerEvent| {
                 if event.button() != 0 {
@@ -277,6 +321,7 @@ fn attach_interactions(
                 }
                 release.borrow_mut().take();
                 *pending.borrow_mut() = Some(PendingClick::Pointer);
+                arm_pointer_release();
                 start_replay();
             }
         }),
@@ -309,10 +354,12 @@ fn attach_interactions(
         dom::listen(&node, "click", {
             let pending = pending.clone();
             let release = release.clone();
+            let window_listeners = window_listeners.clone();
             move |_: web_sys::Event| {
                 if pending.borrow().is_some() {
                     *pending.borrow_mut() = None;
                     release.borrow_mut().take();
+                    window_listeners.borrow_mut().clear();
                     return;
                 }
                 start_replay();
@@ -320,35 +367,10 @@ fn attach_interactions(
         }),
     ];
 
-    if let Some(window) = dom::window() {
-        listeners.push(dom::listen(&window, "pointerup", {
-            let pending = pending.clone();
-            let queue_release = queue_release.clone();
-            move |_: PointerEvent| {
-                if *pending.borrow() == Some(PendingClick::Pointer) {
-                    queue_release();
-                }
-            }
-        }));
-        listeners.push(dom::listen(&window, "pointercancel", {
-            let pending = pending.clone();
-            move |_: PointerEvent| {
-                if *pending.borrow() == Some(PendingClick::Pointer) {
-                    *pending.borrow_mut() = None;
-                }
-            }
-        }));
-        listeners.push(dom::listen(&window, "blur", {
-            let queue_release = queue_release.clone();
-            move |_: web_sys::Event| {
-                queue_release();
-            }
-        }));
-    }
-
     let mutations = motion::watch_control(&node, sync);
     InteractionGuard {
         _listeners: listeners,
+        _window_listeners: window_listeners,
         _mutations: mutations,
         _release: release,
     }
@@ -441,7 +463,7 @@ pub fn AnimatedIcon(
     let mut host = use_signal(|| None::<HtmlElement>);
     let mut hovered = use_signal(|| false);
     let mut focused = use_signal(|| false);
-    let mut allowed = use_signal(|| false);
+    let mut allowed = use_signal(|| true);
     let mut replay = use_signal(|| 0u64);
     let mut replay_active = use_signal(|| false);
 

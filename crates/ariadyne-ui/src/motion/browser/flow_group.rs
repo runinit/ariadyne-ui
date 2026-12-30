@@ -492,9 +492,9 @@ fn bloom(
     Some((lane, aura))
 }
 
-/// Milliseconds of a phase, from the stylesheet.
-fn token(name: &str, fallback: f64) -> f64 {
-    dom::root().map_or(fallback, |root| store::token_ms(&root, name, fallback))
+/// Milliseconds of a phase, cached from the root stylesheet.
+fn token(name: &'static str, fallback: f64) -> f64 {
+    store::root_token_ms(name, fallback)
 }
 
 struct Group {
@@ -917,7 +917,7 @@ impl Group {
             let animate = !group.reseat.replace(false) && !group.initial.get();
             group.place(animate);
         });
-        self.queued.replace(Some(timer::after(16.0, place)));
+        self.queued.replace(Some(timer::after(0.0, place)));
     }
 
     /// Whether nothing may be seen to move.
@@ -1057,14 +1057,12 @@ impl Group {
 
     /// Switches the stylesheet's own transitions off for a moment.
     fn hold_still(&self) {
+        let duration = token("--t-flow-still", 60.0);
         self.el.attr("data-flow-still", "");
         let el = self.el.clone();
-        self.still.replace(Some(timer::after(
-            token("--t-flow-still", 60.0),
-            move || {
-                let _ = el.remove_attribute("data-flow-still");
-            },
-        )));
+        self.still.replace(Some(timer::after(duration, move || {
+            let _ = el.remove_attribute("data-flow-still");
+        })));
     }
 
     fn end_phases(&self) {

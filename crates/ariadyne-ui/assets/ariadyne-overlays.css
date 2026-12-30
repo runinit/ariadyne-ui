@@ -502,6 +502,16 @@
   > .v-list-scroll > [data-radix-select-viewport] {
   --h: min(320px, calc(var(--radix-select-content-available-height, 60dvh) - 2 * (var(--s-2) + var(--icon-sm) + 2px)));
 }
+
+[data-radix-select-viewport] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+[data-radix-select-viewport]::-webkit-scrollbar {
+  display: none;
+}
 .v-scrim[data-slot="sheet-overlay"] {
   position: fixed;
   inset: 0px;

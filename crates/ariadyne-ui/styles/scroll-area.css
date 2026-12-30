@@ -1,3 +1,4 @@
+/* deviates: hide Radix scroll-area viewport scrollbars statically instead of injecting inline <style> tags on every mount. */
 /* Native overflow keeps its own scroll semantics while sharing the app's slim,
    theme-aware fallback. Managed controls below replace only the visible thumb. */
 html[data-scrollbar-policy="cojeev"] {
@@ -50,6 +51,8 @@ html[data-scrollbar-policy="cojeev"] {
   padding-right: var(--s-6);
 }
 [data-slot="scroll-area-viewport"]::-webkit-scrollbar { display:none; width:0; height:0; }
+[data-radix-scroll-area-viewport] { scrollbar-width:none; -ms-overflow-style:none; -webkit-overflow-scrolling:touch; }
+[data-radix-scroll-area-viewport]::-webkit-scrollbar { display:none; }
 [data-slot="scroll-area-viewport"]:focus-visible {
   outline: 2px solid var(--v-brand);
   outline-offset: -3px;

@@ -5,7 +5,10 @@ use super::{
     lane::LiveLane,
 };
 use crate::motion::{animation::Transition, choreography::spring};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use wasm_bindgen::JsCast;
 use web_sys::{FocusEvent, HtmlElement, Node, PointerEvent};
 
@@ -43,6 +46,8 @@ struct State {
     focused: Cell<bool>,
     enabled: Cell<bool>,
     quiet: Cell<bool>,
+    painted: Cell<bool>,
+    lanes: RefCell<Option<Rc<Lanes>>>,
 }
 
 struct Lanes {
@@ -52,87 +57,16 @@ struct Lanes {
 }
 
 fn paint(state: &State) {
+    state.painted.set(true);
     for (name, value) in paint_values(state.x.get(), state.y.get(), state.lift.get()) {
         state.el.style_to(name, &value);
     }
 }
 
-fn gentle() -> Transition {
-    let (stiffness, damping, mass) = spring::GENTLE;
-    Transition::spring(stiffness, damping, mass)
-}
-
-fn responsive() -> Transition {
-    let (stiffness, damping, mass) = spring::RESPONSIVE;
-    Transition::spring(stiffness, damping, mass)
-}
-
-/// Active pointer-depth driver for one element. Dropping it removes listeners and stops lanes.
-pub(crate) struct Depth {
-    state: Rc<State>,
-    lanes: Rc<Lanes>,
-    _listeners: Vec<Listener>,
-}
-
-impl Depth {
-    /// Updates `enabled` and `quiet`, immediately jumping back to rest when inactive.
-    pub(crate) fn sync(&self, enabled: bool, quiet: bool) {
-        self.state.enabled.set(enabled);
-        self.state.quiet.set(quiet);
-        if !enabled || quiet {
-            self.lanes.x.jump(0.0);
-            self.lanes.y.jump(0.0);
-            self.lanes.lift.jump(0.0);
-            paint(&self.state);
-        }
+fn ensure_lanes(state: &Rc<State>) -> Rc<Lanes> {
+    if let Some(lanes) = state.lanes.borrow().as_ref() {
+        return lanes.clone();
     }
-}
-
-const DEPTH_VARS: [&str; 9] = [
-    "--depth-x",
-    "--depth-y",
-    "--depth-lift",
-    "--depth-rx",
-    "--depth-ry",
-    "--depth-gx",
-    "--depth-gy",
-    "--depth-sx",
-    "--depth-sy",
-];
-
-impl Drop for Depth {
-    fn drop(&mut self) {
-        for name in DEPTH_VARS {
-            self.state.el.style_to(name, "");
-        }
-    }
-}
-
-fn reset(state: &State, lanes: &Lanes) {
-    if !state.enabled.get() || state.quiet.get() {
-        lanes.x.jump(0.0);
-        lanes.y.jump(0.0);
-        lanes.lift.jump(0.0);
-        return;
-    }
-    let target_lift = if state.focused.get() { 0.6 } else { 0.0 };
-    lanes.x.follow(0.0, gentle());
-    lanes.y.follow(0.0, gentle());
-    lanes.lift.follow(target_lift, responsive());
-}
-
-/// Attaches pointer-relative depth listeners and spring lanes to `el`.
-pub(crate) fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
-    let state = Rc::new(State {
-        el: el.clone(),
-        x: Cell::new(0.0),
-        y: Cell::new(0.0),
-        lift: Cell::new(0.0),
-        focused: Cell::new(false),
-        enabled: Cell::new(enabled),
-        quiet: Cell::new(quiet),
-    });
-
     let lanes = Rc::new(Lanes {
         x: LiveLane::new(0.0, {
             let state = state.clone();
@@ -156,22 +90,103 @@ pub(crate) fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
             }
         }),
     });
+    state.lanes.replace(Some(lanes.clone()));
+    lanes
+}
 
-    if !enabled || quiet {
+fn gentle() -> Transition {
+    let (stiffness, damping, mass) = spring::GENTLE;
+    Transition::spring(stiffness, damping, mass)
+}
+
+fn responsive() -> Transition {
+    let (stiffness, damping, mass) = spring::RESPONSIVE;
+    Transition::spring(stiffness, damping, mass)
+}
+
+/// Active pointer-depth driver for one element. Dropping it removes listeners and stops lanes.
+pub(crate) struct Depth {
+    state: Rc<State>,
+    _listeners: Vec<Listener>,
+}
+
+impl Depth {
+    /// Updates `enabled` and `quiet`, immediately jumping back to rest when inactive.
+    pub(crate) fn sync(&self, enabled: bool, quiet: bool) {
+        self.state.enabled.set(enabled);
+        self.state.quiet.set(quiet);
+        if (!enabled || quiet)
+            && let Some(lanes) = self.state.lanes.borrow().as_ref()
+        {
+            lanes.x.jump(0.0);
+            lanes.y.jump(0.0);
+            lanes.lift.jump(0.0);
+            paint(&self.state);
+        }
+    }
+}
+
+const DEPTH_VARS: [&str; 9] = [
+    "--depth-x",
+    "--depth-y",
+    "--depth-axis-x",
+    "--depth-axis-y",
+    "--depth-angle",
+    "--depth-lift",
+    "--depth-light-x",
+    "--depth-light-y",
+    "--depth-light",
+];
+
+impl Drop for Depth {
+    fn drop(&mut self) {
+        self.state.lanes.take();
+        if self.state.painted.get() {
+            for name in DEPTH_VARS {
+                self.state.el.style_to(name, "");
+            }
+        }
+    }
+}
+
+fn reset(state: &State) {
+    let Some(lanes) = state.lanes.borrow().clone() else {
+        return;
+    };
+    if !state.enabled.get() || state.quiet.get() {
         lanes.x.jump(0.0);
         lanes.y.jump(0.0);
         lanes.lift.jump(0.0);
-        paint(&state);
+        return;
     }
+    let target_lift = if state.focused.get() { 0.6 } else { 0.0 };
+    lanes.x.follow(0.0, gentle());
+    lanes.y.follow(0.0, gentle());
+    lanes.lift.follow(target_lift, responsive());
+}
+
+/// Attaches pointer-relative depth listeners to `el` with lazy spring lanes allocated on first use.
+pub(crate) fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
+    let state = Rc::new(State {
+        el: el.clone(),
+        x: Cell::new(0.0),
+        y: Cell::new(0.0),
+        lift: Cell::new(0.0),
+        focused: Cell::new(false),
+        enabled: Cell::new(enabled),
+        quiet: Cell::new(quiet),
+        painted: Cell::new(false),
+        lanes: RefCell::new(None),
+    });
 
     let listeners = vec![
         dom::listen(&el, "pointermove", {
             let state = state.clone();
-            let lanes = lanes.clone();
             move |event: PointerEvent| {
                 if !state.enabled.get() || state.quiet.get() || event.pointer_type() == "touch" {
                     return;
                 }
+                let lanes = ensure_lanes(&state);
                 let rect = state.el.get_bounding_client_rect();
                 let (client_x, client_y) = dom::position(&event);
                 lanes.x.follow(
@@ -187,29 +202,27 @@ pub(crate) fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
         }),
         dom::listen(&el, "pointerleave", {
             let state = state.clone();
-            let lanes = lanes.clone();
-            move |_: PointerEvent| reset(&state, &lanes)
+            move |_: PointerEvent| reset(&state)
         }),
         dom::listen(&el, "focusin", {
             let state = state.clone();
-            let lanes = lanes.clone();
             move |_: FocusEvent| {
                 state.focused.set(true);
                 if state.enabled.get() && !state.quiet.get() {
+                    let lanes = ensure_lanes(&state);
                     lanes.lift.follow(0.6, responsive());
                 }
             }
         }),
         dom::listen(&el, "focusout", {
             let state = state.clone();
-            let lanes = lanes.clone();
             move |event: FocusEvent| {
                 let related = event
                     .related_target()
                     .and_then(|target| target.dyn_into::<Node>().ok());
                 if !state.el.contains(related.as_ref()) {
                     state.focused.set(false);
-                    reset(&state, &lanes);
+                    reset(&state);
                 }
             }
         }),
@@ -217,7 +230,6 @@ pub(crate) fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
 
     Depth {
         state,
-        lanes,
         _listeners: listeners,
     }
 }

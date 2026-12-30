@@ -534,4 +534,105 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await context.close();
     }
   });
+
+  test("Dark-mode Select hover pill contrasts with listbox, ignores Shift, and injects zero <style> tags", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: "dark",
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/docs/buy-me-coffee`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
+
+      const trigger = page.locator(SELECTORS.variantTrigger).first();
+      await trigger.waitFor({ state: "visible", timeout: 10000 });
+      await trigger.click();
+
+      const selectContent = page.locator(SELECTORS.selectContentOpen).first();
+      await selectContent.waitFor({ state: "visible", timeout: 4000 });
+
+      const pinkItem = selectContent.locator('[data-slot="select-item"]').nth(1);
+      await pinkItem.hover();
+      await page.waitForFunction(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const pink = content?.querySelectorAll('[data-slot="select-item"]')[1];
+        return Boolean(pink?.hasAttribute("data-glide-active"));
+      }, undefined, { timeout: 3000 });
+
+      // Pressing a bare modifier key (e.g. screenshot shortcut) must not flip to keyboard outline mode.
+      await page.keyboard.press("Shift");
+      await page.waitForTimeout(80);
+
+      const diag = await page.evaluate(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        const pink = content?.querySelectorAll('[data-slot="select-item"]')[1];
+        return {
+          mode: document.documentElement.getAttribute("data-mode"),
+          inlineStyleTags: document.querySelectorAll("style").length,
+          contentBg: content ? getComputedStyle(content).backgroundColor : null,
+          pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
+          pointerInteraction: content?.hasAttribute("data-pointer-interaction") ?? false,
+          pinkOutlineStyle: pink ? getComputedStyle(pink).outlineStyle : null,
+        };
+      });
+
+      assert.equal(diag.mode, "dark", "Expected dark mode root attribute");
+      assert.equal(diag.inlineStyleTags, 0, "Opening Select must not inject runtime <style> tags");
+      assert.ok(diag.contentBg && diag.pillBg, `Expected listbox and flow pill fills: ${JSON.stringify(diag)}`);
+      assert.notEqual(
+        diag.pillBg,
+        diag.contentBg,
+        `Dark-mode Select hover pill must contrast with listbox background: ${JSON.stringify(diag)}`,
+      );
+      assert.equal(diag.pointerInteraction, true, "Bare Shift key must preserve pointer-interaction mode");
+      assert.equal(diag.pinkOutlineStyle, "none", "Hovered item must not show keyboard focus outline on Shift");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("Docs shell deduplicates static-head stylesheets and injects zero <style> tags across navigation", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/docs`, { waitUntil: "domcontentloaded" });
+      await page.locator(".docs-catalog-card").first().waitFor({ state: "visible", timeout: 10000 });
+
+      const checkShell = async (label) => {
+        const state = await page.evaluate(() => {
+          const hrefs = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map((l) => l.href);
+          return {
+            hrefs,
+            uniqueHrefs: new Set(hrefs).size,
+            inlineStyleTags: document.querySelectorAll("style").length,
+          };
+        });
+        assert.equal(
+          state.hrefs.length,
+          state.uniqueHrefs,
+          `${label}: duplicate stylesheet links found: ${JSON.stringify(state.hrefs)}`,
+        );
+        assert.equal(
+          state.inlineStyleTags,
+          0,
+          `${label}: expected 0 runtime <style> tags, found ${state.inlineStyleTags}`,
+        );
+      };
+
+      await checkShell("initial /docs");
+      await page.locator('a[href$="/docs/button"]').first().click();
+      await page.locator(".docs-preview-stage .docs-specimen").first().waitFor({ state: "visible", timeout: 10000 });
+      await checkShell("after nav -> /docs/button");
+
+      await page.locator('a[href$="/docs"]').first().click();
+      await page.locator(".docs-catalog-card").first().waitFor({ state: "visible", timeout: 10000 });
+      await checkShell("after nav -> /docs");
+    } finally {
+      await context.close();
+    }
+  });
 });

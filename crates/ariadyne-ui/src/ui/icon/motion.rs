@@ -4,7 +4,7 @@ use super::{IconData, Node};
 use crate::motion::{
     animation::{Ease, Transition},
     browser::{
-        dom::{self, ElementExt, Listener, Mutations, Visibility},
+        dom::{self, ElementExt, Listener, Visibility},
         lane::LiveLane,
         timer::{self, Timer},
     },
@@ -599,15 +599,11 @@ pub(crate) fn allows_motion(control: &Element) -> bool {
 }
 
 /// Calls `f` when the answer of [`allows_motion`] may have changed.
-pub(crate) fn watch_control(control: &Element, mut f: impl FnMut() + 'static) -> Option<Mutations> {
-    let changes = Mutations::new(move |_| f())?;
-    for el in std::iter::once(control.clone())
-        .chain(control.ancestors())
-        .chain(associated(control))
-    {
-        changes.attributes(&el, &STATE);
-    }
-    Some(changes)
+pub(crate) fn watch_control(
+    control: &Element,
+    f: impl FnMut() + 'static,
+) -> Option<dom::AncestorWatch> {
+    dom::AncestorWatch::new(control, associated(control), &STATE, f)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -682,7 +678,7 @@ pub(super) struct FeedbackGuard {
     state: Rc<Feedback>,
     _listeners: Vec<Listener>,
     _visibility: Option<Visibility>,
-    _changes: Option<Mutations>,
+    _changes: Option<dom::AncestorWatch>,
 }
 
 impl Drop for FeedbackGuard {

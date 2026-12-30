@@ -166,9 +166,10 @@ fn scroll_area_variants_viewport_aria_and_caller_overrides() {
             r#"tabindex="0""#,
             r#"tabindex="-1""#,
             "min-width:100%;display:table",
-            "[data-radix-scroll-area-viewport]{scrollbar-width:none",
         ],
     );
+    // Scrollbar hiding lives in the static stylesheet so mounting does not invalidate document CSS.
+    assert_lacks(&html, &["<style"]);
     // ScrollAreaList omits viewport role and aria-label.
     assert_eq!(html.matches(r#"role="region""#).count(), 2);
 }

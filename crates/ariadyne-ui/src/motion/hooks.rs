@@ -636,20 +636,76 @@ pub fn use_top_layer(el: ReadSignal<Option<HtmlElement>>, active: ReadSignal<boo
     });
 }
 
+struct PreferencesHub {
+    next_id: u64,
+    subscribers: Vec<(u64, Callback)>,
+    guards: Option<(
+        Option<dom::Listener>,
+        Option<dom::Listener>,
+        store::Subscription,
+    )>,
+}
+
+thread_local! {
+    static PREFERENCES_HUB: std::cell::RefCell<PreferencesHub> = const {
+        std::cell::RefCell::new(PreferencesHub {
+            next_id: 1,
+            subscribers: Vec::new(),
+            guards: None,
+        })
+    };
+}
+
+fn notify_preferences() {
+    let callbacks: Vec<Callback> =
+        PREFERENCES_HUB.with(|hub| hub.borrow().subscribers.iter().map(|(_, cb)| *cb).collect());
+    for cb in callbacks {
+        cb.call(());
+    }
+}
+
+struct PreferencesGuard(u64);
+
+impl Drop for PreferencesGuard {
+    fn drop(&mut self) {
+        let _ = PREFERENCES_HUB.try_with(|hub| {
+            if let Ok(mut hub) = hub.try_borrow_mut() {
+                hub.subscribers.retain(|(id, _)| *id != self.0);
+                if hub.subscribers.is_empty() {
+                    hub.guards.take();
+                }
+            }
+        });
+    }
+}
+
 /// Runs `update` whenever the settings, the system's reduced motion or the tab's visibility change.
+///
+/// Shares one `visibilitychange` listener, one reduced-motion media listener, and one motion-store
+/// subscription across all components.
 fn use_preferences(update: Callback) {
     use_hook(|| {
         CopyValue::new(BROWSER.then(|| {
-            let hidden = dom::document().map(|d| {
-                dom::listen(&d, "visibilitychange", move |_: web_sys::Event| {
-                    update.call(())
-                })
+            let id = PREFERENCES_HUB.with(|hub| {
+                let mut hub = hub.borrow_mut();
+                let id = hub.next_id;
+                hub.next_id = id.wrapping_add(1).max(1);
+                if hub.guards.is_none() {
+                    let hidden = dom::document().map(|d| {
+                        dom::listen(&d, "visibilitychange", move |_: web_sys::Event| {
+                            notify_preferences()
+                        })
+                    });
+                    hub.guards = Some((
+                        hidden,
+                        dom::on_reduced(move |_| notify_preferences()),
+                        store::subscribe(notify_preferences),
+                    ));
+                }
+                hub.subscribers.push((id, update));
+                id
             });
-            (
-                hidden,
-                dom::on_reduced(move |_| update.call(())),
-                store::subscribe(move || update.call(())),
-            )
+            PreferencesGuard(id)
         }))
     });
 }
@@ -794,17 +850,11 @@ pub(crate) fn use_motion_visibility() -> (Mount, ReadSignal<Stage>) {
             }
         });
         sync_local();
-        let mutations = dom::Mutations::new({
+        const ATTRS: &[&str] = &["data-flow"];
+        let mutations = dom::AncestorWatch::new(&el_for_obs, None, ATTRS, {
             let sync_local = std::rc::Rc::clone(&sync_local);
-            move |_| sync_local()
+            move || sync_local()
         });
-        if let Some(observer) = &mutations {
-            let attrs = &["data-flow"];
-            observer.attributes(&el_for_obs, attrs);
-            for ancestor in el_for_obs.ancestors() {
-                observer.attributes(&ancestor, attrs);
-            }
-        }
         let visibility = dom::Visibility::new(&el, 0.1, move |in_view| {
             let current = stage.try_read().ok().map(|cur| *cur);
             if let Some(current) = current {
@@ -848,18 +898,11 @@ pub(crate) fn use_guidance_motion() -> (Mount, ReadSignal<GuidanceMotion>) {
             }
         });
         sync_local();
-        let mutations = dom::Mutations::new({
+        const ATTRS: &[&str] = &["data-flow", "data-no-glide"];
+        dom::AncestorWatch::new(&el_for_obs, None, ATTRS, {
             let sync_local = std::rc::Rc::clone(&sync_local);
-            move |_| sync_local()
-        });
-        if let Some(observer) = &mutations {
-            let attrs = &["data-flow", "data-no-glide"];
-            observer.attributes(&el_for_obs, attrs);
-            for ancestor in el_for_obs.ancestors() {
-                observer.attributes(&ancestor, attrs);
-            }
-        }
-        mutations
+            move || sync_local()
+        })
     });
     let state = use_memo(move || {
         let current = stage();

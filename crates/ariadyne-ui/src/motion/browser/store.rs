@@ -4,7 +4,10 @@ use super::dom::{self, ElementExt, Listener, StyleExt};
 use crate::motion::settings::{
     FLOW_KEY, FlowVariant, Host, MORPH_KEY, MOTION_KEY, Settings, Store,
 };
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Event, Storage, StorageEvent};
 
@@ -91,6 +94,38 @@ impl Drop for Subscription {
     }
 }
 
+thread_local! {
+    static ROOT_TOKENS: RefCell<Vec<(&'static str, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Clears cached root duration tokens (e.g. when settings or stylesheets update).
+pub(crate) fn clear_root_token_cache() {
+    ROOT_TOKENS.with(|cache| cache.borrow_mut().clear());
+}
+
+/// A cached duration token in milliseconds, read once from `document.documentElement`.
+pub(crate) fn root_token_ms(name: &'static str, fallback: f64) -> f64 {
+    if let Some(cached) = ROOT_TOKENS.with(|cache| {
+        cache
+            .borrow()
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| *v)
+    }) {
+        return cached;
+    }
+    let value = dom::root().map_or(fallback, |root| token_ms(&root, name, fallback));
+    ROOT_TOKENS.with(|cache| {
+        let mut entries = cache.borrow_mut();
+        if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| *k == name) {
+            *slot = value;
+        } else {
+            entries.push((name, value));
+        }
+    });
+    value
+}
+
 /// A duration token in milliseconds, read from `element`.
 pub(crate) fn token_ms(element: &Element, name: &str, fallback: f64) -> f64 {
     let value = element.computed(name);
@@ -105,6 +140,7 @@ pub(crate) fn token_ms(element: &Element, name: &str, fallback: f64) -> f64 {
 /// Writes the travelling surface's character where the stylesheet reads it. Unchanged values are
 /// not written, because every write wakes the observers on the document element.
 pub(crate) fn apply(settings: &Settings) {
+    clear_root_token_cache();
     let Some(root) = dom::root() else { return };
     let flow = &settings.flow;
     let variant = if settings.is_quiet() {

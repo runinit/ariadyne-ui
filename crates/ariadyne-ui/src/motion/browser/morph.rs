@@ -176,6 +176,9 @@ struct Environment {
     _listeners: Vec<Listener>,
     _root: Option<Mutations>,
     _structure: Option<Mutations>,
+    _ancestors: Option<Mutations>,
+    _reduced: Option<Listener>,
+    _settings: Option<Subscription>,
 }
 
 impl Drop for Environment {
@@ -249,7 +252,9 @@ fn flush_rebuilds() {
         for host in &batch {
             #[cfg(feature = "morph-metrics")]
             crate::motion::metrics::record_host_rebuild();
-            host.detach_for_attach();
+            if host.live.borrow().is_some() || host.painted.borrow().is_some() {
+                host.detach_for_attach();
+            }
         }
         let time = dom::now();
         let (pointer, layout_epoch) =
@@ -436,6 +441,7 @@ fn watch_page() -> Option<Environment> {
     let (window, document, root) = (dom::window()?, dom::document()?, dom::root()?);
     let sync = || hosts().iter().for_each(Host::sync);
     let refresh = move || {
+        store::clear_root_token_cache();
         sync();
         for host in hosts() {
             if let Some(live) = host.live.borrow().clone() {
@@ -548,6 +554,67 @@ fn watch_page() -> Option<Environment> {
     if let Some(observer) = &structure {
         observer.descendant_lists(&root);
     }
+    // Single document-level observer for ancestor `data-motion`, `hidden`, and non-marker `class`
+    // changes so inactive hosts do not register thousands of per-ancestor MutationObservers.
+    let ancestors = Mutations::new(|records| {
+        let mut rebuild_targets: Vec<Element> = Vec::new();
+        let mut sync_targets: Vec<Element> = Vec::new();
+        for record in &records {
+            let Some(target) = record.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                continue;
+            };
+            if target.child_element_count() == 0 {
+                continue;
+            }
+            match record.attribute_name().as_deref() {
+                Some("data-motion" | "hidden") => {
+                    if !rebuild_targets.contains(&target) {
+                        rebuild_targets.push(target);
+                    }
+                }
+                Some("class") => {
+                    let old = record.old_value();
+                    let new = target.get_attribute("class");
+                    if !same_class_set_except_markers(old.as_deref(), new.as_deref())
+                        && !sync_targets.contains(&target)
+                    {
+                        sync_targets.push(target);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if rebuild_targets.is_empty() && sync_targets.is_empty() {
+            return;
+        }
+        for host in hosts() {
+            let host_el: &Element = host.el.as_ref();
+            if rebuild_targets
+                .iter()
+                .any(|t| *t != *host_el && t.contains(Some(host_el)))
+            {
+                schedule_rebuild(&host);
+            } else if sync_targets
+                .iter()
+                .any(|t| *t != *host_el && t.contains(Some(host_el)))
+            {
+                host.sync();
+            }
+        }
+    });
+    if let Some(observer) = &ancestors {
+        observer.subtree_attributes(&root, &["data-motion", "hidden", "class"]);
+    }
+    let reduced = dom::on_reduced(move |_| {
+        for host in hosts() {
+            schedule_rebuild(&host);
+        }
+    });
+    let settings = Some(store::subscribe(move || {
+        for host in hosts() {
+            host.retune();
+        }
+    }));
     let point = |at: (f64, f64)| {
         ENGINE.with(|engine| {
             engine.pointer.set(at);
@@ -596,6 +663,9 @@ fn watch_page() -> Option<Environment> {
         _listeners: listeners,
         _root: mutations,
         _structure: structure,
+        _ancestors: ancestors,
+        _reduced: reduced,
+        _settings: settings,
     })
 }
 
@@ -885,9 +955,7 @@ pub(crate) struct Host {
 
 #[derive(Default)]
 struct Guards {
-    _mutations: Vec<Mutations>,
-    _reduced: Option<Listener>,
-    _settings: Option<Subscription>,
+    _attributes: Option<Mutations>,
 }
 
 /// Lets an element morph for as long as the host is kept.
@@ -916,71 +984,27 @@ pub(crate) fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
             engine.environment.replace(watch_page());
         }
     });
-    host.rebuild();
+    schedule_rebuild(&host);
     host.watch();
     host
 }
 
 impl Host {
     fn watch(self: &Rc<Self>) {
-        let with = |f: fn(&Rc<Self>)| {
-            let host = Rc::downgrade(self);
-            move || {
-                if let Some(host) = host.upgrade() {
-                    f(&host);
-                }
-            }
-        };
-        let (sync, repair, rebuild, retune) = (
-            with(Self::sync),
-            with(Self::repair),
-            with(Self::rebuild),
-            with(Self::retune),
-        );
-        let sync_ancestors = sync.clone();
-
-        let children = Mutations::new(move |_| repair());
         let attributes_host = Rc::downgrade(self);
-        let attributes_sync = sync.clone();
         let attributes = Mutations::new(move |records| {
-            if let Some(host) = attributes_host.upgrade()
-                && records
-                    .iter()
-                    .all(|record| record.attribute_name().as_deref() == Some("style"))
+            let Some(host) = attributes_host.upgrade() else {
+                return;
+            };
+            if records
+                .iter()
+                .all(|record| record.attribute_name().as_deref() == Some("style"))
                 && relevant_style_text(&host.el) == *host.relevant_style.borrow()
             {
                 return;
             }
-            attributes_sync();
+            host.sync();
         });
-        let rebuild_ancestors = with(schedule_rebuild);
-        let ancestors = Mutations::new(move |records| {
-            if records.iter().any(|r| {
-                matches!(
-                    r.attribute_name().as_deref(),
-                    Some("data-motion" | "hidden")
-                )
-            }) {
-                rebuild_ancestors();
-            } else if records.iter().all(|record| {
-                if record.attribute_name().as_deref() != Some("class") {
-                    return false;
-                }
-                let old = record.old_value();
-                let new = record
-                    .target()
-                    .and_then(|target| target.dyn_into::<Element>().ok())
-                    .and_then(|el| el.get_attribute("class"));
-                same_class_set_except_markers(old.as_deref(), new.as_deref())
-            }) {
-                // Only marker classes changed on ancestors.
-            } else {
-                sync_ancestors();
-            }
-        });
-        if let Some(children) = &children {
-            children.children(&self.el);
-        }
         if let Some(attributes) = &attributes {
             let names: Vec<_> = ["class", "style", "data-morph"]
                 .into_iter()
@@ -989,20 +1013,8 @@ impl Host {
                 .collect();
             attributes.attributes(&self.el, &names);
         }
-        if let Some(ancestors) = &ancestors {
-            for parent in self.el.ancestors() {
-                // Skip inline `style` on ancestors so animated wrappers (`Collapsible`, `Depth`,
-                // `FloatLayer`, `Popover`) do not force 60fps `Host::sync` on every descendant.
-                ancestors.attributes(&parent, &["data-motion", "hidden", "class"]);
-            }
-        }
         self.guards.replace(Guards {
-            _mutations: [children, attributes, ancestors]
-                .into_iter()
-                .flatten()
-                .collect(),
-            _reduced: dom::on_reduced(move |_| rebuild()),
-            _settings: Some(store::subscribe(retune)),
+            _attributes: attributes,
         });
     }
 
@@ -1020,6 +1032,14 @@ impl Host {
     /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
     /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
+        if self.live.borrow().is_none() {
+            let settings = store::settings();
+            if (settings.motion.mode == MotionMode::Off || !settings.motion.category(self.category))
+                && self.el.get_attribute("data-morph").is_none()
+            {
+                return;
+            }
+        }
         self.relevant_style.replace(relevant_style_text(&self.el));
         let (corner, style) = if self.live.borrow().is_some() {
             let style = computed_style(&self.el);
@@ -1063,14 +1083,6 @@ impl Host {
         if let Some(live) = self.live.borrow().clone() {
             live.repair(self);
         }
-    }
-
-    fn rebuild(self: &Rc<Self>) {
-        self.rebuild_queued.set(false);
-        #[cfg(feature = "morph-metrics")]
-        crate::motion::metrics::record_host_rebuild();
-        let corner = self.attach();
-        self.finish_rebuild(corner);
     }
 
     fn finish_rebuild(&self, corner: Option<String>) {
@@ -1314,7 +1326,7 @@ struct Live {
     drawn: RefCell<String>,
     echo_points: RefCell<Vec<(f64, f64)>>,
     echo_d: RefCell<String>,
-    guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
+    guards: RefCell<(Vec<Listener>, Option<Resizes>, Option<Mutations>)>,
 }
 
 /// Keeps subpixel outline precision while settled, and lets the browser choose the faster
@@ -1605,7 +1617,16 @@ impl Live {
         if let Some(resizes) = &resizes {
             resizes.observe(el);
         }
-        self.guards.replace((listeners, resizes));
+        let repair_host = Rc::downgrade(host);
+        let children = Mutations::new(move |_| {
+            if let Some(host) = repair_host.upgrade() {
+                host.repair();
+            }
+        });
+        if let Some(children) = &children {
+            children.children(el);
+        }
+        self.guards.replace((listeners, resizes, children));
     }
 
     fn body<R>(&self, host: &Host, f: impl FnOnce(&mut Body) -> R) -> Option<R> {
