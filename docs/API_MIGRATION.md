@@ -84,6 +84,13 @@ Rename `PreviewBackgroundPicker::on_change` to `on_value_change`. Pass a signal 
 - During hydration, [`LoginBlock`](../crates/ariadyne-ui/src/blocks/login.rs) adopts nonempty DOM values for the identifier and its `PasswordField` while their signals are empty. Give each login its own `identifier_id`, `password_id` and `error_summary_id`. Omit a standalone `PasswordField`'s `value: Controlled<String>` to leave the browser in control.
 - For library styles, assign each `styles/order.txt` entry to exactly one `TIER_STEMS` tier in [`tools/css.py`](../tools/css.py). Match the module's Cargo feature. Replace `:dir(rtl)` with `[dir="rtl"]` selectors on the element or ancestor, respecting local `[dir="ltr"]` overrides.
 
+### Expansion additions and DashboardToolbar
+
+- `DashboardToolbar.search_value` now uses `Controlled<String>` instead of `ReadSignal<Option<String>>`. Omit it for uncontrolled editing, pass `""` to hold the field empty, or pass a signal/memo directly.
+- Newly integrated `primitives`-only expansion exports:
+  - UI components and helpers: `Meter`, `SearchHighlight`, `matches_search`, `ColorSwatch`, `ColorContrast`, `ColorSwatchPicker` (`SwatchOption`, `value: Controlled<Option<Rgb>>`, `on_value_change: Callback<Option<Rgb>>`), `ColorField` (`value: Controlled<String>`), `Rating` (`value: Controlled<u8>`, where `0` represents unrated/controlled-empty), `AnnotatedText` (`AnnotatedTextVariant`), `ActivityCalendar`, `CodeComparison`, `BorderBeam`, and `CircuitBoard`.
+  - Blocks and theme helpers: `RecordsWorkspace`, `RecordSummary`, `CapacityInspector`, `use_persisted_preset`, and `PresetSelection`.
+
 ## Phase 10 Wave 10C API additions & behavioural updates
 
 - **Role-based `SurfaceStyle` inheritance:** Added `SurfaceRole` (`Action`, `Field`, `Badge`, `Panel`, `Overlay`) and `resolve_surface(explicit, scope, role)` in `ariadyne_ui::surface` (re-exported in `prelude`). Expanded `surface: Option<SurfaceStyle>` (inheriting from `ThemeScope` by role) across `Button`, `ButtonGroup`, `ButtonGroupItem`, `Card`, `CardAction`, `Badge`, `Input`, `Textarea`, `DialogContent`, `PopoverContent`, `DropdownMenuContent`, `DropdownMenuSubContent`, and `Tabs`.
