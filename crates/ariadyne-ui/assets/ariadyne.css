@@ -1040,6 +1040,28 @@ label:has(input:disabled) { cursor:not-allowed; }
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+.v-applied-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  list-style: none;
+  margin: 0;
+  /* Clip the oversized morph SVG while leaving room for the focus ring. */
+  overflow-x: clip;
+  padding: 0 var(--s-2);
+}
+
+.v-applied-filters > li {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.v-applied-filters .v-btn {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+  line-height: 1.3;
+}
 .v-ratio {
   position: relative;
   width: 100%;

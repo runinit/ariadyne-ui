@@ -39,7 +39,7 @@ NON_MODULE_STEMS = frozenset({"control-appearance", "theme-scope", "surface", "d
 TIER_STEMS = {
     "primitives": frozenset({
         "accordion", "activity-calendar", "adjuster", "agent-state", "alert",
-        "animated-icon", "animated-number", "annotated-text", "aspect-ratio", "attachment",
+        "animated-icon", "animated-number", "annotated-text", "applied-filters", "aspect-ratio", "attachment",
         "avatar", "badge", "blocks", "border-beam", "breadcrumb",
         "bubble", "button", "button-group", "buy-me-coffee", "calendar",
         "card", "checkbox", "circuit-board", "code-block", "code-comparison",

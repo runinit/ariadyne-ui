@@ -19,6 +19,8 @@ mod animated_icon;
 mod animated_number;
 #[path = "tiers/primitives/annotated_text.rs"]
 mod annotated_text;
+#[path = "tiers/primitives/applied_filters.rs"]
+mod applied_filters;
 #[path = "tiers/primitives/aspect_ratio.rs"]
 mod aspect_ratio;
 #[path = "tiers/primitives/attachment.rs"]

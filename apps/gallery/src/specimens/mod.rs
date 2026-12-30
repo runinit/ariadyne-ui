@@ -57,6 +57,7 @@ specimens! {
     "animated-number" => animated_number,
     "annotated-text" => annotated_text,
     "appearance" => appearance,
+    "applied-filters" => applied_filters,
     "area-chart" => area_chart,
     "article-headings" => article_headings,
     "aspect-ratio" => aspect_ratio,

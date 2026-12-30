@@ -30,6 +30,8 @@ mod animated_number;
 mod annotated_text;
 #[cfg(feature = "overlays")]
 mod appearance;
+#[cfg(feature = "primitives")]
+mod applied_filters;
 #[cfg(feature = "charts")]
 mod area_chart;
 #[cfg(feature = "effects")]
@@ -454,6 +456,8 @@ pub use appearance::{
     AppearanceControls, AppearanceControlsProps, AppearanceMenu, AppearanceMenuProps,
     AppearanceProvider, AppearanceProviderProps,
 };
+#[cfg(feature = "primitives")]
+pub use applied_filters::*;
 #[cfg(feature = "charts")]
 pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};
 #[cfg(feature = "effects")]

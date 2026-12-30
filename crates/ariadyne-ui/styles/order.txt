@@ -41,6 +41,7 @@ adjuster
 alert-dialog
 alert
 annotated-text
+applied-filters
 aspect-ratio
 bento-grid
 bento-builder
