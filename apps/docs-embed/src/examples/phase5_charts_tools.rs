@@ -273,6 +273,355 @@ fn botanical_custom_theme() -> ThemeSpec {
     parsed.unwrap_or_else(|_| grove_theme())
 }
 
+#[cfg(target_arch = "wasm32")]
+struct PlotWidthObserver(
+    web_sys::ResizeObserver,
+    #[allow(dead_code)] wasm_bindgen::closure::Closure<dyn FnMut()>,
+);
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for PlotWidthObserver {
+    fn drop(&mut self) {
+        self.0.disconnect();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn observe_plot_width(el: &web_sys::Element, mut width: Signal<f64>) -> Option<PlotWidthObserver> {
+    use wasm_bindgen::closure::Closure;
+    let node = el.clone();
+    let initial = f64::from(node.client_width());
+    if initial > 0.0 {
+        width.set(initial);
+    }
+    let callback = Closure::wrap(Box::new(move || {
+        let measured = f64::from(node.client_width());
+        if measured > 0.0
+            && let Ok(mut w) = width.try_write()
+        {
+            *w = measured;
+        }
+    }) as Box<dyn FnMut()>);
+    let observer = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()).ok()?;
+    observer.observe(el);
+    Some(PlotWidthObserver(observer, callback))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn focus_point_button(host: &Signal<Option<web_sys::Element>>, index: usize) {
+    if let Some(el) = host.peek().as_ref()
+        && let Ok(buttons) = el.query_selector_all("button")
+        && let Some(node) = buttons.item(index as u32)
+        && let Ok(btn) = node.dyn_into::<web_sys::HtmlElement>()
+    {
+        let _ = btn.focus();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn focus_point_button(_host: &Signal<Option<web_sys::Element>>, _index: usize) {}
+
+#[component]
+fn ChartDemo(variant: String, compact: bool) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let appearance = match variant.as_str() {
+        "brief" => ChartAppearance::Brief,
+        "ledger" => ChartAppearance::Ledger,
+        _ => ChartAppearance::Analysis,
+    };
+
+    let base_week: [(&str, f64); 5] = [
+        ("Mon", 12.0),
+        ("Tue", 28.0),
+        ("Wed", 0.0),
+        ("Thu", 36.0),
+        ("Fri", 24.0),
+    ];
+    let data: Vec<ChartPoint> = if mode == "empty" {
+        Vec::new()
+    } else {
+        base_week
+            .iter()
+            .enumerate()
+            .map(|(index, &(label, minutes))| {
+                let value = match mode.as_str() {
+                    "zero" => Some(0.0),
+                    "missing" if index == 2 => None,
+                    "updated" => {
+                        Some((minutes * if index % 2 == 1 { 0.85 } else { 1.15 }).min(40.0))
+                    }
+                    _ => Some(minutes),
+                };
+                ChartPoint::new(label, [("minutes", value)])
+            })
+            .collect()
+    };
+
+    let status = match mode.as_str() {
+        "updated" => "Local demonstration · Next week loaded",
+        "empty" => "Local demonstration · No data loaded",
+        "missing" => "Local demonstration · Missing observations loaded",
+        "zero" => "Local demonstration · Zero values loaded",
+        _ => "Local demonstration · Sample data loaded",
+    };
+
+    let options = vec![
+        ChartDatasetOption::new("current", "This week"),
+        ChartDatasetOption::new("updated", "Next week"),
+        ChartDatasetOption::new("zero", "All zero"),
+        ChartDatasetOption::new("missing", "Missing observations"),
+        ChartDatasetOption::new("empty", "Empty dataset"),
+    ];
+
+    let plot = use_callback(move |plot: ChartPlotState| {
+        let plot_h = plot.bottom - plot.top;
+        let plot_w = plot.right - plot.left;
+        let count = plot.data.len().max(1) as f64;
+        let cell = plot_w / count;
+        let series_fill = chart_role_var(plot.series.first().and_then(|s| s.role), 1);
+        rsx! {
+            g { class: "v-chart-grid", "aria-hidden": "true",
+                for tick in [0.0_f64, 20.0, 40.0] {
+                    {
+                        let y = plot.bottom - (tick / 40.0) * plot_h;
+                        rsx! {
+                            g { key: "{tick}",
+                                line { x1: "{plot.left}", x2: "{plot.right}", y1: "{y}", y2: "{y}" }
+                                text {
+                                    x: "{plot.left - 8.0}",
+                                    y: "{y + 4.0}",
+                                    "text-anchor": "end",
+                                    "{tick:.0}"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (index, point) in plot.data.iter().enumerate() {
+                {
+                    let x = plot.left + cell * index as f64;
+                    let val = point.finite("minutes");
+                    let bar_h = val.map_or(0.0, |v| (v.clamp(0.0, 40.0) / 40.0) * plot_h);
+                    let opacity = if plot.active.is_none() || plot.active == Some(index) {
+                        "1"
+                    } else {
+                        "0.35"
+                    };
+                    rsx! {
+                        g { key: "{point.label}",
+                            if val.is_some() {
+                                rect {
+                                    "data-slot": "chart-mark",
+                                    x: "{x + cell * 0.2}",
+                                    y: "{plot.bottom - bar_h}",
+                                    width: "{cell * 0.6}",
+                                    height: "{bar_h}",
+                                    rx: "3",
+                                    fill: "{series_fill}",
+                                    opacity: "{opacity}",
+                                }
+                            }
+                            text {
+                                class: "v-chart-note",
+                                x: "{x + cell / 2.0}",
+                                y: "{plot.bottom + 22.0}",
+                                "text-anchor": "middle",
+                                "{point.label}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    rsx! {
+        div { class: "v-chart-example",
+            if !compact {
+                div { class: "v-chart-example__tools",
+                    ChartDatasetSelect {
+                        value: mode,
+                        on_value_change: move |next| dataset.set(next),
+                        options,
+                    }
+                    span { role: "status", "{status}" }
+                }
+            }
+            div { class: "v-chart-introduction",
+                if !compact {
+                    ol { class: "v-chart-anatomy", aria_label: "Chart composition",
+                        li {
+                            span { "01" }
+                            strong { "A frame with a purpose" }
+                            p { "Start with a title, units and an honest scale." }
+                        }
+                        li {
+                            span { "02" }
+                            strong { "A plot you can inspect" }
+                            p { "Toggle the legend; focus the plot and use the arrow keys." }
+                        }
+                        li {
+                            span { "03" }
+                            strong { "The values behind it" }
+                            p { "Open the data table. Wednesday is a real zero." }
+                        }
+                    }
+                }
+                ChartFrame {
+                    data,
+                    series: vec![
+                        ChartSeries::new("minutes", "Focus minutes").with_role(ChartRole::Series2),
+                    ],
+                    caption: "Focus minutes by weekday",
+                    description: Some(
+                        "One complete composition: frame, legend, plot, inspector and accessible data."
+                            .to_string(),
+                    ),
+                    appearance: Some(appearance),
+                    plot,
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn ChartTooltipDemo(presentation: ChartTooltipPresentation) -> Element {
+    let mut active = use_signal(|| Some(1usize));
+    let mut focused = use_signal(|| None::<usize>);
+    let width = use_signal(|| 320.0_f64);
+    let mut host_el = use_signal(|| None::<web_sys::Element>);
+    #[cfg(target_arch = "wasm32")]
+    let mut width_observer = use_hook(|| CopyValue::new(None::<PlotWidthObserver>));
+    #[cfg(target_arch = "wasm32")]
+    use_drop(move || {
+        width_observer.set(None);
+    });
+
+    let moments: [(&str, Option<f64>, Option<f64>); 3] = [
+        ("Morning", Some(12.0), Some(8.0)),
+        ("Afternoon", Some(18.0), Some(14.0)),
+        ("Evening", Some(8.0), None),
+    ];
+    let tooltip_id = "v-chart-tooltip-demo-tip".to_string();
+    let active_idx = active();
+    let plot_width = width();
+    let active_data = active_idx.map(|index| {
+        let (label, notes, ideas) = moments[index];
+        ChartTooltipData::new(
+            label,
+            vec![
+                ChartTooltipItem::new("Notes kept", notes).with_role(ChartRole::Series1),
+                ChartTooltipItem::new("Ideas explored", ideas).with_role(ChartRole::Series2),
+            ],
+        )
+    });
+    let active_x = active_idx.map_or(30.0, |index| (plot_width * (index as f64 + 0.5)) / 3.0);
+    let series1_stroke = ChartRole::Series1.css_var();
+    let series2_stroke = ChartRole::Series2.css_var();
+
+    rsx! {
+        section { class: "v-chart-tooltip-example", aria_label: "Chart tooltip example",
+            h3 { "Details that stay with the data." }
+            p {
+                "Focus or hover a moment. Left and right move between moments; Escape closes the detail. Evening includes a missing observation."
+            }
+            div {
+                class: "v-chart-tooltip-example__plot",
+                onmounted: move |event: MountedEvent| {
+                    #[cfg(target_arch = "wasm32")]
+                    if let Some(el) = event.data().downcast::<web_sys::Element>() {
+                        width_observer.set(observe_plot_width(el, width));
+                        host_el.set(Some(el.clone()));
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let _ = (&event, &mut host_el, &width);
+                    }
+                },
+                onpointerleave: move |_| {
+                    if focused.peek().is_none() {
+                        active.set(None);
+                    }
+                },
+                onkeydown: move |event: KeyboardEvent| {
+                    let next = match event.key() {
+                        Key::Escape => {
+                            active.set(None);
+                            return;
+                        }
+                        Key::Home => 0,
+                        Key::End => 2,
+                        Key::ArrowLeft => active.peek().unwrap_or(0).saturating_sub(1),
+                        Key::ArrowRight => (active.peek().unwrap_or(0) + 1).min(2),
+                        _ => return,
+                    };
+                    event.prevent_default();
+                    focused.set(Some(next));
+                    active.set(Some(next));
+                    focus_point_button(&host_el, next);
+                },
+                div { class: "v-chart-tooltip-example__points",
+                    for (index, &(label, _, _)) in moments.iter().enumerate() {
+                        span {
+                            key: "{label}",
+                            style: "display:inline-flex",
+                            onpointerenter: move |_| active.set(Some(index)),
+                            onfocusin: move |_| {
+                                focused.set(Some(index));
+                                active.set(Some(index));
+                            },
+                            onfocusout: move |_| {
+                                if *focused.peek() == Some(index) {
+                                    focused.set(None);
+                                    active.set(None);
+                                }
+                            },
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                "data-morph": "none",
+                                "data-flow": "off",
+                                "data-stable-hit": "",
+                                aria_describedby: (active_idx == Some(index)).then(|| tooltip_id.clone()),
+                                onclick: move |_| active.set(Some(index)),
+                                "{label}"
+                            }
+                        }
+                    }
+                }
+                div { class: "v-chart-tooltip-example__guide", aria_hidden: "true",
+                    svg { view_box: "0 0 400 100", preserve_aspect_ratio: "none",
+                        path {
+                            d: "M10 66L200 12L390 84",
+                            fill: "none",
+                            stroke: "{series1_stroke}",
+                            stroke_width: "3",
+                        }
+                        path {
+                            d: "M10 85L200 42",
+                            fill: "none",
+                            stroke: "{series2_stroke}",
+                            stroke_width: "3",
+                        }
+                    }
+                }
+                ChartTooltip {
+                    id: Some(tooltip_id),
+                    presentation,
+                    active: active_data,
+                    position: PlotPoint { x: active_x, y: 74.0 },
+                    bounds: ChartTooltipBounds { width: plot_width, height: 280.0 },
+                }
+            }
+            p {
+                "Compare keeps series order. Summary adds the known subtotal. Ranked orders observations by value without changing their colours."
+            }
+        }
+    }
+}
+
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
     let wide = matches!(
         name,
@@ -282,6 +631,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "area-chart"
             | "bar-chart"
             | "chart"
+            | "chart-tooltip"
             | "code-block"
             | "depth-background"
             | "line-chart"
@@ -399,45 +749,14 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "chart" => {
-            let mut pages = use_signal(|| 18u32);
-            let data = vec![
-                ChartDatum::new("Mon", Some(12.0)),
-                ChartDatum::new("Tue", Some(20.0)),
-                ChartDatum::new("Wed", Some(f64::from(pages()))),
-                ChartDatum::new("Thu", Some(26.0)),
-                ChartDatum::new("Fri", Some(22.0)),
-            ];
-
             rsx! {
-                Chart { data, caption: "Pages read this week", show_table: true }
-                div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| pages += 2, "Log 2 pages" }
-                }
+                ChartDemo { variant: config.variant.clone(), compact: config.compact }
             }
         }
         "chart-tooltip" => {
-            let variant = chart_tooltip_presentation(&config.variant);
-            let mut later = use_signal(|| false);
-            let point = ChartTooltipData::new(
-                if later() { "Tuesday" } else { "Monday" },
-                vec![
-                    ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 }))
-                        .with_role(ChartRole::Series2),
-                    ChartTooltipItem::new("Writing", Some(8.0)).with_role(ChartRole::Series1),
-                ],
-            );
-
+            let presentation = chart_tooltip_presentation(&config.variant);
             rsx! {
-                div { style: "position:relative;height:190px;width:260px",
-                    ChartTooltip {
-                        active: Some(point), presentation: variant,
-                        position: PlotPoint { x: 8.0, y: 8.0 },
-                        bounds: ChartTooltipBounds { width: 260.0, height: 190.0 },
-                    }
-                }
-                div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| later.toggle(), if later() { "Show Monday" } else { "Show Tuesday" } }
-                }
+                ChartTooltipDemo { presentation }
             }
         }
         "code-block" => {
