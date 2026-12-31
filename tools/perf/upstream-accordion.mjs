@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeSafePathname, launchBrowser, MIME_TYPES, resolveStaticFile } from "../browser.mjs";
+import { verifyAppBundle } from "../build-provenance.mjs";
 import { computeDistribution } from "./metrics.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -109,9 +110,11 @@ async function main() {
   const [galleryArg = process.env.GALLERY_PUBLIC_DIR, upstreamArg = path.join(root, "target/parity")] = process.argv.slice(2);
   if (!galleryArg || process.argv.length > 4) throw new Error("usage: GALLERY_PUBLIC_DIR=<dir> node tools/perf/upstream-accordion.mjs [gallery-public-dir] [upstream-parity-dir]");
   const gallery = path.resolve(galleryArg), upstream = path.resolve(upstreamArg);
-  for (const file of [path.join(gallery, "index.html"), path.join(upstream, "upstream.css"), path.join(upstream, "js/upstream.js")]) {
+  const bundle = verifyAppBundle(gallery, { app: "gallery", expectedProfile: "release" });
+  for (const file of [path.join(upstream, "upstream.css"), path.join(upstream, "js/upstream.js")]) {
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`missing bundle file: ${file}`);
   }
+  const gallerySha256 = digest(gallery), upstreamSha256 = digest(upstream);
   const page = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>';
   const server = http.createServer((req, res) => {
     const pathname = decodeSafePathname(req.url);
@@ -135,12 +138,15 @@ async function main() {
         results[side].push(await measureVisit(browser, url));
       }
     }
+    assert.equal(digest(gallery), gallerySha256, "gallery changed during measurement");
+    assert.equal(digest(upstream), upstreamSha256, "upstream changed during measurement");
     const report = {
       metric: "click capture to aria-expanded mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate",
       limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
       provenance: { revision: git(root, "rev-parse", "HEAD"), dirty: git(root, "status", "--porcelain"),
         upstreamRevision: git(path.join(root, "upstream"), "rev-parse", "HEAD"), upstreamDirty: git(path.join(root, "upstream"), "status", "--porcelain"),
-        galleryPath: gallery, gallerySha256: digest(gallery), upstreamPath: upstream, upstreamSha256: digest(upstream),
+        galleryPath: gallery, gallerySha256, upstreamPath: upstream, upstreamSha256,
+        wasmSha256: bundle.wasmSha256, wasmOptApplied: bundle.wasmOptApplied, toolchain: bundle.manifest.toolchain,
         browser: browser.version(), node: process.version, platform: `${os.platform()} ${os.release()} ${os.arch()}`,
         cpu: os.cpus()[0]?.model, logicalCpus: os.availableParallelism(), loadAverage: os.loadavg(), timestamp: new Date().toISOString() },
       visits: results, summary: Object.fromEntries(Object.entries(results).map(([side, visits]) => [side, summarize(visits)])),
