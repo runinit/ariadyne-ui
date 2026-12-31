@@ -2336,7 +2336,7 @@ impl Live {
                 if *drawn != out.d {
                     #[cfg(feature = "morph-metrics")]
                     crate::motion::metrics::record_path_change();
-                    self.path.attr("d", &out.d);
+                    let _ = self.path.set_attribute("d", &out.d);
                     drawn.clear();
                     drawn.push_str(&out.d);
                 }
