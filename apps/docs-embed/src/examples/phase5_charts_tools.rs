@@ -1058,6 +1058,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "article-headings"
             | "caret-swap"
             | "falling-text"
+            | "float-layer"
             | "particle-text"
             | "scroll-reveal"
             | "typography-vortex"
@@ -1068,6 +1069,8 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "zoom-words"
     ) {
         "100%"
+    } else if name == "text-ribbon" {
+        "720px"
     } else {
         "680px"
     };

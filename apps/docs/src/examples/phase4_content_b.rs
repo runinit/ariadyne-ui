@@ -100,7 +100,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "message" => &ComponentGuide {
             name: "message",
             description: "Structures a conversational or activity entry with a main content area and supporting description.",
-            variants: &["default", "me"],
+            variants: &["me", "default"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[],

@@ -40,7 +40,7 @@ const CARD_EXTRAS: &[ExtraControl] = &[ExtraControl {
 const COLLAPSIBLE_EXTRAS: &[ExtraControl] = &[ExtraControl {
     key: "appearance",
     label: "Appearance",
-    options: &["default", "inline", "checklist", "inspector"],
+    options: &["inline", "default", "checklist", "inspector"],
 }];
 
 const POPOVER_EXTRAS: &[ExtraControl] = &[ExtraControl {
@@ -852,7 +852,7 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
         open.set(variant == "open");
     }));
     let disabled = config.variant == "disabled";
-    let max_width = if compact { "100%" } else { "480px" };
+    let max_width = if compact { "100%" } else { "640px" };
 
     let trigger_content = match appearance {
         Some(CollapsibleAppearance::Checklist) => rsx! {
@@ -2461,6 +2461,7 @@ use dioxus::prelude::*;
 pub fn Example() -> Element {{
     rsx! {{
         Collapsible {{
+            style: "width:100%;max-width:640px;min-width:0",
             appearance: {appearance}, default_open: {default_open}, disabled: {disabled},
             CollapsibleTrigger {{ {trigger} }}
             CollapsibleContent {{
