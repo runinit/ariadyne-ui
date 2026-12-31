@@ -869,7 +869,7 @@ fn DropdownMenuContentInner(
     };
     use_context_provider(|| menu_ctx);
 
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -877,16 +877,15 @@ fn DropdownMenuContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (root_ctx.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
 
     use_overlay_position(
         root_ctx.trigger.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "dropdown-menu",
         portal,
         hide_when_detached,
@@ -1524,7 +1523,7 @@ fn SubContentInner(
     };
     use_context_provider(|| menu_ctx);
 
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -1532,16 +1531,15 @@ fn SubContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (root_ctx.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
 
     use_overlay_position(
         sub_ctx.trigger.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "dropdown-menu",
         portal,
         hide_when_detached,

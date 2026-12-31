@@ -216,6 +216,16 @@ pub(crate) fn use_disclosure_height(on_exit_complete: Option<Callback<()>>) -> M
     })
 }
 
+/// Keep plain placement props live while the content stays mounted.
+#[cfg(feature = "overlays")]
+pub(crate) fn use_position_options(options: PositionOptions) -> ReadSignal<PositionOptions> {
+    let mut current = use_signal(|| options);
+    if *current.peek() != options {
+        current.set(options);
+    }
+    current.into()
+}
+
 /// Positions a `[data-radix-popper-content-wrapper]` next to `anchor` and optionally presents it
 /// in the browser top layer (`popover="manual"`).
 pub fn use_overlay_position(
@@ -301,25 +311,32 @@ fn use_overlay_position_anchor_inner(
     write_anchor_attrs: Option<ReadSignal<bool>>,
 ) {
     let mut guard = use_hook(|| CopyValue::new(None::<browser_position::PositionGuard>));
-    use_effect(move || {
-        guard.set(None);
-        if !BROWSER {
-            return;
-        }
-        let (Some(anchor), Some(wrapper), Some(content)) = (anchor(), wrapper(), content()) else {
-            return;
-        };
-        let config = browser_position::PositionConfig {
-            options: options(),
-            prefix,
-            portal,
-            hide_when_detached,
-            write_anchor_attrs: write_anchor_attrs.is_none_or(|sig| sig()),
-        };
-        guard.set(Some(browser_position::mount(
-            anchor, wrapper, content, config,
-        )));
-    });
+    use_effect(use_reactive(
+        (&prefix, &portal, &hide_when_detached),
+        move |(prefix, portal, hide_when_detached)| {
+            if !BROWSER {
+                return;
+            }
+            let (Some(anchor), Some(wrapper), Some(content)) = (anchor(), wrapper(), content())
+            else {
+                guard.set(None);
+                return;
+            };
+            let config = browser_position::PositionConfig {
+                options: options(),
+                prefix,
+                portal,
+                hide_when_detached,
+                write_anchor_attrs: write_anchor_attrs.is_none_or(|sig| sig()),
+            };
+            if let Some(previous) = guard.write().take() {
+                previous.release_for_update(&wrapper, portal);
+            }
+            guard.set(Some(browser_position::mount(
+                anchor, wrapper, content, config,
+            )));
+        },
+    ));
 }
 
 #[cfg(all(feature = "overlays", target_arch = "wasm32"))]

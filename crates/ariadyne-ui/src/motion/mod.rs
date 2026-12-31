@@ -36,7 +36,7 @@ pub use hooks::{
 pub(crate) use hooks::{
     PointerGestureResetGuard, arm_pointer_gesture_reset, arm_pointer_gesture_reset_for_pointer,
     focus_no_scroll, use_closing_wrapper_passthrough, use_modal_pointer_shield,
-    use_overlay_position_with_anchor_attrs,
+    use_overlay_position_with_anchor_attrs, use_position_options,
 };
 #[cfg(feature = "effects")]
 pub(crate) use hooks::{Stage, use_ambient_motion, use_guidance_motion};

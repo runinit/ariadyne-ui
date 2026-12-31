@@ -515,11 +515,26 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       const initial = await menu.boundingBox();
       assert.ok(initial, "Expected a positioned menu");
       await trigger.evaluate((el) => { el.style.transform = "translateX(30px)"; });
-      await page.evaluate(() => window.dispatchEvent(new Event("resize")));
       await page.waitForFunction(({ x }) => {
         const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
         return menu && Math.abs(menu.getBoundingClientRect().left - x - 30) < 2;
       }, initial, { timeout: 4000 });
+
+      const beforeReflow = await menu.boundingBox();
+      await page.evaluate(() => { document.body.style.paddingTop = "225px"; });
+      await page.waitForFunction(({ y }) => {
+        const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().top - y - 75) < 2;
+      }, beforeReflow, { timeout: 4000 });
+
+      await page.setViewportSize({ width: 900, height: 900 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const beforeMovedAfterResize = await menu.boundingBox();
+      await trigger.evaluate((el) => { el.style.transform = "translateX(50px)"; });
+      await page.waitForFunction(({ x }) => {
+        const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().left - x - 20) < 2;
+      }, beforeMovedAfterResize, { timeout: 4000 });
 
       const beforeScroll = await menu.boundingBox();
       await page.evaluate(() => window.scrollTo(0, 35));
@@ -537,6 +552,81 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await page.keyboard.press("Enter");
       await menu.waitFor({ state: "hidden", timeout: 4000 });
       await page.getByRole("status").filter({ hasText: "Example note duplicated" }).waitFor({ state: "visible", timeout: 4000 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a menu follows its trigger inside the docs iframe without a resize", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${server.origin}/docs/dropdown-menu`, { waitUntil: "domcontentloaded" });
+    await waitForDocsReady(page, { expectMainEmbed: true, expectedReadyEmbeds: 1 });
+    const frame = await getMainEmbedFrame(page);
+    assert.ok(frame);
+    const trigger = frame.getByRole("button", { name: "Note actions", exact: true });
+    const menu = frame.getByRole("menu", { name: "Note actions" });
+    await trigger.scrollIntoViewIfNeeded();
+    // Start clear of collision padding so the menu has room to follow the full translation.
+    await trigger.evaluate((el) => { el.style.transform = "translateX(70px)"; });
+    await trigger.focus();
+    await page.keyboard.press("ArrowDown");
+    await menu.waitFor({ state: "visible" });
+    const left = await menu.evaluate((el) => el.getBoundingClientRect().left);
+    await trigger.evaluate((el) => { el.style.transform = "translateX(105px)"; });
+    await frame.waitForFunction((left) => {
+      const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+      return menu && Math.abs(menu.getBoundingClientRect().left - left - 35) < 2;
+    }, left, { timeout: 4000 });
+  });
+
+  test("Select tracks a partially clipped trigger after transform and layout movement", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/embed/?name=select`, { waitUntil: "domcontentloaded" });
+      const trigger = page.locator('#embed-rhythm-select');
+      const menu = page.locator(SELECTORS.selectContentOpen);
+      await trigger.waitFor({ state: "visible", timeout: 10000 });
+      await page.evaluate(() => {
+        document.body.style.paddingTop = "150px";
+        document.body.style.paddingLeft = "200px";
+      });
+      await trigger.evaluate((el) => {
+        Object.assign(el.parentElement.style, { display: "inline-block", overflow: "hidden", width: "120px" });
+        el.style.width = "180px";
+      });
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      await menu.waitFor({ state: "visible", timeout: 4000 });
+      const initial = await menu.boundingBox();
+      assert.ok(initial, "Expected a positioned Select");
+      await trigger.evaluate((el) => { el.style.transform = "translateX(25.5px)"; });
+      await page.waitForFunction(({ x }) => {
+        const menu = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().left - x - 25.5) < 2;
+      }, initial, { timeout: 4000 });
+
+      const beforeReflow = await menu.boundingBox();
+      await page.evaluate(() => { document.body.style.paddingTop = "225px"; });
+      await page.waitForFunction(({ y }) => {
+        const menu = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().top - y - 75) < 2;
+      }, beforeReflow, { timeout: 4000 });
+      await trigger.evaluate((el) => { el.parentElement.style.width = "150px"; });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const beforeClipChange = await menu.boundingBox();
+      await trigger.evaluate((el) => { el.style.transform = "translateX(10px)"; });
+      await page.waitForFunction(({ x }) => {
+        const menu = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().left - x + 15.5) < 2;
+      }, beforeClipChange, { timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden", timeout: 4000 });
+      await trigger.waitFor({ state: "visible" });
+      assert.equal(await trigger.evaluate((el) => document.activeElement === el), true);
     } finally {
       await context.close();
     }

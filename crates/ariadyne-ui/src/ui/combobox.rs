@@ -1055,7 +1055,7 @@ fn ComboboxContentInner(
         let _ = ctx.items_ready.try_write().map(|mut r| *r = false);
     });
 
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -1063,16 +1063,14 @@ fn ComboboxContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
-        rtl: false,
+        ..PositionOptions::default()
     });
 
     use_overlay_position(
         ctx.anchor_el.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "popover",
         portal,
         hide_when_detached,

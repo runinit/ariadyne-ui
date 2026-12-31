@@ -10,8 +10,11 @@ use crate::position::{
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Document, Element, Event, HtmlElement, Window};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{
+    Document, Element, Event, HtmlElement, IntersectionObserver, IntersectionObserverEntry,
+    IntersectionObserverInit, Window,
+};
 
 /// Anchor target for overlay positioning: either a DOM element or a viewport coordinate.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,10 +49,132 @@ pub(crate) struct PositionGuard {
     wrapper: HtmlElement,
     portal: bool,
     _resizes: Option<Resizes>,
+    _movement: Rc<RefCell<Option<AnchorMovement>>>,
     _window_resize: Option<Listener>,
     _scroll: Option<Listener>,
     _ancestor_listeners: Vec<Listener>,
     _pending: Rc<RefCell<Option<Ticker>>>,
+}
+
+// Observe the anchor through a viewport cropped to its current bounds. A translation
+// then crosses an intersection threshold even if neither element changed size.
+struct AnchorMovement {
+    state: Rc<RefCell<AnchorMovementState>>,
+}
+
+struct AnchorMovementState {
+    target: Element,
+    observer: Option<IntersectionObserver>,
+    callback: Option<Closure<dyn FnMut(js_sys::Array)>>,
+    rect: Rect,
+    viewport: Rect,
+    threshold: f64,
+}
+
+impl AnchorMovement {
+    // shortcut: fully clipped anchors update on reappearance; upgrade if hidden-anchor tracking is required.
+    fn new(target: Element, rect: Rect, viewport: Rect, update: Rc<dyn Fn()>) -> Option<Self> {
+        let state = Rc::new(RefCell::new(AnchorMovementState {
+            target,
+            observer: None,
+            callback: None,
+            rect: Rect::default(),
+            viewport: Rect::default(),
+            threshold: 1.0,
+        }));
+        let weak = Rc::downgrade(&state);
+        let callback = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
+            let Some(state) = weak.upgrade() else { return };
+            let Some(entry) = entries
+                .iter()
+                .last()
+                .and_then(|entry| entry.dyn_into::<IntersectionObserverEntry>().ok())
+            else {
+                return;
+            };
+            let bounds = entry.bounding_client_rect();
+            let current = Rect::new(bounds.left(), bounds.top(), bounds.width(), bounds.height());
+            let (previous, viewport, threshold) = {
+                let state = state.borrow();
+                (state.rect, state.viewport, state.threshold)
+            };
+            if current != previous {
+                update();
+            } else if (threshold - entry.intersection_ratio()).abs() > f64::EPSILON {
+                // A clipped anchor needs its actual ratio as the movement threshold.
+                Self::observe(&state, previous, viewport, entry.intersection_ratio());
+            }
+        });
+        state.borrow_mut().callback = Some(callback);
+        Self::observe(&state, rect, viewport, 1.0).then_some(Self { state })
+    }
+
+    fn observe(
+        state: &Rc<RefCell<AnchorMovementState>>,
+        rect: Rect,
+        viewport: Rect,
+        threshold: f64,
+    ) -> bool {
+        let mut state = state.borrow_mut();
+        let options = IntersectionObserverInit::new();
+        // Margins are in the anchor document's viewport, even inside an offset iframe.
+        // web-sys types the root as Element only, but the browser also accepts Document.
+        if let Some(doc) = state.target.owner_document() {
+            let _ = js_sys::Reflect::set(&options, &"root".into(), &doc);
+        }
+        options.set_root_margin(&format!(
+            "{}px {}px {}px {}px",
+            -rect.y.floor(),
+            (rect.x + rect.width).ceil() - viewport.width,
+            (rect.y + rect.height).ceil() - viewport.height,
+            -rect.x.floor(),
+        ));
+        let thresholds = js_sys::Array::new();
+        for value in [
+            (threshold - 0.00001).max(0.0),
+            threshold,
+            (threshold + 0.00001).min(1.0),
+        ] {
+            thresholds.push(&JsValue::from_f64(value));
+        }
+        options.set_threshold(&thresholds);
+        let Some(callback) = &state.callback else {
+            return false;
+        };
+        let Ok(observer) =
+            IntersectionObserver::new_with_options(callback.as_ref().unchecked_ref(), &options)
+        else {
+            return false;
+        };
+        if let Some(old) = state.observer.take() {
+            let _ = old.take_records();
+            old.disconnect();
+        }
+        observer.observe(&state.target);
+        state.observer = Some(observer);
+        state.rect = rect;
+        state.viewport = viewport;
+        state.threshold = threshold;
+        true
+    }
+}
+
+impl Drop for AnchorMovement {
+    fn drop(&mut self) {
+        if let Some(observer) = self.state.borrow_mut().observer.take() {
+            let _ = observer.take_records();
+            observer.disconnect();
+        }
+    }
+}
+
+impl PositionGuard {
+    /// Repositioning the same open popover must not dismiss it or move focus.
+    pub(crate) fn release_for_update(mut self, wrapper: &HtmlElement, portal: bool) {
+        if portal && self.wrapper == *wrapper {
+            self.portal = false;
+        }
+    }
 }
 
 impl Drop for PositionGuard {
@@ -148,25 +273,18 @@ fn same_origin_ancestors(start: &Window) -> Vec<(Window, Element)> {
     ancestors
 }
 
-fn viewport_rect(ancestors: &[(Window, Element)]) -> Rect {
-    let Some(window) = dom::window() else {
-        return Rect::new(0.0, 0.0, 0.0, 0.0);
-    };
-    if ancestors.is_empty() {
-        return local_viewport_rect(&window);
-    }
+fn viewport_rect(ancestors: &[(Window, Element)], local: Rect) -> Rect {
     let Some((top_parent, _)) = ancestors.last() else {
-        return local_viewport_rect(&window);
+        return local;
     };
     // Fold outermost -> innermost so each nested iframe is clipped against its parent's visible
     // intersection rather than assuming the full iframe rectangle is on screen.
     let mut visible = local_viewport_rect(top_parent);
     for (idx, (_, frame_el)) in ancestors.iter().enumerate().rev() {
-        let child_window = idx
+        let child_vp = idx
             .checked_sub(1)
             .and_then(|prev| ancestors.get(prev))
-            .map_or(&window, |(parent, _)| parent);
-        let child_vp = local_viewport_rect(child_window);
+            .map_or(local, |(parent, _)| local_viewport_rect(parent));
         let frame_rect = frame_content_rect(frame_el);
         visible = intersect_iframe_viewport(child_vp, frame_rect, visible);
     }
@@ -301,7 +419,7 @@ fn measure_and_apply(
     wrote_prefix_aliases: &Cell<bool>,
     prev_constrained: &Cell<bool>,
     ancestors: &[(Window, Element)],
-) -> Option<MeasuredSizes> {
+) -> Option<(MeasuredSizes, Rect, Rect)> {
     let (anchor_rect, anchor_size) = match anchor {
         OverlayAnchor::Element(el) => {
             let a = el.get_bounding_client_rect();
@@ -312,7 +430,8 @@ fn measure_and_apply(
         }
         OverlayAnchor::Point(x, y) => (Rect::new(*x, *y, 0.0, 0.0), (0.0, 0.0)),
     };
-    let viewport = viewport_rect(ancestors);
+    let local_viewport = local_viewport_rect(&dom::window()?);
+    let viewport = viewport_rect(ancestors, local_viewport);
     let ratio = dpr();
     let mut options = config.options;
     options.rtl = rtl;
@@ -432,7 +551,11 @@ fn measure_and_apply(
     content.attr("data-align", pos.align.as_str());
     let wrapper_size = unscaled_size(wrapper, measured.width(), measured.height());
     let content_size = unscaled_size(content, content_rect.width(), content_rect.height());
-    Some((anchor_size, wrapper_size, content_size))
+    Some((
+        (anchor_size, wrapper_size, content_size),
+        anchor_rect,
+        local_viewport,
+    ))
 }
 
 /// Mounts positioning and optional top-layer presentation on `wrapper` for `content` anchored to
@@ -476,6 +599,8 @@ pub(crate) fn mount(
         (0.0_f64, 0.0_f64),
         (0.0_f64, 0.0_f64),
     )));
+    let measured_anchor = Rc::new(Cell::new(None::<(Rect, Rect)>));
+    let movement = Rc::new(RefCell::new(None::<AnchorMovement>));
     let update = {
         let (anchor, wrapper, content, updating, sizes) = (
             anchor.clone(),
@@ -489,12 +614,14 @@ pub(crate) fn mount(
             prev_constrained.clone(),
             ancestors.clone(),
         );
+        let measured_anchor = measured_anchor.clone();
+        let movement = Rc::downgrade(&movement);
         Rc::new(move || {
             if updating.get() {
                 return;
             }
             updating.set(true);
-            if let Some(measured) = measure_and_apply(
+            if let Some((measured, rect, viewport)) = measure_and_apply(
                 &anchor,
                 &wrapper,
                 &content,
@@ -506,12 +633,22 @@ pub(crate) fn mount(
                 &ancestors,
             ) {
                 *sizes.borrow_mut() = measured;
+                measured_anchor.set(Some((rect, viewport)));
+                if let Some(movement) = movement.upgrade()
+                    && let Some(movement) = movement.borrow().as_ref()
+                {
+                    let changed = {
+                        let state = movement.state.borrow();
+                        state.rect != rect || state.viewport != viewport
+                    };
+                    if changed {
+                        AnchorMovement::observe(&movement.state, rect, viewport, 1.0);
+                    }
+                }
             }
             updating.set(false);
         })
     };
-
-    update();
 
     let pending: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
     let schedule = {
@@ -535,6 +672,11 @@ pub(crate) fn mount(
         OverlayAnchor::Element(el) => Some(el.clone().unchecked_into()),
         OverlayAnchor::Point(_, _) => None,
     };
+    update();
+    if let (Some(target), Some((rect, viewport))) = (&anchor_target, measured_anchor.get()) {
+        *movement.borrow_mut() =
+            AnchorMovement::new(target.clone(), rect, viewport, schedule.clone());
+    }
     let wrapper_target: Element = wrapper.clone().unchecked_into();
     let content_target: Element = content.clone().unchecked_into();
     let resizes = {
@@ -605,6 +747,7 @@ pub(crate) fn mount(
         wrapper,
         portal: config.portal,
         _resizes: resizes,
+        _movement: movement,
         _window_resize: window_resize,
         _scroll: scroll,
         _ancestor_listeners: ancestor_listeners,

@@ -59,3 +59,29 @@ gallery("circuit-board", async (page) => {
   assert.equal(await single.locator('[data-part="output"]').count(), 2);
   assert.equal(await page.getByRole("group", { name: "Weather readings" }).locator('[data-part="input"]').count(), 3);
 });
+
+gallery("popover&fixture=live-position", async (page) => {
+  const trigger = page.locator("#open");
+  await trigger.waitFor();
+  await page.evaluate(() => { document.body.style.paddingTop = "260px"; });
+  await trigger.click();
+  const move = page.locator("#move");
+  await move.focus();
+  await move.evaluate((button) => {
+    const wrapper = button.closest("[popover]");
+    wrapper.addEventListener("beforetoggle", () => { wrapper.dataset.toggled = "true"; });
+  });
+  for (const above of [true, false]) {
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((above) => {
+      const anchor = document.querySelector("#open").getBoundingClientRect();
+      const panel = document.querySelector('[data-slot="popover-content"]').getBoundingClientRect();
+      const gap = above ? anchor.top - panel.bottom : panel.top - anchor.bottom;
+      return Math.abs(gap - (above ? 18 : 6)) < 2;
+    }, above);
+    assert.equal(await move.evaluate((button) =>
+      button === document.activeElement && !button.closest("[popover]").dataset.toggled), true);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement === document.querySelector("#open"));
+}, "changing an open Popover's side and offset preserves focus and the top layer");

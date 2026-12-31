@@ -1071,7 +1071,7 @@ fn MenubarContentInner(
     };
     use_context_provider(|| panel_ctx);
 
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -1079,15 +1079,14 @@ fn MenubarContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (bar_ctx.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
     use_overlay_position(
         menu_ctx.trigger_el.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "menubar",
         portal,
         hide_when_detached,
@@ -1627,7 +1626,7 @@ fn MenubarSubContentInner(
     };
     use_context_provider(|| panel_ctx);
 
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side: preferred_side,
         align: Align::Start,
         side_offset,
@@ -1635,15 +1634,14 @@ fn MenubarSubContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (bar_ctx.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
     use_overlay_position(
         sub_ctx.trigger_el.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "menubar",
         portal,
         hide_when_detached,

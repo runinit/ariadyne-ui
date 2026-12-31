@@ -757,7 +757,7 @@ fn ContextMenuContentInner(
         let (x, y) = (root.anchor_point)();
         Some(OverlayAnchor::Point(x, y))
     });
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -765,16 +765,15 @@ fn ContextMenuContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (root.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
 
     use_overlay_position_anchor(
         anchor.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "context-menu",
         portal,
         hide_when_detached,
@@ -1793,7 +1792,7 @@ fn ContextMenuSubContentInner(
     });
 
     let anchor = use_memo(move || (sub.trigger)().map(OverlayAnchor::Element));
-    let options = use_memo(move || PositionOptions {
+    let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
         side_offset,
@@ -1801,16 +1800,15 @@ fn ContextMenuSubContentInner(
         avoid_collisions,
         collision_padding,
         sticky,
-        arrow_width: 0.0,
-        arrow_height: 0.0,
         rtl: (root.dir)() == Direction::Rtl,
+        ..PositionOptions::default()
     });
 
     use_overlay_position_anchor(
         anchor.into(),
         wrapper_el.into(),
         content_el.into(),
-        options.into(),
+        options,
         "context-menu",
         portal,
         hide_when_detached,
