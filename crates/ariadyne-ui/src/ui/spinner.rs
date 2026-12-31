@@ -10,7 +10,7 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::{f64::consts::TAU, fmt::Write};
+use std::{f64::consts::TAU, fmt::Write, sync::LazyLock};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, SvgElement};
 
@@ -43,10 +43,8 @@ fn outline(radius: impl Fn(f64) -> f64) -> Outline {
     let place = |v: f64| js_round((50.0 + v) * 100.0) / 100.0;
     std::array::from_fn(|i| {
         let angle = i as f64 / POINTS as f64 * TAU;
-        (
-            place(radius(angle) * angle.cos()),
-            place(radius(angle) * angle.sin()),
-        )
+        let r = radius(angle);
+        (place(r * angle.cos()), place(r * angle.sin()))
     })
 }
 fn pebble() -> Outline {
@@ -65,12 +63,19 @@ fn soft_point() -> Outline {
     outline(|t| 16.0 + 28.0 * (2.0 * t).cos().abs().powf(2.2))
 }
 
-fn path(points: impl Iterator<Item = (f64, f64)>) -> String {
-    let mut d = String::from("M");
+fn write_path(d: &mut String, points: impl Iterator<Item = (f64, f64)>) {
+    d.clear();
+    d.push('M');
     for (i, (x, y)) in points.enumerate() {
         let _ = write!(d, "{}{x} {y}", if i > 0 { "L" } else { "" });
     }
-    d + "Z"
+    d.push('Z');
+}
+
+fn resting_path(pointed: bool) -> String {
+    let mut d = String::new();
+    write_path(&mut d, if pointed { point() } else { star() }.into_iter());
+    d
 }
 
 /// Where a repeating animation is: which pair of keyframes, and how far between them.
@@ -90,22 +95,23 @@ fn keyframe(elapsed: f64, seconds: f64, times: &[f64], ease: Ease) -> (usize, f6
     )
 }
 
-fn seed(elapsed: f64, pointed: bool) -> String {
-    let (shapes, seconds, times): (Vec<Outline>, _, &[f64]) = if pointed {
-        (vec![point(), soft_point(), point()], 2.8, &[0.0, 0.5, 1.0])
+fn seed(d: &mut String, elapsed: f64, pointed: bool) {
+    static POINT: LazyLock<[Outline; 2]> = LazyLock::new(|| [point(), soft_point()]);
+    static BLOOM: LazyLock<[Outline; 3]> = LazyLock::new(|| [pebble(), star(), puff()]);
+    let (shapes, seconds, times): (&[&Outline], _, &[f64]) = if pointed {
+        let [a, b] = &*POINT;
+        (&[a, b, a], 2.8, &[0.0, 0.5, 1.0])
     } else {
-        (
-            vec![pebble(), star(), star(), puff(), pebble()],
-            4.2,
-            &[0.0, 0.3, 0.45, 0.75, 1.0],
-        )
+        let [a, b, c] = &*BLOOM;
+        (&[a, b, b, c, a], 4.2, &[0.0, 0.3, 0.45, 0.75, 1.0])
     };
     let (from, mix) = keyframe(elapsed, seconds, times, SETTLE);
     let between = |a: f64, b: f64| js_round((a + (b - a) * mix) * 1e5) / 1e5;
-    path(
+    write_path(
+        d,
         shapes[from]
             .iter()
-            .zip(&shapes[from + 1])
+            .zip(shapes[from + 1])
             .map(|(a, b)| (between(a.0, b.0), between(a.1, b.1))),
     )
 }
@@ -130,6 +136,8 @@ struct SpinnerTargets {
     root: HtmlElement,
     group: Option<SvgElement>,
     seed: Option<SvgElement>,
+    drawn: String,
+    next: String,
     core: Option<SvgElement>,
     tiles: [Option<SvgElement>; 3],
 }
@@ -142,10 +150,16 @@ impl SpinnerTargets {
                 .flatten()
                 .map(|el| el.unchecked_into::<SvgElement>())
         };
+        let seed = find(".seed");
         Self {
             root: root.clone(),
             group: find("svg > g"),
-            seed: find(".seed"),
+            drawn: seed
+                .as_ref()
+                .and_then(|el| el.get_attribute("d"))
+                .unwrap_or_default(),
+            next: String::new(),
+            seed,
             core: find(".core"),
             tiles: [
                 find("rect.v-pulse__mark--0"),
@@ -157,7 +171,7 @@ impl SpinnerTargets {
 }
 
 /// Draws one frame, or the resting state when `elapsed` is `None`.
-fn paint(targets: &SpinnerTargets, elapsed: Option<f64>, pointed: bool) {
+fn paint(targets: &mut SpinnerTargets, elapsed: Option<f64>, pointed: bool) {
     let set = |el: Option<&SvgElement>, property: &str, value: Option<String>| {
         if let Some(el) = el {
             el.style_to(property, &value.unwrap_or_default());
@@ -167,8 +181,14 @@ fn paint(targets: &SpinnerTargets, elapsed: Option<f64>, pointed: bool) {
         elapsed.map(|t| format!("rotate({}deg)", t / 1000.0 / seconds * 360.0 % 360.0))
     };
     if let Some(seed_path) = targets.seed.as_ref() {
-        let still = || path(if pointed { point() } else { star() }.into_iter());
-        seed_path.attr("d", &elapsed.map_or_else(still, |t| seed(t, pointed)));
+        if let Some(t) = elapsed {
+            seed(&mut targets.next, t, pointed);
+        } else {
+            targets.next = resting_path(pointed);
+        }
+        if targets.next != targets.drawn && seed_path.set_attribute("d", &targets.next).is_ok() {
+            std::mem::swap(&mut targets.next, &mut targets.drawn);
+        }
         set(targets.group.as_ref(), "transform", turn(16.0));
         let pulse = |t| format!("scale({})", there_and_back(t, 2.1, IN_OUT, 1.0, 0.6));
         set(targets.core.as_ref(), "transform", elapsed.map(pulse));
@@ -216,19 +236,20 @@ pub fn Spinner(
     let cached_targets = use_hook(|| CopyValue::new(None::<SpinnerTargets>));
     let animate = use_loop(active.into(), move |root, elapsed| {
         let mut targets_slot = cached_targets;
-        let needs_refresh = targets_slot
-            .try_read()
-            .is_ok_and(|c| c.as_ref().is_none_or(|t| !t.root.is_same_node(Some(root))));
-        if needs_refresh {
-            let _ = targets_slot
-                .try_write()
-                .map(|mut slot| *slot = Some(SpinnerTargets::query(root)));
-        }
-        if let Ok(guard) = targets_slot.try_read()
-            && let Some(targets) = guard.as_ref()
+        let Ok(mut slot) = targets_slot.try_write() else {
+            return;
+        };
+        if slot
+            .as_ref()
+            .is_some_and(|t| !t.root.is_same_node(Some(root)))
         {
-            paint(targets, elapsed, pointed);
+            *slot = None;
         }
+        paint(
+            slot.get_or_insert_with(|| SpinnerTargets::query(root)),
+            elapsed,
+            pointed,
+        );
     });
     let label = label.filter(|label| !label.is_empty());
     let base = attributes!(span {
@@ -249,7 +270,7 @@ pub fn Spinner(
             animate.call(event);
         },
     });
-    let still = use_hook(|| path(if pointed { point() } else { star() }.into_iter()));
+    let still = use_hook(|| resting_path(pointed));
     rsx! {
         span { ..merge(vec![base, attributes]),
             svg { view_box: "0 0 100 100", "aria-hidden": "true",
@@ -306,5 +327,29 @@ pub fn SpinnerLabel(
     let base = attributes!(span { class: "v-pulse__label", "data-slot": "spinner-label", "data-part": "label" });
     rsx! {
         span { ..merge(vec![base, attributes]), {children} }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reusing_path_storage_preserves_both_spinner_cycles() {
+        let mut d = String::new();
+        for (pointed, ms, shape) in [
+            (false, 0., pebble()),
+            (false, 1500., star()),
+            (false, 3150., puff()),
+            (false, 4200., pebble()),
+            (true, 0., point()),
+            (true, 1400., soft_point()),
+            (true, 2800., point()),
+        ] {
+            seed(&mut d, ms, pointed);
+            let mut expected = String::new();
+            write_path(&mut expected, shape.into_iter());
+            assert_eq!(d, expected);
+        }
     }
 }
