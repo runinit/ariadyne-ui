@@ -8,13 +8,13 @@ use ariadyne_ui::{
     ui::{
         AnimatedNumber, AnimatedNumberTreatment, Button, ButtonGroup, ButtonGroupItem,
         ButtonGroupUtility, ButtonGroupUtilityItem, ButtonShape, ButtonSize, ButtonVariant,
-        BuyMeCoffee, BuyMeCoffeeTone, ControlRadius, HeroButton, HeroButtonAppearance,
-        HeroButtonShape, HeroButtonSize, HeroButtonVariant, Icon, IconButtonVariant, IconMotion,
-        IconSize, IconTone, IconTreatment, MotionExit, MotionInitial, MotionPresence,
-        MotionSurface, MotionTarget, MotionTransition, NumberFormatOptions, NumberFormatStyle,
-        PresencePreset, Separator, SeparatorOrientation, ShapeArtworkTone, ShapeMorph,
-        ShapeMorphVariant, SignatureShape, StateChevron, StateChevronDirection, SurfaceStyle,
-        ThemeMode, ThemeToggle, icons,
+        BuyMeCoffee, BuyMeCoffeeTone, Card, CardContent, CardDescription, CardTitle, ControlRadius,
+        HeroButton, HeroButtonAppearance, HeroButtonShape, HeroButtonSize, HeroButtonVariant, Icon,
+        IconButtonVariant, IconMotion, IconSize, IconTone, IconTreatment, MotionExit,
+        MotionInitial, MotionPresence, MotionSurface, MotionTarget, MotionTransition,
+        NumberFormatOptions, NumberFormatStyle, PresencePreset, Separator, SeparatorOrientation,
+        ShapeArtworkTone, ShapeMorph, ShapeMorphVariant, SignatureShape, StateChevron,
+        StateChevronDirection, SurfaceStyle, ThemeMode, ThemeScope, ThemeToggle, icons,
     },
 };
 use dioxus::prelude::*;
@@ -24,7 +24,7 @@ const NUMBER_PRESETS: [f64; 5] = [1240.75, 42.5, 9876.25, 0.64, -318.4];
 static BUTTON_EXTRAS: [ExtraControl; 1] = [ExtraControl {
     key: "appearance",
     label: "Shape",
-    options: &["pill", "card"],
+    options: &["pill", "card", "block"],
 }];
 
 static HERO_BUTTON_EXTRAS: [ExtraControl; 2] = [
@@ -151,7 +151,7 @@ static BUTTON_GROUP_GUIDE: ComponentGuide = ComponentGuide {
 static BUY_ME_COFFEE_GUIDE: ComponentGuide = ComponentGuide {
     name: "buy-me-coffee",
     description: "A support poster reveals an inviting cup illustration and a real caller destination.",
-    variants: &["yellow", "pink", "olive", "blue"],
+    variants: &["pink", "olive", "blue", "yellow"],
     sizes: &["default"],
     configurable_radius: false,
     extra_controls: &[],
@@ -180,7 +180,7 @@ static HERO_BUTTON_GUIDE: ComponentGuide = ComponentGuide {
         "outline",
         "danger",
     ],
-    sizes: &["lg", "default", "sm"],
+    sizes: &["default", "sm", "lg"],
     configurable_radius: true,
     extra_controls: &HERO_BUTTON_EXTRAS,
     usage: &[
@@ -209,12 +209,12 @@ static THEME_TOGGLE_GUIDE: ComponentGuide = ComponentGuide {
     name: "theme-toggle",
     description: "A controlled light/dark switch with a morphing sun and moon and a smooth organic page reveal.",
     variants: &["with-label", "icon-only", "custom-label"],
-    sizes: &["default"],
+    sizes: &["default", "sm", "lg"],
     configurable_radius: false,
     extra_controls: &[],
     usage: &[
         "Pass controlled mode (ReadSignal<ThemeMode>) and handle on_mode_change: move |(next, details)| { ... }. Keep persistence (such as localStorage) in your application.",
-        "Call apply_theme(next, details) to update the document theme scope with an organic circular reveal originating from the clicked toggle, or update a scoped container's data-mode attribute as shown in this preview.",
+        "Call apply_theme(next, details) to update the document theme scope with an organic circular reveal originating from the clicked toggle, or update a local ThemeScope as shown in this preview.",
         "Pass show_label: false for a compact icon-only switch, responsive: true to collapse labels on small screens, or label: rsx! { ... } for custom copy.",
         "Shared motion settings automatically switch immediately when reduced motion or Motion Off is active.",
     ],
@@ -370,7 +370,7 @@ static PRESENCE_GUIDE: ComponentGuide = ComponentGuide {
 static SEPARATOR_GUIDE: ComponentGuide = ComponentGuide {
     name: "separator",
     description: "Divides adjacent content with a horizontal or vertical rule.",
-    variants: &["horizontal", "vertical", "decorative"],
+    variants: &["vertical", "horizontal", "decorative"],
     sizes: &["default"],
     configurable_radius: false,
     extra_controls: &[],
@@ -660,9 +660,9 @@ fn number_format(style_key: &str) -> (NumberFormatOptions, &'static str) {
 
 fn number_font_size(s: &str) -> &'static str {
     match s {
-        "sm" => "var(--fs-lg)",
-        "lg" => "var(--fs-3xl)",
-        _ => "var(--fs-2xl)",
+        "sm" => "clamp(24px, 5vw, 48px)",
+        "lg" => "clamp(36px, 8vw, 80px)",
+        _ => "clamp(30px, 7vw, 68px)",
     }
 }
 
@@ -701,10 +701,15 @@ fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
     let mut busy = use_signal(|| false);
     let mut clicks = use_signal(|| 0u32);
     let mut cut_clicks = use_signal(|| 0u32);
+    let mut note_busy = use_signal(|| false);
+    let mut notes = use_signal(|| 0u32);
+    let mut fail = use_signal(|| false);
+    let mut failed = use_signal(|| false);
     let (variant, _) = button_variant(&config.variant);
     let (size, _) = button_size(&config.size);
     let (shape, _) = button_shape(&config.appearance);
     let is_card = shape == Some(ButtonShape::Card);
+    let block = config.appearance == "block";
 
     if compact {
         return rsx! {
@@ -712,6 +717,7 @@ fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
                 variant,
                 size,
                 shape,
+                full_width: block,
                 radius: config.radius,
                 onclick: move |_| clicks += 1,
                 if is_card {
@@ -728,6 +734,37 @@ fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
 
     rsx! {
         div { style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
+            div { style: "width:100%;display:grid;gap:var(--s-2);justify-items:start",
+                Button {
+                    full_width: block, variant, size, shape, radius: config.radius,
+                    loading: note_busy,
+                    onclick: move |_| async move {
+                        if note_busy() { return; }
+                        let should_fail = fail();
+                        note_busy.set(true);
+                        let _ = document::eval("await new Promise(resolve => setTimeout(resolve, 750)); return null;").await;
+                        failed.set(should_fail);
+                        if !should_fail { notes += 1; }
+                        note_busy.set(false);
+                    },
+                    if note_busy() { "Adding…" } else if failed() { "Retry example" } else { "Add a note" }
+                }
+                if block {
+                    Button { full_width: true, variant, size, radius: config.radius, disabled: true, "Disabled" }
+                }
+                Button {
+                    size: ButtonSize::Sm, variant: ButtonVariant::Outline, disabled: note_busy,
+                    aria_pressed: if fail() { "true" } else { "false" },
+                    onclick: move |_| fail.toggle(),
+                    if fail() { "Outcome: failure" } else { "Outcome: success" }
+                }
+                p { role: "status", style: "margin:0",
+                    if note_busy() { "Running the local example… " }
+                    else if failed() { "The example action failed. Choose success and retry. " }
+                    if notes() == 1 { "1 note added in this example." }
+                    else { "{notes()} notes added in this example." }
+                }
+            }
             div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
                 Button {
                     variant,
@@ -838,81 +875,115 @@ fn ButtonExample(config: PreviewConfig, compact: bool) -> Element {
 }
 
 #[component]
+fn ScheduleRange(
+    range: Signal<Option<String>>,
+    size: ButtonSize,
+    radius: Option<ControlRadius>,
+    class: Option<&'static str>,
+    show_icons: bool,
+) -> Element {
+    let mut buttons = use_signal(|| [None::<std::rc::Rc<MountedData>>, None, None]);
+    let items = [
+        ("day", "Day", icons::SUN),
+        ("week", "Week", icons::CALENDAR),
+        ("month", "Month", icons::CLOCK),
+    ];
+    rsx! {
+        ButtonGroup {
+            style: "width:100%",
+            class,
+            value: range,
+            on_value_change: move |next| range.set(next),
+            aria_label: "Schedule range",
+            for (index, (value, label, icon)) in items.into_iter().enumerate() {
+                ButtonGroupItem {
+                    key: "{value}",
+                    value, size, radius,
+                    tabindex: if range.read().as_deref() == Some(value) { "0" } else { "-1" },
+                    attributes: vec![
+                        dioxus::html::events::onmounted(move |event: MountedEvent| buttons.write()[index] = Some(event.data())),
+                        dioxus::html::events::onkeydown(move |event: KeyboardEvent| {
+                            let next = match event.key() {
+                                Key::ArrowLeft => (index + 2) % 3,
+                                Key::ArrowRight => (index + 1) % 3,
+                                Key::Home => 0,
+                                Key::End => 2,
+                                _ => return,
+                            };
+                            event.prevent_default();
+                            range.set(Some(items[next].0.to_string()));
+                            let target = buttons.read()[next].clone();
+                            if let Some(target) = target {
+                                spawn(async move { let _ = target.set_focus(true).await; });
+                            }
+                        }),
+                    ],
+                    if show_icons { Icon { icon, size: IconSize::Sm, feedback: false } }
+                    "{label}"
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut range = use_signal(|| Some("week".to_string()));
+    let range = use_signal(|| Some("week".to_string()));
     let mut shaped = use_signal(|| false);
+    let mut show_icons = use_signal(|| false);
     let mut utility_msg = use_signal(|| "No quick action run yet.".to_string());
-    let mut local_radius = use_signal(|| Some(ControlRadius::Soft));
+    let mut local_radius = use_signal(|| None::<ControlRadius>);
+    use_effect(use_reactive((&config.radius,), move |_| {
+        local_radius.set(None)
+    }));
     let (size, _) = button_size(&config.size);
     let group_class = (config.variant == "pink").then_some("-pink");
-    let on_value_change = use_callback(move |next| range.set(next));
-    let summary = match range.read().as_deref() {
-        Some("day") => "Day view selected",
-        Some("week") => "Week view selected",
-        Some("month") => "Month view selected",
-        _ => "No view selected",
+    let (overview, note_count) = match range.read().as_deref() {
+        Some("day") => ("Day overview", "2 notes today"),
+        Some("month") => ("Month overview", "38 notes this month"),
+        _ => ("Week overview", "12 notes this week"),
     };
+    let item_radius = local_radius()
+        .or(config.radius)
+        .or(Some(ControlRadius::Soft));
 
     if compact {
-        return rsx! {
-            ButtonGroup {
-                class: group_class,
-                value: range,
-                on_value_change,
-                aria_label: "Compact schedule range",
-                ButtonGroupItem { value: "day", size, radius: config.radius, "Day" }
-                ButtonGroupItem { value: "week", size, radius: config.radius, "Week" }
-                ButtonGroupItem { value: "month", size, radius: config.radius, "Month" }
-            }
-        };
+        return rsx! { ScheduleRange { range, size, radius: config.radius, class: group_class, show_icons: true } };
     }
-
-    let item_radius = local_radius().or(config.radius);
 
     rsx! {
         div { style: "display:grid;gap:var(--s-5);width:100%;justify-items:center",
-            div { style: "display:grid;gap:var(--s-2);justify-items:center",
-                ButtonGroup {
-                    class: group_class,
-                    value: range,
-                    on_value_change,
-                    aria_label: "Schedule range",
-                    ButtonGroupItem { value: "day", size, radius: item_radius,
-                        Icon { icon: icons::SUN, size: IconSize::Sm, feedback: false }
-                        "Day"
-                    }
-                    ButtonGroupItem { value: "week", size, radius: item_radius,
-                        Icon { icon: icons::CALENDAR, size: IconSize::Sm, feedback: false }
-                        "Week"
-                    }
-                    ButtonGroupItem { value: "month", size, radius: item_radius,
-                        Icon { icon: icons::CLOCK, size: IconSize::Sm, feedback: false }
-                        "Month"
-                    }
+            div { style: "display:grid;gap:var(--s-2);width:100%",
+                ScheduleRange { range, size, radius: item_radius, class: group_class, show_icons: show_icons() }
+                Card { style: "width:100%", role: "status",
+                    CardTitle { "{overview}" }
+                    CardDescription { "{note_count}" }
                 }
-                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:center",
-                    p {
-                        role: "status",
-                        "aria-live": "polite",
-                        style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
-                        "{summary}"
+                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2)",
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        aria_pressed: if show_icons() { "true" } else { "false" },
+                        onclick: move |_| show_icons.toggle(),
+                        "Show range icons"
                     }
                     Button {
                         "data-testid": "group-radius-toggle",
                         size: ButtonSize::Sm,
                         variant: ButtonVariant::Outline,
                         onclick: move |_| {
-                            let next = if *local_radius.peek() == Some(ControlRadius::Square) {
+                            let next = if item_radius == Some(ControlRadius::Square) {
                                 ControlRadius::Soft
                             } else {
                                 ControlRadius::Square
                             };
                             local_radius.set(Some(next));
                         },
-                        if local_radius() == Some(ControlRadius::Square) {
-                            "Radius: Square (0px)"
-                        } else {
-                            "Radius: Soft (8px)"
+                        match item_radius {
+                            Some(ControlRadius::Square) => "Radius: Square (0px)",
+                            Some(ControlRadius::Round) => "Radius: Round",
+                            Some(ControlRadius::Pill) => "Radius: Pill",
+                            _ => "Radius: Soft (8px)",
                         }
                     }
                 }
@@ -963,50 +1034,43 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
 fn BuyMeCoffeeExample(config: PreviewConfig, compact: bool) -> Element {
     let mut unsafe_demo = use_signal(|| false);
     let (tone, _) = buy_me_coffee_tone(&config.variant);
-
-    if compact {
-        return rsx! {
-            div { style: "display:grid;justify-items:center;width:100%;min-width:0",
-                BuyMeCoffee {
-                    href: "#buy-me-coffee-preview",
-                    tone,
-                    title: "Keep tools independent.",
-                    description: "A calm gesture of support.",
-                    action_label: "Support",
-                }
-            }
-        };
-    }
-
+    let scope = dioxus::core::current_scope_id();
+    let support_id = format!("buy-me-coffee-support-{}", scope.0);
     let href = if unsafe_demo() {
-        "javascript:alert(1)"
+        "javascript:alert(1)".into()
     } else {
-        "https://example.com/support"
+        format!("#{support_id}")
     };
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%;max-width:520px",
+        div { style: "display:grid;justify-items:center;gap:var(--s-6);width:100%;min-width:0",
             BuyMeCoffee {
                 href,
                 tone,
-                target: if unsafe_demo() { None } else { Some("_blank".to_string()) },
-                title: "Keep good things growing.",
-                description: "A little support makes room for the next useful idea.",
-                action_label: "Support this work",
+                action_label: "Ways to support",
             }
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
-                Button {
-                    size: ButtonSize::Sm,
-                    variant: ButtonVariant::Outline,
-                    aria_pressed: if unsafe_demo() { "true" } else { "false" },
-                    onclick: move |_| unsafe_demo.toggle(),
-                    if unsafe_demo() { "Use valid https URL" } else { "Test unsafe URL guard" }
+            section {
+                id: support_id,
+                tabindex: "-1",
+                style: "padding:20px;border-radius:18px;background:var(--v-beige);max-width:420px",
+                strong { "Help good work grow." }
+                p { style: "font-size:14px;line-height:1.5;margin:0",
+                    "Share feedback, contribute an improvement, or recommend the library. This demo opens support information without taking a payment."
                 }
-                span { style: "font-size:var(--fs-xs);color:var(--v-text-2)",
-                    if unsafe_demo() {
-                        "Blocked javascript: URL → aria-disabled=\"true\""
-                    } else {
-                        "Valid https: URL with automatic noopener noreferrer"
+            }
+            if !compact {
+                div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-3);align-items:center",
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        aria_pressed: if unsafe_demo() { "true" } else { "false" },
+                        onclick: move |_| unsafe_demo.toggle(),
+                        if unsafe_demo() { "Restore local support link" } else { "Test unsafe URL guard" }
+                    }
+                    span { role: "status", style: "font-size:var(--fs-xs);color:var(--v-text-2)",
+                        if unsafe_demo() {
+                            "Blocked javascript: URL → aria-disabled=\"true\""
+                        }
                     }
                 }
             }
@@ -1064,6 +1128,7 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
     let mut count = use_signal(|| 0u32);
     let mut show_arrow = use_signal(|| true);
     let mut busy = use_signal(|| false);
+    let mut disabled = use_signal(|| false);
     let (variant, _) = hero_variant(&config.variant);
     let (size, _) = hero_size(&config.size);
     let (appearance, _) = hero_appearance(&config.appearance);
@@ -1102,6 +1167,7 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
                 radius: config.radius,
                 show_arrow: show_arrow(),
                 loading: busy,
+                disabled,
                 onclick: move |_| count += 1,
                 "{concept_label}"
             }
@@ -1139,8 +1205,24 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
                     onclick: move |_| busy.toggle(),
                     if busy() { "Stop loading" } else { "Simulate loading" }
                 }
+                Button {
+                    size: ButtonSize::Sm,
+                    variant: ButtonVariant::Outline,
+                    style: "min-height:44px",
+                    aria_pressed: if disabled() { "true" } else { "false" },
+                    onclick: move |_| disabled.toggle(),
+                    if disabled() { "Enable action" } else { "Disable action" }
+                }
             }
         }
+    }
+}
+
+fn theme_toggle_dimensions(size: &str) -> (&'static str, &'static str) {
+    match size {
+        "sm" => ("40px", "96px"),
+        "lg" => ("52px", "128px"),
+        _ => ("44px", "112px"),
     }
 }
 
@@ -1155,51 +1237,45 @@ fn ThemeToggleExample(config: PreviewConfig, compact: bool) -> Element {
             rsx! { "Day" }
         }
     });
-
-    if compact {
-        return rsx! {
-            ThemeToggle {
-                mode: mode(),
-                show_label,
-                label: custom_label,
-                on_mode_change: move |(next, _)| mode.set(next),
-            }
-        };
-    }
-
+    let (height, labelled_width) = theme_toggle_dimensions(&config.size);
+    let width = if show_label { labelled_width } else { height };
     let scope_mode = if mode() == ThemeMode::Dark {
         "dark"
     } else {
         "light"
     };
-    let mode_text = if mode() == ThemeMode::Dark {
-        "ThemeMode::Dark"
-    } else {
-        "ThemeMode::Light"
-    };
 
     rsx! {
-        div {
-            "data-mode": scope_mode,
-            style: "display:grid;gap:var(--s-4);width:100%;max-width:440px;padding:var(--s-5);border:1px solid var(--v-border);border-radius:var(--r-lg);background:var(--v-paper);color:var(--v-ink)",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:space-between",
+        ThemeScope {
+            mode: Some(mode()),
+            style: "display:grid;gap:var(--s-4);width:100%;color:var(--v-text)",
+            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
                 ThemeToggle {
                     mode: mode(),
                     show_label,
                     label: custom_label,
+                    style: "height:{height};width:{width};min-width:{width}",
                     on_mode_change: move |(next, _)| mode.set(next),
                 }
-                Button {
-                    size: ButtonSize::Sm,
-                    variant: ButtonVariant::Outline,
-                    onclick: move |_| mode.set(mode().toggled()),
-                    "Flip mode"
+                if !compact {
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        onclick: move |_| mode.set(mode().toggled()),
+                        "Flip mode"
+                    }
                 }
             }
-            p { style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
-                "Scoped preview state: "
-                code { "{mode_text}" }
-                ". Call apply_theme(next, details) in your app to animate the full document reveal."
+            if !compact {
+                Card { style: "width:100%;background:var(--v-canvas);color:var(--v-text)",
+                    CardContent {
+                        CardTitle { if mode() == ThemeMode::Dark { "A quieter evening" } else { "Room for a bright idea" } }
+                        p { "Selected appearance: {scope_mode}. This preview keeps the choice local." }
+                    }
+                }
+                p { style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
+                    "Use the page’s appearance switch for the full organic reveal."
+                }
             }
         }
     }
@@ -1327,6 +1403,9 @@ fn PresenceExample(config: PreviewConfig, compact: bool) -> Element {
                     code { "{preset_rust}" }
                 }
             }
+            if !shown() {
+                p { role: "status", "The result has left the stage. Show it to play the entrance again." }
+            }
             div { style: "display:grid;gap:var(--s-2);min-height:108px;align-content:start",
                 MotionPresence { present: shown,
                     MotionSurface {
@@ -1389,17 +1468,10 @@ fn SeparatorExample(config: PreviewConfig, compact: bool) -> Element {
 
     if vertical {
         return rsx! {
-            div { style: "display:grid;gap:var(--s-3);width:100%;justify-items:start",
-                div { style: "display:flex;align-items:center;gap:var(--s-4);height:44px;font-size:var(--fs-sm);color:var(--v-ink)",
-                    span { "Overview" }
-                    Separator { orientation: SeparatorOrientation::Vertical }
-                    span { "Tokens" }
-                    Separator { orientation: SeparatorOrientation::Vertical }
-                    span { "Motion" }
-                }
-                p { style: "margin:0;font-size:var(--fs-xs);color:var(--v-text-2)",
-                    "role=\"separator\" aria-orientation=\"vertical\""
-                }
+            div { style: "display:flex;min-height:48px;width:100%",
+                span { "Notes" }
+                Separator { orientation: SeparatorOrientation::Vertical }
+                span { "Ideas" }
             }
         };
     }
@@ -1454,8 +1526,8 @@ fn AnimatedNumberExample(config: PreviewConfig, compact: bool) -> Element {
         };
     }
 
-    let step_small = if is_percent { 0.05 } else { 10.0 };
-    let step_large = if is_percent { 0.15 } else { 100.0 };
+    let step_small = if is_percent { 0.05 } else { 125.25 };
+    let step_large = if is_percent { 0.15 } else { 375.50 };
 
     rsx! {
         div { style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
@@ -1479,25 +1551,25 @@ fn AnimatedNumberExample(config: PreviewConfig, compact: bool) -> Element {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Outline,
                     onclick: move |_| value.set(value() - step_large),
-                    if is_percent { "−15%" } else { "−100" }
+                    if is_percent { "−15%" } else { "Subtract 375.50" }
                 }
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Outline,
                     onclick: move |_| value.set(value() - step_small),
-                    if is_percent { "−5%" } else { "−10" }
+                    if is_percent { "−5%" } else { "−125.25" }
                 }
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Secondary,
                     onclick: move |_| value.set(value() + step_small),
-                    if is_percent { "+5%" } else { "+10" }
+                    if is_percent { "+5%" } else { "Add 125.25" }
                 }
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Secondary,
                     onclick: move |_| value.set(value() + step_large),
-                    if is_percent { "+15%" } else { "+100" }
+                    if is_percent { "+15%" } else { "+375.50" }
                 }
                 Button {
                     size: ButtonSize::Sm,
@@ -1560,59 +1632,171 @@ pub(crate) fn render(name: &str, config: &PreviewConfig, compact: bool) -> Eleme
 pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
     match name {
         "button" => {
-            let (_, variant_rs) = button_variant(&config.variant);
-            let (_, size_rs) = button_size(&config.size);
-            let (shape_opt, shape_rs) = button_shape(&config.appearance);
-            let radius_rs = radius_expr(config.radius);
-            let mut props = vec![
-                format!("variant: {variant_rs}"),
-                format!("size: {size_rs}"),
-            ];
-            if shape_opt.is_some() {
-                props.push(format!("shape: {shape_rs}"));
-            }
-            if let Some(r) = radius_rs {
-                props.push(format!("radius: {r}"));
-            }
-            props.push("loading: busy".to_string());
-            props.push("onclick: move |_| count += 1".to_string());
-            let mut imports = vec!["Button", "ButtonSize", "ButtonVariant"];
-            if shape_opt.is_some() {
-                imports.push("ButtonShape");
-            }
-            if radius_rs.is_some() {
-                imports.push("ControlRadius");
-            }
-            format!(
-                "use ariadyne_ui::ui::{{{}}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut busy = use_signal(|| false);\n    let mut count = use_signal(|| 0u32);\n\n    rsx! {{\n        Button {{\n            {},\n            \"Save changes\"\n        }}\n    }}\n}}\n",
-                imports.join(", "),
-                props.join(",\n            "),
-            )
+            let (_, variant) = button_variant(&config.variant);
+            let (_, size) = button_size(&config.size);
+            let (shape, shape_label) = button_shape(&config.appearance);
+            let shape = shape.map_or("None".to_string(), |_| format!("Some({shape_label})"));
+            let radius = radius_expr(config.radius).map_or("None".to_string(), |r| format!("Some({r})"));
+            let block = config.appearance == "block";
+            format!(r#"use ariadyne_ui::ui::{{Button, ButtonShape, ButtonSize, ButtonVariant, ControlRadius}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut note_busy = use_signal(|| false);
+    let mut notes = use_signal(|| 0u32);
+    let mut fail = use_signal(|| false);
+    let mut failed = use_signal(|| false);
+    let variant = {variant};
+    let size = {size};
+    let shape: Option<ButtonShape> = {shape};
+    let radius: Option<ControlRadius> = {radius};
+    let block = {block};
+
+    rsx! {{
+        div {{ style: "width:100%;display:grid;gap:var(--s-2);justify-items:start",
+            Button {{
+                full_width: block, variant, size, shape, radius,
+                loading: note_busy,
+                onclick: move |_| async move {{
+                    if note_busy() {{ return; }}
+                    let should_fail = fail();
+                    note_busy.set(true);
+                    let _ = document::eval("await new Promise(resolve => setTimeout(resolve, 750)); return null;").await;
+                    failed.set(should_fail);
+                    if !should_fail {{ notes += 1; }}
+                    note_busy.set(false);
+                }},
+                if note_busy() {{ "Adding…" }} else if failed() {{ "Retry example" }} else {{ "Add a note" }}
+            }}
+            if block {{
+                Button {{ full_width: true, variant, size, radius, disabled: true, "Disabled" }}
+            }}
+            Button {{
+                size: ButtonSize::Sm, variant: ButtonVariant::Outline, disabled: note_busy,
+                aria_pressed: if fail() {{ "true" }} else {{ "false" }},
+                onclick: move |_| fail.toggle(),
+                if fail() {{ "Outcome: failure" }} else {{ "Outcome: success" }}
+            }}
+            p {{ role: "status", style: "margin:0",
+                if note_busy() {{ "Running the local example… " }}
+                else if failed() {{ "The example action failed. Choose success and retry. " }}
+                if notes() == 1 {{ "1 note added in this example." }}
+                else {{ "{{notes()}} notes added in this example." }}
+            }}
+        }}
+    }}
+}}"#)
         }
         "button-group" => {
-            let (_, size_rs) = button_size(&config.size);
-            let radius_rs = radius_expr(config.radius);
-            let class_line = if config.variant == "pink" {
-                "\n            class: \"-pink\","
-            } else {
-                ""
-            };
-            let radius_prop = radius_rs
-                .map(|r| format!(", radius: {r}"))
-                .unwrap_or_default();
-            let radius_import = if radius_rs.is_some() {
-                ", ControlRadius"
-            } else {
-                ""
-            };
-            format!(
-                "use ariadyne_ui::ui::{{ButtonGroup, ButtonGroupItem, ButtonSize{radius_import}}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut range = use_signal(|| Some(\"week\".to_string()));\n\n    rsx! {{\n        ButtonGroup {{{class_line}\n            value: range,\n            on_value_change: move |next| range.set(next),\n            aria_label: \"Schedule range\",\n            ButtonGroupItem {{ value: \"day\", size: {size_rs}{radius_prop}, \"Day\" }}\n            ButtonGroupItem {{ value: \"week\", size: {size_rs}{radius_prop}, \"Week\" }}\n            ButtonGroupItem {{ value: \"month\", size: {size_rs}{radius_prop}, \"Month\" }}\n        }}\n    }}\n}}\n"
-            )
+            let (_, size) = button_size(&config.size);
+            let radius = radius_expr(config.radius).unwrap_or("ControlRadius::Soft");
+            let class = if config.variant == "pink" { r#"Some("-pink")"# } else { "None" };
+            format!(r#"use ariadyne_ui::ui::{{Button, ButtonGroup, ButtonGroupItem, ButtonSize, ButtonVariant, Card, CardDescription, CardTitle, ControlRadius, Icon, IconSize, icons}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let range = use_signal(|| Some("week".to_string()));
+    let mut show_icons = use_signal(|| false);
+    let (overview, note_count) = match range.read().as_deref() {{
+        Some("day") => ("Day overview", "2 notes today"),
+        Some("month") => ("Month overview", "38 notes this month"),
+        _ => ("Week overview", "12 notes this week"),
+    }};
+    rsx! {{
+        div {{ style: "display:grid;gap:var(--s-2);width:100%",
+            ScheduleRange {{ range, size: {size}, radius: {radius}, class: {class}, show_icons: show_icons() }}
+            Card {{ style: "width:100%", role: "status",
+                CardTitle {{ "{{overview}}" }}
+                CardDescription {{ "{{note_count}}" }}
+            }}
+            Button {{
+                size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+                aria_pressed: if show_icons() {{ "true" }} else {{ "false" }},
+                onclick: move |_| show_icons.toggle(),
+                "Show range icons"
+            }}
+        }}
+    }}
+}}
+
+#[component]
+fn ScheduleRange(
+    range: Signal<Option<String>>,
+    size: ButtonSize,
+    radius: Option<ControlRadius>,
+    class: Option<&'static str>,
+    show_icons: bool,
+) -> Element {{
+    let mut buttons = use_signal(|| [None::<std::rc::Rc<MountedData>>, None, None]);
+    let items = [("day", "Day", icons::SUN), ("week", "Week", icons::CALENDAR), ("month", "Month", icons::CLOCK)];
+    rsx! {{
+        ButtonGroup {{
+            style: "width:100%",
+            class,
+            value: range,
+            on_value_change: move |next| range.set(next),
+            aria_label: "Schedule range",
+            for (index, (value, label, icon)) in items.into_iter().enumerate() {{
+                ButtonGroupItem {{
+                    key: "{{value}}",
+                    value, size, radius,
+                    tabindex: if range.read().as_deref() == Some(value) {{ "0" }} else {{ "-1" }},
+                    attributes: vec![
+                        dioxus::html::events::onmounted(move |event: MountedEvent| buttons.write()[index] = Some(event.data())),
+                        dioxus::html::events::onkeydown(move |event: KeyboardEvent| {{
+                            let next = match event.key() {{
+                                Key::ArrowLeft => (index + 2) % 3,
+                                Key::ArrowRight => (index + 1) % 3,
+                                Key::Home => 0,
+                                Key::End => 2,
+                                _ => return,
+                            }};
+                            event.prevent_default();
+                            range.set(Some(items[next].0.to_string()));
+                            let target = buttons.read()[next].clone();
+                            if let Some(target) = target {{
+                                spawn(async move {{ let _ = target.set_focus(true).await; }});
+                            }}
+                        }}),
+                    ],
+                    if show_icons {{ Icon {{ icon, size: IconSize::Sm, feedback: false }} }}
+                    "{{label}}"
+                }}
+            }}
+        }}
+    }}
+}}
+
+"#)
         }
         "buy-me-coffee" => {
             let (_, tone_rs) = buy_me_coffee_tone(&config.variant);
             format!(
-                "use ariadyne_ui::ui::{{BuyMeCoffee, BuyMeCoffeeTone}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    rsx! {{\n        BuyMeCoffee {{\n            href: \"https://example.com/support\",\n            target: \"_blank\",\n            tone: {tone_rs},\n            title: \"Keep good things growing.\",\n            description: \"A little support makes room for the next useful idea.\",\n            action_label: \"Support this work\",\n        }}\n    }}\n}}\n"
+                r##"use ariadyne_ui::ui::{{BuyMeCoffee, BuyMeCoffeeTone}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let scope = dioxus::core::current_scope_id();
+    let support_id = format!("buy-me-coffee-support-{{}}", scope.0);
+
+    rsx! {{
+        BuyMeCoffee {{
+            href: format!("#{{support_id}}"),
+            tone: {tone_rs},
+            action_label: "Ways to support",
+        }}
+        section {{ id: support_id, tabindex: "-1",
+            strong {{ "Help good work grow." }}
+            p {{
+                "Share feedback, contribute an improvement, or recommend the library. This demo opens support information without taking a payment."
+            }}
+        }}
+    }}
+}}
+"##
             )
         }
         "hero-button" => {
@@ -1634,16 +1818,55 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
             )
         }
         "theme-toggle" => {
-            let extra = match config.variant.as_str() {
-                "icon-only" => "\n            show_label: false,",
-                "custom-label" => {
-                    "\n            label: rsx! { {if mode() == ThemeMode::Dark { \"Night\" } else { \"Day\" }} },"
-                }
-                _ => "",
+            let show_label = config.variant != "icon-only";
+            let (height, labelled_width) = theme_toggle_dimensions(&config.size);
+            let width = if show_label { labelled_width } else { height };
+            let custom_label = if config.variant == "custom-label" {
+                r#"Some(if mode() == ThemeMode::Dark { rsx! { "Night" } } else { rsx! { "Day" } })"#
+            } else {
+                "None"
             };
-            format!(
-                "use ariadyne_ui::ui::{{ThemeMode, ThemeRevealOptions, ThemeToggle, apply_theme}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut mode = use_signal(|| ThemeMode::Light);\n\n    rsx! {{\n        ThemeToggle {{\n            mode: mode(),{extra}\n            on_mode_change: move |(next, details)| {{\n                mode.set(next);\n                let options = ThemeRevealOptions {{\n                    origin: details.map(|d| d.origin),\n                }};\n                apply_theme(next, false, None, options);\n            }},\n        }}\n    }}\n}}\n"
-            )
+            format!(r#"use ariadyne_ui::ui::{{Button, ButtonSize, ButtonVariant, Card, CardContent, CardTitle, ThemeMode, ThemeScope, ThemeToggle}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut mode = use_signal(|| ThemeMode::Light);
+    let show_label = {show_label};
+    let custom_label: Option<Element> = {custom_label};
+    let scope_mode = if mode() == ThemeMode::Dark {{ "dark" }} else {{ "light" }};
+
+    rsx! {{
+        ThemeScope {{
+            mode: Some(mode()),
+            style: "display:grid;gap:var(--s-4);width:100%;color:var(--v-text)",
+            div {{ style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
+                ThemeToggle {{
+                    mode: mode(),
+                    show_label,
+                    label: custom_label,
+                    style: "height:{height};width:{width};min-width:{width}",
+                    on_mode_change: move |(next, _)| mode.set(next),
+                }}
+                Button {{
+                    size: ButtonSize::Sm,
+                    variant: ButtonVariant::Outline,
+                    onclick: move |_| mode.set(mode().toggled()),
+                    "Flip mode"
+                }}
+            }}
+            Card {{ style: "width:100%;background:var(--v-canvas);color:var(--v-text)",
+                CardContent {{
+                    CardTitle {{ if mode() == ThemeMode::Dark {{ "A quieter evening" }} else {{ "Room for a bright idea" }} }}
+                    p {{ "Selected appearance: {{scope_mode}}. This preview keeps the choice local." }}
+                }}
+            }}
+            p {{ style: "margin:0;font-size:var(--fs-sm);color:var(--v-text-2)",
+                "Use the page’s appearance switch for the full organic reveal."
+            }}
+        }}
+    }}
+}}"#)
         }
         "icon" => {
             let (_, treatment_rs) = icon_treatment(&config.variant);
@@ -1679,11 +1902,11 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
         "presence" => {
             let (_, preset_rs) = presence_preset(&config.variant);
             format!(
-                "use ariadyne_ui::ui::{{Button, MotionExit, MotionInitial, MotionPresence, MotionSurface, MotionTarget, MotionTransition, PresencePreset}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut shown = use_signal(|| true);\n\n    rsx! {{\n        Button {{ onclick: move |_| shown.toggle(),\n            if shown() {{ \"Hide\" }} else {{ \"Show\" }}\n        }}\n        MotionPresence {{ present: shown,\n            MotionSurface {{\n                preset: {preset_rs},\n                initial: MotionInitial::Target(MotionTarget::new().y(18.0)),\n                transition: MotionTransition::spring(260.0, 24.0, 1.0),\n                exit: MotionExit::new(MotionTarget::new().scale(0.96))\n                    .transition(MotionTransition::tween(0.24, [0.4, 0.0, 1.0, 1.0])),\n                \"Mounted through exit\"\n            }}\n        }}\n    }}\n}}\n"
+                "use ariadyne_ui::ui::{{Button, MotionExit, MotionInitial, MotionPresence, MotionSurface, MotionTarget, MotionTransition, PresencePreset}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut shown = use_signal(|| true);\n\n    rsx! {{\n        Button {{ onclick: move |_| shown.toggle(),\n            if shown() {{ \"Hide surface\" }} else {{ \"Show surface\" }}\n        }}\n        if !shown() {{ p {{ \"The result has left the stage. Show it to play the entrance again.\" }} }}\n        MotionPresence {{ present: shown,\n            MotionSurface {{\n                preset: {preset_rs},\n                initial: MotionInitial::Target(MotionTarget::new().y(18.0)),\n                transition: MotionTransition::spring(260.0, 24.0, 1.0),\n                exit: MotionExit::new(MotionTarget::new().scale(0.96))\n                    .transition(MotionTransition::tween(0.24, [0.4, 0.0, 1.0, 1.0])),\n                \"Mounted through exit\"\n            }}\n        }}\n    }}\n}}\n"
             )
         }
         "separator" => match config.variant.as_str() {
-            "vertical" => "use ariadyne_ui::ui::{Separator, SeparatorOrientation};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        div { style: \"display:flex;align-items:center;gap:var(--s-4);height:44px\",\n            span { \"Overview\" }\n            Separator { orientation: SeparatorOrientation::Vertical }\n            span { \"Tokens\" }\n        }\n    }\n}\n".to_string(),
+            "vertical" => "use ariadyne_ui::ui::{Separator, SeparatorOrientation};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        div { style: \"display:flex;min-height:48px;width:100%\",\n            span { \"Notes\" }\n            Separator { orientation: SeparatorOrientation::Vertical }\n            span { \"Ideas\" }\n        }\n    }\n}\n".to_string(),
             "decorative" => "use ariadyne_ui::ui::Separator;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        Separator { decorative: true }\n    }\n}\n".to_string(),
             _ => "use ariadyne_ui::ui::Separator;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        Separator {}\n    }\n}\n".to_string(),
         },
@@ -1698,15 +1921,44 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
             let delta = if config.appearance == "percent" {
                 "0.05"
             } else {
-                "10.0"
+                "125.25"
             };
+            let (subtract, subtract_label, add_label) = if config.appearance == "percent" {
+                ("0.15", "−15%", "+5%")
+            } else {
+                ("375.50", "Subtract 375.50", "Add 125.25")
+            };
+            let font_size = number_font_size(&config.size);
             let style_import = if config.appearance == "decimal" {
                 ""
             } else {
                 ", NumberFormatStyle"
             };
             format!(
-                "use ariadyne_ui::ui::{{AnimatedNumber, AnimatedNumberTreatment, Button, NumberFormatOptions{style_import}}};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {{\n    let mut value = use_signal(|| {initial});\n    let format = {format_rs};\n\n    rsx! {{\n        AnimatedNumber {{\n            value,\n            treatment: {treatment_rs},\n            format,\n        }}\n        Button {{ onclick: move |_| value.set(value() + {delta}), \"Increment\" }}\n    }}\n}}\n"
+                r#"use ariadyne_ui::ui::{{AnimatedNumber, AnimatedNumberTreatment, Button, ButtonSize, ButtonVariant, NumberFormatOptions{style_import}}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut value = use_signal(|| {initial});
+    let format = {format_rs};
+
+    rsx! {{
+        div {{ style: "font-size:{font_size};font-weight:700;font-variant-numeric:tabular-nums",
+            AnimatedNumber {{ value, treatment: {treatment_rs}, format }}
+        }}
+        Button {{
+            size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+            onclick: move |_| value.set(value() - {subtract}),
+            "{subtract_label}"
+        }}
+        Button {{
+            size: ButtonSize::Sm, variant: ButtonVariant::Secondary,
+            onclick: move |_| value.set(value() + {delta}),
+            "{add_label}"
+        }}
+    }}
+}}"#
             )
         }
         _ => String::new(),

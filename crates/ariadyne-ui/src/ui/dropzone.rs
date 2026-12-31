@@ -134,7 +134,7 @@ fn classify_files(
             rejected.push(DropzoneRejection {
                 file: file.clone(),
                 code: DropzoneRejectionCode::FileSize,
-                reason: format!("Choose a file smaller than {}.", file_size(max)),
+                reason: format!("Choose a file of {} or less.", size_limit(max)),
             });
         } else {
             accepted.push(file.clone());
@@ -157,8 +157,19 @@ fn help_accept_text(accept: Option<&str>) -> String {
     }
 }
 
+// Unlike the receipt, the advertised limit must not round up or down.
+fn size_limit(bytes: u64) -> String {
+    if bytes >= 1_048_576 && bytes.is_multiple_of(1_048_576) {
+        format!("{} MiB", bytes / 1_048_576)
+    } else if bytes >= 1024 && bytes.is_multiple_of(1024) {
+        format!("{} KiB", bytes / 1024)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 fn help_size_text(max_size: Option<u64>) -> Option<String> {
-    max_size.map(|max| format!(" Up to {} per file.", file_size(max)))
+    max_size.map(|max| format!(" Up to {} per file.", size_limit(max)))
 }
 
 #[cfg(test)]
@@ -692,9 +703,9 @@ mod tests {
     #[test]
     fn classify_files_enforces_multiple_accept_and_max_size() {
         let files = vec![
-            file("a.png", "image/png", 100),
+            file("a.png", "image/png", 1024),
             file("b.exe", "application/octet-stream", 100),
-            file("c.pdf", "application/pdf", 2048),
+            file("c.pdf", "application/pdf", 1025),
         ];
 
         let (accepted, rejected) = classify_files(&files, Some("image/*,.pdf"), Some(1024), true);
@@ -707,7 +718,7 @@ mod tests {
         assert_eq!(rejected[0].reason, "This file type is not accepted.");
         assert_eq!(rejected[1].file.name, "c.pdf");
         assert_eq!(rejected[1].code, DropzoneRejectionCode::FileSize);
-        assert_eq!(rejected[1].reason, "Choose a file smaller than 1 KB.");
+        assert_eq!(rejected[1].reason, "Choose a file of 1 KiB or less.");
 
         let (single_accepted, single_rejected) =
             classify_files(&files, Some("image/*,.pdf"), Some(1024), false);
@@ -725,7 +736,7 @@ mod tests {
         assert_eq!(help_text(None, None, true), "Any file type.");
         assert_eq!(
             help_text(Some("image/*, .pdf"), Some(5 * 1024 * 1024), false),
-            "Accepts image/*, .pdf. Up to 5.0 MB per file. One file at a time."
+            "Accepts image/*, .pdf. Up to 5 MiB per file. One file at a time."
         );
         assert_eq!(
             build_described_by("dz-1", true, false, false, None),

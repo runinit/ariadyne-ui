@@ -88,7 +88,7 @@ const FIELD_EXTRAS: &[ExtraControl] = &[
 const LABEL_EXTRAS: &[ExtraControl] = &[ExtraControl {
     key: "secondary",
     label: "Semantics",
-    options: &["default", "required", "optional", "underline"],
+    options: &["required", "optional", "help", "underline"],
 }];
 
 const NATIVE_SELECT_EXTRAS: &[ExtraControl] = &[
@@ -100,7 +100,7 @@ const NATIVE_SELECT_EXTRAS: &[ExtraControl] = &[
     ExtraControl {
         key: "secondary",
         label: "Mode",
-        options: &["dropdown", "listbox"],
+        options: &["dropdown", "toolbar", "listbox"],
     },
 ];
 
@@ -131,7 +131,7 @@ const MULTI_SELECT_EXTRAS: &[ExtraControl] = &[
     ExtraControl {
         key: "secondary",
         label: "Adornment",
-        options: &["auto", "none"],
+        options: &["none", "auto"],
     },
 ];
 
@@ -175,7 +175,7 @@ const GUIDES: &[ComponentGuide] = &[
     ComponentGuide {
         name: "input-group",
         description: "Combines a text control with adjacent prefixes, suffixes, or actions in one input surface.",
-        variants: &["address", "search", "composer"],
+        variants: &["address", "quantity", "search", "composer"],
         sizes: &["default"],
         configurable_radius: true,
         extra_controls: SURFACE_EXTRAS,
@@ -235,7 +235,7 @@ const GUIDES: &[ComponentGuide] = &[
     ComponentGuide {
         name: "textarea",
         description: "Collects multiline text and offers composer, scroll-area, and character-count parts for longer input.",
-        variants: &["writing", "composer", "scrollable"],
+        variants: &["writing", "composer", "response", "scrollable"],
         sizes: &["default"],
         configurable_radius: true,
         extra_controls: SURFACE_EXTRAS,
@@ -531,6 +531,7 @@ fn use_next_id(prefix: &str) -> String {
 #[component]
 fn InputExample(config: PreviewConfig, compact: bool) -> Element {
     let mut query = use_signal(|| "Morning ideas".to_string());
+    let mut control = use_signal(|| None::<MountedEvent>);
     let variant = match config.variant.as_str() {
         "cream" => InputVariant::Cream,
         _ => InputVariant::Default,
@@ -630,13 +631,21 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                                         placeholder: "Give this idea a name…",
                                         value: query,
                                         oninput: move |e: FormEvent| query.set(e.value()),
-                                        attributes: slot.attributes,
+                                        attributes: slot.attributes.into_iter().chain([
+                                            dioxus::html::events::onmounted(move |event: MountedEvent| control.set(Some(event))),
+                                        ]).collect::<Vec<_>>(),
                                     }
                                 },
                             }
                             InputClear {
                                 disabled: query_empty,
-                                on_clear: move |_| query.set(String::new()),
+                                on_clear: move |_| async move {
+                                    let input = control.peek().clone();
+                                    if let Some(input) = input {
+                                        let _ = input.set_focus(true).await;
+                                    }
+                                    query.set(String::new());
+                                },
                             }
                         }
                     },
@@ -676,7 +685,7 @@ fn input_code(config: &PreviewConfig) -> String {
     };
     let app = field_appearance_code(config.extra("appearance"));
     let rad = radius_code(config.radius);
-    let mut out = String::from("let mut query = use_signal(|| \"Draft note\".to_string());\n\n");
+    let mut out = String::from("let mut query = use_signal(|| \"Morning ideas\".to_string());\n\n");
 
     match config.extra("secondary") {
         "plain" => {
@@ -700,13 +709,33 @@ fn input_code(config: &PreviewConfig) -> String {
             );
         }
         _ => {
-            out.push_str("rsx! {\n    InputWrapper {\n");
+            out.push_str("let mut control = use_signal(|| None::<MountedEvent>);\n\nrsx! {\n    InputWrapper {\n");
             push_opt_prop(&mut out, "        ", "variant", variant);
             push_opt_prop(&mut out, "        ", "size", size);
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
+            if form_surface(config.extra("appearance")) == FieldAppearance::Contour {
+                out.push_str("        InputAffix { \"Notes /\" }\n");
+            }
             out.push_str(
-                "        InputControl {\n            placeholder: \"Type to search\",\n            value: query,\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        if !query().is_empty() {\n            InputClear { on_clear: move |_| query.set(String::new()) }\n        }\n    }\n}",
+                r#"        InputControl {
+            placeholder: "Give this idea a name…",
+            value: query,
+            attributes: vec![dioxus::html::events::onmounted(move |event: MountedEvent| control.set(Some(event)))],
+            oninput: move |e: FormEvent| query.set(e.value()),
+        }
+        InputClear {
+            disabled: query().is_empty(),
+            on_clear: move |_| async move {
+                let input = control.peek().clone();
+                if let Some(input) = input {
+                    let _ = input.set_focus(true).await;
+                }
+                query.set(String::new());
+            },
+        }
+    }
+}"#,
             );
         }
     }
@@ -718,11 +747,13 @@ fn input_code(config: &PreviewConfig) -> String {
 #[component]
 fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut address = use_signal(|| "personal-space".to_string());
+    let mut copies = use_signal(|| "2".to_string());
     let mut search = use_signal(String::new);
     let mut note = use_signal(|| "A small thought, ready to share.".to_string());
     let mut receipt = use_signal(String::new);
 
     let composition: &'static str = match config.variant.as_str() {
+        "quantity" => "quantity",
         "search" => "search",
         "composer" => "composer",
         _ => "address",
@@ -732,7 +763,19 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let radius = config.radius;
     let address_empty = address().trim().is_empty();
     let note_empty = note().trim().is_empty();
+    let valid_copies = move || {
+        copies()
+            .parse::<f64>()
+            .is_ok_and(|value| (1.0..=99.0).contains(&value) && value.fract() == 0.0)
+    };
+    let copies_disabled = !valid_copies();
     let (intro_title, intro_copy, field_label, field_hint) = match composition {
+        "quantity" => (
+            "The number needs its unit",
+            "Set a quantity without separating the value from its meaning.",
+            "Copies",
+            "Choose a whole number from 1 to 99 copies.",
+        ),
         "search" => (
             "Search without losing context",
             "Pair an organic icon disk with scope indicators around one field.",
@@ -772,6 +815,11 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
             onsubmit: move |event: FormEvent| {
                 event.prevent_default();
                 match composition {
+                    "quantity" => {
+                        if valid_copies() {
+                            receipt.set(format!("Added {} copies to this example.", copies()));
+                        }
+                    }
                     "search" => {
                         let q = search();
                         if !q.trim().is_empty() {
@@ -803,6 +851,37 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
                 radius,
                 FieldLabel { "{field_label}" }
                 match composition {
+                    "quantity" => rsx! {
+                        InputGroup {
+                            appearance: inner_appearance,
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    InputGroupInput {
+                                        r#type: "number",
+                                        name: "copies",
+                                        min: "1",
+                                        max: "99",
+                                        step: "1",
+                                        value: copies,
+                                        oninput: move |e: FormEvent| {
+                                            copies.set(e.value());
+                                            receipt.set(String::new());
+                                        },
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
+                            InputGroupAddon { aria_hidden: "true", "copies" }
+                            InputGroupButton {
+                                "data-stable-hit": "",
+                                r#type: ButtonType::Submit,
+                                disabled: copies_disabled,
+                                aria_label: "Add copies",
+                                "Add"
+                                Icon { icon: icons::PLUS, size: IconSize::Sm }
+                            }
+                        }
+                    },
                     "search" => rsx! {
                         InputSearch {
                             InputSearchDisk {
@@ -913,6 +992,69 @@ fn input_group_code(config: &PreviewConfig) -> String {
     let mut out = String::new();
 
     match config.variant.as_str() {
+        "quantity" => {
+            let surface = app.unwrap_or("FieldAppearance::Contour");
+            out.push_str(
+                r#"let mut copies = use_signal(|| "2".to_owned());
+let mut receipt = use_signal(String::new);
+let valid_copies = move || {
+    copies()
+        .parse::<f64>()
+        .is_ok_and(|value| (1.0..=99.0).contains(&value) && value.fract() == 0.0)
+};
+let copies_disabled = !valid_copies();
+
+rsx! {
+    form {
+        onsubmit: move |event: FormEvent| {
+            event.prevent_default();
+            if valid_copies() {
+                receipt.set(format!("Added {} copies to this example.", copies()));
+            }
+        },
+        Field {
+"#,
+            );
+            push_opt_prop(&mut out, "            ", "appearance", Some(surface));
+            push_opt_prop(&mut out, "            ", "radius", rad);
+            out.push_str("            FieldLabel { \"Copies\" }\n            InputGroup {\n");
+            if config.extra("appearance") != "inset" {
+                push_opt_prop(&mut out, "                ", "appearance", Some(surface));
+            }
+            out.push_str(
+                r#"                FieldControl {
+                    r#as: move |slot: ariadyne_ui::Slot| rsx! {
+                        InputGroupInput {
+                            r#type: "number",
+                            name: "copies",
+                            min: "1",
+                            max: "99",
+                            step: "1",
+                            value: copies,
+                            oninput: move |event: FormEvent| {
+                                copies.set(event.value());
+                                receipt.set(String::new());
+                            },
+                            attributes: slot.attributes,
+                        }
+                    },
+                }
+                InputGroupAddon { aria_hidden: "true", "copies" }
+                InputGroupButton {
+                    r#type: ButtonType::Submit,
+                    disabled: copies_disabled,
+                    aria_label: "Add copies",
+                    "Add"
+                    Icon { icon: icons::PLUS, size: IconSize::Sm }
+                }
+            }
+            FieldDescription { "Choose a whole number from 1 to 99 copies." }
+        }
+        p { role: "status", "{receipt}" }
+    }
+}"#,
+            );
+        }
         "search" => {
             out.push_str(
                 "let mut query = use_signal(String::new);\n\nrsx! {\n    InputSearch {\n        InputSearchDisk { Icon { icon: icons::SEARCH, size: IconSize::Sm } }\n        InputWrapper {\n",
@@ -924,11 +1066,11 @@ fn input_group_code(config: &PreviewConfig) -> String {
             );
         }
         "composer" => {
-            out.push_str("let mut note = use_signal(String::new);\n\nrsx! {\n    InputGroup {\n");
+            out.push_str("let mut note = use_signal(|| \"A small thought, ready to share.\".to_owned());\n\nrsx! {\n    InputGroup {\n");
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        InputGroupTextarea {\n            rows: 3,\n            placeholder: \"Describe what to watch for…\",\n            value: note,\n            oninput: move |e: FormEvent| note.set(e.value()),\n        }\n        InputGroupButton {\n            variant: ButtonVariant::Accent,\n            disabled: note().trim().is_empty(),\n            \"Add\"\n        }\n    }\n}",
+                "        InputGroupTextarea {\n            rows: 3,\n            maxlength: 240,\n            aria_label: \"Message\",\n            placeholder: \"Describe what to watch for…\",\n            value: note,\n            oninput: move |e: FormEvent| note.set(e.value()),\n        }\n        TextareaCount { value: note(), max_length: 240 }\n        InputGroupButton {\n            variant: ButtonVariant::Accent,\n            disabled: note().trim().is_empty(),\n            \"Send\"\n        }\n    }\n}",
             );
         }
         _ => {
@@ -949,6 +1091,7 @@ fn input_group_code(config: &PreviewConfig) -> String {
 
 #[component]
 fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
+    let id = use_next_id("demo-otp");
     let alnum = config.variant == "alphanumeric";
     let mode: &'static str = match config.extra("secondary") {
         "prefilled" => "prefilled",
@@ -963,8 +1106,12 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
         _ => "",
     };
     let max_length = if alnum { 4 } else { 6 };
+    let label = if alnum {
+        "Enter four letters or digits"
+    } else {
+        "Enter the six digit example code"
+    };
     let mut code = use_signal(|| seed.to_string());
-    let mut completed = use_signal(|| seed.len() == max_length);
 
     use_effect(use_reactive(
         (&alnum, &mode),
@@ -975,26 +1122,22 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
                 (false, "disabled") => "48",
                 _ => "",
             };
-            let target = if is_alnum { 4 } else { 6 };
             code.set(next_seed.to_string());
-            completed.set(next_seed.len() == target);
         },
     ));
 
+    let count = code().len();
     rsx! {
         div { style: "display:grid;gap:var(--s-3);width:100%;min-width:0;padding:4px;box-sizing:border-box;",
+            Label { r#for: id.clone(), "{label}" }
             InputOTP {
+                id,
                 max_length,
                 disabled,
                 pattern: if alnum { REGEXP_ONLY_DIGITS_AND_CHARS } else { REGEXP_ONLY_DIGITS },
                 input_mode: if alnum { "text" } else { "numeric" },
-                "aria-label": if alnum { "Alphanumeric code" } else { "Verification code" },
                 value: code,
-                on_value_change: move |next: String| {
-                    completed.set(next.len() == max_length);
-                    code.set(next);
-                },
-                on_complete: move |_| completed.set(true),
+                on_value_change: move |next: String| code.set(next),
                 if alnum {
                     InputOTPGroup {
                         InputOTPSlot { index: 0 }
@@ -1019,22 +1162,19 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
             if !compact {
                 div { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2)",
                     span { role: "status",
-                        if completed() {
-                            "Complete: {code}"
-                        } else if code().is_empty() {
-                            if alnum { "Type 4 letters or digits." } else { "Type a 6-digit code." }
+                        if count == max_length {
+                            "Complete. {count} of {max_length} entered."
+                        } else if alnum {
+                            "{count} of {max_length} characters entered."
                         } else {
-                            "Entered: {code} ({code().len()}/{max_length})"
+                            "{count} of {max_length} digits entered."
                         }
                     }
-                    if !disabled && !code().is_empty() {
+                    if !disabled && count > 0 {
                         Button {
                             size: ButtonSize::Sm,
                             variant: ButtonVariant::Ghost,
-                            onclick: move |_| {
-                                code.set(String::new());
-                                completed.set(false);
-                            },
+                            onclick: move |_| code.set(String::new()),
                             "Clear"
                         }
                     }
@@ -1054,8 +1194,13 @@ fn input_otp_code(config: &PreviewConfig) -> String {
         (false, "disabled") => "48",
         _ => "",
     };
+    let label = if alnum {
+        "Enter four letters or digits"
+    } else {
+        "Enter the six digit example code"
+    };
     let mut out = format!(
-        "let mut code = use_signal(|| \"{initial}\".to_string());\n\nrsx! {{\n    InputOTP {{\n        max_length: {max_len},\n"
+        "let mut code = use_signal(|| \"{initial}\".to_string());\n\nrsx! {{\n    Label {{ r#for: \"demo-code\", \"{label}\" }}\n    InputOTP {{\n        id: \"demo-code\",\n        max_length: {max_len},\n"
     );
     if mode == "disabled" {
         out.push_str("        disabled: true,\n");
@@ -1066,7 +1211,7 @@ fn input_otp_code(config: &PreviewConfig) -> String {
         );
     }
     out.push_str(
-        "        \"aria-label\": \"Verification code\",\n        value: code,\n        on_value_change: move |next: String| code.set(next),\n",
+        "        value: code,\n        on_value_change: move |next: String| code.set(next),\n",
     );
     if alnum {
         out.push_str(
@@ -1077,7 +1222,13 @@ fn input_otp_code(config: &PreviewConfig) -> String {
             "        InputOTPGroup {\n            InputOTPSlot { index: 0 }\n            InputOTPSlot { index: 1 }\n            InputOTPSlot { index: 2 }\n        }\n        InputOTPSeparator {}\n        InputOTPGroup {\n            InputOTPSlot { index: 3 }\n            InputOTPSlot { index: 4 }\n            InputOTPSlot { index: 5 }\n        }\n",
         );
     }
-    out.push_str("    }\n}");
+    out.push_str(&format!(
+        "    }}\n    p {{ role: \"status\", \"{{code().len()}} of {max_len} entered.\" }}\n"
+    ));
+    if mode != "disabled" {
+        out.push_str("    Button { disabled: code().is_empty(), onclick: move |_| code.set(String::new()), \"Clear\" }\n");
+    }
+    out.push('}');
     out
 }
 
@@ -1093,12 +1244,14 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
 
     let composition: &'static str = match config.variant.as_str() {
         "composer" => "composer",
+        "response" => "response",
         "scrollable" => "scrollable",
         _ => "writing",
     };
     let surface = form_surface(config.extra("appearance"));
     let inner_appearance = (surface != FieldAppearance::Inset).then_some(surface);
     let radius = config.radius;
+    let rows = if composition == "response" { 3 } else { 5 };
     let draft_count = draft().encode_utf16().count();
     let remaining = 240usize.saturating_sub(draft_count);
     let allowance_pct = ((draft_count as f64 / 240.0) * 100.0).clamp(0.0, 100.0);
@@ -1113,9 +1266,13 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
             "Room to keep scrolling",
             "The organic scroll thumb stays attached while editing remains native.",
         ),
-        _ => (
+        "response" => (
             "A little space. A clear thought.",
             "A visible allowance helps you finish without surprises.",
+        ),
+        _ => (
+            "Make room for a thought",
+            "A quiet writing surface; the label stays above your words.",
         ),
     };
 
@@ -1153,7 +1310,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                                 FieldControl {
                                     r#as: move |slot: Slot| rsx! {
                                         Textarea {
-                                            rows: 4,
+                                            rows,
                                             maxlength: 240,
                                             placeholder: "Write a reply…",
                                             value: draft,
@@ -1206,7 +1363,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                                 r#as: move |slot: Slot| rsx! {
                                     Textarea {
                                         appearance: inner_appearance,
-                                        rows: 4,
+                                        rows,
                                         maxlength: 240,
                                         placeholder: "Write a thought…",
                                         value: draft,
@@ -1223,7 +1380,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                 }
                 if !compact {
                     FieldDescription {
-                        if composition == "writing" {
+                        if composition == "response" {
                             "{remaining} characters left. Keep the part that matters most."
                         } else if composition == "scrollable" {
                             "Scroll vertically to inspect the organic scroll thumb while keeping native editing."
@@ -1233,7 +1390,7 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
                     }
                 }
             }
-            if !compact && composition == "writing" {
+            if !compact && composition == "response" {
                 div { class: "v-form-example__allowance", "aria-hidden": "true",
                     span { style: "width:{allowance_pct:.1}%" }
                 }
@@ -1267,9 +1424,17 @@ fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
 fn textarea_code(config: &PreviewConfig) -> String {
     let app = field_appearance_code(config.extra("appearance"));
     let rad = radius_code(config.radius);
-    let mut out = String::from(
-        "let mut draft = use_signal(|| \"A short draft ready to share.\".to_string());\n\n",
-    );
+    let variant = config.variant.as_str();
+    let initial = if variant == "scrollable" {
+        TEXTAREA_SCROLL_SAMPLE
+    } else {
+        "Leave a little room for the unexpected."
+    };
+    let mut out = format!("let mut draft = use_signal(|| {initial:?}.to_string());\n");
+    if variant == "response" {
+        out.push_str("let count = draft().encode_utf16().count();\nlet remaining = 240usize.saturating_sub(count);\nlet allowance = count.min(240) as f64 / 240.0 * 100.0;\n");
+    }
+    out.push('\n');
 
     match config.variant.as_str() {
         "composer" => {
@@ -1277,7 +1442,7 @@ fn textarea_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        Textarea {\n            rows: 3,\n            maxlength: 240,\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n        TextareaComposerBar {\n            style: \"justify-content:space-between\",\n            TextareaCount { value: draft(), max_length: 240 }\n            Button { size: ButtonSize::Sm, variant: ButtonVariant::Accent, \"Send\" }\n        }\n    }\n}",
+                "        Textarea {\n            aria_label: \"Note for later\",\n            rows: 5,\n            maxlength: 240,\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n        TextareaComposerBar {\n            style: \"justify-content:space-between\",\n            TextareaCount { value: draft(), max_length: 240 }\n            Button { size: ButtonSize::Sm, disabled: draft().trim().is_empty(), \"Keep note\" }\n        }\n    }\n}",
             );
         }
         "scrollable" => {
@@ -1285,16 +1450,22 @@ fn textarea_code(config: &PreviewConfig) -> String {
             push_opt_prop(&mut out, "            ", "appearance", app);
             push_opt_prop(&mut out, "            ", "radius", rad);
             out.push_str(
-                "            style: \"min-height:112px;height:112px\",\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n    }\n}",
+                "            aria_label: \"Note for later\",\n            style: \"min-height:112px;height:112px\",\n            value: draft,\n            oninput: move |e: FormEvent| draft.set(e.value()),\n        }\n    }\n}",
             );
         }
         _ => {
             out.push_str("rsx! {\n    Textarea {\n");
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
+            let rows = if variant == "response" { 3 } else { 5 };
+            out.push_str(&format!("        rows: {rows},\n"));
             out.push_str(
-                "        rows: 3,\n        maxlength: 240,\n        placeholder: \"Write a thought…\",\n        value: draft,\n        oninput: move |e: FormEvent| draft.set(e.value()),\n    }\n    TextareaCount { value: draft(), max_length: 240 }\n}",
+                "        aria_label: \"Note for later\",\n        maxlength: 240,\n        placeholder: \"Write a thought…\",\n        value: draft,\n        oninput: move |e: FormEvent| draft.set(e.value()),\n    }\n",
             );
+            if variant == "response" {
+                out.push_str("    p { \"{remaining} characters left. Keep the part that matters most.\" }\n    div { class: \"v-form-example__allowance\", aria_hidden: \"true\",\n        span { style: \"width:{allowance:.1}%\" }\n    }\n");
+            }
+            out.push_str("    TextareaCount { value: draft(), max_length: 240 }\n}");
         }
     }
     out
@@ -1660,30 +1831,71 @@ fn FieldExample(config: PreviewConfig, compact: bool) -> Element {
 }
 
 fn field_code(config: &PreviewConfig) -> String {
-    let is_invalid = config.variant == "invalid";
-    let app = field_appearance_code(config.extra("appearance"));
-    let rad = radius_code(config.radius);
+    let invalid = config.variant == "invalid";
+    let initial = if invalid { "ab" } else { "Personal space" };
     let layout = match config.extra("secondary") {
-        "inline" => Some("FieldLayout::Inline"),
-        "integrated" => Some("FieldLayout::Integrated"),
-        _ => None,
+        "inline" => "FieldLayout::Inline",
+        "integrated" => "FieldLayout::Integrated",
+        _ => "FieldLayout::Stacked",
     };
-    let mut out = String::from(
-        "let mut slug = use_signal(|| \"ariadyne-docs\".to_string());\n\nrsx! {\n    Field {\n",
+    let app = field_appearance_code(config.extra("appearance")).unwrap_or(
+        if config.extra("secondary") == "integrated" {
+            "FieldAppearance::Inset"
+        } else {
+            "FieldAppearance::Contour"
+        },
     );
-    if is_invalid {
-        out.push_str("        variant: FieldVariant::Invalid,\n        invalid: true,\n");
-    }
-    push_opt_prop(&mut out, "        ", "appearance", app);
-    push_opt_prop(&mut out, "        ", "layout", layout);
-    push_opt_prop(&mut out, "        ", "radius", rad);
+    let mut out = format!(
+        r#"let mut name = use_signal(|| "{initial}".to_owned());
+let mut checked = use_signal(|| {invalid});
+let invalid = checked() && name().trim().chars().count() < 3;
+rsx! {{
+    form {{
+        novalidate: true,
+        onsubmit: move |event: FormEvent| {{
+            event.prevent_default();
+            checked.set(true);
+        }},
+        Field {{
+            appearance: {app},
+            layout: {layout},
+            invalid,
+            variant: if invalid {{ FieldVariant::Invalid }} else {{ FieldVariant::Default }},
+"#
+    );
+    push_opt_prop(
+        &mut out,
+        "            ",
+        "radius",
+        radius_code(config.radius),
+    );
     out.push_str(
-        "        FieldLabel { \"Project slug\" }\n        FieldControl {\n            r#as: move |slot: Slot| rsx! {\n                input {\n                    r#type: \"text\",\n                    class: \"v-input\",\n                    value: slug(),\n                    oninput: move |e: FormEvent| slug.set(e.value()),\n                    ..slot.attributes,\n                }\n            },\n        }\n        FieldDescription { \"Lowercase letters, numbers, and hyphens only.\" }\n",
-    );
-    if is_invalid {
-        out.push_str("        FieldError { \"Remove spaces and punctuation.\" }\n");
+        r#"            FieldLabel { "Workspace name" }
+            FieldControl {
+                r#as: move |slot: ariadyne_ui::Slot| rsx! {
+                    Input {
+                        name: "workspace",
+                        value: name,
+                        minlength: 3,
+                        required: true,
+                        oninput: move |e: FormEvent| {
+                            name.set(e.value());
+                            checked.set(false);
+                        },
+                        attributes: slot.attributes,
+                    }
+                },
+            }
+            FieldDescription { "Choose a name with at least three characters." }
+            if invalid {
+                FieldError { "Use at least three characters, then try again." }
+            }
+        }
+        Button { r#type: ButtonType::Submit, "Check name" }
+        p { role: "status", if checked() && !invalid { "This name is ready." } }
     }
-    out.push_str("    }\n}");
+}"#,
+    );
     out
 }
 
@@ -1737,7 +1949,7 @@ fn LabelExample(config: PreviewConfig, compact: bool) -> Element {
     }
 
     let badge_text = match semantics {
-        "required" => "Required",
+        "required" | "default" | "" => "Required",
         "optional" => "Optional",
         "underline" => "Rule below",
         _ => "Help below",
@@ -1763,15 +1975,15 @@ fn LabelExample(config: PreviewConfig, compact: bool) -> Element {
                 id: input_id,
                 appearance: Some(FieldAppearance::Contour),
                 name: "workspace",
-                required: semantics == "required",
-                aria_describedby: help_id.clone(),
+                required: matches!(semantics, "required" | "default" | ""),
+                aria_describedby: (!compact).then_some(help_id.clone()),
                 value: name,
                 oninput: move |e: FormEvent| name.set(e.value()),
             }
             if !compact {
                 p { id: help_id, class: "v-form-example__hint",
                     match semantics {
-                        "required" => "A name is needed to create a workspace.",
+                        "required" | "default" | "" => "A name is needed to create a workspace.",
                         "optional" => "Leave this blank to use your account name.",
                         _ => "Choose a short, recognisable name. You can change it later.",
                     }
@@ -1805,39 +2017,61 @@ fn label_code(config: &PreviewConfig) -> String {
         "sm" => Some("LabelSize::Sm"),
         _ => None,
     };
-    let text = match semantics {
-        "required" => "Display name *",
-        "optional" => "Display name (optional)",
-        _ => "Display name",
+    let (badge, hint) = match semantics {
+        "optional" => ("Optional", "Leave this blank to use your account name."),
+        "underline" => (
+            "Rule below",
+            "Choose a short, recognisable name. You can change it later.",
+        ),
+        "help" => (
+            "Help below",
+            "Choose a short, recognisable name. You can change it later.",
+        ),
+        _ => ("Required", "A name is needed to create a workspace."),
     };
-    let mut out = String::from("rsx! {\n    Label {\n");
-    push_opt_prop(&mut out, "        ", "size", size);
+    let required = badge == "Required";
+    let mut out =
+        String::from("rsx! {\n    div { class: \"v-form-example__label-row\",\n        Label {\n");
+    push_opt_prop(&mut out, "            ", "size", size);
     out.push_str(&format!(
-        "        r#for: \"display-name\",\n        \"{text}\"\n    }}\n    Input {{\n        id: \"display-name\",\n"
+        r#"            r#for: "workspace-name",
+            "Workspace name"
+        }}
+        span {{ "{badge}" }}
+    }}
+    Input {{
+        id: "workspace-name",
+        default_value: "Personal space",
+        aria_describedby: "workspace-help",
+        required: {required},
+    }}
+    p {{ id: "workspace-help", "{hint}" }}
+}}"#
     ));
-    if semantics == "required" {
-        out.push_str("        required: true,\n");
-    }
-    out.push_str("    }\n}");
     out
 }
 
 /* ---------- 8. NativeSelect ---------- */
 
-fn paper_stock_label(value: &str) -> &'static str {
-    match value {
-        "cream" => "Cream cotton",
-        "slate" => "Slate rag",
-        "mist" => "Mist (sold out)",
-        _ => "Berry tint",
-    }
+const REVIEW_RHYTHMS: &[(&str, &str, bool)] = &[
+    ("daily", "Daily", false),
+    ("weekly", "Weekly", false),
+    ("monthly", "Monthly", true),
+    ("off", "Off", false),
+];
+
+fn rhythm_label(value: &str) -> &'static str {
+    REVIEW_RHYTHMS
+        .iter()
+        .find(|(key, _, _)| *key == value)
+        .map_or("Daily", |(_, label, _)| *label)
 }
 
 #[component]
 fn NativeSelectExample(config: PreviewConfig, compact: bool) -> Element {
     let id = use_next_id("docs-native-select");
     let help_id = format!("{id}-help");
-    let mut selected = use_signal(|| "berry".to_string());
+    let mut selected = use_signal(|| "daily".to_string());
     let mut receipt = use_signal(String::new);
     let variant = match config.variant.as_str() {
         "ink" => NativeSelectVariant::Ink,
@@ -1850,6 +2084,7 @@ fn NativeSelectExample(config: PreviewConfig, compact: bool) -> Element {
         Some(explicit_appearance.unwrap_or(FieldAppearance::Contour))
     };
     let radius = config.radius;
+    let toolbar = config.extra("secondary") == "toolbar";
     let listbox_size = if config.extra("secondary") == "listbox" {
         Some(4u32)
     } else {
@@ -1860,13 +2095,18 @@ fn NativeSelectExample(config: PreviewConfig, compact: bool) -> Element {
             "All choices, already in view",
             "A native listbox keeps the alternatives visible without opening a menu.",
         )
+    } else if toolbar {
+        (
+            "One setting. One clear action.",
+            "A compact native choice and its Apply action share one row.",
+        )
     } else {
         (
             "Native, with a familiar home",
             "Your browser opens the menu. Your form keeps its native behavior.",
         )
     };
-    let current_label = paper_stock_label(&selected());
+    let current_label = rhythm_label(&selected());
 
     rsx! {
         div { class: "v-form-example", "data-form-example": "native-select",
@@ -1877,39 +2117,42 @@ fn NativeSelectExample(config: PreviewConfig, compact: bool) -> Element {
                 }
             }
             div {
-                class: (!compact && listbox_size.is_none()).then_some("v-form-example__selection-action"),
+                class: toolbar.then_some("v-form-example__selection-action"),
                 div { style: "display:grid;gap:8px;min-width:0",
-                    Label { r#for: id.clone(), "Paper stock" }
+                    Label { r#for: id.clone(), "Review rhythm" }
                     NativeSelect {
                         id,
-                        name: "paper-stock",
+                        name: "rhythm",
                         variant,
                         appearance,
                         radius,
                         size: listbox_size,
-                        aria_describedby: help_id.clone(),
+                        aria_describedby: (!compact).then_some(help_id.clone()),
                         value: selected(),
                         onchange: move |e: FormEvent| {
                             selected.set(e.value());
                             receipt.set(String::new());
                         },
-                        NativeSelectOptGroup { label: "Warm",
-                            NativeSelectOption { value: "cream", selected: selected() == "cream", "Cream cotton" }
-                            NativeSelectOption { value: "berry", selected: selected() == "berry", "Berry tint" }
-                        }
-                        NativeSelectOptGroup { label: "Cool",
-                            NativeSelectOption { value: "slate", selected: selected() == "slate", "Slate rag" }
-                            NativeSelectOption { value: "mist", disabled: true, "Mist (sold out)" }
+                        NativeSelectOptGroup { label: "Reflection schedule",
+                            for &(key, label, disabled) in REVIEW_RHYTHMS {
+                                NativeSelectOption {
+                                    key: "{key}",
+                                    value: key,
+                                    selected: selected() == key,
+                                    disabled,
+                                    "{label}"
+                                }
+                            }
                         }
                     }
                 }
-                if !compact && listbox_size.is_none() {
+                if toolbar {
                     Button {
                         "data-stable-hit": "",
                         radius,
-                        aria_label: "Apply paper stock",
+                        aria_label: "Apply rhythm",
                         onclick: move |_| {
-                            let label = paper_stock_label(&selected());
+                            let label = rhythm_label(&selected());
                             receipt.set(format!("Applied locally: {label}."));
                         },
                         "Apply"
@@ -1940,17 +2183,55 @@ fn native_select_code(config: &PreviewConfig) -> String {
     };
     let app = field_appearance_code(config.extra("appearance"));
     let rad = radius_code(config.radius);
-    let mut out = String::from(
-        "let mut selected = use_signal(|| \"berry\".to_string());\n\nrsx! {\n    NativeSelect {\n",
+    let toolbar = config.extra("secondary") == "toolbar";
+    let options = REVIEW_RHYTHMS
+        .iter()
+        .map(|&(value, label, disabled)| format!("    ({value:?}, {label:?}, {disabled}),"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut out = format!(
+        r#"let rhythms = [
+{options}
+];
+let mut selected = use_signal(|| "daily".to_owned());
+let mut applied = use_signal(|| false);
+let label = rhythms.iter().find(|(value, _, _)| *value == selected().as_str())
+    .map_or("Daily", |(_, label, _)| *label);
+
+rsx! {{
+    Label {{ r#for: "review-rhythm", "Review rhythm" }}
+    NativeSelect {{
+        id: "review-rhythm",
+"#
     );
     push_opt_prop(&mut out, "        ", "variant", variant);
     push_opt_prop(&mut out, "        ", "appearance", app);
     push_opt_prop(&mut out, "        ", "radius", rad);
     if config.extra("secondary") == "listbox" {
-        out.push_str("        size: 3,\n");
+        out.push_str("        size: 4,\n");
     }
     out.push_str(
-        "        aria_label: \"Paper stock\",\n        value: selected(),\n        onchange: move |e: FormEvent| selected.set(e.value()),\n        NativeSelectOptGroup { label: \"Warm\",\n            NativeSelectOption { value: \"cream\", \"Cream cotton\" }\n            NativeSelectOption { value: \"berry\", \"Berry tint\" }\n        }\n        NativeSelectOptGroup { label: \"Cool\",\n            NativeSelectOption { value: \"slate\", \"Slate rag\" }\n            NativeSelectOption { value: \"mist\", disabled: true, \"Mist (sold out)\" }\n        }\n    }\n}",
+        r#"        value: selected(),
+        onchange: move |e: FormEvent| {
+            selected.set(e.value());
+            applied.set(false);
+        },
+        NativeSelectOptGroup { label: "Reflection schedule",
+            for (value, label, disabled) in rhythms {
+                NativeSelectOption { value, selected: selected() == value, disabled, "{label}" }
+            }
+        }
+    }
+"#,
+    );
+    if toolbar {
+        out.push_str("    Button { onclick: move |_| applied.set(true), \"Apply\" }\n");
+    }
+    out.push_str(
+        r#"    p { role: "status",
+        if applied() { "Applied locally: {label}." } else { "Selected: {label}." }
+    }
+}"#,
     );
     out
 }
@@ -2132,13 +2413,7 @@ fn multi_select_options() -> Vec<MultiSelectOption> {
 
 #[component]
 fn MultiSelectExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut selected = use_signal(|| {
-        vec![
-            "writing".to_string(),
-            "research".to_string(),
-            "archive".to_string(),
-        ]
-    });
+    let mut selected = use_signal(|| vec!["writing".to_string()]);
     let mut receipt = use_signal(String::new);
     let presentation = match config.variant.as_str() {
         "summary" => MultiSelectPresentation::Summary,
@@ -2147,10 +2422,10 @@ fn MultiSelectExample(config: PreviewConfig, compact: bool) -> Element {
     };
     let surface = form_surface(config.extra("appearance"));
     let radius = config.radius;
-    let adornment = if config.extra("secondary") == "none" {
-        ItemAdornmentValue::None
-    } else {
+    let adornment = if config.extra("secondary") == "auto" {
         ItemAdornmentValue::Auto
+    } else {
+        ItemAdornmentValue::None
     };
     let (intro_title, intro_copy) = match presentation {
         MultiSelectPresentation::Summary => (
@@ -2241,16 +2516,43 @@ fn multi_select_code(config: &PreviewConfig) -> String {
     let app = field_appearance_code(config.extra("appearance"));
     let rad = radius_code(config.radius);
     let mut out = String::from(
-        "let mut selected = use_signal(|| vec![\"writing\".to_string(), \"research\".to_string()]);\nlet options = vec![\n    MultiSelectOption::new(\"writing\", \"Writing\"),\n    MultiSelectOption::new(\"research\", \"Research\"),\n    MultiSelectOption::new(\"design\", \"Design\"),\n    MultiSelectOption::new(\"archive\", \"Archive\").disabled(true),\n];\n\nrsx! {\n    MultiSelect {\n        label: \"Workspaces\",\n",
+        r#"let mut selected = use_signal(|| vec!["writing".to_owned()]);
+let mut saved = use_signal(String::new);
+let options = vec![
+    MultiSelectOption::new("writing", "Writing"),
+    MultiSelectOption::new("research", "Research"),
+    MultiSelectOption::new("design", "Design"),
+    MultiSelectOption::new("archive", "Archive").disabled(true),
+    MultiSelectOption::new("planning", "Planning"),
+    MultiSelectOption::new("review", "Review"),
+];
+
+rsx! {
+    MultiSelect {
+        label: "Workspaces",
+        description: "Choose any number. Archived workspaces cannot be added.",
+"#,
     );
     push_opt_prop(&mut out, "        ", "presentation", presentation);
     push_opt_prop(&mut out, "        ", "appearance", app);
     push_opt_prop(&mut out, "        ", "radius", rad);
-    if config.extra("secondary") == "none" {
+    if config.extra("secondary") != "auto" {
         out.push_str("        adornment: ItemAdornmentValue::None,\n");
     }
     out.push_str(
-        "        options,\n        value: selected,\n        on_value_change: move |next| selected.set(next),\n    }\n}",
+        r#"        options,
+        value: selected,
+        on_value_change: move |next| {
+            selected.set(next);
+            saved.set(String::new());
+        },
+    }
+    Button {
+        onclick: move |_| saved.set(format!("Saved locally: {} selected.", selected().len())),
+        "Save selection"
+    }
+    p { role: "status", "{saved}" }
+}"#,
     );
     out
 }

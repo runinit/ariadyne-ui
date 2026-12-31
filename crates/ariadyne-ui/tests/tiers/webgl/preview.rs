@@ -46,6 +46,20 @@ fn default_view_keeps_the_source_mounted_but_hidden() {
 }
 
 #[test]
+fn explicit_language_labels_the_original_source() {
+    let html = render(|| {
+        let source = "rsx! { strong { label } }";
+        rsx! { Preview { code: source, language: "rsx", strong { "Studio notes" } } }
+    });
+
+    assert_has(
+        &html,
+        &["RSX", "<code>rsx! { strong { label } }</code>", "Copy code"],
+    );
+    assert_lacks(&html, &["TSX"]);
+}
+
+#[test]
 fn fixed_background_overrides_initial_choice_and_disables_picker() {
     let html = render(|| {
         rsx! {

@@ -8,7 +8,7 @@ use ariadyne_ui::ui::{
     DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DitherPattern,
     FieldTone, GlyphForm, GlyphSet, GlyphTone, InkTreatment, OrganismAssembly, OrganismKind,
     PigmentField, PortalField, PortalSize, Preview, PreviewBackgroundVariant, SceneShape,
-    SculptureMaterial, SculptureStudio, ShapeScene, ShapeScenePalette,
+    SculptureMaterial, SculptureStudio, ShapeScene, ShapeSceneDensity, ShapeScenePalette,
 };
 use dioxus::prelude::*;
 
@@ -97,8 +97,9 @@ fn distortion(value: &str) -> f64 {
 fn particles(value: &str) -> f64 {
     match value {
         "600.0" => 600.0,
+        "1200.0" => 1200.0,
         "3000.0" => 3000.0,
-        _ => 1200.0,
+        _ => 3600.0,
     }
 }
 
@@ -255,16 +256,43 @@ fn portal_field_demo(tone: FieldTone, appearance: f64, size: PortalSize) -> Elem
 
 fn shape_scene_demo(appearance: SculptureMaterial, tone: ShapeScenePalette) -> Element {
     let mut paused = use_signal(|| false);
+    let mut alternate = use_signal(|| false);
+    let shapes = if alternate() {
+        vec![
+            SceneShape::Crescent,
+            SceneShape::Aster9,
+            SceneShape::Cloud3,
+            SceneShape::PebbleTall,
+            SceneShape::Star4,
+            SceneShape::Petal7,
+        ]
+    } else {
+        vec![
+            SceneShape::Blob4,
+            SceneShape::Daisy12,
+            SceneShape::PebbleSoft,
+            SceneShape::ScallopedSquare,
+            SceneShape::RibbonSoft,
+            SceneShape::Heart,
+        ]
+    };
     rsx! {
         ShapeScene {
-            shapes: vec![SceneShape::Daisy12, SceneShape::Crescent],
+            shapes,
+            density: ShapeSceneDensity::Full,
             material: appearance,
             palette: tone,
             animate: !paused(),
             interactive: !paused(),
             style: "height:300px;aspect-ratio:auto",
         }
-        div { class: "embed-actions",
+        div { class: "embed-actions", style: "flex-wrap:wrap",
+            Button {
+                variant: ButtonVariant::Secondary,
+                size: ButtonSize::Sm,
+                onclick: move |_| alternate.toggle(),
+                "Change the shapes"
+            }
             Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
                 if paused() { "Resume" } else { "Pause" }
             }
@@ -317,6 +345,7 @@ fn preview_demo(appearance: PreviewBackgroundVariant) -> Element {
             key: "{appearance.as_str()}",
             title: "Type sample",
             code: source,
+            language: "rsx",
             default_pattern: appearance,
             strong { "Studio notes" }
         }

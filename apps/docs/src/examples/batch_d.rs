@@ -11,19 +11,19 @@ use ariadyne_ui::{
         AlertPresentation, AlertTitle, AlertVariant, Align, AsyncContent, Badge, BadgeAppearance,
         BadgeIndicator, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Card,
         CardAction, CardAppearance, CardContent, CardCover, CardDescription, CardFooter,
-        CardHeader, CardSize, CardTitle, CardVariant, Collapsible, CollapsibleAppearance,
-        CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty, EmptyDescription, EmptyState,
-        EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, EmptyTitle, Field, FieldControl,
-        FieldLabel, Icon, IconData, IconSize, Input, ItemAdornment, ItemAdornmentConfig,
-        ItemAdornmentSize, ItemAdornmentValue, MotionPresence, MotionSurface, Padding, Popover,
-        PopoverAnchor, PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger, PresencePreset,
-        Progress, ProgressAppearance, ProgressIndicator, ProgressSize, ProgressVariant, Shape,
-        ShapeArtwork, ShapeArtworkTone, ShapeName, Side, SignatureShape, Skeleton, SkeletonEffect,
-        SkeletonGroup, SkeletonVariant, Spinner, SpinnerAppearance, SpinnerVariant, icons,
+        CardHeader, CardSize, CardTitle, CardVariant, Checkbox, CheckboxState, Collapsible,
+        CollapsibleAppearance, CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty,
+        EmptyDescription, EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant,
+        EmptyTitle, Field, FieldControl, FieldLabel, Icon, IconData, IconSize, Input,
+        ItemAdornment, ItemAdornmentConfig, ItemAdornmentSize, ItemAdornmentValue, MotionPresence,
+        MotionSurface, Padding, Popover, PopoverAnchor, PopoverContent, PopoverPortal,
+        PopoverTrigger, PresencePreset, Progress, ProgressAppearance, ProgressIndicator,
+        ProgressSize, ProgressVariant, Shape, ShapeArtwork, ShapeArtworkTone, ShapeName, Side,
+        SignatureShape, Skeleton, SkeletonEffect, SkeletonGroup, SkeletonVariant, Spinner,
+        SpinnerAppearance, SpinnerVariant, icons,
     },
 };
 use dioxus::prelude::*;
-use std::fmt::Write;
 
 // ---------------------------------------------------------------------------
 // Static guide metadata
@@ -40,7 +40,7 @@ const CARD_EXTRAS: &[ExtraControl] = &[ExtraControl {
 const COLLAPSIBLE_EXTRAS: &[ExtraControl] = &[ExtraControl {
     key: "appearance",
     label: "Appearance",
-    options: &["default", "inline", "checklist", "inspector"],
+    options: &["inline", "default", "checklist", "inspector"],
 }];
 
 const POPOVER_EXTRAS: &[ExtraControl] = &[ExtraControl {
@@ -124,7 +124,7 @@ const ITEM_ADORNMENT_EXTRAS: &[ExtraControl] = &[
 static CARD_GUIDE: ComponentGuide = ComponentGuide {
     name: "card",
     description: "Groups related content, metadata, and actions into a distinct surface.",
-    variants: &["default", "editorial", "project", "collection"],
+    variants: &["editorial", "project", "collection", "default"],
     sizes: &["default", "sm"],
     configurable_radius: true,
     extra_controls: CARD_EXTRAS,
@@ -254,8 +254,8 @@ static BADGE_GUIDE: ComponentGuide = ComponentGuide {
     name: "badge",
     description: "Stamp a review state, attach a filing tag or count a collection. Three compact treatments with one clear meaning in text.",
     variants: &[
-        "default",
         "pink",
+        "default",
         "yellow",
         "olive",
         "blue",
@@ -717,9 +717,22 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
     };
     let appearance = card_appearance_from(&config.variant);
     let lift = variant == CardVariant::Lift;
-    let collection_items = ["Field notes", "Motion study", "Token archive"];
+    let collection_items = [
+        "Leave room for a little wonder",
+        "Small things, carefully made",
+        "An idea for tomorrow",
+    ];
     let current_item = collection_items[collection_idx() % collection_items.len()];
-    let max_width = if compact { "100%" } else { "420px" };
+    let max_width = if compact {
+        "100%"
+    } else {
+        match appearance {
+            Some(CardAppearance::Editorial) => "680px",
+            Some(CardAppearance::Project) => "520px",
+            Some(CardAppearance::Collection) => "460px",
+            None => "420px",
+        }
+    };
 
     rsx! {
         div { style: "width:100%;max-width:{max_width};min-width:0",
@@ -747,21 +760,21 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
                 },
                 Some(CardAppearance::Editorial) => rsx! {
                     Card { variant, size, lift, appearance: CardAppearance::Editorial, style: "width:100%",
-                        CardCover { style: "min-height:84px",
+                        CardCover { aria_hidden: "true",
+                            span { class: "v-card__cover-label", "FIELD" br {} "NOTES" }
                             span { class: "v-card__cover-orbit" }
-                            span { class: "v-card__cover-label", "01" }
                         }
                         CardContent {
-                            span { class: "v-card__eyebrow", "Editorial" }
-                            CardTitle { "Quiet notes" }
-                            CardDescription { "Pairs a visual cover with generous room for reading." }
+                            span { class: "v-card__eyebrow", "On paying attention · 4 min read" }
+                            CardTitle { "Small things," br {} "carefully made." }
+                            CardDescription { "A collection of everyday details that make the work feel personal." }
                             if !compact {
-                                CardAction {
-                                    size: ButtonSize::Sm,
-                                    style: "margin-top:var(--s-3)",
-                                    aria_pressed: if saved() { "true" } else { "false" },
-                                    onclick: move |_| saved.set(!saved()),
-                                    if saved() { "Saved to list" } else { "Save note" }
+                                CardFooter {
+                                    CardAction {
+                                        aria_pressed: if saved() { "true" } else { "false" },
+                                        onclick: move |_| saved.toggle(),
+                                        if saved() { "Article saved" } else { "Save article" }
+                                    }
                                 }
                             }
                         }
@@ -770,17 +783,28 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
                 Some(CardAppearance::Project) => rsx! {
                     Card { variant, size, lift, appearance: CardAppearance::Project, style: "width:100%",
                         div { class: "v-card__project-head",
-                            CardTitle { "Field study" }
-                            span { class: "v-card__project-number", "{project_step()}/3" }
+                            span { class: "v-card__eyebrow", "Your next small project" }
+                            span { class: "v-card__project-number", aria_hidden: "true", "0{project_step()}" }
                         }
-                        CardDescription { "Tracks grouped progress and highlights the next step." }
+                        CardContent {
+                            CardTitle { "A home for your ideas" }
+                            CardDescription { "Turn a rough outline into something you can share." }
+                        }
+                        ol { class: "v-card__steps", aria_label: "Project progress",
+                            for (index, title) in ["Find the idea", "Make a first draft", "Share the work"].iter().enumerate() {
+                                li { key: "{title}", "data-complete": if index < project_step() as usize { "true" } else { "false" },
+                                    span { aria_hidden: "true", if index < project_step() as usize { "✓" } else { {(index + 1).to_string()} } }
+                                    "{title}"
+                                    span { class: "sr-only", if index < project_step() as usize { " — complete" } else { " — remaining" } }
+                                }
+                            }
+                        }
                         if !compact {
-                            CardFooter { style: "margin-top:var(--s-3);display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)",
-                                span { class: "v-meta", "Step {project_step()} active" }
-                                CardAction {
-                                    size: ButtonSize::Sm,
-                                    onclick: move |_| project_step.set((project_step() % 3) + 1),
-                                    "Next step"
+                            CardFooter {
+                                span { role: "status", class: "v-card__eyebrow", "{project_step()} of 3 steps complete" }
+                                CardAction { size: ButtonSize::Sm,
+                                    onclick: move |_| project_step.set(if project_step() == 3 { 0 } else { project_step() + 1 }),
+                                    if project_step() == 3 { "Start again" } else { "Complete next step" }
                                 }
                             }
                         }
@@ -788,20 +812,27 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
                 },
                 Some(CardAppearance::Collection) => rsx! {
                     Card { variant, size, lift, appearance: CardAppearance::Collection, style: "width:100%",
-                        CardCover { style: "min-height:84px",
-                            span { class: "v-card__stack-page", style: "width:136px;height:48px;padding:var(--s-2)",
-                                "{current_item}"
+                        CardCover { aria_hidden: "true",
+                            span { class: "v-card__stack-page", "A thought" br {} "worth keeping." }
+                        }
+                        CardContent {
+                            span { class: "v-card__eyebrow", "Field note / 0{(collection_idx() % collection_items.len()) + 1}" }
+                            CardTitle { "{current_item}" }
+                            CardDescription {
+                                match collection_idx() % collection_items.len() {
+                                    0 => "An unexpected turn on the way home. A thought worth returning to.",
+                                    1 => "A collection of everyday details that make the work feel personal.",
+                                    _ => "One next step is enough. Keep it where you can find it again.",
+                                }
                             }
                         }
-                        CardTitle { "Reading list" }
-                        CardDescription { "A browsable stack of local references." }
                         if !compact {
                             CardFooter { style: "margin-top:var(--s-3);display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)",
-                                span { class: "v-meta", "Item {(collection_idx() % collection_items.len()) + 1} of {collection_items.len()}" }
+                                span { role: "status", class: "v-card__eyebrow", "Note {(collection_idx() % collection_items.len()) + 1} of {collection_items.len()}" }
                                 CardAction {
                                     size: ButtonSize::Sm,
-                                    onclick: move |_| collection_idx.set(collection_idx() + 1),
-                                    "Browse next"
+                                    onclick: move |_| collection_idx.set((collection_idx() + 1) % collection_items.len()),
+                                    "Next note"
                                 }
                             }
                         }
@@ -816,23 +847,28 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
 fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
     let appearance = collapsible_appearance_from(&config.appearance);
     let default_open = config.variant == "open";
+    let mut open = use_signal(|| default_open);
+    use_effect(use_reactive(&config.variant, move |variant| {
+        open.set(variant == "open");
+    }));
     let disabled = config.variant == "disabled";
-    let max_width = if compact { "100%" } else { "480px" };
+    let max_width = if compact { "100%" } else { "640px" };
 
     let trigger_content = match appearance {
         Some(CollapsibleAppearance::Checklist) => rsx! {
             span { class: "v-collapsible__summary",
                 span { "Before you share" }
-                small { "A short preparation list" }
+                small { "A three-point handoff checklist" }
             }
         },
         Some(CollapsibleAppearance::Inspector) => rsx! {
             span { class: "v-collapsible__summary",
                 span { "Behind this file" }
-                small { "Labelled metadata" }
+                small { "Details, without leaving your work" }
             }
         },
-        _ => rsx! {
+        Some(CollapsibleAppearance::Inline) => rsx! { "A little more about this note" },
+        None => rsx! {
             if disabled {
                 "Disabled section"
             } else if default_open {
@@ -847,7 +883,8 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
         Some(CollapsibleAppearance::Checklist) => rsx! {
             ol { class: "v-collapsible__checklist",
                 li { span { "aria-hidden": "true", "01" } "Give the work a clear title" }
-                li { span { "aria-hidden": "true", "02" } "Leave one concrete next step" }
+                li { span { "aria-hidden": "true", "02" } "Add a little context for the reader" }
+                li { span { "aria-hidden": "true", "03" } "Leave one useful next step" }
             }
         },
         Some(CollapsibleAppearance::Inspector) => rsx! {
@@ -860,10 +897,12 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
                     dt { "Format" }
                     dd { "Plain Markdown" }
                 }
+                div { dt { "Location" } dd { "This example only" } }
+                div { dt { "Visibility" } dd { "Local, not uploaded" } }
             }
         },
         Some(CollapsibleAppearance::Inline) => rsx! {
-            p { "A quiet section framed by top and bottom hairlines." }
+            p { "A useful note carries just enough context: what you noticed, why it matters, and one thing to try next. The rest can stay tucked away until you need it." }
         },
         None => rsx! {
             p { "Optional detail stays tucked away until toggled, then animates smoothly with interruptible height motion." }
@@ -873,12 +912,18 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
     rsx! {
         div { style: "width:100%;max-width:{max_width};min-width:0",
             Collapsible {
-                key: "{config.variant}-{compact}",
-                default_open,
+                open,
+                on_open_change: move |next| open.set(next),
                 disabled,
                 appearance,
                 CollapsibleTrigger { {trigger_content} }
-                CollapsibleContent { {body_content} }
+                CollapsibleContent {
+                    {body_content}
+                    a { class: "v-collapsible__link", href: "#usage-heading",
+                        "Read the usage guide"
+                        Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm, aria_hidden: "true" }
+                    }
+                }
             }
         }
     }
@@ -886,6 +931,10 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
+    let mut open = use_signal(|| false);
+    let mut label = use_signal(|| "Personal".to_string());
+    let mut draft = use_signal(|| "Personal".to_string());
+    let mut select_label = use_signal(|| false);
     let side = popover_side_from(&config.variant);
     let align = popover_align_from(&config.appearance);
     let anchored = config.variant == "anchored";
@@ -893,12 +942,17 @@ fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
         "top" => "Open above",
         "right" => "Open right",
         "anchored" => "Anchored panel",
-        _ => "Open popover",
+        _ => "Label",
     };
 
     rsx! {
         div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:center",
             Popover {
+                open,
+                on_open_change: move |next| {
+                    if next { draft.set(label()); select_label.set(true); }
+                    open.set(next);
+                },
                 if anchored {
                     div { style: "display:inline-flex;align-items:center;gap:var(--s-2)",
                         PopoverAnchor {
@@ -914,7 +968,7 @@ fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
                                     {slot.children}
                                 }
                             },
-                            "{trigger_label}"
+                            "{trigger_label}: {label()}"
                         }
                     }
                 } else {
@@ -927,7 +981,7 @@ fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
                                 {slot.children}
                             }
                         },
-                        "{trigger_label}"
+                        "{trigger_label}: {label()}"
                     }
                 }
                 PopoverPortal {
@@ -936,28 +990,38 @@ fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
                         align,
                         side_offset: 8.0,
                         collision_padding: Padding::all(12.0),
-                        aria_label: "Project details",
-                        div { style: "display:grid;gap:var(--s-2);min-width:200px",
-                            h3 { style: "margin:0;font-size:var(--fs-body);font-weight:var(--fw-semibold)", "Project details" }
-                            p { style: "margin:0;color:var(--v-text-2);font-size:var(--fs-small)",
-                                if anchored {
-                                    "Positioned against the dashed PopoverAnchor in the top layer."
-                                } else {
-                                    "Rendered on the browser top layer with Escape and outside-click dismissal."
+                        aria_label: "Edit note label",
+                        style: "width:258px;max-width:calc(100vw - 24px)",
+                        div { style: "display:grid;gap:var(--s-3)",
+                            label { style: "display:grid;gap:var(--s-3);font-size:var(--fs-sm)",
+                                "Note label"
+                                Input {
+                                    value: draft,
+                                    onfocus: move |event: FocusEvent| {
+                                        if !select_label() { return; }
+                                        select_label.set(false);
+                                        #[cfg(target_arch = "wasm32")]
+                                        {
+                                            use wasm_bindgen::JsCast;
+                                            if let Some(input) = event.data().downcast::<web_sys::FocusEvent>()
+                                                .and_then(|event| event.target())
+                                                .and_then(|target| target.dyn_into::<web_sys::HtmlInputElement>().ok())
+                                            {
+                                                input.select();
+                                            }
+                                        }
+                                        #[cfg(not(target_arch = "wasm32"))]
+                                        let _ = event;
+                                    },
+                                    oninput: move |event: FormEvent| draft.set(event.value()),
                                 }
                             }
-                            div { style: "display:flex;justify-content:flex-end;margin-top:var(--s-1)",
-                                PopoverClose {
-                                    r#as: move |slot: Slot| rsx! {
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: ButtonVariant::Outline,
-                                            attributes: slot.attributes,
-                                            {slot.children}
-                                        }
-                                    },
-                                    "Done"
-                                }
+                            Button {
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Accent,
+                                full_width: true,
+                                onclick: move |_| { label.set(draft()); open.set(false); },
+                                "Done"
                             }
                         }
                     }
@@ -1193,50 +1257,48 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
     let is_custom = config.variant == "custom";
     let is_unavailable_variant = config.variant == "unavailable";
     let unknown = is_unavailable_variant || unavailable();
-    let presentation = match appearance {
-        ProgressAppearance::Orbit => "report",
-        ProgressAppearance::Segmented => "milestones",
-        _ => "inline",
-    };
+    let mut presentation = use_signal(|| "inline");
 
     let current = value().clamp(0.0, 100.0);
     let done = (current / 5.0).floor() as i64;
     let total = 20_i64;
     let remaining = total - done;
     let pct = current.round() as i64;
-    let effective_value = use_memo(move || {
-        if is_unavailable_variant || unavailable() {
-            None
-        } else {
-            Some(value().clamp(0.0, 100.0))
-        }
-    });
+    let effective_value = (!unknown).then_some(current);
+    let meter_variant = if unknown {
+        ProgressVariant::Unavail
+    } else {
+        surface
+    };
     let value_text = if unknown {
         "Measurement unavailable".to_string()
     } else {
         format!("{pct}% complete; {done} of {total} sample notes indexed")
     };
 
-    let meter = if is_custom {
+    let meter = if is_custom && !unknown && appearance == ProgressAppearance::Organic {
         rsx! {
             Progress {
                 value: effective_value,
-                variant: if unknown { ProgressVariant::Unavail } else { surface },
+                variant: meter_variant,
                 size,
                 appearance,
                 aria_label: "Example progress",
-                aria_valuetext: value_text.clone(),
+                aria_valuetext: value_text,
                 ProgressIndicator { style: "--p:{pct}%;--c:var(--v-pink)" }
             }
         }
     } else {
         rsx! {
             Progress {
+                // Organic and Line share SVG structure but need separate mounted paint controllers.
+                key: "{config.appearance}",
                 value: effective_value,
-                variant: if unknown { ProgressVariant::Unavail } else { surface },
+                variant: meter_variant,
                 size,
                 appearance,
                 segments: 20,
+                style: "--c:var(--v-pink)",
                 aria_label: "Example progress",
                 aria_valuetext: value_text,
             }
@@ -1256,8 +1318,16 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
     rsx! {
         div {
             class: "v-progress-example",
-            "data-presentation": presentation,
+            "data-presentation": presentation(),
             "data-appearance": config.appearance.as_str(),
+            div { role: "group", aria_label: "Progress presentation", style: "display:flex;flex-wrap:wrap;gap:8px",
+                for (choice, label) in [("inline", "Inline"), ("report", "Report"), ("milestones", "Milestones")] {
+                    Button { size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+                        aria_pressed: if presentation() == choice { "true" } else { "false" },
+                        onclick: move |_| presentation.set(choice), "{label}"
+                    }
+                }
+            }
             div { class: "v-progress-example__paper",
                 header { class: "v-progress-example__heading",
                     span { "THE LITTLE INDEX" }
@@ -1285,7 +1355,7 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
                 div { class: "v-progress-example__meter",
                     {meter}
                 }
-                if presentation == "report" {
+                if presentation() == "report" {
                     div { class: "v-progress-example__totals",
                         div {
                             strong {
@@ -1301,7 +1371,7 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
                         }
                     }
                 }
-                if presentation == "milestones" {
+                if presentation() == "milestones" {
                     ol { class: "v-progress-example__milestones",
                         for (index, label) in milestones.iter().enumerate() {
                             {
@@ -2046,81 +2116,83 @@ fn EmptyExample(config: PreviewConfig, compact: bool) -> Element {
     }
 }
 
-fn render_item_adornment(config: &PreviewConfig, compact: bool) -> Element {
+#[component]
+fn ItemAdornmentExample(config: PreviewConfig, compact: bool) -> Element {
+    let show_icon = config.variant != "shape-only" && config.variant != "none";
+    let show_background = !matches!(config.variant.as_str(), "icon-only" | "custom" | "none");
+    let mut visibility = use_signal(|| None::<(bool, bool)>);
+    let mut notes_open = use_signal(|| false);
+    use_effect(use_reactive((&config.variant,), move |_| {
+        visibility.set(None)
+    }));
+    let (show_icon, show_background) = visibility().unwrap_or((show_icon, show_background));
     let size = item_adornment_size_from(&config.size);
-    let tone = match config.extra("tone") {
-        "auto" => None,
-        other => Some(other.to_string()),
-    };
+    let color = (config.extra("tone") != "auto").then(|| config.extra("tone").to_string());
     let shape = signature_shape_from(config.extra("appearance"));
-
-    let primary_value = match config.variant.as_str() {
-        "shape-only" => ItemAdornmentValue::Config(ItemAdornmentConfig {
-            shape,
-            color: tone.clone(),
-            show_icon: Some(false),
-            ..Default::default()
-        }),
-        "icon-only" => ItemAdornmentValue::Config(ItemAdornmentConfig {
-            shape,
-            color: tone.clone(),
-            show_background: Some(false),
-            ..Default::default()
-        }),
-        "custom" => ItemAdornmentValue::Custom(rsx! { Icon { icon: icons::ZAP } }),
-        "none" => ItemAdornmentValue::None,
-        _ => {
-            if tone.is_some() || shape.is_some() {
-                ItemAdornmentValue::Config(ItemAdornmentConfig {
-                    shape,
-                    color: tone.clone(),
-                    ..Default::default()
-                })
-            } else {
-                ItemAdornmentValue::Auto
-            }
-        }
+    let custom = config.variant == "custom";
+    let config_value = ItemAdornmentConfig {
+        shape,
+        color,
+        icon_node: custom.then(|| rsx! { Icon { icon: icons::ZAP } }),
+        show_icon: Some(show_icon),
+        show_background: Some(show_background),
+        ..Default::default()
     };
-
-    let sample_identities = [
-        "Create project",
-        "Save document",
-        "Share link",
-        "Open settings",
-        "Visit GitHub",
-    ];
-
-    if compact {
-        return rsx! {
-            div { style: "display:flex;align-items:center;gap:var(--s-2)",
-                if config.variant == "none" {
-                    span { style: "display:inline-grid;place-items:center;width:30px;height:30px;border:1px dashed var(--v-border);border-radius:var(--r-sm)",
-                        ItemAdornment { identity: "Save document", value: primary_value, size }
-                    }
-                    span { style: "font-size:var(--fs-small);color:var(--v-text-2)", "Hidden" }
-                } else {
-                    ItemAdornment { identity: "Save document", value: primary_value, size }
-                    span { style: "font-size:var(--fs-small);color:var(--v-text)", "Save document" }
-                }
-            }
-        };
-    }
+    let sample_value = match (show_icon, show_background) {
+        (false, false) => ItemAdornmentValue::None,
+        (true, false) if custom => ItemAdornmentValue::Custom(rsx! { Icon { icon: icons::ZAP } }),
+        _ => ItemAdornmentValue::Config(config_value.clone()),
+    };
+    let row_value = if matches!(&sample_value, ItemAdornmentValue::Config(_)) {
+        ItemAdornmentValue::Config(ItemAdornmentConfig {
+            icon: Some(icons::FILE_TEXT),
+            ..config_value
+        })
+    } else {
+        sample_value.clone()
+    };
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);justify-items:center",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:center;justify-content:center",
-                for identity in sample_identities {
-                    div {
-                        key: "{identity}",
-                        style: "display:flex;flex-direction:column;align-items:center;gap:var(--s-2);min-width:78px;text-align:center",
-                        if config.variant == "none" {
-                            span { style: "display:inline-grid;place-items:center;width:30px;height:30px;border:1px dashed var(--v-border);border-radius:var(--r-sm)",
-                                ItemAdornment { identity, value: primary_value.clone(), size }
-                            }
-                        } else {
-                            ItemAdornment { identity, value: primary_value.clone(), size }
+        div { style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
+            if !compact {
+                div { style: "display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)",
+                    Checkbox {
+                        checked: if show_icon { CheckboxState::Checked } else { CheckboxState::Unchecked },
+                        on_checked_change: move |next| visibility.set(Some((next == CheckboxState::Checked, show_background))),
+                        "Show icon"
+                    }
+                    Checkbox {
+                        checked: if show_background { CheckboxState::Checked } else { CheckboxState::Unchecked },
+                        on_checked_change: move |next| visibility.set(Some((show_icon, next == CheckboxState::Checked))),
+                        "Show blob background"
+                    }
+                }
+            }
+            div { style: "display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3);min-height:44px",
+                ItemAdornment { identity: "Project notes", value: row_value, size }
+                span { "Project notes" }
+                if !compact {
+                    Button {
+                        size: ButtonSize::Sm, variant: ButtonVariant::Ghost,
+                        "aria-expanded": if notes_open() { "true" } else { "false" },
+                        onclick: move |_| notes_open.toggle(),
+                        if notes_open() { "Close notes" } else { "Open notes" }
+                    }
+                }
+            }
+            if !compact {
+                if notes_open() {
+                    p { role: "status", "Project notes opened locally." }
+                }
+                p { class: "v-meta", "Choose both, either, or neither. The text and action stay available." }
+                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:center",
+                    for identity in ["Create project", "Save document", "Share link", "Open settings", "Visit GitHub"] {
+                        div {
+                            key: "{identity}",
+                            style: "display:grid;justify-items:center;gap:var(--s-2);min-width:78px;text-align:center",
+                            ItemAdornment { identity, value: sample_value.clone(), size }
+                            span { class: "v-meta", "{identity}" }
                         }
-                        span { style: "font-size:var(--fs-meta);color:var(--v-text-2)", "{identity}" }
                     }
                 }
             }
@@ -2159,7 +2231,7 @@ pub(crate) fn render(name: &str, config: &PreviewConfig, compact: bool) -> Eleme
         "progress" => rsx! { ProgressExample { config: config.clone(), compact } },
         "skeleton" => rsx! { SkeletonExample { config: config.clone(), compact } },
         "spinner" => rsx! { SpinnerExample { config: config.clone(), compact } },
-        "item-adornment" => render_item_adornment(config, compact),
+        "item-adornment" => rsx! { ItemAdornmentExample { config: config.clone(), compact } },
         _ => rsx! {},
     }
 }
@@ -2185,107 +2257,336 @@ pub(crate) fn code(name: &str, config: &PreviewConfig) -> String {
 // ---------------------------------------------------------------------------
 
 fn card_code(config: &PreviewConfig) -> String {
-    let mut props = Vec::new();
-    if config.tone != "default" {
-        props.push(format!("variant: {}", card_variant_code(&config.tone)));
-    }
-    if config.size == "sm" {
-        props.push("size: CardSize::Sm".to_string());
-    }
-    match config.variant.as_str() {
-        "editorial" => props.push("appearance: CardAppearance::Editorial".to_string()),
-        "project" => props.push("appearance: CardAppearance::Project".to_string()),
-        "collection" => props.push("appearance: CardAppearance::Collection".to_string()),
-        _ => {}
-    }
-    if config.tone == "lift" {
-        props.push("lift: true".to_string());
-    }
-    let prop_str = if props.is_empty() {
-        String::new()
+    let variant = card_variant_code(&config.tone);
+    let size = if config.size == "sm" {
+        "CardSize::Sm"
     } else {
-        format!(" {},", props.join(", "))
+        "CardSize::Default"
     };
-    let mut out = String::new();
-    let _ = writeln!(out, "use ariadyne_ui::ui::*;");
-    let _ = writeln!(out, "use dioxus::prelude::*;\n");
-    if let Some(r) = radius_code(config.radius) {
-        let _ = writeln!(
-            out,
-            "// Apply {r} via --v-control-radius on the card or ancestor."
-        );
-    }
+    let lift = config.tone == "lift";
+    let radius_style = config
+        .radius
+        .map(|radius| format!(";--v-control-radius:{}px", radius.px()))
+        .unwrap_or_default();
     match config.variant.as_str() {
-        "editorial" => {
-            let _ = write!(
-                out,
-                "rsx! {{\n    Card {{{prop_str}\n        CardCover {{\n            span {{ class: \"v-card__cover-label\", \"01\" }}\n        }}\n        CardContent {{\n            span {{ class: \"v-card__eyebrow\", \"Editorial\" }}\n            CardTitle {{ \"Quiet notes\" }}\n            CardDescription {{ \"Pairs a cover with generous reading space.\" }}\n        }}\n    }}\n}}"
-            );
-        }
-        "project" => {
-            let _ = write!(
-                out,
-                "rsx! {{\n    Card {{{prop_str}\n        div {{ class: \"v-card__project-head\",\n            CardTitle {{ \"Field study\" }}\n            span {{ class: \"v-card__project-number\", \"1/3\" }}\n        }}\n        CardDescription {{ \"Tracks grouped progress and highlights the next step.\" }}\n        CardFooter {{\n            CardAction {{ size: ButtonSize::Sm, \"Next step\" }}\n        }}\n    }}\n}}"
-            );
-        }
-        "collection" => {
-            let _ = write!(
-                out,
-                "rsx! {{\n    Card {{{prop_str}\n        CardCover {{\n            span {{ class: \"v-card__stack-page\", \"Field notes\" }}\n        }}\n        CardTitle {{ \"Reading list\" }}\n        CardDescription {{ \"A browsable stack of local references.\" }}\n    }}\n}}"
-            );
-        }
-        _ => {
-            let _ = write!(
-                out,
-                "rsx! {{\n    Card {{{prop_str}\n        CardHeader {{\n            CardTitle {{ \"Release checklist\" }}\n            CardAction {{ \"Save\" }}\n        }}\n        CardContent {{\n            CardDescription {{ \"Group related copy, metadata, and one clear action.\" }}\n        }}\n        CardFooter {{\n            span {{ class: \"v-meta\", \"Updated today\" }}\n        }}\n    }}\n}}"
-            );
-        }
+        "editorial" => format!(
+            r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut saved = use_signal(|| false);
+    rsx! {{
+        div {{ style: "width:100%;max-width:680px;min-width:0{radius_style}",
+            Card {{ variant: {variant}, size: {size}, lift: {lift}, appearance: CardAppearance::Editorial, style: "width:100%",
+                CardCover {{ aria_hidden: "true",
+                    span {{ class: "v-card__cover-label", "FIELD" br {{}} "NOTES" }}
+                    span {{ class: "v-card__cover-orbit" }}
+                }}
+                CardContent {{
+                    span {{ class: "v-card__eyebrow", "On paying attention · 4 min read" }}
+                    CardTitle {{ "Small things," br {{}} "carefully made." }}
+                    CardDescription {{ "A collection of everyday details that make the work feel personal." }}
+                    CardFooter {{
+                        CardAction {{
+                            aria_pressed: if saved() {{ "true" }} else {{ "false" }},
+                            onclick: move |_| saved.toggle(),
+                            if saved() {{ "Article saved" }} else {{ "Save article" }}
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
+        ),
+        "project" => format!(
+            r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut project_step = use_signal(|| 1u8);
+    rsx! {{
+        div {{ style: "width:100%;max-width:480px;min-width:0{radius_style}",
+            Card {{ variant: {variant}, size: {size}, lift: {lift}, appearance: CardAppearance::Project, style: "width:100%",
+                div {{ class: "v-card__project-head",
+                    span {{ class: "v-card__eyebrow", "Your next small project" }}
+                    span {{ class: "v-card__project-number", aria_hidden: "true", "0{{project_step()}}" }}
+                }}
+                CardContent {{
+                    CardTitle {{ "A home for your ideas" }}
+                    CardDescription {{ "Turn a rough outline into something you can share." }}
+                }}
+                ol {{ class: "v-card__steps", aria_label: "Project progress",
+                    for (index, title) in ["Find the idea", "Make a first draft", "Share the work"].iter().enumerate() {{
+                        li {{ key: "{{title}}", "data-complete": if index < project_step() as usize {{ "true" }} else {{ "false" }},
+                            span {{ aria_hidden: "true", if index < project_step() as usize {{ "✓" }} else {{ {{(index + 1).to_string()}} }} }}
+                            "{{title}}"
+                            span {{ class: "sr-only", if index < project_step() as usize {{ " — complete" }} else {{ " — remaining" }} }}
+                        }}
+                    }}
+                }}
+                CardFooter {{
+                    span {{ role: "status", class: "v-card__eyebrow", "{{project_step()}} of 3 steps complete" }}
+                    CardAction {{ size: ButtonSize::Sm,
+                        onclick: move |_| project_step.set(if project_step() == 3 {{ 0 }} else {{ project_step() + 1 }}),
+                        if project_step() == 3 {{ "Start again" }} else {{ "Complete next step" }}
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
+        ),
+        "collection" => format!(
+            r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut collection_idx = use_signal(|| 0usize);
+    let collection_items = [
+        "Leave room for a little wonder",
+        "Small things, carefully made",
+        "An idea for tomorrow",
+    ];
+    let current_item = collection_items[collection_idx() % collection_items.len()];
+    rsx! {{
+        div {{ style: "width:100%;max-width:480px;min-width:0{radius_style}",
+            Card {{ variant: {variant}, size: {size}, lift: {lift}, appearance: CardAppearance::Collection, style: "width:100%",
+                CardCover {{ aria_hidden: "true",
+                    span {{ class: "v-card__stack-page", "A thought" br {{}} "worth keeping." }}
+                }}
+                CardContent {{
+                    span {{ class: "v-card__eyebrow", "Field note / 0{{(collection_idx() % collection_items.len()) + 1}}" }}
+                    CardTitle {{ "{{current_item}}" }}
+                    CardDescription {{
+                        match collection_idx() % collection_items.len() {{
+                            0 => "An unexpected turn on the way home. A thought worth returning to.",
+                            1 => "A collection of everyday details that make the work feel personal.",
+                            _ => "One next step is enough. Keep it where you can find it again.",
+                        }}
+                    }}
+                }}
+                CardFooter {{ style: "margin-top:var(--s-3);display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)",
+                    span {{ role: "status", class: "v-card__eyebrow", "Note {{(collection_idx() % collection_items.len()) + 1}} of {{collection_items.len()}}" }}
+                    CardAction {{
+                        size: ButtonSize::Sm,
+                        onclick: move |_| collection_idx.set((collection_idx() + 1) % collection_items.len()),
+                        "Next note"
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
+        ),
+        _ => format!(
+            r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut saved = use_signal(|| false);
+    rsx! {{
+        div {{ style: "width:100%;max-width:420px;min-width:0{radius_style}",
+            Card {{ variant: {variant}, size: {size}, lift: {lift}, style: "width:100%",
+                CardHeader {{ style: "margin-bottom:var(--s-2)",
+                    CardTitle {{ "Release checklist" }}
+                    CardAction {{
+                        aria_pressed: if saved() {{ "true" }} else {{ "false" }},
+                        onclick: move |_| saved.set(!saved()),
+                        if saved() {{ "Saved" }} else {{ "Save" }}
+                    }}
+                }}
+                CardContent {{
+                    CardDescription {{ "Group related copy, metadata, and one clear action inside a distinct surface." }}
+                }}
+                CardFooter {{ style: "margin-top:var(--s-3);display:flex;justify-content:space-between;gap:var(--s-2);flex-wrap:wrap",
+                    span {{ class: "v-meta", "12 notes" }}
+                    span {{ class: "v-meta", if saved() {{ "Bookmarked locally" }} else {{ "Updated today" }} }}
+                }}
+            }}
+        }}
+    }}
+}}"#
+        ),
     }
-    out
 }
 
 fn collapsible_code(config: &PreviewConfig) -> String {
-    let mut props = Vec::new();
-    if config.variant == "open" {
-        props.push("default_open: true".to_string());
-    }
-    if config.variant == "disabled" {
-        props.push("disabled: true".to_string());
-    }
-    match config.appearance.as_str() {
-        "inline" => props.push("appearance: CollapsibleAppearance::Inline".to_string()),
-        "checklist" => props.push("appearance: CollapsibleAppearance::Checklist".to_string()),
-        "inspector" => props.push("appearance: CollapsibleAppearance::Inspector".to_string()),
-        _ => {}
-    }
-    let prop_str = if props.is_empty() {
-        String::new()
-    } else {
-        format!(" {},", props.join(", "))
+    let (appearance, trigger, body) = match config.appearance.as_str() {
+        "checklist" => (
+            "Some(CollapsibleAppearance::Checklist)",
+            r#"span { class: "v-collapsible__summary", span { "Before you share" } small { "A three-point handoff checklist" } }"#,
+            r#"ol { class: "v-collapsible__checklist",
+                li { span { aria_hidden: "true", "01" } "Give the work a clear title" }
+                li { span { aria_hidden: "true", "02" } "Add a little context for the reader" }
+                li { span { aria_hidden: "true", "03" } "Leave one useful next step" }
+            }"#,
+        ),
+        "inspector" => (
+            "Some(CollapsibleAppearance::Inspector)",
+            r#"span { class: "v-collapsible__summary", span { "Behind this file" } small { "Details, without leaving your work" } }"#,
+            r#"dl { class: "v-collapsible__inspector",
+                div { dt { "Document" } dd { "Field notes.md" } }
+                div { dt { "Format" } dd { "Plain Markdown" } }
+                div { dt { "Location" } dd { "This example only" } }
+                div { dt { "Visibility" } dd { "Local, not uploaded" } }
+            }"#,
+        ),
+        "inline" => (
+            "Some(CollapsibleAppearance::Inline)",
+            r#""A little more about this note""#,
+            r#"p { "A useful note carries just enough context: what you noticed, why it matters, and one thing to try next. The rest can stay tucked away until you need it." }"#,
+        ),
+        _ => (
+            "None",
+            match config.variant.as_str() {
+                "disabled" => r#""Disabled section""#,
+                "open" => r#""Expanded by default""#,
+                _ => r#""Release notes""#,
+            },
+            r#"p { "Optional detail stays tucked away until toggled, then animates smoothly with interruptible height motion." }"#,
+        ),
     };
+    let default_open = config.variant == "open";
+    let disabled = config.variant == "disabled";
     format!(
-        "use ariadyne_ui::ui::{{Collapsible, CollapsibleAppearance, CollapsibleContent, CollapsibleTrigger}};\nuse dioxus::prelude::*;\n\nrsx! {{\n    Collapsible {{{prop_str}\n        CollapsibleTrigger {{ \"Release notes\" }}\n        CollapsibleContent {{\n            p {{ \"Optional detail revealed smoothly with interruptible height motion.\" }}\n        }}\n    }}\n}}"
+        r##"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    rsx! {{
+        Collapsible {{
+            style: "width:100%;max-width:640px;min-width:0",
+            appearance: {appearance}, default_open: {default_open}, disabled: {disabled},
+            CollapsibleTrigger {{ {trigger} }}
+            CollapsibleContent {{
+                {body}
+                a {{ class: "v-collapsible__link", href: "#usage-heading",
+                    "Read the usage guide"
+                    Icon {{ icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm, aria_hidden: "true" }}
+                }}
+            }}
+        }}
+    }}
+}}"##
     )
 }
 
 fn popover_code(config: &PreviewConfig) -> String {
-    let side = match config.variant.as_str() {
-        "top" => "Side::Top",
-        "right" => "Side::Right",
-        _ => "Side::Bottom",
-    };
-    let align = match config.appearance.as_str() {
-        "center" => "Align::Center",
-        "end" => "Align::End",
-        _ => "Align::Start",
-    };
-    let anchor = if config.variant == "anchored" {
-        "        PopoverAnchor { \"Target\" }\n"
-    } else {
-        ""
+    let side = popover_side_from(&config.variant);
+    let align = popover_align_from(&config.appearance);
+    let anchored = config.variant == "anchored";
+    let trigger = match config.variant.as_str() {
+        "top" => "Open above",
+        "right" => "Open right",
+        "anchored" => "Anchored panel",
+        _ => "Label",
     };
     format!(
-        "use ariadyne_ui::ui::{{Align, Padding, Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger, Side}};\nuse dioxus::prelude::*;\n\nrsx! {{\n    Popover {{\n{anchor}        PopoverTrigger {{ \"Open popover\" }}\n        PopoverPortal {{\n            PopoverContent {{\n                side: {side},\n                align: {align},\n                side_offset: 8.0,\n                collision_padding: Padding::all(12.0),\n                aria_label: \"Project details\",\n                p {{ \"Rendered on the browser top layer.\" }}\n                PopoverClose {{ \"Done\" }}\n            }}\n        }}\n    }}\n}}"
+        r#"use ariadyne_ui::{{Slot, ui::*}};
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut open = use_signal(|| false);
+    let mut label = use_signal(|| "Personal".to_string());
+    let mut draft = use_signal(|| "Personal".to_string());
+    let mut select_label = use_signal(|| false);
+    let side = Side::{side:?};
+    let align = Align::{align:?};
+    let anchored = {anchored};
+    let trigger_label = "{trigger}";
+
+    rsx! {{
+        div {{ style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:center",
+            Popover {{
+                open,
+                on_open_change: move |next| {{
+                    if next {{ draft.set(label()); select_label.set(true); }}
+                    open.set(next);
+                }},
+                if anchored {{
+                    div {{ style: "display:inline-flex;align-items:center;gap:var(--s-2)",
+                        PopoverAnchor {{
+                            style: "padding:var(--s-1) var(--s-2);border:1px dashed var(--v-border);border-radius:var(--r-sm);font-size:var(--fs-small);color:var(--v-text-2)",
+                            "Target"
+                        }}
+                        PopoverTrigger {{
+                            r#as: move |slot: Slot| rsx! {{
+                                Button {{
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::Default,
+                                    attributes: slot.attributes,
+                                    {{slot.children}}
+                                }}
+                            }},
+                            "{{trigger_label}}: {{label()}}"
+                        }}
+                    }}
+                }} else {{
+                    PopoverTrigger {{
+                        r#as: move |slot: Slot| rsx! {{
+                            Button {{
+                                variant: ButtonVariant::Secondary,
+                                size: ButtonSize::Default,
+                                attributes: slot.attributes,
+                                {{slot.children}}
+                            }}
+                        }},
+                        "{{trigger_label}}: {{label()}}"
+                    }}
+                }}
+                PopoverPortal {{
+                    PopoverContent {{
+                        side,
+                        align,
+                        side_offset: 8.0,
+                        collision_padding: Padding::all(12.0),
+                        aria_label: "Edit note label",
+                        style: "width:258px;max-width:calc(100vw - 24px)",
+                        div {{ style: "display:grid;gap:var(--s-3)",
+                            label {{ style: "display:grid;gap:var(--s-3);font-size:var(--fs-sm)",
+                                "Note label"
+                                Input {{
+                                    value: draft,
+                                    onfocus: move |event: FocusEvent| {{
+                                        if !select_label() {{ return; }}
+                                        select_label.set(false);
+                                        #[cfg(target_arch = "wasm32")]
+                                        {{
+                                            use wasm_bindgen::JsCast;
+                                            if let Some(input) = event.data().downcast::<web_sys::FocusEvent>()
+                                                .and_then(|event| event.target())
+                                                .and_then(|target| target.dyn_into::<web_sys::HtmlInputElement>().ok())
+                                            {{
+                                                input.select();
+                                            }}
+                                        }}
+                                        #[cfg(not(target_arch = "wasm32"))]
+                                        let _ = event;
+                                    }},
+                                    oninput: move |event: FormEvent| draft.set(event.value()),
+                                }}
+                            }}
+                            Button {{
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Accent,
+                                full_width: true,
+                                onclick: move |_| {{ label.set(draft()); open.set(false); }},
+                                "Done"
+                            }}
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
     )
 }
 
@@ -2331,7 +2632,6 @@ fn badge_code(config: &PreviewConfig) -> String {
     if let Some(r) = radius_code(config.radius) {
         props.push(format!("radius: {r}"));
     }
-    let label = badge_label_for(variant, appearance);
     let prop_str = if props.is_empty() {
         String::new()
     } else {
@@ -2342,8 +2642,29 @@ fn badge_code(config: &PreviewConfig) -> String {
     } else {
         ""
     };
+    let content = if appearance == Some(BadgeAppearance::Counter) {
+        r#""{count}""#
+    } else {
+        r#""{status}""#
+    };
     format!(
-        "use ariadyne_ui::ui::{{Badge, BadgeAppearance, BadgeIndicator, BadgeSize, BadgeVariant, ControlRadius}};\nuse dioxus::prelude::*;\n\nrsx! {{\n    Badge {{{prop_str}{indicator} \"{label}\" }}\n}}"
+        r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+let mut count = use_signal(|| 3_u32);
+let mut ready = use_signal(|| false);
+let status = if ready() {{ "Ready for review" }} else {{ "Draft in progress" }};
+
+rsx! {{
+    div {{ style: "display:grid;gap:12px;justify-items:start",
+        Badge {{{prop_str}{indicator} {content} }}
+        Button {{ onclick: move |_| ready.toggle(),
+            if ready() {{ "Return to draft" }} else {{ "Mark ready" }}
+        }}
+        Button {{ onclick: move |_| count += 1, "Add a local note" }}
+        p {{ role: "status", "{{status}} · {{count}} notes in this preview" }}
+    }}
+}}"#
     )
 }
 
@@ -2352,43 +2673,218 @@ fn empty_code(_config: &PreviewConfig) -> String {
 }
 
 fn progress_code(config: &PreviewConfig) -> String {
-    let mut props = Vec::new();
-    if config.variant == "unavailable" {
-        props.push("variant: ProgressVariant::Unavail".to_string());
-    } else {
-        props.push("value: progress".to_string());
-        if config.secondary == "cream" {
-            props.push("variant: ProgressVariant::Cream".to_string());
-        }
-    }
-    match config.size.as_str() {
-        "sm" => props.push("size: ProgressSize::Sm".to_string()),
-        "lg" => props.push("size: ProgressSize::Lg".to_string()),
-        _ => {}
-    }
-    match config.appearance.as_str() {
-        "line" => props.push("appearance: ProgressAppearance::Line".to_string()),
-        "segmented" => {
-            props.push("appearance: ProgressAppearance::Segmented".to_string());
-            props.push("segments: 8".to_string());
-        }
-        "orbit" => props.push("appearance: ProgressAppearance::Orbit".to_string()),
-        _ => {}
-    }
-    props.push("aria_label: \"Upload progress\"".to_string());
-    let body = if config.variant == "custom" {
-        "\n        ProgressIndicator { style: \"--p:45%;--c:var(--v-pink)\" }\n    "
-    } else {
-        ""
+    let size = match config.size.as_str() {
+        "sm" => "Sm",
+        "lg" => "Lg",
+        _ => "Default",
     };
-    let sig = if config.variant == "unavailable" {
-        ""
+    let track_name = config.appearance.as_str();
+    let appearance = progress_appearance_from(track_name);
+    let surface = if config.secondary == "cream" {
+        "Cream"
     } else {
-        "let mut progress = use_signal(|| Some(45.0));\n"
+        "Default"
     };
+    let is_custom = config.variant == "custom";
+    let is_unavailable_variant = config.variant == "unavailable";
     format!(
-        "use ariadyne_ui::ui::{{Progress, ProgressAppearance, ProgressIndicator, ProgressSize, ProgressVariant}};\nuse dioxus::prelude::*;\n\n{sig}rsx! {{\n    Progress {{ {},{body} }}\n}}",
-        props.join(", ")
+        r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let mut value = use_signal(|| 45.0_f64);
+    let mut unavailable = use_signal(|| false);
+
+    let size = ProgressSize::{size};
+    let appearance = ProgressAppearance::{appearance:?};
+    let surface = ProgressVariant::{surface};
+    let is_custom = {is_custom};
+    let is_unavailable_variant = {is_unavailable_variant};
+    let unknown = is_unavailable_variant || unavailable();
+    let mut presentation = use_signal(|| "inline");
+
+    let current = value().clamp(0.0, 100.0);
+    let done = (current / 5.0).floor() as i64;
+    let total = 20_i64;
+    let remaining = total - done;
+    let pct = current.round() as i64;
+    let effective_value = (!unknown).then_some(current);
+    let meter_variant = if unknown {{ ProgressVariant::Unavail }} else {{ surface }};
+    let value_text = if unknown {{
+        "Measurement unavailable".to_string()
+    }} else {{
+        format!("{{pct}}% complete; {{done}} of {{total}} sample notes indexed")
+    }};
+
+    let meter = if is_custom && !unknown && appearance == ProgressAppearance::Organic {{
+        rsx! {{
+            Progress {{
+                value: effective_value,
+                variant: meter_variant,
+                size,
+                appearance,
+                aria_label: "Example progress",
+                aria_valuetext: value_text,
+                ProgressIndicator {{ style: "--p:{{pct}}%;--c:var(--v-pink)" }}
+            }}
+        }}
+    }} else {{
+        rsx! {{
+            Progress {{
+                value: effective_value,
+                variant: meter_variant,
+                size,
+                appearance,
+                segments: 20,
+                style: "--c:var(--v-pink)",
+                aria_label: "Example progress",
+                aria_valuetext: value_text,
+            }}
+        }}
+    }};
+
+    let milestones = ["Gather", "Read", "Connect", "Keep"];
+
+    rsx! {{
+        div {{
+            class: "v-progress-example",
+            "data-presentation": presentation(),
+            "data-appearance": "{track_name}",
+            div {{ role: "group", aria_label: "Progress presentation", style: "display:flex;flex-wrap:wrap;gap:8px",
+                for (choice, label) in [("inline", "Inline"), ("report", "Report"), ("milestones", "Milestones")] {{
+                    Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+                        aria_pressed: if presentation() == choice {{ "true" }} else {{ "false" }},
+                        onclick: move |_| presentation.set(choice), "{{label}}"
+                    }}
+                }}
+            }}
+            div {{ class: "v-progress-example__paper",
+                header {{ class: "v-progress-example__heading",
+                    span {{ "THE LITTLE INDEX" }}
+                    span {{
+                        if unknown {{ "Awaiting a measurement" }} else {{ "A measured amount" }}
+                    }}
+                }}
+                div {{ class: "v-progress-example__summary",
+                    div {{
+                        h3 {{ "Putting thoughts in order." }}
+                        p {{
+                            if unknown {{
+                                "The amount completed is unknown, not zero."
+                            }} else {{
+                                "{{done}} of {{total}} sample notes indexed."
+                            }}
+                        }}
+                    }}
+                    if appearance != ProgressAppearance::Orbit {{
+                        output {{ class: "v-progress-example__value", aria_hidden: "true",
+                            if unknown {{ "—" }} else {{ "{{pct}}%" }}
+                        }}
+                    }}
+                }}
+                div {{ class: "v-progress-example__meter",
+                    {{meter}}
+                }}
+                if presentation() == "report" {{
+                    div {{ class: "v-progress-example__totals",
+                        div {{
+                            strong {{
+                                if unknown {{ "—" }} else {{ "{{done}}" }}
+                            }}
+                            span {{ "in their place" }}
+                        }}
+                        div {{
+                            strong {{
+                                if unknown {{ "—" }} else {{ "{{remaining}}" }}
+                            }}
+                            span {{ "still to go" }}
+                        }}
+                    }}
+                }}
+                if presentation() == "milestones" {{
+                    ol {{ class: "v-progress-example__milestones",
+                        for (index, label) in milestones.iter().enumerate() {{
+                            {{
+                                let start = (index as f64) * 25.0;
+                                let end = ((index + 1) as f64) * 25.0;
+                                let start_i = start as i64;
+                                let end_i = end as i64;
+                                let step_num = format!("{{:02}}", index + 1);
+                                let (status, state_attr) = if unknown {{
+                                    ("Unknown", "unknown")
+                                }} else if current >= end {{
+                                    ("Complete", "complete")
+                                }} else if current >= start {{
+                                    ("In progress", "in-progress")
+                                }} else {{
+                                    ("Next", "next")
+                                }};
+                                rsx! {{
+                                    li {{ key: "{{label}}", "data-state": state_attr,
+                                        span {{ class: "v-progress-example__checkpoint", aria_hidden: "true",
+                                            if status == "Complete" {{
+                                                Icon {{ icon: icons::CHECK }}
+                                            }} else {{
+                                                "{{step_num}}"
+                                            }}
+                                        }}
+                                        span {{
+                                            strong {{ "{{label}}" }}
+                                            small {{ "{{status}} · {{start_i}}–{{end_i}}%" }}
+                                        }}
+                                    }}
+                                }}
+                            }}
+                        }}
+                    }}
+                }}
+            }}
+            div {{ class: "v-progress-example__controls",
+                div {{
+                    Button {{
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        disabled: unknown || pct == 0,
+                        onclick: move |_| value.set((value() - 10.0).clamp(0.0, 100.0)),
+                        "Decrease"
+                    }}
+                    Button {{
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Secondary,
+                        disabled: unknown || pct == 100,
+                        onclick: move |_| value.set((value() + 10.0).clamp(0.0, 100.0)),
+                        "Increase"
+                    }}
+                    Button {{
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        disabled: unknown,
+                        onclick: move |_| {{
+                            if value().round() as i64 == 100 {{
+                                value.set(0.0);
+                            }} else {{
+                                value.set(100.0);
+                            }}
+                        }},
+                        if pct == 100 {{ "Reset" }} else {{ "Complete" }}
+                    }}
+                }}
+                if !is_unavailable_variant {{
+                    Button {{
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        onclick: move |_| unavailable.set(!unavailable()),
+                        if unavailable() {{ "Restore measurement" }} else {{ "Make unavailable" }}
+                    }}
+                }}
+            }}
+            p {{ class: "v-progress-example__hint",
+                "Sample data, changed by you. Track shape changes the drawing; the amount stays the same."
+            }}
+        }}
+    }}
+}}"#
     )
 }
 
@@ -2446,35 +2942,95 @@ fn spinner_code(config: &PreviewConfig) -> String {
 }
 
 fn item_adornment_code(config: &PreviewConfig) -> String {
-    let size = match config.size.as_str() {
-        "sm" => ", size: ItemAdornmentSize::Sm",
-        "lg" => ", size: ItemAdornmentSize::Lg",
-        _ => "",
+    let show_icon = !matches!(config.variant.as_str(), "shape-only" | "none");
+    let show_background = !matches!(config.variant.as_str(), "icon-only" | "custom" | "none");
+    let size = item_adornment_size_from(&config.size);
+    let color = match config.extra("tone") {
+        "auto" => "None".to_string(),
+        tone => format!("Some({tone:?}.into())"),
     };
-    let mut cfg_fields = Vec::new();
-    if let Some(shape) = signature_shape_code(config.extra("appearance")) {
-        cfg_fields.push(format!("shape: Some({shape})"));
-    }
-    if config.extra("tone") != "auto" {
-        cfg_fields.push(format!("color: Some(\"{}\".into())", config.extra("tone")));
-    }
-    match config.variant.as_str() {
-        "shape-only" => cfg_fields.push("show_icon: Some(false)".to_string()),
-        "icon-only" => cfg_fields.push("show_background: Some(false)".to_string()),
-        _ => {}
-    }
-    let value = match config.variant.as_str() {
-        "none" => "value: ItemAdornmentValue::None".to_string(),
-        "custom" => {
-            "value: ItemAdornmentValue::Custom(rsx! { Icon { icon: icons::ZAP } })".to_string()
-        }
-        _ if !cfg_fields.is_empty() => format!(
-            "value: ItemAdornmentValue::Config(ItemAdornmentConfig {{\n        {},\n        ..Default::default()\n    }})",
-            cfg_fields.join(",\n        ")
-        ),
-        _ => "value: ItemAdornmentValue::Auto".to_string(),
-    };
+    let shape = signature_shape_code(config.extra("appearance"))
+        .map_or("None".to_string(), |shape| format!("Some({shape})"));
+    let custom = config.variant == "custom";
     format!(
-        "use ariadyne_ui::ui::{{Icon, ItemAdornment, ItemAdornmentConfig, ItemAdornmentSize, ItemAdornmentValue, SignatureShape, icons}};\nuse dioxus::prelude::*;\n\nrsx! {{\n    ItemAdornment {{\n        identity: \"Save document\",\n        {value}{size}\n    }}\n}}"
+        r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {{
+    let show_icon = {show_icon};
+    let show_background = {show_background};
+    let mut visibility = use_signal(|| None::<(bool, bool)>);
+    let mut notes_open = use_signal(|| false);
+    let (show_icon, show_background) = visibility().unwrap_or((show_icon, show_background));
+    let size = ItemAdornmentSize::{size:?};
+    let color = {color};
+    let shape = {shape};
+    let custom = {custom};
+    let config_value = ItemAdornmentConfig {{
+        shape,
+        color,
+        icon_node: custom.then(|| rsx! {{ Icon {{ icon: icons::ZAP }} }}),
+        show_icon: Some(show_icon),
+        show_background: Some(show_background),
+        ..Default::default()
+    }};
+    let sample_value = match (show_icon, show_background) {{
+        (false, false) => ItemAdornmentValue::None,
+        (true, false) if custom => {{
+            ItemAdornmentValue::Custom(rsx! {{ Icon {{ icon: icons::ZAP }} }})
+        }}
+        _ => ItemAdornmentValue::Config(config_value.clone()),
+    }};
+    let row_value = if matches!(&sample_value, ItemAdornmentValue::Config(_)) {{
+        ItemAdornmentValue::Config(ItemAdornmentConfig {{
+            icon: Some(icons::FILE_TEXT),
+            ..config_value
+        }})
+    }} else {{
+        sample_value.clone()
+    }};
+
+    rsx! {{
+        div {{ style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
+            div {{ style: "display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)",
+                Checkbox {{
+                    checked: if show_icon {{ CheckboxState::Checked }} else {{ CheckboxState::Unchecked }},
+                    on_checked_change: move |next| visibility.set(Some((next == CheckboxState::Checked, show_background))),
+                    "Show icon"
+                }}
+                Checkbox {{
+                    checked: if show_background {{ CheckboxState::Checked }} else {{ CheckboxState::Unchecked }},
+                    on_checked_change: move |next| visibility.set(Some((show_icon, next == CheckboxState::Checked))),
+                    "Show blob background"
+                }}
+            }}
+            div {{ style: "display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3);min-height:44px",
+                ItemAdornment {{ identity: "Project notes", value: row_value, size }}
+                span {{ "Project notes" }}
+                Button {{
+                    size: ButtonSize::Sm, variant: ButtonVariant::Ghost,
+                    "aria-expanded": if notes_open() {{ "true" }} else {{ "false" }},
+                    onclick: move |_| notes_open.toggle(),
+                    if notes_open() {{ "Close notes" }} else {{ "Open notes" }}
+                }}
+            }}
+            if notes_open() {{
+                p {{ role: "status", "Project notes opened locally." }}
+            }}
+            p {{ class: "v-meta", "Choose both, either, or neither. The text and action stay available." }}
+            div {{ style: "display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:center",
+                for identity in ["Create project", "Save document", "Share link", "Open settings", "Visit GitHub"] {{
+                    div {{
+                        key: "{{identity}}",
+                        style: "display:grid;justify-items:center;gap:var(--s-2);min-width:78px;text-align:center",
+                        ItemAdornment {{ identity, value: sample_value.clone(), size }}
+                        span {{ class: "v-meta", "{{identity}}" }}
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
     )
 }

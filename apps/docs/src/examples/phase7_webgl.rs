@@ -205,7 +205,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 ExtraControl {
                     key: "tone",
                     label: "Tone",
-                    options: &["rose", "sky", "moss", "ink"],
+                    options: &["ink", "rose", "sky", "moss"],
                 },
                 ExtraControl {
                     key: "secondary",
@@ -238,12 +238,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 ExtraControl {
                     key: "tone",
                     label: "Tone",
-                    options: &["rose", "sky", "moss", "ink"],
+                    options: &["moss", "rose", "sky", "ink"],
                 },
                 ExtraControl {
                     key: "secondary",
                     label: "Particles",
-                    options: &["1200.0", "600.0", "3000.0"],
+                    options: &["3600.0", "600.0", "1200.0", "3000.0"],
                 },
             ],
             usage: &[
@@ -466,8 +466,9 @@ fn distortion(value: &str) -> f64 {
 fn particles(value: &str) -> f64 {
     match value {
         "600.0" => 600.0,
+        "1200.0" => 1200.0,
         "3000.0" => 3000.0,
-        _ => 1200.0,
+        _ => 3600.0,
     }
 }
 
@@ -811,7 +812,7 @@ rsx! {{
         if paused() {{ "Resume material" }} else {{ "Pause material" }}
     }}
     Button {{ size: ButtonSize::Sm, disabled: paused() || renderer() != SculptureRendererState::Webgl,
-        onclick: move |_| pulse.set(*pulse.peek() + 1.0),
+        onclick: move |_| pulse += 1.0,
         Icon {{ icon: icons::SPARKLES }}
         "Scatter and return"
     }}
@@ -825,11 +826,25 @@ rsx! {{
         "shape-scene" => {
             format!(
                 r##"let mut paused = use_signal(|| false);
+let mut alternate = use_signal(|| false);
+let shapes = if alternate() {{
+    vec![SceneShape::Crescent, SceneShape::Aster9, SceneShape::Cloud3,
+         SceneShape::PebbleTall, SceneShape::Star4, SceneShape::Petal7]
+}} else {{
+    vec![SceneShape::Blob4, SceneShape::Daisy12, SceneShape::PebbleSoft,
+         SceneShape::ScallopedSquare, SceneShape::RibbonSoft, SceneShape::Heart]
+}};
 rsx! {{
-    ShapeScene {{ shapes: vec![SceneShape::Daisy12, SceneShape::Crescent],
-        material: SculptureMaterial::{appearance}, palette: ShapeScenePalette::{tone}, animate: !paused(), interactive: !paused(),
-        style: "height:260px;aspect-ratio:auto",
+    ShapeScene {{
+        shapes,
+        density: ShapeSceneDensity::Full,
+        material: SculptureMaterial::{appearance},
+        palette: ShapeScenePalette::{tone},
+        animate: !paused(),
+        interactive: !paused(),
+        style: "height:300px;aspect-ratio:auto",
     }}
+    Button {{ onclick: move |_| alternate.toggle(), "Change the shapes" }}
     Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
 }}"##,
                 appearance = sculpture_material(&config.appearance),
@@ -840,7 +855,11 @@ rsx! {{
             format!(
                 r##"let source = r#"rsx! {{ strong {{ "Studio notes" }} }}"#;
 rsx! {{
-    Preview {{ title: "Type sample", code: source, default_pattern: PreviewBackgroundVariant::{appearance},
+    Preview {{
+        title: "Type sample",
+        code: source,
+        language: "rsx",
+        default_pattern: PreviewBackgroundVariant::{appearance},
         strong {{ "Studio notes" }}
     }}
 }}"##,

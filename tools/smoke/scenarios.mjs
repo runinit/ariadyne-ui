@@ -175,11 +175,11 @@ export const scenarios = [
   scenario("desktop", "menubar", ["embeds", "overlays"], async ({ page, base, check }) => {
     await untilReady(page, `${base}/docs/menubar`);
     const frame = page.frameLocator("iframe.docs-embed-frame").first();
-    await frame.locator('[data-slot="menubar-trigger"]').filter({ hasText: "File" }).click();
+    await frame.getByRole("menuitem", { name: "Notebook", exact: true }).click();
     await frame.locator('[data-slot="menubar-item"]').filter({ hasText: "Save" }).click();
-    const output = frame.locator("output").filter({ hasText: "Saved" }).first();
+    const output = frame.getByRole("status").filter({ hasText: "Saved" }).first();
     await output.waitFor();
-    check("desktop Menubar File > Save", (await output.innerText()).trim() === "Saved");
+    check("desktop Menubar Notebook > Save", (await output.innerText()).trim() === "Saved");
   }),
 
   scenario("desktop", "hover-card", ["overlays"], async ({ page, base, check }) => {
@@ -383,6 +383,7 @@ export const scenarios = [
   scenario("desktop", "scroll-expand", ["scroll", "motion"], async ({ page, base, check }) => {
     // Inline scroll-expand: 0 embed iframes + native host scroll updates data-progress
     await untilReady(page, `${base}/docs/scroll-expand`);
+    await page.getByRole("button", { name: "Follow page scrolling" }).first().click();
     const seIframes = await page.locator("iframe.docs-embed-frame").count();
     const seEl = page.locator('[data-slot="scroll-expand"]').first();
     const seDocTop = await seEl.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -455,6 +456,68 @@ export const scenarios = [
       srChanged,
       JSON.stringify({ wordCount: srWordsBefore.length, srChanged }),
     );
+    const offset = await srScroller.evaluate((el) => el.scrollTop);
+    const manual = srFrame.getByRole("button", { name: "Manual progress" });
+    await manual.click();
+    const progress = srFrame.locator("input[type=range]");
+    const reveal = srFrame.locator('[data-slot="scroll-reveal"]:visible');
+    await reveal.waitFor();
+    const visible = await reveal.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return !el.closest('[aria-label="Scrollable reveal demo"]') &&
+        rect.height > 0 && rect.bottom > 0 && rect.top < el.ownerDocument.documentElement.clientHeight;
+    });
+    const steps = [];
+    for (const key of [null, "ArrowRight", "ArrowLeft", "Home", "End"]) {
+      if (key) await progress.press(key);
+      const value = await progress.inputValue();
+      await srFrame.locator(`[data-slot="scroll-reveal"][data-progress="${Number(value).toFixed(3)}"]:visible`).waitFor();
+      steps.push(value);
+    }
+    check("manual reveal shows its phrase and steps by one percent",
+      visible && steps.join() === "0.5,0.51,0.5,0,1", JSON.stringify({ steps, visible }));
+    await srFrame.getByRole("button", { name: "Follow scroll" }).click();
+    // The mode change resizes the frame. Offscreen specimens intentionally pause.
+    await srScroller.scrollIntoViewIfNeeded();
+    await waitForSettled(srScroller);
+    const restored = await srScroller.evaluate((el) => el.scrollTop);
+    await srScroller.evaluate((el) => { el.scrollTop = 0; });
+    await waitForChange(page, async () => JSON.stringify(await readWords()), JSON.stringify(srWordsAfter), "resumed native scroll");
+    await manual.click();
+    check("native and manual reveal retain progress independently",
+      offset > 0 && restored === offset && await progress.inputValue() === "1", JSON.stringify({ offset, restored }));
+  }),
+
+  scenario("desktop", "questionnaire", ["forms"], async ({ page, base, check }) => {
+    await untilReady(page, `${base}/docs/questionnaire`);
+    const { scope } = await primaryScope(page);
+    await chooseOption(page, "Journey");
+    await scope.getByText("Try something small", { exact: true }).first().click();
+    const next = scope.getByRole("button", { name: "Next question" });
+    await next.press("Enter");
+    await scope.getByText("Every week", { exact: true }).first().click();
+    await scope.getByRole("button", { name: "Back", exact: true }).press("Enter");
+    await next.press("Enter");
+    await scope.getByRole("button", { name: "Save my plan" }).press("Enter");
+    const summary = scope.getByRole("status").filter({ hasText: "A small experiment · Every week" });
+    await summary.waitFor();
+    check("Journey retains both answers across Back and Next", await summary.isVisible());
+  }),
+
+  scenario("desktop", "input", ["forms"], async ({ page, base, check }) => {
+    await untilReady(page, `${base}/docs/input`);
+    const { scope } = await primaryScope(page);
+    const input = scope.locator("input").first();
+    const clear = scope.getByRole("button", { name: /clear/i }).first();
+    for (const activation of ["click", "Enter"]) {
+      await input.fill("Field notes");
+      if (activation === "click") await clear.click();
+      else await clear.press(activation);
+      await input.and(scope.locator(":focus")).waitFor();
+      await page.keyboard.type("new");
+      const value = await input.inputValue();
+      check(`input Clear via ${activation} keeps typing in the same field`, value === "new", value);
+    }
   }),
 
   ...["flow-sculpture", "particle-sculpture", "glyph-sculpture"].map((name) =>
@@ -771,6 +834,7 @@ export const scenarios = [
 
   scenario("mobile", "scroll-expand", ["scroll", "motion"], async ({ page, base, check }) => {
     await untilReady(page, `${base}/docs/scroll-expand`);
+    await page.getByRole("button", { name: "Follow page scrolling" }).first().click();
     const mobSeIframes = await page.locator("iframe.docs-embed-frame").count();
     const mobSe = page.locator('[data-slot="scroll-expand"]').first();
     const mobSeTop = await mobSe.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -908,7 +972,7 @@ export const scenarios = [
     // Input OTP 320px: all 6 slots + focused outline fit within preview card bounds, typing 6 digits works
     await untilReady(page, `${base}/docs/input-otp`);
     const otpStage = page.locator(".docs-preview-stage .docs-specimen").first();
-    const otpInput = otpStage.locator('input[aria-label="Verification code"]').first();
+    const otpInput = otpStage.getByLabel("Enter the six digit example code", { exact: true });
     await otpInput.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await otpInput.tap();
     await otpInput.and(page.locator(":focus")).waitFor();
@@ -924,7 +988,7 @@ export const scenarios = [
       return { count: slots.length, clipped: clipped.length, cardRight: cardRect.right };
     });
     await page.keyboard.type("483621", { delay: 40 });
-    await page.waitForFunction(() => document.querySelector('input[aria-label="Verification code"]')?.value === "483621");
+    await page.waitForFunction((input) => input.value === "483621", await otpInput.elementHandle());
     const otpValue = await otpInput.inputValue();
     check(
       "narrow 320px Input OTP fits + accepts 6 digits",

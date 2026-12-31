@@ -704,3 +704,38 @@ fn workflows_route_renders_all_eight_reference_workflows_via_ssr() {
         );
     }
 }
+
+#[test]
+fn text_demo_snippets_follow_the_selected_treatment() {
+    for (name, option, token) in [
+        ("article-headings", "deliberate", "let deliberate = true"),
+        ("caret-swap", "memory", "A place to remember."),
+        ("falling-text", "gentle", "gravity: 500.0"),
+        ("particle-text", "fine", "density: 3.0"),
+        ("particle-text", "fine", "particle_size: 1.0"),
+        ("typography-vortex", "focused", "rings: 4.0"),
+        ("warp-text", "gentle", "strength: 7.0"),
+        ("word-stream", "calm", "drift: 3.0"),
+        ("zoom-words", "wide", "zoom: 1.15"),
+    ] {
+        let guide = examples::guide(name).unwrap();
+        assert!(guide.variants.contains(&option), "{name}");
+        let config = PreviewConfig::from_guide(guide);
+        let selected = examples::example_code(name, &config.with_variant(option));
+        assert_ne!(selected, examples::example_code(name, &config), "{name}");
+        assert!(selected.contains(token), "{name}: {selected}");
+    }
+}
+
+#[test]
+fn opening_examples_show_the_documented_composition() {
+    for (name, token) in [
+        ("separator", "SeparatorOrientation::Vertical"),
+        ("collapsible", "CollapsibleAppearance::Inline"),
+        ("message", "variant: MessageVariant::Me"),
+    ] {
+        let config = PreviewConfig::from_guide(examples::guide(name).unwrap());
+        let code = examples::example_code(name, &config);
+        assert!(code.contains(token), "{name}: {code}");
+    }
+}

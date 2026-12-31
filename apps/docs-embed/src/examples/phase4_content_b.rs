@@ -2,6 +2,7 @@ use super::EmbedConfig;
 use ariadyne_ui::{
     Slot,
     ui::{
+        Meta, Title,
         icons::{
             ARROW_LEFT, ARROW_RIGHT, ARROW_UP_RIGHT, BOOKMARK, CHECK, ELLIPSIS, NOTEBOOK, POINTER,
         },
@@ -168,7 +169,6 @@ const ITEM_NOTES: [ItemNote; 3] = [
 struct MilestoneDef {
     title: &'static str,
     description: &'static str,
-    ms: f64,
     details: Option<&'static str>,
     steps: &'static [&'static str],
 }
@@ -177,28 +177,24 @@ const MILESTONE_DEFS: [MilestoneDef; 4] = [
     MilestoneDef {
         title: "Find the right question",
         description: "Gather the notes, constraints, and small details that give this work its shape.",
-        ms: 252_000.0,
         details: Some("Three notes and one constraint shaped the brief."),
         steps: &[],
     },
     MilestoneDef {
         title: "Make a first version",
         description: "A working draft makes the open questions easier to see.",
-        ms: 1_105_000.0,
         details: None,
         steps: &["Sketch the outline", "Write the draft", "Tidy the wording"],
     },
     MilestoneDef {
         title: "Invite a fresh perspective",
         description: "Make room for feedback while the work is still easy to change.",
-        ms: 538_000.0,
         details: Some("Two people read it; one question changed the ending."),
         steps: &[],
     },
     MilestoneDef {
         title: "Bring it into the day",
         description: "Keep what is useful and carry the learning into the next piece of work.",
-        ms: 3_725_000.0,
         details: None,
         steps: &[],
     },
@@ -932,30 +928,62 @@ fn TreeDemo(variant: String, compact: bool) -> Element {
 
 #[component]
 fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
-    let mut current = use_signal(|| 1usize);
-    let mut failed = use_signal(|| false);
+    let now = || {
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_sys::js_sys::Date::now()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::time::UNIX_EPOCH
+                .elapsed()
+                .unwrap_or_default()
+                .as_secs_f64()
+                * 1000.0
+        }
+    };
+    let seeded_progress = || vec![252_000.0];
+    let seeded_timer = move || (83_000.0, Some(now()));
+    let mut completed = use_signal(seeded_progress);
+    let mut timer = use_signal(seeded_timer);
     let mut travel = use_signal(|| MilestoneTravel::Seed);
-    let mut selected = use_signal(|| None::<String>);
+    let mut selected = use_signal(|| None::<(String, usize)>);
+    let mut run = use_signal(|| 0usize);
     #[cfg(target_arch = "wasm32")]
-    let mut detail_el = use_signal(|| None::<web_sys::HtmlElement>);
+    let mut root = use_signal(|| None::<web_sys::Element>);
 
+    let sample_elapsed = move || {
+        let (elapsed, started_at) = *timer.peek();
+        elapsed + started_at.map_or(0.0, |start| (now() - start).max(0.0))
+    };
     let retry = use_callback(move |()| {
-        failed.set(false);
+        #[cfg(target_arch = "wasm32")]
+        {
+            use wasm_bindgen::JsCast;
+
+            let index = completed.peek().len();
+            let selector = format!(
+                "[data-milestone-id='milestone-{index}'] [data-slot='milestone-path-title'] button"
+            );
+            // Move focus within the row before its retry button is removed.
+            if let Some(title) = root
+                .peek()
+                .as_ref()
+                .and_then(|el| el.query_selector(&selector).ok().flatten())
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let _ = title.focus();
+            }
+        }
+        timer.write().1 = Some(now());
     });
 
-    let cur = current();
-    let is_failed = failed();
-    let selected_id = selected();
+    let progress = completed.read();
+    let cur = progress.len();
+    let finished = cur == MILESTONE_DEFS.len();
+    let (elapsed_ms, started_at) = timer();
+    let is_failed = !finished && started_at.is_none();
     let travel_value = travel();
-
-    #[cfg(target_arch = "wasm32")]
-    use_effect(use_reactive((&selected_id,), move |(sel,)| {
-        if sel.is_some()
-            && let Some(el) = detail_el.peek().as_ref()
-        {
-            let _ = el.focus();
-        }
-    }));
 
     let items: Vec<Milestone> = MILESTONE_DEFS
         .iter()
@@ -978,9 +1006,9 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 .collect();
 
             let id = format!("milestone-{index}");
-            let mut item = if index < cur {
+            let mut item = if let Some(&elapsed_ms) = progress.get(index) {
                 let mut m = Milestone::complete(id, rsx! { "{def.title}" });
-                m.duration = Some(MilestoneDuration::Frozen { elapsed_ms: def.ms });
+                m.duration = Some(MilestoneDuration::Frozen { elapsed_ms });
                 m
             } else if index > cur {
                 Milestone::upcoming(id, rsx! { "{def.title}" })
@@ -994,12 +1022,15 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                     },
                 );
                 m.meta = Some(rsx! { "The draft could not be saved." });
-                m.duration = Some(MilestoneDuration::Frozen {
-                    elapsed_ms: 83_000.0,
-                });
+                m.duration = Some(MilestoneDuration::Frozen { elapsed_ms });
                 m
             } else {
-                Milestone::current(id, rsx! { "{def.title}" })
+                let mut m = Milestone::current(id, rsx! { "{def.title}" });
+                m.duration = started_at.map(|started_at| MilestoneDuration::Running {
+                    started_at,
+                    elapsed_ms: Some(elapsed_ms),
+                });
+                m
             };
             item.description = Some(rsx! { "{def.description}" });
             item.details = def.details.map(|text| rsx! { "{text}" });
@@ -1008,14 +1039,16 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
         })
         .collect();
 
-    let done = cur.min(MILESTONE_DEFS.len());
-    let selected_def = selected_id.as_deref().and_then(|id| {
-        MILESTONE_DEFS
+    let selection = selected();
+    let selected_detail = selection.as_ref().and_then(|(id, revision)| {
+        items
             .iter()
-            .enumerate()
-            .find(|(idx, _)| format!("milestone-{idx}") == id)
-            .map(|(_, def)| def)
+            .flat_map(|item| std::iter::once(item).chain(&item.steps))
+            .find(|item| item.id == *id)
+            .map(|item| (item.title.clone(), item.description.clone(), *revision))
     });
+    debug_assert_eq!(selection.is_some(), selected_detail.is_some());
+    let selected_title = selected_detail.as_ref().map(|(title, _, _)| title.clone());
     let travel_str = match travel_value {
         MilestoneTravel::Seed => "seed",
         MilestoneTravel::Droplet => "droplet",
@@ -1024,6 +1057,12 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
 
     rsx! {
         div { class: "v-milestone-example",
+            onmounted: move |event: MountedEvent| {
+                #[cfg(target_arch = "wasm32")]
+                root.set(event.data().downcast::<web_sys::Element>().cloned());
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = event;
+            },
             ToggleGroup {
                 mode: ToggleGroupMode::Single,
                 value: Some(travel_str.to_string()),
@@ -1041,52 +1080,54 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 ToggleGroupItem { value: "droplet", "Droplet" }
                 ToggleGroupItem { value: "division", "Division" }
             }
-            MilestonePath {
-                title: Some(rsx! { "From a thought to a useful thing" }),
-                description: Some(rsx! { "Four moments in a small creative project." }),
-                presentation: Some(presentation),
-                travel: travel_value,
-                items,
-                on_milestone_select: move |id: String| selected.set(Some(id)),
+            for (run_id, items) in [(run(), items)] {
+                MilestonePath {
+                    key: "{run_id}",
+                    title: Some(rsx! { "From a thought to a useful thing" }),
+                    description: Some(rsx! { "Four moments in a small creative project." }),
+                    presentation: Some(presentation),
+                    travel: travel_value,
+                    items,
+                    on_milestone_select: move |id: String| {
+                        let revision = selected.peek().as_ref().map_or(0, |(_, revision)| revision + 1);
+                        selected.set(Some((id, revision)));
+                    },
+                }
             }
-            if let Some(def) = selected_def {
+            for (title, description, revision) in selected_detail.into_iter() {
                 div {
+                    key: "{revision}",
                     class: "v-milestone-example__detail",
                     tabindex: "-1",
                     role: "region",
                     aria_label: "Selected milestone",
-                    onmounted: move |event: MountedEvent| {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            use wasm_bindgen::JsCast;
-                            let el = event
-                                .data()
-                                .downcast::<web_sys::Element>()
-                                .cloned()
-                                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
-                            detail_el.set(el);
-                        }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let _ = event;
+                    onmounted: move |event: MountedEvent| async move {
+                        let _ = event.data().set_focus(true).await;
                     },
-                    strong { "{def.title}" }
-                    p { "{def.description}" }
+                    strong { {title} }
+                    if let Some(description) = description {
+                        p { {description} }
+                    }
                     ariadyne_ui::ui::Meta { "Selection opens this local detail; it does not change progress." }
                 }
             }
             div { class: "v-milestone-example__actions",
                 Button {
                     size: ButtonSize::Sm,
+                    disabled: is_failed,
                     onclick: move |_| {
-                        let next = if *current.peek() == MILESTONE_DEFS.len() {
-                            0
+                        let index = completed.peek().len();
+                        if index == MILESTONE_DEFS.len() {
+                            completed.set(Vec::new());
+                            timer.set((0.0, Some(now())));
+                            selected.set(None);
+                            run += 1;
                         } else {
-                            *current.peek() + 1
-                        };
-                        current.set(next);
-                        failed.set(false);
+                            completed.write().push(sample_elapsed());
+                            timer.set((0.0, (index + 1 < MILESTONE_DEFS.len()).then(now)));
+                        }
                     },
-                    if cur == MILESTONE_DEFS.len() {
+                    if finished {
                         "Start again"
                     } else {
                         "Complete this milestone"
@@ -1095,23 +1136,27 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Secondary,
-                    disabled: cur == MILESTONE_DEFS.len() || is_failed,
-                    onclick: move |_| failed.set(true),
+                    disabled: finished || is_failed,
+                    onclick: move |_| timer.set((sample_elapsed(), None)),
                     "Fail this step"
                 }
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Ghost,
                     onclick: move |_| {
-                        current.set(1);
-                        failed.set(false);
+                        completed.set(seeded_progress());
+                        timer.set(seeded_timer());
+                        selected.set(None);
+                        travel.set(MilestoneTravel::Seed);
+                        run += 1;
                     },
                     "Reset"
                 }
                 ariadyne_ui::ui::Meta { role: "status",
-                    "{done} of {MILESTONE_DEFS.len()} completed"
-                    if let Some(def) = selected_def {
-                        " · Selected: {def.title}"
+                    "{cur} of {MILESTONE_DEFS.len()} completed"
+                    if let Some(title) = selected_title {
+                        " · Selected: "
+                        {title}
                     }
                 }
             }
@@ -1293,13 +1338,15 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "typography"
             | "work-side-panel"
     );
-    let max_width = if matches!(
-        name,
-        "table" | "tree" | "item" | "milestone-path" | "tooltip"
-    ) {
-        "48rem"
-    } else {
-        "640px"
+    let max_width = match name {
+        "marker" | "message" | "message-scroller" | "milestone-path" | "resizable" | "swapy" => {
+            "100%"
+        }
+        "table" | "tree" | "item" | "tooltip" => "48rem",
+        "typography" => "46rem",
+        "organism-composition" | "profile-card" => "680px",
+        "work-side-panel" => "696px",
+        _ => "640px",
     };
     let class = if wide {
         "embed-demo embed-demo--wide"
@@ -1336,13 +1383,13 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "marker" => {
             let variant = marker_variant(&config.variant);
             let label = match variant {
-                MarkerVariant::Ok => "Saved at 10:30",
-                MarkerVariant::Danger => "Sync failed at 10:30",
-                MarkerVariant::Default => "Today at 10:30",
+                MarkerVariant::Ok => "All changes saved",
+                MarkerVariant::Danger => "Connection needs attention",
+                MarkerVariant::Default => "Updated a moment ago",
             };
 
             rsx! {
-                Marker { variant, "{label}" }
+                Marker { variant, style: "width:100%;text-align:center", Icon { icon: CHECK, aria_hidden: "true" } span { "{label}" } }
             }
         }
         "message" => {
@@ -1350,33 +1397,56 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let sender = if variant == MessageVariant::Me {
                 "You"
             } else {
-                "Sam"
+                "Ariadyne"
             };
 
             rsx! {
                 Message { variant,
+                    Avatar { variant: AvatarVariant::Pink, aria_hidden: "true", AvatarFallback { if variant == MessageVariant::Me { "You" } else { "AR" } } }
                     MessageContent {
-                        div { class: "v-bubble", "Meet at the library?" }
-                        MessageDescription { "{sender} · 10:30" }
+                        div { class: "v-bubble", "Let’s start with the reading list." }
+                        MessageDescription { "{sender} · 09:41" }
                     }
                 }
             }
         }
         "message-scroller" => {
-            let mut count = use_signal(|| 8usize);
+            let initial = [
+                "I made a place for the notes from our walk.",
+                "Let’s put the river sketches there, too.",
+                "The rough sketches are worth keeping.",
+                "I’ll add the first one after lunch.",
+            ];
+            let mut count = use_signal(|| initial.len());
 
             rsx! {
-                MessageScroller { aria_label: "Reading group", style: "height:180px",
-                    for i in 1..=count() {
-                        Message { key: "{i}", MessageContent {
-                            "Chapter {i} is ready"
-                            MessageDescription { "Sam · Reading group" }
-                        } }
+                div { style: "display:grid;justify-items:start;gap:16px;width:100%;min-width:0;",
+                    MessageScroller { aria_label: "Field notes conversation", style: "height:240px;width:100%;",
+                        for index in 0..count() {
+                            {
+                                let note = index + 1;
+                                let me = index % 2 == 1;
+                                let sender = if me { "You" } else { "Sam" };
+                                let text = initial.get(index).map(|text| (*text).to_owned())
+                                    .unwrap_or_else(|| format!("New thought {note}: keep what matters."));
+                                rsx! {
+                                    Message {
+                                        key: "{note}",
+                                        variant: if me { MessageVariant::Me } else { MessageVariant::Default },
+                                        style: "min-height:64px;",
+                                        MessageContent {
+                                            Body { style: "margin:0;", "{text}" }
+                                            MessageDescription { "{sender} · note {note}" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        MessageScrollerJump {}
                     }
-                    MessageScrollerJump {}
-                }
-                div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| count += 1, "Add message" }
+                    Button { onclick: move |_| count += 1, "Add a message" }
+                    Meta { role: "status", "{count()} messages" }
+                    Meta { "Scroll up before adding a message to try Jump to latest." }
                 }
             }
         }
@@ -1406,26 +1476,46 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "resizable" => {
             let variant = resizable_orientation(&config.variant);
             rsx! {
-                ResizablePanelGroup { orientation: variant, style: "height:180px;min-width:0",
-                    ResizablePanel { default_size: "40%", min_size: "25%", "Index" }
-                    ResizableHandle { aria_label: "Resize index" }
-                    ResizablePanel { min_size: "25%", "Notes" }
+                ResizablePanelGroup { orientation: variant, style: "height:280px;min-width:0",
+                    ResizablePanel { default_size: "35%", min_size: "20%",
+                        div { style: "padding:20px", strong { "Notes" } p { "Morning pages" } p { "Reading list" } }
+                    }
+                    ResizableHandle { aria_label: "Resize notebook panels" }
+                    ResizablePanel { default_size: "65%", min_size: "25%",
+                        div { style: "padding:20px", strong { "Room to think" } p { "Drag the handle, or focus it and use the arrow keys, to adjust your space." } }
+                    }
                 }
             }
         }
         "swapy" => {
             let variant = swapy_variant(&config.variant);
-            let items = ["Plan", "Draft", "Review"]
-                .into_iter()
-                .map(|label| SwapyItem {
-                    id: label.into(),
-                    label: label.into(),
-                    content: rsx! { "{label}" },
-                })
-                .collect::<Vec<_>>();
-
+            let mut order = use_signal(Vec::<String>::new);
+            let items = [
+                ("Collect", SignatureShape::Daisy12, ShapeArtworkTone::Pink),
+                (
+                    "Connect",
+                    SignatureShape::CloverSoft,
+                    ShapeArtworkTone::Olive,
+                ),
+                (
+                    "Continue",
+                    SignatureShape::PebbleSoft,
+                    ShapeArtworkTone::Blue,
+                ),
+                ("Grow", SignatureShape::Petal7, ShapeArtworkTone::Yellow),
+            ]
+            .into_iter()
+            .map(|(label, name, tone)| SwapyItem {
+                id: label.into(),
+                label: label.into(),
+                content: rsx! { ShapeArtwork { name, tone, aria_hidden: "true" } },
+            })
+            .collect::<Vec<_>>();
             rsx! {
-                Swapy { items, variant: variant }
+                div { style: "display:grid;gap:16px;width:100%",
+                    Swapy { items, variant, order, on_order_change: move |next| order.set(next) }
+                    Button { variant: ButtonVariant::Secondary, onclick: move |_| order.set(vec!["Collect".into(), "Connect".into(), "Continue".into(), "Grow".into()]), "Restore original order" }
+                }
             }
         }
         "table" => {
@@ -1447,23 +1537,47 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "typography" => {
             let lead = config.appearance != "body";
+            let paragraph = "Mist settled over the river. We followed the bank until the path opened into a meadow.";
+            let supporting = "A few notes from the walk, written before the details faded.";
 
             rsx! {
                 Typography {
                     Caps { "Field journal" }
-                    SectionTitle { "A morning walk" }
-                    if lead { Lead { "Mist settled over the river." } }
-                    else { Body { "Mist settled over the river." } }
+                    Hero {
+                        r#as: move |slot: Slot| rsx! { h3 { ..slot.attributes, {slot.children} } },
+                        style: "font-size:clamp(36px,9vw,72px);white-space:normal;",
+                        "A morning walk"
+                    }
+                    Display {
+                        r#as: move |slot: Slot| rsx! { h4 { ..slot.attributes, {slot.children} } },
+                        "Along the river"
+                    }
+                    SectionTitle {
+                        r#as: move |slot: Slot| rsx! { h5 { ..slot.attributes, {slot.children} } },
+                        "Things worth keeping"
+                    }
+                    Title {
+                        r#as: move |slot: Slot| rsx! { h6 { ..slot.attributes, {slot.children} } },
+                        "First light"
+                    }
+                    if lead {
+                        Lead { "{paragraph}" }
+                        Body { "{supporting}" }
+                    } else {
+                        Body { "{paragraph}" }
+                        Lead { "{supporting}" }
+                    }
+                    BodySecondary { "Cloudy, with breaks in the afternoon." }
+                    ControlText { "Save entry" }
+                    Meta { "Updated today at 09:41" }
+                    Value { "128" }
                     Identifier { "entry-07" }
                 }
             }
         }
         "work-side-panel" => {
             rsx! {
-                WorkSidePanel {
-                    name: "Publication",
-                    items: vec![OrganismItem::new("edit", "Edit draft"), OrganismItem::new("send", "Send proof")],
-                }
+                WorkSidePanel {}
             }
         }
         _ => rsx! {},

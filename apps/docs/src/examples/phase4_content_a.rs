@@ -438,7 +438,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "secondary",
                 label: "Seconds",
-                options: &["60", "300", "1500"],
+                options: &["300", "900", "1500", "60"],
             }],
             usage: &[
                 "Set duration_seconds to a value from 1 to 86400. Use on_action to respond to start, pause, reset and completion events.",
@@ -601,9 +601,10 @@ fn table_appearance(value: &str) -> &'static str {
 
 fn duration(value: &str) -> f64 {
     match value {
-        "300" => 300.0,
+        "60" => 60.0,
+        "900" => 900.0,
         "1500" => 1500.0,
-        _ => 60.0,
+        _ => 300.0,
     }
 }
 
@@ -1052,26 +1053,44 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$variant", &format!("AspectRatioVariant::{}", aspect_ratio_variant(&config.variant))),
-        "assembly-part" => r#"use ariadyne_ui::ui::*;
+        "assembly-part" => r#"use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
     let mut wide = use_signal(|| false);
+    let mut presses = use_signal(|| 0);
+    let mut settled = use_signal(|| false);
+    let count = presses();
     rsx! {
-        Button { onclick: move |_| wide.toggle(), "Reshape" }
-        div { style: "position:relative;height:100px",
-            AssemblyPart {
-                identity: "sample",
-                tone: $tone,
-                interactive: false,
-                rect: if wide() {
-                    AssemblyRect::new(12.0, 20.0, 180.0, 48.0)
-                } else {
-                    AssemblyRect::new(12.0, 8.0, 76.0, 76.0)
-                },
-                contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Circle },
-                "A"
+        div { style: "width:100%;max-width:360px",
+            style {
+                "[data-assembly-part='example-button'][data-assembly-released='false']:focus-visible > .v-assembly-content {{ outline: 2px solid currentColor; outline-offset: 4px; }}"
+            }
+            Button { variant: ButtonVariant::Secondary, onclick: move |_| { settled.set(false); wide.toggle(); }, "Reshape the same button" }
+            div { style: "position:relative;height:150px",
+                AssemblyPart {
+                    identity: "example-button",
+                    tone: $tone,
+                    rect: if wide() { AssemblyRect::new(12.0, 24.0, 212.0, 56.0) } else { AssemblyRect::new(12.0, 24.0, 88.0, 88.0).with_rotate(-12.0) },
+                    contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Shape(SignatureShape::CloverSoft) },
+                    release: wide() && settled(),
+                    interactive: settled(),
+                    on_rest: move |_| settled.set(true),
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            variant: ButtonVariant::Accent,
+                            aria_label: "Press count: {count}",
+                            onclick: move |_| presses += 1,
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    span { class: "v-assembly-content", style: "display:grid;justify-items:center",
+                        Icon { icon: icons::STAR }
+                        "{count}"
+                    }
+                }
             }
         }
     }
@@ -1082,21 +1101,43 @@ use dioxus::prelude::*;
 #[component]
 pub fn Example() -> Element {
     let mut present = use_signal(|| true);
+    let mut restore_focus = use_signal(|| false);
+    let focus_after_action = move |event: MountedEvent| async move {
+        if *restore_focus.peek() {
+            restore_focus.set(false);
+            let _ = event.data().set_focus(true).await;
+        }
+    };
     rsx! {
-        if present() {
-            Attachment {
-                AttachmentType { "TXT" }
-                AttachmentName { "notes.txt" AttachmentMeta { "12 KB" } }
-                AttachmentActions {
-                    AttachmentAction {
-                        aria_label: "Remove notes.txt",
-                        onclick: move |_| present.set(false),
-                        Icon { icon: icons::X }
+        div { style: "width:100%;text-align:start",
+            if present() {
+                Attachment {
+                    AttachmentType { "TXT" }
+                    AttachmentName { "weekly-notes.txt" AttachmentMeta { "Local example · plain text" } }
+                    AttachmentActions {
+                        a {
+                            class: "v-ibtn",
+                            "data-slot": "attachment-action",
+                            href: "data:text/plain;charset=utf-8,A%20little%20room%20to%20think.%0AThree%20ideas%20for%20the%20week%3A%20read%2C%20walk%2C%20make.",
+                            download: "weekly-notes.txt",
+                            aria_label: "Download weekly notes",
+                            Icon { icon: icons::DOWNLOAD }
+                        }
+                        AttachmentAction {
+                            aria_label: "Remove attachment",
+                            attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
+                            onclick: move |_| { restore_focus.set(true); present.set(false); },
+                            Icon { icon: icons::X }
+                        }
                     }
                 }
+            } else {
+                Button {
+                    attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
+                    onclick: move |_| { restore_focus.set(true); present.set(true); },
+                    "Restore attachment"
+                }
             }
-        } else {
-            Button { onclick: move |_| present.set(true), "Restore notes.txt" }
         }
     }
 }"#.to_owned(),
@@ -1159,31 +1200,45 @@ use dioxus::prelude::*;
 #[component]
 pub fn Example() -> Element {
     let mut liked = use_signal(|| false);
+    let variant = $variant;
+    let mut typing = use_signal(|| true);
     rsx! {
-        Bubble {
-            BubbleRow {
-                BubbleContent { variant: $variant, "Ana: Shall we meet at nine?" }
-                BubbleReaction {
-                    aria_label: if liked() { "Like 1" } else { "Like 0" },
-                    aria_pressed: if liked() { "true" } else { "false" },
-                    onclick: move |_| liked.toggle(),
-                    span { aria_hidden: "true", if liked() { "♥" } else { "♡" } }
-                    " Like "
-                    if liked() { "1" } else { "0" }
+        div { style: "display:grid;gap:16px;width:100%;min-width:0",
+            Bubble {
+                BubbleRow {
+                    variant: if variant == BubbleContentVariant::Me { BubbleRowVariant::Me } else { BubbleRowVariant::Default },
+                    div { style: "display:grid;gap:4px;min-width:0",
+                        BubbleContent { variant, "Small steps leave room for good ideas." }
+                        BubbleReaction {
+                            aria_label: if liked() { "Remove appreciation" } else { "Appreciate this thought" },
+                            aria_pressed: if liked() { "true" } else { "false" },
+                            onclick: move |_| liked.toggle(),
+                            span { aria_hidden: "true", "♥" }
+                            if liked() { "1" } else { "0" }
+                        }
+                    }
+                }
+                MotionPresence { present: typing,
+                    MotionSurface { preset: PresencePreset::Rise,
+                        BubbleRow { BubbleContent { BubbleTyping { label: "Typing preview" } } }
+                    }
                 }
             }
-            BubbleTime { "08:45" }
+            Button { variant: ButtonVariant::Secondary, aria_pressed: if typing() { "true" } else { "false" }, onclick: move |_| typing.toggle(), if typing() { "Hide typing preview" } else { "Show typing preview" } }
         }
     }
 }"#.replace("$variant", &format!("BubbleContentVariant::{}", bubble_content_variant(&config.variant))),
-        "compact-dashboard" => r#"use ariadyne_ui::ui::*;
+        "compact-dashboard" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[allow(deprecated)]
 #[component]
 pub fn Example() -> Element {
     rsx! {
-        CompactDashboard { name: "Studio tasks" }
+        div { style: "display:grid;gap:4px;min-width:0",
+            Meta { "Historical sample · use WorkSidePanel for a compact task list." }
+            CompactDashboard {}
+        }
     }
 }"#.to_owned(),
         "conversation-panel" => r#"use ariadyne_ui::ui::*;
@@ -1212,17 +1267,27 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$appearance", &format!("TableAppearance::{}", table_appearance(&config.appearance))),
-        "direction" => r#"use ariadyne_ui::ui::*;
+        "direction" => r#"use ariadyne_ui::ui::{Title, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
     let mut rtl = use_signal(|| true);
     rsx! {
-        Button { onclick: move |_| rtl.toggle(), "Switch language" }
-        Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
-            if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
-            else { p { lang: "en", "Welcome to the studio" } }
+        div { style: "display:grid;gap:20px;width:100%",
+            Button {
+                variant: ButtonVariant::Secondary,
+                onclick: move |_| rtl.toggle(),
+                if rtl() { "Direction: right to left" } else { "Direction: left to right" }
+            }
+            Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
+                Card {
+                    lang: if rtl() { "ar" } else { "en" },
+                    Title { if rtl() { "مساحة للأفكار" } else { "Room for ideas" } }
+                    Body { if rtl() { "كل خطوة صغيرة تصنع فرقاً." } else { "Every small step makes a difference." } }
+                    Button { Icon { icon: if rtl() { icons::ARROW_LEFT } else { icons::ARROW_RIGHT } } if rtl() { "متابعة" } else { "Continue" } }
+                }
+            }
         }
     }
 }"#.to_owned(),
@@ -1242,13 +1307,56 @@ pub fn Example() -> Element {
         }
     }
 }"#.to_owned(),
-        "focus-session" => r#"use ariadyne_ui::ui::*;
+        "focus-session" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let initial_minutes = $duration as u32 / 60;
+    let mut minutes = use_signal(|| initial_minutes);
+    let mut receipt = use_signal(|| "Choose a duration, then begin when you are ready.".to_owned());
+    let selected = minutes();
     rsx! {
-        FocusSession { name: "Sketch a cover", duration_seconds: $duration }
+        div { style: "display:grid;gap:20px;width:100%;max-width:440px;margin-inline:auto;min-width:0",
+            ToggleGroup {
+                mode: ToggleGroupMode::Single,
+                value: Some(selected.to_string()),
+                aria_label: "Session duration",
+                style: "justify-content:center;flex-wrap:wrap",
+                on_value_change: move |next: Option<String>| {
+                    if let Some(value) = next.and_then(|value| value.parse::<u32>().ok()) {
+                        minutes.set(value);
+                        receipt.set(format!("A fresh {value}-minute session is ready."));
+                    }
+                },
+                for value in [1u32, 5, 15, 25].into_iter().filter(|&value| value != 1 || initial_minutes == 1) {
+                    ToggleGroupItem {
+                        key: "{value}",
+                        value: value.to_string(),
+                        aria_label: if value == 1 { "1 minute".to_owned() } else { format!("{value} minutes") },
+                        "{value} min"
+                    }
+                }
+            }
+            FocusSession {
+                key: "{selected}",
+                name: "Make room for one good idea",
+                description: "One task. A little uninterrupted time.",
+                duration_seconds: f64::from(selected * 60),
+                on_action: move |event: OrganismAction| {
+                    let message = match event.action {
+                        OrganismActionKind::Start => "Your local focus session has started.",
+                        OrganismActionKind::Pause => "Paused. Your remaining time is kept here.",
+                        OrganismActionKind::Reset => "A fresh session is ready.",
+                        OrganismActionKind::Complete => "Session complete. Take a little break.",
+                        _ => return,
+                    };
+                    receipt.set(message.to_owned());
+                },
+            }
+            Meta { "{receipt}" }
+            Meta { "Local timer demo. Changing the duration starts a fresh session; reloading clears it." }
+        }
     }
 }"#.replace("$duration", &format!("{:?}", duration(&config.secondary))),
         "hover-card" => r#"use ariadyne_ui::ui::*;
@@ -1276,11 +1384,13 @@ use dioxus::prelude::*;
 #[component]
 pub fn Example() -> Element {
     rsx! {
-        InviteCard {
-            name: "Open studio",
-            invite_date: "Friday, 18 September",
-            invite_time: "15:00–16:00",
-            invite_location: "Print room",
+        div { style: "width:100%;max-width:440px;margin-inline:auto",
+            InviteCard {
+                name: "Open studio",
+                invite_date: "Friday, 18 September",
+                invite_time: "15:00–16:00",
+                invite_location: "Print room",
+            }
         }
     }
 }"#.to_owned(),
