@@ -161,6 +161,33 @@ describe("Phase 9.2 gallery regressions", () => {
     assert.deepEqual(result, { reused: true, retuned: true, focused: true, outlines: 1 });
   });
 
+  test("motion overrides reach skeleton, spinner and chart descendants", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "no-preference" });
+    t.after(() => page.close());
+    for (const [specimen, selectors] of [
+      ["skeleton", ["#fx-shimmer .v-skel__sheen"]],
+      ["spinner", [".v-pulse .seed"]],
+      ["chart", [".v-ring circle", ".v-bars > i"]],
+    ]) {
+      await page.goto(`${galleryServer.origin}/?only=${specimen}`);
+      if (specimen === "chart") {
+        await page.getByRole("combobox", { name: "Sample data" }).click();
+        await page.getByRole("option", { name: "Compact" }).click();
+      }
+      for (const selector of selectors) await page.locator(selector).first().waitFor({ state: "attached" });
+      for (const [reducedMotion, flow, expected] of [
+        ["reduce", "on", "paused"], ["no-preference", "off", "paused"], ["no-preference", "on", "running"],
+      ]) {
+        await page.emulateMedia({ reducedMotion });
+        const states = await page.evaluate(({ flow, selectors }) => {
+          document.documentElement.dataset.flow = flow;
+          return selectors.map(selector => getComputedStyle(document.querySelector(selector)).animationPlayState);
+        }, { flow, selectors });
+        assert.deepEqual(states, selectors.map(() => expected), `${specimen} ${reducedMotion} flow=${flow}`);
+      }
+    }
+  });
+
   test("Bloom spinners settle and resume together while a paused spinner stays still", async (t) => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     t.after(() => page.close());
