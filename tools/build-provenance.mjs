@@ -21,6 +21,11 @@ export function normalizeBasePath(raw = "") {
   return !value || value.startsWith("/") ? value : `/${value}`;
 }
 
+export function usesRuntimeAssetRoot(profile, app) {
+  if (app === "gallery") return profile === "release";
+  return (app === "docs" || app === "docs-embed") && (profile === "release" || profile === "dev-web");
+}
+
 // An absent root means /assets. An empty meta value would resolve to //assets.
 export function assetRootMeta(basePath) {
   if (!basePath) return "";
@@ -188,7 +193,8 @@ export function computeDigestFromFiles(repoRoot, names) {
   return { digest: hash.digest("hex"), fileCount: files.length, files };
 }
 
-function appFeatures(root, app) {
+function appFeatures(root, app, profile) {
+  if (profile === "dev-web" && app === "docs") return ["default"];
   const file = path.join(root, "apps", app, "Cargo.toml");
   if (!fs.existsSync(file)) return null;
   const dependency = fs.readFileSync(file, "utf8").match(/^ariadyne-ui\s*=\s*\{([^}]+)\}/m)?.[1];
@@ -274,11 +280,11 @@ export function computeAppInputDigest(repoRoot, app, {
 } = {}) {
   if (!APPS.includes(app)) throw new Error(`Invalid app: ${app}`);
   if (!VALID_PROFILES.includes(profile)) throw new Error(`Invalid profile: ${profile}`);
-  features = selection(features === undefined ? appFeatures(repoRoot, app) : features);
+  features = selection(features === undefined ? appFeatures(repoRoot, app, profile) : features);
   specimens = selection(specimens);
   const { mandatory, sources } = appFiles(repoRoot, app, features, specimens);
-  if (profile === "release" && (app === "docs" || app === "docs-embed" || app === "gallery")) {
-    mandatory.push("tools/docs-build.mjs");
+  if (usesRuntimeAssetRoot(profile, app)) {
+    mandatory.push("tools/docs-build.mjs", "tools/build-provenance.mjs");
   }
   const cargoProfile = profile === "release" ? "wasm-release" : profile;
   const depName = app === "dev-specimen" ? "gallery" : app;
@@ -424,7 +430,7 @@ function readBundle(publicDir, kind, {
   if (expectedBasePath !== null && basePath !== normalizeBasePath(expectedBasePath)) {
     throw new Error(`Bundle base path mismatch: expected ${expectedBasePath || "/"}, got ${basePath || "/"}`);
   }
-  if (profile === "release" && (kind === "site" || app === "docs" || app === "docs-embed")) {
+  if (usesRuntimeAssetRoot(profile, kind === "site" ? "docs" : app)) {
     for (const index of indexes) {
       const html = fs.readFileSync(path.join(dir, index), "utf8");
       const expected = assetRootMeta(index === "index.html" ? basePath : `${basePath}/embed`);
@@ -453,8 +459,8 @@ function readBundle(publicDir, kind, {
     const record = kind === "site" ? inputs.apps?.[name] : inputs;
     checkSelection(record, expectedFeatures, expectedSpecimens);
     if (!checkInputs) continue;
-    if (checkDepInfo && name !== "dev-specimen" && expectedFeatures === undefined &&
-        !isDeepStrictEqual(record.features, appFeatures(repoRoot, name))) {
+    if (name !== "dev-specimen" && expectedFeatures === undefined &&
+        !isDeepStrictEqual(record.features, appFeatures(repoRoot, name, profile))) {
       throw new Error(`Stale ${name} features`);
     }
     const current = computeAppInputDigest(repoRoot, name, {

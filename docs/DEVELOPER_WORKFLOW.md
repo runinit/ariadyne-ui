@@ -15,6 +15,8 @@ Use `just mirror just …` for long worktree paths. A smoke selector identifies 
 
 On a fresh mirror, avoid running separate `-p docs` or `-p docs-embed` cold checks before `just check`: each package resolves a distinct `web-sys` and `ariadyne-ui` feature closure, causing redundant full rebuilds. Warm once with `just check` or `--workspace` (for example, `cargo test --workspace --bin docs --bin docs-embed`) so `ariadyne-ui` compiles once per mode. All three apps set `[web.wasm_opt] level = "0"` in `Dioxus.toml` so `dev-web` and `release-fast` skip `dx`'s implicit `-Oz` pass while release builds still run standalone `wasm-opt -Oz --all-features` via `tools/docs-build.mjs`.
 
+To time `just check` and `just docs-build-dev` together, run `just mirror node tools/bench-pipeline.mjs --stages=check,docs-build-dev --json`. For a cold sample, use a fresh private `ARIADYNE_MIRROR_ROOT` and confirm `targetKiBBefore` is zero. Record concurrent builds and compiler cache state. Repeat in the same mirror for unchanged reuse. The development stage is opt-in and leaves the default benchmark stages unchanged.
+
 The manifest's `wasmOptApplied` tracks the builder's explicit pass after dx. The CLI can run its own Binaryen pass even when `wasm-opt` is absent from `PATH`. See the [verification audit](VERIFICATION_AUDIT.md) for the measurements behind the local and release gates.
 
 `just mirror just verify-local` runs `check`, `check-features`, `check-snippets`, then `smoke --dev desktop mobile reduced-motion select`. This covers the full root scenario matrix and the four Select checks, including Composition menu clipping at both widths. Extra selectors are additive. For a selection control inside a resources table, run `just mirror just verify-local table resources`. This also checks compact header height and touch targets. Use `just dev hydration --smoke` for affected SSR paths. The local checkpoint writes no release pass records. Keep `just verify` for candidates and `just wasm-budget` for size evidence.
@@ -39,7 +41,11 @@ Run `just dev hydration --smoke` separately. The [hydration test](../tools/perf/
 
 [Bundle provenance](../tools/build-provenance.mjs) uses Cargo `.d` dep-info to narrow Rust source hashing per app. Missing, stale, incomplete or ambiguous records fall back to broad hashing. A `.d` may predate its sibling `.wasm` by up to 10,000 ms. An explicit `minMtimeMs` remains strict. Keep manifests, lockfile, build scripts, host inventory, shared imports, assets and applicable generated CSS in scope. If the feature or tier mapping is unclear, hash all styles.
 
-The docs builder rechecks current dependency lists. Isolated specimens and downloaded bundles recheck the files listed in `provenance.json` without needing local Cargo output. After BarChart or ShapeScene source edits, check that the host and isolated Button remain reusable while the embed rebuilds. Check invalidation for shared Button, motion, CSS, host imports and a newly registered module. Confirm changes reach the rendered result.
+The docs builder rechecks current dependency lists. Isolated specimens and downloaded bundles recheck the files listed in `provenance.json` without needing local Cargo output. Check invalidation for shared Button, motion, CSS, host imports and a newly registered module. Confirm changes reach the rendered result.
+
+For `dev-web` only, the [docs builder](../tools/docs-build.mjs) adds `ariadyne-ui/default` and `web-sys/UrlSearchParams` to the host and `dioxus/router` to the embed. Both apps can then link the same UI library. Each app still has its own Wasm, asset root and manifest. As in release, the browser reads the base path from the HTML head. Check both root and nested deployments when changing these flags.
+
+The development host now loads the combined stylesheet in the static head. A BarChart or ShapeScene edit invalidates **both** development apps. With `release` and `release-fast`, the host still uses tiered CSS and can reuse its bundle while the embed rebuilds. In all cases an isolated Button specimen should remain reusable. Host-only and embed-only edits still rebuild just the affected app and the site. Direct `dx` commands keep the manifests' original feature selections.
 
 ### 3. Resume interrupted verification alongside 10D
 
@@ -83,6 +89,26 @@ Manual dispatch (including custom paths) and other automatic base paths build an
 Measure retained disk, warm dependency reuse and clean-checkout cost across two successive waves. Keep caches bounded, isolate writers and never reuse another worktree's app bundle. Compare cold and warm runs before changing eviction defaults. Revert changes that cost more than they save or weaken validation.
 
 ## Measurements and handoff
+
+### Shared development library · 2026-12-31
+
+On the Ryzen 9 8945HS, two empty Wasm targets built the same sources from `0064240b`, first with the original builder and then with the development flags above. Both used Rust 1.98.0, Dioxus 0.7.10, dx 0.7.12 and four Cargo jobs. The CLI warned about the version mismatch. Concurrent builds and differing compiler cache states limit the timing comparison.
+
+| Root development build | Original | Shared |
+| --- | ---: | ---: |
+| Host build and link | 138.87 s | 107.18 s |
+| Embed build and link | 128.15 s | 17.29 s |
+| Wall time including packaging | 267.64 s | 125.17 s |
+| Fresh target after packaging | 4.2 GiB | 2.8 GiB |
+| Distinct `libariadyne_ui-*.rlib` files | 2 | 1 |
+
+In the shared build, the second dx invocation compiled only the embed binary. To confirm reuse after a feature change, start with an empty target and inspect `target/wasm32-unknown-unknown/dev-web/deps/` for a single UI library. An unchanged run took 0.36 s. A temporary brand string reached only the host in 13.91 s. A Button class change reached both Wasm files in 45.27 s with one UI compilation. Both markers disappeared on rebuild after restoring the sources.
+
+A separate empty target ran `just check` in 383.34 s (1,408 passed, one ignored) and `just docs-build-dev` in 114.43 s. The 497.78 s total exceeded seven minutes by 78 s and left 15.5 GiB of build files. This run used idle scheduling and four jobs per Cargo process while another worktree was building. The compiler cache was already populated. Repeating both commands without edits took 24.66 s, including 0.23 s for the docs. Packaging `/ariadyne-ui` took another 19.33 s without recompiling Rust. Each app's Wasm matched its root deployment byte for byte.
+
+All five embed startup tests passed. Each site passed 44 of 45 smoke checks. The same Navigation Menu timeout reproduced on the original build. The scenario looks for a Collections button on the default Directory view, which displays a heading. Selecting Shelf first let the interaction reach “Collection: Ideas” on both builds.
+
+Keep this reuse inside one checkout. An isolated sccache 0.19.0 probe compiled the actual `styles.rs` with the full feature and identical CSS in two directories. A same-directory repeat hit. The other directory missed even with both cache base directories and a rustc path remap. A plain Rust control produced identical libraries after remapping, but each stylesheet library still contained its own absolute asset paths. Copying those artifacts between mirrors could package the wrong checkout's files.
 
 ### Release verification after Expansion Batch 4
 

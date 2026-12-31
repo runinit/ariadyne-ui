@@ -28,7 +28,7 @@ function checkout(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "build-provenance-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
-    "Cargo.toml", "Cargo.lock", "docs/inventory.json", "tools/order_embed_css.py", "tools/docs-build.mjs",
+    "Cargo.toml", "Cargo.lock", "docs/inventory.json", "tools/order_embed_css.py", "tools/docs-build.mjs", "tools/build-provenance.mjs",
     "apps/docs-embed/src/config.rs", "apps/docs-embed/src/examples/shape_studio.rs", "apps/docs-embed/src/routing.rs",
     `${shared}/Cargo.toml`, `${shared}/build.rs`, `${shared}/src/ui/button.rs`,
     `${shared}/styles/button.css`, `${shared}/assets/font.woff2`, "apps/docs/build.rs",
@@ -146,7 +146,7 @@ test("input lists are POSIX sorted, content-addressed, and exclude tests and bui
     "apps/docs/Cargo.toml", "apps/docs/Dioxus.toml",
     "apps/docs/assets/x.css", "apps/docs/build.rs", "apps/docs/src/x.rs",
     `${shared}/Cargo.toml`, `${shared}/assets/font.woff2`, `${shared}/build.rs`,
-    `${shared}/src/ui/button.rs`, `${shared}/styles/button.css`, "docs/inventory.json", "tools/docs-build.mjs",
+    `${shared}/src/ui/button.rs`, `${shared}/styles/button.css`, "docs/inventory.json", "tools/build-provenance.mjs", "tools/docs-build.mjs",
   ]);
   assert.equal(before.fileCount, names.length);
   const records = names.map((name) => `${name}\0${name.length}\0${hash(name)}\n`).join("");
@@ -176,6 +176,7 @@ for (const [name, changed] of [
   [`${shared}/assets/font.woff2`, apps],
   [`${shared}/tests/button.rs`, []],
   ["tools/docs-build.mjs", ["docs", "docs-embed", "gallery"]],
+  ["tools/build-provenance.mjs", ["docs", "docs-embed", "gallery"]],
   ["tools/order_embed_css.py", []],
 ]) {
   test(`only dependent apps and sites become stale after editing ${name}`, (t) => {
@@ -268,23 +269,34 @@ for (const app of [undefined, "gallery"]) {
   });
 }
 
-test("release docs require the right runtime asset root for both indexes", (t) => {
-  const root = checkout(t);
-  for (const basePath of ["", "/nested/pages"]) {
-    for (const prefix of ["", "embed/"]) {
-      const b = fixture(root, { basePath });
-      b.verify();
-      const file = path.join(b.publicDir, prefix, "index.html");
-      const original = fs.readFileSync(file, "utf8");
-      write(file, original.replace("<head>", '<head><meta name="DIOXUS_ASSET_ROOT" content="wrong">'));
-      assert.throws(() => b.verify(), /asset root/);
-      if (prefix || basePath) {
-        write(file, "<head></head>");
-        assert.throws(() => b.verify(), /asset root/);
+for (const profile of ["release", "dev-web"]) {
+  test(`${profile} docs reject missing, incorrect or duplicate runtime asset roots`, (t) => {
+    const root = checkout(t);
+    for (const basePath of ["", "/nested/pages"]) {
+      for (const app of [undefined, "docs", "docs-embed"]) {
+        const appBase = app === "docs-embed" ? `${basePath}/embed` : basePath;
+        const b = fixture(root, { app, profile, basePath: appBase });
+        const prefixes = app ? [""] : ["", "embed/"];
+        for (const prefix of prefixes) {
+          const file = path.join(b.publicDir, prefix, "index.html");
+          const original = fs.readFileSync(file, "utf8");
+          const tag = original.match(/<meta name="DIOXUS_ASSET_ROOT"[^>]*>/)?.[0];
+          b.verify();
+          const wrong = '<meta name="DIOXUS_ASSET_ROOT" content="wrong">';
+          write(file, original.replace("<head>", `<head>${wrong}`));
+          assert.throws(() => b.verify(), /asset root/);
+          if (tag) {
+            write(file, original.replace(tag, ""));
+            assert.throws(() => b.verify(), /asset root/);
+            write(file, original.replace(tag, tag + tag));
+            assert.throws(() => b.verify(), /asset root/);
+          }
+          write(file, original);
+        }
       }
     }
-  }
-});
+  });
+}
 
 test("site requires each digest independently even if the other two are valid", (t) => {
   const b = fixture(checkout(t));
@@ -476,6 +488,22 @@ for (const [file, affected] of [
   });
 }
 
+test("chart and WebGL edits invalidate both full dev apps and preserve the isolated Button", (t) => {
+  const profile = "dev-web";
+  const { root, dir } = depCheckout(t, profile);
+  write(path.join(dir, "gallery.d"), `gallery.wasm: ${ui}/mod.rs ${ui}/button.rs\n`);
+  fs.appendFileSync(path.join(dir, "docs.d"), `docs.wasm: ${ui}/bar_chart.rs ${ui}/shape_scene.rs\n`);
+  const button = fixture(root, { app: "dev-specimen", profile, features: ["specimen-button"], specimens: ["button"] });
+  const bundles = ["docs", "docs-embed"].map((app) => fixture(root, { app, profile }));
+  for (const name of ["bar_chart", "shape_scene"]) {
+    for (const b of bundles) b.verify({ checkDepInfo: true });
+    write(path.join(root, ui, `${name}.rs`), "edited");
+    for (const b of bundles) assert.throws(() => b.verify(), /Stale/);
+    button.verify({ checkDepInfo: true });
+    write(path.join(root, ui, `${name}.rs`), name);
+  }
+});
+
 test("Make escaping, comments, continuations, normalized paths and known external roots", (t) => {
   const root = checkout(t);
   const file = path.join(root, "inputs.d");
@@ -597,13 +625,24 @@ test("Cargo feature closure selects foundation and active CSS, ambiguous tier ma
   for (const file of files) write(path.join(root, shared, file), file);
   const b = fixture(root, { app: "docs" });
   assert.deepEqual(b.manifest.inputs.features, ["core"]);
+  const fast = fixture(root, { app: "docs", profile: "release-fast" });
+  const dev = fixture(root, { app: "docs", profile: "dev-web" });
+  assert.deepEqual(dev.manifest.inputs.features, ["default"]);
   for (const file of files) {
     const active = !/chart|shape-scene|ariadyne\.css/.test(file);
     assert.equal(b.manifest.inputs.trackedFiles.includes(`${shared}/${file}`), active, file);
     write(path.join(root, shared, file), "edit");
-    if (active) assert.throws(() => b.verify(), /Stale/);
-    else b.verify();
+    for (const narrow of [b, fast]) {
+      if (active) assert.throws(() => narrow.verify(), /Stale/);
+      else narrow.verify();
+    }
+    assert.throws(() => dev.verify(), /Stale/);
     write(path.join(root, shared, file), file);
+  }
+  for (const name of ["tools/docs-build.mjs", "tools/build-provenance.mjs"]) {
+    write(path.join(root, name), "changed builder");
+    assert.throws(() => dev.verify(), /Stale/);
+    write(path.join(root, name), name);
   }
   write(generator, 'TIER_STEMS = {\n"primitives": {"button"},\n"charts": {"button"},\n}');
   assert.throws(() => b.verify(), /Stale/);

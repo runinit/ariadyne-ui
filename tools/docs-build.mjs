@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
   SCHEMA_VERSION, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
-  manifestInputs, normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
+  manifestInputs, normalizeBasePath, readToolchainVersions, resolveSourceRoot, usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -57,10 +57,14 @@ function buildDx({ app, basePath, features, specimens }) {
   const args = ["build", "--package", app, "--web"];
   if (profile === "release") args.push("--release");
   else args.push("--profile", profile, "--debug-symbols", "false");
-  // Dioxus 0.7.10 web_base_path reads a meta tag in this mode. Keep the base out of rustc's inputs
-  // and share the exact `dioxus-cli-config` profile with `gallery` so it reuses `docs-embed`'s rlib.
-  if (profile === "release" && (app === "docs" || app === "docs-embed" || app === "gallery")) {
-    args.push("--cargo-args=--config=profile.wasm-release.package.dioxus-cli-config.debug-assertions=true");
+  // Keep per-app metadata out of rustc's inputs. Dioxus 0.7.10 reads the base from HTML in this mode.
+  if (usesRuntimeAssetRoot(profile, app)) {
+    const cargoProfile = profile === "release" ? "wasm-release" : profile;
+    args.push(`--cargo-args=--config=profile.${cargoProfile}.package.dioxus-cli-config.debug-assertions=true`);
+  }
+  // Match the two dev dependency graphs without changing the release host or direct dx builds.
+  if (profile === "dev-web" && (app === "docs" || app === "docs-embed")) {
+    args.push("--features", app === "docs" ? "ariadyne-ui/default,web-sys/UrlSearchParams" : "dioxus/router");
   }
   if (basePath) args.push("--base-path", basePath);
   if (features?.length) args.push("--no-default-features", "--features", features.join(","));
@@ -195,7 +199,7 @@ function buildApp(app, config) {
   const packStart = performance.now();
   const manifest = publish(paths, config, (dir) => {
     fs.cpSync(output, dir, { recursive: true });
-    if (profile === "release" && paths.basePath) {
+    if (paths.basePath && (profile === "release" || usesRuntimeAssetRoot(profile, app))) {
       const index = path.join(dir, "index.html");
       const html = fs.readFileSync(index, "utf8");
       fs.writeFileSync(index, html.replace("</head>", () => assetRootMeta(paths.basePath) + "</head>"));

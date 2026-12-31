@@ -11,6 +11,7 @@ import { readToolchainVersions, resolveSourceRoot } from "./build-provenance.mjs
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const ALL_STAGES = ["check", "check-features", "check-snippets", "verify", "wasm-budget"];
+const VALID_STAGES = [...ALL_STAGES, "docs-build-dev"];
 
 function parseTestSummary(output) {
   let passed = 0;
@@ -82,6 +83,7 @@ function runStage(name, command, args, env) {
   };
   if (name === "verify") entry.subStages = parseVerifySubStages(combined);
   if (name === "wasm-budget") entry.budget = parseWasmBudget(proc.stdout ?? "");
+  if (name === "docs-build-dev") entry.profile = "dev-web";
   if (proc.status !== 0) {
     entry.tail = combined.trim().split("\n").slice(-30).join("\n");
   }
@@ -91,7 +93,7 @@ function runStage(name, command, args, env) {
 function formatMarkdown(report) {
   const lines = [
     `### Pipeline Benchmark (${report.label})`,
-    `- Revision: \`${report.revision}\` · Profile: \`${report.verifyProfile}\` · Toolchain: \`${report.toolchain.rustc}\`, \`${report.toolchain.dx}\`, \`node ${report.toolchain.node}\`, \`wasm-opt: ${report.toolchain.wasmOpt ?? "none"}\``,
+    `- Revision: \`${report.revision}\` · Verify profile: \`${report.verifyProfile}\` · Toolchain: \`${report.toolchain.rustc}\`, \`${report.toolchain.dx}\`, \`node ${report.toolchain.node}\`, \`wasm-opt: ${report.toolchain.wasmOpt ?? "none"}\``,
     `- Host: ${report.host.cpus} CPUs, ${report.host.memGiB} GiB RAM · Target size: ${report.targetKiBBefore} KiB → ${report.targetKiBAfter} KiB`,
     "",
     "| Stage | Status | Seconds | Passed | Ignored | Skipped |",
@@ -124,7 +126,7 @@ function main() {
   });
   const selected = flags.stages.split(",").map((s) => s.trim()).filter(Boolean);
   for (const s of selected) {
-    if (!ALL_STAGES.includes(s)) throw new Error(`Unknown stage '${s}'. Valid: ${ALL_STAGES.join(", ")}`);
+    if (!VALID_STAGES.includes(s)) throw new Error(`Unknown stage '${s}'. Valid: ${VALID_STAGES.join(", ")}`);
   }
   const env = { ...process.env };
   const { HOME, PATH } = env;
