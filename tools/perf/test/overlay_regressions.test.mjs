@@ -552,26 +552,45 @@ describe("Phase 9.2B-1 overlay regressions", () => {
 
       const selectContent = page.locator(SELECTORS.selectContentOpen).first();
       await selectContent.waitFor({ state: "visible", timeout: 4000 });
+      await page.waitForFunction(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const checked = content?.querySelector('[data-slot="select-item"][data-state="checked"]');
+        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        return Boolean(checked?.hasAttribute("data-glide-active") && pillI);
+      }, undefined, { timeout: 3000 });
 
-      // On open, the selected (checked) item must keep its pink selection fill even while highlighted.
+      // On open, the selected (checked) item must keep its pink selection fill even while highlighted,
+      // and unselected options must resolve to --popover-foreground rather than an inherited muted color.
       const onOpenDiag = await page.evaluate(() => {
         const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
         const checked = content?.querySelector('[data-slot="select-item"][data-state="checked"]');
         const unchecked = content?.querySelector('[data-slot="select-item"][data-state="unchecked"]');
         const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        const probe = document.createElement("span");
+        probe.style.color = "var(--popover-foreground)";
+        probe.style.backgroundColor = "color-mix(in oklab, var(--v-pink) 22%, var(--v-canvas))";
+        document.body.appendChild(probe);
+        const probeStyle = getComputedStyle(probe);
+        const expectedPopoverFg = probeStyle.color;
+        const expectedCheckedBg = probeStyle.backgroundColor;
+        probe.remove();
         return {
+          checkedHasGlideActive: checked?.hasAttribute("data-glide-active") ?? false,
           contentBg: content ? getComputedStyle(content).backgroundColor : null,
           pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
           checkedBg: checked ? getComputedStyle(checked).backgroundColor : null,
           checkedColor: checked ? getComputedStyle(checked).color : null,
           uncheckedColor: unchecked ? getComputedStyle(unchecked).color : null,
-          vText: getComputedStyle(document.documentElement).getPropertyValue("--v-text").trim(),
+          expectedPopoverFg,
+          expectedCheckedBg,
         };
       });
-      assert.notEqual(
+      assert.equal(onOpenDiag.checkedHasGlideActive, true, `Expected checked item to own data-glide-active on open: ${JSON.stringify(onOpenDiag)}`);
+      assert.ok(onOpenDiag.pillBg && onOpenDiag.pillBg !== "rgba(0, 0, 0, 0)", `Expected real .v-glide__pill face on open: ${JSON.stringify(onOpenDiag)}`);
+      assert.equal(
         onOpenDiag.checkedBg,
-        "rgba(0, 0, 0, 0)",
-        `Selected dark Select item must retain pink fill on open even with data-glide-active: ${JSON.stringify(onOpenDiag)}`,
+        onOpenDiag.expectedCheckedBg,
+        `Selected dark Select item must retain expected pink selection fill on open: ${JSON.stringify(onOpenDiag)}`,
       );
       assert.notEqual(
         onOpenDiag.checkedBg,
@@ -580,8 +599,13 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       );
       assert.equal(
         onOpenDiag.uncheckedColor,
+        onOpenDiag.expectedPopoverFg,
+        `Unselected Select item text must match resolved --popover-foreground: ${JSON.stringify(onOpenDiag)}`,
+      );
+      assert.equal(
         onOpenDiag.checkedColor,
-        `Unselected Select item text must use popover foreground, not inherited muted label color: ${JSON.stringify(onOpenDiag)}`,
+        onOpenDiag.expectedPopoverFg,
+        `Selected Select item text must match resolved --popover-foreground: ${JSON.stringify(onOpenDiag)}`,
       );
 
       const pinkItem = selectContent.locator('[data-slot="select-item"]').nth(1);
@@ -654,6 +678,46 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       assert.notEqual(ddCheckedHover.checkedBg, "rgba(0, 0, 0, 0)", `Checked DropdownMenu item must keep pink fill when hovered: ${JSON.stringify(ddCheckedHover)}`);
       assert.notEqual(ddCheckedHover.checkedBg, ddCheckedHover.pillBg, `Checked DropdownMenu item fill must differ from hover pill: ${JSON.stringify(ddCheckedHover)}`);
       assert.notEqual(ddCheckedHover.pillBg, ddCheckedHover.contentBg, `Dark DropdownMenu hover pill must contrast with panel: ${JSON.stringify(ddCheckedHover)}`);
+
+      // Verify D6 top-layer Popover and Combobox surfaces set --popover-foreground even inside a muted-color host.
+      const checkMutedHostForeground = async (label, url, triggerSel, contentSel) => {
+        await page.goto(url, { waitUntil: "domcontentloaded" });
+        const trig = page.locator(triggerSel).first();
+        await trig.waitFor({ state: "visible", timeout: 10000 });
+        await trig.evaluate((el) => {
+          const host = el.closest('[data-slot="popover"], [data-slot="combobox"]')?.parentElement ?? el.parentElement;
+          if (host) host.style.color = "rgb(112, 118, 124)";
+        });
+        await trig.click();
+        const surface = page.locator(contentSel).first();
+        await surface.waitFor({ state: "visible", timeout: 4000 });
+        const colors = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          const probe = document.createElement("span");
+          probe.style.color = "var(--popover-foreground)";
+          document.body.appendChild(probe);
+          const expected = getComputedStyle(probe).color;
+          probe.remove();
+          return { actual: el ? getComputedStyle(el).color : null, expected };
+        }, contentSel);
+        assert.equal(
+          colors.actual,
+          colors.expected,
+          `${label} content must resolve to --popover-foreground inside muted host: ${JSON.stringify(colors)}`,
+        );
+      };
+      await checkMutedHostForeground(
+        "popover",
+        `${server.origin}/docs/popover`,
+        '.docs-preview-stage button:has-text("Open popover")',
+        '[data-slot="popover-content"][data-state="open"]',
+      );
+      await checkMutedHostForeground(
+        "combobox",
+        `${server.origin}/embed/?name=combobox&mode=dark`,
+        '[data-slot="combobox-input"]',
+        '[data-slot="combobox-content"][data-state="open"]',
+      );
     } finally {
       await context.close();
     }

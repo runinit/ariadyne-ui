@@ -164,6 +164,11 @@ quick *ARGS:
 dev *ARGS:
     node tools/dev-specimen.mjs "$@"
 
+# Inspect a built docs route in headless Chromium (DOM styles + optional screenshot)
+[positional-arguments]
+inspect *ARGS:
+    node tools/inspect-page.mjs "$@"
+
 # Fast focused Playwright/Chromium smoke reusing verified dev-web bundles (or --fast / --release / --skip-build)
 [positional-arguments]
 smoke *ARGS:
@@ -356,8 +361,11 @@ doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 # Everything that must pass before a commit
+check: generated fmt check-compile
+
+[private]
 [parallel]
-check: generated fmt native wasm
+check-compile: native wasm
 
 [private]
 generated:
