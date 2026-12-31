@@ -41,6 +41,14 @@ the exporter, which runs separately, and one existing Field doc test.
 The warm export reused the same native binary, with Cargo taking 0.11 s.
 Checking the generated library for Wasm still took 38.56 s.
 
+The combined follow-up at `3a301372` passed the same local gate, including
+1,425 native tests, 14 feature checks, 101 snippet tests, all generated
+samples, 58 smoke checks and five Select cases. The two workspace ignores
+are unchanged. The dev-web docs bundle passed 145 functional tests and
+29 focused tests, including composition, startup and overlays. These groups
+overlap. The release gallery passed 33 tests. No browser tests were skipped.
+Full release verification, hosted CI and physical-device testing remain open.
+
 ### Earlier integration checks
 
 The branches combine without conflicts. The first export of `ac888229` plus
@@ -99,9 +107,30 @@ defaults or attribute the elapsed difference to debug information alone.
 Both runs passed 101 snippet tests before the new Code tab gate landed.
 
 The first run of the new gate took 113 s to build the package-only exporter
-and 150 s to check the generated library for Wasm. Measure the Wasm check
-separately from the five snippet tiers on repeated runs. Verify which Cargo
-units are fresh before changing target sharing.
+and 150 s to check the generated library for Wasm.
+
+### Reuse unchanged Code tab sources
+
+At `e9f49316` the [snippet check](../tools/check-displayed-snippets.sh)
+exports into a fresh directory, compares the complete source tree and
+keeps the previous paths and timestamps when the bytes match. A lock
+protects export through `cargo check` in each checkout. Cargo still checks
+the manifests, dependencies and generated library on every run.
+
+With six jobs and the workspace exporter already built, a changed export
+took 40.69 s end to end, including 39.07 s in the Wasm check. An immediate
+repeat took 1.60 s including 0.11 s in the Wasm check. Both covered 957
+examples on 195 pages. This measures reuse of unchanged input. A changed
+UI dependency can still force a full check. Separate concurrent runs for
+Swapy and Input Group checked two and eleven examples. The combined filter
+checked thirteen. An invalid route failed and preserved the last export.
+
+The combined run rechecked the changed UI dependency and generated library
+in 33.33 s. Three consecutive unchanged runs of
+`ARIADYNE_WORKSPACE_EXPORT=1 CARGO_BUILD_JOBS=6 just mirror just check-displayed-snippets`
+took 0.809, 0.801 and 0.824 s end to end. Cargo spent 0.10–0.11 s checking
+Wasm each time. A separate invocation queued behind integration spent over
+eight minutes waiting for the mirror and is excluded from the warm timings.
 
 ### Previous observations
 
@@ -338,11 +367,89 @@ first animation callback that hit Duplicate at its center came at a median
 41.5 / 59.6 ms on first use and 19.0 / 39.2 ms warm. These hit tests can
 force layout. They ran separately from the state timing above.
 
-**Next runtime target** is the work before the Duplicate node is observed.
-It accounts for a median 88% of the time to a successful hit in ARIADYNE on
-both first and warm opens. Separate item and icon creation from layout and
-position updates. Preserve keyboard dismissal, focus return, scrolling
-and constrained placement. Recheck Select and normal-motion disclosures.
+### Motion and composition follow-up
+
+The Duplicate observer fired about 88% of the way to the first successful
+hit test. The trace shows the item already has its ID before the browser
+finishes styling and laying out the menu. Reading the trigger rectangle
+in [measure_and_apply](../crates/ariadyne-ui/src/motion/browser/position.rs)
+can flush that work before observer delivery. The wrapper and content
+measurements still require current geometry.
+
+At `ed7abc15` the browser shares one live reduced-motion query. AnimatedIcon
+and StateChevron use the SVG painter without installing a second set of
+motion hooks. Instrumenting first open and reopen with each motion setting
+counted 48 new `matchMedia` calls per open before and zero after. Normal
+Accordion closes went from two inner lookups to one in three cycles. Opens
+still had one lookup and two height reads. These counters exclude startup.
+
+At `3a301372` the 41 AssemblyPart sites share the same props builder up to
+the per-part slot and children. The largest function in the Rust Wasm,
+OrganismComposition, shrank from 154,189 to 119,003 bytes before wasm-bindgen.
+Across all seven composition choices, 59 settled parts matched the baseline
+in identity, element type, tone, bounds, text, accessibility labels and
+interaction state. The gallery tests also exercise keyed tool and task
+state after rerenders.
+
+| Release gallery | Wasm SHA-256 prefix | Raw bytes | gzip -9 bytes |
+| --- | --- | ---: | ---: |
+| Starting build from `93d6c9b0` | `fafb7b77c8a9` | 10,308,726 | 3,158,823 |
+| Motion changes | `5683d1129c63` | 10,310,244 | 3,159,555 |
+| Motion and composition | `d1a22621669b` | 10,275,631 | 3,157,366 |
+
+The combined saving was 33,095 bytes raw and 1,457 bytes compressed.
+All three used the same release profile without a separate wasm-opt pass.
+The local dx 0.7.12 warning about Dioxus 0.7.10 still applies.
+
+### Alternating release checks
+
+In Chromium 159 the previous and combined Rust builds each completed
+560/560 actions. The table reports milliseconds before → after. The range
+covers per-visit warm medians. Desktop with reduced motion is the default.
+
+| Component | Visits × actions | First median | Warm median | Warm p95 | Warm maximum | Warm range | Warm second callback median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dropdown Menu | 8 × 21 | 37.45 → 36.70 | 15.50 → 15.20 | 16.80 → 16.50 | 17.90 → 20.90 | 14.80–15.75 → 14.50–15.45 | 28.70 → 28.80 |
+| Select | 5 × 21 | 19.20 → 19.20 | 7.60 → 7.50 | 8.50 → 8.40 | 8.60 → 9.10 | 7.40–7.65 → 7.40–7.55 | 29.90 → 29.80 |
+| Accordion | 5 × 21 | 3.70 → 3.50 | 0.70 → 0.70 | 0.90 → 0.90 | 1.00 → 1.00 | 0.70–0.80 → 0.70–0.80 | 29.60 → 29.70 |
+| Accordion, normal motion | 6 × 7 | 5.80 → 5.80 | 2.15 → 2.30 | 3.35 → 3.33 | 3.70 → 3.60 | 2.15–2.35 → 2.25–2.35 | 30.20 → 30.35 |
+| Organism Assembly | 5 × 21 | 16.10 → 15.40 | 6.60 → 6.55 | 8.30 → 8.50 | 8.80 → 9.50 | 6.25–7.15 → 6.35–7.00 | 27.50 → 27.40 |
+| Dropdown Menu, emulated touch | 5 × 7 | 38.20 → 38.20 | 18.15 → 17.60 | 18.96 → 18.30 | 19.50 → 18.50 | 17.80–18.25 → 17.30–17.95 | 32.50 → 32.40 |
+
+All warm ranges overlap. With normal motion, separate warm Accordion
+medians were 2.90 ms to open and 1.80 ms to close in both builds.
+The main gains here are reduced work and smaller Wasm. These samples
+do not establish an improvement in presentation time.
+
+Two more alternating runs reversed which build went first. Each build had
+20 visits, each with five Escape dismissals and one successful Duplicate
+action. All 120 opens per side hit Duplicate on the first animation callback.
+From pointerdown to that hit, the first median went from 41.50 to 41.05 ms,
+p95 from 43.98 to 44.31 ms and maximum from 54.90 to 57.70 ms. The slowest
+visit in each run belonged to whichever build went first. The warm median
+went from 19.05 to 18.70 ms, p95 from 20.90 to 20.10 ms and maximum from
+23.20 to 21.70 ms. Warm visit medians ranged from 18.20–19.40 ms before
+and 18.20–19.20 ms after. The hit test can itself force layout.
+
+### Matched upstream check on the combined release
+
+Alternating five visits of 21 actions per component with upstream
+`81f1bc03` in desktop Chromium 159 with reduced motion gave 420/420
+successes per implementation. Values show ARIADYNE / upstream, in ms.
+The timings exclude startup. The second callback is a scheduling proxy.
+
+| Component | First median | Warm median | Warm p95 | Warm maximum | Warm range | Warm second callback median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dropdown Menu | 35.80 / 46.10 | 14.80 / 28.35 | 17.18 / 32.51 | 19.50 / 36.40 | 14.55–15.30 / 27.95–28.80 | 29.00 / 37.85 |
+| Select | 18.50 / 23.30 | 7.55 / 16.70 | 8.50 / 19.44 | 9.00 / 27.10 | 7.25–7.65 / 16.25–16.90 | 29.80 / 29.60 |
+| Organism Assembly | 16.10 / 25.90 | 6.55 / 18.35 | 8.21 / 21.52 | 9.20 / 26.70 | 5.90–6.95 / 17.70–19.05 | 27.70 / 26.15 |
+| Accordion | 3.50 / 4.50 | 0.70 / 2.70 | 0.90 / 3.30 | 1.00 / 3.60 | 0.70–0.80 / 2.70–2.75 | 29.70 / 29.70 |
+
+**Next runtime target** is the style and layout work before the first menu
+measurement. Trace the DOM writes that invalidate layout, then remove any
+redundant writes and time the uninstrumented hit test again. Keep live
+geometry for scrolling, resizing, transforms and narrow viewports. Verify
+focus return, keyboard dismissal, touch and collision handling.
 
 ### Verify the changed UI and measure startup
 
