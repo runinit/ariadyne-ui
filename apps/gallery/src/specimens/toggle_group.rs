@@ -3,6 +3,8 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Specimen() -> Element {
+    let live_roving = crate::parity::query("fixture").as_deref() == Some("live-roving");
+    let mut roving = use_signal(move || !live_roving);
     let mut tone = use_signal(|| Some("balanced".to_string()));
     let mut shape = use_signal(|| "daisy".to_string());
     let mut formats = use_signal(|| vec!["bold".to_string()]);
@@ -26,8 +28,15 @@ pub fn Specimen() -> Element {
     rsx! {
         div { style: stack,
             div { style: row,
+                if live_roving {
+                    button {
+                        id: "toggle-roving", onclick: move |_| roving.toggle(),
+                        "Toggle roving focus"
+                    }
+                }
                 ToggleGroup {
                     id: "tone-group",
+                    roving_focus: roving(),
                     mode: ToggleGroupMode::Single,
                     value: tone,
                     on_value_change: move |next| tone.set(next),

@@ -23,7 +23,7 @@ use crate::{
     motion::{
         BROWSER, FlowOptions, MorphCategory,
         browser::dom::{self, Listener},
-        use_behaviour, use_flow_group, use_flow_press, use_morph,
+        use_behaviour, use_flow_group, use_flow_press, use_live_behaviour, use_morph,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
@@ -324,18 +324,19 @@ pub fn ToggleGroup(
         active: Some(r#"[aria-pressed="true"],[aria-checked="true"]"#),
     });
 
-    let mount_root = use_behaviour(move |el| -> Option<Vec<Listener>> {
+    let mount_root = use_live_behaviour(move |el| -> Option<Vec<Listener>> {
+        let mut root_el = root_el;
         root_el.set(Some(el.clone()));
-        if !*roving_focus_sig.peek() {
+        if !roving_focus_sig() {
             return None;
         }
         let mut listeners = Vec::with_capacity(3);
         let focus_root = el.clone();
-        listeners.push(dom::listen(&el, "mousedown", move |event: Event| {
+        listeners.push(dom::listen(el, "mousedown", move |event: Event| {
             // Child clicks bubble, but their focus never reaches the root's focus listener.
             is_click_focus.set(event.target() == event.current_target());
         }));
-        listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
+        listeners.push(dom::listen(el, "focus", move |event: WebFocusEvent| {
             let is_self = event
                 .target()
                 .and_then(|t| t.dyn_into::<Node>().ok())
@@ -360,7 +361,7 @@ pub fn ToggleGroup(
             }
         }));
         let blur_root = el.clone();
-        listeners.push(dom::listen(&el, "focusout", move |event: WebFocusEvent| {
+        listeners.push(dom::listen(el, "focusout", move |event: WebFocusEvent| {
             let stays_inside = event
                 .related_target()
                 .and_then(|t| t.dyn_into::<Node>().ok())
