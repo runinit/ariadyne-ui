@@ -49,6 +49,18 @@ are unchanged. The dev-web docs bundle passed 145 functional tests and
 overlap. The release gallery passed 33 tests. No browser tests were skipped.
 Full release verification, hosted CI and physical-device testing remain open.
 
+The menu follow-up at `6c947372` passed `just mirror just verify-local dropdown-menu`
+on a complete retry after an interrupted feature check. It covered 1,425
+native tests, 14 feature checks, 101 snippet tests, 957 generated samples
+across 195 pages, 58 smoke checks and eight overlay cases. The existing
+workspace ignores are unchanged. The release gallery passed 34 tests,
+including live motion overrides on Skeleton, Spinner and both chart types.
+The new docs test exercises keyboard selection after moving the trigger,
+scrolling and shrinking the viewport. The dev-web docs passed 145
+functional and 30 focused browser tests. The groups overlap. No browser
+checks were skipped. Full release and Pages verification, hosted CI and
+physical phones remain open.
+
 ### Earlier integration checks
 
 The branches combine without conflicts. The first export of `ac888229` plus
@@ -445,11 +457,104 @@ The timings exclude startup. The second callback is a scheduling proxy.
 | Organism Assembly | 16.10 / 25.90 | 6.55 / 18.35 | 8.21 / 21.52 | 9.20 / 26.70 | 5.90–6.95 / 17.70–19.05 | 27.70 / 26.15 |
 | Accordion | 3.50 / 4.50 | 0.70 / 2.70 | 0.90 / 3.30 | 1.00 / 3.60 | 0.70–0.80 / 2.70–2.75 | 29.70 / 29.70 |
 
-**Next runtime target** is the style and layout work before the first menu
-measurement. Trace the DOM writes that invalidate layout, then remove any
-redundant writes and time the uninstrumented hit test again. Keep live
-geometry for scrolling, resizing, transforms and narrow viewports. Verify
-focus return, keyboard dismissal, touch and collision handling.
+### Dropdown Menu selector cost
+
+The `30c1ca3d` trace showed two expensive style passes on reopen. The
+first ran before the trigger rectangle read, apparently during
+`showPopover()`. The second followed placement and appearance writes. Most
+attributes were set on detached nodes. Suppressing the Popper variable
+writes alone in a diagnostic did not materially shorten the open. The
+first open in a new browser also spent time finding a fallback font for
+the shortcut. The shortcut, live geometry and overlay lifecycle are unchanged.
+
+Two motion rules searched ancestors for any of four classes on every
+descendant, including unrelated menu items. In
+[flow-press.css](../crates/ariadyne-ui/styles/flow-press.css) `395c8dc8`
+lists the four ancestor classes separately for both reduced motion and
+explicit flow-off. Specificity and the paused state stay the same.
+In a traced warm open, Chromium rejected 24 of 640 attempts early for the
+original two selectors and all 2,560 for the expanded selectors. None
+matched the menu. Selector time summed over the two passes went from
+955 to 57 µs. Tracing adds overhead. A separate trial regrouping media
+rules under shared theme scopes added only 0.1 ms to the warm hit-test
+saving over this change alone, so the generator stayed unchanged.
+
+The two release builds used rustc 1.98.0, dx 0.7.12 and Dioxus 0.7.10
+with the same version warning and no separate wasm-opt. All 737 baseline
+inputs matched `30c1ca3d`. Only the sidecar and generated full and
+primitives stylesheets changed. Wasm stayed at 10,275,631 raw bytes
+(`d1a22621669b` → `50ddbf6202e6`, 3,157,366 → 3,157,367 gzip -9).
+Served CSS grew from 778,656 to 778,846 bytes, or 111,848 → 111,874 gzip -9.
+
+Open-menu screenshots were byte-identical in light and dark themes at
+1280×900 and 390×340 with emulated touch at the smaller size. Escape
+returned focus to the trigger in each case. A separate probe compared
+selected computed styles across three widths, both themes, both motion
+preferences and both flow settings. Twelve of 72 initial comparisons
+sampled Calendar at different points in its entrance animation. All 72
+matched after allowing 1.4 s for normal-motion Calendar to settle,
+including nested theme and toast fixtures.
+
+### Duplicate readiness on the release gallery
+
+Two runs reversed the starting build in desktop Chromium 159 at 1280×900,
+light theme and reduced motion. Each build had 20 fresh contexts, each
+with five Escape dismissals then a confirmed Duplicate action. All
+120/120 opens per build hit the item at its center on the first animation
+callback. The interval starts at pointerdown and includes the hit test,
+which can flush layout. No trace or DOM wrappers ran during these visits.
+Values are in ms, baseline → candidate. The range covers visit medians.
+
+| Hit test | Samples per build | Median | p95 | Worst | Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 20 | 41.15 → 40.45 | 44.17 → 42.57 | 55.10 → 57.10 | 37.70–55.10 → 37.30–57.10 |
+| Warm | 100 | 18.70 → 17.80 | 19.80 → 19.20 | 20.30 → 19.70 | 18.40–19.20 → 17.30–19.00 |
+
+Warm medians improved on 19 of 20 paired visits. With the candidate
+starting, they went from 18.60 to 17.70 ms. With the baseline starting,
+they went from 18.70 to 17.90 ms. Each run's first visit had its worst
+first open. Treat the first-use tail as sensitive to order. The separate
+expanded-state observer in the hit probe fired at 36.00 → 35.15 ms first
+and 16.50 → 15.70 ms warm.
+
+### State changes and frame callbacks
+
+A separate alternating run completed all 560 actions per build, with zero
+missed or unattempted actions. These are observed state changes in ms,
+with the warm median time to the second animation callback in the last
+column. The default is desktop with reduced motion. The menu gains were
+consistent on desktop and emulated touch. Other warm ranges overlapped.
+Callback timing does not establish faster screen presentation.
+
+| Component | Visits × actions | First median | Warm median | Warm p95 | Warm worst | Warm range | Second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dropdown Menu | 8 × 21 | 36.60 → 35.55 | 15.50 → 14.60 | 17.30 → 15.91 | 20.60 → 20.10 | 14.95–15.75 → 13.90–14.90 | 28.90 → 28.80 |
+| Dropdown Menu, touch | 5 × 7 | 38.10 → 37.70 | 18.00 → 17.00 | 19.15 → 18.26 | 19.50 → 18.30 | 17.75–18.40 → 15.60–17.45 | 32.50 → 32.50 |
+| Select | 5 × 21 | 19.20 → 19.50 | 7.50 → 7.30 | 8.51 → 8.21 | 9.30 → 8.80 | 7.35–7.70 → 7.10–7.50 | 29.90 → 29.70 |
+| Accordion | 5 × 21 | 3.70 → 3.50 | 0.70 → 0.80 | 0.90 → 0.90 | 1.00 → 1.00 | 0.70–0.80 → 0.70–0.80 | 29.80 → 29.70 |
+| Accordion, normal motion | 6 × 7 | 5.80 → 5.80 | 2.40 → 2.25 | 3.25 → 3.13 | 3.60 → 3.40 | 2.30–2.55 → 2.25–2.35 | 30.35 → 30.10 |
+| Organism Assembly | 5 × 21 | 15.80 → 15.80 | 6.70 → 6.55 | 8.41 → 8.20 | 8.80 → 8.80 | 6.55–7.05 → 6.20–6.90 | 27.50 → 27.80 |
+
+The [upstream comparison](../tools/perf/upstream-accordion.mjs) paired
+`6c947372` with `81f1bc03` for five visits of 21 actions per component,
+desktop with reduced motion. Both completed 420/420 actions. The table
+shows ARIADYNE / upstream in ms. Only Dropdown Menu also showed a clear
+lead by the second callback.
+
+| Component | First median | Warm median | Warm p95 | Warm worst | Warm range | Warm second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dropdown Menu | 35.20 / 46.80 | 14.50 / 28.30 | 16.00 / 31.81 | 16.50 / 36.10 | 14.30–14.60 / 27.95–28.60 | 29.00 / 37.70 |
+| Select | 19.30 / 24.30 | 7.40 / 16.50 | 8.20 / 18.02 | 9.20 / 19.60 | 7.35–7.55 / 16.35–17.00 | 29.90 / 29.50 |
+| Organism Assembly | 15.80 / 24.60 | 6.20 / 18.50 | 8.11 / 21.81 | 8.80 / 23.60 | 6.10–6.95 / 18.25–18.70 | 27.80 / 26.00 |
+| Accordion | 3.60 / 4.50 | 0.70 / 2.70 | 0.90 / 3.30 | 1.00 / 4.00 | 0.70–0.80 / 2.70–2.80 | 29.70 / 29.60 |
+
+**Next runtime target** is the second style pass before focus. A diagnostic
+that supplied both the previous placement variables and exit duration
+before showing the popover reduced warm state-change time. Reusing prior
+geometry can clip or misplace a menu. Test whether the inherited variables
+can be scoped more narrowly while keeping their public values, current
+measurements, collision flips and motion changes. Repeat the hit test and
+verify focus, keyboard, touch, scroll, transforms and constrained viewports.
 
 ### Verify the changed UI and measure startup
 
