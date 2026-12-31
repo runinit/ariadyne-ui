@@ -475,12 +475,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "scroll-organism",
             description: "A softly stretching companion driven by native document scrolling.",
             variants: &[],
-            sizes: &["88.0", "120.0"],
+            sizes: &["104.0", "88.0", "120.0"],
             configurable_radius: false,
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Shape",
-                options: &["daisy12", "clover-soft", "pebble-soft"],
+                options: &["pebble-soft", "daisy12", "clover-soft"],
             }],
             usage: &[
                 "Place the organism at the edge of a scrolling story. Adjust travel to leave room for the shape to stretch.",
@@ -784,6 +784,7 @@ fn initial_scale(value: &str) -> f64 {
 
 fn size(value: &str) -> f64 {
     match value {
+        "104.0" => 104.0,
         "120.0" => 120.0,
         _ => 88.0,
     }
@@ -1581,13 +1582,13 @@ rsx! {{
         "scroll-organism" => {
             format!(
                 r##"rsx! {{
-    div {{ style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box",
-        span {{ "Scroll this page to move the shape." }}
+    div {{ style: "position:relative;width:100%;min-height:300px;padding:24px;box-sizing:border-box;",
+        span {{ "Scroll this page. The shape follows your scroll and stays still when motion is off." }}
         ScrollOrganism {{
             shape: SignatureShape::{appearance},
             size: {size:?},
-            travel: 18.0,
-            style: "position:sticky;top:32vh;right:auto;flex:none",
+            travel: 20.0,
+            style: "position:absolute;top:50%;right:15%;opacity:0.8",
         }}
     }}
 }}"##,
@@ -1670,15 +1671,15 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) 
             let organism_size = size(&config.size);
             Some(rsx! {
                 div {
-                    style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box;",
+                    style: "position:relative;width:100%;min-height:300px;padding:24px;box-sizing:border-box;",
                     span { style: "min-width:0;color:var(--v-text-2);font-size:var(--fs-small);",
-                        "Scroll this page to move the shape."
+                        "Scroll this page. The shape follows your scroll and stays still when motion is off."
                     }
                     ScrollOrganism {
                         shape,
                         size: organism_size,
-                        travel: 18.0,
-                        style: "position:sticky;top:32vh;right:auto;flex:none;",
+                        travel: 20.0,
+                        style: "position:absolute;top:50%;right:15%;opacity:0.8;",
                     }
                 }
             })

@@ -1228,7 +1228,7 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$variant", &format!("BubbleContentVariant::{}", bubble_content_variant(&config.variant))),
-        "compact-dashboard" => r#"use ariadyne_ui::ui::*;
+        "compact-dashboard" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[allow(deprecated)]
@@ -1267,7 +1267,7 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$appearance", &format!("TableAppearance::{}", table_appearance(&config.appearance))),
-        "direction" => r#"use ariadyne_ui::ui::*;
+        "direction" => r#"use ariadyne_ui::ui::{Title, *};
 use dioxus::prelude::*;
 
 #[component]
@@ -1307,7 +1307,7 @@ pub fn Example() -> Element {
         }
     }
 }"#.to_owned(),
-        "focus-session" => r#"use ariadyne_ui::ui::*;
+        "focus-session" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
