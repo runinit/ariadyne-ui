@@ -116,6 +116,57 @@ describe("Wave 10B 10k-row streaming watchlist & scoped morph invalidation", () 
     await server?.close();
   });
 
+  test("grid navigation preserves focus and nested menu keys", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const errors = [];
+    const context = await browser.newContext({ ...DESKTOP, reducedMotion: "reduce" });
+    try {
+      const page = await openWatchlist(context, server.origin, "watchlist-keys", errors);
+      const viewport = page.locator(VIEWPORT);
+      const firstAction = page.locator('[data-testid="watchlist-row-menu-inst-00000"]');
+      await viewport.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.waitForFunction((selector) => {
+        const grid = document.querySelector(selector);
+        return grid?.getAttribute("aria-activedescendant") === "wf-watchlist-row-1"
+          && document.getElementById("wf-watchlist-row-1")?.dataset.active === "true";
+      }, VIEWPORT);
+      assert.equal(await viewport.evaluate((el) => document.activeElement === el), true);
+
+      await page.keyboard.press("End");
+      await page.waitForFunction((selector) => {
+        const grid = document.querySelector(selector);
+        const row = document.getElementById("wf-watchlist-row-9999");
+        return grid?.getAttribute("aria-activedescendant") === row?.id
+          && row?.dataset.active === "true" && document.activeElement === grid;
+      }, VIEWPORT);
+      await assertBoundedRows(page);
+      await page.keyboard.press("Home");
+      await page.waitForFunction((selector) => {
+        const grid = document.querySelector(selector);
+        return grid?.getAttribute("aria-activedescendant") === "wf-watchlist-row-0"
+          && document.getElementById("wf-watchlist-row-0")?.dataset.active === "true";
+      }, VIEWPORT);
+
+      await firstAction.focus();
+      await page.keyboard.press("End");
+      await twoFrames(page);
+      assert.equal(await firstAction.evaluate((el) => document.activeElement === el), true);
+      assert.equal(await viewport.getAttribute("aria-activedescendant"), "wf-watchlist-row-0");
+      assert.equal(await viewport.evaluate((el) => el.scrollTop), 0);
+      await page.keyboard.press("ArrowDown");
+      const menu = page.locator('[data-testid="watchlist-row-menu-content-inst-00000"][data-state="open"]');
+      await menu.waitFor({ state: "visible" });
+      assert.equal(await viewport.getAttribute("aria-activedescendant"), "wf-watchlist-row-0");
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "watchlist-row-menu-inst-00000");
+    } finally {
+      await context.close();
+    }
+    assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
+  });
+
   test("bounded deep scroll and sustained ticks preserve selection, menu, draft and caret with zero idle rAF", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
     const errors = [];

@@ -149,7 +149,7 @@ mod elastic_mesh;
 #[cfg(feature = "primitives")]
 mod empty;
 #[cfg(feature = "primitives")]
-mod event_helpers;
+pub(crate) mod event_helpers;
 #[cfg(feature = "effects")]
 mod falling_text;
 #[cfg(feature = "primitives")]

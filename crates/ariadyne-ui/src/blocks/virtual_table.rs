@@ -10,6 +10,7 @@ use crate::{
     blocks::order::MoneyCents,
     motion::{browser::dom, use_behaviour},
     theme::{Density, use_theme},
+    ui::event_helpers::{is_key_default_prevented, is_self_key_event},
 };
 #[cfg(target_arch = "wasm32")]
 use crate::{motion::BROWSER, theme::MotionPolicy};
@@ -637,15 +638,11 @@ pub fn VirtualListViewport(
         let Some(key) = data.downcast::<web_sys::KeyboardEvent>() else {
             return;
         };
-        if key.ctrl_key() || key.meta_key() || key.alt_key() || key.is_composing() {
-            return;
-        }
-        const EDITABLE: &str = r#"input, textarea, select, [contenteditable="true"], [role="menu"], [role="menuitem"]"#;
-        if key
-            .target()
-            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-            .and_then(|target| target.closest(EDITABLE).ok().flatten())
-            .is_some()
+        if is_key_default_prevented(&event)
+            || key.ctrl_key()
+            || key.meta_key()
+            || key.alt_key()
+            || key.is_composing()
         {
             return;
         }
@@ -653,6 +650,18 @@ pub fn VirtualListViewport(
         let Some(next) = next_virtual_index(active_index, total_rows, page_size, &key.key()) else {
             return;
         };
+        if !is_self_key_event(&event, host.peek().as_ref()) {
+            // Native page scrolling would virtualize the focused row button away.
+            // Leave text editing and other child widgets' key handling intact.
+            if key
+                .target()
+                .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|target| target.tag_name() == "BUTTON")
+            {
+                event.prevent_default();
+            }
+            return;
+        }
         event.prevent_default();
         if let Some(handler) = on_active_index_change {
             handler.call(next);

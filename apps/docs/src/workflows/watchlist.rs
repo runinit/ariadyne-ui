@@ -508,6 +508,9 @@ pub(crate) fn WatchlistWorkflow(
                 VirtualListViewport {
                     "data-testid": "watchlist-viewport",
                     aria_label: "10,000-instrument trading watchlist",
+                    aria_activedescendant: cur_active_row
+                        .filter(|index| window.range().contains(index))
+                        .map(|index| format!("wf-watchlist-row-{index}")),
                     total_rows: total_filtered,
                     window,
                     row_height_px: Some(row_height_px),
@@ -814,6 +817,7 @@ fn WatchlistRow(
             row_index: pos,
             selected: is_selected,
             active: is_active,
+            id: "wf-watchlist-row-{pos}",
             "data-row-id": "{row_id}",
             "data-row-index": "{pos}",
             "data-testid": row_test_id,
