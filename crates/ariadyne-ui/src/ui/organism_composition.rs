@@ -536,6 +536,26 @@ pub fn advance_assembly_particle(
     }
 }
 
+const STAGE_WIDTH_TIERS: [f64; 10] = [
+    240.0, 280.0, 320.0, 356.0, 400.0, 440.0, 480.0, 560.0, 640.0, 680.0,
+];
+
+/// Buckets observed container width to layout breakpoint tiers matching `organism_geometry`.
+fn bucket_stage_width(raw: f64) -> f64 {
+    if !raw.is_finite() {
+        return 360.0;
+    }
+    if raw <= STAGE_WIDTH_TIERS[0] {
+        return STAGE_WIDTH_TIERS[0];
+    }
+    STAGE_WIDTH_TIERS
+        .iter()
+        .copied()
+        .rev()
+        .find(|&tier| tier <= raw)
+        .unwrap_or(STAGE_WIDTH_TIERS[0])
+}
+
 /// Clamps focus session duration to `1..=86400` seconds, defaulting non-finite values to `1500`.
 pub fn normalize_focus_duration(value: f64) -> u32 {
     if value.is_finite() {
@@ -1526,11 +1546,12 @@ pub fn OrganismComposition(
         let Some(el) = host() else { return };
         let observer = dom::Resizes::new(move |entries| {
             if let Some(&(w, _)) = entries.first()
+                && w.is_finite()
                 && w > 0.0
             {
-                let rounded = w.round();
-                if (*width.peek() - rounded).abs() > 0.0 {
-                    width.set(rounded);
+                let bucketed = bucket_stage_width(w);
+                if (*width.peek() - bucketed).abs() > 0.0 {
+                    width.set(bucketed);
                 }
             }
         });
@@ -3839,5 +3860,37 @@ mod tests {
             .collect();
         sort_staged_particles(&mut two_levels);
         assert_eq!(count_staged_batches(&two_levels), 8);
+    }
+
+    #[test]
+    fn bucket_stage_width_clamps_hits_breakpoints_and_stabilizes_within_tiers() {
+        assert_eq!(bucket_stage_width(f64::NAN), 360.0);
+        assert_eq!(bucket_stage_width(f64::INFINITY), 360.0);
+        assert_eq!(bucket_stage_width(f64::NEG_INFINITY), 360.0);
+
+        for below in [-10.0, 0.0, 120.0, 239.9, 240.0, 279.9] {
+            assert_eq!(bucket_stage_width(below), 240.0, "width={below}");
+        }
+        assert_eq!(bucket_stage_width(280.0), 280.0);
+        assert_eq!(bucket_stage_width(320.0), 320.0);
+        assert_eq!(bucket_stage_width(356.0), 356.0);
+        assert_eq!(bucket_stage_width(358.0), 356.0);
+        for w in 360..=399 {
+            assert_eq!(bucket_stage_width(f64::from(w)), 356.0, "width={w}");
+        }
+        assert_eq!(bucket_stage_width(400.0), 400.0);
+        assert_eq!(bucket_stage_width(440.0), 440.0);
+        assert_eq!(bucket_stage_width(479.0), 440.0);
+        assert_eq!(bucket_stage_width(480.0), 480.0);
+        for w in 490..=559 {
+            assert_eq!(bucket_stage_width(f64::from(w)), 480.0, "width={w}");
+        }
+        assert_eq!(bucket_stage_width(560.0), 560.0);
+        for w in 640..=679 {
+            assert_eq!(bucket_stage_width(f64::from(w)), 640.0, "width={w}");
+        }
+        for above in [680.0, 681.0, 960.0, 1440.0] {
+            assert_eq!(bucket_stage_width(above), 680.0, "width={above}");
+        }
     }
 }

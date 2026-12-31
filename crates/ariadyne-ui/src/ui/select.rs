@@ -41,7 +41,10 @@ use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, Node};
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::{dom, timer};
+use crate::motion::browser::{
+    dom::{self, StyleExt},
+    timer,
+};
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
 
@@ -96,7 +99,7 @@ struct SelectContext {
     has_name: bool,
     dir: Memo<Direction>,
     pointer: Signal<bool>,
-    trigger_width: Signal<i32>,
+    trigger_width: CopyValue<i32>,
     trigger_el: Signal<Option<HtmlElement>>,
     labels: Signal<Vec<(String, String)>>,
     options: Signal<Vec<OptionMeta>>,
@@ -124,8 +127,24 @@ struct ScrollStateContext {
 }
 
 #[cfg(target_arch = "wasm32")]
-struct ResizeWidthGuard {
-    _observer: dom::Resizes,
+struct TriggerWidthGuard(
+    #[expect(dead_code, reason = "keeps trigger ResizeObserver alive")] dom::Resizes,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct TriggerWidthGuard;
+
+#[cfg(target_arch = "wasm32")]
+fn sync_select_anchor_width(
+    trigger: &HtmlElement,
+    content: &HtmlElement,
+    width_store: &mut CopyValue<i32>,
+) {
+    let w = trigger.offset_width();
+    if *width_store.peek() != w {
+        width_store.set(w);
+    }
+    content.style_to("--select-anchor-width", &format!("{w}px"));
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -708,7 +727,7 @@ pub fn Select(
         super::menu_shared::use_menu_open(open, default_open, on_open_change, disabled);
 
     let pointer = use_signal(|| false);
-    let trigger_width = use_signal(|| 0i32);
+    let trigger_width = use_hook(|| CopyValue::new(0i32));
     let trigger_el = use_signal(|| None::<HtmlElement>);
     let labels = use_signal(Vec::<(String, String)>::new);
     let options = use_signal(Vec::<OptionMeta>::new);
@@ -846,7 +865,6 @@ pub fn SelectTrigger(
 
     let morph_mount = use_morph(MorphCategory::Buttons);
     let press_mount = use_flow_press();
-    let mut resize_guard = use_hook(|| CopyValue::new(None::<WidthGuardHolder>));
     let mut reset_guard = use_hook(|| CopyValue::new(None::<PointerGestureResetGuard>));
     use_drop(move || {
         reset_guard.set(None);
@@ -855,31 +873,15 @@ pub fn SelectTrigger(
     let mount = use_callback(move |event: MountedEvent| {
         morph_mount.call(event.clone());
         press_mount.call(event.clone());
-        resize_guard.set(None);
         let el = event
             .data()
             .downcast::<web_sys::Element>()
             .map(|el| el.clone().unchecked_into::<HtmlElement>());
-        if let Some(ref _node) = el {
-            // Measure layout width (offsetWidth) so press springs cannot resize the portalled menu.
-            #[cfg(target_arch = "wasm32")]
-            {
-                let measure_node = _node.clone();
-                let mut width_sig = ctx.trigger_width;
-                let mut measure = move || {
-                    let w = measure_node.offset_width();
-                    if *width_sig.peek() != w {
-                        let _ = width_sig.try_write().map(|mut s| *s = w);
-                    }
-                };
-                measure();
-                if let Some(observer) = dom::Resizes::new(move |_| measure()) {
-                    observer.observe(_node);
-                    resize_guard.set(Some(WidthGuardHolder(ResizeWidthGuard {
-                        _observer: observer,
-                    })));
-                }
-            }
+        // Capture initial layout width (offsetWidth) non-reactively so the popup's first render
+        // already matches the trigger without press springs resizing the portalled menu.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(ref node) = el {
+            ctx.trigger_width.set(node.offset_width());
         }
         ctx.trigger_el.set(el);
     });
@@ -1096,14 +1098,6 @@ pub fn SelectTrigger(
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-struct WidthGuardHolder(
-    #[expect(dead_code, reason = "keeps ResizeObserver alive")] ResizeWidthGuard,
-);
-
-#[cfg(not(target_arch = "wasm32"))]
-struct WidthGuardHolder;
-
 /// Displays the currently selected option's label or placeholder text inside [`SelectTrigger`].
 #[component]
 pub fn SelectValue(
@@ -1243,7 +1237,7 @@ fn SelectContentInner(
     let is_open = (ctx.open)();
     let open_signal: ReadSignal<bool> = ctx.open.into();
     let pointer = (ctx.pointer)();
-    let trigger_width = (ctx.trigger_width)();
+    let trigger_width = *ctx.trigger_width.peek();
 
     let viewport = use_signal(|| None::<HtmlElement>);
     let can_scroll_up = use_signal(|| false);
@@ -1307,7 +1301,40 @@ fn SelectContentInner(
             .data()
             .downcast::<web_sys::Element>()
             .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        #[cfg(target_arch = "wasm32")]
+        if BROWSER
+            && let Some(content) = el.as_ref()
+            && let Some(trigger) = ctx.trigger_el.peek().as_ref()
+        {
+            sync_select_anchor_width(trigger, content, &mut ctx.trigger_width);
+        }
         content_el.set(el);
+    });
+
+    // Keep --select-anchor-width synced with trigger resizes while content is mounted without
+    // writing to reactive Signals.
+    let mut trigger_width_guard = use_hook(|| CopyValue::new(None::<TriggerWidthGuard>));
+    use_effect(move || {
+        trigger_width_guard.set(None);
+        let Some(_trigger) = (ctx.trigger_el)() else {
+            return;
+        };
+        let Some(_content) = content_el() else {
+            return;
+        };
+        #[cfg(target_arch = "wasm32")]
+        if BROWSER {
+            let mut width_store = ctx.trigger_width;
+            sync_select_anchor_width(&_trigger, &_content, &mut width_store);
+            let trigger_obs = _trigger.clone();
+            let content_obs = _content.clone();
+            if let Some(observer) = dom::Resizes::new(move |_| {
+                sync_select_anchor_width(&trigger_obs, &content_obs, &mut width_store);
+            }) {
+                observer.observe(&_trigger);
+                trigger_width_guard.set(Some(TriggerWidthGuard(observer)));
+            }
+        }
     });
 
     // Observe viewport scrolling and resize to toggle ScrollUp/ScrollDown buttons.
