@@ -5,9 +5,15 @@
 Local main merged `fix/docs-one-off-parity` at `667901b4` after the build
 reuse and systematic parity work. The [parity register](visual-comparison/one-offs.md)
 records 138 fixes, 12 cases already covered and 17 intentional choices.
-Its raw captures live in the original audit workspace. Earlier CI alignment,
+The [evidence index](visual-comparison/evidence.md) describes the separate archive. Earlier CI alignment,
 phase 8, Scroll Area and release compilation changes are present through
 equivalent or squashed commits.
+
+When `feat/retro-parity-checks` landed, 33 patch-equivalent commits were
+already present. Local main took the four new commits through `abf2cc67` as
+`80b0aa6c` through `695ff70b`. These add the Code tab compile gate, fix six
+sample generators, preserve the original audit observations and exercise
+Swapy, Caret Swap and Particle Text.
 
 ### Earlier integration checks
 
@@ -28,7 +34,37 @@ because they embed absolute CSS paths.
 
 ## 1. Shorten edit to verified result
 
-**Next experiment — attribute snippet and native test compilation.** With six Cargo jobs
+### Test debug information
+
+Keep the existing line tables. With six jobs and fresh targets, the
+`CARGO_PROFILE_TEST_DEBUG=0` trial reduced the two full UI libraries from
+509 MB each to 429 MB each. The total size of executable files without
+extensions under `target/debug/deps` fell from 2.20 GB to 1.03 GB. Neither
+time target was met.
+
+| Command, seconds | Normal | Test debug off |
+| --- | ---: | ---: |
+| `just check` | 289.94 | 338.97 |
+| Native tests within check | 125.98 | 174.93 |
+| `just docs-build-dev` | 97.57 | 137.86 |
+| Check plus dev docs, target under 300 | 387.51 | 476.83 |
+| Five snippet tiers, target under 180 | 229.68 | 267.82 |
+| Total | 617.19 | 744.65 |
+
+These are single local runs on `667901b4` and `8616923f` respectively.
+The second includes the disclosure and spinner changes and one new test.
+The builds overlapped other work, including gallery compilation. Cache
+reuse and background load differed. The results give no reason to change
+defaults or attribute the elapsed difference to debug information alone.
+Both runs passed 101 snippet tests before the new Code tab gate landed.
+
+Measure the new export, its docs-only native dependency graph and Wasm
+check separately from the five feature tiers. Check for redundant compilation
+using Cargo timings before changing feature resolution or target sharing.
+
+### Previous observations
+
+With six Cargo jobs
 the integrated `5b37c265` check measured native Clippy at 159.76 s and Wasm
 Clippy at 164.59 s in parallel. Native Clippy was followed by workspace tests
 at 190.65 s (about 165 s compiling) and rustdoc at 79.24 s. The workspace tests
@@ -42,8 +78,7 @@ them. The full-tier invocation alone compiled for about 109 s. The two full
 UI rlibs were each about 509 MB. Their features and Cargo profile matched, but js-sys, dioxus, web-sys,
 dioxus-primitives and wasm-bindgen dependency fingerprints differed. Retain
 the standalone full-tier check because the workspace graph can mask missing
-dependencies. First measure test-only debug information and link costs in a
-disposable target. Keep normal debugging intact.
+dependencies.
 
 During documentation, rustc emitted UI metadata while rustdoc processed
 the crate. Native Clippy and the documentation metadata unit had equal recorded features,
@@ -202,6 +237,47 @@ duration. Median first contentful paint was 136 ms before and 130 ms after.
 Two traces per build showed two Layout and Paint events before and one each
 after on opening, with no animation frame callbacks during 750 ms idle samples.
 These small samples do not establish a startup or presentation win.
+
+### Final gallery and upstream comparison
+
+The motion refactor at `e88d4138` shares structural inputs when attaching
+or retuning an outline. It takes one snapshot after setup. On five matched
+Dropdown Menu visits, menu attribute reads through the first successful hit
+test on Duplicate fell from 455 to 320. The earlier count at the expanded
+state stayed at 49. The instrumentation includes polling and observer work.
+Escape, reopen and Duplicate succeeded every time. Tests also exercise focus
+and SVG identity on state and tuning changes.
+
+The release gallery at `695ff70b` used `81920f1893f5…` with 10,305,191 raw
+bytes and 3,156,863 gzip -9 bytes. The merged baseline had 10,301,485 raw and
+3,157,339 gzip bytes. The net change was +3,706 raw and −476 gzip bytes.
+Tool versions matched the earlier run, including dx 0.7.12 with Dioxus 0.7.10.
+The CLI warned about this mismatch. There was no additional wasm-opt pass.
+
+A fresh alternating comparison against `667901b4` repeated the same three
+profiles and action counts with no misses. Reduced desktop first use was
+4.60 → 2.90 ms, warm median 1.55 → 0.60 ms and warm p95 2.01 → 0.80 ms.
+The second callback median stayed at 30.30 ms. Touch first use was
+5.10 → 3.35 ms. Normal desktop motion was mixed at 4.70 → 4.90 ms first
+and 2.15 → 2.05 ms warm. Prioritize normal motion before claiming a general win.
+
+For the separate upstream run, each cell is **ARIADYNE / upstream**
+in milliseconds. All 630 actions per side succeeded. First-use medians have
+only five samples per side. The last column measures callback timing. Presentation remains unverified.
+
+| Component | First median | Warm median | Warm p95 | Warm second callback median |
+| --- | ---: | ---: | ---: | ---: |
+| accordion | 2.80 / 3.60 | 0.65 / 2.20 | 0.80 / 2.80 | 30.20 / 30.15 |
+| select | 21.60 / 25.40 | 6.70 / 16.60 | 8.31 / 26.65 | 30.30 / 30.15 |
+| dropdown-menu | 40.90 / 49.50 | 15.05 / 28.70 | 17.43 / 33.81 | 29.70 / 39.30 |
+| calendar | 2.70 / 8.10 | 1.70 / 4.50 | 2.32 / 8.20 | 27.70 / 25.10 |
+| bar-chart | 3.70 / 3.70 | 1.90 / 2.55 | 3.01 / 4.50 | 29.80 / 30.30 |
+| organism-assembly | 16.80 / 32.80 | 6.05 / 19.50 | 7.80 / 24.22 | 28.55 / 27.40 |
+
+**Next runtime target** is opening Dropdown Menu. Measure time to the first
+actionable item and separate item creation, layout and position updates.
+Preserve the focus target, keyboard dismissal, scrolling and constrained
+placement. Recheck Select and normal-motion disclosures in the same pass.
 
 ### Verify the changed UI and measure startup
 
