@@ -205,6 +205,7 @@ impl Drop for AnimGuard {
 
 fn attach_interactions(
     host: &HtmlElement,
+    resume: bool,
     on_allowed: Callback<bool>,
     on_hovered: Callback<bool>,
     on_focused: Callback<bool>,
@@ -216,7 +217,15 @@ fn attach_interactions(
         let node = node.clone();
         move || on_allowed.call(motion::allows_motion(&node))
     };
-    sync();
+    let allowed = motion::allows_motion(&node);
+    on_allowed.call(allowed);
+    if resume && allowed {
+        // Focus and hover may have changed while the interaction listeners were detached.
+        on_focused.call(node.is(":focus-within"));
+        on_hovered.call(
+            node.is(":hover") && dom::media("(hover: hover)").is_some_and(|media| media.matches()),
+        );
+    }
 
     let pending: Rc<RefCell<Option<PendingClick>>> = Rc::default();
     let release: Rc<RefCell<Option<Timer>>> = Rc::default();
@@ -458,12 +467,12 @@ pub fn AnimatedIcon(
     stroke_width: Option<f64>,
     #[props(extends = GlobalAttributes, extends = svg)] attributes: Vec<Attribute>,
 ) -> Element {
-    let choreography = use_choreography();
-    let (watch_vis, stage) = use_motion_visibility();
+    let (watch_vis, visibility) = use_motion_visibility();
+    let stage = visibility();
     let mut host = use_signal(|| None::<HtmlElement>);
     let mut hovered = use_signal(|| false);
     let mut focused = use_signal(|| false);
-    let mut allowed = use_signal(|| true);
+    let mut allowed = use_signal(|| stage.enabled);
     let mut replay = use_signal(|| 0u64);
     let mut replay_active = use_signal(|| false);
 
@@ -523,20 +532,21 @@ pub fn AnimatedIcon(
     ));
 
     let mut interaction = use_hook(|| CopyValue::new(None::<InteractionGuard>));
-    use_effect(move || {
+    use_effect(use_reactive(&stage.enabled, move |enabled| {
         interaction.set(None);
-        let Some(el) = host() else { return };
-        if !BROWSER {
+        if !enabled {
+            on_allowed.call(false);
             return;
         }
+        let Some(el) = host() else { return };
+        let resume = !*allowed.peek();
         interaction.set(Some(attach_interactions(
-            &el, on_allowed, on_hovered, on_focused, on_replay,
+            &el, resume, on_allowed, on_hovered, on_focused, on_replay,
         )));
-    });
+    }));
 
     let active_value = active();
-    let permitted =
-        allowed() && !choreography().quiet && stage().enabled && stage().in_view && amount > 0.0;
+    let permitted = allowed() && stage.enabled && stage.in_view && amount > 0.0;
     let running =
         permitted && active_value.unwrap_or_else(|| hovered() || focused() || replay_active());
     let replay_count = replay();

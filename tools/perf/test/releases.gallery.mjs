@@ -16,6 +16,33 @@ gallery("activity-calendar", async (page) => {
   assert.equal(await page.getByRole("region", { name: "Field notes" }).getAttribute("tabindex"), null);
 });
 
+gallery("animated-icon", async (page) => {
+  const control = page.locator("#btn-custom");
+  const icon = control.locator('[data-slot="animated-icon"]');
+  const loader = page.locator("#btn-loader-active [data-animated]");
+  await control.evaluate(el => el.click());
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await loader.waitFor();
+  assert.equal(await icon.getAttribute("data-animated"), null);
+
+  await control.evaluate(el => el.setAttribute("data-flow", "off"));
+  await control.hover();
+  assert.equal(await icon.getAttribute("data-animated"), null);
+  await control.evaluate(el => el.removeAttribute("data-flow"));
+  await control.locator("[data-animated]").waitFor();
+  await page.mouse.move(0, 0);
+  await control.locator("[data-animated]").waitFor({ state: "detached" });
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await loader.waitFor({ state: "detached" });
+  await control.focus();
+  assert.equal(await icon.getAttribute("data-animated"), null);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await control.locator("[data-animated]").waitFor();
+  await control.press("Enter");
+  await control.locator('[data-icon-replay="1"]').waitFor();
+}, "AnimatedIcon resumes focus without replaying a quiet click");
+
 gallery("annotated-text", async (page) => {
   await page.setViewportSize({ width: 320, height: 844 });
   const wrapped = page.locator("#annotated-text-multiline");
