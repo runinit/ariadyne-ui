@@ -343,7 +343,13 @@ test("ensureToolsDeps auto-seeds linked git worktrees from the primary checkout 
   git(primary, ["commit", "-m", "init"]);
   git(primary, ["worktree", "add", "-b", "wt-test", worktree]);
 
-  const seeded = ensureToolsDeps(worktree, { install: true, seedFrom: undefined });
+  // A surrounding mirror exports its own seed, which bypasses worktree discovery.
+  const mirrorSeed = process.env.ARIADYNE_SOURCE_ROOT;
+  if (mirrorSeed !== undefined) {
+    delete process.env.ARIADYNE_SOURCE_ROOT;
+    t.after(() => { process.env.ARIADYNE_SOURCE_ROOT = mirrorSeed; });
+  }
+  const seeded = ensureToolsDeps(worktree);
   assert.equal(seeded.status, "seeded");
   const wtNm = path.join(worktree, "tools/node_modules");
   assert.ok(fs.lstatSync(wtNm).isDirectory());
