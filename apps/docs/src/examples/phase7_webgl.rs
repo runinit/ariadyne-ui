@@ -840,7 +840,11 @@ rsx! {{
             format!(
                 r##"let source = r#"rsx! {{ strong {{ "Studio notes" }} }}"#;
 rsx! {{
-    Preview {{ title: "Type sample", code: source, default_pattern: PreviewBackgroundVariant::{appearance},
+    Preview {{
+        title: "Type sample",
+        code: source,
+        language: "rsx",
+        default_pattern: PreviewBackgroundVariant::{appearance},
         strong {{ "Studio notes" }}
     }}
 }}"##,

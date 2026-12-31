@@ -838,15 +838,14 @@ fn ScrollAreaCore(
 ) -> Element {
     let direction = resolve_direction(dir, use_direction());
     let dir = use_memo(use_reactive(&direction, |dir| dir));
-    let inherited = use_inherited_appearance();
-    let appearance = use_memo(move || {
-        resolve_appearance(
-            scrollbar_size,
-            scrollbar_color.as_deref(),
-            scrollbar_variant,
-            &inherited,
-        )
-    });
+    let parent = try_use_context::<ScrollbarContext>();
+    let appearance = use_memo(use_reactive(
+        (&scrollbar_size, &scrollbar_color, &scrollbar_variant),
+        move |(size, color, variant)| {
+            let inherited = parent.map(|ctx| (ctx.appearance)()).unwrap_or_default();
+            resolve_appearance(size, color.as_deref(), variant, &inherited)
+        },
+    ));
     use_context_provider(|| ScrollbarContext {
         appearance: appearance.into(),
     });

@@ -255,6 +255,9 @@ pub fn PreviewBackgroundPicker(
 pub fn Preview(
     /// Original source used by the code panel and clipboard.
     code: String,
+    /// Language label and highlighting mode for the code panel.
+    #[props(default = "tsx".to_string())]
+    language: String,
     /// Optional heading and accessible name for the view switcher.
     title: Option<String>,
     /// Supporting text below the heading.
@@ -352,7 +355,7 @@ pub fn Preview(
                     force_mount: true,
                     hidden: view() != "code",
                     class: "v-preview__panel",
-                    CodeBlock { embedded: true, code, language: "tsx", title: "Example" }
+                    CodeBlock { embedded: true, code, language, title: "Example" }
                 }
             }
         }

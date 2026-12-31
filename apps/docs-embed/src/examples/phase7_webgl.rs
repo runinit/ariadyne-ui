@@ -317,6 +317,7 @@ fn preview_demo(appearance: PreviewBackgroundVariant) -> Element {
             key: "{appearance.as_str()}",
             title: "Type sample",
             code: source,
+            language: "rsx",
             default_pattern: appearance,
             strong { "Studio notes" }
         }

@@ -403,7 +403,7 @@ const SCROLL_AREA_GUIDE: ComponentGuide = ComponentGuide {
         ExtraControl {
             key: "secondary",
             label: "Axis",
-            options: &["vertical", "horizontal"],
+            options: &["vertical", "horizontal", "both"],
         },
     ],
     usage: &[
@@ -2464,25 +2464,33 @@ fn ScrollAreaDemo(config: PreviewConfig, compact: bool) -> Element {
     let thumb_variant = scrollbar_variant(config.extra("appearance"));
     let thumb_size = scrollbar_size(&config.size);
     let thumb_color = scrollbar_color(config.extra("tone"));
-    let horizontal = config.extra("secondary") == "horizontal";
-
+    let axis = config.extra("secondary");
+    let horizontal = matches!(axis, "horizontal" | "both");
+    let label = match axis {
+        "horizontal" => "Horizontal field notes",
+        "both" => "Two-way field notes",
+        _ => "Scrollable field notes",
+    };
+    let row_width = if axis == "both" { "640px" } else { "auto" };
     let height = if compact { "150px" } else { "220px" };
     let container_style = format!("height:{height};width:100%;max-width:460px;min-width:0");
     let row_count = if compact { 10 } else { 16 };
 
-    if horizontal {
-        return rsx! {
-            ScrollArea {
-                variant,
-                scrollbar_size: Some(thumb_size),
-                scrollbar_color: thumb_color,
-                scrollbar_variant: Some(thumb_variant),
-                style: "{container_style}",
-                aria_label: "Horizontal field notes",
-                viewport_wrapper: move |viewport| rsx! {
-                    {viewport}
+    rsx! {
+        ScrollArea {
+            variant,
+            scrollbar_size: Some(thumb_size),
+            scrollbar_color: thumb_color,
+            scrollbar_variant: Some(thumb_variant),
+            style: "{container_style}",
+            aria_label: label,
+            viewport_wrapper: move |viewport| rsx! {
+                {viewport}
+                if horizontal {
                     ScrollBar { orientation: ScrollOrientation::Horizontal }
-                },
+                }
+            },
+            if axis == "horizontal" {
                 div { style: "display:flex;align-items:center;gap:var(--s-4);width:max-content;padding:var(--s-4)",
                     for i in 1..=10 {
                         div {
@@ -2492,23 +2500,13 @@ fn ScrollAreaDemo(config: PreviewConfig, compact: bool) -> Element {
                         }
                     }
                 }
-            }
-        };
-    }
-
-    rsx! {
-        ScrollArea {
-            variant,
-            scrollbar_size: Some(thumb_size),
-            scrollbar_color: thumb_color,
-            scrollbar_variant: Some(thumb_variant),
-            style: "{container_style}",
-            aria_label: "Scrollable field notes",
-            for i in 1..=row_count {
-                p {
-                    key: "{i}",
-                    style: "margin:0;padding:var(--s-2) var(--s-3);border-bottom:1px solid color-mix(in srgb, var(--v-border) 50%, transparent);font-size:var(--fs-small)",
-                    "Small discovery {i} — a quiet note worth keeping for later."
+            } else {
+                for i in 1..=row_count {
+                    p {
+                        key: "{i}",
+                        style: "min-width:{row_width};margin:0;padding:var(--s-2) var(--s-3);border-bottom:1px solid color-mix(in srgb, var(--v-border) 50%, transparent);font-size:var(--fs-small)",
+                        "Small discovery {i} — a quiet note worth keeping for later."
+                    }
                 }
             }
         }
@@ -2530,43 +2528,50 @@ fn scroll_area_code(config: &PreviewConfig) -> String {
     let color_line = scrollbar_color(config.extra("tone"))
         .map(|c| format!("\n        scrollbar_color: \"{c}\".to_string(),"))
         .unwrap_or_default();
-    let horizontal = config.extra("secondary") == "horizontal";
-
-    if horizontal {
-        format!(
-            r#"rsx! {{
-    ScrollArea {{
-        variant: {variant},
-        scrollbar_size: {thumb_size:.1},{color_line}
-        scrollbar_variant: {thumb_variant},
-        style: "height:220px",
-        aria_label: "Horizontal field notes",
-        viewport_wrapper: move |viewport| rsx! {{
-            {{viewport}}
-            ScrollBar {{ orientation: ScrollOrientation::Horizontal }}
-        }},
-        div {{ style: "display:flex;gap:var(--s-4);width:max-content",
-            for i in 1..=10 {{
-                span {{ key: "{{i}}", "Note card {{i}}" }}
-            }}
-        }}
-    }}
-}}"#
-        )
+    let axis = config.extra("secondary");
+    let label = match axis {
+        "horizontal" => "Horizontal field notes",
+        "both" => "Two-way field notes",
+        _ => "Scrollable field notes",
+    };
+    let rail = if matches!(axis, "horizontal" | "both") {
+        r#"
+        viewport_wrapper: move |viewport| rsx! {
+            {viewport}
+            ScrollBar { orientation: ScrollOrientation::Horizontal }
+        },"#
     } else {
-        format!(
-            r#"rsx! {{
+        ""
+    };
+    let content = match axis {
+        "horizontal" => {
+            r#"div { style: "display:flex;gap:var(--s-4);width:max-content",
+            for i in 1..=10 {
+                span { key: "{i}", style: "min-width:140px", "Note card {i}" }
+            }
+        }"#
+        }
+        "both" => {
+            r#"for i in 1..=16 {
+            p { key: "{i}", style: "min-width:640px", "Small discovery {i}." }
+        }"#
+        }
+        _ => {
+            r#"for i in 1..=16 {
+            p { key: "{i}", "Small discovery {i}." }
+        }"#
+        }
+    };
+    format!(
+        r#"rsx! {{
     ScrollArea {{
         variant: {variant},
         scrollbar_size: {thumb_size:.1},{color_line}
         scrollbar_variant: {thumb_variant},
-        style: "height:220px",
-        aria_label: "Scrollable field notes",
-        for i in 1..=16 {{
-            p {{ key: "{{i}}", "Small discovery {{i}}." }}
-        }}
+        style: "height:220px;width:100%;max-width:460px",
+        aria_label: "{label}",{rail}
+        {content}
     }}
 }}"#
-        )
-    }
+    )
 }
