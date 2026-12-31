@@ -755,7 +755,7 @@ rsx! {{
         if paused() {{ "Resume material" }} else {{ "Pause material" }}
     }}
     Button {{ size: ButtonSize::Sm, disabled: paused() || renderer() != SculptureRendererState::Webgl,
-        onclick: move |_| pulse.set(*pulse.peek() + 1.0),
+        onclick: move |_| pulse += 1.0,
         Icon {{ icon: icons::REFRESH }}
         "Stir the surface"
     }}

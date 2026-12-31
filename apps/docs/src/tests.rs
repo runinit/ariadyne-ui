@@ -1,5 +1,7 @@
 //! Unit and SSR smoke tests for the documentation site.
 
+mod displayed;
+
 use crate::{
     examples,
     inventory::{

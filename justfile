@@ -93,6 +93,12 @@ check-snippets:
     done
     @echo "=== doc_snippets (full) ==="
     @cargo test -p ariadyne-ui --test doc_snippets --locked
+    @just check-displayed-snippets
+
+# Type-check Code tab samples for the whole catalog or individual page slugs
+[positional-arguments]
+check-displayed-snippets *ROUTES:
+    bash tools/check-displayed-snippets.sh "$@"
 
 # Serve the gallery
 gallery:
