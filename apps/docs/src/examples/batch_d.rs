@@ -2711,8 +2711,6 @@ pub fn Example() -> Element {{
     }} else {{
         rsx! {{
             Progress {{
-                // Organic and Line share SVG structure but need separate mounted paint controllers.
-                key: "{track_name}",
                 value: effective_value,
                 variant: meter_variant,
                 size,

@@ -1197,15 +1197,17 @@ let point = active().map(|i| {
 rsx! {
     div { style: "position:relative;height:280px;width:100%;max-width:420px",
         for (i, (label, _, _)) in moments.into_iter().enumerate() {
-            Button {
+            span {
+                key: "{label}",
+                style: "display:inline-flex",
                 onpointerenter: move |_| active.set(Some(i)),
                 onpointerleave: move |_| active.set(None),
-                onfocus: move |_| active.set(Some(i)),
-                onblur: move |_| active.set(None),
+                onfocusin: move |_| active.set(Some(i)),
+                onfocusout: move |_| active.set(None),
                 onkeydown: move |event: KeyboardEvent| {
                     if event.key() == Key::Escape { active.set(None); }
                 },
-                "{label}"
+                Button { variant: ButtonVariant::Ghost, "{label}" }
             }
         }
         ChartTooltip {
@@ -1317,7 +1319,7 @@ rsx! {
     ParticleText {
         text: "Made of ideas",
         density: DENSITY,
-        particle_size: PARTICLE_SIZE,
+        particle_size: MARK,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
     div { class: "embed-actions",
@@ -1333,7 +1335,7 @@ rsx! {
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
             .replace("DENSITY", if config.variant == "fine" { "3.0" } else { "5.0" })
-            .replace("PARTICLE_SIZE", if config.variant == "fine" { "1.0" } else { "1.7" }),
+            .replace("MARK", if config.variant == "fine" { "1.0" } else { "1.7" }),
         "pattern-background" => r##"let mut spacing = use_signal(|| 24.0_f64);
 let mut strength = use_signal(|| 16.0_f64);
 let mut notes = use_signal(|| 0_u32);
