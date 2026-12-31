@@ -1023,7 +1023,7 @@ rsx! {
             }
             out.push_str(
                 r#"                FieldControl {
-                    r#as: move |slot: Slot| rsx! {
+                    r#as: move |slot: ariadyne_ui::Slot| rsx! {
                         InputGroupInput {
                             r#type: "number",
                             name: "copies",
