@@ -16656,7 +16656,8 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   box-shadow: none;
 }
 /* Effective motion overrides do not rewrite authored settings. */
-:scope[data-flow="off"] [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars), :scope[data-flow="off"] [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars) *, :scope[data-flow="off"] [data-slot].v-skel::after {
+/* Explicit ancestor classes let the browser skip unrelated subtrees during style matching. */
+:scope[data-flow="off"] [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars), :scope[data-flow="off"] [data-slot].v-skel *, :scope[data-flow="off"] [data-slot].v-pulse *, :scope[data-flow="off"] [data-slot].v-ring *, :scope[data-flow="off"] [data-slot].v-bars *, :scope[data-flow="off"] [data-slot].v-skel::after {
   animation-play-state: paused;
 }
 :scope[data-flow="off"]
@@ -16671,7 +16672,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }
 
 @media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars), [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars) *, [data-slot].v-skel::after {
+[data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars), [data-slot].v-skel *, [data-slot].v-pulse *, [data-slot].v-ring *, [data-slot].v-bars *, [data-slot].v-skel::after {
     animation-play-state: paused;
   }
   [data-slot]:is(.v-avatar, .v-hex, .v-kbd, .v-ratio):hover {

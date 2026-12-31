@@ -1041,8 +1041,12 @@
   box-shadow: none;
 }
 /* Effective motion overrides do not rewrite authored settings. */
+/* Explicit ancestor classes let the browser skip unrelated subtrees during style matching. */
 :root[data-flow="off"] [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars),
-:root[data-flow="off"] [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars) *,
+:root[data-flow="off"] [data-slot].v-skel *,
+:root[data-flow="off"] [data-slot].v-pulse *,
+:root[data-flow="off"] [data-slot].v-ring *,
+:root[data-flow="off"] [data-slot].v-bars *,
 :root[data-flow="off"] [data-slot].v-skel::after {
   animation-play-state: paused;
 }
@@ -1058,7 +1062,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars),
-  [data-slot]:is(.v-skel, .v-pulse, .v-ring, .v-bars) *,
+  [data-slot].v-skel *,
+  [data-slot].v-pulse *,
+  [data-slot].v-ring *,
+  [data-slot].v-bars *,
   [data-slot].v-skel::after {
     animation-play-state: paused;
   }
