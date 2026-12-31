@@ -17,40 +17,64 @@ describe("Phase 9.2 gallery regressions", () => {
     await galleryServer?.close();
   });
 
-  test("Accordion follows content changes when reduced motion changes while open", async (t) => {
-    const context = await browser.newContext({ reducedMotion: "no-preference" });
-    t.after(() => context.close());
-    const page = await context.newPage();
-    await page.goto(`${galleryServer.origin}/?only=accordion`);
-    const item = page.locator("#acc-faq-two");
-    const trigger = item.locator('[data-slot="accordion-trigger"]');
-    const body = item.locator('[data-slot="accordion-content"]');
-    await trigger.click();
-    await page.waitForFunction(() => document.querySelector('#acc-faq-two [data-slot="accordion-trigger"]')?.getAttribute("aria-expanded") === "true");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-    await body.locator('[data-disclosure-inner]').evaluate((inner) => {
-      const extra = document.createElement("div");
-      extra.id = "dynamic-content";
-      extra.style.height = "80px";
-      inner.appendChild(extra);
+  for (const [component, triggerSelector] of [
+    ["accordion", '#acc-faq-two [data-slot="accordion-trigger"]'],
+    ["collapsible", "#default-trigger"],
+  ]) {
+    test(`${component} follows content and motion changes while open`, async (t) => {
+      const page = await browser.newPage({ reducedMotion: "no-preference" });
+      t.after(() => page.close());
+      await page.goto(`${galleryServer.origin}/?only=${component}`);
+      const trigger = page.locator(triggerSelector);
+      await trigger.click();
+      const id = await trigger.getAttribute("aria-controls");
+      const fits = () => page.waitForFunction((id) => {
+        const body = document.getElementById(id);
+        const inner = body?.querySelector("[data-disclosure-inner]");
+        return inner && !body.inert && !body.hasAttribute("aria-hidden") &&
+          Math.abs(body.getBoundingClientRect().height - inner.getBoundingClientRect().height) <= 1;
+      }, id);
+      for (const reducedMotion of ["reduce", "no-preference"]) {
+        await page.emulateMedia({ reducedMotion });
+        await page.waitForFunction(({ id, quiet }) => {
+          const root = document.getElementById(id)?.closest('[data-slot="accordion"],[data-slot="collapsible"]');
+          return root?.hasAttribute("data-motion-quiet") === quiet;
+        }, { id, quiet: reducedMotion === "reduce" });
+        await page.evaluate((id) => {
+          const extra = document.createElement("div");
+          extra.style.height = "80px";
+          document.getElementById(id).querySelector("[data-disclosure-inner]").appendChild(extra);
+        }, id);
+        await fits();
+      }
+      for (const reducedMotion of ["no-preference", "reduce"]) {
+        await page.emulateMedia({ reducedMotion });
+        await trigger.click();
+        await page.waitForFunction((id) => {
+          const body = document.getElementById(id);
+          return body.inert && body.getAttribute("aria-hidden") === "true" && body.getBoundingClientRect().height <= 1;
+        }, id);
+        await trigger.click();
+        await fits();
+      }
     });
-    await page.waitForFunction(() => {
-      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
-      const inner = body?.querySelector('[data-disclosure-inner]');
-      return inner && body.getBoundingClientRect().height >= inner.getBoundingClientRect().height - 1;
-    });
-    await trigger.click();
-    await page.waitForFunction(() => {
-      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
-      return body && body.getBoundingClientRect().height <= 1 && body.hasAttribute("inert");
-    });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await trigger.click();
-    await page.waitForFunction(() => {
-      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
-      return body && body.getBoundingClientRect().height > 1 && !body.hasAttribute("inert");
-    });
+  }
+
+  test("Bloom spinners settle and resume together while a paused spinner stays still", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=spinner`);
+    const paths = page.locator('[data-slot="spinner"] path.seed');
+    await paths.first().waitFor();
+    const rest = await paths.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("d")));
+    assert.equal(rest.length, 3);
+    for (const reducedMotion of ["no-preference", "reduce", "no-preference"]) {
+      await page.emulateMedia({ reducedMotion });
+      await page.waitForFunction(({ rest, moving }) => {
+        const paths = document.querySelectorAll('[data-slot="spinner"] path.seed');
+        return rest.every((d, i) => (paths[i].getAttribute("d") !== d) === (moving && i < 2));
+      }, { rest, moving: reducedMotion === "no-preference" });
+    }
   });
 
   for (const [group, preceding, selected, next] of [
