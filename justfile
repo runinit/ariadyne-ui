@@ -362,6 +362,8 @@ wasm-budget *ARGS:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
+check_timing := env_var_or_default("ARIADYNE_CHECK_TIMING", "")
+
 # Everything that must pass before a commit
 check: generated fmt check-compile
 
@@ -385,11 +387,11 @@ fmt:
 # so Cargo fingerprints stay unified across check, check-features, check-snippets, and quick.
 [private]
 native:
-    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" cargo clippy --workspace --all-targets --locked -- -D warnings
-    cargo test --workspace --locked
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" {{if check_timing == "1" { "node tools/check-step.mjs native-clippy " } else { "" }}}cargo clippy --workspace --all-targets --locked -- -D warnings
+    {{if check_timing == "1" { "node tools/check-step.mjs native-test " } else { "" }}}cargo test --workspace --locked
     # Retain `--all-features` in `just doc` and CI `test-and-doc` to avoid rebuilding dioxus-web/hydrate + ariadyne-ui/morph-metrics here.
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+    RUSTDOCFLAGS="-D warnings" {{if check_timing == "1" { "node tools/check-step.mjs native-doc " } else { "" }}}cargo doc --workspace --no-deps --locked
 
 [private]
 wasm:
-    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" {{if check_timing == "1" { "node tools/check-step.mjs wasm-clippy " } else { "" }}}cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings

@@ -41,6 +41,11 @@ function parseVerifySubStages(output) {
   return sub;
 }
 
+export function parseCheckSubStages(output) {
+  return [...output.matchAll(/^\[CHECK-TIMING\] (native-clippy|native-test|native-doc|wasm-clippy) (\d+) ([0-9.]+)$/gm)]
+    .map((m) => ({ stage: m[1], status: m[2] === "0" ? "passed" : "failed", exitCode: Number(m[2]), seconds: Number(m[3]) }));
+}
+
 function parseWasmBudget(output) {
   const start = output.indexOf('{\n  "dryRun"');
   if (start === -1) return null;
@@ -67,7 +72,7 @@ function runStage(name, command, args, env) {
   const started = performance.now();
   const proc = spawnSync(command, args, {
     cwd: repoRoot,
-    env,
+    env: name === "check" ? { ...env, ARIADYNE_CHECK_TIMING: "1" } : env,
     encoding: "utf8",
     maxBuffer: 128 * 1024 * 1024,
   });
@@ -81,6 +86,7 @@ function runStage(name, command, args, env) {
     seconds,
     counts: parseTestSummary(combined),
   };
+  if (name === "check") entry.subStages = parseCheckSubStages(combined);
   if (name === "verify") entry.subStages = parseVerifySubStages(combined);
   if (name === "wasm-budget") entry.budget = parseWasmBudget(proc.stdout ?? "");
   if (name === "docs-build-dev") entry.profile = "dev-web";
@@ -103,6 +109,13 @@ function formatMarkdown(report) {
     lines.push(`| \`${s.stage}\` | ${s.status} | ${s.seconds.toFixed(2)} | ${s.counts.passed} | ${s.counts.ignored} | ${s.counts.skipped} |`);
   }
   lines.push(`| **Total** | ${report.status} | **${report.totalSeconds.toFixed(2)}** | | | |`);
+  const check = report.stages.find((s) => s.stage === "check" && s.subStages?.length);
+  if (check) {
+    lines.push("", "| Check sub-stage | Status | Seconds |", "| --- | --- | ---: |");
+    for (const sub of check.subStages) {
+      lines.push(`| \`${sub.stage}\` | ${sub.status} | ${sub.seconds.toFixed(2)} |`);
+    }
+  }
   const verify = report.stages.find((s) => s.stage === "verify" && s.subStages?.length);
   if (verify) {
     lines.push("", "| Verify sub-stage | Status | Seconds |", "| --- | --- | ---: |");
@@ -188,9 +201,11 @@ function main() {
   if (report.status !== "passed") process.exitCode = 1;
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`bench-pipeline: ${error.message}`);
-  process.exitCode = 1;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`bench-pipeline: ${error.message}`);
+    process.exitCode = 1;
+  }
 }
