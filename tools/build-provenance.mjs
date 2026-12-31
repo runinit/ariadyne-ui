@@ -241,7 +241,12 @@ function enabledStyles(root, features) {
 function appFiles(repoRoot, app, features, specimens) {
   const pkg = app === "dev-specimen" ? "apps/gallery" : `apps/${app}`;
   const mandatory = ["Cargo.toml", "Cargo.lock", `${shared}/Cargo.toml`, `${pkg}/Cargo.toml`];
-  if (app === "docs") mandatory.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
+  if (app === "docs") {
+    mandatory.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
+    if (fs.existsSync(path.join(repoRoot, "apps/docs-embed/src/examples/shape_studio.rs"))) {
+      mandatory.push("apps/docs-embed/src/examples/shape_studio.rs");
+    }
+  }
   for (const name of [`${shared}/build.rs`, `${pkg}/Dioxus.toml`, `${pkg}/build.rs`]) {
     if (fs.existsSync(path.join(repoRoot, name))) mandatory.push(name);
   }

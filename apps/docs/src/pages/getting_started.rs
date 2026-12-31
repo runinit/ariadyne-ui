@@ -25,7 +25,7 @@ use dioxus::prelude::*;
 const CARGO_TOML: &str = r#"[dependencies]
 ariadyne-ui = { git = "https://github.com/runinit/ariadyne-ui", branch = "main" }
 dioxus = { version = "=0.7.10", default-features = false, features = [
-    "minimal", "lib", "devtools", "logger", "web",
+    "minimal", "lib", "web",
 ] }"#;
 
 const STYLES_SNIPPET: &str = r#"use ariadyne_ui::AriadyneStyles;

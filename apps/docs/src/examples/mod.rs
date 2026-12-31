@@ -16,6 +16,7 @@ mod phase6_effects;
 mod phase7_webgl;
 #[path = "../../../docs-embed/src/routing.rs"]
 mod routing;
+#[path = "../../../docs-embed/src/examples/shape_studio.rs"]
 mod shape_studio;
 
 use crate::preview::PreviewConfig;

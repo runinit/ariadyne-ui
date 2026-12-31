@@ -309,3 +309,29 @@ fn presentation_update_decouples_from_specimen_key() {
     assert_eq!(decoded, Some(pres));
     assert_eq!(specimen_key(&initial), key_before);
 }
+
+#[test]
+fn shape_playground_uses_shared_studio_without_inventory() {
+    let config = EmbedConfig {
+        widget: Some("shape-playground".into()),
+        ..Default::default()
+    };
+    let mut dom = VirtualDom::new_with_props(TestHost, TestHostProps { config });
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    for expected in [
+        "v-shape-studio",
+        "Anything but square",
+        "Download SVG",
+        r#"data-slot="shape-artwork""#,
+    ] {
+        assert!(
+            html.contains(expected),
+            "shape-playground missing {expected}"
+        );
+    }
+    assert!(
+        !html.contains("Every silhouette"),
+        "shape-playground must omit the 36-mask inventory"
+    );
+}

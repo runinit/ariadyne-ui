@@ -1,7 +1,7 @@
 //! Shared Shape Studio interactive workbench matching upstream's `.v-shape-studio`.
 //!
-//! Used directly on `/docs/shape` and shared by `apps/docs-embed` for `/docs/shape-artwork`
-//! and the landing page's `shape-playground` widget.
+//! Used directly on `/docs/shape` (via `#[path]` in `apps/docs`) and in `apps/docs-embed`
+//! for the landing page's `shape-playground` widget.
 
 use ariadyne_ui::ui::{
     Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleAppearance,
@@ -145,13 +145,15 @@ fn StudioSlider(
 }
 
 /// Interactive Shape Studio composing twelve living contours, layered artwork, SVG download,
-/// RSX snippet generation, and the 36-mask static inventory.
+/// RSX snippet generation, and an optional 36-mask static inventory.
 #[component]
 pub(crate) fn ShapeStudio(
     #[props(default = "The shape studio")] eyebrow: &'static str,
+    #[props(default = "Choose a contour. Give it depth. Let it breathe.")] subtitle: &'static str,
     #[props(default = true)] initial_filled: bool,
     #[props(default = ShapeArtworkTone::Pink)] initial_tone: ShapeArtworkTone,
     #[props(default = false)] initial_ambient: bool,
+    #[props(default = true)] show_inventory: bool,
 ) -> Element {
     let mut name = use_signal(|| SignatureShape::Daisy12);
     let mut tone = use_signal(|| initial_tone);
@@ -220,7 +222,7 @@ pub(crate) fn ShapeStudio(
                     br {}
                     "A lot of character."
                 }
-                p { "Choose a contour. Give it depth. Let it breathe." }
+                p { "{subtitle}" }
             }
             div { class: "v-shape-studio__desk",
                 div { class: "v-shape-studio__proof",
@@ -280,7 +282,7 @@ pub(crate) fn ShapeStudio(
                                     key: "{css}",
                                     variant: ButtonVariant::Ghost,
                                     aria_label: *label,
-                                    "aria-pressed": if current_tone == *t { "true" } else { "false" },
+                                    aria_pressed: if current_tone == *t { "true" } else { "false" },
                                     onclick: move |_| tone.set(*t),
                                     span { aria_hidden: "true", style: "background:var(--v-{css})" }
                                     small { "{label}" }
@@ -320,14 +322,14 @@ pub(crate) fn ShapeStudio(
                         div { class: "v-shape-studio__motion",
                             Button {
                                 variant: if !ambient() { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                                "aria-pressed": if !ambient() { "true" } else { "false" },
+                                aria_pressed: if !ambient() { "true" } else { "false" },
                                 onclick: move |_| ambient.set(false),
                                 Icon { icon: icons::PAUSE, size: IconSize::Sm }
                                 "Still"
                             }
                             Button {
                                 variant: if ambient() { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
-                                "aria-pressed": if ambient() { "true" } else { "false" },
+                                aria_pressed: if ambient() { "true" } else { "false" },
                                 onclick: move |_| ambient.set(true),
                                 Icon { icon: icons::WIND, size: IconSize::Sm }
                                 "Breathe"
@@ -345,7 +347,7 @@ pub(crate) fn ShapeStudio(
                         key: "{sig.name()}",
                         variant: ButtonVariant::Ghost,
                         aria_label: *label,
-                        "aria-pressed": if current == *sig { "true" } else { "false" },
+                        aria_pressed: if current == *sig { "true" } else { "false" },
                         onclick: move |_| {
                             name.set(*sig);
                             receipt.set(format!(
@@ -468,31 +470,33 @@ pub(crate) fn ShapeStudio(
                     "{receipt}"
                 }
             }
-            Collapsible { appearance: Some(CollapsibleAppearance::Inline),
-                CollapsibleTrigger { "Every silhouette" }
-                CollapsibleContent {
-                    p { class: "v-shape-studio__hint",
-                        "{ShapeName::ALL.len()} original masks, preserved. These are static Shape primitives; the twelve studio contours above can morph together."
-                    }
-                    ScrollArea {
-                        variant: ScrollAreaVariant::Plain,
-                        r#type: ScrollAreaType::Always,
-                        class: "v-shape-studio__inventory",
-                        aria_label: "Original shape inventory",
-                        div { class: "v-shape-studio__masks",
-                            for shape in ShapeName::ALL.iter().copied() {
-                                Button {
-                                    key: "{shape.name()}",
-                                    "data-legacy-shape": shape.name(),
-                                    variant: ButtonVariant::Ghost,
-                                    aria_label: format!("Copy {} shape", shape.name()),
-                                    onclick: move |_| {
-                                        let snippet = format!("Shape {{ name: {} }}", shape_name_rust(shape));
-                                        copy_text_to_clipboard(&snippet);
-                                        receipt.set(format!("Copied {snippet}."));
-                                    },
-                                    Shape { name: shape, style: "width:36px;height:36px" }
-                                    small { "{shape.name()}" }
+            if show_inventory {
+                Collapsible { appearance: Some(CollapsibleAppearance::Inline),
+                    CollapsibleTrigger { "Every silhouette" }
+                    CollapsibleContent {
+                        p { class: "v-shape-studio__hint",
+                            "{ShapeName::ALL.len()} original masks, preserved. These are static Shape primitives; the twelve studio contours above can morph together."
+                        }
+                        ScrollArea {
+                            variant: ScrollAreaVariant::Plain,
+                            r#type: ScrollAreaType::Always,
+                            class: "v-shape-studio__inventory",
+                            aria_label: "Original shape inventory",
+                            div { class: "v-shape-studio__masks",
+                                for shape in ShapeName::ALL.iter().copied() {
+                                    Button {
+                                        key: "{shape.name()}",
+                                        "data-legacy-shape": shape.name(),
+                                        variant: ButtonVariant::Ghost,
+                                        aria_label: format!("Copy {} shape", shape.name()),
+                                        onclick: move |_| {
+                                            let snippet = format!("Shape {{ name: {} }}", shape_name_rust(shape));
+                                            copy_text_to_clipboard(&snippet);
+                                            receipt.set(format!("Copied {snippet}."));
+                                        },
+                                        Shape { name: shape, style: "width:36px;height:36px" }
+                                        small { "{shape.name()}" }
+                                    }
                                 }
                             }
                         }

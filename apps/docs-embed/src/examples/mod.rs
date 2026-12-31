@@ -4,13 +4,21 @@ mod phase4_content_b;
 mod phase5_charts_tools;
 mod phase6_effects;
 mod phase7_webgl;
+mod shape_studio;
 mod workflow_dashboard;
 use crate::config::EmbedConfig;
 use dioxus::prelude::*;
 pub(super) fn render(config: &EmbedConfig) -> Element {
     match config.widget.as_deref() {
         Some("hero-assembly") => phase7_webgl::render_hero_assembly(),
-        Some("shape-playground") => phase7_webgl::render_shape_playground(),
+        Some("shape-playground") => rsx! {
+            shape_studio::ShapeStudio {
+                eyebrow: "Anything but square",
+                subtitle: "Choose a contour. Give it depth. Let it breathe between twelve morphing silhouettes.",
+                initial_ambient: true,
+                show_inventory: false,
+            }
+        },
         Some("atmosphere") => phase7_webgl::render_atmosphere(),
         Some("pigment") => phase7_webgl::render_pigment_bg(),
         Some("workflow-dashboard-chart") => workflow_dashboard::render(config),

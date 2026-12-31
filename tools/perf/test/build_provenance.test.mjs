@@ -29,7 +29,7 @@ function checkout(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
     "Cargo.toml", "Cargo.lock", "docs/inventory.json", "tools/order_embed_css.py", "tools/docs-build.mjs",
-    "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs",
+    "apps/docs-embed/src/config.rs", "apps/docs-embed/src/examples/shape_studio.rs", "apps/docs-embed/src/routing.rs",
     `${shared}/Cargo.toml`, `${shared}/build.rs`, `${shared}/src/ui/button.rs`,
     `${shared}/styles/button.css`, `${shared}/assets/font.woff2`, "apps/docs/build.rs",
     ...apps.flatMap((app) => ["Cargo.toml", "Dioxus.toml", "src/x.rs", "assets/x.css"]
@@ -141,7 +141,8 @@ test("input lists are POSIX sorted, content-addressed, and exclude tests and bui
   const before = computeAppInputDigest(root, "docs");
   const names = before.files.map((f) => f.relPath);
   assert.deepEqual(names, [
-    "Cargo.lock", "Cargo.toml", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs",
+    "Cargo.lock", "Cargo.toml", "apps/docs-embed/src/config.rs",
+    "apps/docs-embed/src/examples/shape_studio.rs", "apps/docs-embed/src/routing.rs",
     "apps/docs/Cargo.toml", "apps/docs/Dioxus.toml",
     "apps/docs/assets/x.css", "apps/docs/build.rs", "apps/docs/src/x.rs",
     `${shared}/Cargo.toml`, `${shared}/assets/font.woff2`, `${shared}/build.rs`,
@@ -165,6 +166,7 @@ for (const [name, changed] of [
   ["apps/docs/src/x.rs", ["docs"]],
   ["docs/inventory.json", ["docs"]],
   ["apps/docs-embed/src/config.rs", ["docs", "docs-embed"]],
+  ["apps/docs-embed/src/examples/shape_studio.rs", ["docs", "docs-embed"]],
   ["apps/docs-embed/src/routing.rs", ["docs", "docs-embed"]],
   ["apps/docs-embed/src/x.rs", ["docs-embed"]],
   ["apps/docs-embed/assets/x.css", ["docs-embed"]],
@@ -442,6 +444,7 @@ for (const [file, affected] of [
   [`${ui}/bar_chart.rs`, ["docs-embed", "gallery"]],
   [`${ui}/shape_scene.rs`, ["docs-embed", "gallery"]],
   ["apps/docs-embed/src/config.rs", ["docs", "docs-embed"]],
+  ["apps/docs-embed/src/examples/shape_studio.rs", ["docs", "docs-embed"]],
   ["apps/docs-embed/src/routing.rs", ["docs", "docs-embed"]],
   ["apps/docs/src/new.rs", ["docs"]],
   ["apps/docs/assets/new.css", ["docs"]],
