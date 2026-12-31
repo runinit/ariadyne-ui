@@ -9843,7 +9843,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-sep[data-slot].-v {width:1px;height:auto;align-self:stretch;margin:0 var(--s-4)}
 
 /* Authored contextual and pseudo-element rules, scoped to component-owned roots. */
-/* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion) and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
+/* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion), restrict mini header span hiding to direct brand children so Button/AnimatedIcon spans inside SidebarTrigger stay visible, and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
 [data-slot="sidebar"] {
   transition:
     width var(--t-element) var(--enter),
@@ -9889,7 +9889,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   animation: v-sidebar-breathe var(--breath) ease-in-out infinite;
 }
 [data-slot="sidebar"].-mini
-  :is(.v-nav__label, .v-nav__group, .v-brand span:not(.v-collapse)) {
+  :is(.v-nav__label, .v-nav__group, .v-brand > span:not(.v-collapse)) {
   display: none;
 }
 [data-slot="sidebar"].-mini .v-brand {

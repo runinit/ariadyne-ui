@@ -2328,6 +2328,10 @@ label:has(input:disabled) { cursor:not-allowed; }
   padding: var(--s-3);
   color: var(--v-text-2);
 }
+
+:where([data-slot="combobox-content"]) {
+  color: var(--popover-foreground);
+}
 .v-cmd[data-slot="command"] {
   background: var(--popover);
   width: min(520px, 100%);
@@ -3257,6 +3261,7 @@ div[data-slot="field-group"] {
 .v-popover {
   z-index: var(--z-popover);
   background: var(--popover);
+  color: var(--popover-foreground);
   border-radius: var(--r-card);
   padding: var(--s-5);
   box-shadow: var(--shadow-float);
@@ -17367,7 +17372,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 [data-slot="sheet-content"] { --sheet-edge:12px; top:12px; bottom:12px; width:calc(100% - 24px); max-height:calc(100dvh - 24px); padding:var(--s-5); }
 }
  }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion) and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
+/* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion), restrict mini header span hiding to direct brand children so Button/AnimatedIcon spans inside SidebarTrigger stay visible, and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
 [data-slot="sidebar"] {
   transition:
     width var(--t-element) var(--enter),
@@ -17413,7 +17418,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   animation: v-sidebar-breathe var(--breath) ease-in-out infinite;
 }
 [data-slot="sidebar"].-mini
-  :is(.v-nav__label, .v-nav__group, .v-brand span:not(.v-collapse)) {
+  :is(.v-nav__label, .v-nav__group, .v-brand > span:not(.v-collapse)) {
   display: none;
 }
 [data-slot="sidebar"].-mini .v-brand {

@@ -386,10 +386,17 @@ fn item_visible(item: &Element) -> bool {
     if let Some(disclosure) =
         item.within(r#"[data-slot="collapsible-content"],[data-slot="accordion-content"]"#)
     {
-        let clip = disclosure.get_bounding_client_rect();
-        let rect = item.get_bounding_client_rect();
-        if rect.bottom() > clip.bottom() + 1.0 || rect.top() < clip.top() - 1.0 {
-            return false;
+        // A top-layer overlay opened from inside a disclosure keeps that DOM ancestor while
+        // visually escaping its clip box; only clip items that stay inside the disclosure layer.
+        let top_layer_inside_disclosure = item
+            .within(r#"[popover="manual"],[data-radix-popper-content-wrapper]"#)
+            .is_some_and(|overlay| disclosure.contains(Some(&overlay)));
+        if !top_layer_inside_disclosure {
+            let clip = disclosure.get_bounding_client_rect();
+            let rect = item.get_bounding_client_rect();
+            if rect.bottom() > clip.bottom() + 1.0 || rect.top() < clip.top() - 1.0 {
+                return false;
+            }
         }
     }
     true
@@ -1265,6 +1272,7 @@ impl Group {
             }
             group.paint(&to, false);
             if then.is_none() {
+                group.phases.borrow_mut().clear();
                 group.land();
             }
         });

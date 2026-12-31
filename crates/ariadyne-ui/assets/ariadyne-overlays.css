@@ -142,6 +142,10 @@
   padding: var(--s-3);
   color: var(--v-text-2);
 }
+
+:where([data-slot="combobox-content"]) {
+  color: var(--popover-foreground);
+}
 .v-cmd[data-slot="command"] {
   background: var(--popover);
   width: min(520px, 100%);
@@ -447,6 +451,7 @@
 .v-popover {
   z-index: var(--z-popover);
   background: var(--popover);
+  color: var(--popover-foreground);
   border-radius: var(--r-card);
   padding: var(--s-5);
   box-shadow: var(--shadow-float);
