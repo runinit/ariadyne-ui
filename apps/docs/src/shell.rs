@@ -13,11 +13,11 @@ use crate::{
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedIcon, AppearanceMenu, Badge, BadgeSize, BadgeVariant, Button, ButtonShape,
-        ButtonSize, ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, IconSize,
-        Kbd, MotionDrawer, ScrollArea, ScrollAreaType, ScrollAreaVariant, Sidebar,
-        SidebarAppearance, SidebarContent, SidebarFooter, SidebarHeader, SidebarLayout,
-        SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel, SidebarTrigger, icons,
+        AnimatedIcon, AppearanceMenu, Button, ButtonShape, ButtonSize, ButtonVariant, Collapsible,
+        CollapsibleContent, CollapsibleTrigger, IconSize, Kbd, MotionDrawer, ScrollArea,
+        ScrollAreaType, ScrollAreaVariant, Sidebar, SidebarAppearance, SidebarContent,
+        SidebarFooter, SidebarHeader, SidebarLayout, SidebarMenuBadge, SidebarMenuButton,
+        SidebarMenuLabel, SidebarTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -256,21 +256,24 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
 }
 
 #[component]
-fn MobileSidebar(close: Callback<()>) -> Element {
-    let live_count = done_count();
-    let total = total_count();
+fn MobileSidebar(close: Callback<()>, on_search: Callback<()>) -> Element {
     rsx! {
         Sidebar {
             layout: SidebarLayout::Container,
             appearance: SidebarAppearance::Drawer,
             open: true,
             class: "docs-mobile-sidebar",
-            div { class: "docs-rail-settings",
-                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                    "{live_count} / {total} live"
+            div { class: "docs-search-row",
+                Button {
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Sm,
+                    shape: ButtonShape::Card,
+                    class: "docs-search-launch",
+                    aria_label: Some("Search components"),
+                    onclick: move |_| on_search.call(()),
+                    AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
+                    span { class: "docs-search-label", "Search library" }
                 }
-                AppearanceMenu { compact:true }
-                DocsMotionPanel { label: "Motion" }
             }
             ScrollArea {
                 class: "docs-mobile-drawer-scroll",
@@ -278,19 +281,11 @@ fn MobileSidebar(close: Callback<()>) -> Element {
                 variant: ScrollAreaVariant::Plain,
                 NavigationTree { on_select: close }
             }
-            SidebarFooter {
-                Button {
-                    variant: ButtonVariant::Ghost,
-                    size: ButtonSize::Sm,
-                    full_width: true,
-                    r#as: move |slot: Slot| {
-                        route_slot(
-                            Route::GettingStarted {},
-                            slot,
-                            Some(close),
-                        )
-                    },
-                    "Getting started guide"
+            SidebarFooter { class: "docs-navigation-footer",
+                div { class: "docs-rail-settings", aria_label: "Display settings",
+                    ThemeControl { show_label: true, label: Some("Theme".to_string()) }
+                    AppearanceMenu { compact: false }
+                    DocsMotionPanel { label: "Motion", icon_only: false }
                 }
             }
         }
@@ -440,6 +435,11 @@ pub(crate) fn DocsLayout() -> Element {
     let mut mobile_open = use_signal(|| false);
     let search = use_docs_search();
     let close = use_callback(move |()| mobile_open.set(false));
+    let mut search_after_close = use_hook(|| CopyValue::new(false));
+    let on_mobile_search = use_callback(move |()| {
+        search_after_close.set(true);
+        mobile_open.set(false);
+    });
     let desktop_home_href = route_href(&Route::Landing {});
     let mobile_home_href = desktop_home_href.clone();
 
@@ -701,7 +701,23 @@ pub(crate) fn DocsLayout() -> Element {
                     ThemeControl { show_label: false }
                     MotionDrawer {
                         title:"Browse components", trigger_label:"Browse", close_label:"Close navigation",
-                        width:Some(350.0), open:mobile_open, on_open_change:move |v| mobile_open.set(v),
+                        width:Some(340.0), open:mobile_open, on_open_change:move |v| mobile_open.set(v),
+                        on_close_auto_focus: move |event: ariadyne_ui::ui::MotionDrawerEvent| {
+                            if search_after_close.replace(false) {
+                                // Return focus now so Search remembers Browse as its opener.
+                                // The drawer's deferred restore would steal focus from the input.
+                                event.prevent_default();
+                                #[cfg(target_arch = "wasm32")]
+                                if let Some(browse) = web_sys::window()
+                                    .and_then(|window| window.document())
+                                    .and_then(|doc| doc.get_element_by_id("docs-mobile-browse"))
+                                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                                {
+                                    ariadyne_ui::motion::restore_focus(&browse);
+                                }
+                                search.open_search();
+                            }
+                        },
                         trigger: move |slot:Slot| rsx! {
                             Button { id:"docs-mobile-browse", size: ButtonSize::Sm, variant: ButtonVariant::Secondary,
                                 aria_label:"Browse components", attributes:slot.attributes,
@@ -709,7 +725,7 @@ pub(crate) fn DocsLayout() -> Element {
                                 "Browse"
                             }
                         },
-                        MobileSidebar { close }
+                        MobileSidebar { close, on_search: on_mobile_search }
                     }
                 }
             }

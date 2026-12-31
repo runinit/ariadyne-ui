@@ -68,8 +68,8 @@ impl RadioGroupOrientation {
     }
 }
 
-#[derive(Clone, Copy)]
-struct RadioGroupContext {
+#[derive(Clone, Copy, PartialEq)]
+struct RadioGroupStyle {
     appearance: Option<RadioGroupAppearance>,
     pictographic: bool,
     shape: SelectorShape,
@@ -77,14 +77,19 @@ struct RadioGroupContext {
     size: Option<SelectorSize>,
     indicator: SelectorIndicator,
     show_indicator: bool,
+}
+
+#[derive(Clone, Copy)]
+struct RadioGroupContext {
+    style: Memo<RadioGroupStyle>,
     disabled: ReadSignal<bool>,
-    required: bool,
+    required: Memo<bool>,
     name: Signal<Option<String>>,
     form: Signal<Option<String>>,
     in_form: Memo<bool>,
-    orientation: Option<RadioGroupOrientation>,
+    orientation: Memo<Option<RadioGroupOrientation>>,
     dir: Memo<Direction>,
-    roving_loop: bool,
+    roving_loop: Memo<bool>,
     selected: Memo<Option<String>>,
     select_value: Callback<String>,
     root_el: Signal<Option<HtmlElement>>,
@@ -253,6 +258,19 @@ pub fn RadioGroup(
     let resolved_dir = resolve_direction(dir, use_direction());
     let dir = use_memo(use_reactive(&resolved_dir, |dir| dir));
     let pictographic_group = pictographic && appearance.is_none();
+    let group_style = RadioGroupStyle {
+        appearance,
+        pictographic: pictographic_group,
+        shape,
+        tone,
+        size,
+        indicator,
+        show_indicator,
+    };
+    let style_memo = use_memo(use_reactive(&group_style, |s| s));
+    let required_memo = use_memo(use_reactive(&required, |r| r));
+    let orientation_memo = use_memo(use_reactive(&orientation, |o| o));
+    let roving_loop_memo = use_memo(use_reactive(&roving_loop, |l| l));
     let (selected, set_selected, reset) =
         crate::controlled::use_controlled_resettable(value, default_value, on_value_change);
     let select_value = use_callback(move |next: String| {
@@ -287,21 +305,15 @@ pub fn RadioGroup(
     let mut is_click_focus = use_signal(|| false);
 
     use_context_provider(|| RadioGroupContext {
-        appearance,
-        pictographic: pictographic_group,
-        shape,
-        tone,
-        size,
-        indicator,
-        show_indicator,
+        style: style_memo,
         disabled,
-        required,
+        required: required_memo,
         name: name_sig,
         form: form_sig,
         in_form,
-        orientation,
+        orientation: orientation_memo,
         dir,
-        roving_loop,
+        roving_loop: roving_loop_memo,
         selected,
         select_value,
         root_el,
@@ -470,17 +482,18 @@ pub fn RadioGroupItem(
 
     let is_disabled = (ctx.disabled)() || disabled();
     let blocked = move || *ctx.disabled.peek() || *disabled.peek();
-    let effective_appearance = appearance.or(ctx.appearance);
-    let icon = effective_appearance.is_none() && pictographic.unwrap_or(ctx.pictographic);
-    let selected_shape = shape.unwrap_or(ctx.shape);
-    let selected_tone = tone.unwrap_or(ctx.tone);
-    let effective_size = size.or(ctx.size).unwrap_or(if icon {
+    let group_style = (ctx.style)();
+    let effective_appearance = appearance.or(group_style.appearance);
+    let icon = effective_appearance.is_none() && pictographic.unwrap_or(group_style.pictographic);
+    let selected_shape = shape.unwrap_or(group_style.shape);
+    let selected_tone = tone.unwrap_or(group_style.tone);
+    let effective_size = size.or(group_style.size).unwrap_or(if icon {
         SelectorSize::Px(16.0)
     } else {
         SelectorSize::Default
     });
-    let effective_indicator = indicator.unwrap_or(ctx.indicator);
-    let effective_show_indicator = show_indicator.unwrap_or(ctx.show_indicator);
+    let effective_indicator = indicator.unwrap_or(group_style.indicator);
+    let effective_show_indicator = show_indicator.unwrap_or(group_style.show_indicator);
 
     let item_value = value.clone();
     let checked = (ctx.selected)().as_deref() == Some(item_value.as_str());
@@ -544,7 +557,7 @@ pub fn RadioGroupItem(
         tabindex: if is_tab_stop { 0 } else { -1 },
         "aria-checked": if checked { "true" } else { "false" },
         "data-state": if checked { "checked" } else { "unchecked" },
-        "data-orientation": ctx.orientation.map(RadioGroupOrientation::name),
+        "data-orientation": (ctx.orientation)().map(RadioGroupOrientation::name),
         "data-disabled": is_disabled.then_some("true"),
         disabled: is_disabled,
         "data-radix-collection-item": "",
@@ -619,9 +632,14 @@ pub fn RadioGroupItem(
                 return;
             };
             let enabled: Vec<bool> = radios.iter().map(|el| !is_radio_disabled(el)).collect();
-            let Some(next_idx) =
-                next_radio_index(current, &enabled, kname, ctx.orientation, *ctx.dir.peek(), ctx.roving_loop)
-            else {
+            let Some(next_idx) = next_radio_index(
+                current,
+                &enabled,
+                kname,
+                *ctx.orientation.peek(),
+                *ctx.dir.peek(),
+                *ctx.roving_loop.peek(),
+            ) else {
                 return;
             };
             event.prevent_default();
@@ -689,7 +707,7 @@ pub fn RadioGroupItem(
                 name: form_name,
                 form: form_id,
                 value: value,
-                required: ctx.required,
+                required: (ctx.required)(),
                 disabled: is_disabled,
                 checked: checked,
                 initial_checked: cfg!(target_arch = "wasm32").then_some(checked),

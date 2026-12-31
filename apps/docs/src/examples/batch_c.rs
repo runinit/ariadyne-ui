@@ -2,31 +2,34 @@
 //! for batch C (10 components: dropzone, questionnaire, breadcrumb, carousel, dock,
 //! living-link, pagination, reading-trail, sidebar, scroll-area).
 
+mod paired_scroll_areas;
+
 use super::{ComponentGuide, ExtraControl};
 use crate::preview::PreviewConfig;
 use ariadyne_ui::{
     Slot,
     ui::{
-        Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
+        Align, Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
         BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Button,
-        ButtonOpeningVariant, ButtonSize, ButtonType, ButtonVariant, Carousel, CarouselContent,
-        CarouselDot, CarouselDots, CarouselItem, CarouselNavigation, CarouselNext,
-        CarouselPresentation, CarouselPrevious, ControlRadius, Dock, DockItem, DockVariant,
-        DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
-        DropdownMenuTrigger, Dropzone, DropzoneFile, DropzoneRejection, DropzoneVariant,
-        FieldAppearance, Icon, IconSize, Input, LivingLink, LivingLinkDirection, LivingLinkTone,
-        LivingLinkTreatment, MotionDrawer, MotionDrawerSide, MotionDrawerVariant, Pagination,
-        PaginationAppearance, Questionnaire, QuestionnaireOption, QuestionnaireOptionBody,
-        QuestionnaireOptions, QuestionnairePresentation, QuestionnaireProgress,
-        QuestionnaireQuestion, ReadingTrail, ReadingTrailItem, ReadingTrailPresentation,
-        ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation, ScrollbarVariant,
-        SelectorIndicator, SelectorShape, SelectorSize, SelectorTone, ShapeArtwork,
-        ShapeArtworkTone, ShapeMorph, Sidebar, SidebarAppearance, SidebarContent, SidebarFooter,
-        SidebarGroupLabel, SidebarHeader, SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel,
-        SidebarTrigger, SignatureShape, icons,
+        ButtonOpeningVariant, ButtonSize, ButtonType, ButtonVariant, Card, CardDescription,
+        CardTitle, Carousel, CarouselContent, CarouselDot, CarouselDots, CarouselItem,
+        CarouselNavigation, CarouselNext, CarouselPresentation, CarouselPrevious, ControlRadius,
+        Dock, DockItem, DockVariant, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+        DropdownMenuLabel, DropdownMenuTrigger, Dropzone, DropzoneFile, DropzoneRejection,
+        DropzoneVariant, FieldAppearance, Icon, IconSize, Input, LivingLink, LivingLinkDirection,
+        LivingLinkTone, LivingLinkTreatment, MotionDrawer, MotionDrawerSide, MotionDrawerVariant,
+        Pagination, PaginationAppearance, Questionnaire, QuestionnaireOption,
+        QuestionnaireOptionBody, QuestionnaireOptions, QuestionnairePresentation,
+        QuestionnaireProgress, QuestionnaireQuestion, ReadingTrail, ReadingTrailItem,
+        ReadingTrailPresentation, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
+        ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize, SelectorTone,
+        ShapeArtwork, ShapeArtworkTone, ShapeMorph, Sidebar, SidebarAppearance, SidebarContent,
+        SidebarFooter, SidebarGroupLabel, SidebarHeader, SidebarMenuBadge, SidebarMenuButton,
+        SidebarMenuLabel, SidebarTrigger, SignatureShape, Slider, SliderRange, icons,
     },
 };
 use dioxus::prelude::*;
+use paired_scroll_areas::PairedScrollAreas;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_DEMO_SEQ: AtomicUsize = AtomicUsize::new(1);
@@ -250,7 +253,7 @@ const LIVING_LINK_GUIDE: ComponentGuide = ComponentGuide {
         ExtraControl {
             key: "appearance",
             label: "Arrow",
-            options: &["up-right", "forward"],
+            options: &["forward", "up-right"],
         },
         ExtraControl {
             key: "secondary",
@@ -398,12 +401,12 @@ const SCROLL_AREA_GUIDE: ComponentGuide = ComponentGuide {
         ExtraControl {
             key: "tone",
             label: "Color",
-            options: &["default", "blue", "pink", "olive"],
+            options: &["grove", "rose", "sky", "default", "blue", "pink", "olive"],
         },
         ExtraControl {
             key: "secondary",
             label: "Axis",
-            options: &["vertical", "horizontal"],
+            options: &["paired", "vertical", "horizontal", "both"],
         },
     ],
     usage: &[
@@ -496,7 +499,8 @@ fn dropzone_variant(value: &str) -> DropzoneVariant {
 
 #[component]
 fn DropzoneDemo(config: PreviewConfig, compact: bool) -> Element {
-    let mut receipt = use_signal(|| "No files selected yet.".to_string());
+    let mut receipt =
+        use_signal(|| "Files stay in this local example. Nothing is uploaded.".to_string());
     let variant = dropzone_variant(&config.variant);
     let mode = config.extra("appearance");
     let multiple = mode != "single";
@@ -525,7 +529,7 @@ fn DropzoneDemo(config: PreviewConfig, compact: bool) -> Element {
     });
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:520px;min-width:0",
+        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:480px;min-width:0",
             Dropzone {
                 variant,
                 accept,
@@ -923,6 +927,7 @@ fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
                             "Back"
                         }
                     }
+                    // Keep Next and Submit in separate branches so switching layouts cannot reuse a dropped click handler.
                     if is_journey && step() == 0 {
                         Button {
                             variant: ButtonVariant::Secondary,
@@ -931,7 +936,8 @@ fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
                             "Next question"
                             Icon { icon: icons::ARROW_RIGHT, size: IconSize::Sm }
                         }
-                    } else {
+                    }
+                    if !is_journey || step() != 0 {
                         Button {
                             variant: ButtonVariant::Accent,
                             r#type: ButtonType::Submit,
@@ -983,6 +989,11 @@ fn questionnaire_code(config: &PreviewConfig) -> String {
         "yellow" => "SelectorTone::Yellow",
         _ => "SelectorTone::Pink",
     };
+    let rhythm_tone = if tone == "SelectorTone::Pink" {
+        "SelectorTone::Blue"
+    } else {
+        tone
+    };
     let shape = match config.extra("appearance") {
         "circle" => "SelectorShape::Circle",
         "rounded" => "SelectorShape::Rounded",
@@ -1008,36 +1019,163 @@ fn questionnaire_code(config: &PreviewConfig) -> String {
         .unwrap_or_default();
 
     format!(
-        r#"let mut rhythm = use_signal(|| Some("daily".to_string()));
+        r#"let presentation = {pres};
+let journey = presentation == QuestionnairePresentation::Journey;
+let mut beginning = use_signal(|| None::<String>);
+let mut rhythm = use_signal(|| None::<String>);
+let mut step = use_signal(|| 0);
+let mut saved = use_signal(String::new);
+let mut beginning_legend = use_signal(|| None::<std::rc::Rc<MountedData>>);
+let mut rhythm_legend = use_signal(|| None::<std::rc::Rc<MountedData>>);
+let mut focus_question = use_signal(|| None);
+let answered = usize::from(beginning().is_some()) + usize::from(rhythm().is_some());
+let hide_beginning = journey && step() != 0;
+let hide_rhythm = journey && step() != 1;
+
+use_effect(move || {{
+    let Some(question) = focus_question() else {{ return }};
+    focus_question.set(None);
+    let legend = if question == 0 {{ beginning_legend() }} else {{ rhythm_legend() }};
+    if let Some(legend) = legend {{
+        spawn(async move {{
+            let _ = legend.set_focus(true).await;
+        }});
+    }}
+}});
+
 rsx! {{
-    Questionnaire {{
-        presentation: {pres},{radius_line}
-        QuestionnaireProgress {{ value: 1.0, total: 2.0 }}
-        QuestionnaireQuestion {{
-            legend {{ "Working rhythm" }}
-            QuestionnaireOptions {{
-                aria_label: "Working rhythm",
-                selector_shape: {shape},
-                selector_tone: {tone},
-                selector_size: {size},
-                selector_indicator: {indicator},
-                value: rhythm,
-                on_value_change: move |next| rhythm.set(next),
-                QuestionnaireOption {{
-                    value: "daily",
-                    QuestionnaireOptionBody {{
-                        b {{ "Daily" }}
-                        small {{ "Short morning note" }}
+    form {{
+        class: "v-questionnaire-example",
+        onsubmit: move |event: FormEvent| {{
+            event.prevent_default();
+            if let (Some(first), Some(second)) = (beginning(), rhythm()) {{
+                let plan = match first.as_str() {{
+                    "plan" => "A clear plan",
+                    "try" => "A small experiment",
+                    _ => "A good question",
+                }};
+                let cadence = if second == "daily" {{ "Every day" }} else {{ "Every week" }};
+                saved.set(format!("{{plan}} · {{cadence}}. Kept in this example only."));
+            }}
+        }},
+        Questionnaire {{
+            presentation: presentation,{radius_line}
+            QuestionnaireProgress {{ value: answered as f64, total: 2.0 }}
+            // Keep both groups mounted so their answers survive Back and mode changes.
+            div {{ class: "v-questionnaire-example__questions",
+                QuestionnaireQuestion {{
+                    hidden: hide_beginning.then_some(true),
+                    inert: hide_beginning.then_some(true),
+                    legend {{
+                        tabindex: "-1",
+                        onmounted: move |event: MountedEvent| beginning_legend.set(Some(event.data())),
+                        "Where should we begin?"
+                    }}
+                    QuestionnaireOptions {{
+                        aria_label: "Where should we begin?",
+                        selector_shape: {shape},
+                        selector_tone: {tone},
+                        selector_size: {size},
+                        selector_indicator: {indicator},
+                        value: beginning,
+                        on_value_change: move |next| {{
+                            beginning.set(next);
+                            saved.set(String::new());
+                        }},
+                        QuestionnaireOption {{
+                            value: "plan",
+                            QuestionnaireOptionBody {{ "Make a little room" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "try",
+                            QuestionnaireOptionBody {{ "Try something small" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "explore",
+                            QuestionnaireOptionBody {{ "Follow a good question" }}
+                        }}
                     }}
                 }}
-                QuestionnaireOption {{
-                    value: "weekly",
-                    QuestionnaireOptionBody {{
-                        b {{ "Weekly" }}
-                        small {{ "Calm Friday summary" }}
+                QuestionnaireQuestion {{
+                    hidden: hide_rhythm.then_some(true),
+                    inert: hide_rhythm.then_some(true),
+                    legend {{
+                        tabindex: "-1",
+                        onmounted: move |event: MountedEvent| rhythm_legend.set(Some(event.data())),
+                        "What rhythm feels right?"
+                    }}
+                    QuestionnaireOptions {{
+                        aria_label: "What rhythm feels right?",
+                        selector_shape: {shape},
+                        selector_tone: {rhythm_tone},
+                        selector_size: {size},
+                        selector_indicator: {indicator},
+                        value: rhythm,
+                        on_value_change: move |next| {{
+                            rhythm.set(next);
+                            saved.set(String::new());
+                        }},
+                        QuestionnaireOption {{
+                            value: "daily",
+                            QuestionnaireOptionBody {{ "Every day" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "weekly",
+                            QuestionnaireOptionBody {{ "Every week" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "managed",
+                            disabled: true,
+                            QuestionnaireOptionBody {{ "Workspace schedule" }}
+                        }}
                     }}
                 }}
             }}
+            footer {{ class: "v-questionnaire-example__footer",
+                if journey {{
+                    Button {{
+                        variant: ButtonVariant::Ghost,
+                        disabled: step() == 0,
+                        onclick: move |_| {{
+                            step.set(0);
+                            focus_question.set(Some(0));
+                        }},
+                        "Back"
+                    }}
+                }}
+                if journey && step() == 0 {{
+                    Button {{
+                        variant: ButtonVariant::Secondary,
+                        disabled: beginning().is_none(),
+                        onclick: move |_| {{
+                            step.set(1);
+                            focus_question.set(Some(1));
+                        }},
+                        "Next question"
+                    }}
+                }}
+                if !journey || step() != 0 {{
+                    Button {{
+                        variant: ButtonVariant::Accent,
+                        r#type: ButtonType::Submit,
+                        disabled: answered != 2,
+                        "Save my plan"
+                    }}
+                }}
+                Button {{
+                    variant: ButtonVariant::Ghost,
+                    r#type: ButtonType::Reset,
+                    onclick: move |_| {{
+                        beginning.set(None);
+                        rhythm.set(None);
+                        saved.set(String::new());
+                        step.set(0);
+                        focus_question.set(Some(0));
+                    }},
+                    "Start again"
+                }}
+            }}
+            p {{ role: "status", "{{saved}}" }}
         }}
     }}
 }}"#
@@ -1122,6 +1260,7 @@ fn BreadcrumbDemo(config: PreviewConfig, compact: bool) -> Element {
                                 },
                             }
                             DropdownMenuContent {
+                                align: Align::Start,
                                 DropdownMenuLabel { "Earlier in this path" }
                                 for (idx, name) in FOLDERS.iter().take(current_depth - 1).enumerate() {
                                     DropdownMenuItem {
@@ -1273,7 +1412,17 @@ fn breadcrumb_code(config: &PreviewConfig) -> String {
     Breadcrumb {{ presentation: {pres},
         BreadcrumbBack {{ aria_label: "Go to Projects" }}
         BreadcrumbList {{
-            BreadcrumbItem {{ BreadcrumbEllipsis {{}} }}
+            BreadcrumbItem {{
+                DropdownMenu {{
+                    DropdownMenuTrigger {{ aria_label: "Show ancestors", BreadcrumbEllipsis {{}} }}
+                    DropdownMenuContent {{
+                        align: Align::Start,
+                        DropdownMenuLabel {{ "Earlier in this path" }}
+                        DropdownMenuItem {{ "Library" }}
+                        DropdownMenuItem {{ "Projects" }}
+                    }}
+                }}
+            }}
             {sep}
             BreadcrumbItem {{
                 BreadcrumbLink {{ href: "#projects", "Projects" }}
@@ -1618,9 +1767,9 @@ fn dock_item_size(value: &str, compact: bool) -> f64 {
         return 32.0;
     }
     match value {
-        "sm" => 36.0,
-        "lg" => 56.0,
-        _ => 44.0,
+        "sm" => 42.0,
+        "lg" => 62.0,
+        _ => 52.0,
     }
 }
 
@@ -1628,111 +1777,124 @@ fn dock_magnification(value: &str) -> f64 {
     match value {
         "subtle" => 1.25,
         "none" => 1.0,
-        _ => 1.55,
+        _ => 1.65,
     }
 }
 
-fn build_dock_items(on_receipt: Callback<String>, compact: bool) -> Vec<DockItem> {
-    let mut items = vec![
-        DockItem {
-            value: "focus".to_string(),
-            label: "Focus".to_string(),
-            icon: rsx! { Icon { icon: icons::SPARKLES, feedback: false, "aria-hidden": "true" } },
-            disabled: false,
-            badge: None,
-            on_select: Some(Callback::new(move |_| {
-                on_receipt.call("Focus is open.".to_string());
-            })),
-        },
-        DockItem {
-            value: "work".to_string(),
-            label: "Work".to_string(),
-            icon: rsx! { Icon { icon: icons::BRIEFCASE, feedback: false, "aria-hidden": "true" } },
-            disabled: false,
-            badge: None,
-            on_select: Some(Callback::new(move |_| {
-                on_receipt.call("Work is open.".to_string());
-            })),
-        },
-        DockItem {
-            value: "memory".to_string(),
-            label: "Memory".to_string(),
-            icon: rsx! { Icon { icon: icons::BRAIN, feedback: false, "aria-hidden": "true" } },
-            disabled: false,
-            badge: Some(rsx! { "4" }),
-            on_select: Some(Callback::new(move |_| {
-                on_receipt.call("Memory is open.".to_string());
-            })),
-        },
-        DockItem {
-            value: "settings".to_string(),
-            label: "Settings".to_string(),
-            icon: rsx! { Icon { icon: icons::SETTINGS_2, feedback: false, "aria-hidden": "true" } },
-            disabled: false,
-            badge: None,
-            on_select: Some(Callback::new(move |_| {
-                on_receipt.call("Settings is open.".to_string());
-            })),
-        },
-    ];
-    if !compact {
-        items.insert(
-            2,
-            DockItem {
-                value: "automations".to_string(),
-                label: "Automations".to_string(),
-                icon: rsx! { Icon { icon: icons::BOT, feedback: false, "aria-hidden": "true" } },
-                disabled: true,
-                badge: None,
-                on_select: Some(Callback::new(move |_| {
-                    on_receipt.call("Automations is open.".to_string());
-                })),
-            },
-        );
-    }
-    items
-}
+const DOCK_DESTINATIONS: &[(&str, &str, &str)] = &[
+    (
+        "focus",
+        "Focus",
+        "Keep one live thread in view and let everything else wait.",
+    ),
+    (
+        "work",
+        "Work",
+        "See current tasks, their owners and the next useful action.",
+    ),
+    (
+        "automations",
+        "Automations",
+        "Scheduled work is unavailable in this local specimen.",
+    ),
+    ("memory", "Memory", "Return to four ideas you kept close."),
+    (
+        "settings",
+        "Settings",
+        "Tune this workspace without leaving the current context.",
+    ),
+];
 
 #[component]
 fn DockDemo(config: PreviewConfig, compact: bool) -> Element {
     let mut active = use_signal(|| "focus".to_string());
-    let mut receipt = use_signal(|| "Focus is open.".to_string());
     let variant = dock_variant(&config.variant);
-    let item_size = dock_item_size(&config.size, compact);
-    let magnification = dock_magnification(config.extra("appearance"));
+    let preset_size = dock_item_size(&config.size, compact);
+    let preset_magnification = dock_magnification(config.extra("appearance"));
+    let mut item_size = use_signal(|| preset_size);
+    let mut magnification = use_signal(|| preset_magnification);
+    use_effect(use_reactive(&preset_size, move |next| item_size.set(next)));
+    use_effect(use_reactive(&preset_magnification, move |next| {
+        magnification.set(next)
+    }));
 
-    let on_receipt = use_callback(move |next: String| {
-        receipt.set(next);
-    });
-    let on_value_change = use_callback(move |next: String| {
-        active.set(next);
-    });
-
-    let align = if variant == DockVariant::Rail {
-        "align-items:start"
+    let destination_icons = [
+        icons::SPARKLES,
+        icons::BRIEFCASE,
+        icons::BOT,
+        icons::BRAIN,
+        icons::SETTINGS_2,
+    ];
+    let selected = active();
+    let (_, label, detail) = DOCK_DESTINATIONS
+        .iter()
+        .copied()
+        .find(|(key, _, _)| *key == selected.as_str())
+        .unwrap_or(DOCK_DESTINATIONS[0]);
+    let items = DOCK_DESTINATIONS
+        .iter()
+        .zip(destination_icons)
+        .filter(|((key, _, _), _)| !compact || *key != "automations")
+        .map(|(&(key, label, _), icon)| DockItem {
+            value: key.to_string(),
+            label: label.to_string(),
+            icon: rsx! { Icon { icon, feedback: false, "aria-hidden": "true" } },
+            disabled: key == "automations",
+            badge: (key == "memory").then(|| rsx! { "4" }),
+            on_select: None,
+        })
+        .collect::<Vec<_>>();
+    let layout = if variant == DockVariant::Rail {
+        "grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start"
     } else {
-        "align-items:center"
+        "grid-template-columns:minmax(0,1fr);justify-items:center"
     };
+    let min_height = if compact { "0" } else { "350px" };
+    let panel_order = if variant == DockVariant::Rail { 1 } else { -1 };
+    let size = item_size();
+    let mag = magnification();
 
     rsx! {
-        div { style: "display:flex;flex-direction:column;{align};gap:var(--s-3);width:100%;max-width:460px;min-width:0",
-            div { style: "max-width:100%;min-width:0",
+        div { style: "display:grid;gap:var(--s-5);width:100%;min-width:0",
+            div { style: "display:grid;align-content:space-between;gap:var(--s-5);min-height:{min_height};padding:clamp(12px,3vw,28px);border-radius:var(--r-card);background:radial-gradient(circle at 18% 15%,var(--v-pink-soft),transparent 42%),var(--v-beige);{layout}",
                 Dock {
-                    items: build_dock_items(on_receipt, compact),
+                    items,
                     variant,
                     value: active,
-                    on_value_change,
-                    item_size,
-                    magnification,
-                    aria_label: "Workspace dock",
+                    on_value_change: move |next| active.set(next),
+                    item_size: size,
+                    magnification: mag,
+                    aria_label: "ARIADYNE workspace",
+                }
+                section { aria_label: "Open workspace", style: "order:{panel_order};display:grid;align-content:center;gap:var(--s-2);width:min(100%,560px);min-width:0;padding:var(--s-5);border-radius:var(--r-card);border:1px solid var(--v-border);background:var(--v-paper);box-sizing:border-box",
+                    span { style: "font-size:var(--fs-caps);color:var(--v-text-2)", "ARIADYNE / LOCAL" }
+                    h3 { style: "margin:0;font-size:var(--fs-section)", "{label}" }
+                    if !compact {
+                        p { style: "margin:0;color:var(--v-text-2)", "{detail}" }
+                    }
+                    p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)", "{label} is open." }
                 }
             }
             if !compact {
-                p {
-                    role: "status",
-                    "aria-live": "polite",
-                    style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "{receipt}"
+                div { role: "group", aria_label: "Dock controls", style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:var(--s-5);width:min(100%,540px)",
+                    div {
+                        p { "Item size: {size:.0}px" }
+                        Slider {
+                            range: SliderRange::new(32.0, 72.0).with_step(2.0),
+                            value: vec![size],
+                            thumb_label: Some("Item size".into()),
+                            on_value_change: move |next: Vec<f64>| item_size.set(next[0]),
+                        }
+                    }
+                    div {
+                        p { "Magnification: {mag:.2}×" }
+                        Slider {
+                            range: SliderRange::new(1.0, 2.0).with_step(0.05),
+                            value: vec![mag],
+                            thumb_label: Some("Magnification".into()),
+                            on_value_change: move |next: Vec<f64>| magnification.set(next[0]),
+                        }
+                    }
                 }
             }
         }
@@ -1749,15 +1911,46 @@ fn dock_code(config: &PreviewConfig) -> String {
     let mag = dock_magnification(config.extra("appearance"));
     format!(
         r#"let mut active = use_signal(|| "focus".to_string());
+let mut magnification = use_signal(|| {mag:.2});
+let mut item_size = use_signal(|| {item_size:.1});
+let items = [("focus", "Focus", icons::SPARKLES), ("work", "Work", icons::BRIEFCASE)]
+    .into_iter()
+    .map(|(value, label, icon)| DockItem {{
+        value: value.to_owned(),
+        label: label.to_owned(),
+        icon: rsx! {{ Icon {{ icon, feedback: false, aria_hidden: "true" }} }},
+        disabled: false,
+        badge: None,
+        on_select: None,
+    }})
+    .collect::<Vec<_>>();
+let workspace = if active() == "work" {{ "Work" }} else {{ "Focus" }};
+
 rsx! {{
+    section {{ aria_label: "Open workspace",
+        h3 {{ "{{workspace}}" }}
+        p {{ role: "status", "{{workspace}} is open." }}
+    }}
     Dock {{
         items,
         variant: {variant},
         value: active,
         on_value_change: move |next| active.set(next),
-        item_size: {item_size:.1},
-        magnification: {mag:.2},
-        aria_label: "Workspace dock",
+        item_size: item_size(),
+        magnification: magnification(),
+        aria_label: "ARIADYNE workspace",
+    }}
+    Slider {{
+        range: SliderRange::new(32.0, 72.0).with_step(2.0),
+        value: vec![item_size()],
+        thumb_label: Some("Item size".into()),
+        on_value_change: move |next: Vec<f64>| item_size.set(next[0]),
+    }}
+    Slider {{
+        range: SliderRange::new(1.0, 2.0).with_step(0.05),
+        value: vec![magnification()],
+        thumb_label: Some("Magnification".into()),
+        on_value_change: move |next: Vec<f64>| magnification.set(next[0]),
     }}
 }}"#
     )
@@ -1789,8 +1982,8 @@ fn link_tone(value: &str) -> LivingLinkTone {
 
 fn link_direction(value: &str) -> LivingLinkDirection {
     match value {
-        "forward" => LivingLinkDirection::Forward,
-        _ => LivingLinkDirection::UpRight,
+        "up-right" => LivingLinkDirection::UpRight,
+        _ => LivingLinkDirection::Forward,
     }
 }
 
@@ -1802,32 +1995,33 @@ fn LivingLinkDemo(config: PreviewConfig, compact: bool) -> Element {
     let direction = link_direction(config.extra("appearance"));
     let disabled = config.extra("secondary") == "disabled";
 
-    let label = if direction == LivingLinkDirection::Forward {
-        "Next chapter"
-    } else {
-        "Read the essay"
-    };
+    let destination = use_hook(|| next_demo_id("living-link-thought"));
+    let href = format!("#{destination}");
 
     rsx! {
-        div { style: "display:grid;justify-items:center;gap:var(--s-2);min-width:0",
-            LivingLink {
-                href: "#living-link-demo",
-                treatment,
-                tone,
-                direction,
-                disabled,
-                onclick: move |e: MouseEvent| {
-                    e.prevent_default();
-                    clicks.set(clicks() + 1);
-                },
-                "{label}"
-            }
-            if !compact && clicks() > 0 {
-                span {
-                    role: "status",
-                    style: "font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "Activated {clicks()} time(s)"
+        div { style: "display:grid;justify-items:start;gap:var(--s-5);width:100%;min-width:0",
+            p { style: "margin:0;font-family:var(--font-display);font-size:var(--fs-title);line-height:1.6",
+                "Small details make a place feel alive. "
+                LivingLink {
+                    href: href.clone(),
+                    treatment,
+                    tone,
+                    direction,
+                    disabled,
+                    onclick: move |_| clicks.set(clicks() + 1),
+                    "Follow this thought"
                 }
+            }
+            if !compact {
+                LivingLink { href, disabled: true, "Next chapter, coming soon" }
+                p { id: "{destination}", tabindex: "-1", style: "margin:0;padding:var(--s-4);border-radius:var(--r-md);background:var(--v-beige);color:var(--v-text-2)",
+                    "You arrived at the thought: a link should always lead somewhere real."
+                }
+                if clicks() > 0 {
+                    span { role: "status", "Activated {clicks()} time(s)" }
+                }
+            } else {
+                p { id: "{destination}", tabindex: "-1", "A link should lead somewhere real." }
             }
         }
     }
@@ -1848,10 +2042,10 @@ fn living_link_code(config: &PreviewConfig) -> String {
         "yellow" => "LivingLinkTone::Yellow",
         _ => "LivingLinkTone::Blue",
     };
-    let direction = if config.extra("appearance") == "forward" {
-        "LivingLinkDirection::Forward"
-    } else {
+    let direction = if config.extra("appearance") == "up-right" {
         "LivingLinkDirection::UpRight"
+    } else {
+        "LivingLinkDirection::Forward"
     };
     let disabled_line = if config.extra("secondary") == "disabled" {
         "\n        disabled: true,"
@@ -1859,15 +2053,22 @@ fn living_link_code(config: &PreviewConfig) -> String {
         ""
     };
     format!(
-        r#"rsx! {{
-    LivingLink {{
-        href: "/docs/getting-started",
-        treatment: {treatment},
-        tone: {tone},
-        direction: {direction},{disabled_line}
-        "Read the essay"
+        r##"rsx! {{
+    p {{
+        "Small details make a place feel alive. "
+        LivingLink {{
+            href: "#living-link-thought",
+            treatment: {treatment},
+            tone: {tone},
+            direction: {direction},{disabled_line}
+            "Follow this thought"
+        }}
     }}
-}}"#
+    LivingLink {{ href: "#living-link-thought", disabled: true, "Next chapter, coming soon" }}
+    p {{ id: "living-link-thought", tabindex: "-1",
+        "You arrived at the thought: a link should always lead somewhere real."
+    }}
+}}"##
     )
 }
 
@@ -1898,24 +2099,24 @@ fn pagination_total(value: &str, compact: bool) -> usize {
 fn PaginationDemo(config: PreviewConfig, compact: bool) -> Element {
     let appearance = pagination_appearance(&config.variant);
     let total = pagination_total(config.extra("secondary"), compact);
-    let mut page = use_signal(|| 2usize);
-    let clamped = page().clamp(1, total);
+    let mut page = use_signal(|| 1usize);
+    let current = page().clamp(1, total);
+    let first = (current - 1) * 10 + 1;
+    let last = current * 10;
+    let notes = total * 10;
 
     rsx! {
-        div { style: "display:grid;justify-items:center;gap:var(--s-2);width:100%;max-width:560px;min-width:0",
+        div { style: "display:grid;gap:var(--s-5);width:100%;min-width:0",
+            Card {
+                CardTitle { "Notebook page {current}" }
+                CardDescription { "Showing notes {first}–{last} of {notes}." }
+            }
             Pagination {
-                page: clamped,
+                page: current,
                 total_pages: Some(total),
                 appearance,
-                aria_label: "Example pages",
+                aria_label: "Notebook pages",
                 on_page_change: move |next| page.set(next),
-            }
-            if !compact {
-                p {
-                    role: "status",
-                    style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2);font-variant-numeric:tabular-nums",
-                    "Showing page {clamped} of {total}"
-                }
             }
         }
     }
@@ -1929,13 +2130,25 @@ fn pagination_code(config: &PreviewConfig) -> String {
     };
     let total = pagination_total(config.extra("secondary"), false);
     format!(
-        r#"let mut page = use_signal(|| 2usize);
+        r#"let total = {total}usize;
+let mut page = use_signal(|| 1usize);
+let current = page().clamp(1, total);
+let first = (current - 1) * 10 + 1;
+let last = current * 10;
+let notes = total * 10;
 rsx! {{
-    Pagination {{
-        page,
-        total_pages: {total},
-        appearance: {appearance},
-        on_page_change: move |next| page.set(next),
+    div {{
+        Card {{
+            CardTitle {{ "Notebook page {{current}}" }}
+            CardDescription {{ "Showing notes {{first}}–{{last}} of {{notes}}." }}
+        }}
+        Pagination {{
+            page: current,
+            total_pages: Some(total),
+            appearance: {appearance},
+            aria_label: "Notebook pages",
+            on_page_change: move |next| page.set(next),
+        }}
     }}
 }}"#
     )
@@ -1953,127 +2166,105 @@ fn trail_presentation(value: &str) -> ReadingTrailPresentation {
     }
 }
 
+const READING_CHAPTERS: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "notice",
+        "Notice what matters",
+        "Start with one useful detail.",
+        "A useful note starts with something specific: a question, an observation, a small detail you want to remember.",
+        "Keep enough context for your future self. Where were you? What changed? What deserves another look?",
+    ),
+    (
+        "connect",
+        "Make a connection",
+        "Give the thought some context.",
+        "Ideas become more useful when they can find one another. Connect this thought to a person, a project, or a previous decision.",
+        "A short link can carry more context than another long explanation. Let the surrounding words explain where it leads.",
+    ),
+    (
+        "return",
+        "Leave a way back",
+        "Keep the next step in sight.",
+        "Finish with one next step. A clear place to return helps turn a passing thought into work you can continue.",
+        "Scroll back through the note, or use the reading trail to move directly to a section. Its marker follows the part you are reading.",
+    ),
+];
+
 #[component]
 fn ReadingTrailDemo(config: PreviewConfig, compact: bool) -> Element {
     let prefix = use_hook(|| next_demo_id("demo-trail"));
     let presentation = trail_presentation(&config.variant);
     let panel_id = format!("{prefix}-panel");
-
-    let items = vec![
-        ReadingTrailItem {
-            id: format!("{prefix}-notice"),
-            label: rsx! { "Notice what matters" },
-            description: Some(rsx! { "Start with one useful detail." }),
-        },
-        ReadingTrailItem {
-            id: format!("{prefix}-connect"),
-            label: rsx! { "Make a connection" },
-            description: Some(rsx! { "Give the thought some context." }),
-        },
-        ReadingTrailItem {
-            id: format!("{prefix}-return"),
-            label: rsx! { "Leave a way back" },
-            description: Some(rsx! { "Keep the next step in sight." }),
-        },
-    ];
-
-    let sections = [
-        (
-            format!("{prefix}-notice"),
-            "01",
-            "Notice what matters",
-            "A useful note starts with something specific: a question, an observation, or a small detail you want to keep.",
-        ),
-        (
-            format!("{prefix}-connect"),
-            "02",
-            "Make a connection",
-            "Ideas become more useful when they find one another. Link each thought to a project, question, or decision.",
-        ),
-        (
-            format!("{prefix}-return"),
-            "03",
-            "Leave a way back",
-            "Finish with one clear next step. A gentle trail back turns passing thoughts into work you can continue.",
-        ),
-    ];
-
-    let panel_height = if compact { "120px" } else { "200px" };
-    let sec_height = if compact { "116px" } else { "190px" };
-    let panel_style = format!(
-        "height:{panel_height};overflow:auto;scroll-padding-block-start:16px;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-canvas);min-width:0"
-    );
+    let items = READING_CHAPTERS
+        .iter()
+        .map(|&(slug, title, description, _, _)| ReadingTrailItem {
+            id: format!("{prefix}-{slug}"),
+            label: rsx! { "{title}" },
+            description: Some(rsx! { "{description}" }),
+        })
+        .collect::<Vec<_>>();
+    let article = rsx! {
+        for (index, &(slug, title, _, text, detail)) in READING_CHAPTERS.iter().enumerate() {
+            section {
+                key: "{slug}",
+                id: "{prefix}-{slug}",
+                class: if compact { "" } else { "v-reading-example__section" },
+                style: if compact { "min-height:116px;padding:var(--s-3);border-bottom:1px dashed var(--v-border)" } else { "" },
+                if !compact {
+                    div { class: "v-reading-example__edition",
+                        span { "THE PRACTICE OF NOTICING" }
+                        span { {format!("{:02}", index + 1)} }
+                    }
+                }
+                h4 { "{title}" }
+                p { "{text}" }
+                if !compact { p { "{detail}" } }
+            }
+        }
+    };
+    let trail = rsx! {
+        ReadingTrail {
+            presentation: Some(presentation),
+            items,
+            scroll_root: Some(panel_id.clone()),
+            label: "In this note",
+        }
+    };
 
     if compact {
         return rsx! {
             div { style: "display:grid;gap:var(--s-2);width:100%;min-width:0",
-                ReadingTrail {
-                    presentation: Some(presentation),
-                    items,
-                    scroll_root: Some(panel_id.clone()),
-                    label: "In this note",
-                }
+                {trail}
                 div {
                     id: "{panel_id}",
                     role: "region",
-                    "aria-label": "Compact demo article",
+                    aria_label: "Example article",
                     tabindex: "0",
-                    style: "{panel_style}",
-                    for (idx, (id, num, title, text)) in sections.iter().enumerate() {
-                        section {
-                            key: "{id}",
-                            id: "{id}",
-                            style: if idx + 1 == sections.len() {
-                                format!("min-height:{sec_height};padding:var(--s-3);box-sizing:border-box")
-                            } else {
-                                format!("min-height:{sec_height};padding:var(--s-3);border-bottom:1px dashed var(--v-border);box-sizing:border-box")
-                            },
-                            span { style: "font-family:var(--font-mono);font-size:var(--fs-caps);color:var(--v-text-2)", "{num}" }
-                            h4 { style: "margin:var(--s-1) 0;font-size:var(--fs-small);font-weight:var(--fw-semibold)", "{title}" }
-                            p { style: "margin:0;font-size:var(--fs-caps);color:var(--v-text-2);line-height:1.45", "{text}" }
-                        }
-                    }
+                    style: "height:120px;overflow:auto;scroll-padding-block-start:16px;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-canvas);min-width:0",
+                    {article}
                 }
             }
         };
     }
-
     rsx! {
-        div {
-            class: "v-reading-example",
-            "data-presentation": config.variant.as_str(),
-            style: "width:100%;max-width:720px;min-width:0",
+        div { class: "v-reading-example", "data-presentation": config.variant.as_str(),
+            header { class: "v-reading-example__heading",
+                h3 { "A place to return to." }
+                span { "FIELD GUIDE / 03 CHAPTERS" }
+            }
             div { class: "v-reading-example__layout",
-                ReadingTrail {
-                    presentation: Some(presentation),
-                    items,
-                    scroll_root: Some(panel_id.clone()),
-                    label: "In this note",
+                {trail}
+                ScrollArea {
+                    variant: ScrollAreaVariant::Plain,
+                    class: "v-reading-example__reader",
+                    aria_label: "Example article",
+                    viewport_class: Some("v-reading-example__article".to_owned()),
+                    viewport_attributes: vec![Attribute::new("id", panel_id, None, false)],
+                    {article}
                 }
-                div {
-                    id: "{panel_id}",
-                    role: "region",
-                    "aria-label": "Example article",
-                    tabindex: "0",
-                    style: "{panel_style}",
-                    for (idx, (id, num, title, text)) in sections.iter().enumerate() {
-                        section {
-                            key: "{id}",
-                            id: "{id}",
-                            style: if idx + 1 == sections.len() {
-                                format!("min-height:{sec_height};padding:var(--s-4) var(--s-5);box-sizing:border-box")
-                            } else {
-                                format!("min-height:{sec_height};padding:var(--s-4) var(--s-5);border-bottom:1px dashed var(--v-border);box-sizing:border-box")
-                            },
-                            div { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-2);font-size:var(--fs-caps);color:var(--v-text-2)",
-                                span { "THE PRACTICE OF NOTICING" }
-                                span { style: "font-family:var(--font-mono)", "{num}" }
-                            }
-                            h4 { style: "font-family:var(--font-display);font-size:var(--fs-title);margin:0 0 var(--s-2)", "{title}" }
-                            p { style: "margin:0;font-size:var(--fs-control);line-height:1.6;color:var(--v-text-2);max-width:52ch", "{text}" }
-                        }
-                    }
-                }
+            }
+            p { class: "v-reading-example__hint",
+                "Scroll the note or choose a chapter. Your place stays with you when you change the layout."
             }
         }
     }
@@ -2085,26 +2276,45 @@ fn reading_trail_code(config: &PreviewConfig) -> String {
         "overview" => "ReadingTrailPresentation::Overview",
         _ => "ReadingTrailPresentation::Spine",
     };
+    let chapters = READING_CHAPTERS
+        .iter()
+        .map(|&(slug, title, _, text, detail)| {
+            format!("    ({slug:?}, {title:?}, {text:?}, {detail:?}),")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     format!(
-        r#"let items = vec![
-    ReadingTrailItem {{
-        id: "demo-trail-notice".to_owned(),
-        label: rsx! {{ "Notice what matters" }},
-        description: Some(rsx! {{ "Start with one useful detail." }}),
-    }},
-    ReadingTrailItem {{
-        id: "demo-trail-connect".to_owned(),
-        label: rsx! {{ "Make a connection" }},
-        description: Some(rsx! {{ "Give the thought some context." }}),
-    }},
+        r#"let chapters = [
+{chapters}
 ];
+let prefix = use_hook(|| "demo-trail");
+let panel_id = format!("{{prefix}}-panel");
+let items = chapters.iter().map(|&(slug, title, _, _)| ReadingTrailItem {{
+    id: format!("{{prefix}}-{{slug}}"),
+    label: rsx! {{ "{{title}}" }},
+    description: None,
+}}).collect::<Vec<_>>();
 
 rsx! {{
+    h3 {{ "A place to return to." }}
     ReadingTrail {{
         presentation: {pres},
         items,
-        scroll_root: Some("demo-trail-panel".to_owned()),
+        scroll_root: Some(panel_id.clone()),
         label: "In this note",
+    }}
+    ScrollArea {{
+        variant: ScrollAreaVariant::Plain,
+        style: "--h:400px",
+        aria_label: "Example article",
+        viewport_attributes: vec![Attribute::new("id", panel_id, None, false)],
+        for (slug, title, text, detail) in chapters {{
+            section {{ id: "{{prefix}}-{{slug}}", style: "min-height:440px",
+                h4 {{ "{{title}}" }}
+                p {{ "{{text}}" }}
+                p {{ "{{detail}}" }}
+            }}
+        }}
     }}
 }}"#
     )
@@ -2451,6 +2661,9 @@ fn scrollbar_size(value: &str) -> f64 {
 
 fn scrollbar_color(value: &str) -> Option<String> {
     match value {
+        "grove" => Some("#53683c".to_string()),
+        "rose" => Some("#bd4c75".to_string()),
+        "sky" => Some("#276b96".to_string()),
         "blue" => Some("var(--v-blue)".to_string()),
         "pink" => Some("var(--v-pink)".to_string()),
         "olive" => Some("var(--v-olive)".to_string()),
@@ -2464,25 +2677,38 @@ fn ScrollAreaDemo(config: PreviewConfig, compact: bool) -> Element {
     let thumb_variant = scrollbar_variant(config.extra("appearance"));
     let thumb_size = scrollbar_size(&config.size);
     let thumb_color = scrollbar_color(config.extra("tone"));
-    let horizontal = config.extra("secondary") == "horizontal";
-
+    let axis = config.extra("secondary");
+    if axis == "paired" && !compact {
+        return rsx! {
+            PairedScrollAreas { variant, thumb: thumb_variant, size: thumb_size, color: thumb_color }
+        };
+    }
+    let horizontal = matches!(axis, "horizontal" | "both");
+    let label = match axis {
+        "horizontal" => "Horizontal field notes",
+        "both" => "Two-way field notes",
+        _ => "Scrollable field notes",
+    };
+    let row_width = if axis == "both" { "640px" } else { "auto" };
     let height = if compact { "150px" } else { "220px" };
     let container_style = format!("height:{height};width:100%;max-width:460px;min-width:0");
     let row_count = if compact { 10 } else { 16 };
 
-    if horizontal {
-        return rsx! {
-            ScrollArea {
-                variant,
-                scrollbar_size: Some(thumb_size),
-                scrollbar_color: thumb_color,
-                scrollbar_variant: Some(thumb_variant),
-                style: "{container_style}",
-                aria_label: "Horizontal field notes",
-                viewport_wrapper: move |viewport| rsx! {
-                    {viewport}
+    rsx! {
+        ScrollArea {
+            variant,
+            scrollbar_size: Some(thumb_size),
+            scrollbar_color: thumb_color,
+            scrollbar_variant: Some(thumb_variant),
+            style: "{container_style}",
+            aria_label: label,
+            viewport_wrapper: move |viewport| rsx! {
+                {viewport}
+                if horizontal {
                     ScrollBar { orientation: ScrollOrientation::Horizontal }
-                },
+                }
+            },
+            if axis == "horizontal" {
                 div { style: "display:flex;align-items:center;gap:var(--s-4);width:max-content;padding:var(--s-4)",
                     for i in 1..=10 {
                         div {
@@ -2492,23 +2718,13 @@ fn ScrollAreaDemo(config: PreviewConfig, compact: bool) -> Element {
                         }
                     }
                 }
-            }
-        };
-    }
-
-    rsx! {
-        ScrollArea {
-            variant,
-            scrollbar_size: Some(thumb_size),
-            scrollbar_color: thumb_color,
-            scrollbar_variant: Some(thumb_variant),
-            style: "{container_style}",
-            aria_label: "Scrollable field notes",
-            for i in 1..=row_count {
-                p {
-                    key: "{i}",
-                    style: "margin:0;padding:var(--s-2) var(--s-3);border-bottom:1px solid color-mix(in srgb, var(--v-border) 50%, transparent);font-size:var(--fs-small)",
-                    "Small discovery {i} — a quiet note worth keeping for later."
+            } else {
+                for i in 1..=row_count {
+                    p {
+                        key: "{i}",
+                        style: "min-width:{row_width};margin:0;padding:var(--s-2) var(--s-3);border-bottom:1px solid color-mix(in srgb, var(--v-border) 50%, transparent);font-size:var(--fs-small)",
+                        "Small discovery {i} — a quiet note worth keeping for later."
+                    }
                 }
             }
         }
@@ -2527,46 +2743,70 @@ fn scroll_area_code(config: &PreviewConfig) -> String {
         _ => "ScrollbarVariant::Organic",
     };
     let thumb_size = scrollbar_size(&config.size);
+    if config.extra("secondary") == "paired" {
+        let color = scrollbar_color(config.extra("tone"))
+            .map(|c| format!("Some({c:?}.to_owned())"))
+            .unwrap_or_else(|| "None::<String>".to_string());
+        let component = include_str!("batch_c/paired_scroll_areas.rs");
+        return format!(
+            r#"{component}
+fn example() -> Element {{
+    rsx! {{
+        PairedScrollAreas {{
+            variant: {variant}, thumb: {thumb_variant},
+            size: {thumb_size:.1}, color: {color},
+        }}
+    }}
+}}"#
+        );
+    }
     let color_line = scrollbar_color(config.extra("tone"))
         .map(|c| format!("\n        scrollbar_color: \"{c}\".to_string(),"))
         .unwrap_or_default();
-    let horizontal = config.extra("secondary") == "horizontal";
-
-    if horizontal {
-        format!(
-            r#"rsx! {{
-    ScrollArea {{
-        variant: {variant},
-        scrollbar_size: {thumb_size:.1},{color_line}
-        scrollbar_variant: {thumb_variant},
-        style: "height:220px",
-        aria_label: "Horizontal field notes",
-        viewport_wrapper: move |viewport| rsx! {{
-            {{viewport}}
-            ScrollBar {{ orientation: ScrollOrientation::Horizontal }}
-        }},
-        div {{ style: "display:flex;gap:var(--s-4);width:max-content",
-            for i in 1..=10 {{
-                span {{ key: "{{i}}", "Note card {{i}}" }}
-            }}
-        }}
-    }}
-}}"#
-        )
+    let axis = config.extra("secondary");
+    let label = match axis {
+        "horizontal" => "Horizontal field notes",
+        "both" => "Two-way field notes",
+        _ => "Scrollable field notes",
+    };
+    let rail = if matches!(axis, "horizontal" | "both") {
+        r#"
+        viewport_wrapper: move |viewport| rsx! {
+            {viewport}
+            ScrollBar { orientation: ScrollOrientation::Horizontal }
+        },"#
     } else {
-        format!(
-            r#"rsx! {{
+        ""
+    };
+    let content = match axis {
+        "horizontal" => {
+            r#"div { style: "display:flex;gap:var(--s-4);width:max-content",
+            for i in 1..=10 {
+                span { key: "{i}", style: "min-width:140px", "Note card {i}" }
+            }
+        }"#
+        }
+        "both" => {
+            r#"for i in 1..=16 {
+            p { key: "{i}", style: "min-width:640px", "Small discovery {i}." }
+        }"#
+        }
+        _ => {
+            r#"for i in 1..=16 {
+            p { key: "{i}", "Small discovery {i}." }
+        }"#
+        }
+    };
+    format!(
+        r#"rsx! {{
     ScrollArea {{
         variant: {variant},
         scrollbar_size: {thumb_size:.1},{color_line}
         scrollbar_variant: {thumb_variant},
-        style: "height:220px",
-        aria_label: "Scrollable field notes",
-        for i in 1..=16 {{
-            p {{ key: "{{i}}", "Small discovery {{i}}." }}
-        }}
+        style: "height:220px;width:100%;max-width:460px",
+        aria_label: "{label}",{rail}
+        {content}
     }}
 }}"#
-        )
-    }
+    )
 }

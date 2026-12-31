@@ -1,8 +1,7 @@
 use super::EmbedConfig;
 use ariadyne_ui::{
     Slot,
-    theme::{ThemeMode, paper_theme, resolve_theme, use_theme},
-    ui::*,
+    ui::{Meta, *},
 };
 use dioxus::prelude::*;
 use std::collections::BTreeMap;
@@ -24,14 +23,6 @@ fn field_appearance(value: &str) -> FieldAppearance {
         "editorial" => FieldAppearance::Editorial,
         "inset" => FieldAppearance::Inset,
         _ => FieldAppearance::Contour,
-    }
-}
-
-fn dialog_appearance(value: &str) -> DialogAppearance {
-    match value {
-        "editor" => DialogAppearance::Editor,
-        "exhibit" => DialogAppearance::Exhibit,
-        _ => DialogAppearance::Confirmation,
     }
 }
 
@@ -100,7 +91,7 @@ fn tabs_variant(value: &str) -> TabsVariant {
 
 fn toast_variant(value: &str) -> ToastVariant {
     match value {
-        "cream" => ToastVariant::Cream,
+        "" | "cream" => ToastVariant::Cream,
         "danger" => ToastVariant::Danger,
         _ => ToastVariant::Default,
     }
@@ -143,31 +134,21 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         name,
         "calendar"
             | "combobox"
-            | "dialog"
             | "navigation-menu"
             | "radio-group"
             | "select"
             | "slider"
+            | "switch"
             | "tabs"
             | "toast"
             | "toggle"
     );
-    let max_width = if compact {
-        if name == "navigation-menu" {
-            "none"
-        } else {
-            "22rem"
-        }
-    } else if matches!(name, "navigation-menu" | "calendar") {
-        "none"
-    } else if matches!(name, "dialog" | "toast" | "toggle" | "select") {
-        "40rem"
-    } else if matches!(name, "command" | "menubar") {
-        "36rem"
-    } else if matches!(name, "tabs" | "slider" | "radio-group") {
-        "32rem"
-    } else {
-        "26rem"
+    let max_width = match name {
+        "calendar" | "combobox" | "command" | "context-menu" | "dropdown-menu" | "menubar"
+        | "navigation-menu" | "select" | "slider" | "tabs" | "toggle" | "toggle-group" => "none",
+        "toast" => "40rem",
+        "radio-group" | "switch" => "36rem",
+        _ => "26rem",
     };
     let class = if wide {
         "embed-demo embed-demo--wide"
@@ -175,7 +156,6 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "embed-demo"
     };
     let demo = match name {
-        "alert-dialog" => rsx! { AlertDialogDemo {} },
         "calendar" => {
             rsx! {
                 CalendarDemo {
@@ -188,9 +168,6 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "combobox" => rsx! { ComboboxDemo {} },
         "command" => rsx! { CommandDemo {} },
         "context-menu" => rsx! { ContextMenuDemo {} },
-        "dialog" => {
-            rsx! { DialogDemo { appearance: dialog_appearance(&config.appearance), compact } }
-        }
         "dropdown-menu" => rsx! { DropdownMenuDemo {} },
         "menubar" => rsx! { MenubarDemo {} },
         "navigation-menu" => {
@@ -202,7 +179,14 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             }
         }
         "radio-group" => {
-            rsx! { RadioGroupDemo { appearance: radio_group_appearance(&config.appearance), size: selector_size(&config.size), radius: config.radius } }
+            rsx! {
+                RadioGroupDemo {
+                    appearance: radio_group_appearance(&config.appearance),
+                    size: selector_size(&config.size),
+                    radius: config.radius,
+                    compact,
+                }
+            }
         }
         "select" => {
             rsx! {
@@ -215,7 +199,14 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             }
         }
         "slider" => {
-            rsx! { SliderDemo { variant: slider_variant(&config.variant), appearance: slider_appearance(&config.appearance) } }
+            rsx! {
+                SliderDemo {
+                    variant: slider_variant(&config.variant),
+                    appearance: slider_appearance(&config.appearance),
+                    approach: config.appearance.clone(),
+                    compact,
+                }
+            }
         }
         "switch" => {
             rsx! { SwitchDemo { appearance: switch_appearance(&config.appearance), radius: config.radius } }
@@ -239,39 +230,14 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         }
         _ => return rsx! {},
     };
-    // Some compound controls capture their initial appearance and mode in context.
+    let demo_key = format!("{name}-{compact}-{}", config.revision);
+    // Keep interactive state across control tweaks; Reset bumps `config.revision`.
     rsx! {
         div {
-            key: "{config:?}",
+            key: "{demo_key}",
             class: "{class}",
             style: "max-width:{max_width}",
             {demo}
-        }
-    }
-}
-
-#[component]
-fn AlertDialogDemo() -> Element {
-    let mut discarded = use_signal(|| false);
-    rsx! {
-        AlertDialog {
-            AlertDialogTrigger {
-                r#as: move |slot: Slot| rsx! {
-                    Button { variant: ButtonVariant::Danger, attributes: slot.attributes, {slot.children} }
-                },
-                "Discard draft"
-            }
-            AlertDialogContent {
-                AlertDialogHeader { AlertDialogTitle { "Discard this draft?" } }
-                AlertDialogDescription { "Your unsaved edits to this notebook entry will be permanently removed." }
-                AlertDialogFooter {
-                    AlertDialogCancel { "Keep editing" }
-                    AlertDialogAction { onclick: move |_| discarded.set(true), "Discard" }
-                }
-            }
-        }
-        if discarded() {
-            p { class: "embed-status", role: "status", "Draft discarded in this example." }
         }
     }
 }
@@ -336,44 +302,15 @@ fn seed_calendar_selection(default_selection: CalendarSelection) -> CalendarSele
     }
 }
 
-fn encode_uri_component(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 32);
-    for byte in input.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            use std::fmt::Write;
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
-}
-
-fn exhibit_study_data_uri(theme: Option<ariadyne_ui::theme::ThemeContext>) -> String {
-    let resolved = theme
-        .map(|ctx| (ctx.resolved)())
-        .or_else(|| resolve_theme(&paper_theme(), ThemeMode::Light, 60.0).ok());
-    let tok = |name: &str| {
-        resolved
-            .as_ref()
-            .and_then(|r| r.token(name))
-            .unwrap_or("currentColor")
-    };
-    let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="{blue}"/><path d="M0 470Q180 150 370 380T800 290V600H0" fill="{olive}"/><circle cx="500" cy="210" r="154" fill="{pink}"/><circle cx="140" cy="90" r="90" fill="{yellow}"/><path d="M50 500Q270 30 710 480M30 550Q330 90 750 530" fill="none" stroke="{ink}" stroke-width="3"/><path d="M500 110v200M400 210h200" stroke="{ink}" stroke-width="2"/></svg>"#,
-        blue = tok("--v-blue"),
-        olive = tok("--v-olive"),
-        pink = tok("--v-pink"),
-        yellow = tok("--v-yellow"),
-        ink = tok("--v-ink"),
-    );
-    format!("data:image/svg+xml,{}", encode_uri_component(&svg))
-}
-
 #[component]
 fn CalendarDemo(default_selection: CalendarSelection, weeks: bool, compact: bool) -> Element {
     let mode = default_selection.mode();
-    let mut selection = use_signal(move || seed_calendar_selection(default_selection));
+    let mut selection = use_signal(|| seed_calendar_selection(default_selection.clone()));
+    let mut last_mode = use_hook(|| CopyValue::new(mode));
+    if mode != *last_mode.peek() {
+        last_mode.set(mode);
+        selection.set(seed_calendar_selection(default_selection));
+    }
     let month = CalendarDate {
         year: 2026,
         month: 9,
@@ -495,15 +432,35 @@ fn CalendarDemo(default_selection: CalendarSelection, weeks: bool, compact: bool
 
 #[component]
 fn ComboboxDemo() -> Element {
+    let mut selected = use_signal(|| Some("notes".to_owned()));
+    let status = match selected().as_deref() {
+        Some("notes") => "Selected collection: Personal notes",
+        Some("ideas") => "Selected collection: Project ideas",
+        Some("books") => "Selected collection: Reading list",
+        _ => "No collection selected.",
+    };
     rsx! {
         Combobox {
+            style: "width:100%",
             "aria-label": "Choose a collection",
             placeholder: "Search collections…",
+            value: selected,
+            on_value_change: move |next| selected.set(next),
             options: vec![
-                ComboboxOption::new("notes", "Field notes"),
-                ComboboxOption::new("ideas", "Ideas"),
+                ComboboxOption::new("notes", "Personal notes"),
+                ComboboxOption::new("ideas", "Project ideas"),
                 ComboboxOption::new("books", "Reading list"),
+                ComboboxOption::new("archive", "Archive").disabled(true),
             ],
+        }
+        div { style: "display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2)",
+            Meta { role: "status", "{status}" }
+            Button {
+                variant: ButtonVariant::Ghost,
+                size: ButtonSize::Sm,
+                onclick: move |_| selected.set(None),
+                "Clear selection"
+            }
         }
     }
 }
@@ -511,245 +468,155 @@ fn ComboboxDemo() -> Element {
 #[component]
 fn CommandDemo() -> Element {
     let mut open = use_signal(|| false);
-    let mut selected = use_signal(|| "No action selected");
+    let mut status = use_signal(|| "Choose an action with the pointer or keyboard.");
     rsx! {
-        Button { onclick: move |_| open.set(true), "Find an action" }
+        Command { style: "width:min(100%, 32.5rem)",
+            NotebookCommands { on_action: move |next| status.set(next) }
+        }
+        Meta { role: "status", "{status}" }
+        Button {
+            variant: ButtonVariant::Outline,
+            aria_haspopup: "dialog",
+            aria_expanded: if open() { "true" } else { "false" },
+            onclick: move |_| open.set(true),
+            "Find an action"
+        }
         CommandDialog {
             open,
             on_open_change: move |next| open.set(next),
-            CommandInput { aria_label: "Find an action", placeholder: "Search actions…" }
-            CommandList {
-                CommandEmpty { "No matching actions." }
-                for action in ["New note", "Open archive"] {
-                    CommandItem {
-                        key: "{action}",
-                        value: action.to_owned(),
-                        on_select: move |_| {
-                            selected.set(action);
-                            open.set(false);
-                        },
-                        "{action}"
-                    }
+            NotebookCommands {
+                on_action: move |next| {
+                    status.set(next);
+                    open.set(false);
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn NotebookCommands(on_action: Callback<&'static str>) -> Element {
+    rsx! {
+        CommandInput { aria_label: "Search commands", placeholder: "Find an action…" }
+        CommandList {
+            CommandEmpty { "No matching action." }
+            CommandGroup { heading: "Notebook",
+                CommandItem {
+                    value: "New note",
+                    on_select: move |_| on_action.call("Created a blank note"),
+                    "New note"
+                }
+                CommandItem {
+                    value: "Reading list",
+                    on_select: move |_| on_action.call("Opened your reading list"),
+                    "Reading list"
+                }
+                CommandItem {
+                    value: "Archive",
+                    on_select: move |_| on_action.call("Showing archived notes"),
+                    "Archive"
                 }
             }
         }
-        output { "{selected}" }
     }
 }
 
 #[component]
 fn ContextMenuDemo() -> Element {
-    let mut pinned = use_signal(|| false);
+    let mut pinned = use_signal(|| CheckboxState::Unchecked);
+    let mut status = use_signal(|| "Ready");
+    let set_pin = use_callback(move |next: CheckboxState| {
+        pinned.set(next);
+        status.set(if next == CheckboxState::Checked {
+            "Example note pinned"
+        } else {
+            "Example note unpinned"
+        });
+    });
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
                 tabindex: "0",
-                class: "embed-card-target",
-                strong { "Field notes" }
-                span { class: "embed-status", "Right-click or press Shift+F10" }
+                "aria-label": "Example note context menu",
+                style: "box-sizing:border-box;width:100%;display:grid;align-content:center;padding:clamp(16px, 5vw, 40px);min-height:122px;background:var(--v-paper);border-radius:var(--r-card);cursor:context-menu",
+                strong { "Morning note" }
+                span { style: "color:var(--v-text-2)", "Right-click or press Shift+F10 for actions." }
             }
             ContextMenuContent {
                 aria_label: "Note actions",
-                ContextMenuItem { text_value: "Pin", on_select: move |_| pinned.set(true), "Pin to top" }
-                ContextMenuItem { text_value: "Unpin", on_select: move |_| pinned.set(false), "Unpin" }
-            }
-        }
-        div { class: "embed-actions",
-            Button {
-                variant: ButtonVariant::Outline,
-                size: ButtonSize::Sm,
-                onclick: move |_| pinned.toggle(),
-                if pinned() { "Unpin note" } else { "Pin note" }
-            }
-        }
-    }
-}
-
-#[component]
-fn DialogDemo(appearance: DialogAppearance, compact: bool) -> Element {
-    let mut open = use_signal(|| false);
-    let mut name = use_signal(|| "Room for good ideas".to_owned());
-    let mut draft = use_signal(|| "Room for good ideas".to_owned());
-    let mut kept = use_signal(|| false);
-    let stamp_icon = match appearance {
-        DialogAppearance::Editor => icons::PENCIL,
-        DialogAppearance::Exhibit => icons::EYE,
-        DialogAppearance::Confirmation => icons::BOOKMARK,
-    };
-    let title = match appearance {
-        DialogAppearance::Confirmation => "Give this idea a home.".to_owned(),
-        DialogAppearance::Editor => "A name worth keeping.".to_owned(),
-        DialogAppearance::Exhibit => name(),
-    };
-    let description = match appearance {
-        DialogAppearance::Confirmation => {
-            "Keep this note in the local sample collection. Nothing is sent anywhere."
-        }
-        DialogAppearance::Editor => {
-            "A small change to this sample note. Cancel leaves the original intact."
-        }
-        DialogAppearance::Exhibit => "A field study in colour, contour and a little room to think.",
-    };
-    let theme_ctx = use_theme();
-    let study_uri =
-        (appearance == DialogAppearance::Exhibit).then(|| exhibit_study_data_uri(theme_ctx));
-    let form_id = "embed-dialog-editor-form";
-    let input_id = "embed-dialog-editor-name";
-    let status_prefix = if kept() {
-        "Kept in this sample collection."
-    } else {
-        "Not yet kept."
-    };
-
-    rsx! {
-        div { class: "v-dialog-example",
-            div { class: "v-dialog-example__slip",
-                if !compact {
-                    span { class: "v-dialog-example__eyebrow", "One note. Three moments." }
+                ContextMenuLabel { "Note actions" }
+                ContextMenuItem {
+                    text_value: "Duplicate",
+                    on_select: move |_| status.set("A copy of the example note was created"),
+                    "Duplicate"
                 }
-                strong { "{name}" }
-                if !compact {
-                    p { "Confirm a choice, shape a draft or look a little closer." }
+                ContextMenuSeparator {}
+                ContextMenuCheckboxItem {
+                    text_value: "Pin note",
+                    checked: pinned,
+                    on_checked_change: move |next| set_pin.call(next),
+                    "Pin note"
                 }
             }
-            Dialog {
-                open,
-                on_open_change: move |next| {
-                    open.set(next);
-                    if next {
-                        draft.set(name());
-                    }
-                },
-                DialogTrigger {
-                    r#as: move |slot: Slot| rsx! {
-                        Button {
-                            style: "min-height:44px",
-                            attributes: slot.attributes,
-                            {slot.children}
-                        }
-                    },
-                    Icon { icon: icons::PLUS, aria_hidden: "true" }
-                    "Open note"
-                }
-                DialogContent {
-                    appearance: Some(appearance),
-                    show_close_button: true,
-                    DialogHeader {
-                        span { class: "v-dialog__stamp", "aria-hidden": "true",
-                            Icon { icon: stamp_icon, aria_hidden: "true" }
-                        }
-                        DialogTitle { "{title}" }
-                        DialogDescription { "{description}" }
-                    }
-                    DialogBody { aria_label: "Note detail",
-                        match appearance {
-                            DialogAppearance::Confirmation => rsx! {
-                                p { style: "margin:0;line-height:1.7",
-                                    strong { "{name}" }
-                                    br {}
-                                    "An idea can start small. Keep it nearby until the next piece arrives."
-                                }
-                            },
-                            DialogAppearance::Editor => rsx! {
-                                form {
-                                    id: form_id,
-                                    style: "display:grid;gap:12px;padding:12px",
-                                    onsubmit: move |event: FormEvent| {
-                                        event.prevent_default();
-                                        let trimmed = draft().trim().to_owned();
-                                        if !trimmed.is_empty() {
-                                            name.set(trimmed);
-                                            open.set(false);
-                                        }
-                                    },
-                                    Label { r#for: input_id, "Note name" }
-                                    Input {
-                                        id: input_id,
-                                        value: draft,
-                                        oninput: move |event: FormEvent| draft.set(event.value()),
-                                        appearance: FieldAppearance::Editorial,
-                                        autocomplete: "off",
-                                        required: true,
-                                        maxlength: "80",
-                                    }
-                                    small { "Up to 80 characters. Saved in this example only." }
-                                }
-                            },
-                            DialogAppearance::Exhibit => rsx! {
-                                div { class: "v-dialog__exhibit",
-                                    if let Some(src) = study_uri {
-                                        img {
-                                            src: "{src}",
-                                            alt: "Pink sun, olive hills and two fine ink contours",
-                                        }
-                                    }
-                                    div {
-                                        strong { "Collect. Connect. Continue." }
-                                        p { style: "line-height:1.7",
-                                            "A simple composition with a clear centre of attention. The ink line carries your eye through it."
-                                        }
-                                        dl {
-                                            dt { "Medium" }
-                                            dd { "Locally authored SVG" }
-                                            dt { "Collection" }
-                                            dd { "Notebook studies · 01" }
-                                        }
-                                    }
-                                }
-                            },
-                        }
-                    }
-                    DialogFooter {
-                        DialogClose {
-                            r#as: move |slot: Slot| rsx! {
-                                Button {
-                                    variant: ButtonVariant::Ghost,
-                                    style: "min-height:44px",
-                                    attributes: slot.attributes,
-                                    {slot.children}
-                                }
-                            },
-                            "Cancel"
-                        }
-                        if appearance == DialogAppearance::Editor {
-                            Button {
-                                r#type: ButtonType::Submit,
-                                form: form_id,
-                                style: "min-height:44px",
-                                disabled: draft().trim().is_empty(),
-                                "Save name"
-                                Icon { icon: icons::ARROW_RIGHT, aria_hidden: "true" }
-                            }
-                        } else {
-                            Button {
-                                style: "min-height:44px",
-                                onclick: move |_| {
-                                    kept.toggle();
-                                    open.set(false);
-                                },
-                                if kept() {
-                                    "Remove from collection"
-                                } else {
-                                    "Keep this note"
-                                }
-                                Icon { icon: icons::BOOKMARK, aria_hidden: "true" }
-                            }
-                        }
-                    }
-                }
-            }
-            if !compact {
-                p { role: "status", "{status_prefix} Current name: {name}." }
-            }
+        }
+        Meta { role: "status", "{status}" }
+        Button {
+            variant: ButtonVariant::Outline,
+            size: ButtonSize::Sm,
+            onclick: move |_| set_pin.call(if pinned() == CheckboxState::Checked {
+                CheckboxState::Unchecked
+            } else {
+                CheckboxState::Checked
+            }),
+            if pinned() == CheckboxState::Checked { "Unpin note" } else { "Pin note" }
         }
     }
 }
 
 #[component]
 fn DropdownMenuDemo() -> Element {
+    let mut pinned = use_signal(|| CheckboxState::Unchecked);
+    let mut duplicated = use_signal(|| false);
     let mut sort = use_signal(|| Some("Title".to_string()));
     let current = sort().unwrap_or_else(|| "Title".to_string());
+    let status = if duplicated() {
+        "Example note duplicated"
+    } else if pinned() == CheckboxState::Checked {
+        "Note pinned"
+    } else {
+        "Note unpinned"
+    };
     rsx! {
+        DropdownMenu {
+            DropdownMenuTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { variant: ButtonVariant::Secondary, attributes: slot.attributes, {slot.children} }
+                },
+                chevron: true,
+                "Note actions"
+            }
+            DropdownMenuContent {
+                aria_label: "Note actions",
+                DropdownMenuLabel { "Morning note" }
+                DropdownMenuItem {
+                    text_value: "Duplicate",
+                    on_select: move |_| duplicated.set(true),
+                    "Duplicate"
+                }
+                DropdownMenuCheckboxItem {
+                    checked: pinned,
+                    text_value: "Pin note",
+                    on_checked_change: move |next| {
+                        pinned.set(next);
+                        duplicated.set(false);
+                    },
+                    "Pin note"
+                }
+                DropdownMenuSeparator {}
+                DropdownMenuItem { disabled: true, "Share link · unavailable in example" }
+            }
+        }
+        Meta { role: "status", "{status}" }
         DropdownMenu {
             DropdownMenuTrigger {
                 r#as: move |slot: Slot| rsx! {
@@ -778,29 +645,58 @@ fn DropdownMenuDemo() -> Element {
                 }
             }
         }
-        output { class: "embed-status", "Sorted by {current}" }
+        Meta { role: "status", "Sorted by {current}" }
     }
 }
 
 #[component]
 fn MenubarDemo() -> Element {
-    let mut status = use_signal(|| "Ready");
+    let mut status = use_signal(|| "Choose a menu action.");
+    let mut compact = use_signal(|| CheckboxState::Unchecked);
     rsx! {
-        Menubar { aria_label: "Notebook commands",
-            MenubarMenu { value: "file",
-                MenubarTrigger { "File" }
+        Menubar { aria_label: "Notebook commands", style: "display:flex;width:100%;box-sizing:border-box",
+            MenubarMenu { value: "notebook",
+                MenubarTrigger { "Notebook" }
                 MenubarContent {
-                    MenubarItem { text_value: "Save", on_select: move |_| status.set("Saved"), "Save" }
+                    MenubarItem {
+                        text_value: "New notebook",
+                        on_select: move |_| status.set("New notebook created in the example"),
+                        "New notebook"
+                    }
+                    MenubarItem {
+                        text_value: "Rename",
+                        on_select: move |_| status.set("Example notebook renamed"),
+                        "Rename"
+                    }
+                    MenubarSeparator {}
+                    MenubarItem {
+                        text_value: "Save",
+                        on_select: move |_| status.set("Saved"),
+                        "Save"
+                    }
+                    MenubarItem {
+                        text_value: "Undo",
+                        on_select: move |_| status.set("Undone"),
+                        "Undo"
+                    }
                 }
             }
-            MenubarMenu { value: "edit",
-                MenubarTrigger { "Edit" }
+            MenubarMenu { value: "view",
+                MenubarTrigger { "View" }
                 MenubarContent {
-                    MenubarItem { text_value: "Undo", on_select: move |_| status.set("Undone"), "Undo" }
+                    MenubarCheckboxItem {
+                        text_value: "Compact view",
+                        checked: compact,
+                        on_checked_change: move |next| {
+                            compact.set(next);
+                            status.set(if next == CheckboxState::Checked { "Compact view on" } else { "Compact view off" });
+                        },
+                        "Compact view"
+                    }
                 }
             }
         }
-        output { "{status}" }
+        Meta { role: "status", "{status}" }
     }
 }
 
@@ -943,21 +839,81 @@ fn NavigationMenuDemo(appearance: NavigationMenuAppearance, compact: bool) -> El
     }
 }
 
+const CHOICE_OPTIONS: &[(&str, &str, &str)] = &[
+    (
+        "notes",
+        "Working notes",
+        "A useful trail of decisions, questions, and next steps.",
+    ),
+    (
+        "sketches",
+        "Quick sketches",
+        "Make space for rough ideas before the details settle.",
+    ),
+    (
+        "links",
+        "Reading list",
+        "Keep the sources you want to return to close at hand.",
+    ),
+];
+
 #[component]
 fn RadioGroupDemo(
     appearance: RadioGroupAppearance,
     size: SelectorSize,
     radius: Option<ControlRadius>,
+    compact: bool,
 ) -> Element {
+    let mut selected = use_signal(|| Some("notes".to_owned()));
+    let appearance_str = match appearance {
+        RadioGroupAppearance::Card => "card",
+        RadioGroupAppearance::Chip => "chip",
+        RadioGroupAppearance::Row => "row",
+    };
+    let is_chip = appearance == RadioGroupAppearance::Chip;
+    let selected_label = CHOICE_OPTIONS
+        .iter()
+        .find(|(id, _, _)| selected.read().as_deref() == Some(*id))
+        .map(|(_, label, _)| label.to_ascii_lowercase())
+        .unwrap_or_else(|| "working notes".to_owned());
+
     rsx! {
-        RadioGroup {
-            aria_label: "Digest schedule",
-            default_value: "daily",
-            appearance: appearance,
-            size: size,
-            radius: radius,
-            RadioGroupItem { value: "daily", "Daily" }
-            RadioGroupItem { value: "weekly", "Weekly" }
+        section {
+            class: "v-choice-example",
+            "data-choice-example": "radio-group",
+            if !compact {
+                header {
+                    strong { "Choose a starting point" }
+                    p { "Choose one way to open your next project." }
+                }
+            }
+            RadioGroup {
+                class: "v-choice-options",
+                "data-approach": appearance_str,
+                appearance: Some(appearance),
+                radius,
+                size: Some(size),
+                value: selected,
+                on_value_change: move |next: Option<String>| {
+                    if next.is_some() {
+                        selected.set(next);
+                    }
+                },
+                aria_label: "Project starting point",
+                for &(id, label, description) in CHOICE_OPTIONS {
+                    RadioGroupItem { key: "{id}", value: id,
+                        RadioGroupBody {
+                            b { "{label}" }
+                            if !is_chip {
+                                small { "{description}" }
+                            }
+                        }
+                    }
+                }
+            }
+            p { class: "v-choice-result", role: "status",
+                "Your project opens with {selected_label}."
+            }
         }
     }
 }
@@ -1026,7 +982,7 @@ fn SelectDemo(
         ),
         _ => (
             "A rhythm that fits your work",
-            "Keyboard navigation and clear selection.",
+            "A familiar field with keyboard navigation and a clear selected value.",
         ),
     };
     let status_text = {
@@ -1044,9 +1000,14 @@ fn SelectDemo(
         div {
             class: "v-form-example",
             "data-form-example": "select",
-            style: "gap:var(--s-2)",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_cue}" }
+                }
+            }
             div { class: (approach == "action").then_some("v-form-example__selection-action"),
-                div { style: "display:grid;gap:4px;min-width:0",
+                div { style: "display:grid;gap:8px;min-width:0",
                     Label { r#for: "embed-rhythm-select", "Review rhythm" }
                     Select {
                         value: schedule,
@@ -1112,11 +1073,96 @@ fn SelectDemo(
                 style: "text-align:left",
                 "{caption}"
             }
-            if !compact {
-                p { role: "status", class: "v-form-example__status", "{status_text}" }
-                div { class: "v-form-example__intro", style: "gap:2px",
-                    strong { "{intro_title}" }
-                    p { "{intro_cue}" }
+            p { role: "status", class: "v-form-example__status", "{status_text}" }
+        }
+    }
+}
+
+#[component]
+fn SliderDemo(
+    variant: SliderVariant,
+    appearance: SliderAppearance,
+    approach: String,
+    compact: bool,
+) -> Element {
+    let duration = use_signal(|| vec![45.0]);
+    let tension = use_signal(|| vec![45.0]);
+    let cadence = use_signal(|| vec![50.0]);
+    let interval = use_signal(|| vec![20.0, 70.0]);
+    let mix = use_signal(|| vec![68.0]);
+    let vertical = approach == "vertical";
+    let ranged = approach == "range";
+    let rubber = appearance == SliderAppearance::Rubber;
+    let segmented = appearance == SliderAppearance::Segmented;
+    let (label, mut values, max, step) = match approach.as_str() {
+        "segmented" => ("Review cadence", cadence, 100.0, 25.0),
+        "range" => ("Working interval", interval, 100.0, 1.0),
+        "vertical" => ("Voice mix", mix, 100.0, 1.0),
+        "rubber" => ("Elastic tension", tension, 100.0, 1.0),
+        _ => ("Focus duration", duration, 90.0, 5.0),
+    };
+    let current = values.read();
+    let output = if ranged {
+        format!("{}–{}", current[0], current[1])
+    } else if vertical || segmented || rubber {
+        format!("{}%", current[0])
+    } else {
+        format!("{} min", current[0])
+    };
+    drop(current);
+    let slider = rsx! {
+        Slider {
+            variant,
+            appearance,
+            orientation: if vertical { SliderOrientation::Vertical } else { SliderOrientation::Horizontal },
+            value: values,
+            on_value_change: move |next| values.set(next),
+            range: SliderRange::new(0.0, max).with_step(step),
+            min_steps_between_thumbs: if ranged { 5.0 } else { 0.0 },
+            thumb_label: if ranged {
+                SliderThumbLabel::by_index(|index| {
+                    if index == 0 { "Interval start" } else { "Interval end" }.to_owned()
+                })
+            } else {
+                SliderThumbLabel::text(label)
+            },
+            style: if vertical { Some("--h:184px") } else { None },
+        }
+    };
+    rsx! {
+        SliderWrapper { style: if compact { "gap:18px" } else { "gap:28px" },
+            SliderRow { Label { "{label}" } SliderOutput { "{output}" } }
+            if vertical {
+                div { style: "display:flex;align-items:center;gap:20px;min-height:208px",
+                    {slider}
+                    if !compact {
+                        div { style: "display:grid;gap:4px",
+                            Meta { "Foreground" }
+                            Meta { "Lower this for a quieter mix." }
+                        }
+                    }
+                }
+            } else {
+                {slider}
+                if segmented {
+                    div { "aria-hidden": "true", style: "display:flex;justify-content:space-between;margin-top:-8px",
+                        for mark in [0, 25, 50, 75, 100] {
+                            Meta { key: "{mark}", "{mark}" }
+                        }
+                    }
+                }
+                if !compact {
+                    Meta {
+                        if ranged {
+                            "Use the arrow keys to adjust each bound independently."
+                        } else if segmented {
+                            "Each step moves the review cadence by 25 percentage points."
+                        } else if rubber {
+                            "Pull it like chewing gum: a short strand is thick; stretching it makes the middle thinner. Try Home, End or the arrow keys."
+                        } else {
+                            "Drag or use the arrow keys to adjust the duration."
+                        }
+                    }
                 }
             }
         }
@@ -1124,37 +1170,35 @@ fn SelectDemo(
 }
 
 #[component]
-fn SliderDemo(variant: SliderVariant, appearance: SliderAppearance) -> Element {
-    let mut volume = use_signal(|| 45.0);
-    rsx! {
-        SliderWrapper {
-            SliderRow { Label { "Volume" } SliderOutput { "{volume}%" } }
-            Slider {
-                variant: variant,
-                appearance: appearance,
-                default_value: vec![45.0],
-                range: SliderRange::new(0.0, 100.0).with_step(5.0),
-                thumb_label: SliderThumbLabel::text("Volume"),
-                on_value_change: move |values: Vec<f64>| {
-                    if let Some(value) = values.first() {
-                        volume.set(*value);
-                    }
-                },
-            }
-        }
-    }
-}
-
-#[component]
 fn SwitchDemo(appearance: SwitchAppearance, radius: Option<ControlRadius>) -> Element {
+    let mut enabled = use_signal(|| true);
+    let id = "embed-switch-quiet-hours";
+    let status = if enabled() {
+        "On · Non-essential alerts are paused."
+    } else {
+        "Off · All alerts can come through."
+    };
+
     rsx! {
-        SwitchRow { "Daily digest "
-            Switch {
-                appearance: appearance,
-                radius: radius,
-                default_checked: true,
-                aria_label: "Daily digest",
+        section {
+            class: "v-choice-example",
+            "data-choice-example": "switch",
+            header {
+                strong { "Make room for focus" }
+                p { "One setting, applied immediately." }
             }
+            SwitchRow { r#for: id,
+                b { "Quiet hours" }
+                small { "Pause non-essential alerts while you work." }
+                Switch {
+                    id,
+                    appearance,
+                    radius,
+                    checked: enabled,
+                    on_checked_change: move |next| enabled.set(next),
+                }
+            }
+            p { class: "v-choice-result", role: "status", "{status}" }
         }
     }
 }
@@ -1195,14 +1239,19 @@ fn TabsDemo(variant: TabsVariant) -> Element {
     } else {
         TabsOrientation::Horizontal
     };
+    let tabs_list_key = if variant == TabsVariant::Underline {
+        "underline"
+    } else {
+        "other"
+    };
     rsx! {
-        div { style: "width:100%;max-width:600px",
+        div { style: "width:100%;min-width:0",
             Tabs {
                 variant: variant,
                 orientation: orientation,
                 value: selected,
                 on_value_change: move |next| selected.set(next),
-                TabsList { aria_label: "Notebook sections",
+                TabsList { key: "{tabs_list_key}", aria_label: "Notebook sections",
                     for (id, label, _, _, icon, count) in sections {
                         TabsTrigger { key: "{id}", value: (*id).to_owned(),
                             Icon { icon: *icon, size: IconSize::Sm, aria_hidden: "true" }
@@ -1271,6 +1320,7 @@ fn ToastDemo(variant: ToastVariant, appearance: ToastAppearance) -> Element {
             lifetime: ToastLifetime::from_secs(5),
             div { class: "v-toast-demo",
                 Button {
+                    variant: ButtonVariant::Accent,
                     style: "min-height:44px",
                     onclick: move |_| {
                         saved.set(true);
@@ -1447,13 +1497,47 @@ fn ToggleDemo(
 
 #[component]
 fn ToggleGroupDemo(variant: ToggleVariant, mode: ToggleGroupMode) -> Element {
+    let mut single = use_signal(|| Some("bold".to_owned()));
+    let mut multiple = use_signal(|| vec!["bold".to_owned(), "italic".to_owned()]);
+    let active = |name: &str| match mode {
+        ToggleGroupMode::Single => single.read().as_deref() == Some(name),
+        ToggleGroupMode::Multiple => multiple.read().iter().any(|value| value == name),
+    };
+    let weight = if active("bold") { 700 } else { 400 };
+    let font_style = if active("italic") { "italic" } else { "normal" };
+    let decoration = if active("underline") {
+        "underline"
+    } else {
+        "none"
+    };
+    let selected = [
+        ("bold", "Bold"),
+        ("italic", "Italic"),
+        ("underline", "Underline"),
+    ]
+    .into_iter()
+    .filter_map(|(name, label)| active(name).then_some(label))
+    .collect::<Vec<_>>()
+    .join(", ");
     rsx! {
         ToggleGroup {
             aria_label: "Text formatting",
-            mode: mode,
-            variant: variant,
-            ToggleGroupItem { value: "bold", aria_label: "Bold", strong { "B" } }
+            style: "width:100%",
+            mode,
+            variant,
+            value: single,
+            on_value_change: move |next| single.set(next),
+            values: multiple,
+            on_values_change: move |next| multiple.set(next),
+            ToggleGroupItem { value: "bold", aria_label: "Bold", "B" }
             ToggleGroupItem { value: "italic", aria_label: "Italic", em { "I" } }
+            ToggleGroupItem { value: "underline", aria_label: "Underline", u { "U" } }
+        }
+        p { style: "margin:0;font-weight:{weight};font-style:{font_style};text-decoration:{decoration}",
+            "A thought worth keeping."
+        }
+        Meta { role: "status",
+            if selected.is_empty() { "No formatting selected." } else { "Formatting: {selected}" }
         }
     }
 }

@@ -32,7 +32,7 @@ const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
 
 // Selectors verified against:
 // - apps/docs/src/preview.rs (Picker #studio-*, Stage background popover)
-// - apps/docs-embed/src/examples/phase3_overlays.rs (DropdownMenuDemo output.embed-status)
+// - apps/docs-embed/src/examples/phase3_overlays.rs (DropdownMenuDemo)
 // - crates/ariadyne-ui/src/ui/{popover,dropdown_menu,select}.rs
 // - tools/perf/workloads/{p1_assembly,p2_composition,p3_dropdowns}.mjs
 const SELECTORS = {
@@ -43,7 +43,6 @@ const SELECTORS = {
   selectContentOpen: '[data-slot="select-content"][data-state="open"]',
   dropdownTrigger: '[data-slot="dropdown-menu-trigger"]',
   dropdownContentOpen: '[data-slot="dropdown-menu-content"][data-state="open"]',
-  embedStatus: "output.embed-status",
 };
 
 describe("Phase 9.2B-1 overlay regressions", () => {
@@ -272,32 +271,33 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       const scope = await getMainEmbedFrame(page);
       assert.ok(scope, "Expected main embed frame on /docs/dropdown-menu");
 
-      const trigger = scope.locator(SELECTORS.dropdownTrigger).first();
+      const trigger = scope.getByRole("button", { name: "Sort notes", exact: true });
       await trigger.waitFor({ state: "visible", timeout: 10000 });
       await trigger.scrollIntoViewIfNeeded();
 
-      const status = scope.locator(SELECTORS.embedStatus).first();
-      const initialStatus = (await status.innerText({ timeout: 4000 })).trim();
-      assert.ok(initialStatus.length > 0, "Expected initial output.embed-status text to be non-empty");
+      const status = scope.getByRole("status").filter({ hasText: /^Sorted by / });
+      assert.equal((await status.innerText({ timeout: 4000 })).trim(), "Sorted by Title");
 
       await trigger.tap();
 
-      const content = scope.locator(SELECTORS.dropdownContentOpen).first();
+      const content = scope.getByRole("menu", { name: "Sort notes" });
       await content.waitFor({ state: "visible", timeout: 4000 });
+      // Leave the menu untouched through the delayed click window after touchend.
       await page.waitForTimeout(150);
-
+      assert.ok(await content.isVisible(), "Sort notes must stay open after the opening tap");
+      await content.getByRole("menuitemradio", { name: "Title", checked: true }).waitFor({ state: "visible", timeout: 4000 });
       assert.equal(
-        await content.isVisible(),
-        true,
-        "Expected sort-notes dropdown menu to remain open 150ms after touch tap (no ghost-click close)",
-      );
-      const afterTapStatus = (await status.innerText({ timeout: 4000 })).trim();
-      assert.equal(
-        afterTapStatus,
-        initialStatus,
-        `Expected output.embed-status to remain ${JSON.stringify(initialStatus)}, got ${JSON.stringify(afterTapStatus)}`,
+        (await status.innerText({ timeout: 4000 })).trim(),
+        "Sorted by Title",
+        "Opening Sort notes by touch must preserve the original selection",
       );
 
+      await content.getByRole("menuitemradio", { name: "Last edited", checked: false }).tap({ timeout: 4000 });
+      await content.waitFor({ state: "hidden", timeout: 4000 });
+      await status.filter({ hasText: /^Sorted by Last edited$/ }).waitFor({ state: "visible", timeout: 4000 });
+
+      await trigger.tap();
+      await content.getByRole("menuitemradio", { name: "Last edited", checked: true }).waitFor({ state: "visible", timeout: 4000 });
       await page.keyboard.press("Escape");
       await content.waitFor({ state: "hidden", timeout: 4000 });
     } finally {
@@ -654,27 +654,29 @@ describe("Phase 9.2B-1 overlay regressions", () => {
 
       // Also verify DropdownMenu checked + hover colors in dark mode.
       await page.goto(`${server.origin}/embed/?name=dropdown-menu&mode=dark`, { waitUntil: "domcontentloaded" });
-      const ddTrigger = page.locator(SELECTORS.dropdownTrigger).first();
+      const ddTrigger = page.getByRole("button", { name: "Note actions", exact: true });
       await ddTrigger.waitFor({ state: "visible", timeout: 10000 });
       await ddTrigger.click();
-      const ddContent = page.locator(SELECTORS.dropdownContentOpen).first();
-      await ddContent.waitFor({ state: "visible", timeout: 4000 });
-      const firstChecked = ddContent.locator('[data-part="item"][data-state="checked"]').first();
-      await firstChecked.hover();
-      await page.waitForFunction(() => {
-        const el = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"] [data-part="item"][data-state="checked"]');
-        return Boolean(el?.hasAttribute("data-glide-active"));
-      }, undefined, { timeout: 3000 });
-      const ddCheckedHover = await page.evaluate(() => {
-        const content = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
-        const checked = content?.querySelector('[data-part="item"][data-state="checked"]');
-        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+      const ddContent = page.getByRole("menu", { name: "Note actions" });
+      await ddContent.getByRole("menuitemcheckbox", { name: "Pin note", checked: false }).click({ timeout: 4000 });
+      await ddContent.waitFor({ state: "hidden", timeout: 4000 });
+      await page.getByRole("status").filter({ hasText: /^Note pinned$/ }).waitFor({ state: "visible", timeout: 4000 });
+      await ddTrigger.click();
+      const checkedPin = ddContent.getByRole("menuitemcheckbox", { name: "Pin note", checked: true });
+      await checkedPin.hover({ timeout: 4000 });
+      await checkedPin.and(page.locator("[data-glide-active]")).waitFor({ state: "visible", timeout: 3000 });
+      const ddCheckedHover = await checkedPin.evaluate((checked) => {
+        const content = checked.closest('[data-slot="dropdown-menu-content"]');
+        const pillI = content.querySelector(":scope > .v-glide__pill > i");
         return {
-          contentBg: content ? getComputedStyle(content).backgroundColor : null,
+          mode: document.documentElement.getAttribute("data-mode"),
+          contentBg: getComputedStyle(content).backgroundColor,
           pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
-          checkedBg: checked ? getComputedStyle(checked).backgroundColor : null,
+          checkedBg: getComputedStyle(checked).backgroundColor,
         };
       });
+      assert.equal(ddCheckedHover.mode, "dark", "Expected dark mode in the DropdownMenu embed");
+      assert.ok(ddCheckedHover.pillBg && ddCheckedHover.pillBg !== "rgba(0, 0, 0, 0)", `Expected a painted DropdownMenu hover pill: ${JSON.stringify(ddCheckedHover)}`);
       assert.notEqual(ddCheckedHover.checkedBg, "rgba(0, 0, 0, 0)", `Checked DropdownMenu item must keep pink fill when hovered: ${JSON.stringify(ddCheckedHover)}`);
       assert.notEqual(ddCheckedHover.checkedBg, ddCheckedHover.pillBg, `Checked DropdownMenu item fill must differ from hover pill: ${JSON.stringify(ddCheckedHover)}`);
       assert.notEqual(ddCheckedHover.pillBg, ddCheckedHover.contentBg, `Dark DropdownMenu hover pill must contrast with panel: ${JSON.stringify(ddCheckedHover)}`);
@@ -709,7 +711,7 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await checkMutedHostForeground(
         "popover",
         `${server.origin}/docs/popover`,
-        '.docs-preview-stage button:has-text("Open popover")',
+        '.docs-preview-stage [data-slot="popover-trigger"]',
         '[data-slot="popover-content"][data-state="open"]',
       );
       await checkMutedHostForeground(
@@ -1108,18 +1110,18 @@ describe("Phase 9.2B-1 overlay regressions", () => {
         if (host) host.style.color = "rgb(112, 118, 124)";
       });
       await cmdTrigger.click();
-      await page.locator('[data-slot="command"]').first().waitFor({ state: "visible", timeout: 4000 });
-      const cmdColors = await page.evaluate(() => {
+      const palette = page.getByRole("dialog", { name: "Command palette" }).locator('[data-slot="command"]');
+      await palette.waitFor({ state: "visible", timeout: 4000 });
+      const cmdColors = await palette.evaluate((cmd) => {
         const probe = document.createElement("span");
         probe.style.color = "var(--popover-foreground)";
         document.body.appendChild(probe);
         const expected = getComputedStyle(probe).color;
         probe.remove();
-        const cmd = document.querySelector('[data-slot="command"]');
-        const item = document.querySelector('[data-slot="command-item"]');
+        const item = cmd.querySelector('[data-slot="command-item"]');
         return {
           expected,
-          cmdColor: cmd ? getComputedStyle(cmd).color : null,
+          cmdColor: getComputedStyle(cmd).color,
           itemColor: item ? getComputedStyle(item).color : null,
         };
       });
@@ -1168,8 +1170,8 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await page.locator(".v-reading-trail[data-presentation]").first().waitFor({ state: "visible", timeout: 10000 });
       await checkFlexContainerWidth("ReadingTrail presentation", ".v-reading-trail[data-presentation]");
 
-      // 4. Command, Menubar, and Calendar embed stage widths at 1280x900.
-      for (const [name, expectedMaxWidth] of [["command", "576px"], ["menubar", "576px"], ["calendar", "none"]]) {
+      // 4. Command, Menubar, and Calendar fill the standalone stage inside its 16px side padding.
+      for (const name of ["command", "menubar", "calendar"]) {
         await page.goto(`${server.origin}/embed/?name=${name}`, { waitUntil: "domcontentloaded" });
         await page.locator(".embed-demo").first().waitFor({ state: "visible", timeout: 10000 });
         const stage = await page.evaluate(() => {
@@ -1181,8 +1183,8 @@ describe("Phase 9.2B-1 overlay regressions", () => {
           };
         });
         assert.ok(stage, `${name}: missing .embed-demo`);
-        assert.equal(stage.maxWidth, expectedMaxWidth, `${name}: unexpected .embed-demo maxWidth: ${JSON.stringify(stage)}`);
-        assert.ok(stage.width > 450, `${name}: expected .embed-demo width > 450px, got ${JSON.stringify(stage)}`);
+        assert.equal(stage.maxWidth, "none", `${name}: unexpected .embed-demo maxWidth: ${JSON.stringify(stage)}`);
+        assert.equal(stage.width, 1248, `${name}: expected .embed-demo to fill the 1280px stage inside its padding, got ${JSON.stringify(stage)}`);
       }
 
       assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${JSON.stringify(pageErrors)}`);

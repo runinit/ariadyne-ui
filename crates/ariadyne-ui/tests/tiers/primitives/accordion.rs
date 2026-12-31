@@ -1,6 +1,6 @@
 //! Markup tests for `Accordion`.
 
-use crate::common;
+use crate::common::{self, *};
 
 use ariadyne_ui::{Slot, ui::*};
 use dioxus::prelude::*;
@@ -218,6 +218,134 @@ fn force_mount_and_custom_ids_wire_aria() {
     assert!(html.contains("Still mounted"), "{html}");
     assert!(
         html.contains(r#"hidden="true""#) || html.contains(" hidden"),
+        "{html}"
+    );
+}
+
+#[test]
+fn changing_appearance_and_mode_updates_items_without_remounting() {
+    #[derive(Clone, Copy)]
+    struct Controls {
+        appearance: Signal<Option<AccordionAppearance>>,
+        mode: Signal<AccordionMode>,
+    }
+
+    let mut dom = VirtualDom::new(|| {
+        let appearance = use_signal(|| Some(AccordionAppearance::Faq));
+        let mode = use_signal(|| AccordionMode::Single);
+        provide_context(Controls { appearance, mode });
+        rsx! {
+            Accordion {
+                appearance: appearance(),
+                mode: mode(),
+                default_value: "one",
+                default_values: vec!["two".to_string()],
+                AccordionItem { value: "one",
+                    AccordionTrigger { "First section" }
+                    AccordionContent { "First detail" }
+                }
+                AccordionItem { value: "two",
+                    AccordionTrigger { "Second section" }
+                    AccordionContent { "Second detail" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let controls = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"data-appearance="faq""#,
+            r#"data-r="18""#,
+            r#"data-icon-name="plus""#,
+            r#"aria-disabled="true""#,
+            "First detail",
+        ],
+    );
+    assert_lacks(&html, &["Second detail"]);
+
+    dom.in_runtime(|| {
+        let mut appearance = controls.appearance;
+        appearance.set(Some(AccordionAppearance::Chapters));
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"data-appearance="chapters""#,
+            r#"data-r="12""#,
+            r#"data-icon-name="chevron-down""#,
+            "First detail",
+        ],
+    );
+    assert_lacks(
+        &html,
+        &[
+            r#"data-r="18""#,
+            r#"data-icon-name="plus""#,
+            "Second detail",
+        ],
+    );
+
+    dom.in_runtime(|| {
+        let mut appearance = controls.appearance;
+        appearance.set(Some(AccordionAppearance::Editorial));
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"data-appearance="editorial""#,
+            r#"data-r="18""#,
+            r#"data-icon-name="chevron-down""#,
+            "First detail",
+        ],
+    );
+
+    dom.in_runtime(|| {
+        let mut mode = controls.mode;
+        mode.set(AccordionMode::Multiple);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(&html, &["Second detail"]);
+    assert_lacks(&html, &[r#"aria-disabled="true""#]);
+    let (first, second) = html
+        .split_once("First detail")
+        .expect("accordion items rendered");
+    assert!(
+        first.contains(r#"aria-expanded="false""#) && first.contains(r#"data-state="closed""#),
+        "{html}"
+    );
+    assert!(
+        second.contains(r#"aria-expanded="true""#) && second.contains(r#"data-state="open""#),
+        "{html}"
+    );
+
+    dom.in_runtime(|| {
+        let mut mode = controls.mode;
+        mode.set(AccordionMode::Single);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(&html, &["First detail", r#"aria-disabled="true""#]);
+    let (first, second) = html
+        .split_once("First detail")
+        .expect("accordion items rendered");
+    assert!(
+        first.contains(r#"aria-expanded="true""#) && first.contains(r#"data-state="open""#),
+        "{html}"
+    );
+    assert!(
+        second.contains(r#"aria-expanded="false""#) && second.contains(r#"data-state="closed""#),
         "{html}"
     );
 }

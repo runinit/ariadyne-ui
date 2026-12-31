@@ -60,7 +60,6 @@ pub(crate) fn initial_embed_height(
         _ if name == "activity-feed" => 480,
         _ if name == "calendar" => 480,
         _ if name == "avatar" => 460,
-        _ if name == "linear-modal" => 460,
         _ if name == "tree" => 440,
         _ if name == "item" => 440,
         _ if name == "milestone-path" => 420,
@@ -71,7 +70,6 @@ pub(crate) fn initial_embed_height(
         _ if name == "toggle" => 380,
         _ if name == "select" => 380,
         _ if name == "tooltip" => 360,
-        _ if name == "hover-card" => 320,
         _ if overlay => 360,
         _ if name.ends_with("chart") => 360,
         _ => 240,
@@ -298,9 +296,8 @@ pub(super) fn EmbedFrame(
     });
     let is_shape_studio = request.widget.as_deref() == Some("shape-playground");
     let is_hero_assembly = request.widget.as_deref() == Some("hero-assembly");
-    let overlay = (crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
-        && !super::is_inline(&request.name))
-        || matches!(request.name.as_str(), "drawer" | "linear-modal");
+    let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
+        && !super::is_inline(&request.name);
     let max_h = if is_shape_studio {
         2400
     } else if is_hero_assembly {
@@ -544,7 +541,16 @@ pub(super) fn EmbedFrame(
         }
     });
     if defer {
-        let variant_label = humanize(&request.variant);
+        let active_variant = if !request.variant.is_empty() && request.variant != "default" {
+            request.variant.as_str()
+        } else if !request.appearance.is_empty() && request.appearance != "default" {
+            request.appearance.as_str()
+        } else if !request.secondary.is_empty() && request.secondary != "default" {
+            request.secondary.as_str()
+        } else {
+            request.variant.as_str()
+        };
+        let variant_label = humanize(active_variant);
         let component_label = humanize(&request.name);
         let placeholder_label = variant_label.clone();
         let active_src = mounted_src().unwrap_or_else(|| initial_src.clone());
@@ -553,7 +559,7 @@ pub(super) fn EmbedFrame(
                 class: "docs-embed-slot",
                 "data-embed-state": if activated() { "active" } else { "deferred" },
                 "data-embed-name": "{request.name}",
-                "data-embed-variant": "{request.variant}",
+                "data-embed-variant": "{active_variant}",
                 "data-embed-compact": if request.compact { "true" } else { "false" },
                 style: "min-height:{height}px",
                 onmounted: move |event| {

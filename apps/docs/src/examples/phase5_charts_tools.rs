@@ -80,15 +80,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "area-chart" => &ComponentGuide {
             name: "area-chart",
             description: "Layered area charts with shared series colors, responsive bounds and a keyboard data inspector.",
-            variants: &["linear", "step", "stacked"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["linear", "step", "stacked"],
+            }],
             usage: &[
-                "Choose stacked areas for cumulative totals. Match each series key to the corresponding value in every ChartPoint.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as AreaChartVariant::{Linear, Step, Stacked} for the plot geometry; the Chart mode control exposes all three independently from the reading approach.",
+                "Use appearance as ChartAppearance::{Analysis, Brief, Ledger} for a full plot, a source-summary composition or a plot-and-values comparison. Supply an explicitly labelled ChartSummary for Brief; missing observations are excluded from observed totals, not treated as zero.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -105,7 +113,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "article-headings" => &ComponentGuide {
             name: "article-headings",
             description: "Semantic article headings resolve through a brief, grapheme-safe noise frontier.",
-            variants: &[],
+            variants: &["decode", "deliberate"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -122,15 +130,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "bar-chart" => &ComponentGuide {
             name: "bar-chart",
             description: "Compare series with grouped, stacked or horizontal bars and a shared interactive tooltip.",
-            variants: &["grouped", "stacked", "horizontal"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["grouped", "stacked", "horizontal"],
+            }],
             usage: &[
-                "Use grouped bars to compare series or stacked bars to compare totals. Horizontal bars leave more space for long labels.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as BarChartVariant::{Grouped, Stacked, Horizontal} for the plot geometry; all three remain in the Chart mode control.",
+                "Use appearance as ChartAppearance::Analysis to compare series, ChartAppearance::Brief to lead with a labelled ChartSummary measure, or ChartAppearance::Ledger for adjacent exact values. Never add geometry-changing decoration to the marks.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -147,7 +163,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "caret-swap" => &ComponentGuide {
             name: "caret-swap",
             description: "A colored caret block consumes a phrase before typing its replacement in whole graphemes.",
-            variants: &[],
+            variants: &["thought", "memory"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -275,7 +291,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "falling-text" => &ComponentGuide {
             name: "falling-text",
             description: "Measured word rectangles fall, collide and settle inside a bounded stage.",
-            variants: &[],
+            variants: &["scatter", "gentle"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -298,7 +314,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Motion",
-                options: &["moving", "still"],
+                options: &["moving", "scroll-only", "still"],
             }],
             usage: &[
                 "Set depth and drift in pixels. Set both to zero to keep the foreground still after the entrance.",
@@ -313,15 +329,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "line-chart" => &ComponentGuide {
             name: "line-chart",
             description: "Track changes using linear, smooth or step lines with accessible point inspection.",
-            variants: &["linear", "smooth", "step"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["linear", "smooth", "step"],
+            }],
             usage: &[
-                "Keep points in time order. Use step lines for discrete changes and None for missing observations.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as LineChartVariant::{Linear, Smooth, Step} in the independent Chart mode control. Missing observations (None) remain disconnected even when interpolation is enabled.",
+                "Use appearance as ChartAppearance::Analysis for trend comparison, ChartAppearance::Brief to foreground the explicitly labelled latest ChartSummary observation, or ChartAppearance::Ledger to read the curve beside its values. A missing final observation must not silently become an earlier value.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -338,7 +362,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "particle-text" => &ComponentGuide {
             name: "particle-text",
             description: "Particles sampled from real glyph pixels gather into a readable phrase and repel the local pointer.",
-            variants: &[],
+            variants: &["gather", "fine"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -379,15 +403,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "pie-chart" => &ComponentGuide {
             name: "pie-chart",
             description: "Show proportions using themed pie and donut layouts, with readable totals and segment inspection.",
-            variants: &["pie", "donut"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["pie", "donut"],
+            }],
             usage: &[
-                "Use labelled ChartSlice values for parts of one whole. Choose Donut to leave the centre open.",
+                "Pass a stable Vec<ChartSlice> and meaningful slice labels.",
+                "Keep variant as PieChartVariant::{Pie, Donut} in the independent Chart mode control. Shares are derived from finite positive values; an all-zero dataset is not a fabricated full slice.",
+                "Use appearance as ChartAppearance::Analysis for a share disc, ChartAppearance::Brief to lead with an explicitly labelled ChartSummary total, or ChartAppearance::Ledger to keep contribution values alongside the graphic. Legend filters do not change an explicitly supplied source-summary total.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -404,15 +436,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "radar-chart" => &ComponentGuide {
             name: "radar-chart",
             description: "Compare several dimensions with a shared radar scale and contextual series highlighting.",
-            variants: &["polygon", "rounded", "grid"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["polygon", "rounded", "grid"],
+            }],
             usage: &[
-                "Keep dimensions in a stable order and compare series that share a common scale.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as RadarChartVariant::{Polygon, Rounded, Grid} in the independent Chart mode control. Keep a shared max across profiles; missing axes (None) break the path and remove its fill rather than becoming zero-valued vertices.",
+                "Use appearance as ChartAppearance::Analysis for profile comparison, ChartAppearance::Brief for an explicitly labelled ChartSummary measure, or ChartAppearance::Ledger for legible companion values. The sample mean names how many observations it includes.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -429,15 +469,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "radial-chart" => &ComponentGuide {
             name: "radial-chart",
             description: "Show progress against a shared maximum using full rings or semicircles.",
-            variants: &["full", "semicircle"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["full", "semicircle"],
+            }],
             usage: &[
-                "Set max to the shared target for every ring. Each slice measures independent progress.",
+                "Pass a stable Vec<ChartSlice> and meaningful ring labels.",
+                "Keep variant as RadialChartVariant::{Full, Semicircle} in the independent Chart mode control. Each goal is measured against max; independent goal percentages must not be added into a shared total.",
+                "Use appearance as ChartAppearance::Analysis for independent goals, ChartAppearance::Brief to foreground one named goal with ChartSummary, or ChartAppearance::Ledger to compare exact values. The sample Brief explicitly labels Weekly review and its target of 100.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -544,7 +592,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "tone",
                 label: "Tone",
-                options: &["ink", "pink", "olive", "blue", "yellow"],
+                options: &["pink", "ink", "olive", "blue", "yellow"],
             }],
             usage: &[
                 "Choose a path for the repeated phrase. Use speed and hover_behavior to adjust movement, and allow dragging for direct control.",
@@ -565,7 +613,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "typography-vortex" => &ComponentGuide {
             name: "typography-vortex",
             description: "Nested rotating glyph rings with a local dissolution lens and a finite suction pulse.",
-            variants: &[],
+            variants: &["orbit", "focused"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -599,7 +647,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "warp-text" => &ComponentGuide {
             name: "warp-text",
             description: "Rendered text deforms through a slowly changing noise displacement.",
-            variants: &[],
+            variants: &["liquid", "gentle"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -623,12 +671,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 ExtraControl {
                     key: "appearance",
                     label: "Split",
-                    options: &["phrase", "word", "grapheme"],
+                    options: &["grapheme", "word", "phrase"],
                 },
                 ExtraControl {
                     key: "tone",
                     label: "Tone",
-                    options: &["inherit", "pink", "olive", "blue", "yellow"],
+                    options: &["pink", "olive", "blue", "yellow", "inherit"],
                 },
             ],
             usage: &[
@@ -654,7 +702,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "word-stream" => &ComponentGuide {
             name: "word-stream",
             description: "Phrases build word by word, drift left and run out before the final phrase holds.",
-            variants: &[],
+            variants: &["flow", "calm"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -692,7 +740,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "zoom-words" => &ComponentGuide {
             name: "zoom-words",
             description: "An enlarged camera follows measured centers along a growing word line.",
-            variants: &[],
+            variants: &["close", "wide"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -731,6 +779,22 @@ fn reference_text_size(value: &str) -> &'static str {
         "sm" => "Sm",
         "lg" => "Lg",
         _ => "Default",
+    }
+}
+
+fn chart_appearance(value: &str) -> &'static str {
+    match value {
+        "brief" => "Brief",
+        "ledger" => "Ledger",
+        _ => "Analysis",
+    }
+}
+
+fn chart_mode(config: &PreviewConfig) -> &str {
+    if config.secondary.is_empty() || config.secondary == "default" {
+        config.variant.as_str()
+    } else {
+        config.secondary.as_str()
     }
 }
 
@@ -957,6 +1021,7 @@ let botanical = (|| -> Result<ThemeSpec, ColorParseError> {
 
 rsx! {
     AppearanceControls {
+        style: "width:100%;max-width:420px;margin-inline:auto",
         value: Some(settings()),
         on_value_change: move |next| settings.set(next),
     }
@@ -976,68 +1041,134 @@ rsx! {
     }
     p { "{ROSE_PINE_ATTRIBUTION}" }
 }"##.to_owned(),
-        "area-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+        "area-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     AreaChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Notes gathered this week".into(),
+            value: rsx! { "224" },
+            detail: Some("7 of 7 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "A week of useful ideas",
+        description: "Explore the trend, lead with a weekly total, or compare the plot with its exact values.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("AreaChartVariant::{}", area_chart_variant(&config.variant))),
-        "article-headings" => r##"let mut paused = use_signal(|| false);
+            .replace("VAR", &format!("AreaChartVariant::{}", area_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
+        "article-headings" => r##"let deliberate = ALTERNATE;
+let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ArticleHeadings {
         heading_level: 3,
-        items: vec![ArticleHeadingItem {
-            id: "coast".into(), title: "Along the coast".into(),
-            meta: Some("4 min read".into()), href: None,
-        }],
+        items: vec![
+            ArticleHeadingItem {
+                id: "context".into(), title: "Ideas need a place to return to".into(),
+                meta: Some("Product notes · 6 min read".into()), href: None,
+            },
+            ArticleHeadingItem {
+                id: "finish".into(), title: "Small promises, carefully kept".into(),
+                meta: Some("Field guide · 8 min read".into()), href: None,
+            },
+        ],
+        duration: if deliberate { 1200.0 } else { 650.0 },
+        stagger: if deliberate { 220.0 } else { 140.0 },
+        scramble_length: if deliberate { 7.0 } else { 12.0 },
+        tail_chance: if deliberate { 0.06 } else { 0.16 },
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "bar-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("ALTERNATE", &(config.variant == "deliberate").to_string()),
+        "bar-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     BarChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Ideas in the collection".into(),
+            value: rsx! { "132" },
+            detail: Some("7 of 7 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "Small things, kept",
+        description: "Compare collections with grouped bars, stacked contributions or a horizontal reading.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("BarChartVariant::{}", bar_chart_variant(&config.variant))),
+            .replace("VAR", &format!("BarChartVariant::{}", bar_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "caret-swap" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     CaretSwap {
-        from_text: "First draft", to_text: "Final copy",
+        from_text: "Another open tab?",
+        to_text: "PHRASE",
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("PHRASE", if config.variant == "memory" { "A place to remember." } else { "A little room to think." }),
         "chart" => r##"let mut pages = use_signal(|| 12u32);
 let data = vec![
     ChartDatum::new("Mon", Some(8.0)),
@@ -1049,28 +1180,53 @@ rsx! {
     Chart { data, caption: "Pages read this week", show_table: true }
     Button { onclick: move |_| pages += 1, "Log a page" }
 }"##.to_owned(),
-        "chart-tooltip" => r##"let mut later = use_signal(|| false);
-let point = ChartTooltipData::new(
-    if later() { "Tuesday" } else { "Monday" },
-    vec![
-        ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 })).with_role(ChartRole::Series2),
-        ChartTooltipItem::new("Writing", Some(8.0)).with_role(ChartRole::Series1),
-    ],
-);
+        "chart-tooltip" => r##"let mut active = use_signal(|| None::<usize>);
+let moments = [
+    ("Morning", 12.0, Some(8.0)),
+    ("Afternoon", 18.0, Some(14.0)),
+    ("Evening", 8.0, None),
+];
+let point = active().map(|i| {
+    let (label, notes, ideas) = moments[i];
+    ChartTooltipData::new(label, vec![
+        ChartTooltipItem::new("Notes kept", Some(notes)).with_role(ChartRole::Series1),
+        ChartTooltipItem::new("Ideas explored", ideas).with_role(ChartRole::Series2),
+    ])
+});
 
 rsx! {
-    div { style: "position:relative;height:190px;max-width:260px",
+    div { style: "position:relative;height:280px;width:100%;max-width:420px",
+        for (i, (label, _, _)) in moments.into_iter().enumerate() {
+            span {
+                key: "{label}",
+                style: "display:inline-flex",
+                onpointerenter: move |_| active.set(Some(i)),
+                onpointerleave: move |_| active.set(None),
+                onfocusin: move |_| active.set(Some(i)),
+                onfocusout: move |_| active.set(None),
+                onkeydown: move |event: KeyboardEvent| {
+                    if event.key() == Key::Escape { active.set(None); }
+                },
+                Button { variant: ButtonVariant::Ghost, "{label}" }
+            }
+        }
         ChartTooltip {
-            active: Some(point), presentation: VAR,
-            position: PlotPoint { x: 8.0, y: 8.0 },
-            bounds: ChartTooltipBounds { width: 260.0, height: 190.0 },
+            active: point, presentation: VAR,
+            position: PlotPoint { x: 70.0 + 140.0 * active().unwrap_or(0) as f64, y: 74.0 },
+            bounds: ChartTooltipBounds { width: 420.0, height: 280.0 },
         }
     }
-    Button { onclick: move |_| later.toggle(), if later() { "Show Monday" } else { "Show Tuesday" } }
 }"##
             .replace("VAR", &format!("ChartTooltipPresentation::{}", chart_tooltip_presentation(&config.variant))),
-        "code-block" => r##"rsx! {
-    CodeBlock { variant: VAR, code: "cargo test --workspace", language: "sh", wrap: APP }
+        "code-block" => r##"let variant = VAR;
+let (code, language) = if variant == CodeBlockVariant::Terminal {
+    ("cargo test --workspace --locked --no-fail-fast --all-targets --features full -- --show-output", "sh")
+} else {
+    (r#"let titles = notes.iter().filter(|note| note.is_published()).map(|note| note.title.as_str()).collect::<Vec<_>>();"#, "rust")
+};
+
+rsx! {
+    CodeBlock { variant, code, language, wrap: APP }
 }"##
             .replace("VAR", &format!("CodeBlockVariant::{}", code_block_variant(&config.variant)))
             .replace("APP", &format!("{}", config.appearance != "scroll")),
@@ -1086,110 +1242,279 @@ let mut replay = use_signal(|| 0u64);
 
 rsx! {
     FallingText {
-        text: "Ideas fall into place",
+        text: "Let the rigid ways of working fall away.",
+        gravity: GRAVITY,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
-}"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "float-layer" => r##"let still = APP;
-
-rsx! {
-    FloatLayer { depth: if still { 0.0 } else { 12.0 }, drift: if still { 0.0 } else { 4.0 },
-        p { "A note in the margin" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
     }
 }"##
-            .replace("APP", &format!("{}", config.appearance == "still")),
-        "line-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("GRAVITY", if config.variant == "gentle" { "500.0" } else { "1200.0" }),
+        "float-layer" => r##"let still = STILL;
+let moving = MOVING;
+
+rsx! {
+    div { style: "display:grid;place-items:center;min-height:310px;padding:40px;width:100%;box-sizing:border-box",
+        FloatLayer { depth: if still { 0.0 } else { 80.0 }, drift: if moving { 9.0 } else { 0.0 },
+            Card { variant: CardVariant::Pink, style: "width:min(100%,260px)",
+                CardContent {
+                    Shape { name: ShapeName::CloverSoft, style: "--c:var(--v-on-accent);width:56px;height:56px" }
+                    CardTitle { "A different plane." }
+                    p { "Scroll to feel the depth. The card keeps its own hover response." }
+                }
+            }
+        }
+    }
+}"##
+            .replace("STILL", &(config.appearance == "still").to_string())
+            .replace("MOVING", &(config.appearance == "moving").to_string()),
+        "line-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     LineChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Notes on Sun".into(),
+            value: rsx! { "42" },
+            detail: Some("The final source observation, not a smoothed estimate.".into()),
+        }),
+        caption: "A rhythm taking shape",
+        description: "Missing observations remain gaps. Use the ledger to compare exact values with the line.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("LineChartVariant::{}", line_chart_variant(&config.variant))),
+            .replace("VAR", &format!("LineChartVariant::{}", line_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "particle-text" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ParticleText {
-        text: "Ink",
+        text: "Made of ideas",
+        density: DENSITY,
+        particle_size: MARK,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "pattern-background" => r##"rsx! {
-    div { style: "position:relative;isolation:isolate;display:grid;place-items:center;min-height:200px;overflow:hidden",
-        PatternBackground { variant: VAR }
-        span { style: "position:relative;background:var(--v-surface);padding:8px", "Field journal" }
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("DENSITY", if config.variant == "fine" { "3.0" } else { "5.0" })
+            .replace("MARK", if config.variant == "fine" { "1.0" } else { "1.7" }),
+        "pattern-background" => r##"let mut spacing = use_signal(|| 24.0_f64);
+let mut strength = use_signal(|| 16.0_f64);
+let mut notes = use_signal(|| 0_u32);
+let pattern = VAR;
+let disabled = pattern == PatternBackgroundVariant::None;
+let spacing_value = spacing();
+let strength_value = strength();
+let note_count = notes();
+let note_word = if note_count == 1 { "note" } else { "notes" };
+
+rsx! {
+    div { style: "display:grid;gap:24px;width:100%;min-width:0",
+        div {
+            aria_label: "Pattern sample",
+            style: "position:relative;isolation:isolate;overflow:hidden;min-height:280px;display:grid;align-content:center;padding:clamp(20px, 5vw, 36px);border:1px solid var(--v-border);border-radius:var(--r-card-sm);background:var(--v-paper)",
+            PatternBackground { variant: pattern, spacing: spacing_value, opacity: strength_value / 100.0 }
+            div { style: "position:relative;z-index:1;display:grid;justify-items:start;gap:12px;max-width:360px;min-width:0",
+                ariadyne_ui::ui::Title { style: "margin:0", "A quieter canvas." }
+                BodySecondary { style: "margin:0;color:var(--v-text-2)",
+                    "Just enough texture to frame your work. The content stays in focus."
+                }
+                Button { size: ButtonSize::Sm, onclick: move |_| notes += 1,
+                    Icon { icon: icons::PLUS, size: IconSize::Sm }
+                    "Add a note"
+                }
+                ariadyne_ui::ui::Meta {
+                    role: "status",
+                    aria_live: "polite",
+                    style: "display:block;min-height:20px;color:var(--v-text-2)",
+                    "{note_count} {note_word} added."
+                }
+            }
+        }
+        SliderWrapper { style: "max-width:360px;width:100%",
+            SliderRow {
+                Label { id: "pattern-background-spacing", "Pattern spacing" }
+                SliderOutput { "{spacing_value:.0} px" }
+            }
+            Slider {
+                aria_labelledby: "pattern-background-spacing",
+                value: vec![spacing_value],
+                range: SliderRange::new(8.0, 80.0).with_step(4.0),
+                disabled,
+                on_value_change: move |values: Vec<f64>| {
+                    if let Some(&value) = values.first() {
+                        spacing.set(value);
+                    }
+                },
+            }
+        }
+        SliderWrapper { style: "max-width:360px;width:100%",
+            SliderRow {
+                Label { id: "pattern-background-strength", "Pattern strength" }
+                SliderOutput { "{strength_value:.0}%" }
+            }
+            Slider {
+                aria_labelledby: "pattern-background-strength",
+                value: vec![strength_value],
+                range: SliderRange::new(0.0, 40.0).with_step(1.0),
+                disabled,
+                on_value_change: move |values: Vec<f64>| {
+                    if let Some(&value) = values.first() {
+                        strength.set(value);
+                    }
+                },
+            }
+        }
     }
 }"##
             .replace("VAR", &format!("PatternBackgroundVariant::{}", pattern_background_variant(&config.variant))),
         "pie-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Making".into(), value: Some(38.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Reading".into(), value: Some(27.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Reflecting".into(), value: Some(20.0), role: Some(ChartRole::Series3) },
+    ChartSlice { label: "Exploring".into(), value: Some(15.0), role: Some(ChartRole::Series4) },
 ];
 
 rsx! {
     PieChart {
-        data, variant: VAR,
-        caption: "Minutes by activity",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Observed activity total".into(),
+            value: rsx! { "100" },
+            detail: Some("4 of 4 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "Room for different kinds of work",
+        description: "A whole and its contributions. Keep exact amounts beside the share chart in Ledger.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("PieChartVariant::{}", pie_chart_variant(&config.variant))),
-        "radar-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+            .replace("VAR", &format!("PieChartVariant::{}", pie_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
+        "radar-chart" => r##"let data = [
+    ("Focus", 72.0, 56.0),
+    ("Learning", 82.0, 64.0),
+    ("Making", 60.0, 84.0),
+    ("Rest", 58.0, 72.0),
+    ("Connection", 76.0, 66.0),
+]
+.into_iter()
+.map(|(dim, notes, ideas)| ChartPoint::new(dim, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "This month").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Last month").with_role(ChartRole::Series3),
 ];
 
 rsx! {
     RadarChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        max: Some(100.0),
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "This month · observed mean".into(),
+            value: rsx! { "69.6" },
+            detail: Some("5 of 5 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "A little more balance",
+        description: "Five measures on a shared scale of one hundred. Inspect the table when an observation is missing.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("RadarChartVariant::{}", radar_chart_variant(&config.variant))),
+            .replace("VAR", &format!("RadarChartVariant::{}", radar_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "radial-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Weekly review".into(), value: Some(82.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Reading goal".into(), value: Some(64.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Project notes".into(), value: Some(74.0), role: Some(ChartRole::Series3) },
 ];
 
 rsx! {
     RadialChart {
-        data, max: 100.0, variant: VAR,
-        caption: "Minutes by activity",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        max: 100.0,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Weekly review".into(),
+            value: rsx! { "82%" },
+            detail: Some("This goal has its own target of 100. Other rings are independent goals.".into()),
+        }),
+        caption: "Progress with room to grow",
+        description: "Three independent goals, each measured against one hundred; their percentages must not be added.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(&config.variant))),
+            .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "scroll-reveal" => r##"let mut manual = use_signal(|| false);
 let mut progress = use_signal(|| 0.5_f64);
 let mut target = use_signal(|| None::<web_sys::HtmlElement>);
+let pct = format!("{:.0}", progress() * 100.0);
 
 rsx! {
+    if manual() {
+        ScrollReveal {
+            text: "Make room for meaningful work. Let the small things find their place.",
+            size: SIZE, progress: Some(progress()),
+        }
+        label { style: "display:grid;width:100%;gap:8px",
+            "Reveal progress ({pct}%)"
+            input {
+                r#type: "range", min: "0", max: "1", step: "0.01",
+                value: "{progress}", style: "width:100%;min-height:28px",
+                oninput: move |event| {
+                    if let Ok(value) = event.value().parse::<f64>() {
+                        progress.set(value);
+                    }
+                }
+            }
+        }
+    }
     div {
-        role: "region",
-        tabindex: "0",
-        aria_label: "Scrollable reveal demo",
-        style: "overflow-y:auto;height:220px;width:100%;padding:var(--s-4);border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper);box-sizing:border-box",
+        hidden: manual(), role: "region", tabindex: "0", aria_label: "Scrollable reveal demo",
+        style: "overflow-y:auto;height:320px;width:100%;border-radius:var(--r-card)",
         onmounted: move |event: MountedEvent| {
             use wasm_bindgen::JsCast;
             let el = event
@@ -1199,119 +1524,204 @@ rsx! {
                 .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
             target.set(el);
         },
-        div { style: "min-height:150px", "Scroll inside this box to bring the phrase into focus." }
+        div { style: "min-height:160px;display:grid;place-items:center", "A thought, coming into focus ↓" }
         ScrollReveal {
-            text: "The river comes into focus",
-            size: SIZE,
-            progress: manual().then_some(progress()),
-            scroll_target: target,
+            text: "Make room for meaningful work. Let the small things find their place.",
+            size: SIZE, scroll_target: target,
         }
-        div { style: "min-height:180px" }
+        div { style: "min-height:280px" }
     }
     Button { aria_pressed: if manual() { "true" } else { "false" }, onclick: move |_| manual.toggle(),
         if manual() { "Follow scroll" } else { "Manual progress" }
     }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "semantic-bloom" => r##"let mut paused = use_signal(|| false);
+        "semantic-bloom" => r##"let mut word = use_signal(|| "Ariadyne".to_string());
+let mut paused = use_signal(|| false);
 
 rsx! {
-    SemanticBloom { text: "Bloom", tone: TONE, paused: paused() }
+    Input { aria_label: "Wordmark", maxlength: 24, value: word, oninput: move |e: FormEvent| word.set(e.value()) }
+    SemanticBloom { text: word(), tone: TONE, paused: paused() }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("TONE", &format!("SemanticBloomTone::{}", semantic_bloom_tone(&config.tone))),
         "text-reveal" => r##"let mut replay = use_signal(|| 0u64);
 
 rsx! {
-    TextReveal { text: "Morning on the water", variant: VAR, split: APP, replay_key: replay() }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { style: "display:grid;gap:24px;max-width:560px",
+        Meta { "A thought finding its form" }
+        TextReveal {
+            as_tag: TextRevealAs::H2, text: "Good things take shape.",
+            variant: VAR, split: APP, duration: 800.0, replay_key: replay(),
+            style: "font:500 clamp(36px,8vw,64px)/1.15 var(--font-display);letter-spacing:-.03em;margin:0",
+        }
+        BodySecondary { "A gentle reveal with readable text, natural wrapping and a still state whenever you need it." }
+        Button { style: "justify-self:start", onclick: move |_| replay += 1, "Replay" }
+    }
 }"##
             .replace("VAR", &format!("TextRevealVariant::{}", text_reveal_variant(&config.variant)))
             .replace("APP", &format!("TextRevealSplit::{}", text_reveal_split(&config.appearance))),
         "text-ribbon" => r##"let mut paused = use_signal(|| false);
 
 rsx! {
-    TextRibbon { text: "Around the garden", shape: VAR, tone: TONE, paused: paused() }
+    TextRibbon { text: "A little room for wonder", guide: true, draggable: true, shape: VAR, tone: TONE, paused: paused() }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("VAR", &format!("TextRibbonShape::{}", text_ribbon_shape(&config.variant)))
             .replace("TONE", &format!("TextRibbonTone::{}", text_ribbon_tone(&config.tone))),
-        "typography-vortex" => r##"let mut paused = use_signal(|| false);
+        "typography-vortex" => r##"let mut pulse = use_signal(|| 0u64);
+let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     TypographyVortex {
-        text: "Orbit",
-        size: SIZE, paused: paused(), pulse: replay(),
+        key: "{replay}",
+        text: "Ideas find their orbit",
+        rings: RINGS,
+        size: SIZE, paused: paused(), pulse: pulse(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Pulse" }
+    Button { variant: ButtonVariant::Secondary, size: ButtonSize::Sm, onclick: move |_| pulse += 1, "Gather rings" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("RINGS", if config.variant == "focused" { "4.0" } else { "8.0" }),
         "variable-proximity" => r##"let mut paused = use_signal(|| false);
 
 rsx! {
     VariableProximity {
-        text: "Come closer", variant: VAR,
+        text: "PHRASE", variant: VAR,
         size: SIZE, paused: paused(),
     }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("PHRASE", if config.variant == "pressure" { "Give ideas room" } else { "Closer feels different" })
             .replace("VAR", &format!("VariableProximityVariant::{}", variable_proximity_variant(&config.variant))),
         "warp-text" => r##"let mut paused = use_signal(|| false);
+let mut replay = use_signal(|| 0u64);
 
 rsx! {
     WarpText {
-        text: "Slow waves",
+        key: "{replay}",
+        text: "A little less rigid.",
+        strength: STRENGTH,
         size: SIZE, paused: paused(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "word-relay" => r##"let mut paused = use_signal(|| false);
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("STRENGTH", if config.variant == "gentle" { "7.0" } else { "20.0" }),
+        "word-relay" => r##"let mut index = use_signal(|| 0usize);
+let mut auto = use_signal(|| false);
 
 rsx! {
-    WordRelay {
-        words: vec!["Collect".to_string(), "Connect".to_string(), "Create".to_string()],
-        split: APP, tone: TONE, auto: true, paused: paused(),
+    div { style: "display:grid;gap:24px;width:100%;max-width:600px",
+        Meta { "Words with a little room to move" }
+        h2 { style: "font:500 clamp(32px,7vw,48px)/1.45 var(--font-display);margin:0;letter-spacing:-.025em",
+            "Make "
+            WordRelay {
+                words: vec!["room to think".into(), "a little wonder".into(), "space to grow".into()],
+                index: Some(index()), on_index_change: move |i| index.set(i), auto: auto(),
+                split: APP, tone: TONE,
+            }
+            "."
+        }
+        BodySecondary { "Each phrase settles into the same space. Hover to hold a thought, or move at your own pace." }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Secondary, onclick: move |_| index.with_mut(|i| *i = (*i + 2) % 3), "Previous" }
+            Button { onclick: move |_| index.with_mut(|i| *i = (*i + 1) % 3), "Next thought" }
+            Button { variant: ButtonVariant::Ghost, onclick: move |_| index.set(0), "Reset" }
+            Switch { checked: auto, on_checked_change: move |next| auto.set(next), aria_label: "Cycle automatically" }
+            "Cycle automatically"
+        }
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("APP", &format!("WordRelaySplit::{}", word_relay_split(&config.appearance)))
             .replace("TONE", &format!("WordRelayTone::{}", word_relay_tone(&config.tone))),
-        "word-stream" => r##"let mut paused = use_signal(|| true);
+        "word-stream" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     WordStream {
-        text: "A note becomes a story",
+        text: "One clear thought | room to explore | work that feels yours",
+        drift: DRIFT,
+        word_gap: WORD_GAP,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("DRIFT", if config.variant == "calm" { "3.0" } else { "12.0" })
+            .replace("WORD_GAP", if config.variant == "calm" { "400.0" } else { "250.0" }),
         "writing-caret" => r##"let mut replay = use_signal(|| 0u64);
-let brief = APP;
+let mut active = use_signal(|| false);
+let brief = SHORT;
 
 rsx! {
-    p { "A thought in progress" WritingCaret { replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 } } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    p { style: "margin:0;padding:24px;border-radius:24px;background:var(--v-beige);font:400 clamp(22px,4vw,32px)/1.4 var(--font-display);width:100%;box-sizing:border-box",
+        "A thoughtful beginning"
+        WritingCaret { active: active(), replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 }, style: "margin-inline-start:.14em" }
+    }
+    div { class: "embed-actions",
+        Button { onclick: move |_| { active.set(true); replay += 1; }, "Replay" }
+        Button { variant: ButtonVariant::Secondary, aria_pressed: if active() { "false" } else { "true" },
+            onclick: move |_| active.set(false), "Keep it still"
+        }
+    }
+    p { role: "status", class: "embed-status",
+        if active() { "A brief writing cue · replay {replay}" } else { "A still writing mark" }
+    }
 }"##
-            .replace("APP", &format!("{}", config.appearance != "extended")),
+            .replace("SHORT", &(config.appearance != "extended").to_string()),
         "zoom-words" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ZoomWords {
-        text: "Take a closer look",
+        text: "Small steps make room",
+        zoom: ZOOM,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("ZOOM", if config.variant == "wide" { "1.15" } else { "1.7" }),
 _=>return String::new(), };
     let body = body
         .lines()
@@ -1320,6 +1730,8 @@ _=>return String::new(), };
         .join("\n");
     let imports = if name == "appearance" {
         "use ariadyne_ui::{\n    theme::{ColorParseError, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode, ThemeSurfaces, grove_theme},\n    ui::*,\n};"
+    } else if matches!(name, "text-reveal" | "word-relay") {
+        "use ariadyne_ui::ui::{Meta, *};"
     } else {
         "use ariadyne_ui::ui::*;"
     };

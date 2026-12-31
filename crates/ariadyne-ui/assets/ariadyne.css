@@ -9308,6 +9308,7 @@ div[data-slot="field-group"] {
 .v-calendar-example__intro p { margin:0; color:var(--v-text-2); font-size:var(--fs-small); line-height:1.5; }
 .v-calendar-example__summary { display:grid; gap:var(--s-2); padding-top:var(--s-4); border-top:1px solid var(--v-border); color:var(--v-text); }
 .v-calendar-example__summary p { margin:0; font-size:var(--fs-small); line-height:1.5; }
+/* deviates: stops .v-card secondary-ink scoping at [popover="manual"] because D6 keeps top-layer overlays inside their owner's DOM node instead of portaling to <body>. */
 .v-card[data-slot] {
   transition:
     transform var(--t-micro) var(--enter),
@@ -9612,18 +9613,13 @@ div[data-slot="field-group"] {
 .v-card[data-slot].-ink {
   --card-secondary-ink: var(--v-on-ink);
 }
-.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
-  color: var(--card-secondary-ink);
 }
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"]
-  .v-card[data-slot]
-  :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
-  color: var(--card-secondary-ink);
-}
-}
-@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+
+@scope (.v-card[data-slot]) to ([popover="manual"]) {
+  :scope.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
+    color: var(--card-secondary-ink);
+  }
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="card-watermark"] {
   display: inline-block;
   background: var(--c, currentColor);
@@ -10029,7 +10025,7 @@ div[data-slot="field-group"] {
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: Slice 2A migrates chart marks and accents to dedicated --chart-* tokens. */
+/* deviates: Slice 2A migrates chart marks and accents to dedicated --chart-* tokens, and use container queries on chart frames so desktop iframe previews (854px) keep Brief/Ledger/anatomy side-by-side while stacking at <=680px. */
 [data-slot="chart-bar"] {
   transition:
     height var(--flow-dur) var(--flow-ease),
@@ -10112,6 +10108,7 @@ div[data-slot="field-group"] {
   width: 100%;
   min-width: 0;
   margin: 0;
+  container-type: inline-size;
 }
 .v-chart-frame > div > [data-slot="card"] {
   overflow: visible;
@@ -10396,6 +10393,10 @@ div[data-slot="field-group"] {
   gap: var(--s-6);
   min-width: 0;
 }
+.v-chart-introduction {
+  width: 100%;
+  container-type: inline-size;
+}
 .v-chart-example__tools {
   display: flex;
   flex-wrap: wrap;
@@ -10567,7 +10568,7 @@ div[data-slot="field-group"] {
 }
 }
 
-@media (max-width: 850px) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@container (max-width: 680px) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 .v-chart-frame[data-appearance="brief"] > div > [data-slot="card"], .v-chart-frame[data-appearance="ledger"][data-table-visible="true"]
     > div
     > [data-slot="card"] {
@@ -26465,6 +26466,9 @@ summary.v-activity-feed__card-head:focus-visible {
 }
 .v-seg[data-flow-owned].v-glide > .v-glide__pill {
   border-radius: var(--glide-r, var(--v-control-radius, var(--r-pill)));
+}
+.v-organism[data-kind="dock"].v-seg[data-flow-owned].v-glide > .v-glide__pill {
+  border-radius: var(--r-pill);
 }
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__pill > i, .v-seg.-pink[data-flow-owned].v-glide > .v-glide__trail > i {
   background: var(--v-pink);

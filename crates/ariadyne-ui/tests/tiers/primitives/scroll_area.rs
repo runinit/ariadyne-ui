@@ -74,6 +74,77 @@ fn local_scrollbar_appearance_overrides_provider_without_changing_sibling() {
     );
 }
 
+#[test]
+fn mounted_scroll_areas_update_local_and_inherited_appearance_on_both_rails() {
+    let mut dom = VirtualDom::new(|| {
+        let thumb = use_signal(|| Some(ScrollbarVariant::Organic));
+        let inherited = use_signal(|| Some(ScrollbarVariant::Rounded));
+        provide_context((thumb, inherited));
+        let local = thumb();
+        rsx! {
+            ScrollbarProvider {
+                scrollbar_variant: inherited,
+                ScrollArea {
+                    r#type: ScrollAreaType::Always,
+                    scrollbar_variant: local,
+                    viewport_wrapper: move |viewport| rsx! {
+                        {viewport}
+                        ScrollBar { orientation: ScrollOrientation::Horizontal }
+                    },
+                    p { "Notes" }
+                }
+                ScrollAreaList {
+                    r#type: ScrollAreaType::Always,
+                    scrollbar_variant: local,
+                    p { "Local list" }
+                }
+                ScrollAreaList {
+                    r#type: ScrollAreaType::Always,
+                    p { "Inherited list" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    type Variant = Signal<Option<ScrollbarVariant>>;
+    let (mut thumb, mut inherited) =
+        dom.in_scope(ScopeId::APP, consume_context::<(Variant, Variant)>);
+
+    use ScrollbarVariant::{Minimal, Organic, Rounded};
+    for (value, parent, expected, other) in [
+        (Some(Organic), Rounded, "organic", "rounded"),
+        (Some(Rounded), Minimal, "rounded", "minimal"),
+        (Some(Minimal), Organic, "minimal", "organic"),
+        (Some(Organic), Minimal, "organic", "minimal"),
+        (None, Rounded, "rounded", "rounded"),
+        (None, Minimal, "minimal", "minimal"),
+    ] {
+        dom.in_runtime(|| {
+            thumb.set(value);
+            inherited.set(Some(parent));
+        });
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        let html = dioxus_ssr::render(&dom);
+        assert_eq!(html.matches(r#"data-slot="scroll-area""#).count(), 3);
+        assert_eq!(
+            html.matches(r#"data-slot="scroll-area-scrollbar""#).count(),
+            4
+        );
+        assert_eq!(
+            html.matches(&format!(r#"data-scrollbar-variant="{expected}""#))
+                .count(),
+            if value.is_some() { 5 } else { 7 }
+        );
+        if value.is_some() {
+            assert_eq!(
+                html.matches(&format!(r#"data-scrollbar-variant="{other}""#))
+                    .count(),
+                2
+            );
+        }
+    }
+}
+
 /// Ported from `upstream/tests/scroll-appearance.test.ts`.
 #[test]
 fn scroll_appearance_clamps_minimum_size_to_2px() {

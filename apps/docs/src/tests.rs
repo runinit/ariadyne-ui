@@ -151,7 +151,12 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             || matches!(
                 entry.name,
                 "separator"
+                    | "alert-dialog"
                     | "date-picker"
+                    | "dialog"
+                    | "drawer"
+                    | "hover-card"
+                    | "linear-modal"
                     | "motion-drawer"
                     | "sheet"
                     | "scroll-expand"
@@ -198,7 +203,7 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 70);
+    assert_eq!(inline, 75);
     assert_eq!(registered_count, 195);
 }
 
@@ -533,7 +538,11 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
     assert!(!chart_page.contains("ChartRingColor"));
 
     let dialog_page = render_route("/docs/dialog");
-    assert!(dialog_page.contains("docs-embed-frame") && dialog_page.contains("name=dialog"));
+    assert!(
+        dialog_page.contains(r#"data-slot="dialog-trigger""#)
+            && !dialog_page.contains("docs-embed-frame"),
+        "dialog page should render inline without docs-embed-frame"
+    );
     for slot in [
         r#"data-slot="card""#,
         r#"data-slot="tabs""#,
@@ -541,6 +550,86 @@ fn docs_chrome_dogfoods_ariadyne_ui_components() {
         r#"data-slot="table""#,
     ] {
         assert!(dialog_page.contains(slot), "dialog page missing {slot}");
+    }
+
+    let select_page = render_route("/docs/select");
+    assert!(
+        select_page.contains("docs-embed-frame") && select_page.contains("name=select"),
+        "select page should remain embedded via docs-embed-frame"
+    );
+}
+
+#[test]
+fn select_guide_declares_variants_with_distinct_code_snippets() {
+    let guide = examples::guide("select").expect("select guide");
+    assert_eq!(guide.variants, &["field", "action", "rich"]);
+    let mut snippets = std::collections::BTreeSet::new();
+    for &variant in guide.variants {
+        let config = PreviewConfig::from_guide(guide).with_variant(variant);
+        let code = examples::example_code("select", &config);
+        assert!(
+            !code.trim().is_empty(),
+            "empty select code for variant `{variant}`"
+        );
+        assert!(
+            snippets.insert(code),
+            "duplicate select code for variant `{variant}`"
+        );
+    }
+    assert_eq!(snippets.len(), 3);
+}
+
+#[test]
+fn tree_guide_declares_variants_with_distinct_code_snippets() {
+    let guide = examples::guide("tree").expect("tree guide");
+    assert_eq!(
+        guide.variants,
+        &[
+            "branch-ledger",
+            "loading-branch",
+            "empty-branch",
+            "failed-branch"
+        ]
+    );
+    let mut snippets = std::collections::BTreeSet::new();
+    for &variant in guide.variants {
+        let config = PreviewConfig::from_guide(guide).with_variant(variant);
+        let code = examples::example_code("tree", &config);
+        assert!(
+            !code.trim().is_empty(),
+            "empty tree code for variant `{variant}`"
+        );
+        assert!(
+            snippets.insert(code),
+            "duplicate tree code for variant `{variant}`"
+        );
+    }
+    assert_eq!(snippets.len(), 4);
+}
+
+#[test]
+fn chart_guides_declare_shared_variants_and_chart_mode_control() {
+    for slug in [
+        "area-chart",
+        "bar-chart",
+        "line-chart",
+        "pie-chart",
+        "radar-chart",
+        "radial-chart",
+    ] {
+        let guide = examples::guide(slug).unwrap_or_else(|| panic!("missing guide for `{slug}`"));
+        assert_eq!(
+            guide.variants,
+            &["analysis", "brief", "ledger"],
+            "unexpected variants for `{slug}`"
+        );
+        assert!(
+            guide
+                .extra_controls
+                .iter()
+                .any(|ctrl| ctrl.label == "Chart mode"),
+            "missing `Chart mode` extra control for `{slug}`"
+        );
     }
 }
 
@@ -613,5 +702,40 @@ fn workflows_route_renders_all_eight_reference_workflows_via_ssr() {
             html.contains(expected),
             "/workflows SSR render missing {expected}"
         );
+    }
+}
+
+#[test]
+fn text_demo_snippets_follow_the_selected_treatment() {
+    for (name, option, token) in [
+        ("article-headings", "deliberate", "let deliberate = true"),
+        ("caret-swap", "memory", "A place to remember."),
+        ("falling-text", "gentle", "gravity: 500.0"),
+        ("particle-text", "fine", "density: 3.0"),
+        ("particle-text", "fine", "particle_size: 1.0"),
+        ("typography-vortex", "focused", "rings: 4.0"),
+        ("warp-text", "gentle", "strength: 7.0"),
+        ("word-stream", "calm", "drift: 3.0"),
+        ("zoom-words", "wide", "zoom: 1.15"),
+    ] {
+        let guide = examples::guide(name).unwrap();
+        assert!(guide.variants.contains(&option), "{name}");
+        let config = PreviewConfig::from_guide(guide);
+        let selected = examples::example_code(name, &config.with_variant(option));
+        assert_ne!(selected, examples::example_code(name, &config), "{name}");
+        assert!(selected.contains(token), "{name}: {selected}");
+    }
+}
+
+#[test]
+fn opening_examples_show_the_documented_composition() {
+    for (name, token) in [
+        ("separator", "SeparatorOrientation::Vertical"),
+        ("collapsible", "CollapsibleAppearance::Inline"),
+        ("message", "variant: MessageVariant::Me"),
+    ] {
+        let config = PreviewConfig::from_guide(examples::guide(name).unwrap());
+        let code = examples::example_code(name, &config);
+        assert!(code.contains(token), "{name}: {code}");
     }
 }

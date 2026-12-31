@@ -2,7 +2,7 @@ use super::EmbedConfig;
 use ariadyne_ui::{
     Slot,
     theme::{ResolvedTheme, ThemeMode, paper_theme, resolve_theme, use_theme},
-    ui::{self, *},
+    ui::{self, Meta, Title, *},
 };
 use dioxus::prelude::*;
 
@@ -112,17 +112,10 @@ fn table_appearance(value: &str) -> TableAppearance {
 
 fn duration(value: &str) -> f64 {
     match value {
-        "300" => 300.0,
+        "60" => 60.0,
+        "900" => 900.0,
         "1500" => 1500.0,
-        _ => 60.0,
-    }
-}
-
-fn hover_card_appearance(value: &str) -> HoverCardAppearance {
-    match value {
-        "identity" => HoverCardAppearance::Identity,
-        "media" => HoverCardAppearance::Media,
-        _ => HoverCardAppearance::Preview,
+        _ => 300.0,
     }
 }
 
@@ -142,17 +135,25 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "conversation-panel"
             | "data-table"
             | "focus-session"
-            | "hover-card"
+            | "direction"
+            | "bubble"
             | "invite-card"
     );
-    let max_width = if matches!(name, "bento-builder" | "bento-grid" | "accordion") && !compact {
-        "100%"
-    } else if compact {
-        "22rem"
-    } else if matches!(
+    let max_width = if matches!(
         name,
-        "data-table" | "agent-chat" | "avatar" | "activity-feed" | "hover-card"
+        "bento-builder"
+            | "bento-grid"
+            | "accordion"
+            | "activity-feed"
+            | "attachment"
+            | "bubble"
+            | "compact-dashboard"
+            | "direction"
+            | "focus-session"
+            | "invite-card"
     ) {
+        "100%"
+    } else if matches!(name, "data-table" | "agent-chat" | "avatar") {
         "44rem"
     } else {
         "36rem"
@@ -193,23 +194,15 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "conversation-panel" => rsx! { ConversationPanelDemo {} },
         "data-table" => rsx! { DataTableDemo { appearance: table_appearance(&config.appearance) } },
         "direction" => rsx! { DirectionDemo {} },
-        "drawer" => rsx! { DrawerDemo {} },
         "focus-session" => {
-            rsx! { FocusSessionDemo { duration: duration(&config.secondary) } }
-        }
-        "hover-card" => {
-            rsx! { HoverCardDemo { appearance: hover_card_appearance(&config.appearance) } }
+            let duration_seconds = duration(&config.secondary);
+            rsx! { FocusSessionDemo { key: "{duration_seconds}", duration: duration_seconds } }
         }
         "invite-card" => rsx! { InviteCardDemo {} },
         _ => return rsx! {},
     };
-    // Some compound controls capture their initial appearance and mode in context.
-    // BentoBuilder and BentoGrid react to `variant` in place so edits survive Classic/Interlock toggles.
-    let demo_key = if matches!(name, "bento-builder" | "bento-grid") {
-        format!("{name}-{compact}-{}", config.revision)
-    } else {
-        format!("{config:?}")
-    };
+    // Keep interactive demo state across config changes while honoring explicit resets via `revision`.
+    let demo_key = format!("{name}-{compact}-{}", config.revision);
     rsx! {
         div {
             key: "{demo_key}",
@@ -405,6 +398,11 @@ fn activity_feed_variant_str(variant: ActivityFeedVariant) -> &'static str {
 #[component]
 fn ActivityFeedDemo(variant: ActivityFeedVariant) -> Element {
     let mut look = use_signal(move || variant);
+    let mut last_variant = use_hook(|| CopyValue::new(variant));
+    if variant != *last_variant.peek() {
+        last_variant.set(variant);
+        look.set(variant);
+    }
     let mut entries = use_signal(activity_seed_entries);
     let mut added = use_signal(|| false);
     let mut undone = use_signal(|| None::<(usize, ActivityEntry)>);
@@ -1024,7 +1022,10 @@ fn AgentChatDemo() -> Element {
                 AgentChatComposer {
                     value: draft,
                     on_value_change: move |next| draft.set(next),
-                    on_send: move |_| start.call((draft.peek().clone(), false)),
+                    on_send: move |_| {
+                        let text = draft.peek().clone();
+                        start.call((text, false));
+                    },
                     status,
                     disabled: is_decision,
                     on_stop: move |_| stop.call(()),
@@ -1080,6 +1081,11 @@ fn agent_status_button_label(status: AgentStatus) -> &'static str {
 #[component]
 fn AgentStateDemo(status: AgentStatus, size: AgentStateSize) -> Element {
     let mut current_status = use_signal(move || status);
+    let mut last_status = use_hook(|| CopyValue::new(status));
+    if status != *last_status.peek() {
+        last_status.set(status);
+        current_status.set(status);
+    }
     let active = current_status();
     rsx! {
         div { class: "v-agent-state-demo",
@@ -1127,23 +1133,39 @@ fn AspectRatioDemo(variant: AspectRatioVariant) -> Element {
 #[component]
 fn AssemblyPartDemo(tone: AssemblyPartTone) -> Element {
     let mut wide = use_signal(|| false);
+    let mut presses = use_signal(|| 0);
+    let mut settled = use_signal(|| false);
+    let count = presses();
     rsx! {
-        div { style: "position:relative;width:220px;height:96px",
-            AssemblyPart {
-                identity: "sample",
-                tone: tone,
-                interactive: false,
-                rect: if wide() {
-                    AssemblyRect::new(20.0, 24.0, 180.0, 48.0)
-                } else {
-                    AssemblyRect::new(72.0, 10.0, 76.0, 76.0)
-                },
-                contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Circle },
-                "A"
+        div { style: "width:100%;max-width:360px",
+            style {
+                "[data-assembly-part='example-button'][data-assembly-released='false']:focus-visible > .v-assembly-content {{ outline: 2px solid currentColor; outline-offset: 4px; }}"
             }
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| wide.toggle(), "Reshape" }
+            Button { variant: ButtonVariant::Secondary, onclick: move |_| { settled.set(false); wide.toggle(); }, "Reshape the same button" }
+            div { style: "position:relative;height:150px",
+                AssemblyPart {
+                    identity: "example-button",
+                    tone,
+                    rect: if wide() { AssemblyRect::new(12.0, 24.0, 212.0, 56.0) } else { AssemblyRect::new(12.0, 24.0, 88.0, 88.0).with_rotate(-12.0) },
+                    contour: if wide() { AssemblyContour::Rounded } else { AssemblyContour::Shape(SignatureShape::CloverSoft) },
+                    release: wide() && settled(),
+                    interactive: settled(),
+                    on_rest: move |_| settled.set(true),
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            variant: ButtonVariant::Accent,
+                            aria_label: "Press count: {count}",
+                            onclick: move |_| presses += 1,
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    span { class: "v-assembly-content", style: "display:grid;justify-items:center",
+                        Icon { icon: icons::STAR }
+                        "{count}"
+                    }
+                }
+            }
         }
     }
 }
@@ -1151,21 +1173,43 @@ fn AssemblyPartDemo(tone: AssemblyPartTone) -> Element {
 #[component]
 fn AttachmentDemo() -> Element {
     let mut present = use_signal(|| true);
+    let mut restore_focus = use_signal(|| false);
+    let focus_after_action = move |event: MountedEvent| async move {
+        if *restore_focus.peek() {
+            restore_focus.set(false);
+            let _ = event.data().set_focus(true).await;
+        }
+    };
     rsx! {
-        if present() {
-            Attachment {
-                AttachmentType { "TXT" }
-                AttachmentName { "notes.txt" AttachmentMeta { "12 KB" } }
-                AttachmentActions {
-                    AttachmentAction {
-                        aria_label: "Remove notes.txt",
-                        onclick: move |_| present.set(false),
-                        Icon { icon: icons::X }
+        div { style: "width:100%;text-align:start",
+            if present() {
+                Attachment {
+                    AttachmentType { "TXT" }
+                    AttachmentName { "weekly-notes.txt" AttachmentMeta { "Local example · plain text" } }
+                    AttachmentActions {
+                        a {
+                            class: "v-ibtn",
+                            "data-slot": "attachment-action",
+                            href: "data:text/plain;charset=utf-8,A%20little%20room%20to%20think.%0AThree%20ideas%20for%20the%20week%3A%20read%2C%20walk%2C%20make.",
+                            download: "weekly-notes.txt",
+                            aria_label: "Download weekly notes",
+                            Icon { icon: icons::DOWNLOAD }
+                        }
+                        AttachmentAction {
+                            aria_label: "Remove attachment",
+                            attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
+                            onclick: move |_| { restore_focus.set(true); present.set(false); },
+                            Icon { icon: icons::X }
+                        }
                     }
                 }
+            } else {
+                Button {
+                    attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
+                    onclick: move |_| { restore_focus.set(true); present.set(true); },
+                    "Restore attachment"
+                }
             }
-        } else {
-            Button { onclick: move |_| present.set(true), "Restore notes.txt" }
         }
     }
 }
@@ -1642,20 +1686,30 @@ fn BentoGridDemo(variant: BentoVariant, compact: bool) -> Element {
 #[component]
 fn BubbleDemo(variant: BubbleContentVariant) -> Element {
     let mut liked = use_signal(|| false);
+    let mut typing = use_signal(|| true);
     rsx! {
-        Bubble {
-            BubbleRow {
-                BubbleContent { variant: variant, "Ana: Shall we meet at nine?" }
-                BubbleReaction {
-                    aria_label: if liked() { "Like 1" } else { "Like 0" },
-                    aria_pressed: if liked() { "true" } else { "false" },
-                    onclick: move |_| liked.toggle(),
-                    span { aria_hidden: "true", if liked() { "♥" } else { "♡" } }
-                    " Like "
-                    if liked() { "1" } else { "0" }
+        div { style: "display:grid;gap:16px;width:100%;min-width:0",
+            Bubble {
+                BubbleRow {
+                    variant: if variant == BubbleContentVariant::Me { BubbleRowVariant::Me } else { BubbleRowVariant::Default },
+                    div { style: "display:grid;gap:4px;min-width:0",
+                        BubbleContent { variant, "Small steps leave room for good ideas." }
+                        BubbleReaction {
+                            aria_label: if liked() { "Remove appreciation" } else { "Appreciate this thought" },
+                            aria_pressed: if liked() { "true" } else { "false" },
+                            onclick: move |_| liked.toggle(),
+                            span { aria_hidden: "true", "♥" }
+                            if liked() { "1" } else { "0" }
+                        }
+                    }
+                }
+                MotionPresence { present: typing,
+                    MotionSurface { preset: PresencePreset::Rise,
+                        BubbleRow { BubbleContent { BubbleTyping { label: "Typing preview" } } }
+                    }
                 }
             }
-            BubbleTime { "08:45" }
+            Button { variant: ButtonVariant::Secondary, aria_pressed: if typing() { "true" } else { "false" }, onclick: move |_| typing.toggle(), if typing() { "Hide typing preview" } else { "Show typing preview" } }
         }
     }
 }
@@ -1664,7 +1718,10 @@ fn BubbleDemo(variant: BubbleContentVariant) -> Element {
 #[component]
 fn CompactDashboardDemo() -> Element {
     rsx! {
-        CompactDashboard { name: "Studio tasks" }
+        div { style: "display:grid;gap:4px;min-width:0",
+            Meta { "Historical sample · use WorkSidePanel for a compact task list." }
+            CompactDashboard {}
+        }
     }
 }
 
@@ -1741,30 +1798,19 @@ fn DataTableDemo(appearance: TableAppearance) -> Element {
 fn DirectionDemo() -> Element {
     let mut rtl = use_signal(|| true);
     rsx! {
-        Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
-            if rtl() { p { lang: "ar", "مرحبًا بكم في الاستوديو" } }
-            else { p { lang: "en", "Welcome to the studio" } }
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| rtl.toggle(), "Switch language" }
-        }
-    }
-}
-
-#[component]
-fn DrawerDemo() -> Element {
-    rsx! {
-        Drawer {
-            DrawerTrigger {
-                r#as: move |slot: Slot| rsx! {
-                    Button { attributes: slot.attributes, {slot.children} }
-                },
-                "View session"
+        div { style: "display:grid;gap:20px;width:100%",
+            Button {
+                variant: ButtonVariant::Secondary,
+                onclick: move |_| rtl.toggle(),
+                if rtl() { "Direction: right to left" } else { "Direction: left to right" }
             }
-            DrawerContent {
-                DrawerHeader { DrawerTitle { "Open studio" } }
-                DrawerDescription { "Friday at three, in the print room. Bring drafts and sketches." }
-                DrawerFooter { DrawerClose { "Done" } }
+            Direction { dir: if rtl() { Direction::Rtl } else { Direction::Ltr },
+                Card {
+                    lang: if rtl() { "ar" } else { "en" },
+                    Title { if rtl() { "مساحة للأفكار" } else { "Room for ideas" } }
+                    Body { if rtl() { "كل خطوة صغيرة تصنع فرقاً." } else { "Every small step makes a difference." } }
+                    Button { Icon { icon: if rtl() { icons::ARROW_LEFT } else { icons::ARROW_RIGHT } } if rtl() { "متابعة" } else { "Continue" } }
+                }
             }
         }
     }
@@ -1772,149 +1818,50 @@ fn DrawerDemo() -> Element {
 
 #[component]
 fn FocusSessionDemo(duration: f64) -> Element {
+    let initial_minutes = duration as u32 / 60;
+    let mut minutes = use_signal(|| initial_minutes);
+    let mut receipt = use_signal(|| "Choose a duration, then begin when you are ready.".to_owned());
+    let selected = minutes();
     rsx! {
-        FocusSession { name: "Sketch a cover", duration_seconds: duration }
-    }
-}
-
-const HOVER_CARD_NOTES: [&str; 4] = [
-    "Look for the detail that earns its place. A line can connect ideas; a colour can help you find the next action.",
-    "Leave enough room around the important thing. Quiet space is part of the composition, not an unfinished area.",
-    "Motion should answer a gesture or explain a change. The text and the target should stay easy to follow.",
-    "Keep the same meaning in light and dark. A mark, a label and a clear state should tell the same story.",
-];
-
-fn hover_card_detail(appearance: HoverCardAppearance, long: bool) -> Element {
-    rsx! {
-        div { class: "v-hovercard-detail",
-            match appearance {
-                HoverCardAppearance::Identity => rsx! {
-                    div { class: "v-hovercard-detail__top",
-                        Avatar { variant: AvatarVariant::Pink, shape: AvatarShape::Pebble,
-                            AvatarFallback { "MS" }
-                        }
-                        div {
-                            h3 { "Mira Sen" }
-                            span { class: "v-hovercard-detail__meta", "Design · Sample author" }
-                        }
-                    }
-                    p { "Collecting useful little discoveries about type, motion and everyday interfaces." }
-                },
-                HoverCardAppearance::Preview => rsx! {
-                    span { class: "v-hovercard-detail__meta", "Excerpt · 01 / 12" }
-                    h3 { "Make room for the small things." }
-                    p { class: "v-hovercard-detail__excerpt",
-                        "A useful interface does not need to shout. One considered detail can make the next step feel obvious."
+        div { style: "display:grid;gap:20px;width:100%;max-width:440px;margin-inline:auto;min-width:0",
+            ToggleGroup {
+                mode: ToggleGroupMode::Single,
+                value: Some(selected.to_string()),
+                aria_label: "Session duration",
+                style: "justify-content:center;flex-wrap:wrap",
+                on_value_change: move |next: Option<String>| {
+                    if let Some(value) = next.and_then(|value| value.parse::<u32>().ok()) {
+                        minutes.set(value);
+                        receipt.set(format!("A fresh {value}-minute session is ready."));
                     }
                 },
-                HoverCardAppearance::Media => rsx! {
-                    svg {
-                        class: "v-hovercard-detail__art",
-                        view_box: "0 0 320 160",
-                        role: "img",
-                        "aria-label": "An abstract notebook study with a pink flower and a winding ink line",
-                        rect { width: "320", height: "160", fill: "var(--v-blue-soft)" }
-                        path { d: "M-10 150Q70 40 160 112T340 30V170H-10Z", fill: "var(--v-olive-soft)" }
-                        path {
-                            d: "M75 90C39 87 38 55 65 47C58 12 98 1 109 30C140 10 161 44 138 63C169 82 146 115 121 99C107 133 72 119 75 90Z",
-                            fill: "var(--v-pink)",
-                        }
-                        path {
-                            d: "M28 131C104 59 169 160 280 35",
-                            stroke: "var(--v-text)",
-                            "stroke-width": "2",
-                            fill: "none",
-                        }
-                        circle { cx: "248", cy: "51", r: "7", fill: "var(--v-yellow)" }
+                for value in [1u32, 5, 15, 25].into_iter().filter(|&value| value != 1 || initial_minutes == 1) {
+                    ToggleGroupItem {
+                        key: "{value}",
+                        value: value.to_string(),
+                        aria_label: if value == 1 { "1 minute".to_owned() } else { format!("{value} minutes") },
+                        "{value} min"
                     }
-                    h3 { "A little field study" }
-                    p { "Authored shapes, one ink line and room to breathe." }
+                }
+            }
+            FocusSession {
+                key: "{selected}",
+                name: "Make room for one good idea",
+                description: "One task. A little uninterrupted time.",
+                duration_seconds: f64::from(selected * 60),
+                on_action: move |event: OrganismAction| {
+                    let message = match event.action {
+                        OrganismActionKind::Start => "Your local focus session has started.",
+                        OrganismActionKind::Pause => "Paused. Your remaining time is kept here.",
+                        OrganismActionKind::Reset => "A fresh session is ready.",
+                        OrganismActionKind::Complete => "Session complete. Take a little break.",
+                        _ => return,
+                    };
+                    receipt.set(message.to_owned());
                 },
             }
-            if long {
-                for (index, note) in HOVER_CARD_NOTES.iter().enumerate() {
-                    p { key: "{index}", "{note}" }
-                }
-            }
-            div { class: "v-hovercard-detail__footer",
-                span { class: "v-hovercard-detail__meta", "12 sample notes" }
-                span { class: "v-hovercard-detail__meta", "Local preview" }
-            }
-        }
-    }
-}
-
-#[component]
-fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
-    let mut open = use_signal(|| false);
-    let mut long = use_signal(|| false);
-    let mut read = use_signal(|| false);
-    let is_open = open();
-
-    rsx! {
-        section { class: "v-hovercard-example", aria_label: "Hover card example",
-            span { class: "v-hovercard-detail__meta", "From the studio notebook" }
-            h3 { "There is a little more to this." }
-            p { "Meet the maker, read an excerpt, or take a closer look. Hover, focus or tap the button—or read the same detail below." }
-            HoverCard {
-                open,
-                on_open_change: move |next| open.set(next),
-                HoverCardTrigger {
-                    r#as: move |slot: Slot| rsx! {
-                        Button {
-                            variant: ButtonVariant::Secondary,
-                            aria_expanded: if is_open { "true" } else { "false" },
-                            onclick: move |_| open.toggle(),
-                            attributes: slot.attributes,
-                            {slot.children}
-                        }
-                    },
-                    "About this notebook"
-                    Icon { icon: icons::CHEVRON_DOWN }
-                }
-                HoverCardContent {
-                    appearance,
-                    side: Side::Bottom,
-                    align: Align::Start,
-                    aria_label: "Notebook preview",
-                    {hover_card_detail(appearance, long())}
-                }
-            }
-            div { class: "v-hovercard-example__actions",
-                Button {
-                    variant: ButtonVariant::Ghost,
-                    size: ButtonSize::Sm,
-                    style: "min-height:44px",
-                    onclick: move |_| long.toggle(),
-                    if long() { "Use short preview" } else { "Use long preview" }
-                }
-            }
-            Collapsible {
-                open: read,
-                on_open_change: move |value| {
-                    read.set(value);
-                    open.set(false);
-                },
-                CollapsibleTrigger {
-                    r#as: move |slot: Slot| rsx! {
-                        Button {
-                            variant: ButtonVariant::Outline,
-                            size: ButtonSize::Sm,
-                            style: "min-height:44px",
-                            attributes: slot.attributes,
-                            {slot.children}
-                        }
-                    },
-                    if read() { "Hide readable preview" } else { "Read preview" }
-                    Icon { icon: icons::CHEVRON_DOWN }
-                }
-                CollapsibleContent {
-                    class: "v-hovercard-inline",
-                    role: "region",
-                    aria_label: "Readable notebook preview",
-                    {hover_card_detail(appearance, long())}
-                }
-            }
+            Meta { "{receipt}" }
+            Meta { "Local timer demo. Changing the duration starts a fresh session; reloading clears it." }
         }
     }
 }
@@ -1922,11 +1869,13 @@ fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
 #[component]
 fn InviteCardDemo() -> Element {
     rsx! {
-        InviteCard {
-            name: "Open studio",
-            invite_date: "Friday, 18 September",
-            invite_time: "15:00–16:00",
-            invite_location: "Print room",
+        div { style: "width:100%;max-width:440px;margin-inline:auto",
+            InviteCard {
+                name: "Open studio",
+                invite_date: "Friday, 18 September",
+                invite_time: "15:00–16:00",
+                invite_location: "Print room",
+            }
         }
     }
 }

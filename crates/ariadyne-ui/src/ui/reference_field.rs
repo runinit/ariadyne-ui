@@ -227,7 +227,7 @@ pub(crate) fn ReferenceField(
         });
         *wake_cell.borrow_mut() = Some(Rc::clone(&start_loop));
         if rt.painter.borrow().is_idle() {
-            rt.painter.borrow_mut().draw(0.0, false);
+            rt.painter.borrow_mut().draw(0.0, true);
         } else {
             start_loop();
         }
@@ -1212,10 +1212,12 @@ impl FieldRuntime {
                 continue;
             };
             let p_load = Rc::clone(&painter);
+            let live_load = Rc::clone(&live);
             let on_load = Closure::<dyn FnMut()>::new(move || {
                 let mut r = p_load.borrow_mut();
                 r.invalidate();
-                r.draw(0.0, false);
+                let running = r.is_idle() && live_load.borrow().running;
+                r.draw(0.0, running);
             });
             let el_err = element.clone();
             let on_err = Closure::<dyn FnMut()>::new(move || {
@@ -1238,6 +1240,7 @@ impl FieldRuntime {
             let el = element.clone();
             let painter = Rc::clone(&painter);
             let appearance_key = Rc::clone(&appearance_key);
+            let live = Rc::clone(&live);
             move || {
                 let Some(style_decl) =
                     dom::window().and_then(|w| w.get_computed_style(&el).ok()?)
@@ -1262,7 +1265,8 @@ impl FieldRuntime {
                 r.palette = palette;
                 r.ink = ink;
                 r.invalidate();
-                r.draw(0.0, false);
+                let running = r.is_idle() && live.borrow().running;
+                r.draw(0.0, running);
                 true
             }
         };
@@ -1273,6 +1277,7 @@ impl FieldRuntime {
             let ctx = context;
             let painter = Rc::clone(&painter);
             let repaint = repaint.clone();
+            let live = Rc::clone(&live);
             let tone_idx = tone.index();
             move || {
                 let w = el.client_width().max(1) as f64;
@@ -1292,7 +1297,9 @@ impl FieldRuntime {
                     r.tone = tone_idx;
                 }
                 if !repaint() {
-                    painter.borrow_mut().draw(0.0, false);
+                    let mut r = painter.borrow_mut();
+                    let running = r.is_idle() && live.borrow().running;
+                    r.draw(0.0, running);
                 }
                 let _ = el.set_attribute("data-render-state", "ready");
             }

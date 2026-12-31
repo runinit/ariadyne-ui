@@ -21,9 +21,8 @@ use super::{Direction, resolve_direction, use_direction};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
-        BROWSER, FlowOptions, MorphCategory,
-        browser::dom::{self, Listener},
-        use_behaviour, use_flow_group, use_flow_press, use_morph,
+        BROWSER, FlowOptions, MorphCategory, browser::dom, use_behaviour, use_flow_group,
+        use_flow_press, use_morph,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
@@ -187,13 +186,13 @@ fn key_name(key: &Key) -> Option<&'static str> {
 
 #[derive(Clone, Copy)]
 struct ToggleGroupContext {
-    mode: ToggleGroupMode,
-    variant: ToggleVariant,
+    mode: Memo<ToggleGroupMode>,
+    variant: Memo<ToggleVariant>,
     disabled: ReadSignal<bool>,
-    roving_focus: bool,
-    orientation: Option<ToggleGroupOrientation>,
+    roving_focus: Memo<bool>,
+    orientation: Memo<Option<ToggleGroupOrientation>>,
     dir: Memo<Direction>,
-    roving_loop: bool,
+    roving_loop: Memo<bool>,
     single: Memo<Option<String>>,
     multiple: Memo<Vec<String>>,
     toggle_value: Callback<(String, bool)>,
@@ -260,6 +259,11 @@ pub fn ToggleGroup(
 ) -> Element {
     let resolved_dir = resolve_direction(dir, use_direction());
     let dir = use_memo(use_reactive(&resolved_dir, |dir| dir));
+    let mode_sig = use_memo(use_reactive(&mode, |m| m));
+    let variant_sig = use_memo(use_reactive(&variant, |v| v));
+    let roving_focus_sig = use_memo(use_reactive(&roving_focus, |r| r));
+    let orientation_sig = use_memo(use_reactive(&orientation, |o| o));
+    let roving_loop_sig = use_memo(use_reactive(&roving_loop, |l| l));
     let (single, set_single) =
         crate::controlled::use_controlled_state(value, default_value, on_value_change);
     let (multiple, set_multiple) =
@@ -269,7 +273,7 @@ pub fn ToggleGroup(
         if *disabled.peek() {
             return;
         }
-        match mode {
+        match *mode_sig.peek() {
             ToggleGroupMode::Single => {
                 set_single.call(pressed.then_some(item_value));
             }
@@ -295,13 +299,13 @@ pub fn ToggleGroup(
     let mut is_click_focus = use_signal(|| false);
 
     use_context_provider(|| ToggleGroupContext {
-        mode,
-        variant,
+        mode: mode_sig,
+        variant: variant_sig,
         disabled,
-        roving_focus,
-        orientation,
+        roving_focus: roving_focus_sig,
+        orientation: orientation_sig,
         dir,
-        roving_loop,
+        roving_loop: roving_loop_sig,
         single,
         multiple,
         toggle_value,
@@ -319,16 +323,14 @@ pub fn ToggleGroup(
         active: Some(r#"[aria-pressed="true"],[aria-checked="true"]"#),
     });
 
-    let mount_root = use_behaviour(move |el| -> Option<Vec<Listener>> {
+    let mount_root = use_behaviour(move |el| {
         root_el.set(Some(el.clone()));
-        if !roving_focus {
-            return None;
-        }
         let mut listeners = Vec::with_capacity(3);
         let focus_root = el.clone();
         listeners.push(dom::listen(&el, "mousedown", move |event: Event| {
             // Child clicks bubble, but their focus never reaches the root's focus listener.
-            is_click_focus.set(event.target() == event.current_target());
+            is_click_focus
+                .set(*roving_focus_sig.peek() && event.target() == event.current_target());
         }));
         listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
             let is_self = event
@@ -337,7 +339,7 @@ pub fn ToggleGroup(
                 .is_some_and(|n| n.is_same_node(Some(focus_root.as_ref())));
             let click_focus = *is_click_focus.peek();
             is_click_focus.set(false);
-            if !is_self || click_focus || *tabbing_back_out.peek() {
+            if !*roving_focus_sig.peek() || !is_self || click_focus || *tabbing_back_out.peek() {
                 return;
             }
             let items: Vec<HtmlElement> = owned_items(&focus_root)
@@ -364,7 +366,7 @@ pub fn ToggleGroup(
                 tabbing_back_out.set(false);
             }
         }));
-        Some(listeners)
+        listeners
     });
 
     use_drop(move || {
@@ -459,18 +461,20 @@ pub fn ToggleGroupItem(
     let is_native = r#as.is_none();
     let is_disabled = (ctx.disabled)() || disabled();
     let blocked = move || *ctx.disabled.peek() || *disabled.peek();
-    let is_pressed = match ctx.mode {
+    let current_mode = (ctx.mode)();
+    let is_roving = (ctx.roving_focus)();
+    let is_pressed = match current_mode {
         ToggleGroupMode::Single => {
             let cur = (ctx.single)();
             cur.as_ref() == Some(&value)
         }
         ToggleGroupMode::Multiple => (ctx.multiple)().iter().any(|v| v == &value),
     };
-    let is_tab_stop = ctx.roving_focus && !is_disabled && (ctx.current_tab_stop)() == Some(item_id);
+    let is_tab_stop = is_roving && !is_disabled && (ctx.current_tab_stop)() == Some(item_id);
 
     let mut counted = use_hook(|| CopyValue::new(false));
     use_effect(move || {
-        let should_count = ctx.roving_focus && !(ctx.disabled)() && !disabled();
+        let should_count = (ctx.roving_focus)() && !(ctx.disabled)() && !disabled();
         let was_counted = *counted.peek();
         if should_count && !was_counted {
             counted.set(true);
@@ -516,13 +520,16 @@ pub fn ToggleGroupItem(
         })
     });
 
-    let effective_variant = variant.unwrap_or(ctx.variant);
+    let effective_variant = variant.unwrap_or_else(|| (ctx.variant)());
     let item_class = is_native.then_some(effective_variant.class());
     let click_value = value;
-    let role = (ctx.mode == ToggleGroupMode::Single).then_some("radio");
-    let aria_checked =
-        (ctx.mode == ToggleGroupMode::Single).then_some(if is_pressed { "true" } else { "false" });
-    let aria_pressed = (ctx.mode == ToggleGroupMode::Multiple).then_some(if is_pressed {
+    let role = (current_mode == ToggleGroupMode::Single).then_some("radio");
+    let aria_checked = (current_mode == ToggleGroupMode::Single).then_some(if is_pressed {
+        "true"
+    } else {
+        "false"
+    });
+    let aria_pressed = (current_mode == ToggleGroupMode::Multiple).then_some(if is_pressed {
         "true"
     } else {
         "false"
@@ -531,13 +538,13 @@ pub fn ToggleGroupItem(
     let mut base = attributes!(button {
         class: item_class,
         role: role,
-        tabindex: ctx.roving_focus.then_some(if is_tab_stop { 0 } else { -1 }),
+        tabindex: is_roving.then_some(if is_tab_stop { 0 } else { -1 }),
         "aria-checked": aria_checked,
         "aria-pressed": aria_pressed,
         "data-state": if is_pressed { "on" } else { "off" },
         "data-disabled": is_disabled.then_some("true"),
-        "data-orientation": ctx.roving_focus.then_some(ctx.orientation.map(ToggleGroupOrientation::name)).flatten(),
-        "data-radix-collection-item": ctx.roving_focus.then_some(""),
+        "data-orientation": is_roving.then_some((ctx.orientation)().map(ToggleGroupOrientation::name)).flatten(),
+        "data-radix-collection-item": is_roving.then_some(""),
         "data-slot": "toggle-group-item",
         "data-part": "item",
         onmounted: move |event: MountedEvent| {
@@ -558,7 +565,7 @@ pub fn ToggleGroupItem(
             if let Some(handler) = onmousedown {
                 handler.call(event.clone());
             }
-            if ctx.roving_focus && !is_mouse_default_prevented(&event) {
+            if *ctx.roving_focus.peek() && !is_mouse_default_prevented(&event) {
                 ctx.current_tab_stop.set(Some(item_id));
             }
         },
@@ -572,7 +579,7 @@ pub fn ToggleGroupItem(
                 handler.call(event.clone());
             }
             if !is_mouse_default_prevented(&event) {
-                let currently_pressed = match ctx.mode {
+                let currently_pressed = match *ctx.mode.peek() {
                     ToggleGroupMode::Single => {
                         let cur = ctx.single.peek();
                         cur.as_ref() == Some(&click_value)
@@ -588,7 +595,7 @@ pub fn ToggleGroupItem(
                 handler.call(event.clone());
             }
             if !event.default_action_enabled() { return; }
-            if ctx.roving_focus {
+            if *ctx.roving_focus.peek() {
                 ctx.current_tab_stop.set(Some(item_id));
             }
         },
@@ -597,7 +604,7 @@ pub fn ToggleGroupItem(
             if let Some(handler) = onkeydown {
                 handler.call(event.clone());
             }
-            if !ctx.roving_focus || is_key_default_prevented(&event) {
+            if !*ctx.roving_focus.peek() || is_key_default_prevented(&event) {
                 return;
             }
             let key = event.key();
@@ -624,9 +631,14 @@ pub fn ToggleGroupItem(
                 return;
             };
             let enabled: Vec<bool> = items.iter().map(|el| !is_item_disabled(el)).collect();
-            let Some(next_idx) =
-                next_item_index(current, &enabled, kname, ctx.orientation, *ctx.dir.peek(), ctx.roving_loop)
-            else {
+            let Some(next_idx) = next_item_index(
+                current,
+                &enabled,
+                kname,
+                *ctx.orientation.peek(),
+                *ctx.dir.peek(),
+                *ctx.roving_loop.peek(),
+            ) else {
                 return;
             };
             event.prevent_default();

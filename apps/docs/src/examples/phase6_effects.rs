@@ -2,7 +2,8 @@
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
 use ariadyne_ui::ui::{
-    Button, ButtonSize, ButtonVariant, ScrollExpand, ScrollOrganism, SignatureShape,
+    Button, ButtonVariant, ScrollExpand, ScrollOrganism, ShapeArtwork, ShapeArtworkTone,
+    SignatureShape,
 };
 use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
@@ -10,14 +11,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "accordion-gallery" => &ComponentGuide {
             name: "accordion-gallery",
             description: "A selected image panel opens to reveal its label, story and action.",
-            variants: &[],
+            variants: &["horizontal", "vertical"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Orientation",
-                options: &["horizontal", "vertical"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Use stable panel ids and concise titles. Choose a vertical layout when horizontal room is limited.",
             ],
@@ -57,13 +54,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "contours-background",
             description: "Nested organic contour lines with generous space between islands.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -77,14 +70,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "dither-dissolve" => &ComponentGuide {
             name: "dither-dissolve",
             description: "A pattern of ordered dots reveals the next scene.",
-            variants: &[],
+            variants: &["pink", "olive", "blue", "yellow"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Duration (ms)",
-                options: &["900.0", "450.0", "1400.0"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Pass two equally sized scenes as first and second. Change active to reveal the other scene and use duration to set the transition time in milliseconds.",
             ],
@@ -92,20 +81,16 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "Keep the toggle outside the changing layers. The outgoing scene becomes inert and reduced motion settles on the selected scene.",
             ],
             related: &["presence", "pixel-swap"],
-            rust_exports: &["DitherDissolve"],
+            rust_exports: &["DitherDissolve", "ReferenceFieldTone"],
             artwork_shape: "pebble-soft",
         },
         "dots-background" => &ComponentGuide {
             name: "dots-background",
             description: "An evenly spaced field of fine points for quiet, familiar structure.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -148,13 +133,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "folds-background",
             description: "Quiet faceted planes inspired by folded paper, without busy linework.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -196,14 +177,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "grain-dissolve" => &ComponentGuide {
             name: "grain-dissolve",
             description: "A layer of grain softens the transition between two scenes.",
-            variants: &[],
+            variants: &["pink", "olive", "blue", "yellow"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Duration (ms)",
-                options: &["900.0", "450.0", "1400.0"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Pass two equally sized scenes as first and second. Change active to reveal the other scene and use duration to set the transition time in milliseconds.",
             ],
@@ -211,20 +188,16 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "Keep the toggle outside the changing layers. The outgoing scene becomes inert and reduced motion settles on the selected scene.",
             ],
             related: &["presence", "pixel-swap"],
-            rust_exports: &["GrainDissolve"],
+            rust_exports: &["GrainDissolve", "ReferenceFieldTone"],
             artwork_shape: "cloud-3",
         },
         "grid-background" => &ComponentGuide {
             name: "grid-background",
             description: "Hairline rules that give canvases and working surfaces a gentle rhythm.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -287,14 +260,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "image-trail" => &ComponentGuide {
             name: "image-trail",
             description: "Distance-triggered image impressions follow the pointer and fade away.",
-            variants: &[],
-            sizes: &["240.0", "320.0"],
+            variants: &["pink", "olive", "blue", "yellow"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Pace",
-                options: &["1.0", "0.5", "1.5"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Pass local URLs in images. Move across the panel to leave a trail of prints spaced by pointer travel.",
             ],
@@ -308,14 +277,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "infinite-spiral" => &ComponentGuide {
             name: "infinite-spiral",
             description: "Helical image cards recycle through depth with explicit previous, next and pause controls.",
-            variants: &[],
+            variants: &["up", "down"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Direction",
-                options: &["up", "down"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give every card a stable id and an image. Set direction to change how cards move through depth.",
             ],
@@ -359,6 +324,11 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             configurable_radius: false,
             extra_controls: &[
                 ExtraControl {
+                    key: "tone",
+                    label: "Approach",
+                    options: &["default", "depth", "scroll", "outline"],
+                },
+                ExtraControl {
                     key: "appearance",
                     label: "Direction",
                     options: &["left", "right"],
@@ -370,13 +340,18 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 },
             ],
             usage: &[
-                "Pass a vector of noninteractive elements as items. Choose a direction and pace for the measured list.",
+                "Pass a vector of noninteractive elements as items. Try perspective, scroll-responsive motion or outlined titles with any direction and speed.",
             ],
             accessibility: &[
                 "Give the list a label and retain the pause control. Decorative copies stay out of the accessibility tree.",
             ],
             related: &["text-ribbon", "scroll-area", "text-reveal"],
-            rust_exports: &["Marquee", "MarqueeDirection", "MarqueeSpeed"],
+            rust_exports: &[
+                "Marquee",
+                "MarqueeDirection",
+                "MarqueePresentation",
+                "MarqueeSpeed",
+            ],
             artwork_shape: "pebble-soft",
         },
         "meta-balls" => &ComponentGuide {
@@ -413,11 +388,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             variants: &[],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Reverse",
-                options: &["no", "yes"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Place a short title in the center and supply OrbitImage values for the moving ring. Set reverse to change direction.",
             ],
@@ -432,13 +403,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "pebbles-background",
             description: "Sparse, softly irregular pebble outlines distributed across the surface.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -455,11 +422,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             variants: &[],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Duration (ms)",
-                options: &["900.0", "450.0", "1400.0"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Pass two equally sized scenes as first and second. Change active to reveal the other scene and use duration to set the transition time in milliseconds.",
             ],
@@ -473,14 +436,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "ripple-distortion" => &ComponentGuide {
             name: "ripple-distortion",
             description: "Pointer impulses send expanding waves through a textured print.",
-            variants: &[],
-            sizes: &["240.0", "320.0"],
+            variants: &["pink", "olive", "blue", "yellow"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Pace",
-                options: &["1.0", "0.5", "1.5"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Move over the first image in the list to send waves across it. Keep readable content outside the distorted print.",
             ],
@@ -516,12 +475,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "scroll-organism",
             description: "A softly stretching companion driven by native document scrolling.",
             variants: &[],
-            sizes: &["88.0", "120.0"],
+            sizes: &["104.0", "88.0", "120.0"],
             configurable_radius: false,
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Shape",
-                options: &["daisy12", "clover-soft", "pebble-soft"],
+                options: &["pebble-soft", "daisy12", "clover-soft"],
             }],
             usage: &[
                 "Place the organism at the edge of a scrolling story. Adjust travel to leave room for the shape to stretch.",
@@ -596,13 +555,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "sprouts-background",
             description: "Small paired leaves and seed-like marks with plenty of open space.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -638,13 +593,9 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "sunwash-background",
             description: "Broad, soft pools of color that leave the content in focus.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -700,14 +651,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "wave-wipe" => &ComponentGuide {
             name: "wave-wipe",
             description: "An organic wave rises across one scene to reveal the next scene.",
-            variants: &[],
+            variants: &["pink", "olive", "blue", "yellow"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Duration (ms)",
-                options: &["900.0", "450.0", "1400.0"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Pass two equally sized scenes as first and second. Change active to reveal the other scene and use duration to set the transition time in milliseconds.",
             ],
@@ -715,20 +662,16 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 "Keep the toggle outside the changing layers. The outgoing scene becomes inert and reduced motion settles on the selected scene.",
             ],
             related: &["presence", "pixel-swap"],
-            rust_exports: &["WaveWipe"],
+            rust_exports: &["WaveWipe", "ReferenceFieldTone"],
             artwork_shape: "daisy-12",
         },
         "weave-background" => &ComponentGuide {
             name: "weave-background",
             description: "Interlaced thread-like strokes with visible over-and-under crossings.",
             variants: &[],
-            sizes: &["24.0", "16.0", "40.0"],
+            sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Opacity",
-                options: &["0.18", "0.08", "0.32"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Give the parent a height and isolate its stacking context. Tune spacing in pixels and opacity from zero to one.",
             ],
@@ -744,28 +687,17 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     })
 }
 
-fn spacing(value: &str) -> f64 {
-    match value {
-        "16.0" => 16.0,
-        "40.0" => 40.0,
-        _ => 24.0,
-    }
-}
-
-fn opacity(value: &str) -> f64 {
-    match value {
-        "0.08" => 0.08,
-        "0.32" => 0.32,
-        _ => 0.18,
-    }
-}
-
 fn reference_field_tone(value: &str) -> &'static str {
+    reference_field_tone_for(value, "Pink")
+}
+
+fn reference_field_tone_for(value: &str, default: &'static str) -> &'static str {
     match value {
+        "pink" => "Pink",
         "blue" => "Blue",
         "olive" => "Olive",
         "yellow" => "Yellow",
-        _ => "Pink",
+        _ => default,
     }
 }
 
@@ -791,14 +723,6 @@ fn pace(value: &str) -> f64 {
     }
 }
 
-fn duration_ms(value: &str) -> f64 {
-    match value {
-        "450.0" => 450.0,
-        "1400.0" => 1400.0,
-        _ => 900.0,
-    }
-}
-
 fn accordion_gallery_orientation(value: &str) -> &'static str {
     match value {
         "vertical" => "Vertical",
@@ -811,10 +735,6 @@ fn infinite_spiral_direction(value: &str) -> &'static str {
         "down" => "Down",
         _ => "Up",
     }
-}
-
-fn reverse(value: &str) -> bool {
-    value == "yes"
 }
 
 fn signature_shape(value: &str) -> &'static str {
@@ -864,6 +784,7 @@ fn initial_scale(value: &str) -> f64 {
 
 fn size(value: &str) -> f64 {
     match value {
+        "104.0" => 104.0,
         "120.0" => 120.0,
         _ => 88.0,
     }
@@ -887,39 +808,145 @@ pub(super) fn code(name: &str, config: &PreviewConfig) -> String {
         | "sprouts-background"
         | "sunwash-background"
         | "weave-background" => {
-            let component = match name {
-                "contours-background" => "ContoursBackground",
-                "dots-background" => "DotsBackground",
-                "folds-background" => "FoldsBackground",
-                "grid-background" => "GridBackground",
-                "pebbles-background" => "PebblesBackground",
-                "sprouts-background" => "SproutsBackground",
-                "sunwash-background" => "SunwashBackground",
-                "weave-background" => "WeaveBackground",
+            let (component, title, description) = match name {
+                "contours-background" => (
+                    "ContoursBackground",
+                    "Contours",
+                    "Quiet contour lines make space for ideas to take shape.",
+                ),
+                "dots-background" => (
+                    "DotsBackground",
+                    "Dots",
+                    "A light rhythm of dots leaves your notes in focus.",
+                ),
+                "folds-background" => (
+                    "FoldsBackground",
+                    "Folds",
+                    "Subtle paper folds add depth without getting in the way.",
+                ),
+                "grid-background" => (
+                    "GridBackground",
+                    "Grid",
+                    "Fine rules give everyday work a little structure.",
+                ),
+                "pebbles-background" => (
+                    "PebblesBackground",
+                    "Pebbles",
+                    "Scattered organic outlines keep the surface gently irregular.",
+                ),
+                "sprouts-background" => (
+                    "SproutsBackground",
+                    "Sprouts",
+                    "Small botanical marks give new thoughts room to grow.",
+                ),
+                "sunwash-background" => (
+                    "SunwashBackground",
+                    "Sunwash",
+                    "A broad wash of light sits quietly behind your work.",
+                ),
+                "weave-background" => (
+                    "WeaveBackground",
+                    "Weave",
+                    "Softly woven lines bring a little texture to the page.",
+                ),
                 _ => return String::new(),
             };
-            format!(
-                r##"rsx! {{
-    div {{ style: "position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;height:210px;background:var(--v-paper)",
-        {component} {{ spacing: {size:?}, opacity: {appearance:?} }}
-        strong {{ style: "position:relative", "Field notes" }}
+            return format!(
+                r##"use std::sync::atomic::{{AtomicUsize, Ordering}};
+
+use ariadyne_ui::ui::{{
+    BodySecondary, Button, ButtonSize, {component}, Icon, IconSize, Label, Meta, Slider,
+    SliderOutput, SliderRange, SliderRow, SliderWrapper, Title, icons,
+}};
+use dioxus::prelude::*;
+
+static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
+
+#[component]
+fn SubtleBackgroundDemo() -> Element {{
+    let mut spacing = use_signal(|| 24.0_f64);
+    let mut strength = use_signal(|| 16.0_f64);
+    let mut notes = use_signal(|| 0_usize);
+    let id = use_hook(|| format!("sb-{{}}", NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+    let spacing_id = format!("{{id}}-spacing");
+    let strength_id = format!("{{id}}-strength");
+    let noun = if notes() == 1 {{ "note" }} else {{ "notes" }};
+
+    rsx! {{
+        div {{ style: "display: grid; gap: 24px; width: 100%; min-width: 0;",
+            section {{
+                aria_label: "{title} background sample",
+                style: "position: relative; isolation: isolate; overflow: hidden; min-height: 280px; display: grid; align-content: center; padding: clamp(20px, 5vw, 36px); border: 1px solid var(--v-border); border-radius: var(--r-card-sm); background: var(--v-paper);",
+                {component} {{ spacing: spacing(), opacity: strength() / 100.0 }}
+                div {{ style: "position: relative; z-index: 1; display: grid; justify-items: start; gap: 12px; max-width: 360px; min-width: 0;",
+                    Title {{ style: "margin: 0;", "Room for your next thought." }}
+                    BodySecondary {{ style: "margin: 0; color: var(--v-text-2);", "{description}" }}
+                    Button {{
+                        size: ButtonSize::Sm,
+                        onclick: move |_| notes.set(notes() + 1),
+                        Icon {{ icon: icons::PLUS, size: IconSize::Sm, "aria-hidden": "true" }}
+                        "Add a note"
+                    }}
+                    Meta {{
+                        role: "status",
+                        aria_live: "polite",
+                        style: "display: block; min-height: 20px; color: var(--v-text-2);",
+                        "{{notes()}} {{noun}} added."
+                    }}
+                }}
+            }}
+            div {{ style: "display: flex; flex-wrap: wrap; gap: 24px;",
+                SliderWrapper {{ style: "flex: 1 1 200px; max-width: 360px; min-width: 0;",
+                    SliderRow {{
+                        Label {{ id: "{{spacing_id}}", "Pattern spacing" }}
+                        SliderOutput {{ "{{spacing() as i64}} px" }}
+                    }}
+                    Slider {{
+                        aria_labelledby: "{{spacing_id}}",
+                        value: vec![spacing()],
+                        range: SliderRange::new(8.0, 80.0).with_step(4.0),
+                        on_value_change: move |v: Vec<f64>| {{
+                            if let Some(&x) = v.first() {{ spacing.set(x); }}
+                        }},
+                    }}
+                }}
+                SliderWrapper {{ style: "flex: 1 1 200px; max-width: 360px; min-width: 0;",
+                    SliderRow {{
+                        Label {{ id: "{{strength_id}}", "Pattern strength" }}
+                        SliderOutput {{ "{{strength() as i64}}%" }}
+                    }}
+                    Slider {{
+                        aria_labelledby: "{{strength_id}}",
+                        value: vec![strength()],
+                        range: SliderRange::new(0.0, 40.0).with_step(1.0),
+                        on_value_change: move |v: Vec<f64>| {{
+                            if let Some(&x) = v.first() {{ strength.set(x); }}
+                        }},
+                    }}
+                }}
+            }}
+        }}
     }}
-}}"##,
-                size = spacing(&config.size),
-                appearance = opacity(&config.appearance)
-            )
+}}"##
+            );
         }
         "click-spark" => {
             format!(
                 r##"let mut count = use_signal(|| 0_u32);
-rsx! {{
-    ClickSpark {{ height: 200.0, count: {appearance:?}, tone: ReferenceFieldTone::{tone},
-        Button {{ onclick: move |_| count += 1, "Stamp a print" }}
-    }}
-    span {{ role: "status", "Prints stamped: {{count}}" }}
-}}"##,
+    rsx! {{
+        div {{ class: "embed-spark-stage",
+            ClickSpark {{ height: 260.0, count: {appearance:.1}, tone: ReferenceFieldTone::{tone},
+                div {{ style: "display:grid;place-items:center;min-height:260px;gap:var(--s-2)",
+                    Button {{ onclick: move |_| count += 1, "Make a small mark" }}
+                }}
+            }}
+        }}
+        span {{ class: "embed-status", role: "status",
+            if count() == 0 {{ "Click, tap, or focus the button and press Enter." }} else if count() == 1 {{ "1 mark made in this demo." }} else {{ "{{count}} marks made in this demo." }}
+        }}
+    }}"##,
+                appearance = sparks(&config.appearance),
                 tone = reference_field_tone(&config.tone),
-                appearance = sparks(&config.appearance)
             )
         }
         "elastic-mesh" | "ghost-cursor" | "magic-rings" | "meta-balls" | "strands"
@@ -945,94 +972,383 @@ rsx! {{
             )
         }
         "image-trail" | "ripple-distortion" => {
-            let component = match name {
-                "image-trail" => "ImageTrail",
-                "ripple-distortion" => "RippleDistortion",
+            let (component, instruction) = match name {
+                "image-trail" => (
+                    "ImageTrail",
+                    "Move across the field to leave a trail of shape studies. Tap to place one impression.",
+                ),
+                "ripple-distortion" => (
+                    "RippleDistortion",
+                    "Move or tap the print to send a ripple through it. The image itself bends as the wave travels.",
+                ),
                 _ => return String::new(),
             };
-            format!(
-                r##"let print = |color: &str| format!(
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Crect width='320' height='320' fill='{{color}}'/%3E%3Ccircle cx='160' cy='135' r='82' fill='ivory'/%3E%3Cpath d='M0 220Q130 125 320 230V320H0Z' fill='midnightblue'/%3E%3C/svg%3E"
-);
-let images = ["coral", "steelblue", "seagreen", "orchid"].map(print).to_vec();
-let mut paused = use_signal(|| false);
-rsx! {{
-    {component} {{ height: {size:?}, speed: {appearance:?}, tone: ReferenceFieldTone::{tone}, paused: paused(), images, }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
-}}"##,
-                tone = reference_field_tone(&config.tone),
-                size = height(&config.size),
-                appearance = pace(&config.appearance)
-            )
-        }
-        "dither-dissolve" | "grain-dissolve" | "wave-wipe" | "pixel-swap" => {
-            let component = match name {
-                "dither-dissolve" => "DitherDissolve",
-                "grain-dissolve" => "GrainDissolve",
-                "wave-wipe" => "WaveWipe",
-                "pixel-swap" => "PixelSwap",
-                _ => return String::new(),
-            };
-            format!(
-                r##"let mut active = use_signal(|| false);
-rsx! {{
-    {component} {{
-        active, duration: {appearance:?},
-        first: rsx! {{ strong {{ style: "display:grid;place-items:center;height:180px;background:var(--v-beige)", "Daybreak" }} }},
-        second: rsx! {{ strong {{ style: "display:grid;place-items:center;height:180px;background:var(--v-blue);color:var(--v-on-accent)", "Nightfall" }} }},
+            let tone = reference_field_tone_for(&config.variant, "Pink");
+            return format!(
+                r##"use ariadyne_ui::ui::{{Button, {component}, ReferenceFieldTone, SignatureShape}};
+use dioxus::prelude::*;
+
+fn encode_uri_component(input: &str) -> String {{
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {{
+        let unreserved = b.is_ascii_alphanumeric()
+            || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+        if unreserved {{
+            out.push(b as char);
+        }} else {{
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }}
     }}
-    Button {{ aria_pressed: active().to_string(), onclick: move |_| active.toggle(), "Night view" }}
-}}"##,
-                appearance = duration_ms(&config.appearance)
-            )
+    out
+}}
+
+fn studio_images() -> Vec<String> {{
+    const FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
+    SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {{
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{{}}"/><path transform="translate(10 25)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".7"/></svg>"#,
+            FILLS[i % 4],
+            shape.path(),
+        );
+        format!("data:image/svg+xml,{{}}", encode_uri_component(&svg))
+    }}).collect()
+}}
+
+#[component]
+fn ImageFieldDemo() -> Element {{
+    let mut paused = use_signal(|| false);
+    let images = studio_images();
+    rsx! {{
+        div {{ style: "width: 100%; min-width: 0; display: grid; gap: 20px;",
+            {component} {{ height: 320.0, tone: ReferenceFieldTone::{tone}, paused: paused(), images }}
+            div {{ style: "display: flex; gap: 16px; flex-wrap: wrap; align-items: center;",
+                Button {{
+                    aria_pressed: if paused() {{ "true" }} else {{ "false" }},
+                    onclick: move |_| paused.toggle(),
+                    if paused() {{ "Resume effect" }} else {{ "Pause effect" }}
+                }}
+                p {{ style: "margin: 0; flex: 1 1 200px; color: var(--v-text-2); font-size: 14px;",
+                    "{instruction}"
+                }}
+            }}
+        }}
+    }}
+}}"##
+            );
+        }
+        "dither-dissolve" | "grain-dissolve" | "wave-wipe" => {
+            let (component, default_tone) = match name {
+                "dither-dissolve" => ("DitherDissolve", "Olive"),
+                "grain-dissolve" => ("GrainDissolve", "Pink"),
+                "wave-wipe" => ("WaveWipe", "Blue"),
+                _ => return String::new(),
+            };
+            let tone = reference_field_tone_for(&config.variant, default_tone);
+            return format!(
+                r##"use ariadyne_ui::ui::{{
+    Button, ButtonVariant, {component}, ReferenceFieldTone, ShapeArtwork, ShapeArtworkTone,
+    SignatureShape,
+}};
+use dioxus::prelude::*;
+
+#[component]
+fn GalleryScene(second: bool) -> Element {{
+    let (bg, shape, tone, heading, subtitle) = if second {{
+        ("var(--v-blue)", SignatureShape::CloverSoft, ShapeArtworkTone::Olive, "A little more possibility.", "One thought, taking shape.")
+    }} else {{
+        ("var(--v-pink)", SignatureShape::Daisy12, ShapeArtworkTone::Yellow, "A seed of an idea.", "Begin with something small.")
+    }};
+    rsx! {{
+        div {{ style: "min-height: 330px; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 28px; background: {{bg}}; color: var(--v-on-accent); text-align: center;",
+            ShapeArtwork {{ name: shape, tone, width: "150", height: "150" }}
+            strong {{ style: "font-family: var(--font-display); font-size: 30px; line-height: 1.15;", "{{heading}}" }}
+            p {{ style: "margin: 0; font-size: 14px;", "{{subtitle}}" }}
+        }}
+    }}
+}}
+
+#[component]
+fn TransitionStudyDemo() -> Element {{
+    let mut active = use_signal(|| false);
+    let mut paused = use_signal(|| false);
+    rsx! {{
+        div {{ style: "display: grid; gap: 18px; width: 100%; min-width: 0;",
+            {component} {{
+                tone: ReferenceFieldTone::{tone},
+                active,
+                paused: paused(),
+                first: rsx! {{ GalleryScene {{ second: false }} }},
+                second: rsx! {{ GalleryScene {{ second: true }} }},
+            }}
+            div {{ style: "display: flex; flex-wrap: wrap; gap: 12px;",
+                Button {{
+                    aria_pressed: if active() {{ "true" }} else {{ "false" }},
+                    onclick: move |_| active.toggle(),
+                    "Change scene"
+                }}
+                Button {{
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if paused() {{ "true" }} else {{ "false" }},
+                    onclick: move |_| paused.toggle(),
+                    if paused() {{ "Enable transition" }} else {{ "Use still transitions" }}
+                }}
+            }}
+            p {{ style: "margin: 0; font-size: 14px; color: var(--v-text-2);",
+                "Change direction during the transition. Still mode completes the selected scene immediately."
+            }}
+        }}
+    }}
+}}"##
+            );
+        }
+        "pixel-swap" => {
+            return r##"use ariadyne_ui::ui::{Button, PixelSwap, ShapeArtwork, ShapeArtworkTone, SignatureShape};
+use dioxus::prelude::*;
+
+#[component]
+fn PixelSwapDemo() -> Element {
+    let mut active = use_signal(|| false);
+    rsx! {
+        div { style: "display: grid; gap: 20px; width: 100%; min-width: 0;",
+            PixelSwap {
+                active,
+                first: rsx! {
+                    div { style: "display: grid; place-items: center; padding: 32px; min-height: 320px; background: var(--v-pink); color: var(--v-on-accent);",
+                        ShapeArtwork { name: SignatureShape::Daisy12, tone: ShapeArtworkTone::Yellow, width: "180", height: "180" }
+                        strong { "A seed of an idea." }
+                    }
+                },
+                second: rsx! {
+                    div { style: "display: grid; place-items: center; padding: 32px; min-height: 320px; background: var(--v-blue); color: var(--v-on-accent);",
+                        ShapeArtwork { name: SignatureShape::CloverSoft, tone: ShapeArtworkTone::Olive, width: "180", height: "180" }
+                        strong { "Something taking shape." }
+                    }
+                },
+            }
+            Button {
+                aria_pressed: if active() { "true" } else { "false" },
+                onclick: move |_| active.toggle(),
+                "Swap the study"
+            }
+        }
+    }
+}"##
+                .to_string();
         }
         "accordion-gallery" => {
-            format!(
-                r##"let print = |color: &str| format!(
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Crect width='320' height='320' fill='{{color}}'/%3E%3Ccircle cx='160' cy='135' r='82' fill='ivory'/%3E%3Cpath d='M0 220Q130 125 320 230V320H0Z' fill='midnightblue'/%3E%3C/svg%3E"
-);
-let items = ["coral", "steelblue", "seagreen", "orchid"].into_iter().map(|color| AccordionGalleryItem {{
-    id: color.into(), src: print(color),
-    alt: format!("Ivory sun over a ridge against a {{color}} sky"),
-    title: color.into(), description: Some(format!("A {{color}} sky at dusk.")), href: None,
-}}).collect::<Vec<_>>();
-rsx! {{
-    AccordionGallery {{ items, orientation: AccordionGalleryOrientation::{appearance}, style: "min-height:300px;height:390px" }}
-}}"##,
-                appearance = accordion_gallery_orientation(&config.appearance)
-            )
+            let orientation = accordion_gallery_orientation(&config.variant);
+            return format!(
+                r##"use ariadyne_ui::ui::{{AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, SignatureShape}};
+use dioxus::prelude::*;
+
+fn encode_uri_component(input: &str) -> String {{
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {{
+        let unreserved = b.is_ascii_alphanumeric()
+            || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+        if unreserved {{
+            out.push(b as char);
+        }} else {{
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }}
+    }}
+    out
+}}
+
+fn gallery_items() -> Vec<AccordionGalleryItem> {{
+    const FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
+    const TITLES: [&str; 4] = ["Begin", "Gather", "Remember", "Grow"];
+    const DESCRIPTIONS: [&str; 4] = [
+        "Every useful thing begins with a little room to explore.",
+        "Bring the pieces together and find the next useful step.",
+        "Keep the things that matter close enough to return to.",
+        "Let a small idea become a dependable daily practice.",
+    ];
+    SignatureShape::ALL.iter().take(4).enumerate().map(|(i, shape)| {{
+        let name = shape.name();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".45"/></svg>"#,
+            FILLS[i % 4],
+            shape.path(),
+        );
+        AccordionGalleryItem {{
+            id: name.into(),
+            src: format!("data:image/svg+xml,{{}}", encode_uri_component(&svg)),
+            alt: format!("{{}} in a printed color field", name.replace('-', " ")),
+            title: TITLES[i].into(),
+            description: Some(DESCRIPTIONS[i].into()),
+            href: None,
+        }}
+    }}).collect()
+}}
+
+#[component]
+fn AccordionGalleryDemo() -> Element {{
+    let items = gallery_items();
+    rsx! {{
+        AccordionGallery {{ items, orientation: AccordionGalleryOrientation::{orientation} }}
+    }}
+}}"##
+            );
         }
         "infinite-spiral" => {
-            format!(
-                r##"let print = |color: &str| format!(
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Crect width='320' height='320' fill='{{color}}'/%3E%3Ccircle cx='160' cy='135' r='82' fill='ivory'/%3E%3Cpath d='M0 220Q130 125 320 230V320H0Z' fill='midnightblue'/%3E%3C/svg%3E"
-);
-let items = ["coral", "steelblue", "seagreen", "orchid"].into_iter().map(|color| InfiniteSpiralItem {{
-    id: color.into(), src: print(color),
-    alt: format!("Ivory sun over a ridge against a {{color}} sky"),
-    title: Some(color.into()), href: None,
-}}).collect::<Vec<_>>();
-rsx! {{
-    InfiniteSpiral {{ items, direction: InfiniteSpiralDirection::{appearance} }}
-}}"##,
-                appearance = infinite_spiral_direction(&config.appearance)
-            )
+            let direction = infinite_spiral_direction(&config.variant);
+            return format!(
+                r##"use ariadyne_ui::ui::{{
+    Button, ButtonVariant, InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem,
+    SignatureShape,
+}};
+use dioxus::prelude::*;
+
+fn encode_uri_component(input: &str) -> String {{
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {{
+        let unreserved = b.is_ascii_alphanumeric()
+            || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+        if unreserved {{
+            out.push(b as char);
+        }} else {{
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }}
+    }}
+    out
+}}
+
+fn gallery_studies() -> Vec<InfiniteSpiralItem> {{
+    const FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
+    const TITLES: [&str; 6] = ["Begin", "Gather", "Remember", "Grow", "Connect", "Return"];
+    SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {{
+        let name = shape.name();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".45"/></svg>"#,
+            FILLS[i % 4],
+            shape.path(),
+        );
+        InfiniteSpiralItem {{
+            id: name.into(),
+            src: format!("data:image/svg+xml,{{}}", encode_uri_component(&svg)),
+            alt: format!("{{}} in a printed color field", name.replace('-', " ")),
+            title: Some(TITLES[i].into()),
+            href: None,
+        }}
+    }}).collect()
+}}
+
+#[component]
+fn InfiniteSpiralDemo() -> Element {{
+    let mut replaced = use_signal(|| false);
+    let items = use_memo(move || {{
+        let studies = gallery_studies();
+        if replaced() {{
+            studies.into_iter().rev().map(|mut item| {{
+                item.id = format!("{{}}-replacement", item.id);
+                item
+            }}).collect::<Vec<_>>()
+        }} else {{
+            studies
+        }}
+    }});
+    rsx! {{
+        div {{ style: "display: grid; gap: 16px; width: 100%; min-width: 0;",
+            InfiniteSpiral {{ items, direction: InfiniteSpiralDirection::{direction} }}
+            Button {{
+                variant: ButtonVariant::Secondary,
+                aria_pressed: if replaced() {{ "true" }} else {{ "false" }},
+                onclick: move |_| replaced.toggle(),
+                "Replace images"
+            }}
+        }}
+    }}
+}}"##
+            );
         }
         "orbit-images" => {
-            format!(
-                r##"let print = |color: &str| format!(
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Crect width='320' height='320' fill='{{color}}'/%3E%3Ccircle cx='160' cy='135' r='82' fill='ivory'/%3E%3Cpath d='M0 220Q130 125 320 230V320H0Z' fill='midnightblue'/%3E%3C/svg%3E"
-);
-let images = ["coral", "steelblue", "seagreen", "orchid"].into_iter().map(|color| OrbitImage {{
-    src: print(color), alt: String::new(),
-}}).collect::<Vec<_>>();
-let mut paused = use_signal(|| false);
-rsx! {{
-    OrbitImages {{ images, paused, reverse: {appearance:?}, strong {{ "Four skies" }} }}
-    Button {{ onclick: move |_| paused.toggle(), if paused() {{ "Resume" }} else {{ "Pause" }} }}
-}}"##,
-                appearance = reverse(&config.appearance)
-            )
+            return r##"use ariadyne_ui::ui::{Button, ButtonVariant, OrbitImage, OrbitImages, SignatureShape};
+use dioxus::prelude::*;
+
+fn encode_uri_component(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {
+        let unreserved = b.is_ascii_alphanumeric()
+            || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+        if unreserved {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+fn studio_images() -> Vec<OrbitImage> {
+    const FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
+    SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {
+        let name = shape.name();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{}"/><path transform="translate(10 25)" d="{}" fill="#FBF4E6" stroke="#111" stroke-width=".7"/></svg>"#,
+            FILLS[i % 4],
+            shape.path(),
+        );
+        OrbitImage {
+            src: format!("data:image/svg+xml,{}", encode_uri_component(&svg)),
+            alt: format!("{} shape study", name.replace('-', " ")),
+        }
+    }).collect()
+}
+
+#[component]
+fn OrbitImagesDemo() -> Element {
+    let mut paused = use_signal(|| false);
+    let mut reverse = use_signal(|| false);
+    let mut replaced = use_signal(|| false);
+    let images = use_memo(move || {
+        let mut images = studio_images();
+        if replaced() { images.reverse(); }
+        images
+    });
+    rsx! {
+        div { style: "width: 100%; min-width: 0; display: grid; gap: 20px;",
+            OrbitImages { images, paused, reverse,
+                span { style: "font-family: var(--font-display); font-size: 30px; line-height: 1.1;",
+                    "A family"
+                    br {}
+                    "of forms."
+                }
+            }
+            div { style: "display: flex; gap: 12px; flex-wrap: wrap;",
+                Button {
+                    onclick: move |_| paused.toggle(),
+                    if paused() { "Resume orbit" } else { "Pause orbit" }
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if reverse() { "true" } else { "false" },
+                    onclick: move |_| reverse.toggle(),
+                    "Reverse direction"
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if replaced() { "true" } else { "false" },
+                    onclick: move |_| replaced.toggle(),
+                    "Replace images"
+                }
+            }
+        }
+    }
+}"##
+                .to_string();
         }
         "image-masking" => {
             format!(
@@ -1041,7 +1357,7 @@ rsx! {{
 );
 rsx! {{
     ImageMasking {{ src: print("coral"), alt: "Ivory sun over a dark ridge at dusk",
-        shape: SignatureShape::{appearance}, method: ImageMaskingMethod::{secondary}, style: "width:min(100%,240px);margin:auto",
+        shape: SignatureShape::{appearance}, method: ImageMaskingMethod::{secondary}, caption: rsx! {{ "A study in sky and silhouette." }},
     }}
 }}"##,
                 appearance = signature_shape(&config.appearance),
@@ -1050,63 +1366,229 @@ rsx! {{
         }
         "guided-pointer" => {
             format!(
-                r##"let mut end = use_signal(|| false);
-let points = vec![
-    GuidedPointerPoint {{ id: "draft".into(), x: 0.22, y: 0.52, ..Default::default() }},
-    GuidedPointerPoint {{ id: "print".into(), x: 0.75, y: 0.52, click: true, ..Default::default() }},
-];
-let step = if end() {{ "print" }} else {{ "draft" }};
-rsx! {{
-    div {{ style: "position:relative;display:grid;grid-template-columns:1fr 1fr;place-items:center;height:180px;background:var(--v-beige)",
-        span {{ "Draft" }}
-        span {{ "Print" }}
-        GuidedPointer {{ points, glyph: GuidedPointerGlyph::{appearance}, active_id: Some(step.to_owned()) }}
-    }}
-    Button {{ onclick: move |_| end.toggle(), "Next step" }}
-    span {{ role: "status", "Current step: {{step}}" }}
-}}"##,
-                appearance = guided_pointer_glyph(&config.appearance)
+                r##"let mut step = use_signal(|| 0_usize);
+    let mut replay = use_signal(|| 0_u64);
+    let points = vec![
+        GuidedPointerPoint {{
+            id: "notice".into(),
+            x: 0.16,
+            y: 0.19,
+            ..Default::default()
+        }},
+        GuidedPointerPoint {{
+            id: "choose".into(),
+            x: 0.79,
+            y: 0.5,
+            click: true,
+            ..Default::default()
+        }},
+        GuidedPointerPoint {{
+            id: "hold".into(),
+            x: 0.45,
+            y: 0.82,
+            pressed: true,
+            ..Default::default()
+        }},
+    ];
+    let labels = ["Notice an idea", "Choose a direction", "Stay with it"];
+    let current = step();
+    let label = labels[current];
+    let moment = current + 1;
+    let id = points[current].id.clone();
+    rsx! {{
+        div {{ style: "display:grid;gap:16px;width:100%;min-width:0",
+            div {{ style: "position:relative;height:320px;border-radius:28px;background:var(--v-beige);overflow:hidden",
+                div {{ style: "position:absolute;top:22px;left:20px;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px", "Notice an idea" small {{ style: "display:block", "Make a little room." }} }}
+                div {{ style: "position:absolute;top:123px;right:24px;padding:12px 16px;border-radius:19px;background:var(--v-pink);color:var(--v-on-accent);max-width:70%;font-size:14px", "Choose a direction" small {{ style: "display:block", "One useful next step." }} }}
+                div {{ style: "position:absolute;bottom:24px;left:28%;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px", "Stay with it" small {{ style: "display:block", "A moment to consider." }} }}
+                GuidedPointer {{ points, glyph: GuidedPointerGlyph::{appearance}, active_id: Some(id), replay_key: replay() }}
+            }}
+            div {{ class: "embed-actions",
+                Button {{ variant: ButtonVariant::Secondary, disabled: current == 0, onclick: move |_| step -= 1, "Previous" }}
+                Button {{ disabled: current == 2, onclick: move |_| step += 1, "Next moment" }}
+                Button {{ variant: ButtonVariant::Secondary, onclick: move |_| replay += 1, "Replay cue" }}
+            }}
+            p {{ role: "status", "{{label}} · moment {{moment}} of 3" }}
+            p {{ "An illustrated pointer; the story cards are a preview." }}
+        }}
+    }}"##,
+                appearance = guided_pointer_glyph(&config.appearance),
             )
         }
         "marquee" => {
             format!(
-                r##"let items = ["Sketch", "Carve", "Ink", "Press", "Dry"].map(|word| {{
-    rsx! {{ strong {{ style: "padding:1rem", "{{word}}" }} }}
-}}).to_vec();
-rsx! {{
-    Marquee {{ items, label: "Printmaking steps", direction: MarqueeDirection::{appearance}, speed: MarqueeSpeed::{secondary} }}
-}}"##,
-                appearance = marquee_direction(&config.appearance),
-                secondary = marquee_speed(&config.secondary)
+                r##"use wasm_bindgen::JsCast;
+    let approach = {approach:?};
+    let direction = MarqueeDirection::{direction};
+    let speed = MarqueeSpeed::{speed};
+    let mut depth = use_signal(|| 0.65_f64);
+    let mut scroll = use_signal(|| None::<web_sys::HtmlElement>);
+    let scroll_target: ReadSignal<Option<web_sys::HtmlElement>> = scroll.into();
+    let follows_scroll = approach == "scroll";
+    let outlined = approach == "outline";
+    let presentation = if approach == "depth" {{
+        MarqueePresentation::Depth
+    }} else {{
+        MarqueePresentation::Flat
+    }};
+    let title_style = if outlined {{
+        "font-family:var(--font-display);font-size:clamp(16px,4vw,32px);color:transparent;-webkit-text-stroke:1px var(--v-text)"
+    }} else {{
+        "font-family:var(--font-display);font-size:clamp(16px,4vw,32px)"
+    }};
+    let item_title = if approach == "default" {{
+        "font-size:16px"
+    }} else {{
+        title_style
+    }};
+    let opposite = if direction == MarqueeDirection::Left {{
+        MarqueeDirection::Right
+    }} else {{
+        MarqueeDirection::Left
+    }};
+    let topics = [
+        (
+            "Make something useful",
+            "Ideas into everyday tools",
+            ShapeName::Star8,
+            "var(--v-blue)",
+        ),
+        (
+            "Leave room to explore",
+            "Small experiments welcome",
+            ShapeName::Blob4,
+            "var(--v-olive)",
+        ),
+        (
+            "Share what you learn",
+            "A good idea travels",
+            ShapeName::Star4,
+            "var(--v-pink)",
+        ),
+        (
+            "Find your own rhythm",
+            "Steady is a good speed",
+            ShapeName::Circle,
+            "var(--v-yellow)",
+        ),
+    ];
+    let items = topics.into_iter().map(|(title, note, shape, tone)| rsx! {{
+        div {{ style: "display:flex;align-items:center;gap:clamp(8px,2vw,16px);padding:16px clamp(8px,2.5vw,20px)",
+            Shape {{ name: shape, style: "width:clamp(32px,8vw,48px);height:clamp(32px,8vw,48px);flex:none;--c:{{tone}}" }}
+            div {{ style: "display:grid;gap:4px;min-width:0",
+                strong {{ style: item_title, "{{title}}" }}
+                span {{ style: "font-size:14px;color:var(--v-text-2)", "{{note}}" }}
+            }}
+        }}
+    }}).collect();
+    let depth_pct = format!("{{:.0}}", depth() * 100.0);
+    rsx! {{
+        div {{ style: "display:grid;gap:24px;width:100%;min-width:0",
+            if presentation == MarqueePresentation::Depth {{
+                label {{ "Depth · {{depth_pct}}%"
+                    input {{ r#type: "range", min: "0", max: "1", step: "0.05", value: "{{depth}}",
+                        aria_label: "Marquee depth", style: "display:block;width:100%;accent-color:var(--v-pink)",
+                        oninput: move |event| {{
+                            if let Ok(value) = event.value().parse::<f64>() {{ depth.set(value); }}
+                        }},
+                    }}
+                }}
+            }}
+            Marquee {{ items, label: "Ideas to carry with you", direction, speed, presentation,
+                depth: depth(), respond_to_scroll: follows_scroll, scroll_target,
+            }}
+            if follows_scroll {{
+                Marquee {{
+                    items: ["Make space", "Take your time", "Keep exploring"].into_iter().map(|word| rsx! {{
+                        span {{ style: "font-family:var(--font-display);font-size:28px;white-space:nowrap", "{{word}}" }}
+                    }}).collect(),
+                    label: "A second point of view", direction: opposite, speed,
+                    respond_to_scroll: true, scroll_target,
+                }}
+                div {{
+                    role: "region", tabindex: "0", aria_label: "Scroll to change the rhythm",
+                    style: "height:200px;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:24px;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper)",
+                    onmounted: move |event: MountedEvent| {{
+                        let element = event.data().downcast::<web_sys::Element>().cloned();
+                        scroll.set(element.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()));
+                    }},
+                    for (title, note, _, _) in topics {{
+                        p {{ style: "min-height:84px",
+                            strong {{ "{{title}}" }}
+                            br {{}}
+                            "{{note}}"
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    }}"##,
+                approach = config.tone,
+                direction = marquee_direction(&config.appearance),
+                speed = marquee_speed(&config.secondary),
             )
         }
         "scroll-expand" => {
             format!(
-                r##"let mut manual = use_signal(|| false);
-let mut progress = use_signal(|| 0.5_f64);
-rsx! {{
-    ScrollExpand {{
-        start_scale: {appearance:?},
-        progress: manual().then_some(progress()),
-        strong {{ style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text)", "Open edition" }}
-    }}
-    Button {{ aria_pressed: if manual() {{ "true" }} else {{ "false" }}, onclick: move |_| manual.toggle(),
-        if manual() {{ "Follow page scroll" }} else {{ "Manual progress" }}
-    }}
-}}"##,
-                appearance = initial_scale(&config.appearance)
+                r##"let start_scale = {start_scale:?};
+    let mut follow = use_signal(|| false);
+    let mut progress = use_signal(|| 0.25_f64);
+    let mut demo = use_signal(|| None::<web_sys::Element>);
+    let pct = format!("{{:.0}}", progress() * 100.0);
+    // Ease between manual and scroll positions without moving the document.
+    let css = "@media (prefers-reduced-motion: no-preference) {{
+        .docs-expand-example [data-slot='scroll-expand'][data-running='true'] > .v-scroll-expand__surface {{
+            transition: transform 180ms ease-out, border-radius 180ms ease-out;
+        }}
+    }}";
+    rsx! {{
+        div {{ class: "docs-expand-example",
+            style: "display:grid;gap:16px;width:100%;min-width:0",
+            onmounted: move |event: MountedEvent| {{
+                demo.set(event.data().downcast::<web_sys::Element>().cloned());
+            }},
+            style {{ "{{css}}" }}
+            ScrollExpand {{ start_scale, progress: (!follow()).then_some(progress()),
+                div {{ style: "min-height:clamp(400px,105vw,895px);display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:center;gap:16px;padding:24px;background:var(--v-blue);color:var(--v-on-accent);text-align:center;box-sizing:border-box",
+                    ShapeArtwork {{ name: SignatureShape::CloverSoft, tone: ShapeArtworkTone::Pink, style: "width:min(100%,760px)" }}
+                    p {{ style: "font-family:var(--font-display);font-size:28px;margin:0", "A little more room." }}
+                }}
+            }}
+            label {{
+                if follow() {{ "Expansion · Page scrolling" }} else {{ "Expansion · {{pct}}%" }}
+                input {{ r#type: "range", min: "0", max: "1", step: "0.01", value: "{{progress}}", disabled: follow(), aria_label: "Expansion progress", style: "display:block;width:100%;accent-color:var(--v-pink)", oninput: move |event| {{
+                    if let Ok(value) = event.value().parse::<f64>() {{ progress.set(value); }}
+                }} }}
+            }}
+            Button {{ variant: ButtonVariant::Secondary, aria_pressed: if follow() {{ "true" }} else {{ "false" }},
+                onclick: move |_| {{
+                    if follow()
+                        && let Some(value) = demo()
+                            .and_then(|el| el.query_selector("[data-slot='scroll-expand']").ok().flatten())
+                            .and_then(|el| el.get_attribute("data-progress"))
+                            .and_then(|value| value.parse::<f64>().ok())
+                    {{
+                        progress.set(value);
+                    }}
+                    follow.toggle();
+                }},
+                if follow() {{ "Use the progress control" }} else {{ "Follow page scrolling" }}
+            }}
+        }}
+    }}"##,
+                start_scale = initial_scale(&config.appearance),
             )
         }
         "scroll-organism" => {
             format!(
                 r##"rsx! {{
-    div {{ style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box",
-        span {{ "Scroll this page to move the shape." }}
+    div {{ style: "position:relative;width:100%;min-height:300px;padding:24px;box-sizing:border-box;",
+        span {{ "Scroll this page. The shape follows your scroll and stays still when motion is off." }}
         ScrollOrganism {{
             shape: SignatureShape::{appearance},
             size: {size:?},
-            travel: 18.0,
-            style: "position:sticky;top:32vh;right:auto;flex:none",
+            travel: 20.0,
+            style: "position:absolute;top:50%;right:15%;opacity:0.8",
         }}
     }}
 }}"##,
@@ -1118,8 +1600,10 @@ rsx! {{
             format!(
                 r##"let mut angle = use_signal(|| 0.0_f64);
 rsx! {{
-    ShapeArtwork {{ name: SignatureShape::{appearance}, filled: {secondary:?}, rotation: angle(), style: "width:min(100%,210px);margin:auto" }}
-    Button {{ onclick: move |_| angle += 30.0, "Rotate 30°" }}
+    ShapeArtwork {{ name: SignatureShape::{appearance}, filled: {secondary:?}, rotation: angle(), style: "width:min(100%,330px);margin:auto" }}
+    div {{ style: "display:flex;justify-content:center;gap:var(--s-2)",
+        Button {{ variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| angle += 30.0, "Rotate 30°" }}
+    }}
 }}"##,
                 appearance = signature_shape(&config.appearance),
                 secondary = fill(&config.secondary)
@@ -1127,17 +1611,19 @@ rsx! {{
         }
         "target-cursor" => {
             format!(
-                r##"let mut choice = use_signal(|| "Ink");
+                r##"let mut choice = use_signal(|| "Shapes");
 rsx! {{
     TargetCursor {{ paused: {appearance:?},
-        div {{ style: "display:flex;flex-wrap:wrap;justify-content:center;gap:1.5rem;padding:2rem 1rem",
-            for label in ["Ink", "Paper"] {{
-                Button {{ key: "{{label}}", aria_pressed: (choice() == label).to_string(),
+        div {{ style: "display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:44px 0",
+            for label in ["Shapes", "Typography", "Motion"] {{
+                Button {{ key: "{{label}}",
+                    variant: if choice() == label {{ ButtonVariant::Accent }} else {{ ButtonVariant::Secondary }},
+                    aria_pressed: (choice() == label).to_string(),
                     onclick: move |_| choice.set(label), "{{label}}" }}
             }}
         }}
     }}
-    span {{ role: "status", "{{choice}} selected" }}
+    span {{ role: "status", "{{choice}} selected. Hover or Tab between the buttons; press Enter to choose." }}
 }}"##,
                 appearance = instant_tracking(&config.appearance)
             )
@@ -1150,8 +1636,8 @@ rsx! {{
         render: move |view: SculptureOrbitState| {{
             let SculptureOrbitState {{ turn, pitch, zoom, .. }} = view;
             rsx! {{
-                div {{ style: "display:grid;place-items:center;height:180px",
-                    ShapeArtwork {{ name: shape, style: "width:110px;transform:perspective(420px) rotateX({{pitch}}deg) rotateY({{turn}}deg) scale({{zoom}})" }}
+                div {{ style: "display:grid;place-items:center;height:clamp(240px,50vw,400px)",
+                    ShapeArtwork {{ name: shape, style: "width:min(70%,280px);transform:perspective(620px) rotateX({{pitch}}deg) rotateY({{turn}}deg) scale({{zoom}})" }}
                 }}
             }}
         }},
@@ -1185,15 +1671,15 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) 
             let organism_size = size(&config.size);
             Some(rsx! {
                 div {
-                    style: "position:relative;width:100%;min-height:240px;padding:var(--s-5);border-radius:var(--r-card);border:1px dashed var(--v-border);background:var(--v-paper);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4);box-sizing:border-box;",
+                    style: "position:relative;width:100%;min-height:300px;padding:24px;box-sizing:border-box;",
                     span { style: "min-width:0;color:var(--v-text-2);font-size:var(--fs-small);",
-                        "Scroll this page to move the shape."
+                        "Scroll this page. The shape follows your scroll and stays still when motion is off."
                     }
                     ScrollOrganism {
                         shape,
                         size: organism_size,
-                        travel: 18.0,
-                        style: "position:sticky;top:32vh;right:auto;flex:none;",
+                        travel: 20.0,
+                        style: "position:absolute;top:50%;right:15%;opacity:0.8;",
                     }
                 }
             })
@@ -1204,48 +1690,48 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) 
 
 #[component]
 fn ScrollExpandExample(start_scale: f64) -> Element {
-    let mut manual = use_signal(|| false);
-    let mut progress = use_signal(|| 0.5_f64);
+    let mut follow = use_signal(|| false);
+    let mut progress = use_signal(|| 0.25_f64);
+    let mut demo = use_signal(|| None::<web_sys::Element>);
     let pct = format!("{:.0}", progress() * 100.0);
-
+    // Ease between manual and scroll positions without moving the document.
+    let css = "@media (prefers-reduced-motion: no-preference) {
+        .docs-expand-example [data-slot='scroll-expand'][data-running='true'] > .v-scroll-expand__surface {
+            transition: transform 180ms ease-out, border-radius 180ms ease-out;
+        }
+    }";
     rsx! {
-        div { style: "display:flex;flex-direction:column;align-items:center;gap:var(--s-4);width:100%;min-width:0;box-sizing:border-box;",
-            ScrollExpand {
-                start_scale,
-                progress: manual().then_some(progress()),
-                strong { style: "display:grid;place-items:center;height:180px;border-radius:var(--r-card);background:var(--v-beige);color:var(--v-text);padding-inline:var(--s-4);text-align:center;",
-                    "Open edition"
+        div { class: "docs-expand-example",
+            style: "display:grid;gap:16px;width:100%;min-width:0",
+            onmounted: move |event: MountedEvent| {
+                demo.set(event.data().downcast::<web_sys::Element>().cloned());
+            },
+            style { "{css}" }
+            ScrollExpand { start_scale, progress: (!follow()).then_some(progress()),
+                div { style: "min-height:clamp(400px,105vw,895px);display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:center;gap:16px;padding:24px;background:var(--v-blue);color:var(--v-on-accent);text-align:center;box-sizing:border-box",
+                    ShapeArtwork { name: SignatureShape::CloverSoft, tone: ShapeArtworkTone::Pink, style: "width:min(100%,760px)" }
+                    p { style: "font-family:var(--font-display);font-size:28px;margin:0", "A little more room." }
                 }
             }
-            div { style: "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-3);",
-                Button {
-                    variant: ButtonVariant::Outline,
-                    size: ButtonSize::Sm,
-                    aria_pressed: if manual() { "true" } else { "false" },
-                    onclick: move |_| manual.toggle(),
-                    if manual() { "Follow page scroll" } else { "Manual progress" }
-                }
-                if manual() {
-                    label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2);flex-wrap:wrap;justify-content:center;",
-                        "Expansion ({pct}%)"
-                        input {
-                            r#type: "range",
-                            min: "0",
-                            max: "1",
-                            step: "0.05",
-                            value: "{progress}",
-                            style: "min-height:28px",
-                            oninput: move |event| {
-                                if let Ok(value) = event.value().parse::<f64>() {
-                                    progress.set(value);
-                                }
-                            },
-                        }
+            label {
+                if follow() { "Expansion · Page scrolling" } else { "Expansion · {pct}%" }
+                input { r#type: "range", min: "0", max: "1", step: "0.01", value: "{progress}", disabled: follow(), aria_label: "Expansion progress", style: "display:block;width:100%;accent-color:var(--v-pink)", oninput: move |event| {
+                    if let Ok(value) = event.value().parse::<f64>() { progress.set(value); }
+                } }
+            }
+            Button { variant: ButtonVariant::Secondary, aria_pressed: if follow() { "true" } else { "false" },
+                onclick: move |_| {
+                    if follow()
+                        && let Some(value) = demo()
+                            .and_then(|el| el.query_selector("[data-slot='scroll-expand']").ok().flatten())
+                            .and_then(|el| el.get_attribute("data-progress"))
+                            .and_then(|value| value.parse::<f64>().ok())
+                    {
+                        progress.set(value);
                     }
-                }
-            }
-            p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2);text-align:center;",
-                if manual() { "Manual progress: {pct}%" } else { "Scroll this page to expand the frame." }
+                    follow.toggle();
+                },
+                if follow() { "Use the progress control" } else { "Follow page scrolling" }
             }
         }
     }

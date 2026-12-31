@@ -34,7 +34,7 @@ const MORPH_DIAG: &str = "__ariadyneMorphDiag";
 /// Classes the engine adds to a host.
 pub(super) const MARKERS: [&str; 3] = ["v-morph-host", "v-morph-live", "v-morph-rel"];
 /// Attributes that change what a host looks like.
-const STATE: [&str; 10] = [
+const STATE: [&str; 11] = [
     "aria-selected",
     "aria-current",
     "aria-pressed",
@@ -45,6 +45,7 @@ const STATE: [&str; 10] = [
     "aria-busy",
     "data-state",
     "data-highlighted",
+    "data-appearance",
 ];
 /// Attributes that tune one host.
 const TUNING: [&str; 14] = [
@@ -560,8 +561,9 @@ fn watch_page() -> Option<Environment> {
     if let Some(observer) = &structure {
         observer.descendant_lists(&root);
     }
-    // Single document-level observer for ancestor `data-motion`, `hidden`, and non-marker `class`
-    // changes so inactive hosts do not register thousands of per-ancestor MutationObservers.
+    // Single document-level observer for ancestor `data-motion`, `hidden`, `data-appearance`,
+    // and non-marker `class` changes so inactive hosts do not register thousands of per-ancestor
+    // MutationObservers.
     let ancestors = Mutations::new(|records| {
         let mut rebuild_targets: Vec<Element> = Vec::new();
         let mut sync_targets: Vec<Element> = Vec::new();
@@ -576,6 +578,11 @@ fn watch_page() -> Option<Environment> {
                 Some("data-motion" | "hidden") => {
                     if !rebuild_targets.contains(&target) {
                         rebuild_targets.push(target);
+                    }
+                }
+                Some("data-appearance") => {
+                    if !sync_targets.contains(&target) {
+                        sync_targets.push(target);
                     }
                 }
                 Some("class") => {
@@ -609,7 +616,10 @@ fn watch_page() -> Option<Environment> {
         }
     });
     if let Some(observer) = &ancestors {
-        observer.subtree_attributes(&root, &["data-motion", "hidden", "class"]);
+        observer.subtree_attributes(
+            &root,
+            &["data-motion", "hidden", "class", "data-appearance"],
+        );
     }
     let reduced = dom::on_reduced(move |_| {
         for host in hosts() {

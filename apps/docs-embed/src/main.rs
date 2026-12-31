@@ -41,14 +41,9 @@ fn should_accept(current: &AppliedRequest, id: u32, route: u32) -> bool {
 }
 
 fn specimen_key(request: &AppliedRequest) -> String {
-    let chart_variant = if request.config.name.ends_with("-chart") {
-        request.config.variant.as_str()
-    } else {
-        ""
-    };
     format!(
-        "{}-{}-{}-{}",
-        request.config.name, request.config.revision, chart_variant, request.route
+        "{}-{}-{}",
+        request.config.name, request.config.revision, request.route
     )
 }
 
@@ -67,8 +62,10 @@ fn is_embedded() -> bool {
 
 fn main() {
     if let Some(window) = web_sys::window() {
+        let embedded = is_embedded();
+        set_embedded(embedded);
         let (cfg, mode) = initial();
-        let stored = if is_embedded() {
+        let stored = if embedded {
             None
         } else {
             window
@@ -109,6 +106,16 @@ fn set_mode(mode: &str) {
     {
         let _ = root.set_attribute("lang", "en");
         let _ = root.set_attribute("data-mode", mode);
+    }
+}
+
+fn set_embedded(embedded: bool) {
+    if embedded
+        && let Some(root) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.document_element())
+    {
+        let _ = root.set_attribute("data-embedded", "true");
     }
 }
 

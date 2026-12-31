@@ -39,6 +39,29 @@ describe("Phase 9.2 gallery regressions", () => {
     });
   }
 
+  test("toggle-group: roving focus can be enabled and disabled after mount", async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=toggle-group&fixture=live-roving`);
+    // The second group focuses its root synchronously in its public mount callback.
+    await page.locator("#shape-daisy:focus").waitFor({ timeout: 3000 });
+    const toggle = page.locator("#toggle-roving");
+    const group = await page.locator("#tone-group").elementHandle();
+    await toggle.click();
+    await page.locator('#tone-group[tabindex="0"]').waitFor();
+    await page.keyboard.press("Tab");
+    await page.locator("#tone-balanced:focus").waitFor({ timeout: 3000 });
+    await page.keyboard.press("ArrowRight");
+    await page.locator("#tone-warm:focus").waitFor({ timeout: 3000 });
+    await toggle.click();
+    await page.locator("#tone-group:not([tabindex])").waitFor();
+    await page.keyboard.press("Tab");
+    await page.locator("#tone-balanced:focus").waitFor({ timeout: 3000 });
+    await page.keyboard.press("Tab");
+    await page.locator("#tone-warm:focus").waitFor({ timeout: 3000 });
+    assert.ok(await group.evaluate((node) => node.isConnected), "group should stay mounted");
+  });
+
   test("radio-group: form reset respects controlled, uncontrolled and cancelled selections", async (t) => {
     const page = await browser.newPage();
     t.after(() => page.close());

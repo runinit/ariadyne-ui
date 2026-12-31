@@ -30,7 +30,9 @@ fn find_relative_anchor_hrefs(html: &str) -> Vec<String> {
                         || href.starts_with('#')
                         || href.starts_with("http://")
                         || href.starts_with("https://")
-                        || href.starts_with("mailto:");
+                        || href.starts_with("mailto:")
+                        || (tag.contains(r#" download="weekly-notes.txt""#)
+                            && href.starts_with("data:text/plain;charset=utf-8,"));
                     if !safe {
                         bad.push(href.to_owned());
                     }
@@ -85,7 +87,7 @@ fn all_late_examples_and_widgets() -> Result<(), serde_json::Error> {
             count += 1;
         }
     }
-    assert_eq!(count, 250);
+    assert_eq!(count, 240);
     for widget in [
         "hero-assembly",
         "shape-playground",
@@ -108,6 +110,7 @@ fn anchor_href_guard_allows_safe_and_rejects_relative() {
         r##"<a href="#section">Hash</a>"##,
         r#"<a href="https://example.com/docs">Ext</a>"#,
         r#"<a href="mailto:test@example.com">Mail</a>"#,
+        r#"<a href="data:text/plain;charset=utf-8,Notes" download="weekly-notes.txt">Notes</a>"#,
     );
     assert!(find_relative_anchor_hrefs(safe_html).is_empty());
 
@@ -115,10 +118,18 @@ fn anchor_href_guard_allows_safe_and_rejects_relative() {
         r#"<a href="tabs">Tabs</a>"#,
         r#"<a class="link" href="avatar">Avatar</a>"#,
         r#"<a href="../button">Relative</a>"#,
+        r#"<a href="data:text/html,bad" download="weekly-notes.txt">HTML</a>"#,
+        r#"<a href="data:text/plain;charset=utf-8,Notes">Missing download</a>"#,
     );
     assert_eq!(
         find_relative_anchor_hrefs(bad_html),
-        vec!["tabs", "avatar", "../button"]
+        vec![
+            "tabs",
+            "avatar",
+            "../button",
+            "data:text/html,bad",
+            "data:text/plain;charset=utf-8,Notes"
+        ]
     );
 }
 
@@ -334,4 +345,92 @@ fn shape_playground_uses_shared_studio_without_inventory() {
         !html.contains("Every silhouette"),
         "shape-playground must omit the 36-mask inventory"
     );
+}
+
+fn render_embed_html(config: EmbedConfig) -> String {
+    let mut dom = VirtualDom::new_with_props(TestHost, TestHostProps { config });
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
+}
+
+#[test]
+fn select_variants_render_action_and_rich_states() {
+    let action_html = render_embed_html(EmbedConfig {
+        name: "select".into(),
+        variant: "action".into(),
+        ..Default::default()
+    });
+    assert!(
+        action_html.contains("Apply"),
+        "select action variant missing Apply button"
+    );
+
+    let rich_html = render_embed_html(EmbedConfig {
+        name: "select".into(),
+        variant: "rich".into(),
+        ..Default::default()
+    });
+    assert!(
+        rich_html.contains("The choice comes with context"),
+        "select rich variant missing rich intro copy (popup descriptions are verified open in browser)"
+    );
+}
+
+#[test]
+fn tree_variants_render_loading_empty_and_failed_states() {
+    let loading_html = render_embed_html(EmbedConfig {
+        name: "tree".into(),
+        variant: "loading-branch".into(),
+        ..Default::default()
+    });
+    assert!(
+        loading_html.contains("Loading branch")
+            && loading_html.contains("Waiting for this example to supply notes"),
+        "tree loading-branch missing loading state copy"
+    );
+
+    let empty_html = render_embed_html(EmbedConfig {
+        name: "tree".into(),
+        variant: "empty-branch".into(),
+        ..Default::default()
+    });
+    assert!(
+        empty_html.contains("Empty branch") && empty_html.contains("Empty archive"),
+        "tree empty-branch missing empty state copy"
+    );
+
+    let failed_html = render_embed_html(EmbedConfig {
+        name: "tree".into(),
+        variant: "failed-branch".into(),
+        ..Default::default()
+    });
+    assert!(
+        failed_html.contains("Failed branch") && failed_html.contains(r#"data-slot="tree-retry""#),
+        "tree failed-branch missing error state or data-slot=\"tree-retry\""
+    );
+}
+
+#[test]
+fn bar_chart_renders_notes_ideas_and_dataset_select() {
+    let html = render_embed_html(EmbedConfig {
+        name: "bar-chart".into(),
+        ..Default::default()
+    });
+    for expected in ["Notes", "Ideas", "v-chart-control", "Sample data"] {
+        assert!(html.contains(expected), "bar-chart missing {expected}");
+    }
+}
+
+#[test]
+fn folds_background_renders_note_action_and_pattern_sliders() {
+    let html = render_embed_html(EmbedConfig {
+        name: "folds-background".into(),
+        ..Default::default()
+    });
+    for expected in ["Add a note", "Pattern spacing", "Pattern strength"] {
+        assert!(
+            html.contains(expected),
+            "folds-background missing {expected}"
+        );
+    }
 }
