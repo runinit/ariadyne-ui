@@ -13,9 +13,16 @@ import { buildUpstream, out as upstream } from "../parity/build.mjs";
 import { computeDistribution } from "./metrics.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const trigger = '#acc-faq-two [data-slot="accordion-trigger"]';
+export const components = {
+  accordion: { trigger: '#acc-faq-two [data-slot="accordion-trigger"]', text: "Second question", attribute: "aria-expanded", initial: "false" },
+  select: { trigger: "#sel-main", text: "Daily", attribute: "aria-expanded", initial: "false", event: "pointerdown" },
+  "dropdown-menu": { trigger: "#open", text: "Note actions", attribute: "aria-expanded", initial: "false", event: "pointerdown" },
+  calendar: { trigger: '#cal-main [data-date="2026-09-13"]', alternate: '#cal-main [data-date="2026-09-12"]', text: "13", attribute: "data-state", initial: "inactive" },
+};
 
-export async function measureVisit(browser, url, count = 21) {
+export async function measureVisit(browser, url, count = 21, component = "accordion") {
+  const config = components[component];
+  if (!config) throw new Error(`unknown component: ${component}`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const errors = [];
   try {
@@ -26,42 +33,51 @@ export async function measureVisit(browser, url, count = 21) {
     });
     await page.route((u) => u.origin !== new URL(url).origin, (route) => route.abort());
     await page.goto(url);
-    const button = page.locator(trigger);
+    let button = page.locator(config.trigger);
     await button.waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await button.count(), 1, "expected one FAQ trigger");
-    assert.equal((await button.innerText()).trim(), "Second question");
-    assert.equal(await button.getAttribute("aria-expanded"), "false", "FAQ must start closed");
+    assert.equal((await button.innerText()).trim(), config.text);
+    assert.equal(await button.getAttribute(config.attribute), config.initial, "unexpected initial state");
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(250);
     const rows = [];
     for (let i = 0; i < count; i++) {
-      const before = await button.getAttribute("aria-expanded");
-      assert(["true", "false"].includes(before), `invalid initial aria-expanded: ${before}`);
-      const expected = before === "true" ? "false" : "true";
-      await page.evaluate(({ selector, expected }) => {
+      const selector = config.alternate && i % 2 ? config.alternate : config.trigger;
+      button = page.locator(selector);
+      const before = await button.getAttribute(config.attribute);
+      if (config.alternate) assert.equal(before, "inactive", "calendar day must start inactive");
+      else assert(["true", "false"].includes(before), `invalid initial state: ${before}`);
+      const expected = config.alternate ? "active" : before === "true" ? "false" : "true";
+      await page.evaluate(({ selector, expected, attribute, event }) => {
         const element = document.querySelector(selector);
         window.__accordionSample = null;
-        element.addEventListener("click", () => {
+        element.addEventListener(event, () => {
           const start = performance.now();
           const observer = new MutationObserver(() => {
-            if (element.getAttribute("aria-expanded") !== expected) return;
+            if (element.getAttribute(attribute) !== expected) return;
             observer.disconnect();
             const mutationMs = performance.now() - start;
             requestAnimationFrame(() => requestAnimationFrame(() => {
-              window.__accordionSample = { mutationMs, ms: performance.now() - start, state: element.getAttribute("aria-expanded") };
+              window.__accordionSample = { mutationMs, ms: performance.now() - start, state: element.getAttribute(attribute) };
             }));
           });
-          observer.observe(element, { attributes: true, attributeFilter: ["aria-expanded"] });
+          observer.observe(element, { attributes: true, attributeFilter: [attribute] });
           setTimeout(() => observer.disconnect(), 2000);
         }, { once: true, capture: true });
-      }, { selector: trigger, expected });
+      }, { selector, expected, attribute: config.attribute, event: config.event ?? "click" });
       try {
         await button.click({ timeout: 2000 });
         await page.waitForFunction(() => window.__accordionSample !== null, null, { timeout: 2000 });
         const sample = await page.evaluate(() => window.__accordionSample);
         rows.push({ expected, ...sample, ok: sample.state === expected });
       } catch (error) {
-        rows.push({ expected, state: await button.getAttribute("aria-expanded"), ms: null, ok: false, error: error.message.split("\n")[0] });
+        rows.push({ expected, state: await button.getAttribute(config.attribute), ms: null, ok: false, error: error.message.split("\n")[0] });
+      }
+      if (rows.at(-1).ok && config.event === "pointerdown") {
+        await page.keyboard.press("Escape");
+        await button.waitFor({ state: "visible", timeout: 2000 });
+        await page.waitForFunction(({ selector, attribute }) => document.querySelector(selector)?.getAttribute(attribute) === "false",
+          { selector, attribute: config.attribute }, { timeout: 2000 });
       }
       // A failed action invalidates later state comparisons for this visit.
       if (!rows.at(-1).ok) break;
@@ -119,8 +135,14 @@ function sources() {
 }
 
 async function main() {
-  const [galleryArg = process.env.GALLERY_PUBLIC_DIR] = process.argv.slice(2);
-  if (!galleryArg || process.argv.length > 3) throw new Error("usage: node tools/perf/upstream-accordion.mjs <gallery-public-dir>");
+  const args = process.argv.slice(2);
+  const componentArgs = args.filter((arg) => arg.startsWith("--component="));
+  const positional = args.filter((arg) => !arg.startsWith("--"));
+  const component = componentArgs[0]?.slice("--component=".length) ?? "accordion";
+  const galleryArg = positional[0] ?? process.env.GALLERY_PUBLIC_DIR;
+  if (!galleryArg || positional.length > 1 || componentArgs.length > 1 || args.length !== positional.length + componentArgs.length || !components[component]) {
+    throw new Error("usage: node tools/perf/upstream-accordion.mjs [gallery-public-dir] [--component=accordion|select|dropdown-menu|calendar]");
+  }
   const gallery = path.resolve(galleryArg);
   const bundle = verifyAppBundle(gallery, { app: "gallery", expectedProfile: "release" });
   const source = sources();
@@ -145,8 +167,8 @@ async function main() {
     for (let visit = 0; visit < 5; visit++) {
       const order = visit % 2 ? ["ariadyne", "upstream"] : ["upstream", "ariadyne"];
       for (const side of order) {
-        const url = `${origin}/${side === "upstream" ? "upstream" : ""}?only=accordion&mode=light`;
-        results[side].push(await measureVisit(browser, url));
+        const url = `${origin}/${side === "upstream" ? "upstream" : ""}?only=${component}&mode=light`;
+        results[side].push(await measureVisit(browser, url, 21, component));
       }
     }
     assert.deepEqual(sources(), source, "source checkout changed during comparison");
@@ -154,7 +176,8 @@ async function main() {
     assert.equal(digest(gallery), gallerySha256, "gallery changed during measurement");
     assert.equal(digest(upstream), upstreamSha256, "upstream changed during measurement");
     const report = {
-      metric: "click capture to aria-expanded mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate",
+      metric: `${components[component].event ?? "click"} capture to ${components[component].attribute} mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate`,
+      component,
       limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
       provenance: { ...source,
         galleryPath: gallery, gallerySha256, upstreamPath: upstream, upstreamSha256,
