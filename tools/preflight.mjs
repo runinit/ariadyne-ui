@@ -63,6 +63,26 @@ function writeStamp(nodeModulesDir, digest) {
   fs.renameSync(temp, stamp);
 }
 
+const GIT_LOCATION_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"];
+
+function resolveWorktreeSeedRoot(repoRoot) {
+  try {
+    if (!fs.lstatSync(path.join(repoRoot, ".git")).isFile()) return null;
+    const cleanEnv = { ...process.env };
+    for (const key of GIT_LOCATION_VARS) delete cleanEnv[key];
+    const commonDir = execFileSync(
+      "git",
+      ["-C", repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: cleanEnv },
+    ).trim();
+    if (path.basename(commonDir) !== ".git") return null;
+    const primary = path.dirname(commonDir);
+    return path.resolve(primary) !== path.resolve(repoRoot) ? primary : null;
+  } catch {
+    return null;
+  }
+}
+
 function canSeedFrom(seedRoot, expectedDigest, packages) {
   if (!seedRoot) return false;
   const seedNm = path.join(seedRoot, "tools/node_modules");
@@ -113,13 +133,14 @@ export function ensureToolsDeps(repoRoot = defaultRepoRoot, {
     throw new Error(`Missing or stale tools/node_modules in ${repoRoot}; run npm --prefix tools ci --include=dev --ignore-scripts --no-audit --no-fund`);
   }
 
-  const sameRoot = seedFrom && path.resolve(seedFrom) === path.resolve(repoRoot);
-  if (seedFrom && !sameRoot && canSeedFrom(seedFrom, expected, packages)) {
+  const effectiveSeed = seedFrom === undefined ? resolveWorktreeSeedRoot(repoRoot) : seedFrom;
+  const sameRoot = effectiveSeed && path.resolve(effectiveSeed) === path.resolve(repoRoot);
+  if (effectiveSeed && !sameRoot && canSeedFrom(effectiveSeed, expected, packages)) {
     const stage = fs.mkdtempSync(path.join(toolsDir, ".node_modules.stage-"));
     const stagedNm = path.join(stage, "node_modules");
     const previous = path.join(stage, "previous");
     try {
-      execFileSync("cp", ["-a", "--reflink=auto", path.join(seedFrom, "tools/node_modules"), stagedNm], {
+      execFileSync("cp", ["-a", "--reflink=auto", path.join(effectiveSeed, "tools/node_modules"), stagedNm], {
         stdio: ["ignore", "inherit", "inherit"],
       });
       writeStamp(stagedNm, expected);

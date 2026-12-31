@@ -536,14 +536,15 @@ pub fn advance_assembly_particle(
     }
 }
 
-const STAGE_WIDTH_TIERS: [f64; 10] = [
-    240.0, 280.0, 320.0, 356.0, 400.0, 440.0, 480.0, 560.0, 640.0, 680.0,
+const DEFAULT_STAGE_WIDTH: f64 = 360.0;
+const STAGE_WIDTH_TIERS: [f64; 11] = [
+    240.0, 280.0, 320.0, 356.0, 360.0, 400.0, 440.0, 480.0, 560.0, 640.0, 680.0,
 ];
 
 /// Buckets observed container width to layout breakpoint tiers matching `organism_geometry`.
 fn bucket_stage_width(raw: f64) -> f64 {
     if !raw.is_finite() {
-        return 360.0;
+        return DEFAULT_STAGE_WIDTH;
     }
     if raw <= STAGE_WIDTH_TIERS[0] {
         return STAGE_WIDTH_TIERS[0];
@@ -1326,7 +1327,7 @@ pub fn OrganismComposition(
     use_context_provider(|| pose_table.clone());
     let mut host = use_signal(|| None::<HtmlElement>);
     let mut composer_input = use_signal(|| None::<HtmlElement>);
-    let mut width = use_signal(|| 360.0_f64);
+    let mut width = use_signal(|| DEFAULT_STAGE_WIDTH);
     let mut local = use_signal(|| default_state.clone().unwrap_or_default());
     let mut serial = use_hook(|| CopyValue::new(0_u64));
     let mut focus_composer_pending = use_hook(|| CopyValue::new(false));
@@ -3864,9 +3865,11 @@ mod tests {
 
     #[test]
     fn bucket_stage_width_clamps_hits_breakpoints_and_stabilizes_within_tiers() {
-        assert_eq!(bucket_stage_width(f64::NAN), 360.0);
-        assert_eq!(bucket_stage_width(f64::INFINITY), 360.0);
-        assert_eq!(bucket_stage_width(f64::NEG_INFINITY), 360.0);
+        assert!(STAGE_WIDTH_TIERS.contains(&DEFAULT_STAGE_WIDTH));
+        assert_eq!(bucket_stage_width(DEFAULT_STAGE_WIDTH), DEFAULT_STAGE_WIDTH);
+        assert_eq!(bucket_stage_width(f64::NAN), DEFAULT_STAGE_WIDTH);
+        assert_eq!(bucket_stage_width(f64::INFINITY), DEFAULT_STAGE_WIDTH);
+        assert_eq!(bucket_stage_width(f64::NEG_INFINITY), DEFAULT_STAGE_WIDTH);
 
         for below in [-10.0, 0.0, 120.0, 239.9, 240.0, 279.9] {
             assert_eq!(bucket_stage_width(below), 240.0, "width={below}");
@@ -3876,7 +3879,7 @@ mod tests {
         assert_eq!(bucket_stage_width(356.0), 356.0);
         assert_eq!(bucket_stage_width(358.0), 356.0);
         for w in 360..=399 {
-            assert_eq!(bucket_stage_width(f64::from(w)), 356.0, "width={w}");
+            assert_eq!(bucket_stage_width(f64::from(w)), 360.0, "width={w}");
         }
         assert_eq!(bucket_stage_width(400.0), 400.0);
         assert_eq!(bucket_stage_width(440.0), 440.0);

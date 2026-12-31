@@ -230,3 +230,60 @@ test("static file resolver blocks traversal, malformed encoding, and directory E
     file: path.join(rootB, "index.html"),
   });
 });
+
+test("check_inline_size_containers inspects rules nested inside @scope", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-css-scope-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const cssScript = path.join(realRepoRoot, "tools/css.py");
+
+  const runCheck = (cssText) => {
+    fs.writeFileSync(path.join(dir, "sample.css"), cssText);
+    return execFileSync(
+      "python3",
+      [
+        "-c",
+        `import importlib.util, sys
+spec = importlib.util.spec_from_file_location("css_tool", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.check_inline_size_containers(sys.argv[2])`,
+        cssScript,
+        dir,
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  };
+
+  assert.throws(
+    () => runCheck("@scope (.x) { .v-bad { container-type: inline-size; } }"),
+    (err) => err.status !== 0 && String(err.stderr).includes(".v-bad"),
+  );
+  runCheck("@scope (.x) { .v-ok { container-type: inline-size; width: 100%; } }");
+});
+
+test("ensureToolsDeps auto-seeds linked git worktrees from the primary checkout when seedFrom is undefined", (t) => {
+  const primary = makeCheckout(t, { withPackages: true });
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-wt-parent-"));
+  const worktree = path.join(parent, "linked");
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+
+  const cleanEnv = { ...process.env };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+    delete cleanEnv[key];
+  }
+  const git = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], { env: cleanEnv, stdio: ["ignore", "pipe", "pipe"] });
+  git(primary, ["init"]);
+  git(primary, ["config", "user.email", "test@example.com"]);
+  git(primary, ["config", "user.name", "Test User"]);
+  git(primary, ["add", "tools/package.json", "tools/package-lock.json", "tools/mirror.sh"]);
+  git(primary, ["commit", "-m", "init"]);
+  git(primary, ["worktree", "add", "-b", "wt-test", worktree]);
+
+  const seeded = ensureToolsDeps(worktree, { install: true, seedFrom: undefined });
+  assert.equal(seeded.status, "seeded");
+  const wtNm = path.join(worktree, "tools/node_modules");
+  assert.ok(fs.lstatSync(wtNm).isDirectory());
+  assert.equal(fs.lstatSync(wtNm).isSymbolicLink(), false);
+  fs.rmSync(path.join(wtNm, "sentinel.txt"));
+  assert.equal(fs.readFileSync(path.join(primary, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
+});

@@ -96,6 +96,9 @@ DARK_PREFIX = re.compile(r'(:root)?\[data-mode="dark"\](?=[\s>+~]|$)')
 GLOBAL_ROOT_SELECTOR = re.compile(r'(?<![-\w])html(?![-\w])|::view-transition')
 SCOPE_ROOT_PREFIX = re.compile(r':root(?=(?:\[(?:data-mode|data-flow="off")\])?[\s>+~])')
 GROUP_RULE = re.compile(r"@(?:media|supports|container|layer|starting-style)\b", re.I)
+CONTAINER_CHECK_GROUP_RULE = re.compile(
+    r"@(?:media|supports|container|layer|starting-style|scope)\b", re.I
+)
 INLINE_SIZE_CONTAINER = re.compile(
     r"(?<![-\w])(?:container-type\s*:\s*inline-size|container\s*:[^;]*\binline-size)\b",
     re.I,
@@ -239,7 +242,7 @@ def iter_style_rules(text):
                 body = text[opening + 1:pos]
                 hdr_start = TRIVIA.match(header).end()
                 if header.startswith("@", hdr_start):
-                    if GROUP_RULE.match(header, hdr_start):
+                    if CONTAINER_CHECK_GROUP_RULE.match(header, hdr_start):
                         yield from iter_style_rules(body)
                 else:
                     yield header, body
@@ -248,9 +251,9 @@ def iter_style_rules(text):
             start = pos + 1
 
 
-def check_inline_size_containers():
+def check_inline_size_containers(styles_dir=STYLES):
     problems = []
-    for path in sorted(STYLES.glob("*.css")):
+    for path in sorted(pathlib.Path(styles_dir).glob("*.css")):
         clean = CSS_COMMENT.sub("", path.read_text())
         for selector, body in iter_style_rules(clean):
             if not INLINE_SIZE_CONTAINER.search(body):
