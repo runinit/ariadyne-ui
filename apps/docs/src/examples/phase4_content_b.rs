@@ -694,7 +694,7 @@ rsx! {
 };
 
 rsx! {
-    Marker { variant: VAR, Icon { icon: icons::CHECK, aria_hidden: "true" } span { "{label}" } }
+    Marker { variant: VAR, style: "width:min(100%,480px);text-align:center", Icon { icon: icons::CHECK, aria_hidden: "true" } span { "{label}" } }
 }"##
             .replace("VAR", &format!("MarkerVariant::{}", marker_variant(&config.variant))),
         "message" => r##"let sender = if VAR == MessageVariant::Me { "You" } else { "Ariadyne" };

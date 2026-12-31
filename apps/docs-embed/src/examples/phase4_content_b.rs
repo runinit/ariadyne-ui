@@ -1393,7 +1393,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             };
 
             rsx! {
-                Marker { variant, Icon { icon: CHECK, aria_hidden: "true" } span { "{label}" } }
+                Marker { variant, style: "width:min(100%,480px);text-align:center", Icon { icon: CHECK, aria_hidden: "true" } span { "{label}" } }
             }
         }
         "message" => {
