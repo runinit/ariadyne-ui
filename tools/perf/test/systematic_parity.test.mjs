@@ -618,19 +618,60 @@ describe("Ariadyne systematic parity regressions", () => {
       await page.keyboard.press("Escape");
       await alertDlg.waitFor({ state: "hidden", timeout: 5000 });
 
-      // Drawer inline full-viewport width.
+      // Drawer inline full-viewport width and description contrast (dark & light).
       await openDocsRoute(page, server.origin, "drawer", { embedded: false });
       assert.equal(await page.locator("iframe.docs-embed-frame").count(), 0, "drawer must be inline");
       await page.locator('[data-slot="drawer-trigger"], .v-drawer-example button').first().click();
       const drawerContent = page.locator('[data-slot="drawer-content"], [data-slot="drawer-overlay"]').first();
       await drawerContent.waitFor({ state: "visible", timeout: 5000 });
-      const drawerW = await page.evaluate(() => {
+      const drawerDark = await page.evaluate(() => {
         const el =
           document.querySelector('[data-slot="drawer-overlay"]') ||
           document.querySelector('[data-slot="drawer-content"]');
-        return el ? el.getBoundingClientRect().width : 0;
+        const title = document.querySelector('[data-slot="drawer-title"]');
+        const desc = document.querySelector('[data-slot="drawer-description"]');
+        return {
+          width: el ? el.getBoundingClientRect().width : 0,
+          titleColor: title ? getComputedStyle(title).color : "",
+          descColor: desc ? getComputedStyle(desc).color : "",
+          vOnInk: desc ? getComputedStyle(desc).getPropertyValue("--v-on-ink").trim() : "",
+        };
       });
-      assert.ok(drawerW >= 1530, `drawer: expected full-viewport width, got ${drawerW}px`);
+      assert.ok(drawerDark.width >= 1530, `drawer: expected full-viewport width, got ${drawerDark.width}px`);
+      assert.ok(drawerDark.descColor, "drawer dark: missing description color");
+      assert.equal(
+        drawerDark.descColor,
+        drawerDark.titleColor,
+        `drawer dark: description color ${drawerDark.descColor} must match title/on-ink ${drawerDark.titleColor} (${drawerDark.vOnInk})`,
+      );
+      const drawerLight = await page.evaluate(() => {
+        const root = document.documentElement;
+        const scope = document.querySelector('[data-slot="theme-scope"]');
+        const prevRoot = root.getAttribute("data-mode");
+        const prevScope = scope?.getAttribute("data-mode");
+        root.setAttribute("data-mode", "light");
+        if (scope) scope.setAttribute("data-mode", "light");
+        const title = document.querySelector('[data-slot="drawer-title"]');
+        const desc = document.querySelector('[data-slot="drawer-description"]');
+        const result = {
+          titleColor: title ? getComputedStyle(title).color : "",
+          descColor: desc ? getComputedStyle(desc).color : "",
+          vOnInk: desc ? getComputedStyle(desc).getPropertyValue("--v-on-ink").trim() : "",
+        };
+        if (prevRoot === null) root.removeAttribute("data-mode");
+        else root.setAttribute("data-mode", prevRoot);
+        if (scope) {
+          if (prevScope === null) scope.removeAttribute("data-mode");
+          else scope.setAttribute("data-mode", prevScope);
+        }
+        return result;
+      });
+      assert.ok(drawerLight.descColor, "drawer light: missing description color");
+      assert.equal(
+        drawerLight.descColor,
+        drawerLight.titleColor,
+        `drawer light: description color ${drawerLight.descColor} must match title/on-ink ${drawerLight.titleColor} (${drawerLight.vOnInk})`,
+      );
       await page.keyboard.press("Escape");
 
       // Linear modal inline full-viewport backdrop and unclipped centered width.

@@ -9308,6 +9308,7 @@ div[data-slot="field-group"] {
 .v-calendar-example__intro p { margin:0; color:var(--v-text-2); font-size:var(--fs-small); line-height:1.5; }
 .v-calendar-example__summary { display:grid; gap:var(--s-2); padding-top:var(--s-4); border-top:1px solid var(--v-border); color:var(--v-text); }
 .v-calendar-example__summary p { margin:0; font-size:var(--fs-small); line-height:1.5; }
+/* deviates: stops .v-card secondary-ink scoping at [popover="manual"] because D6 keeps top-layer overlays inside their owner's DOM node instead of portaling to <body>. */
 .v-card[data-slot] {
   transition:
     transform var(--t-micro) var(--enter),
@@ -9612,18 +9613,13 @@ div[data-slot="field-group"] {
 .v-card[data-slot].-ink {
   --card-secondary-ink: var(--v-on-ink);
 }
-.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
-  color: var(--card-secondary-ink);
 }
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"]
-  .v-card[data-slot]
-  :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
-  color: var(--card-secondary-ink);
-}
-}
-@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+
+@scope (.v-card[data-slot]) to ([popover="manual"]) {
+  :scope.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
+    color: var(--card-secondary-ink);
+  }
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="card-watermark"] {
   display: inline-block;
   background: var(--c, currentColor);

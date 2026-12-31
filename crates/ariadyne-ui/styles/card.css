@@ -1,3 +1,4 @@
+/* deviates: stops .v-card secondary-ink scoping at [popover="manual"] because D6 keeps top-layer overlays inside their owner's DOM node instead of portaling to <body>. */
 .v-card[data-slot] {
   transition:
     transform var(--t-micro) var(--enter),
@@ -295,11 +296,10 @@
 .v-card[data-slot].-ink {
   --card-secondary-ink: var(--v-on-ink);
 }
-.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span),
-:root[data-mode="dark"]
-  .v-card[data-slot]
-  :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
-  color: var(--card-secondary-ink);
+@scope (.v-card[data-slot]) to ([popover="manual"]) {
+  :scope.v-card[data-slot] :is(.v-meta, .v-body-2, .v-caps, .v-stat span) {
+    color: var(--card-secondary-ink);
+  }
 }
 
 [data-slot="card-watermark"] {

@@ -2201,6 +2201,7 @@ html:has(.docs-shell) {
 .docs-preview-stage {
   padding: var(--s-8);
   background-color: color-mix(in srgb, var(--v-paper) 96%, var(--v-beige));
+  border-radius: 0 0 calc(var(--r-panel) - 1px) calc(var(--r-panel) - 1px);
   position: relative;
   isolation: isolate;
   min-height: 220px;
@@ -2489,6 +2490,7 @@ figure.docs-specimen-card {
 .docs-stage-bg {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   overflow: hidden;
   z-index: -1;
