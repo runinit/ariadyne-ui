@@ -5,14 +5,15 @@ use ariadyne_ui::ui::{
     ElasticMesh, FoldsBackground, GhostCursor, GrainDissolve, GridBackground, GuidedPointer,
     GuidedPointerGlyph, GuidedPointerPoint, Icon, IconSize, ImageMasking, ImageMaskingMethod,
     ImageTrail, InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem, Label, MagicRings,
-    Marquee, MarqueeDirection, MarqueeSpeed, Meta, MetaBalls, OrbitImage, OrbitImages,
-    PebblesBackground, PixelSwap, ReferenceFieldTone, RippleDistortion, SculptureOrbit,
-    SculptureOrbitState, ShapeArtwork, ShapeArtworkTone, SignatureShape, Slider, SliderOutput,
-    SliderRange, SliderRow, SliderWrapper, SproutsBackground, Strands, SunwashBackground,
-    SwarmCursor, TargetCursor, Title, WaveWipe, WeaveBackground, icons,
+    Marquee, MarqueeDirection, MarqueePresentation, MarqueeSpeed, Meta, MetaBalls, OrbitImage,
+    OrbitImages, PebblesBackground, PixelSwap, ReferenceFieldTone, RippleDistortion,
+    SculptureOrbit, SculptureOrbitState, Shape, ShapeArtwork, ShapeArtworkTone, ShapeName,
+    SignatureShape, Slider, SliderOutput, SliderRange, SliderRow, SliderWrapper, SproutsBackground,
+    Strands, SunwashBackground, SwarmCursor, TargetCursor, Title, WaveWipe, WeaveBackground, icons,
 };
 use dioxus::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use wasm_bindgen::JsCast;
 
 static NEXT_BACKGROUND_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -384,10 +385,13 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
                 appearance: guided_pointer_glyph(&config.appearance),
             }
         },
-        "marquee" => marquee_demo(
-            marquee_direction(&config.appearance),
-            marquee_speed(&config.secondary),
-        ),
+        "marquee" => rsx! {
+            MarqueeDemo {
+                approach: config.tone.clone(),
+                direction: marquee_direction(&config.appearance),
+                speed: marquee_speed(&config.secondary),
+            }
+        },
         "shape-artwork" => rsx! {
             ShapeArtworkDemo {
                 appearance: signature_shape(&config.appearance),
@@ -540,13 +544,15 @@ fn ClickSparkDemo(tone: ReferenceFieldTone, appearance: f64) -> Element {
     let mut count = use_signal(|| 0_u32);
     rsx! {
         div { class: "embed-spark-stage",
-            ClickSpark { height: 220.0, count: appearance, tone,
-                div { style: "display:grid;place-items:center;min-height:220px;gap:var(--s-2)",
-                    Button { onclick: move |_| count += 1, "Stamp a print" }
+            ClickSpark { height: 260.0, count: appearance, tone,
+                div { style: "display:grid;place-items:center;min-height:260px;gap:var(--s-2)",
+                    Button { onclick: move |_| count += 1, "Make a small mark" }
                 }
             }
         }
-        span { class: "embed-status", role: "status", "Click anywhere inside the frame · Prints stamped: {count}" }
+        span { class: "embed-status", role: "status",
+            if count() == 0 { "Click, tap, or focus the button and press Enter." } else if count() == 1 { "1 mark made in this demo." } else { "{count} marks made in this demo." }
+        }
     }
 }
 
@@ -945,65 +951,166 @@ fn image_masking_demo(appearance: SignatureShape, secondary: ImageMaskingMethod)
             alt: "Ivory sun over a dark ridge at dusk",
             shape: appearance,
             method: secondary,
-            style: "width:min(100%,240px);margin:auto",
+            caption: rsx! { "A study in sky and silhouette." },
         }
     }
 }
 
 #[component]
 fn GuidedPointerDemo(appearance: GuidedPointerGlyph) -> Element {
-    let mut end = use_signal(|| false);
+    let mut step = use_signal(|| 0_usize);
+    let mut replay = use_signal(|| 0_u64);
     let points = vec![
         GuidedPointerPoint {
-            id: "draft".into(),
-            x: 0.22,
-            y: 0.52,
+            id: "notice".into(),
+            x: 0.16,
+            y: 0.19,
             ..Default::default()
         },
         GuidedPointerPoint {
-            id: "print".into(),
-            x: 0.75,
-            y: 0.52,
+            id: "choose".into(),
+            x: 0.79,
+            y: 0.5,
             click: true,
             ..Default::default()
         },
+        GuidedPointerPoint {
+            id: "hold".into(),
+            x: 0.45,
+            y: 0.82,
+            pressed: true,
+            ..Default::default()
+        },
     ];
-    let step = if end() { "print" } else { "draft" };
+    let labels = ["Notice an idea", "Choose a direction", "Stay with it"];
+    let current = step();
+    let label = labels[current];
+    let moment = current + 1;
+    let id = points[current].id.clone();
     rsx! {
-        div { style: "position:relative;display:grid;grid-template-columns:1fr 1fr;place-items:center;height:180px;background:var(--v-beige)",
-            span { "Draft" }
-            span { "Print" }
-            GuidedPointer {
-                points,
-                glyph: appearance,
-                active_id: Some(step.to_owned()),
+        div { style: "display:grid;gap:16px;width:100%;min-width:0",
+            div { style: "position:relative;height:320px;border-radius:28px;background:var(--v-beige);overflow:hidden",
+                div { style: "position:absolute;top:22px;left:20px;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px", "Notice an idea" small { style: "display:block", "Make a little room." } }
+                div { style: "position:absolute;top:123px;right:24px;padding:12px 16px;border-radius:19px;background:var(--v-pink);color:var(--v-on-accent);max-width:70%;font-size:14px", "Choose a direction" small { style: "display:block", "One useful next step." } }
+                div { style: "position:absolute;bottom:24px;left:28%;padding:12px 16px;border-radius:19px;background:var(--v-canvas);max-width:70%;font-size:14px", "Stay with it" small { style: "display:block", "A moment to consider." } }
+                GuidedPointer { points, glyph: appearance, active_id: Some(id), replay_key: replay() }
             }
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| end.toggle(), "Next step" }
-        }
-        span { class: "embed-status", role: "status", "Current step: {step}" }
-    }
-}
-
-fn marquee_demo(appearance: MarqueeDirection, secondary: MarqueeSpeed) -> Element {
-    let items = ["Sketch", "Carve", "Ink", "Press", "Bind", "Publish"]
-        .map(|word| {
-            rsx! {
-                span { class: "embed-marquee-item", "{word}" }
+            div { class: "embed-actions",
+                Button { variant: ButtonVariant::Secondary, disabled: current == 0, onclick: move |_| step -= 1, "Previous" }
+                Button { disabled: current == 2, onclick: move |_| step += 1, "Next moment" }
+                Button { variant: ButtonVariant::Secondary, onclick: move |_| replay += 1, "Replay cue" }
             }
-        })
-        .to_vec();
-    rsx! {
-        Marquee {
-            items,
-            label: "Printmaking steps",
-            direction: appearance,
-            speed: secondary,
+            p { role: "status", "{label} · moment {moment} of 3" }
+            p { "An illustrated pointer; the story cards are a preview." }
         }
     }
 }
 
+#[component]
+fn MarqueeDemo(approach: String, direction: MarqueeDirection, speed: MarqueeSpeed) -> Element {
+    let mut depth = use_signal(|| 0.65_f64);
+    let mut scroll = use_signal(|| None::<web_sys::HtmlElement>);
+    let scroll_target: ReadSignal<Option<web_sys::HtmlElement>> = scroll.into();
+    let follows_scroll = approach == "scroll";
+    let outlined = approach == "outline";
+    let presentation = if approach == "depth" {
+        MarqueePresentation::Depth
+    } else {
+        MarqueePresentation::Flat
+    };
+    let title_style = if outlined {
+        "font-family:var(--font-display);font-size:clamp(16px,4vw,32px);color:transparent;-webkit-text-stroke:1px var(--v-text)"
+    } else {
+        "font-family:var(--font-display);font-size:clamp(16px,4vw,32px)"
+    };
+    let item_title = if approach == "default" {
+        "font-size:16px"
+    } else {
+        title_style
+    };
+    let opposite = if direction == MarqueeDirection::Left {
+        MarqueeDirection::Right
+    } else {
+        MarqueeDirection::Left
+    };
+    let topics = [
+        (
+            "Make something useful",
+            "Ideas into everyday tools",
+            ShapeName::Star8,
+            "var(--v-blue)",
+        ),
+        (
+            "Leave room to explore",
+            "Small experiments welcome",
+            ShapeName::Blob4,
+            "var(--v-olive)",
+        ),
+        (
+            "Share what you learn",
+            "A good idea travels",
+            ShapeName::Star4,
+            "var(--v-pink)",
+        ),
+        (
+            "Find your own rhythm",
+            "Steady is a good speed",
+            ShapeName::Circle,
+            "var(--v-yellow)",
+        ),
+    ];
+    let items = topics.into_iter().map(|(title, note, shape, tone)| rsx! {
+        div { style: "display:flex;align-items:center;gap:clamp(8px,2vw,16px);padding:16px clamp(8px,2.5vw,20px)",
+            Shape { name: shape, style: "width:clamp(32px,8vw,48px);height:clamp(32px,8vw,48px);flex:none;--c:{tone}" }
+            div { style: "display:grid;gap:4px;min-width:0",
+                strong { style: item_title, "{title}" }
+                span { style: "font-size:14px;color:var(--v-text-2)", "{note}" }
+            }
+        }
+    }).collect();
+    let depth_pct = format!("{:.0}", depth() * 100.0);
+    rsx! {
+        div { style: "display:grid;gap:24px;width:100%;min-width:0",
+            if presentation == MarqueePresentation::Depth {
+                label { "Depth · {depth_pct}%"
+                    input { r#type: "range", min: "0", max: "1", step: "0.05", value: "{depth}",
+                        aria_label: "Marquee depth", style: "display:block;width:100%;accent-color:var(--v-pink)",
+                        oninput: move |event| {
+                            if let Ok(value) = event.value().parse::<f64>() { depth.set(value); }
+                        },
+                    }
+                }
+            }
+            Marquee { items, label: "Ideas to carry with you", direction, speed, presentation,
+                depth: depth(), respond_to_scroll: follows_scroll, scroll_target,
+            }
+            if follows_scroll {
+                Marquee {
+                    items: ["Make space", "Take your time", "Keep exploring"].into_iter().map(|word| rsx! {
+                        span { style: "font-family:var(--font-display);font-size:28px;white-space:nowrap", "{word}" }
+                    }).collect(),
+                    label: "A second point of view", direction: opposite, speed,
+                    respond_to_scroll: true, scroll_target,
+                }
+                div {
+                    role: "region", tabindex: "0", aria_label: "Scroll to change the rhythm",
+                    style: "height:200px;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:24px;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper)",
+                    onmounted: move |event: MountedEvent| {
+                        let element = event.data().downcast::<web_sys::Element>().cloned();
+                        scroll.set(element.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()));
+                    },
+                    for (title, note, _, _) in topics {
+                        p { style: "min-height:84px",
+                            strong { "{title}" }
+                            br {}
+                            "{note}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 #[component]
 fn ShapeArtworkDemo(appearance: SignatureShape, secondary: bool) -> Element {
     let mut angle = use_signal(|| 0.0_f64);
@@ -1012,7 +1119,7 @@ fn ShapeArtworkDemo(appearance: SignatureShape, secondary: bool) -> Element {
             name: appearance,
             filled: secondary,
             rotation: angle(),
-            style: "width:min(100%,210px);margin:auto",
+            style: "width:min(100%,330px);margin:auto",
         }
         div { class: "embed-actions",
             Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| angle += 30.0, "Rotate 30°" }
@@ -1022,13 +1129,14 @@ fn ShapeArtworkDemo(appearance: SignatureShape, secondary: bool) -> Element {
 
 #[component]
 fn TargetCursorDemo(appearance: bool) -> Element {
-    let mut choice = use_signal(|| "Ink");
+    let mut choice = use_signal(|| "Shapes");
     rsx! {
         TargetCursor { paused: appearance,
-            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:1.5rem;padding:2rem 1rem",
-                for label in ["Ink", "Paper"] {
+            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:44px 0",
+                for label in ["Shapes", "Typography", "Motion"] {
                     Button {
                         key: "{label}",
+                        variant: if choice() == label { ButtonVariant::Accent } else { ButtonVariant::Secondary },
                         aria_pressed: (choice() == label).to_string(),
                         onclick: move |_| choice.set(label),
                         "{label}"
@@ -1036,7 +1144,7 @@ fn TargetCursorDemo(appearance: bool) -> Element {
                 }
             }
         }
-        span { role: "status", "{choice} selected" }
+        span { role: "status", "{choice} selected. Hover or Tab between the buttons; press Enter to choose." }
     }
 }
 
@@ -1048,10 +1156,10 @@ fn sculpture_orbit_demo(appearance: SignatureShape) -> Element {
             render: move |view: SculptureOrbitState| {
                 let SculptureOrbitState { turn, pitch, zoom, .. } = view;
                 rsx! {
-                    div { style: "display:grid;place-items:center;height:180px",
+                    div { style: "display:grid;place-items:center;height:clamp(240px,50vw,400px)",
                         ShapeArtwork {
                             name: shape,
-                            style: "width:110px;transform:perspective(420px) rotateX({pitch}deg) rotateY({turn}deg) scale({zoom})",
+                            style: "width:min(70%,280px);transform:perspective(620px) rotateX({pitch}deg) rotateY({turn}deg) scale({zoom})",
                         }
                     }
                 }
