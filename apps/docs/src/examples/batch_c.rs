@@ -5,9 +5,9 @@
 use super::{ComponentGuide, ExtraControl};
 use crate::preview::PreviewConfig;
 use ariadyne_ui::{
-    Align, Slot,
+    Slot,
     ui::{
-        Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
+        Align, Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
         BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Button,
         ButtonOpeningVariant, ButtonSize, ButtonType, ButtonVariant, Card, CardDescription,
         CardTitle, Carousel, CarouselContent, CarouselDot, CarouselDots, CarouselItem,

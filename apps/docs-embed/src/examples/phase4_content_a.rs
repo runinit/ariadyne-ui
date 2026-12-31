@@ -2,7 +2,7 @@ use super::EmbedConfig;
 use ariadyne_ui::{
     Slot,
     theme::{ResolvedTheme, ThemeMode, paper_theme, resolve_theme, use_theme},
-    ui::{self, *},
+    ui::{self, Meta, Title, *},
 };
 use dioxus::prelude::*;
 
@@ -1197,7 +1197,7 @@ fn AttachmentDemo() -> Element {
                         }
                         AttachmentAction {
                             aria_label: "Remove attachment",
-                            onmounted: focus_after_action,
+                            attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
                             onclick: move |_| { restore_focus.set(true); present.set(false); },
                             Icon { icon: icons::X }
                         }
@@ -1205,7 +1205,7 @@ fn AttachmentDemo() -> Element {
                 }
             } else {
                 Button {
-                    onmounted: focus_after_action,
+                    attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
                     onclick: move |_| { restore_focus.set(true); present.set(true); },
                     "Restore attachment"
                 }

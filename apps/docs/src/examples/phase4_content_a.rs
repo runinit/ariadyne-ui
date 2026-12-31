@@ -1125,7 +1125,7 @@ pub fn Example() -> Element {
                         }
                         AttachmentAction {
                             aria_label: "Remove attachment",
-                            onmounted: focus_after_action,
+                            attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
                             onclick: move |_| { restore_focus.set(true); present.set(false); },
                             Icon { icon: icons::X }
                         }
@@ -1133,7 +1133,7 @@ pub fn Example() -> Element {
                 }
             } else {
                 Button {
-                    onmounted: focus_after_action,
+                    attributes: vec![dioxus::html::events::onmounted(focus_after_action)],
                     onclick: move |_| { restore_focus.set(true); present.set(true); },
                     "Restore attachment"
                 }

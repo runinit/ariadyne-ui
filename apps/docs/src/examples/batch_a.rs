@@ -900,22 +900,24 @@ fn ScheduleRange(
                     key: "{value}",
                     value, size, radius,
                     tabindex: if range.read().as_deref() == Some(value) { "0" } else { "-1" },
-                    onmounted: move |event: MountedEvent| buttons.write()[index] = Some(event.data()),
-                    onkeydown: move |event: KeyboardEvent| {
-                        let next = match event.key() {
-                            Key::ArrowLeft => (index + 2) % 3,
-                            Key::ArrowRight => (index + 1) % 3,
-                            Key::Home => 0,
-                            Key::End => 2,
-                            _ => return,
-                        };
-                        event.prevent_default();
-                        range.set(Some(items[next].0.to_string()));
-                        let target = buttons.read()[next].clone();
-                        if let Some(target) = target {
-                            spawn(async move { let _ = target.set_focus(true).await; });
-                        }
-                    },
+                    attributes: vec![
+                        dioxus::html::events::onmounted(move |event: MountedEvent| buttons.write()[index] = Some(event.data())),
+                        dioxus::html::events::onkeydown(move |event: KeyboardEvent| {
+                            let next = match event.key() {
+                                Key::ArrowLeft => (index + 2) % 3,
+                                Key::ArrowRight => (index + 1) % 3,
+                                Key::Home => 0,
+                                Key::End => 2,
+                                _ => return,
+                            };
+                            event.prevent_default();
+                            range.set(Some(items[next].0.to_string()));
+                            let target = buttons.read()[next].clone();
+                            if let Some(target) = target {
+                                spawn(async move { let _ = target.set_focus(true).await; });
+                            }
+                        }),
+                    ],
                     if show_icons { Icon { icon, size: IconSize::Sm, feedback: false } }
                     "{label}"
                 }
@@ -1746,22 +1748,24 @@ fn ScheduleRange(
                     key: "{{value}}",
                     value, size, radius,
                     tabindex: if range.read().as_deref() == Some(value) {{ "0" }} else {{ "-1" }},
-                    onmounted: move |event: MountedEvent| buttons.write()[index] = Some(event.data()),
-                    onkeydown: move |event: KeyboardEvent| {{
-                        let next = match event.key() {{
-                            Key::ArrowLeft => (index + 2) % 3,
-                            Key::ArrowRight => (index + 1) % 3,
-                            Key::Home => 0,
-                            Key::End => 2,
-                            _ => return,
-                        }};
-                        event.prevent_default();
-                        range.set(Some(items[next].0.to_string()));
-                        let target = buttons.read()[next].clone();
-                        if let Some(target) = target {{
-                            spawn(async move {{ let _ = target.set_focus(true).await; }});
-                        }}
-                    }},
+                    attributes: vec![
+                        dioxus::html::events::onmounted(move |event: MountedEvent| buttons.write()[index] = Some(event.data())),
+                        dioxus::html::events::onkeydown(move |event: KeyboardEvent| {{
+                            let next = match event.key() {{
+                                Key::ArrowLeft => (index + 2) % 3,
+                                Key::ArrowRight => (index + 1) % 3,
+                                Key::Home => 0,
+                                Key::End => 2,
+                                _ => return,
+                            }};
+                            event.prevent_default();
+                            range.set(Some(items[next].0.to_string()));
+                            let target = buttons.read()[next].clone();
+                            if let Some(target) = target {{
+                                spawn(async move {{ let _ = target.set_focus(true).await; }});
+                            }}
+                        }}),
+                    ],
                     if show_icons {{ Icon {{ icon, size: IconSize::Sm, feedback: false }} }}
                     "{{label}}"
                 }}
