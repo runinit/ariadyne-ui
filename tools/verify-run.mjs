@@ -20,7 +20,8 @@ const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gal
 const functional = new Set(["analyze_metrics.test.mjs", "build_provenance.test.mjs",
   "mirror_preflight.test.mjs", "verify_resume.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
-  "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs"]);
+  "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs",
+  "showcase_parity.test.mjs"]);
 
 function releaseSuites(repoRoot) {
   const suites = { "test-docs": [], "perf-docs": [], "perf-release": [] };

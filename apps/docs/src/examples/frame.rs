@@ -54,8 +54,25 @@ pub(crate) fn initial_embed_height(
                 502
             }
         }
-        _ if overlay && !compact => 360,
         _ if compact => 180,
+        _ if name == "agent-chat" => 520,
+        _ if name == "table" => 500,
+        _ if name == "activity-feed" => 480,
+        _ if name == "calendar" => 480,
+        _ if name == "avatar" => 460,
+        _ if name == "linear-modal" => 460,
+        _ if name == "tree" => 440,
+        _ if name == "item" => 440,
+        _ if name == "milestone-path" => 420,
+        _ if name == "chart" => 420,
+        _ if name == "chart-tooltip" => 400,
+        _ if name == "agent-state" => 380,
+        _ if name == "toast" => 380,
+        _ if name == "toggle" => 380,
+        _ if name == "select" => 380,
+        _ if name == "tooltip" => 360,
+        _ if name == "hover-card" => 320,
+        _ if overlay => 360,
         _ if name.ends_with("chart") => 360,
         _ => 240,
     }
