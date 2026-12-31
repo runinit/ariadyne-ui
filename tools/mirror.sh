@@ -314,7 +314,8 @@ else
     mkdir -p "$MIRROR"
     # An interrupted rsync must not leave a reusable partial checkout.
     rm -f "$MIRROR/.ariadyne-mirror.json"
-    rsync -a --delete \
+    # An edit made during the previous build can predate Cargo’s fingerprint in this mirror.
+    rsync -a --checksum --no-times --delete \
       --exclude='/.git' --exclude='/target' --exclude='/upstream' \
       --exclude='/docs/visual-comparison/runs/' --exclude='/docs/visual-comparison/screenshots/' \
       --exclude='/tools/node_modules' --exclude='/.ariadyne-mirror.json' \

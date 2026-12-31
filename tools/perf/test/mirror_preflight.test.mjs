@@ -82,6 +82,29 @@ test("mirror sync omits visual captures and unlinks legacy dependency symlinks w
   assert.equal(fs.readFileSync(path.join(source, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
 });
 
+test("mirror gives changed inputs fresh timestamps but leaves identical inputs untouched", (t) => {
+  const source = makeCheckout(t);
+  const mirrorRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-sync-"));
+  t.after(() => fs.rmSync(mirrorRoot, { recursive: true, force: true }));
+  const sync = () => execFileSync("bash", [path.join(source, "tools/mirror.sh"), "pwd"], {
+    cwd: source, encoding: "utf8",
+    env: { ...process.env, ARIADYNE_MIRROR_ROOT: mirrorRoot, ARIADYNE_MIRROR_DISABLE_GC: "1",
+      ARIADYNE_MIRROR_ROOT_ACTIVE: "" },
+  }).trim();
+  const input = path.join(source, "src/lib.rs");
+  write(input, "old");
+  const copy = path.join(sync(), "src/lib.rs");
+  write(input, "new");
+  fs.utimesSync(input, 1, 1);
+  fs.utimesSync(copy, 1, 1);
+  sync();
+  assert.equal(fs.readFileSync(copy, "utf8"), "new");
+  const changed = fs.statSync(copy).mtimeMs;
+  assert.ok(changed > 1000);
+  sync();
+  assert.equal(fs.statSync(copy).mtimeMs, changed);
+});
+
 test("ensureToolsDeps refuses to run npm ci through a symlink and isolates mirror installs", (t) => {
   const source = makeCheckout(t);
   const mirror = makeCheckout(t, { withPackages: false });
