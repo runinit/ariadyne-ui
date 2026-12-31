@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { launchBrowser, serveDir } from "./browser.mjs";
 import { VALID_PROFILES, bundlePaths, verifySiteBundle } from "./build-provenance.mjs";
 
@@ -30,62 +31,73 @@ Options:
   --help                      Show this help`);
 }
 
-function parseArgs(argv) {
-  const opts = {
-    route: "/docs",
-    mode: "dark",
-    width: 1440,
-    height: 900,
-    profile: null,
-    wait: "#docs-main",
-    clicks: [],
-    hover: null,
-    settleMs: 300,
-    selector: null,
-    evalExpr: null,
-    screenshot: null,
-    fullPage: false,
-  };
-  for (const arg of argv) {
-    if (arg === "--help" || arg === "-h") {
-      usage();
-      process.exit(0);
-    } else if (arg.startsWith("--mode=")) {
-      opts.mode = arg.slice("--mode=".length);
-    } else if (arg.startsWith("--viewport=")) {
-      const [w, h] = arg.slice("--viewport=".length).split("x").map(Number);
-      if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
-        throw new Error(`Invalid --viewport value: ${arg}`);
-      }
-      opts.width = w;
-      opts.height = h;
-    } else if (arg.startsWith("--profile=")) {
-      const p = arg.slice("--profile=".length);
-      if (!VALID_PROFILES.includes(p)) throw new Error(`Invalid --profile: ${p}`);
-      opts.profile = p;
-    } else if (arg.startsWith("--wait=")) {
-      opts.wait = arg.slice("--wait=".length);
-    } else if (arg.startsWith("--click=")) {
-      opts.clicks.push(arg.slice("--click=".length));
-    } else if (arg.startsWith("--hover=")) {
-      opts.hover = arg.slice("--hover=".length);
-    } else if (arg.startsWith("--settle-ms=")) {
-      opts.settleMs = Number(arg.slice("--settle-ms=".length));
-    } else if (arg.startsWith("--selector=")) {
-      opts.selector = arg.slice("--selector=".length);
-    } else if (arg.startsWith("--eval=")) {
-      opts.evalExpr = arg.slice("--eval=".length);
-    } else if (arg.startsWith("--screenshot=")) {
-      opts.screenshot = arg.slice("--screenshot=".length);
-    } else if (arg === "--full-page") {
-      opts.fullPage = true;
-    } else if (!arg.startsWith("--")) {
-      opts.route = arg.startsWith("/") ? arg : `/${arg}`;
-    } else {
-      throw new Error(`Unknown option: ${arg}`);
-    }
+function parseOptions(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h", default: false },
+      mode: { type: "string", default: "dark" },
+      viewport: { type: "string", default: "1440x900" },
+      profile: { type: "string" },
+      wait: { type: "string", default: "#docs-main" },
+      click: { type: "string", multiple: true, default: [] },
+      hover: { type: "string" },
+      "settle-ms": { type: "string", default: "300" },
+      selector: { type: "string" },
+      eval: { type: "string" },
+      screenshot: { type: "string" },
+      "full-page": { type: "boolean", default: false },
+    },
+  });
+
+  if (values.help) {
+    usage();
+    process.exit(0);
   }
-  return opts;
+  if (positionals.length > 1) {
+    throw new Error(`Unexpected extra positional argument(s): ${positionals.slice(1).join(", ")}`);
+  }
+
+  const viewportParts = values.viewport.split("x");
+  const [width, height] = viewportParts.map(Number);
+  if (
+    viewportParts.length !== 2 ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new Error(`Invalid --viewport value: ${values.viewport}`);
+  }
+
+  if (values.profile !== undefined && !VALID_PROFILES.includes(values.profile)) {
+    throw new Error(`Invalid --profile: ${values.profile}`);
+  }
+
+  const settleMs = Number(values["settle-ms"]);
+  if (!Number.isFinite(settleMs)) {
+    throw new Error(`Invalid --settle-ms value: ${values["settle-ms"]}`);
+  }
+
+  const rawRoute = positionals[0];
+  const route = rawRoute ? (rawRoute.startsWith("/") ? rawRoute : `/${rawRoute}`) : "/docs";
+
+  return {
+    route,
+    mode: values.mode,
+    width,
+    height,
+    profile: values.profile ?? null,
+    wait: values.wait,
+    clicks: values.click,
+    hover: values.hover ?? null,
+    settleMs,
+    selector: values.selector ?? null,
+    evalExpr: values.eval ?? null,
+    screenshot: values.screenshot ?? null,
+    fullPage: values["full-page"],
+  };
 }
 
 function findBundleDir(profile) {
@@ -111,7 +123,7 @@ function findBundleDir(profile) {
 }
 
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const opts = parseOptions(process.argv.slice(2));
   const bundleDir = findBundleDir(opts.profile);
   const server = await serveDir(bundleDir);
   const browser = await launchBrowser();

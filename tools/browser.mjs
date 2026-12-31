@@ -1,7 +1,6 @@
 // Shared Chromium launcher and static file server for ad-hoc browser checks.
 // Loads playwright-core from tools/node_modules and uses system chromium,
 // matching tools/parity/run.mjs.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -13,7 +12,7 @@ function loadChromium() {
   return require("./node_modules/playwright-core").chromium;
 }
 
-const MIME_TYPES = {
+export const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -24,6 +23,13 @@ const MIME_TYPES = {
   ".wasm": "application/wasm",
   ".woff2": "font/woff2",
 };
+
+const CHROMIUM_CANDIDATES = [
+  "chromium",
+  "chromium-browser",
+  "google-chrome",
+  "google-chrome-stable",
+];
 
 /** Validate that a binary path exists, is a regular file, and is executable. */
 export function assertExecutableFile(candidate, label = "binary") {
@@ -48,17 +54,31 @@ export function assertExecutableFile(candidate, label = "binary") {
   return value;
 }
 
+/** Find an executable command on PATH without spawning a subprocess. */
+export function resolveExecutableOnPath(cmd, env = process.env) {
+  const pathEnv = env.PATH ?? "";
+  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
+    const candidate = path.join(dir, cmd);
+    try {
+      if (fs.statSync(candidate).isFile()) {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        return candidate;
+      }
+    } catch {
+      // Keep scanning PATH.
+    }
+  }
+  throw new Error(`Required executable '${cmd}' not found on PATH`);
+}
+
 /** Resolve the system Chromium/Chrome binary path (override with CHROMIUM env var). */
 export function resolveChromiumPath(env = process.env) {
   if (env.CHROMIUM !== undefined) {
     return assertExecutableFile(env.CHROMIUM, "CHROMIUM override");
   }
-  for (const bin of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
+  for (const bin of CHROMIUM_CANDIDATES) {
     try {
-      const found = execFileSync("which", [bin], {
-        env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-      if (found) return assertExecutableFile(found, `Chromium binary (${bin})`);
+      return resolveExecutableOnPath(bin, env);
     } catch {
       // Try next candidate.
     }
@@ -76,6 +96,41 @@ export async function launchBrowser(options = {}) {
   });
 }
 
+/** Decode a request URL pathname safely, returning null on malformed encoding or NUL bytes. */
+export function decodeSafePathname(rawUrl) {
+  if (typeof rawUrl !== "string") return null;
+  const rawPath = rawUrl.split(/[?#]/, 1)[0];
+  if (!rawPath.startsWith("/")) return null;
+  let pathname;
+  try {
+    pathname = decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
+  return pathname.includes("\0") ? null : pathname;
+}
+
+/**
+ * Resolve a decoded request pathname to an existing regular file strictly contained
+ * within one of `roots` (checked in order). Returns `{ status, file }`.
+ */
+export function resolveStaticFile(roots, pathname, { indexFile = "index.html" } = {}) {
+  const rel = pathname === "/" ? indexFile : pathname.replace(/^\/+/, "");
+  let blocked = false;
+  for (const dir of roots) {
+    const root = path.resolve(dir);
+    const candidate = path.resolve(root, rel);
+    if (!candidate.startsWith(root + path.sep) && candidate !== root) {
+      blocked = true;
+      continue;
+    }
+    if (fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()) {
+      return { status: 200, file: candidate };
+    }
+  }
+  return { status: blocked ? 403 : 404, file: null };
+}
+
 /** Serve a built directory on 127.0.0.1 with optional base-path prefix and clean shutdown. */
 export async function serveDir(dir, { basePath = "" } = {}) {
   const root = path.resolve(dir);
@@ -83,7 +138,11 @@ export async function serveDir(dir, { basePath = "" } = {}) {
   const prefix = rawPrefix && !rawPrefix.startsWith("/") ? `/${rawPrefix}` : rawPrefix;
 
   const server = http.createServer((req, res) => {
-    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    const pathname = decodeSafePathname(req.url);
+    if (pathname === null) {
+      res.writeHead(400).end();
+      return;
+    }
     if (
       pathname === "/favicon.ico" &&
       !fs.statSync(path.join(root, "favicon.ico"), { throwIfNoEntry: false })?.isFile()

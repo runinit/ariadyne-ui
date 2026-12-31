@@ -5,9 +5,10 @@ Usage:
     python3 tools/integrate.py <sha>...
 
 For each commit SHA, runs `git cherry-pick <sha>`. If a conflict hits only
-generated files (`crates/ariadyne-ui/assets/ariadyne.css`, `docs/INVENTORY.md`),
-regenerates them via `tools/css.py` and `tools/inventory.py`, validates
-`tools/parity/states.mjs` when present, stages them, and finishes the pick.
+generated files (`crates/ariadyne-ui/assets/ariadyne*.css`,
+`docs/inventory.json`, `docs/INVENTORY.md`), regenerates them via `tools/css.py`
+and `tools/inventory.py`, validates `tools/parity/states.mjs` when present,
+stages them, and finishes the pick.
 Any non-generated conflict stops immediately with exit code 1 so source code
 conflicts are always resolved deliberately.
 """
@@ -19,11 +20,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-GENERATED = {
-    "crates/ariadyne-ui/assets/ariadyne.css",
-    "docs/INVENTORY.md",
-}
 ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import css as css_tool  # noqa: E402
+import inventory as inventory_tool  # noqa: E402
+
+GENERATED = {
+    path.relative_to(ROOT).as_posix()
+    for path in (
+        css_tool.BUNDLE,
+        *(css_tool.ASSETS / f"ariadyne-{tier}.css" for tier in css_tool.TIER_STEMS),
+        inventory_tool.JSON,
+        inventory_tool.MD,
+    )
+}
 
 
 def run(cmd: list[str], *, check: bool = True, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -70,7 +83,7 @@ def integrate_one(sha: str) -> int:
             sys.stderr.write(check_js.stdout + check_js.stderr)
             return check_js.returncode
 
-    stage_paths = sorted(set(conflicts) | {"docs/inventory.json"})
+    stage_paths = sorted(set(conflicts) | GENERATED)
     add = run(["git", "add", *stage_paths], check=False)
     if add.returncode != 0:
         sys.stderr.write(add.stdout + add.stderr)

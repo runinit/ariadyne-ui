@@ -6,6 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { assertExecutableFile, resolveChromiumPath, resolveExecutableOnPath } from "./browser.mjs";
+
+export { assertExecutableFile, resolveChromiumPath, resolveExecutableOnPath };
 
 const defaultRepoRoot = fileURLToPath(new URL("../", import.meta.url));
 const LOCK_STAMP = ".ariadyne-lock.sha256";
@@ -146,40 +149,6 @@ export function ensureToolsDeps(repoRoot = defaultRepoRoot, {
   return { status: "installed", lockSha256: expected };
 }
 
-function assertExecutable(candidate, label) {
-  const value = String(candidate ?? "").trim();
-  if (!value) throw new Error(`Invalid ${label}: empty path`);
-  let stat;
-  try {
-    stat = fs.statSync(value);
-  } catch {
-    throw new Error(`Missing ${label}: ${value}`);
-  }
-  if (!stat.isFile()) throw new Error(`Invalid ${label} (not a file): ${value}`);
-  try {
-    fs.accessSync(value, fs.constants.X_OK);
-  } catch {
-    throw new Error(`Non-executable ${label}: ${value}`);
-  }
-  return value;
-}
-
-export function resolveExecutableOnPath(cmd, env = process.env) {
-  const pathEnv = env.PATH ?? "";
-  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
-    const candidate = path.join(dir, cmd);
-    try {
-      if (fs.statSync(candidate).isFile()) {
-        fs.accessSync(candidate, fs.constants.X_OK);
-        return candidate;
-      }
-    } catch {
-      // Keep scanning PATH.
-    }
-  }
-  throw new Error(`Required executable '${cmd}' not found on PATH`);
-}
-
 export function checkBuildTools(env = process.env, tools = REQUIRED_BUILD_TOOLS) {
   const resolved = {};
   for (const tool of tools) {
@@ -193,17 +162,7 @@ export function checkBrowserPrereqs(repoRoot = defaultRepoRoot, env = process.en
   if (isSymlink(nmDir) || !isRealDir(nmDir) || !hasRequiredPackages(nmDir)) {
     throw new Error(`Browser preflight requires private tools/node_modules with ${REQUIRED_NPM_PACKAGES.join(", ")}`);
   }
-  if (env.CHROMIUM !== undefined) {
-    return { chromium: assertExecutable(env.CHROMIUM, "CHROMIUM override") };
-  }
-  for (const bin of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
-    try {
-      return { chromium: resolveExecutableOnPath(bin, env) };
-    } catch {
-      // Try next candidate.
-    }
-  }
-  throw new Error("No Chromium/Chrome binary found on PATH; set CHROMIUM=/path/to/chromium");
+  return { chromium: resolveChromiumPath(env) };
 }
 
 export function runPreflight({

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveChromiumPath } from "../../browser.mjs";
+import { decodeSafePathname, resolveChromiumPath, resolveStaticFile } from "../../browser.mjs";
 import {
   checkBrowserPrereqs, checkBuildTools, ensureToolsDeps, runPreflight, toolsLockDigest,
 } from "../../preflight.mjs";
@@ -145,7 +145,12 @@ test("preflight rejects invalid CHROMIUM overrides, missing packages, and missin
     assert.throws(() => checkBrowserPrereqs(repo, { PATH: binDir, CHROMIUM: bad }));
   }
 
+  // PATH fallback finds chromium without requiring `which` on PATH.
+  assert.equal(resolveChromiumPath({ PATH: binDir }), execChrome);
+  assert.equal(checkBrowserPrereqs(repo, { PATH: binDir }).chromium, execChrome);
+
   // Empty PATH with no Chromium fails.
+  assert.throws(() => resolveChromiumPath({ PATH: "" }), /No Chromium\/Chrome/);
   assert.throws(() => checkBrowserPrereqs(repo, { PATH: "" }), /No Chromium\/Chrome/);
 
   // Missing required npm package fails closed.
@@ -190,4 +195,38 @@ test("smoke selector expansion covers bulk-action-bar affected consumers without
       ["reference_workflows", ["dashboard bulk actions retain filtered picks and apply to the intended service IDs"]],
     ],
   );
+});
+
+test("static file resolver blocks traversal, malformed encoding, and directory EISDIR reads", (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-static-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const rootA = path.join(base, "out");
+  const rootB = path.join(base, "gallery");
+  write(path.join(base, "secret.txt"), "top-secret");
+  write(path.join(rootA, "js/upstream.js"), "console.log(1);");
+  write(path.join(rootB, "index.html"), "<!doctype html>");
+
+  // Malformed percent-encoding and NUL bytes return null (HTTP 400).
+  assert.equal(decodeSafePathname("/%E0%A4%A"), null);
+  assert.equal(decodeSafePathname("/foo%00.js"), null);
+  assert.equal(decodeSafePathname("not-a-path"), null);
+  assert.equal(decodeSafePathname("/upstream?only=button&mode=dark"), "/upstream");
+  assert.equal(decodeSafePathname("/%2e%2e/secret.txt"), "/../secret.txt");
+
+  // Traversal attempts fail closed with 403 across all roots.
+  assert.deepEqual(resolveStaticFile([rootA, rootB], "/../secret.txt"), { status: 403, file: null });
+  assert.deepEqual(resolveStaticFile([rootA, rootB], "/js/../../secret.txt"), { status: 403, file: null });
+
+  // Directories never match as files (prevents createReadStream EISDIR crashes).
+  assert.deepEqual(resolveStaticFile([rootA, rootB], "/js"), { status: 404, file: null });
+
+  // Valid files resolve in root priority order and map / -> index.html.
+  assert.deepEqual(resolveStaticFile([rootA, rootB], "/js/upstream.js"), {
+    status: 200,
+    file: path.join(rootA, "js/upstream.js"),
+  });
+  assert.deepEqual(resolveStaticFile([rootA, rootB], "/"), {
+    status: 200,
+    file: path.join(rootB, "index.html"),
+  });
 });

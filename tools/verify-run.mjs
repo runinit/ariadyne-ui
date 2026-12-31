@@ -17,7 +17,8 @@ const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gal
   "build-hydration", "smoke-hydration", "build-pages", "smoke-pages"];
 
 // Only independent functional tests share the browser slot. New measurements run alone.
-const functional = new Set(["build_provenance.test.mjs", "mirror_preflight.test.mjs", "verify_resume.test.mjs",
+const functional = new Set(["analyze_metrics.test.mjs", "build_provenance.test.mjs",
+  "mirror_preflight.test.mjs", "verify_resume.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
   "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs"]);
 
