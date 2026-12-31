@@ -3,3 +3,8 @@ name = "docs"
 
 [web.app]
 title = "Ariadyne UI — Rust & Dioxus UI (Cojeev port)"
+
+[web.wasm_opt]
+# Skip dx's implicit -Oz pass so dev-web/release-fast stay fast (~3s -O0 --strip-debug instead of ~24s -Oz)
+# and release builds avoid double-optimizing (tools/docs-build.mjs runs standalone `wasm-opt -Oz --all-features`).
+level = "0"

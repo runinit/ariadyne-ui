@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ariadyne-ui = { path = "../../crates/ariadyne-ui", default-features = false }
-web-sys = { workspace = true, features = ["Document", "Element", "Location", "MessageEvent", "UrlSearchParams", "Window", "console"] }
+web-sys = { workspace = true, features = ["Document", "Element", "HtmlIFrameElement", "Location", "MessageEvent", "UrlSearchParams", "Window", "console"] }
 dioxus = { workspace = true, features = ["minimal", "lib", "web"] }
 dioxus-web = { version = "=0.7.10", default-features = false, features = ["mounted", "document", "hydrate"], optional = true }
 dioxus-ssr = { workspace = true, optional = true }
@@ -22,7 +22,7 @@ required-features = ["ssr-render"]
 
 [features]
 default = ["all-specimens"]
-all-specimens = ["ariadyne-ui/full"]
+all-specimens = ["ariadyne-ui/default"]
 specimen-button = ["ariadyne-ui/primitives"]
 specimen-select = ["ariadyne-ui/overlays"]
 specimen-input = ["ariadyne-ui/primitives"]

@@ -63,6 +63,8 @@ check-features:
         [effects]="--lib --test tier_effects"
         [webgl]="--lib --test tier_webgl"
     )
+    # Cap each concurrent branch to half of available CPUs (respecting explicit overrides).
+    export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}"
     (
         for tier in "${tiers[@]}"; do
             echo "=== native clippy ($tier) ==="
@@ -383,10 +385,11 @@ fmt:
 # so Cargo fingerprints stay unified across check, check-features, check-snippets, and quick.
 [private]
 native:
-    cargo clippy --workspace --all-targets --locked -- -D warnings
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" cargo clippy --workspace --all-targets --locked -- -D warnings
     cargo test --workspace --locked
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+    # Retain `--all-features` in `just doc` and CI `test-and-doc` to avoid rebuilding dioxus-web/hydrate + ariadyne-ui/morph-metrics here.
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
 [private]
 wasm:
-    cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}" cargo clippy --workspace --target wasm32-unknown-unknown --target-dir target/wasm-check --locked -- -D warnings
