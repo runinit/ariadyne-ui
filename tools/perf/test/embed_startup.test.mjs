@@ -3,7 +3,7 @@
 //   1. Built embed/index.html links exactly one ariadyne-*.css and one embed-*.css in order.
 //   2. Live DOM has no duplicate full or embed CSS link and keeps ariadyne-*.css before embed-*.css.
 //   3. /docs/organism-composition (desktop 1280x900 & mobile 390x844 touch) does not shrink
-//      width or re-disable the chat input after first render due to late-loading embed.css.
+//      width or re-disable the Chat input or Profile Follow button after first render.
 //   4. Fonts (DM Sans, Bricolage Grotesque), dynamic variants, keyboard focus, and
 //      prefers-reduced-motion all remain healthy with zero page errors.
 //
@@ -46,7 +46,14 @@ function extractHeadStylesheets(html) {
   return hrefs;
 }
 
-function installEmbedStartupProbe() {
+async function chooseVariant(page, label) {
+  await page.locator("#studio-variant").first().click();
+  const menu = page.locator('[data-slot="select-content"][data-state="open"]').first();
+  await menu.waitFor({ state: "visible", timeout: 4000 });
+  await menu.locator('[data-slot="select-item"]').filter({ hasText: label }).first().click();
+}
+
+function installEmbedStartupProbe(selector) {
   if (window.top === window) return;
   const state = {
     startedAt: null,
@@ -56,7 +63,7 @@ function installEmbedStartupProbe() {
     maxCompShrinkPx: 0,
     initialStageWidth: null,
     initialCompWidth: null,
-    sawEnabled: false,
+    enabledAt: null,
     prevEnabled: null,
     done: false,
   };
@@ -88,7 +95,7 @@ function installEmbedStartupProbe() {
   function record(now) {
     const stage = document.getElementById("embed-stage");
     const comp = document.querySelector('[data-slot="organism-composition"]');
-    const control = document.querySelector('[data-slot="organism-composition"] input[aria-label="Your message"]');
+    const control = document.querySelector(selector);
     if (!comp || !control) return;
 
     if (observedStage !== stage && stage) {
@@ -128,7 +135,7 @@ function installEmbedStartupProbe() {
         pointerEvents: getComputedStyle(control).pointerEvents,
       });
     }
-    if (actionable) state.sawEnabled = true;
+    if (actionable) state.enabledAt ??= now;
     state.prevEnabled = actionable;
 
     const last = state.samples[state.samples.length - 1];
@@ -161,7 +168,8 @@ function installEmbedStartupProbe() {
       });
     }
     record(now);
-    if (state.startedAt !== null && now - state.startedAt >= 1800) {
+    // Profile is inert during its entrance. Keep observing for 1.8 s after the first hit.
+    if (state.enabledAt !== null && now - state.enabledAt >= 1800) {
       state.done = true;
       clearInterval(intervalId);
       mo.disconnect();
@@ -307,7 +315,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
     }
   });
 
-  test("no late-CSS width collapse or chat input re-disable on desktop and mobile", async (t) => {
+  async function checkStartup(t, variant, selector) {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
     const viewports = [
@@ -324,7 +332,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
     for (const vp of viewports) {
       const context = await browser.newContext(vp.options);
       try {
-        await context.addInitScript(installEmbedStartupProbe);
+        await context.addInitScript(installEmbedStartupProbe, selector);
         const page = await context.newPage();
         await page.goto(`${server.origin}/docs/organism-composition`, {
           waitUntil: "domcontentloaded",
@@ -334,6 +342,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         const scope = await getMainEmbedFrame(page);
         assert.ok(scope, `${vp.name}: expected main embed frame`);
 
+        if (variant === "Profile") await chooseVariant(page, variant);
         await scope.waitForFunction(
           () => Boolean(window.__embedStartupProbe && window.__embedStartupProbe.done),
           undefined,
@@ -341,7 +350,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         );
 
         const probe = await scope.evaluate(() => ({
-          sawEnabled: window.__embedStartupProbe.sawEnabled,
+          readyMs: window.__embedStartupProbe.enabledAt - window.__embedStartupProbe.startedAt,
           reDisableEvents: window.__embedStartupProbe.reDisableEvents,
           initialStageWidth: window.__embedStartupProbe.initialStageWidth,
           initialCompWidth: window.__embedStartupProbe.initialCompWidth,
@@ -350,15 +359,14 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
           sampleCount: window.__embedStartupProbe.samples.length,
         }));
 
-        assert.equal(
-          probe.sawEnabled,
-          true,
-          `${vp.name}: Chat input never became actionable (${JSON.stringify(probe)})`,
+        assert.ok(
+          probe.readyMs <= (variant === "Chat" ? 1800 : 5000),
+          `${vp.name}: ${variant} became actionable too late (${JSON.stringify(probe)})`,
         );
         assert.equal(
           probe.reDisableEvents.length,
           0,
-          `${vp.name}: Chat input became disabled/inert after being actionable: ${JSON.stringify(probe.reDisableEvents)}`,
+          `${vp.name}: ${variant} became disabled/inert after being actionable: ${JSON.stringify(probe.reDisableEvents)}`,
         );
         assert.ok(
           probe.maxStageShrinkPx <= 2,
@@ -369,7 +377,14 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
           `${vp.name}: organism-composition shrank by ${probe.maxCompShrinkPx}px after first render (initial ${probe.initialCompWidth}px)`,
         );
 
-        const input = scope.locator('[data-slot="organism-composition"] input[aria-label="Your message"]');
+        if (variant === "Profile") {
+          const follow = scope.getByRole("button", { name: "Follow", exact: true });
+          if (vp.options.hasTouch) await follow.tap();
+          else await follow.click();
+          await scope.getByRole("button", { name: "Following", pressed: true }).waitFor({ timeout: 5000 });
+          continue;
+        }
+        const input = scope.locator(selector);
         if (vp.options.hasTouch) {
           await input.tap();
         } else {
@@ -385,7 +400,15 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         await context.close();
       }
     }
-  });
+  }
+
+  for (const [variant, selector] of [
+    ["Chat", '[data-slot="organism-composition"] input[aria-label="Your message"]'],
+    ["Profile", '[data-slot="organism-composition"][data-kind="profile"] button[data-slot="button"][aria-pressed]'],
+  ]) {
+    test(`${variant} stays actionable without late CSS width collapse on desktop and mobile`,
+      (t) => checkStartup(t, variant, selector));
+  }
 
   test("fonts, dynamic variants, keyboard focus, and reduced motion remain healthy", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
@@ -438,10 +461,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         ["Profile", '[data-slot="organism-composition"] button[aria-pressed]'],
         ["Focus", 'button[aria-label="Reset focus session"]'],
       ]) {
-        await page.locator("#studio-variant").first().click();
-        const menu = page.locator('[data-slot="select-content"][data-state="open"]').first();
-        await menu.waitFor({ state: "visible", timeout: 4000 });
-        await menu.locator('[data-slot="select-item"]').filter({ hasText: label }).first().click();
+        await chooseVariant(page, label);
         await scope.locator(expectedSelector).first().waitFor({ state: "visible", timeout: 5000 });
         if (label === "Profile") {
           await scope.getByRole("button", { name: "Follow", exact: true }).press("Enter", { timeout: 5000 });
@@ -471,6 +491,9 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         .first();
       await input.waitFor({ state: "visible", timeout: 5000 });
       assert.equal(await input.isEnabled(), true, "Expected chat input enabled under reducedMotion");
+      await chooseVariant(page, "Profile");
+      await scope.getByRole("button", { name: "Follow", exact: true }).click();
+      await scope.getByRole("button", { name: "Following", pressed: true }).waitFor({ timeout: 5000 });
     } finally {
       await reducedCtx.close();
     }
