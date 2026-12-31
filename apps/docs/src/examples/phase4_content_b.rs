@@ -535,15 +535,6 @@ fn milestone_presentation(value: &str) -> &'static str {
     }
 }
 
-fn motion_drawer_variant(value: &str) -> &'static str {
-    match value {
-        "floating" => "Floating",
-        "stack" => "Stack",
-        "bottom" => "Bottom",
-        _ => "Default",
-    }
-}
-
 fn motion_drawer_side(value: &str) -> &'static str {
     match value {
         "end" => "End",
