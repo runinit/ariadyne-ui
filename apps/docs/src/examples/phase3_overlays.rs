@@ -322,14 +322,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "navigation-menu" => &ComponentGuide {
             name: "navigation-menu",
             description: "Organizes destination links and optional expandable navigation panels.",
-            variants: &[],
+            variants: &["directory", "shelf", "compact"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[ExtraControl {
-                key: "appearance",
-                label: "Appearance",
-                options: &["shelf", "directory", "compact"],
-            }],
+            extra_controls: &[],
             usage: &[
                 "Use NavigationMenuLink for destinations. Add a trigger and content to an item when several destinations belong together.",
             ],
@@ -937,7 +933,7 @@ pub fn Example() -> Element {
             }
         }
     }
-}"#.replace("$appearance", &format!("NavigationMenuAppearance::{}", navigation_menu_appearance(&config.appearance))),
+}"#.replace("$appearance", &format!("NavigationMenuAppearance::{}", navigation_menu_appearance(&config.variant))),
         "radio-group" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 

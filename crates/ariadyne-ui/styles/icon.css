@@ -1,3 +1,4 @@
+/* deviates: declare explicit width: 100% on .v-icon-studio so inline-size container queries do not collapse inside flex preview stages. */
 /* Icon primitive state and contextual geometry. */
 .v-icon:where([data-slot]).-sm {
   width: var(--icon-sm);
@@ -157,6 +158,7 @@
 .v-icon-studio {
   display: grid;
   gap: var(--s-6);
+  width: 100%;
   min-width: 0;
   padding: var(--s-5);
   container-type: inline-size;

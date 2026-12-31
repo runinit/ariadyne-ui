@@ -1,61 +1,23 @@
 //! Live documentation guides, interactive examples, and dynamic Rust/RSX snippets
 //! for Batch A (11 Phase 0–2 components).
 
-use super::{ComponentGuide, ExtraControl};
+use super::{ComponentGuide, ExtraControl, icon_typecase::IconTypecase, shape_studio::ShapeStudio};
 use crate::preview::PreviewConfig;
-use ariadyne_ui::ui::{CopyButton, CopyResult};
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedIcon, AnimatedNumber, AnimatedNumberTreatment, Button, ButtonGroup,
-        ButtonGroupItem, ButtonGroupUtility, ButtonGroupUtilityItem, ButtonShape, ButtonSize,
-        ButtonVariant, BuyMeCoffee, BuyMeCoffeeTone, ControlRadius, Disk, DiskSize, DiskVariant,
-        HeroButton, HeroButtonAppearance, HeroButtonShape, HeroButtonSize, HeroButtonVariant, Icon,
-        IconButton, IconButtonSize, IconButtonVariant, IconData, IconMotion, IconSize, IconTone,
-        IconTreatment, Input, InputSize, MotionExit, MotionInitial, MotionPresence, MotionSurface,
-        MotionTarget, MotionTransition, NumberFormatOptions, NumberFormatStyle, PresencePreset,
-        Separator, SeparatorOrientation, Shape, ShapeMorph, ShapeMorphVariant, ShapeName,
-        SignatureShape, StateChevron, StateChevronDirection, SurfaceStyle, ThemeMode, ThemeToggle,
-        icons,
+        AnimatedNumber, AnimatedNumberTreatment, Button, ButtonGroup, ButtonGroupItem,
+        ButtonGroupUtility, ButtonGroupUtilityItem, ButtonShape, ButtonSize, ButtonVariant,
+        BuyMeCoffee, BuyMeCoffeeTone, ControlRadius, HeroButton, HeroButtonAppearance,
+        HeroButtonShape, HeroButtonSize, HeroButtonVariant, Icon, IconButtonVariant, IconMotion,
+        IconSize, IconTone, IconTreatment, MotionExit, MotionInitial, MotionPresence,
+        MotionSurface, MotionTarget, MotionTransition, NumberFormatOptions, NumberFormatStyle,
+        PresencePreset, Separator, SeparatorOrientation, ShapeArtworkTone, ShapeMorph,
+        ShapeMorphVariant, SignatureShape, StateChevron, StateChevronDirection, SurfaceStyle,
+        ThemeMode, ThemeToggle, icons,
     },
 };
 use dioxus::prelude::*;
-
-const CURATED_ICONS: [(&str, IconData); 24] = [
-    ("SEARCH", icons::SEARCH),
-    ("HEART", icons::HEART),
-    ("STAR", icons::STAR),
-    ("BELL", icons::BELL),
-    ("CHECK", icons::CHECK),
-    ("PLUS", icons::PLUS),
-    ("SETTINGS", icons::SETTINGS),
-    ("CAMERA", icons::CAMERA),
-    ("SPARKLES", icons::SPARKLES),
-    ("ARROW_RIGHT", icons::ARROW_RIGHT),
-    ("DOWNLOAD", icons::DOWNLOAD),
-    ("COPY", icons::COPY),
-    ("REFRESH_CW", icons::REFRESH_CW),
-    ("SUN", icons::SUN),
-    ("MOON", icons::MOON),
-    ("CALENDAR", icons::CALENDAR),
-    ("CLOCK", icons::CLOCK),
-    ("MAIL", icons::MAIL),
-    ("MESSAGE_SQUARE", icons::MESSAGE_SQUARE),
-    ("SHARE", icons::SHARE),
-    ("LOCK", icons::LOCK),
-    ("EYE", icons::EYE),
-    ("ROCKET", icons::ROCKET),
-    ("LEAF", icons::LEAF),
-];
-
-const ANIMATED_ICON_SAMPLES: [(&str, &str, IconData); 6] = [
-    ("BELL", "Bell", icons::BELL),
-    ("CAMERA", "Camera", icons::CAMERA),
-    ("LOADER", "Loader", icons::LOADER),
-    ("ARROW_RIGHT", "ArrowRight", icons::ARROW_RIGHT),
-    ("HEART", "Heart", icons::HEART),
-    ("CHECK", "Check", icons::CHECK),
-];
 
 const NUMBER_PRESETS: [f64; 5] = [1240.75, 42.5, 9876.25, 0.64, -318.4];
 
@@ -94,7 +56,7 @@ static HERO_BUTTON_EXTRAS: [ExtraControl; 2] = [
 static ICON_EXTRAS: [ExtraControl; 1] = [ExtraControl {
     key: "tone",
     label: "Tone",
-    options: &["current", "pink", "blue", "olive", "yellow"],
+    options: &["pink", "current", "blue", "olive", "yellow"],
 }];
 
 static ANIMATED_ICON_EXTRAS: [ExtraControl; 2] = [
@@ -106,14 +68,14 @@ static ANIMATED_ICON_EXTRAS: [ExtraControl; 2] = [
     ExtraControl {
         key: "tone",
         label: "Tone",
-        options: &["current", "pink", "blue", "olive", "yellow"],
+        options: &["pink", "current", "blue", "olive", "yellow"],
     },
 ];
 
 static SHAPE_EXTRAS: [ExtraControl; 1] = [ExtraControl {
     key: "tone",
     label: "Tone",
-    options: &["blue", "pink", "olive", "yellow", "ink"],
+    options: &["pink", "blue", "olive", "yellow"],
 }];
 
 static ANIMATED_NUMBER_EXTRAS: [ExtraControl; 1] = [ExtraControl {
@@ -281,7 +243,7 @@ static ICON_GUIDE: ComponentGuide = ComponentGuide {
     extra_controls: &ICON_EXTRAS,
     usage: &[
         "Import specific constants from ariadyne_ui::ui::icons (such as icons::SEARCH or icons::HEART) so invalid names fail to compile and unused glyphs are excluded from your wasm bundle.",
-        "Avoid importing or iterating over the full icon table in production apps; pass only the IconData constants your interface actually renders. The explorer above curates 24 icons with click-to-copy Rust paths.",
+        "Avoid importing or iterating over the full icon table in production apps; pass only the IconData constants your interface actually renders. The typecase above curates 96 authored marks with live replay and RSX copy.",
         "Set treatment to IconTreatment::Outline, Duotone, or Organic, and tone to Current, Pink, Blue, Olive, or Yellow. Organic reshapes the actual SVG stroke paths rather than painting a backdrop.",
         "Pair Icon with Disk for a circular tinted backdrop, or IconButton for an icon-only button action with morph and press physics.",
     ],
@@ -721,13 +683,12 @@ fn signature_shape_rust(shape: SignatureShape) -> &'static str {
     }
 }
 
-fn disk_variant_for_tone(tone: IconTone) -> DiskVariant {
-    match tone {
-        IconTone::Pink => DiskVariant::Pink,
-        IconTone::Blue => DiskVariant::Blue,
-        IconTone::Olive => DiskVariant::Olive,
-        IconTone::Yellow => DiskVariant::Yellow,
-        IconTone::Current => DiskVariant::Default,
+fn shape_artwork_tone(raw: &str) -> ShapeArtworkTone {
+    match raw {
+        "blue" => ShapeArtworkTone::Blue,
+        "olive" => ShapeArtworkTone::Olive,
+        "yellow" => ShapeArtworkTone::Yellow,
+        _ => ShapeArtworkTone::Pink,
     }
 }
 
@@ -1191,176 +1152,46 @@ fn ThemeToggleExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn IconExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut query = use_signal(String::new);
-    let mut copied_name = use_signal(|| None::<String>);
-    let (treatment, _) = icon_treatment(&config.variant);
     let (size, _) = icon_size(&config.size);
-    let (tone, _) = icon_tone(&config.tone);
-
-    if compact {
-        return rsx! {
-            div { style: "display:flex;gap:var(--s-3);align-items:center",
-                Icon { icon: icons::SPARKLES, size, treatment, tone }
-                Icon { icon: icons::HEART, size, treatment, tone }
-                Disk { variant: disk_variant_for_tone(tone), size: DiskSize::Sm,
-                    Icon { icon: icons::LEAF, size: IconSize::Sm }
-                }
-            }
-        };
-    }
-
-    let filter = query.read().trim().to_ascii_lowercase();
-    let matches: Vec<(&'static str, IconData)> = CURATED_ICONS
-        .into_iter()
-        .filter(|(const_name, icon)| {
-            filter.is_empty()
-                || const_name.to_ascii_lowercase().contains(&filter)
-                || icon.name().contains(&filter)
-        })
-        .collect();
-
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;justify-content:space-between",
-                div { style: "width:100%;max-width:260px",
-                    Input {
-                        size: InputSize::Sm,
-                        aria_label: "Filter curated icons",
-                        placeholder: "Filter 24 icons…",
-                        value: query.read().clone(),
-                        oninput: move |e: FormEvent| query.set(e.value()),
-                    }
-                }
-                span {
-                    role: "status",
-                    "aria-live": "polite",
-                    style: "font-size:var(--fs-xs);color:var(--v-text-2)",
-                    if let Some(name) = copied_name() {
-                        "Copied icons::{name}"
-                    } else {
-                        "Showing {matches.len()} of 24 curated icons — click to copy"
-                    }
-                }
-            }
-            div {
-                style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s-2)",
-                for (const_name, icon) in matches {
-                    CopyButton {
-                        key: "{const_name}",
-                        code: format!("icons::{const_name}"),
-                        aria_label: "Copy icons::{const_name}",
-                        style: "display:grid;justify-items:center;gap:var(--s-1);padding:var(--s-3) var(--s-2);border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-paper);color:var(--v-ink);cursor:pointer;font-size:var(--fs-xs)",
-                        on_copy_result: move |result| {
-                            copied_name.set(matches!(result,CopyResult::Success).then(|| const_name.to_string()));
-                        },
-                        Icon { icon, size, treatment, tone }
-                        span {
-                            style: "max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--v-text-2)",
-                            "{icon.name()}"
-                        }
-                    }
-                }
-            }
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
-                span { style: "font-size:var(--fs-xs);color:var(--v-text-2)", "Disk & IconButton:" }
-                Disk { variant: disk_variant_for_tone(tone), size: DiskSize::Default,
-                    Icon { icon: icons::LEAF, size: IconSize::Sm }
-                }
-                Disk { variant: DiskVariant::Ink, size: DiskSize::Sm,
-                    Icon { icon: icons::SPARKLES, size: IconSize::Sm }
-                }
-                IconButton {
-                    variant: IconButtonVariant::Default,
-                    size: IconButtonSize::Default,
-                    aria_label: "Add",
-                    Icon { icon: icons::PLUS, size: IconSize::Sm }
-                }
-                IconButton {
-                    variant: IconButtonVariant::Pink,
-                    size: IconButtonSize::Default,
-                    aria_label: "Download",
-                    Icon { icon: icons::DOWNLOAD, size: IconSize::Sm }
-                }
-            }
+        IconTypecase {
+            animated: false,
+            size,
+            initial_variant: config.variant,
+            initial_tone_name: config.tone,
+            compact,
         }
     }
 }
 
 #[component]
 fn AnimatedIconExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut active = use_signal(|| None::<bool>);
-    let mut sample_idx = use_signal(|| 0usize);
     let mut open = use_signal(|| false);
     let (preset, _) = icon_motion(&config.variant);
     let (size, _) = icon_size(&config.size);
-    let (treatment, _) = icon_treatment(&config.appearance);
-    let (tone, _) = icon_tone(&config.tone);
-
-    let (_, sample_label, sample_icon) =
-        ANIMATED_ICON_SAMPLES[sample_idx() % ANIMATED_ICON_SAMPLES.len()];
 
     if compact {
         return rsx! {
-            Button {
-                variant: ButtonVariant::Secondary,
-                size: ButtonSize::Sm,
-                AnimatedIcon {
-                    icon: if preset == IconMotion::Spin { icons::LOADER } else { icons::BELL },
-                    preset,
-                    size: IconSize::Sm,
-                    treatment,
-                    tone,
-                }
-                "{config.variant}"
+            IconTypecase {
+                animated: true,
+                preset,
+                size,
+                initial_variant: config.appearance,
+                initial_tone_name: config.tone,
+                compact: true,
             }
         };
     }
 
-    let is_forced_active = active() == Some(true);
-
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
-                Button {
-                    variant: ButtonVariant::Secondary,
-                    size: ButtonSize::Lg,
-                    onclick: move |_| {
-                        if active() == Some(true) {
-                            active.set(Some(false));
-                        } else {
-                            active.set(Some(true));
-                        }
-                    },
-                    AnimatedIcon {
-                        icon: sample_icon,
-                        preset,
-                        active,
-                        size,
-                        treatment,
-                        tone,
-                    }
-                    "{sample_label} ({config.variant})"
-                }
-                Button {
-                    size: ButtonSize::Sm,
-                    variant: ButtonVariant::Outline,
-                    aria_pressed: if is_forced_active { "true" } else { "false" },
-                    onclick: move |_| {
-                        let next = if is_forced_active { None } else { Some(true) };
-                        active.set(next);
-                    },
-                    if is_forced_active { "Return to hover/click" } else { "Hold active" }
-                }
-                Button {
-                    size: ButtonSize::Sm,
-                    variant: ButtonVariant::Ghost,
-                    onclick: move |_| {
-                        active.set(None);
-                        sample_idx.set((sample_idx() + 1) % ANIMATED_ICON_SAMPLES.len());
-                    },
-                    Icon { icon: icons::REFRESH_CW, size: IconSize::Sm, feedback: false }
-                    "Next icon"
-                }
+        div { style: "display:grid;gap:var(--s-6);width:100%",
+            IconTypecase {
+                animated: true,
+                preset,
+                size,
+                initial_variant: config.appearance,
+                initial_tone_name: config.tone,
+                compact: false,
             }
             div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center",
                 Button {
@@ -1389,11 +1220,8 @@ fn AnimatedIconExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn ShapeExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut index = use_signal(|| 0usize);
     let (variant, _) = shape_morph_variant(&config.variant);
     let color = shape_tone_var(&config.tone);
-    let box_px = shape_box_px(&config.size);
-    let current = SignatureShape::ALL[index() % SignatureShape::ALL.len()];
 
     if compact {
         return rsx! {
@@ -1408,67 +1236,11 @@ fn ShapeExample(config: PreviewConfig, compact: bool) -> Element {
     }
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-5);align-items:center",
-                div { style: "width:{box_px};height:{box_px};color:{color};flex-shrink:0",
-                    ShapeMorph {
-                        name: current,
-                        variant,
-                        label: format!("Morphing contour: {}", current.name()),
-                    }
-                }
-                div { style: "display:grid;gap:var(--s-3);min-width:0;flex:1 1 200px;max-width:100%",
-                    div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: ButtonVariant::Outline,
-                            onclick: move |_| {
-                                let len = SignatureShape::ALL.len();
-                                index.set((index() + len - 1) % len);
-                            },
-                            "Previous"
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: ButtonVariant::Accent,
-                            onclick: move |_| {
-                                index.set((index() + 1) % SignatureShape::ALL.len());
-                            },
-                            "Morph next"
-                        }
-                        span { style: "font-size:var(--fs-sm);color:var(--v-text-2)",
-                            "{current.name()}"
-                        }
-                    }
-                    div { style: "display:flex;flex-wrap:wrap;gap:var(--s-1)",
-                        for (i, shape) in SignatureShape::ALL.iter().copied().enumerate() {
-                            Button {
-                                key: "{shape.name()}",
-                                size: ButtonSize::Sm,
-                                variant: if i == index() % SignatureShape::ALL.len() {
-                                    ButtonVariant::Secondary
-                                } else {
-                                    ButtonVariant::Ghost
-                                },
-                                aria_pressed: if i == index() % SignatureShape::ALL.len() { "true" } else { "false" },
-                                onclick: move |_| index.set(i),
-                                "{shape.name()}"
-                            }
-                        }
-                    }
-                }
-            }
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;font-size:var(--fs-3xl);color:{color}",
-                Shape { name: ShapeName::Star4 }
-                Shape { name: ShapeName::Heart }
-                Shape { name: ShapeName::Leaf }
-                Shape { name: ShapeName::Crescent }
-                Shape { name: ShapeName::CloverSoft }
-                Shape { name: ShapeName::Cloud3 }
-                span { style: "font-size:var(--fs-xs);color:var(--v-text-2);margin-left:var(--s-2)",
-                    "Static Shape masks"
-                }
-            }
+        ShapeStudio {
+            eyebrow: "The shape studio",
+            initial_filled: config.variant != "outline",
+            initial_tone: shape_artwork_tone(&config.tone),
+            initial_ambient: false,
         }
     }
 }

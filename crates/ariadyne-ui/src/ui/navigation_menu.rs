@@ -374,7 +374,6 @@ struct NavigationMenuContext {
     indicator_track_el: Signal<Option<HtmlElement>>,
     set_active_viewport_content: Callback<Option<HtmlElement>>,
     active_viewport_content: Signal<Option<HtmlElement>>,
-    active_viewport_size: Signal<Option<(i32, i32)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -467,7 +466,6 @@ pub fn NavigationMenu(
     let indicator_config = use_signal(|| None::<IndicatorConfig>);
     let indicator_track_el = use_signal(|| None::<HtmlElement>);
     let mut active_viewport_content = use_signal(|| None::<HtmlElement>);
-    let active_viewport_size = use_signal(|| None::<(i32, i32)>);
 
     use_effect(move || {
         let cur = raw_value();
@@ -613,7 +611,6 @@ pub fn NavigationMenu(
         indicator_track_el,
         set_active_viewport_content,
         active_viewport_content,
-        active_viewport_size,
     });
 
     let open_signal = use_memo(move || !raw_value().is_empty());
@@ -1217,7 +1214,7 @@ pub fn NavigationMenuTrigger(
                 },
             }
             if has_vp {
-                span { "aria-owns": cont_id() }
+                span { style: VISUALLY_HIDDEN_STYLE, "aria-owns": cont_id() }
             }
         }
     }
@@ -1546,8 +1543,12 @@ pub fn NavigationMenuViewport(
     let timing = use_choreography();
     let is_open = use_memo(move || !(ctx.value)().is_empty());
     let mut mounted = use_signal(|| *is_open.peek());
-    let mut exiting_values = use_signal(Vec::<String>::new);
-    let mut prev_active = use_hook(|| CopyValue::new(String::new()));
+    let mut exit_tick = use_signal(|| 0u32);
+    // Synchronously track departing panel values during render so switching triggers keeps the
+    // outgoing panel mounted on its existing DOM node and LiveLane instead of unmounting and
+    // remounting it on a follow-up effect pass.
+    let mut tracked_exits = use_hook(|| CopyValue::new((String::new(), Vec::<String>::new())));
+    let mut viewport_el = use_signal(|| None::<HtmlElement>);
 
     use_effect(move || {
         ctx.has_viewport.set(true);
@@ -1558,49 +1559,28 @@ pub fn NavigationMenuViewport(
             .active_viewport_content
             .try_write()
             .map(|mut el| *el = None);
-        let _ = ctx
-            .active_viewport_size
-            .try_write()
-            .map(|mut sz| *sz = None);
     });
 
     use_effect(move || {
         let cur = (ctx.value)();
-        let prev = prev_active.peek().clone();
-        if cur != prev {
-            if !prev.is_empty() && !timing.peek().quiet {
-                let mut exiting = exiting_values.write();
-                if !exiting.contains(&prev) {
-                    exiting.push(prev);
-                }
-            }
-            if !cur.is_empty() {
-                exiting_values.write().retain(|v| v != &cur);
-            }
-            prev_active.set(cur.clone());
-        }
         if !cur.is_empty() {
             mounted.set(true);
         } else if timing().quiet {
-            exiting_values.write().clear();
+            tracked_exits.write().1.clear();
             mounted.set(false);
         }
     });
 
     let on_flow_exit = use_callback(move |()| {
-        if !*is_open.peek() && exiting_values.peek().is_empty() {
+        if !*is_open.peek() && tracked_exits.peek().1.is_empty() {
             mounted.set(false);
         }
     });
     let flow_mount =
         use_flow_appearance(is_open.into(), FlowAppearanceKind::Fade, Some(on_flow_exit));
 
-    let on_viewport_resize = use_callback(move |next: (i32, i32)| {
-        if *ctx.active_viewport_size.peek() != Some(next) {
-            ctx.active_viewport_size.set(Some(next));
-        }
-    });
-
+    // Write viewport dimensions directly to the DOM element so ResizeObserver never triggers
+    // full-viewport VDOM re-renders during hover/panel transitions.
     let mut resize_guard = use_hook(|| CopyValue::new(None::<Resizes>));
     use_effect(move || {
         resize_guard.set(None);
@@ -1610,10 +1590,32 @@ pub fn NavigationMenuViewport(
         let Some(node) = (ctx.active_viewport_content)() else {
             return;
         };
+        let Some(vp) = viewport_el() else {
+            return;
+        };
         let measure = {
             let node = node.clone();
+            let vp = vp.clone();
             move || {
-                on_viewport_resize.call((node.offset_width(), node.offset_height()));
+                let w = format!("{}px", node.offset_width());
+                let h = format!("{}px", node.offset_height());
+                let vp_style = vp.style();
+                if vp_style
+                    .get_property_value("--radix-navigation-menu-viewport-width")
+                    .ok()
+                    .as_deref()
+                    != Some(w.as_str())
+                {
+                    let _ = vp_style.set_property("--radix-navigation-menu-viewport-width", &w);
+                }
+                if vp_style
+                    .get_property_value("--radix-navigation-menu-viewport-height")
+                    .ok()
+                    .as_deref()
+                    != Some(h.as_str())
+                {
+                    let _ = vp_style.set_property("--radix-navigation-menu-viewport-height", &h);
+                }
             }
         };
         measure();
@@ -1625,27 +1627,58 @@ pub fn NavigationMenuViewport(
     });
 
     let on_viewport_mount = use_callback(move |event: MountedEvent| {
+        let el = event
+            .data()
+            .downcast::<WebElement>()
+            .map(|el| el.clone().unchecked_into::<HtmlElement>());
+        viewport_el.set(el);
         flow_mount.call(event);
     });
 
     let on_item_exit_done = use_callback(move |val: String| {
-        exiting_values.write().retain(|v| v != &val);
-        if !*is_open.peek() && exiting_values.peek().is_empty() {
+        let removed = {
+            let mut state = tracked_exits.write();
+            let before = state.1.len();
+            state.1.retain(|v| v != &val);
+            state.1.len() != before
+        };
+        if removed {
+            let next_tick = exit_tick.peek().wrapping_add(1);
+            exit_tick.set(next_tick);
+        }
+        if !*is_open.peek() && tracked_exits.peek().1.is_empty() {
             mounted.set(false);
         }
     });
 
-    if !(force_mount || is_open() || mounted()) {
+    let open = is_open();
+    let cur = (ctx.value)();
+    let quiet = timing().quiet;
+    let _ = exit_tick();
+    let exiting: Vec<String> = {
+        let mut state = tracked_exits.write();
+        if state.0 != cur {
+            let old = std::mem::replace(&mut state.0, cur.clone());
+            if !old.is_empty() && !quiet && !state.1.contains(&old) {
+                state.1.push(old);
+            }
+            if !cur.is_empty() {
+                state.1.retain(|v| v != &cur);
+            }
+        }
+        if quiet {
+            state.1.clear();
+        }
+        state.1.clone()
+    };
+
+    if !(force_mount || open || mounted() || !exiting.is_empty()) {
         return rsx! {};
     }
 
-    let open = is_open();
-    let cur = (ctx.value)();
     let prev = (ctx.previous_value)();
     let active_content_value = if open { cur.as_str() } else { prev.as_str() };
-    let size = (ctx.active_viewport_size)();
     let entries = (ctx.viewport_entries)();
-    let exiting = exiting_values();
 
     let mut base = attributes!(div {
         "data-slot": "navigation-menu-viewport",
@@ -1665,16 +1698,6 @@ pub fn NavigationMenuViewport(
     base.push(style("transform-origin", "50% 0px"));
     if !open {
         base.push(style("pointer-events", "none"));
-    }
-    if let Some((w, h)) = size {
-        base.push(style(
-            "--radix-navigation-menu-viewport-width",
-            format!("{w}px"),
-        ));
-        base.push(style(
-            "--radix-navigation-menu-viewport-height",
-            format!("{h}px"),
-        ));
     }
 
     rsx! {

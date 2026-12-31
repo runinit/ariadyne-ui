@@ -9,19 +9,20 @@ use ariadyne_ui::{
     ui::{
         Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
         BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Button,
-        ButtonSize, ButtonVariant, Card, Carousel, CarouselContent, CarouselDots, CarouselItem,
-        CarouselNavigation, CarouselNext, CarouselPresentation, CarouselPrevious, ControlRadius,
-        Dock, DockItem, DockVariant, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-        DropdownMenuLabel, DropdownMenuTrigger, Dropzone, DropzoneFile, DropzoneRejection,
-        DropzoneVariant, Icon, IconSize, LivingLink, LivingLinkDirection, LivingLinkTone,
-        LivingLinkTreatment, Pagination, PaginationAppearance, Questionnaire, QuestionnaireLabel,
-        QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions,
+        ButtonSize, ButtonVariant, Carousel, CarouselContent, CarouselDot, CarouselDots,
+        CarouselItem, CarouselNavigation, CarouselNext, CarouselPresentation, CarouselPrevious,
+        ControlRadius, Dock, DockItem, DockVariant, DropdownMenu, DropdownMenuContent,
+        DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Dropzone, DropzoneFile,
+        DropzoneRejection, DropzoneVariant, Icon, IconSize, LivingLink, LivingLinkDirection,
+        LivingLinkTone, LivingLinkTreatment, Pagination, PaginationAppearance, Questionnaire,
+        QuestionnaireLabel, QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions,
         QuestionnairePresentation, QuestionnaireProgress, QuestionnaireQuestion,
         QuestionnaireWeekday, QuestionnaireWeekdays, ReadingTrail, ReadingTrailItem,
         ReadingTrailPresentation, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
-        ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize, SelectorTone, Sidebar,
-        SidebarAppearance, SidebarContent, SidebarFooter, SidebarGroupLabel, SidebarHeader,
-        SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel, SidebarTrigger, icons,
+        ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize, SelectorTone,
+        ShapeArtwork, ShapeArtworkTone, ShapeMorph, Sidebar, SidebarAppearance, SidebarContent,
+        SidebarFooter, SidebarGroupLabel, SidebarHeader, SidebarMenuBadge, SidebarMenuButton,
+        SidebarMenuLabel, SidebarTrigger, SignatureShape, icons,
     },
 };
 use dioxus::prelude::*;
@@ -170,11 +171,7 @@ const CAROUSEL_GUIDE: ComponentGuide = ComponentGuide {
     variants: &["shelf", "story", "index"],
     sizes: &["default"],
     configurable_radius: false,
-    extra_controls: &[ExtraControl {
-        key: "secondary",
-        label: "Scrollbar",
-        options: &["organic", "native"],
-    }],
+    extra_controls: &[],
     usage: &[
         "Place CarouselItem slides inside CarouselContent and compose CarouselNavigation with CarouselDots, CarouselPrevious, and CarouselNext.",
         "Handle on_index_change to synchronize slide counts or related details with the active slide index.",
@@ -1085,32 +1082,53 @@ fn breadcrumb_code(config: &PreviewConfig) -> String {
 // 4. Carousel
 // ---------------------------------------------------------------------------
 
-struct DemoSlide {
+#[derive(Clone, Copy, PartialEq)]
+struct CarouselNote {
     title: &'static str,
-    note: &'static str,
-    tone: &'static str,
+    detail: &'static str,
+    prompt: &'static str,
+    shape: SignatureShape,
+    alternate: SignatureShape,
+    tone: ShapeArtworkTone,
+    tone_css: &'static str,
 }
 
-const DEMO_SLIDES: &[DemoSlide] = &[
-    DemoSlide {
+const CAROUSEL_NOTES: &[CarouselNote] = &[
+    CarouselNote {
         title: "Make space",
-        note: "A little breathing room changes the shape of a day.",
-        tone: "pink",
+        detail: "A little breathing room can change the shape of a day.",
+        prompt: "Leave one small part of the page empty. See what wants to arrive.",
+        shape: SignatureShape::Cushion,
+        alternate: SignatureShape::CloverSoft,
+        tone: ShapeArtworkTone::Pink,
+        tone_css: "pink",
     },
-    DemoSlide {
+    CarouselNote {
         title: "Follow a thread",
-        note: "One useful connection is worth keeping close.",
-        tone: "blue",
+        detail: "One useful connection is worth keeping close.",
+        prompt: "Link a new thought to something you already know. Let the line lead somewhere.",
+        shape: SignatureShape::RibbonSoft,
+        alternate: SignatureShape::SeedWing,
+        tone: ShapeArtworkTone::Blue,
+        tone_css: "blue",
     },
-    DemoSlide {
+    CarouselNote {
         title: "Keep the useful bits",
-        note: "Keep what makes a difference and return to it.",
-        tone: "yellow",
+        detail: "Not everything needs to stay. Keep what makes a difference.",
+        prompt: "Collect three details you might otherwise forget. Give each a reason to return.",
+        shape: SignatureShape::ScallopedSquare,
+        alternate: SignatureShape::Cushion,
+        tone: ShapeArtworkTone::Yellow,
+        tone_css: "yellow",
     },
-    DemoSlide {
+    CarouselNote {
         title: "Try something small",
-        note: "A first version is a place to start, not finish.",
-        tone: "olive",
+        detail: "A first version is a place to start, not a promise to finish.",
+        prompt: "Choose a tiny experiment. Make it simple enough to try before tomorrow.",
+        shape: SignatureShape::SeedWing,
+        alternate: SignatureShape::Petal7,
+        tone: ShapeArtworkTone::Olive,
+        tone_css: "olive",
     },
 ];
 
@@ -1123,65 +1141,196 @@ fn carousel_presentation(value: &str) -> CarouselPresentation {
 }
 
 #[component]
+fn CarouselNoteCard(
+    note: CarouselNote,
+    index: usize,
+    saved: bool,
+    on_save: Callback<()>,
+) -> Element {
+    let mut engaged = use_signal(|| false);
+    let current_shape = if engaged() {
+        note.alternate
+    } else {
+        note.shape
+    };
+    let rotation = if engaged() { 8.0 } else { -6.0 };
+    let button_label = if saved {
+        format!("Unsave {}", note.title)
+    } else {
+        format!("Save {}", note.title)
+    };
+    rsx! {
+        article {
+            class: "v-carousel-note",
+            "data-tone": note.tone_css,
+            onpointerenter: move |e: PointerEvent| {
+                if e.data().pointer_type() != "touch" {
+                    engaged.set(true);
+                }
+            },
+            onpointerleave: move |_| engaged.set(false),
+            onfocusin: move |_| engaged.set(true),
+            onfocusout: move |_| engaged.set(false),
+            div { class: "v-carousel-note__art", aria_hidden: "true",
+                span { class: "v-carousel-note__edition", "FIELD NOTE / 0{index + 1}" }
+                span { class: "v-carousel-note__orbit" }
+                ShapeArtwork {
+                    name: current_shape,
+                    tone: note.tone,
+                    rotation,
+                    shadow: false,
+                    echo: true,
+                    echo_angle: 12.0,
+                }
+            }
+            div { class: "v-carousel-note__body",
+                div {
+                    p { class: "v-carousel-note__kicker", "A thought to take with you" }
+                    h3 { "{note.title}" }
+                    p { "{note.detail}" }
+                    p { class: "v-carousel-note__prompt", "{note.prompt}" }
+                }
+                Button {
+                    variant: if saved { ButtonVariant::Secondary } else { ButtonVariant::Outline },
+                    aria_label: button_label,
+                    "aria-pressed": if saved { "true" } else { "false" },
+                    "data-stable-hit": "",
+                    onclick: move |_| on_save.call(()),
+                    Icon { icon: if saved { icons::CHECK } else { icons::BOOKMARK }, size: IconSize::Sm }
+                    span { if saved { "Kept" } else { "Keep this idea" } }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn CarouselDemo(config: PreviewConfig, compact: bool) -> Element {
     let mut index = use_signal(|| 0usize);
+    let mut saved = use_signal(Vec::<usize>::new);
     let presentation = carousel_presentation(&config.variant);
-    let scrollbar = config.extra("secondary") != "native";
+    let saved_count = saved().len();
+    let idea_word = if saved_count == 1 { "idea" } else { "ideas" };
 
-    let slide_width = match (presentation, compact) {
-        (CarouselPresentation::Story, false) => {
-            "width:min(calc(var(--carousel-viewport-width, 280px) - 16px), 440px)"
-        }
-        (CarouselPresentation::Story, true) => "width:184px",
-        (_, true) => "width:152px",
-        (_, false) => "width:220px",
-    };
-
-    rsx! {
-        div { style: "display:grid;gap:var(--s-2);width:100%;max-width:620px;min-width:0",
+    if compact {
+        return rsx! {
             Carousel {
-                aria_label: "Field notes",
+                aria_label: "Field notes to keep",
                 presentation: Some(presentation),
+                class: "v-carousel-example",
                 on_index_change: move |next| index.set(next),
                 CarouselContent {
-                    scrollbar,
+                    scrollbar: true,
                     aria_label: "Field note slides",
-                    for (i, slide) in DEMO_SLIDES.iter().enumerate() {
+                    for (i, note) in CAROUSEL_NOTES.iter().enumerate() {
                         CarouselItem {
-                            key: "{slide.title}",
-                            aria_label: format!("{} of {}: {}", i + 1, DEMO_SLIDES.len(), slide.title),
-                            style: slide_width,
-                            Card {
-                                style: format!(
-                                    "height:100%;padding:var(--s-3) var(--s-4);display:grid;gap:var(--s-1);align-content:start;border-top:3px solid var(--v-{})",
-                                    slide.tone
-                                ),
-                                span { style: "font-size:var(--fs-caps);color:var(--v-text-2);font-family:var(--font-mono)",
-                                    "0{i + 1}"
-                                }
-                                h4 { style: "margin:0;font-size:var(--fs-control);font-weight:var(--fw-semibold);color:var(--v-text)",
-                                    "{slide.title}"
-                                }
-                                if !compact {
-                                    p { style: "margin:0;font-size:var(--fs-small);line-height:1.45;color:var(--v-text-2)",
-                                        "{slide.note}"
+                            key: "{note.title}",
+                            aria_label: format!("{} of {}: {}", i + 1, CAROUSEL_NOTES.len(), note.title),
+                            CarouselNoteCard {
+                                note: *note,
+                                index: i,
+                                saved: saved().contains(&i),
+                                on_save: move |()| {
+                                    let mut list = saved.write();
+                                    if let Some(pos) = list.iter().position(|&item| item == i) {
+                                        list.remove(pos);
+                                    } else {
+                                        list.push(i);
                                     }
-                                }
+                                },
                             }
                         }
                     }
                 }
                 CarouselNavigation {
-                    CarouselDots {}
+                    CarouselDots {
+                        aria_label: "Choose an idea",
+                        if presentation == CarouselPresentation::Index {
+                            for (i, note) in CAROUSEL_NOTES.iter().enumerate() {
+                                CarouselDot {
+                                    key: "{note.title}",
+                                    index: i,
+                                    class: "v-carousel-example__thumbnail",
+                                    ShapeMorph {
+                                        name: note.shape,
+                                        style: format!("color:var(--v-{})", note.tone_css),
+                                    }
+                                    span { "{note.title}" }
+                                }
+                            }
+                        }
+                    }
                     CarouselPrevious {}
                     CarouselNext {}
                 }
             }
-            if !compact {
-                p {
-                    role: "status",
-                    style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2);font-variant-numeric:tabular-nums",
-                    "Slide {index() + 1} of {DEMO_SLIDES.len()}"
+        };
+    }
+
+    rsx! {
+        Carousel {
+            aria_label: "Field notes to keep",
+            presentation: Some(presentation),
+            class: "v-carousel-example",
+            on_index_change: move |next| index.set(next),
+            header { class: "v-carousel-example__intro",
+                div {
+                    p { "The little collection" }
+                    h3 { "Ideas worth a second look." }
+                }
+                span { aria_hidden: "true",
+                    "0{index() + 1}"
+                    small { "/ 0{CAROUSEL_NOTES.len()}" }
+                }
+            }
+            CarouselContent {
+                scrollbar: true,
+                aria_label: "Field note slides",
+                for (i, note) in CAROUSEL_NOTES.iter().enumerate() {
+                    CarouselItem {
+                        key: "{note.title}",
+                        aria_label: format!("{} of {}: {}", i + 1, CAROUSEL_NOTES.len(), note.title),
+                        CarouselNoteCard {
+                            note: *note,
+                            index: i,
+                            saved: saved().contains(&i),
+                            on_save: move |()| {
+                                let mut list = saved.write();
+                                if let Some(pos) = list.iter().position(|&item| item == i) {
+                                    list.remove(pos);
+                                } else {
+                                    list.push(i);
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+            CarouselNavigation {
+                CarouselDots {
+                    aria_label: "Choose an idea",
+                    if presentation == CarouselPresentation::Index {
+                        for (i, note) in CAROUSEL_NOTES.iter().enumerate() {
+                            CarouselDot {
+                                key: "{note.title}",
+                                index: i,
+                                class: "v-carousel-example__thumbnail",
+                                ShapeMorph {
+                                    name: note.shape,
+                                    style: format!("color:var(--v-{})", note.tone_css),
+                                }
+                                span { "{note.title}" }
+                            }
+                        }
+                    }
+                }
+                CarouselPrevious {}
+                CarouselNext {}
+            }
+            footer { class: "v-carousel-example__footer",
+                p { "Swipe, scroll sideways or use the arrows." }
+                p { role: "status",
+                    "Idea {index() + 1} of {CAROUSEL_NOTES.len()} · {saved_count} {idea_word} kept in this example."
                 }
             }
         }
@@ -1194,21 +1343,17 @@ fn carousel_code(config: &PreviewConfig) -> String {
         "index" => "CarouselPresentation::Index",
         _ => "CarouselPresentation::Shelf",
     };
-    let scrollbar = if config.extra("secondary") != "native" {
-        "true"
-    } else {
-        "false"
-    };
     format!(
         r#"let mut index = use_signal(|| 0usize);
-let slides = ["Garden", "Trail", "River"];
+let slides = ["Make space", "Follow a thread", "Keep the useful bits", "Try something small"];
 rsx! {{
     Carousel {{
-        aria_label: "Field notes",
+        aria_label: "Field notes to keep",
         presentation: {pres},
+        class: "v-carousel-example",
         on_index_change: move |next| index.set(next),
         CarouselContent {{
-            scrollbar: {scrollbar},
+            scrollbar: true,
             for slide in slides {{
                 CarouselItem {{ key: "{{slide}}",
                     Card {{ "{{slide}}" }}

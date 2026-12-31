@@ -249,27 +249,33 @@ fn flush_rebuilds() {
         if batch.is_empty() {
             return;
         }
-        for host in &batch {
-            #[cfg(feature = "morph-metrics")]
-            crate::motion::metrics::record_host_rebuild();
-            if host.live.borrow().is_some() || host.painted.borrow().is_some() {
-                host.detach_for_attach();
-            }
-        }
+        let prepared: Vec<_> = batch
+            .into_iter()
+            .map(|host| {
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_host_rebuild();
+                if host.live.borrow().is_some() || host.painted.borrow().is_some() {
+                    host.detach_for_attach();
+                }
+                let saved_transition = freeze_transition_for_paint(&host.el);
+                (host, saved_transition)
+            })
+            .collect();
         let time = dom::now();
         let (pointer, layout_epoch) =
             ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
         let vp = viewport();
         let hidden = dom::hidden();
-        let prepared: Vec<_> = batch
+        let prepared: Vec<_> = prepared
             .into_iter()
-            .map(|host| {
+            .map(|(host, saved_transition)| {
                 let prep = host.read_initial_for_attach();
-                (host, prep)
+                (host, saved_transition, prep)
             })
             .collect();
-        for (host, prep) in prepared {
+        for (host, saved_transition, prep) in prepared {
             let corner = host.commit_attach(prep, time, pointer, layout_epoch, vp, hidden);
+            restore_transition_after_paint(&host.el, saved_transition);
             host.finish_rebuild(corner);
         }
     }
@@ -703,7 +709,70 @@ fn seed(el: &Element) -> f64 {
 }
 
 fn clear(color: &str) -> bool {
-    ["", "transparent", "rgba(0, 0, 0, 0)"].contains(&color)
+    let trimmed = color.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("transparent")
+        || trimmed == "rgba(0, 0, 0, 0)"
+    {
+        return true;
+    }
+    // Modern CSS color functions (oklab/oklch/color/rgb/hsl) serialize zero alpha with `/ 0)`.
+    if let Some(inner) = trimmed.strip_suffix(')') {
+        if let Some((_, alpha)) = inner.rsplit_once('/') {
+            return alpha.trim().parse::<f64>().is_ok_and(|a| a == 0.0);
+        }
+        if (trimmed.starts_with("rgba(") || trimmed.starts_with("hsla("))
+            && let Some((_, alpha)) = inner.rsplit_once(',')
+        {
+            return alpha.trim().parse::<f64>().is_ok_and(|a| a == 0.0);
+        }
+    }
+    false
+}
+
+/// Temporarily disables CSS transitions while sampling a host's authored background endpoint so
+/// state/variant swaps (e.g. `ButtonVariant::Default` <-> `Secondary`) never freeze an in-flight
+/// transition color into `--mfill`. Sidebar width/padding transitions are preserved.
+fn freeze_transition_for_paint(el: &HtmlElement) -> Option<(String, String)> {
+    if el.get_attribute("data-slot").as_deref() == Some("sidebar") {
+        return None;
+    }
+    let style = el.style();
+    let saved = (
+        el.inline("transition-property"),
+        style.get_property_priority("transition-property"),
+    );
+    #[cfg(feature = "morph-metrics")]
+    if saved.0 != "none" || saved.1 != "important" {
+        crate::motion::metrics::record_layout_write();
+    }
+    let _ = style.set_property_with_priority("transition-property", "none", "important");
+    Some(saved)
+}
+
+fn restore_transition_after_paint(el: &HtmlElement, saved: Option<(String, String)>) {
+    let Some((transition, priority)) = saved else {
+        return;
+    };
+    if transition.is_empty() {
+        #[cfg(feature = "morph-metrics")]
+        if !el.inline("transition-property").is_empty() {
+            crate::motion::metrics::record_layout_write();
+        }
+        el.style_to("transition-property", "");
+    } else {
+        #[cfg(feature = "morph-metrics")]
+        {
+            let current = el.inline("transition-property");
+            let current_priority = el.style().get_property_priority("transition-property");
+            if current != transition || current_priority != priority {
+                crate::motion::metrics::record_layout_write();
+            }
+        }
+        let _ =
+            el.style()
+                .set_property_with_priority("transition-property", &transition, &priority);
+    }
 }
 
 fn computed_style(el: &HtmlElement) -> Option<web_sys::CssStyleDeclaration> {
@@ -1208,18 +1277,21 @@ impl Host {
 
     fn attach(self: &Rc<Self>) -> Option<String> {
         self.detach_for_attach();
+        let saved_transition = freeze_transition_for_paint(&self.el);
         let prepared = self.read_initial_for_attach();
         let time = dom::now();
         let (pointer, layout_epoch) =
             ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
-        self.commit_attach(
+        let corner = self.commit_attach(
             prepared,
             time,
             pointer,
             layout_epoch,
             viewport(),
             dom::hidden(),
-        )
+        );
+        restore_transition_after_paint(&self.el, saved_transition);
+        corner
     }
 
     /// Applies a changed profile without rebuilding, unless morphing itself was switched.
@@ -1744,28 +1816,11 @@ impl Live {
         live.repaint_dirty.set(false);
         let el = &host.el;
         let need_fill = !live.resolved.explicit && live.resolved.mode != "stroke";
-        let freeze_transition =
-            need_fill && el.get_attribute("data-slot").as_deref() != Some("sidebar");
         let transition = if need_fill {
             // The stylesheet hides a host's background while it has a `svg.v-morph`, so take that
             // class off to read it, with transitions off to read where the colour is heading.
             // Keep sidebar width/padding transitions running when its collapsed state toggles.
-            let saved = if freeze_transition {
-                let style = el.style();
-                let saved = (
-                    el.inline("transition-property"),
-                    style.get_property_priority("transition-property"),
-                );
-                #[cfg(feature = "morph-metrics")]
-                if saved.0 != "none" || saved.1 != "important" {
-                    crate::motion::metrics::record_layout_write();
-                }
-                let _ =
-                    style.set_property_with_priority("transition-property", "none", "important");
-                Some(saved)
-            } else {
-                None
-            };
+            let saved = freeze_transition_for_paint(el);
             #[cfg(feature = "morph-metrics")]
             if live.svg.class_list().contains("v-morph") {
                 crate::motion::metrics::record_layout_write();
@@ -1847,29 +1902,7 @@ impl Live {
             }
             el.style_to("--mfill", &next);
         }
-        if let Some((transition, priority)) = transition {
-            if transition.is_empty() {
-                #[cfg(feature = "morph-metrics")]
-                if !el.inline("transition-property").is_empty() {
-                    crate::motion::metrics::record_layout_write();
-                }
-                el.style_to("transition-property", "");
-            } else {
-                #[cfg(feature = "morph-metrics")]
-                {
-                    let current = el.inline("transition-property");
-                    let current_priority = el.style().get_property_priority("transition-property");
-                    if current != transition || current_priority != priority {
-                        crate::motion::metrics::record_layout_write();
-                    }
-                }
-                let _ = el.style().set_property_with_priority(
-                    "transition-property",
-                    &transition,
-                    &priority,
-                );
-            }
-        }
+        restore_transition_after_paint(el, transition);
         host.painted
             .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
         host.relevant_style.replace(relevant_style_text(el));
@@ -2638,6 +2671,21 @@ mod tests {
         assert!(!should_remeasure(
             true, 1000.0, false, false, false, false, false
         ));
+    }
+
+    #[test]
+    fn clear_recognizes_modern_zero_alpha_color_functions() {
+        assert!(clear(""));
+        assert!(clear("transparent"));
+        assert!(clear("rgba(0, 0, 0, 0)"));
+        assert!(clear("oklab(0 0 0 / 0)"));
+        assert!(clear("oklch(0.5 0.1 120 / 0)"));
+        assert!(clear("color(srgb 1 0 0 / 0.0)"));
+        assert!(clear("hsla(0, 0%, 0%, 0)"));
+        assert!(!clear("rgb(240, 164, 204)"));
+        assert!(!clear("oklab(0.360425 -0.00021 -0.00764)"));
+        assert!(!clear("oklab(0.966 -0.001 0 / 0.1)"));
+        assert!(!clear("rgba(0, 0, 0, 0.2)"));
     }
 
     #[test]

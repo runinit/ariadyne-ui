@@ -30,11 +30,15 @@ fn dialog_appearance(value: &str) -> DialogAppearance {
     }
 }
 
-fn navigation_menu_appearance(value: &str) -> NavigationMenuAppearance {
-    match value {
-        "directory" => NavigationMenuAppearance::Directory,
+fn navigation_menu_appearance(variant: &str, appearance: &str) -> NavigationMenuAppearance {
+    let raw = match variant {
+        "directory" | "shelf" | "compact" => variant,
+        _ => appearance,
+    };
+    match raw {
+        "shelf" => NavigationMenuAppearance::Shelf,
         "compact" => NavigationMenuAppearance::Compact,
-        _ => NavigationMenuAppearance::Shelf,
+        _ => NavigationMenuAppearance::Directory,
     }
 }
 
@@ -132,10 +136,16 @@ fn toggle_group_mode(value: &str) -> ToggleGroupMode {
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
     let wide = matches!(
         name,
-        "calendar" | "combobox" | "radio-group" | "select" | "slider" | "tabs"
+        "calendar" | "combobox" | "navigation-menu" | "radio-group" | "select" | "slider" | "tabs"
     );
     let max_width = if compact {
-        "22rem"
+        if name == "navigation-menu" {
+            "none"
+        } else {
+            "22rem"
+        }
+    } else if name == "navigation-menu" {
+        "none"
     } else if matches!(name, "tabs" | "slider" | "radio-group") {
         "32rem"
     } else {
@@ -163,7 +173,12 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "dropdown-menu" => rsx! { DropdownMenuDemo {} },
         "menubar" => rsx! { MenubarDemo {} },
         "navigation-menu" => {
-            rsx! { NavigationMenuDemo { appearance: navigation_menu_appearance(&config.appearance) } }
+            rsx! {
+                NavigationMenuDemo {
+                    appearance: navigation_menu_appearance(&config.variant, &config.appearance),
+                    compact,
+                }
+            }
         }
         "radio-group" => {
             rsx! { RadioGroupDemo { appearance: radio_group_appearance(&config.appearance), size: selector_size(&config.size), radius: config.radius } }
@@ -393,12 +408,12 @@ struct NavGroup {
 }
 
 #[component]
-fn NavigationMenuDemo(appearance: NavigationMenuAppearance) -> Element {
+fn NavigationMenuDemo(appearance: NavigationMenuAppearance, compact: bool) -> Element {
     let mut collection = use_signal(|| "Notes");
     const GROUPS: &[NavGroup] = &[
         NavGroup {
             name: "Collections",
-            icon: icons::BOOK_OPEN,
+            icon: icons::NOTEBOOK,
             heading: "Keep a thought close",
             description: "A place for the things you notice, imagine and want to revisit.",
             items: &[
@@ -428,9 +443,16 @@ fn NavigationMenuDemo(appearance: NavigationMenuAppearance) -> Element {
     } else {
         NavigationMenuOrientation::Horizontal
     };
+    let stage_style = if !compact && is_shelf {
+        "width:100%;min-height:420px;align-content:start"
+    } else if !compact && is_compact {
+        "width:100%;min-height:300px;align-content:start"
+    } else {
+        "width:100%"
+    };
 
     rsx! {
-        div { class: "v-navigation-example", style: "width:100%;max-width:640px",
+        div { class: "v-navigation-example", style: stage_style,
             NavigationMenu {
                 appearance: Some(appearance),
                 orientation: orientation,

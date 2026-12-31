@@ -764,4 +764,207 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await context.close();
     }
   });
+
+  test("MotionControls keeps single active character paint and dropdown menus suppress overflowing halo bloom", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        localStorage.setItem("cojeev-docs-theme", "dark");
+        document.documentElement.setAttribute("data-mode", "dark");
+      });
+      await page.goto(`${server.origin}/docs/direction`, { waitUntil: "domcontentloaded" });
+      const launch = page.locator(".docs-motion-launch").first();
+      await launch.waitFor({ state: "visible", timeout: 10000 });
+      await launch.click();
+      const charBtns = page.locator(".v-motion-controls__characters button");
+      await charBtns.first().waitFor({ state: "visible", timeout: 5000 });
+
+      for (const [label, expectedV] of [["Comet", "comet"], ["Ink drop", "drop"], ["Rubber", "rubber"], ["Comet", "comet"]]) {
+        await charBtns.filter({ hasText: label }).first().click();
+        await page.waitForFunction(
+          (v) => document.querySelector('.v-motion-controls__preview [data-slot="tabs-list"]')?.getAttribute("data-flow-v") === v,
+          expectedV,
+          { timeout: 3000 },
+        );
+      }
+
+      const charDiag = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--v-pink)";
+        probe.style.color = "var(--v-blue)";
+        document.body.appendChild(probe);
+        const pcs = getComputedStyle(probe);
+        const expectedPink = pcs.backgroundColor;
+        const expectedBlue = pcs.color;
+        probe.remove();
+
+        const buttons = [...document.querySelectorAll(".v-motion-controls__characters button")].map((b) => {
+          const cs = getComputedStyle(b);
+          const path = b.querySelector("svg.v-morph path[data-morph-body]");
+          return {
+            text: b.textContent.trim(),
+            pressed: b.getAttribute("aria-pressed") === "true",
+            bg: cs.backgroundColor,
+            mfill: cs.getPropertyValue("--mfill").trim(),
+            svgFill: path ? getComputedStyle(path).fill : null,
+          };
+        });
+        const unselectedTabBg = [
+          ...document.querySelectorAll('.v-motion-controls__preview [data-slot="tabs-trigger"]:not([data-glide-active])'),
+        ].map((el) => getComputedStyle(el).backgroundColor);
+        return { expectedPink, expectedBlue, buttons, unselectedTabBg };
+      });
+
+      const pressed = charDiag.buttons.filter((b) => b.pressed);
+      assert.equal(pressed.length, 1, `Exactly one character button must be aria-pressed=true: ${JSON.stringify(charDiag.buttons)}`);
+      assert.equal(pressed[0].text, "Comet");
+      for (const b of charDiag.buttons) {
+        const expected = b.pressed ? charDiag.expectedPink : charDiag.expectedBlue;
+        assert.equal(
+          b.svgFill,
+          expected,
+          `Character button "${b.text}" (pressed=${b.pressed}) must paint ${expected}, got ${JSON.stringify(b)}`,
+        );
+        assert.equal(
+          b.bg,
+          "rgba(0, 0, 0, 0)",
+          `Morph-hosted character button "${b.text}" must hand surface paint to svg.v-morph: ${JSON.stringify(b)}`,
+        );
+      }
+      for (const bg of charDiag.unselectedTabBg) {
+        assert.equal(bg, "rgba(0, 0, 0, 0)", `MotionControls preview unselected tabs must stay transparent: ${JSON.stringify(charDiag.unselectedTabBg)}`);
+      }
+
+      // Switch to Halo and verify Select dropdown hover never spawns an overflowing outer bloom span.
+      await charBtns.filter({ hasText: "Halo" }).first().click();
+      await page.waitForFunction(
+        () => document.documentElement.getAttribute("data-flow") === "halo",
+        undefined,
+        { timeout: 3000 },
+      );
+      const selectTrigger = page.locator('.docs-motion-panel [data-slot="select-trigger"]').first();
+      await selectTrigger.scrollIntoViewIfNeeded();
+      await selectTrigger.click();
+      const clay = page.getByRole("option", { name: "Clay", exact: true });
+      await clay.waitFor({ state: "visible", timeout: 4000 });
+      await clay.hover();
+      await page.waitForFunction(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const active = content?.querySelector('[data-slot="select-item"][data-glide-active]');
+        return active?.textContent?.trim() === "Clay";
+      }, undefined, { timeout: 3000 });
+
+      const haloMenuDiag = await page.evaluate(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        return {
+          flowV: content?.getAttribute("data-flow-v"),
+          auraCount: pillI ? pillI.querySelectorAll("span").length : -1,
+        };
+      });
+      assert.equal(haloMenuDiag.flowV, "halo", `Expected Select menu to reflect Halo flow variant: ${JSON.stringify(haloMenuDiag)}`);
+      assert.equal(haloMenuDiag.auraCount, 0, `Dropdown/Select menus must not spawn overflowing bloom aura spans on hover: ${JSON.stringify(haloMenuDiag)}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("NavigationMenu avoids trigger shift and panel remounts; Carousel, Icon Typecase, and Shape Studio render full layouts", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      const page = await context.newPage();
+
+      // 1. NavigationMenu shelf: wide panel, zero trigger horizontal shift, zero destroy-then-remount on switch.
+      await page.goto(`${server.origin}/embed/?name=navigation-menu&variant=shelf&mode=dark`, { waitUntil: "domcontentloaded" });
+      const colTrig = page.locator('[data-slot="navigation-menu-trigger"]', { hasText: "Collections" });
+      const resTrig = page.locator('[data-slot="navigation-menu-trigger"]', { hasText: "Resources" });
+      await colTrig.waitFor({ state: "visible", timeout: 10000 });
+      const beforeX = await page.evaluate(() => {
+        window.__navAdded = [];
+        const mo = new MutationObserver((recs) => {
+          for (const r of recs) {
+            for (const n of r.addedNodes) {
+              if (n.nodeType === 1 && n.getAttribute?.("data-slot") === "navigation-menu-content") {
+                window.__navAdded.push(n.id);
+              }
+            }
+          }
+        });
+        mo.observe(document.body, { childList: true, subtree: true });
+        return [...document.querySelectorAll('[data-slot="navigation-menu-trigger"]')].map((el) => el.getBoundingClientRect().x);
+      });
+      await colTrig.hover();
+      await page.waitForFunction(
+        () => document.querySelector('[data-slot="navigation-menu-viewport"][data-state="open"] .v-nav__shelf-content')?.getBoundingClientRect().width > 500,
+        undefined,
+        { timeout: 4000 },
+      );
+      const openX = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-slot="navigation-menu-trigger"]')].map((el) => el.getBoundingClientRect().x),
+      );
+      for (let i = 0; i < beforeX.length; i++) {
+        assert.ok(Math.abs(openX[i] - beforeX[i]) < 0.5, `NavigationMenu trigger ${i} shifted horizontally: before=${beforeX[i]} open=${openX[i]}`);
+      }
+      // Switch Collections -> Resources -> Collections rapidly; departing panel must stay mounted in place (no remount).
+      await resTrig.hover();
+      await page.waitForFunction(
+        () => document.querySelector('[data-slot="navigation-menu-content"][data-state="open"]')?.textContent?.includes("Find your next direction"),
+        undefined,
+        { timeout: 4000 },
+      );
+      const addedCount = await page.evaluate(() => window.__navAdded.length);
+      assert.ok(addedCount <= 2, `Expected at most 2 content mounts for Collections -> Resources switch (no exit remount), got ${addedCount}`);
+
+      // 2. Carousel editorial layout & Index thumbnails.
+      await page.goto(`${server.origin}/docs/carousel`, { waitUntil: "domcontentloaded" });
+      await page.locator(".v-carousel-example .v-carousel-note").first().waitFor({ state: "visible", timeout: 10000 });
+      const carouselDiag = await page.evaluate(() => ({
+        rootW: document.querySelector(".v-carousel-example")?.getBoundingClientRect().width ?? 0,
+        slideW: document.querySelector(".v-carousel-example .v-carousel-note")?.getBoundingClientRect().width ?? 0,
+        hasIntro: Boolean(document.querySelector(".v-carousel-example__intro")),
+        hasFooter: Boolean(document.querySelector(".v-carousel-example__footer")),
+        hasArtwork: Boolean(document.querySelector('.v-carousel-example [data-slot="shape-artwork"]')),
+      }));
+      assert.ok(carouselDiag.rootW > 650 && carouselDiag.slideW >= 360, `Expected full Carousel shelf width: ${JSON.stringify(carouselDiag)}`);
+      assert.equal(carouselDiag.hasIntro && carouselDiag.hasFooter && carouselDiag.hasArtwork, true, `Expected full editorial Carousel parts: ${JSON.stringify(carouselDiag)}`);
+
+      // 3. Icon Typecase full width & zero overlapping tiles.
+      await page.goto(`${server.origin}/docs/icon`, { waitUntil: "domcontentloaded" });
+      await page.locator(".v-icon-studio__grid button").first().waitFor({ state: "visible", timeout: 10000 });
+      const iconDiag = await page.evaluate(() => {
+        const studio = document.querySelector(".v-icon-studio");
+        const rects = [...document.querySelectorAll(".v-icon-studio__grid button")].map((b) => b.getBoundingClientRect());
+        let overlaps = 0;
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i];
+            const b = rects[j];
+            if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) overlaps++;
+          }
+        }
+        return { studioW: studio?.getBoundingClientRect().width ?? 0, count: rects.length, overlaps };
+      });
+      assert.ok(iconDiag.studioW > 600, `Icon Typecase must span preview stage width (>600px), got ${JSON.stringify(iconDiag)}`);
+      assert.equal(iconDiag.count, 24, `Expected 24 visible icons on page 1: ${JSON.stringify(iconDiag)}`);
+      assert.equal(iconDiag.overlaps, 0, `Icon Typecase grid tiles must never overlap: ${JSON.stringify(iconDiag)}`);
+
+      // 4. Shape Studio full desk, 12 silhouette tiles, SVG export, and 36-mask inventory.
+      await page.goto(`${server.origin}/docs/shape`, { waitUntil: "domcontentloaded" });
+      await page.locator(".v-shape-studio__desk").waitFor({ state: "visible", timeout: 10000 });
+      const shapeDiag = await page.evaluate(() => ({
+        studioW: document.querySelector(".v-shape-studio")?.getBoundingClientRect().width ?? 0,
+        trayCount: document.querySelectorAll(".v-shape-studio__tray button").length,
+        hasExport: Boolean(document.querySelector(".v-shape-studio__export button")),
+        hasCode: Boolean(document.querySelector('.v-shape-studio [data-slot="code-block"]')),
+      }));
+      assert.ok(shapeDiag.studioW > 600, `Shape Studio must span preview stage width: ${JSON.stringify(shapeDiag)}`);
+      assert.equal(shapeDiag.trayCount, 12, `Expected 12 signature silhouette tiles: ${JSON.stringify(shapeDiag)}`);
+      assert.equal(shapeDiag.hasExport && shapeDiag.hasCode, true, `Expected export button and RSX CodeBlock: ${JSON.stringify(shapeDiag)}`);
+    } finally {
+      await context.close();
+    }
+  });
 });

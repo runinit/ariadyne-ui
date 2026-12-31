@@ -6404,8 +6404,9 @@ div[data-slot="field-group"] {
 [data-stable-hit].v-btn { transform:none; }
 /* Hand paint to the mounted contour on filled buttons so inward press, wobble and reach
    deformation show through. Without the SVG (SSR, Motion Off, ghost, outline, disabled),
-   ordinary CSS stays. */
-:scope .v-btn[data-slot="button"]:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph) {
+   ordinary CSS stays. Match dark-mode default specificity so dark filled buttons hand paint
+   to `svg.v-morph` cleanly as well. */
+:scope[data-mode] .v-btn[data-slot="button"][data-morph].v-morph-host:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph), :scope .v-btn[data-slot="button"][data-morph].v-morph-host.v-morph-live:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph) {
   background: transparent;
   box-shadow: none;
 }
@@ -7455,6 +7456,7 @@ div[data-slot="field-group"] {
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* deviates: declare explicit width: 100% on .v-icon-studio so inline-size container queries do not collapse inside flex preview stages. */
 /* Icon primitive state and contextual geometry. */
 .v-icon:where([data-slot]).-sm {
   width: var(--icon-sm);
@@ -7618,6 +7620,7 @@ div[data-slot="field-group"] {
 .v-icon-studio {
   display: grid;
   gap: var(--s-6);
+  width: 100%;
   min-width: 0;
   padding: var(--s-5);
   container-type: inline-size;
@@ -15740,6 +15743,19 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   background: color-mix(in oklab, var(--v-text) 10%, transparent);
 }
 }
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* MotionControls preview drops unselected tab fills so the travelling surface, trail,
+   and landing glow stay unobstructed across all nine characters. */
+.v-motion-controls
+  .v-motion-controls__preview
+  .v-tabs[data-flow-owned].v-glide.-pills
+  > .v-tab:not([data-glide-active]), .v-motion-controls
+  .v-motion-controls__preview
+  .v-tabs[data-flow-owned].v-glide.-pills
+  > .v-tab:not([data-glide-active]):hover {
+  background: transparent;
+}
+}
 
 /* Delay the active label's contrast flip slightly so destination text does not disappear against
    the canvas before the travelling pill reaches it. */
@@ -16104,6 +16120,10 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-flow-owned].v-glide[data-flow-v="comet"] > .v-glide__trail {
   display: block;
+}
+:is(.v-menu, .v-cmd__list, [role="menu"], [role="listbox"])[data-flow-owned].v-glide[data-flow-v="comet"]
+  > .v-glide__trail {
+  display: none;
 }
 [data-flow-owned].v-glide[data-flow-v="comet"] > .v-glide__pill {
   transition:

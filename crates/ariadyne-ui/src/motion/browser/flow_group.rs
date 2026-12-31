@@ -411,7 +411,7 @@ struct Landing {
 }
 
 impl Landing {
-    fn new(el: &HtmlElement, variant: FlowVariant, horizontal: bool) -> Self {
+    fn new(el: &HtmlElement, variant: FlowVariant, horizontal: bool, allow_bloom: bool) -> Self {
         use FlowVariant::*;
         let flow = store::settings().flow;
         // Only these characters offer an intensity; the rest land at their authored strength.
@@ -461,7 +461,7 @@ impl Landing {
         lane.to(1.0, paced(spring::EXPRESSIVE, flow.speed), move || {
             done.style_to("transform", &original);
         });
-        let blooms = matches!(variant, Ripple | Halo) && intensity > 0.0;
+        let blooms = allow_bloom && matches!(variant, Ripple | Halo) && intensity > 0.0;
         Self {
             _lane: lane,
             bloom: blooms
@@ -482,6 +482,24 @@ impl Drop for Landing {
     }
 }
 
+/// Computes bounded `(scale_x, scale_y)` factors so the outer bloom stays within ~12px per edge
+/// on wide rows (e.g. sidebar items or wide tabs) while matching `1 + 0.3 * intensity` on compact pills.
+fn bloom_target_scale(width: f64, height: f64, intensity: f64) -> (f64, f64) {
+    let max_expand = 24.0 * intensity;
+    let cap = 0.3 * intensity;
+    let dx = if width > 1.0 {
+        (max_expand / width).min(cap)
+    } else {
+        cap
+    };
+    let dy = if height > 1.0 {
+        (max_expand / height).min(cap)
+    } else {
+        cap
+    };
+    (1.0 + dx, 1.0 + dy)
+}
+
 /// A ring or glow that opens outwards. Intensity sizes it.
 fn bloom(
     el: &HtmlElement,
@@ -494,6 +512,8 @@ fn bloom(
         .ok()?
         .dyn_into()
         .ok()?;
+    let rect = el.get_bounding_client_rect();
+    let (sx, sy) = bloom_target_scale(rect.width(), rect.height(), intensity);
     let shadow = if ring {
         format!("inset 0 0 0 {}px", 1.0 + intensity)
     } else {
@@ -508,7 +528,11 @@ fn bloom(
     let lane = LiveLane::new(0.0, move |progress| {
         painted.style_to(
             "transform",
-            &format!("scale({})", 1.0 + 0.3 * intensity * progress),
+            &format!(
+                "scale({}, {})",
+                1.0 + (sx - 1.0) * progress,
+                1.0 + (sy - 1.0) * progress
+            ),
         );
         painted.style_to("opacity", &(0.6 * (1.0 - progress)).to_string());
     });
@@ -1204,7 +1228,12 @@ impl Group {
 
     fn paint(&self, place: &Place, immediate: bool) {
         let speed = store::settings().flow.speed;
-        let transition = travel(flow::variant(&self.el), speed);
+        let variant = if self.is_menu {
+            FlowVariant::Glide
+        } else {
+            flow::variant(&self.el)
+        };
+        let transition = travel(variant, speed);
         let immediate = immediate || self.quiet();
         self.glide.paint(place, immediate, transition, speed);
         self.trail
@@ -1245,6 +1274,9 @@ impl Group {
     }
 
     fn land(&self) {
+        if self.is_menu {
+            return;
+        }
         let variant = self
             .el
             .get_attribute("data-flow-v")
@@ -1258,7 +1290,7 @@ impl Group {
         let face = self.layers[0].first_element_child();
         self.landing.replace(
             face.and_then(|face| face.dyn_into().ok())
-                .map(|face| Landing::new(&face, variant, horizontal)),
+                .map(|face| Landing::new(&face, variant, horizontal, true)),
         );
     }
 
@@ -1351,12 +1383,17 @@ impl Group {
             return;
         }
         // A change of selection always travels, whatever noticed it.
+        // Menus track ephemeral pointer/keyboard highlight (like sidebar hover), so keep
+        // their movement a clean glide without phased distortion or outer bloom.
         let animate = true;
-        let variant = self
-            .el
-            .get_attribute("data-flow-v")
-            .and_then(|v| FlowVariant::parse(&v))
-            .unwrap_or(FlowVariant::Glide);
+        let variant = if self.is_menu {
+            FlowVariant::Glide
+        } else {
+            self.el
+                .get_attribute("data-flow-v")
+                .and_then(|v| FlowVariant::parse(&v))
+                .unwrap_or(FlowVariant::Glide)
+        };
         use FlowVariant::{Drop, Off, Rubber, Stretch};
         // A journey in phases starts from what is on screen now, not from where the last one led.
         let origin = if animate
@@ -1427,9 +1464,21 @@ impl Group {
 #[cfg(test)]
 mod tests {
     use super::{
-        Place, format_milli, resolve_item_radius, style_diff_affects_inherited_surface,
-        style_diff_is_engine_only,
+        Place, bloom_target_scale, format_milli, resolve_item_radius,
+        style_diff_affects_inherited_surface, style_diff_is_engine_only,
     };
+
+    #[test]
+    fn bloom_scale_caps_horizontal_expansion_on_wide_rows() {
+        // Wide menu/sidebar row: stays within ~12px per side instead of expanding +56px.
+        let (sx, sy) = bloom_target_scale(374.0, 44.0, 1.0);
+        assert!((sx - 1.0) * 374.0 <= 24.5);
+        assert!((sy - 1.3).abs() < 1e-9);
+        // Compact pill matches 1 + 0.3 * intensity on both axes.
+        let (cx, cy) = bloom_target_scale(60.0, 40.0, 1.0);
+        assert!((cx - 1.3).abs() < 1e-9);
+        assert!((cy - 1.3).abs() < 1e-9);
+    }
 
     #[test]
     fn format_milli_matches_rounded_thousandths() {

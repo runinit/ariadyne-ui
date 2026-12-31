@@ -4,14 +4,15 @@ mod sculpture_studio;
 use super::EmbedConfig;
 use ariadyne_ui::Slot;
 use ariadyne_ui::ui::{
-    Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleContent,
-    CollapsibleTrigger, ContourField, Dialog, DialogClose, DialogContent, DialogDescription,
-    DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DitherPattern, FieldTone, GlyphForm,
-    GlyphSet, GlyphTone, Icon, IconSize, InkTreatment, Label, OrganismAssembly, OrganismKind,
-    PigmentField, PortalField, PortalSize, Preview, PreviewBackgroundVariant, SceneShape,
-    SculptureMaterial, SculptureStudio, Select, SelectContent, SelectItem, SelectTrigger,
-    SelectValue, Shape, ShapeArtwork, ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette,
-    SignatureShape, Slider, SliderThumbLabel, Switch, icons,
+    Button, ButtonSize, ButtonVariant, CodeBlock, Collapsible, CollapsibleAppearance,
+    CollapsibleContent, CollapsibleTrigger, ContourField, Dialog, DialogClose, DialogContent,
+    DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DitherPattern,
+    FieldTone, GlyphForm, GlyphSet, GlyphTone, Icon, IconSize, InkTreatment, Label,
+    OrganismAssembly, OrganismKind, PigmentField, PortalField, PortalSize, Preview,
+    PreviewBackgroundVariant, SceneShape, SculptureMaterial, SculptureStudio, Select,
+    SelectContent, SelectItem, SelectTrigger, SelectValue, Shape, ShapeArtwork,
+    ShapeArtworkOptions, ShapeArtworkTone, ShapeName, ShapeScene, ShapeScenePalette,
+    SignatureShape, Slider, SliderThumbLabel, Switch, icons, shape_artwork_code,
 };
 use dioxus::prelude::*;
 
@@ -403,32 +404,6 @@ fn shape_label(shape: SignatureShape) -> &'static str {
         .map_or("Daisy", |(_, _, label)| *label)
 }
 
-fn shape_variant_code(shape: SignatureShape) -> &'static str {
-    match shape {
-        SignatureShape::Daisy12 => "SignatureShape::Daisy12",
-        SignatureShape::Petal7 => "SignatureShape::Petal7",
-        SignatureShape::Aster9 => "SignatureShape::Aster9",
-        SignatureShape::Sunburst24 => "SignatureShape::Sunburst24",
-        SignatureShape::CloverSoft => "SignatureShape::CloverSoft",
-        SignatureShape::Cloud3 => "SignatureShape::Cloud3",
-        SignatureShape::PebbleSoft => "SignatureShape::PebbleSoft",
-        SignatureShape::PebbleTall => "SignatureShape::PebbleTall",
-        SignatureShape::RibbonSoft => "SignatureShape::RibbonSoft",
-        SignatureShape::ScallopedSquare => "SignatureShape::ScallopedSquare",
-        SignatureShape::Cushion => "SignatureShape::Cushion",
-        SignatureShape::SeedWing => "SignatureShape::SeedWing",
-    }
-}
-
-fn tone_variant_code(tone: ShapeArtworkTone) -> &'static str {
-    match tone {
-        ShapeArtworkTone::Pink => "ShapeArtworkTone::Pink",
-        ShapeArtworkTone::Blue => "ShapeArtworkTone::Blue",
-        ShapeArtworkTone::Olive => "ShapeArtworkTone::Olive",
-        ShapeArtworkTone::Yellow => "ShapeArtworkTone::Yellow",
-    }
-}
-
 #[component]
 fn StudioSlider(
     label: &'static str,
@@ -494,41 +469,22 @@ fn ShapeStudioWidget() -> Element {
         target()
     };
 
-    let mut rsx_code = format!(
-        "rsx! {{\n    ShapeArtwork {{\n        name: {},\n        tone: {},\n",
-        shape_variant_code(current),
-        tone_variant_code(current_tone),
-    );
-    if rotation().round() as i32 != 0 {
-        rsx_code.push_str(&format!("        rotation: {:.0}.0,\n", rotation().round()));
-    }
-    if !filled() {
-        rsx_code.push_str("        filled: false,\n");
-    }
-    if !shadow() {
-        rsx_code.push_str("        shadow: false,\n");
-    } else if shadow_angle().round() as i32 != 45 {
-        rsx_code.push_str(&format!(
-            "        shadow_angle: {:.0}.0,\n",
-            shadow_angle().round()
-        ));
-    }
-    if !echo() {
-        rsx_code.push_str("        echo: false,\n");
-    } else if echo_angle().round() as i32 != -18 {
-        rsx_code.push_str(&format!(
-            "        echo_angle: {:.0}.0,\n",
-            echo_angle().round()
-        ));
-    }
-    if ambient() {
-        rsx_code.push_str(&format!(
-            "        ambient: true,\n        morph_to: Some({}),\n        morph_duration: {:.0}.0,\n",
-            shape_variant_code(morph_to),
-            duration().round(),
-        ));
-    }
-    rsx_code.push_str("    }\n}");
+    let options = ShapeArtworkOptions {
+        name: current,
+        tone: current_tone,
+        rotation: rotation(),
+        filled: filled(),
+        shadow: shadow(),
+        shadow_angle: shadow_angle(),
+        echo: echo(),
+        echo_angle: echo_angle(),
+        label: Some(format!("{} artwork", shape_label(current))),
+        ambient: ambient(),
+        morph_to: ambient().then_some(morph_to),
+        morph_duration: duration(),
+        motion_delay: 0.0,
+    };
+    let rsx_code = shape_artwork_code(&options);
 
     rsx! {
         section {
@@ -682,7 +638,7 @@ fn ShapeStudioWidget() -> Element {
                     }
                 }
             }
-            Collapsible {
+            Collapsible { appearance: Some(CollapsibleAppearance::Inline),
                 CollapsibleTrigger { "Layer & motion details" }
                 CollapsibleContent {
                     div { class: "v-shape-studio__details",

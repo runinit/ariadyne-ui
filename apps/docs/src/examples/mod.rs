@@ -7,6 +7,7 @@ mod batch_c;
 mod batch_d;
 mod blocks;
 mod extensions;
+mod icon_typecase;
 mod phase3_overlays;
 mod phase4_content_a;
 mod phase4_content_b;
@@ -15,6 +16,7 @@ mod phase6_effects;
 mod phase7_webgl;
 #[path = "../../../docs-embed/src/routing.rs"]
 mod routing;
+mod shape_studio;
 
 use crate::preview::PreviewConfig;
 use dioxus::prelude::*;
