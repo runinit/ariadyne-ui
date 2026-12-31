@@ -15,7 +15,7 @@
 //! `--ctl-md: 40px` before Framer Motion writes the inline `44px` dimensions.
 
 pub use super::assembly_part::AssemblyPartFrame;
-use super::assembly_part::{AssemblyPoseTable, OrganismKind as GeometryKind};
+use super::assembly_part::{AssemblyPartProps, AssemblyPoseTable, OrganismKind as GeometryKind};
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
@@ -32,14 +32,14 @@ use crate::{
     },
     ui::{
         AnimatedIcon, AssemblyContour, AssemblyGeometryOptions, AssemblyPart, AssemblyPartId,
-        AssemblyPartTone, AssemblyRect, Avatar, AvatarFallback, AvatarVariant, Badge, BadgeVariant,
-        Bubble, BubbleContent, BubbleContentVariant, BubbleRow, BubbleRowVariant, Button,
-        ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardTitle,
-        CardVariant, Icon, IconButton, IconButtonSize, IconButtonVariant, IconData, IconMotion,
-        IconSize, InputGroup, InputGroupButton, InputGroupInput, Item, ItemContent,
-        ItemDescription, ItemTitle, ItemVariant, MessageScroller, Meta, MotionPresence,
-        MotionSurface, PresencePreset, Progress, ScrollAreaType, Shape, ShapeName,
-        floating_contour, icons, organism_geometry,
+        AssemblyPartTone, Avatar, AvatarFallback, AvatarVariant, Badge, BadgeVariant, Bubble,
+        BubbleContent, BubbleContentVariant, BubbleRow, BubbleRowVariant, Button, ButtonSize,
+        ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardTitle, CardVariant,
+        Icon, IconButton, IconButtonSize, IconButtonVariant, IconData, IconMotion, IconSize,
+        InputGroup, InputGroupButton, InputGroupInput, Item, ItemContent, ItemDescription,
+        ItemTitle, ItemVariant, MessageScroller, Meta, MotionPresence, MotionSurface,
+        PresencePreset, Progress, ScrollAreaType, Shape, ShapeName, floating_contour, icons,
+        organism_geometry,
     },
 };
 use dioxus::prelude::*;
@@ -1737,21 +1737,6 @@ pub fn OrganismComposition(
         });
     });
 
-    let part_meta = |id: AssemblyPartId| -> Option<(
-        AssemblyRect,
-        Option<AssemblyRect>,
-        usize,
-        bool,
-        AssemblyPartTone,
-    )> {
-        let rect = *geometry.get(id)?;
-        let from = (!quiet).then(|| origins.get(id).copied()).flatten();
-        let idx = ids.iter().position(|part_id| *part_id == id).unwrap_or(0);
-        let ready = !scattered && settled;
-        let tone = TONES[idx % TONES.len()];
-        Some((rect, from, idx, ready, tone))
-    };
-
     let make_on_rest = |id: AssemblyPartId| {
         let key = id.to_string();
         move |()| {
@@ -1798,35 +1783,55 @@ pub fn OrganismComposition(
         }
     };
 
-    let contour_for = |id: AssemblyPartId| -> AssemblyContour {
-        if scattered {
-            floating_contour(&id.to_string())
+    let floating_now = scattered && stage_active();
+    let immediate_now = quiet || !stage_active();
+    let part_props = |id: AssemblyPartId| {
+        let rect = *geometry.get(id)?;
+        let from = (!quiet).then(|| origins.get(id).copied()).flatten();
+        let idx = ids.iter().position(|part_id| *part_id == id).unwrap_or(0);
+        let identity = id.to_string();
+        let initial = floating_contour(&identity);
+        let contour = if scattered {
+            initial
         } else if id == AssemblyPartId::Avatar {
             AssemblyContour::Circle
         } else {
             AssemblyContour::Rounded
-        }
-    };
-
-    let radius_for = |id: AssemblyPartId| -> f64 {
-        if matches!(id, AssemblyPartId::Badge | AssemblyPartId::Composer) {
+        };
+        let radius = if matches!(id, AssemblyPartId::Badge | AssemblyPartId::Composer) {
             24.0
         } else {
             18.0
-        }
+        };
+        let decorative = matches!(id, AssemblyPartId::Cover | AssemblyPartId::Surface);
+        Some(
+            AssemblyPartProps::builder()
+                .identity(identity)
+                .transition_key(version.to_string())
+                .rect(rect)
+                .from(from)
+                .from_contour(initial)
+                .contour(contour)
+                .radius(radius)
+                .tone(TONES[idx % TONES.len()])
+                .delay(if scattered { 0.0 } else { idx as f64 * 0.035 })
+                .reveal(visible)
+                .interactive(visible && !decorative)
+                .release(visible)
+                .floating(floating_now)
+                .immediate(immediate_now)
+                .on_rest(make_on_rest(id)),
+        )
     };
-
-    let delay_for = |idx: usize| -> f64 { if scattered { 0.0 } else { idx as f64 * 0.035 } };
 
     let send_confirmed = kind == OrganismKind::Chat
         && current_state.notice_kind == Some(OrganismKind::Chat)
         && current_state.notice == "Message added to this page.";
 
     let render_composer = || -> Element {
-        let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Composer) else {
+        let Some(part) = part_props(AssemblyPartId::Composer) else {
             return VNode::empty();
         };
-        let id = AssemblyPartId::Composer;
         let is_profile = kind == OrganismKind::Profile;
         let draft_value = current_state.draft.clone();
         let send_disabled = draft_value.trim().is_empty();
@@ -1845,27 +1850,10 @@ pub fn OrganismComposition(
         } else {
             "Send message"
         };
-        let floating = scattered && stage_active();
-        let immediate = quiet || !stage_active();
 
         rsx! {
             AssemblyPart {
-                identity: id.to_string(),
-                transition_key: version.to_string(),
-                rect,
-                from,
-                from_contour: floating_contour(&id.to_string()),
-                contour: contour_for(id),
-                radius: radius_for(id),
-                tone,
-                delay: delay_for(idx),
-                reveal: ready,
-                interactive: ready,
-                release: ready,
-                floating,
-                immediate,
-                on_rest: make_on_rest(id),
-                r#as: move |slot: Slot| {
+                ..part.r#as(move |slot: Slot| {
                     rsx! {
                         InputGroup {
                             class: "v-organism__composer",
@@ -1873,88 +1861,70 @@ pub fn OrganismComposition(
                             {slot.children}
                         }
                     }
-                },
-                InputGroupInput {
-                    class: "v-assembly-content",
-                    "aria-label": aria_label,
-                    placeholder,
-                    value: draft_value,
-                    attributes: attributes!(input {
-                        onmounted: move |event: MountedEvent| {
-                            if !BROWSER {
-                                return;
+                }).children(rsx! {
+                    InputGroupInput {
+                        class: "v-assembly-content",
+                        "aria-label": aria_label,
+                        placeholder,
+                        value: draft_value,
+                        attributes: attributes!(input {
+                            onmounted: move |event: MountedEvent| {
+                                if !BROWSER {
+                                    return;
+                                }
+                                let el = event
+                                    .data()
+                                    .downcast::<web_sys::Element>()
+                                    .map(|node| node.clone().unchecked_into::<HtmlElement>());
+                                composer_input.set(el);
+                            },
+                        }),
+                        oninput: move |event: FormEvent| {
+                            let mut next = latest_state.peek().clone();
+                            next.draft = event.value();
+                            if *latest_kind.peek() == OrganismKind::Chat {
+                                next.notice.clear();
                             }
-                            let el = event
-                                .data()
-                                .downcast::<web_sys::Element>()
-                                .map(|node| node.clone().unchecked_into::<HtmlElement>());
-                            composer_input.set(el);
+                            apply_state.call(next);
                         },
-                    }),
-                    oninput: move |event: FormEvent| {
-                        let mut next = latest_state.peek().clone();
-                        next.draft = event.value();
-                        if *latest_kind.peek() == OrganismKind::Chat {
-                            next.notice.clear();
-                        }
-                        apply_state.call(next);
-                    },
-                    onkeydown: move |event: KeyboardEvent| {
-                        if event.key() == Key::Enter && !event.is_composing() {
-                            event.prevent_default();
-                            send_message.call(());
-                        }
-                    },
-                }
-                InputGroupButton {
-                    class: "v-assembly-content",
-                    "aria-label": button_label,
-                    disabled: send_disabled,
-                    onclick: move |_| send_message.call(()),
-                    if kind == OrganismKind::Chat {
-                        AnimatedIcon {
-                            icon: if send_confirmed {
-                                icons::CHECK
-                            } else {
-                                icons::ARROW_UP
-                            },
-                            preset: if send_confirmed {
-                                IconMotion::Validation
-                            } else {
-                                IconMotion::Draw
-                            },
-                        }
-                    } else {
-                        Icon { icon: icons::ARROW_UP }
+                        onkeydown: move |event: KeyboardEvent| {
+                            if event.key() == Key::Enter && !event.is_composing() {
+                                event.prevent_default();
+                                send_message.call(());
+                            }
+                        },
                     }
-                }
+                    InputGroupButton {
+                        class: "v-assembly-content",
+                        "aria-label": button_label,
+                        disabled: send_disabled,
+                        onclick: move |_| send_message.call(()),
+                        if kind == OrganismKind::Chat {
+                            AnimatedIcon {
+                                icon: if send_confirmed {
+                                    icons::CHECK
+                                } else {
+                                    icons::ARROW_UP
+                                },
+                                preset: if send_confirmed {
+                                    IconMotion::Validation
+                                } else {
+                                    IconMotion::Draw
+                                },
+                            }
+                        } else {
+                            Icon { icon: icons::ARROW_UP }
+                        }
+                    }
+                }).build()
             }
         }
     };
 
-    let floating_now = scattered && stage_active();
-    let immediate_now = quiet || !stage_active();
-
-    let surface_part = part_meta(AssemblyPartId::Surface).map(|(rect, from, idx, ready, tone)| {
-        let id = AssemblyPartId::Surface;
+    let surface_part = part_props(AssemblyPartId::Surface).map(|part| {
         rsx! {
             AssemblyPart {
-                identity: id.to_string(),
-                transition_key: version.to_string(),
-                rect,
-                from,
-                from_contour: floating_contour(&id.to_string()),
-                contour: contour_for(id),
-                radius: radius_for(id),
-                tone,
-                delay: delay_for(idx),
-                reveal: ready,
-                interactive: false,
-                release: ready,
-                floating: floating_now,
-                immediate: immediate_now,
-                on_rest: make_on_rest(id),
-                r#as: move |slot: Slot| {
+                ..part.r#as(move |slot: Slot| {
                     rsx! {
                         Card {
                             class: "v-organism__surface",
@@ -1963,7 +1933,7 @@ pub fn OrganismComposition(
                             {slot.children}
                         }
                     }
-                },
+                }).children(VNode::empty()).build()
             }
         }
     });
@@ -1999,24 +1969,9 @@ pub fn OrganismComposition(
 
             match kind {
                 OrganismKind::Profile => rsx! {
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Cover) {
+                    if let Some(part) = part_props(AssemblyPartId::Cover) {
                         AssemblyPart {
-                            identity: "cover",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("cover"),
-                            contour: contour_for(AssemblyPartId::Cover),
-                            radius: radius_for(AssemblyPartId::Cover),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: false,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Cover),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 Card {
                                     variant: CardVariant::Blue,
                                     class: "v-organism__cover",
@@ -2024,157 +1979,87 @@ pub fn OrganismComposition(
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            CardContent { class: "v-assembly-content v-organism__cover-art",
-                                Shape { name: ShapeName::Daisy12 }
-                                Shape { name: ShapeName::RibbonSoft }
-                                Shape { name: ShapeName::CloverSoft }
-                            }
+                            }).children(rsx! {
+                                CardContent { class: "v-assembly-content v-organism__cover-art",
+                                    Shape { name: ShapeName::Daisy12 }
+                                    Shape { name: ShapeName::RibbonSoft }
+                                    Shape { name: ShapeName::CloverSoft }
+                                }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Avatar) {
+                    if let Some(part) = part_props(AssemblyPartId::Avatar) {
                         AssemblyPart {
-                            identity: "avatar",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("avatar"),
-                            contour: contour_for(AssemblyPartId::Avatar),
-                            radius: radius_for(AssemblyPartId::Avatar),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Avatar),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 Avatar {
                                     variant: AvatarVariant::Yellow,
                                     class: "v-organism__avatar",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            AvatarFallback { class: "v-assembly-content", "{initials}" }
+                            }).children(rsx! {
+                                AvatarFallback { class: "v-assembly-content", "{initials}" }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Badge) {
+                    if let Some(part) = part_props(AssemblyPartId::Badge) {
                         AssemblyPart {
-                            identity: "badge",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("badge"),
-                            contour: contour_for(AssemblyPartId::Badge),
-                            radius: radius_for(AssemblyPartId::Badge),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Badge),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 Badge {
                                     variant: BadgeVariant::Olive,
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            span { class: "v-assembly-content", "Independent" }
+                            }).children(rsx! {
+                                span { class: "v-assembly-content", "Independent" }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                    if let Some(part) = part_props(AssemblyPartId::Identity) {
                         AssemblyPart {
-                            identity: "identity",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("identity"),
-                            contour: contour_for(AssemblyPartId::Identity),
-                            radius: radius_for(AssemblyPartId::Identity),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Identity),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 CardHeader {
                                     class: "v-organism__identity",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            CardContent { class: "v-assembly-content",
-                                CardTitle { "{title}" }
-                                CardDescription {
-                                    "{description.clone().unwrap_or_else(|| \"Making useful things feel human.\".to_owned())}"
+                            }).children(rsx! {
+                                CardContent { class: "v-assembly-content",
+                                    CardTitle { "{title}" }
+                                    CardDescription {
+                                        "{description.clone().unwrap_or_else(|| \"Making useful things feel human.\".to_owned())}"
+                                    }
                                 }
-                            }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Stats) {
+                    if let Some(part) = part_props(AssemblyPartId::Stats) {
                         AssemblyPart {
-                            identity: "stats",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("stats"),
-                            contour: contour_for(AssemblyPartId::Stats),
-                            radius: radius_for(AssemblyPartId::Stats),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Stats),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 CardContent {
                                     class: "v-organism__stats",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            span { class: "v-assembly-content",
-                                b { "12" }
-                                Meta { "collections" }
-                            }
-                            span { class: "v-assembly-content",
-                                b { "08" }
-                                Meta { "projects" }
-                            }
-                            span { class: "v-assembly-content",
-                                Icon { icon: icons::COMPASS }
-                                Meta { "Everywhere" }
-                            }
+                            }).children(rsx! {
+                                span { class: "v-assembly-content",
+                                    b { "12" }
+                                    Meta { "collections" }
+                                }
+                                span { class: "v-assembly-content",
+                                    b { "08" }
+                                    Meta { "projects" }
+                                }
+                                span { class: "v-assembly-content",
+                                    Icon { icon: icons::COMPASS }
+                                    Meta { "Everywhere" }
+                                }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Primary) {
+                    if let Some(part) = part_props(AssemblyPartId::Primary) {
                         AssemblyPart {
-                            identity: "primary",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("primary"),
-                            contour: contour_for(AssemblyPartId::Primary),
-                            radius: radius_for(AssemblyPartId::Primary),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Primary),
-                            r#as: move |slot: Slot| {
+                            ..part.r#as(move |slot: Slot| {
                                 let mut attrs = slot.attributes;
                                 attrs.push(Attribute::new(
                                     "aria-pressed",
@@ -2202,37 +2087,23 @@ pub fn OrganismComposition(
                                         {slot.children}
                                     }
                                 }
-                            },
-                            span { class: "v-assembly-content v-organism__button-label",
-                                Icon {
-                                    icon: if current_state.following {
-                                        icons::CHECK
-                                    } else {
-                                        icons::PLUS
-                                    },
+                            }).children(rsx! {
+                                span { class: "v-assembly-content v-organism__button-label",
+                                    Icon {
+                                        icon: if current_state.following {
+                                            icons::CHECK
+                                        } else {
+                                            icons::PLUS
+                                        },
+                                    }
+                                    if current_state.following { "Following" } else { "Follow" }
                                 }
-                                if current_state.following { "Following" } else { "Follow" }
-                            }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Secondary) {
+                    if let Some(part) = part_props(AssemblyPartId::Secondary) {
                         AssemblyPart {
-                            identity: "secondary",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("secondary"),
-                            contour: contour_for(AssemblyPartId::Secondary),
-                            radius: radius_for(AssemblyPartId::Secondary),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Secondary),
-                            r#as: move |slot: Slot| {
+                            ..part.r#as(move |slot: Slot| {
                                 let mut attrs = slot.attributes;
                                 attrs.push(Attribute::new(
                                     "aria-expanded",
@@ -2261,31 +2132,17 @@ pub fn OrganismComposition(
                                         {slot.children}
                                     }
                                 }
-                            },
-                            span { class: "v-assembly-content v-organism__button-label",
-                                Icon { icon: icons::MESSAGE_CIRCLE }
-                                "Message"
-                            }
+                            }).children(rsx! {
+                                span { class: "v-assembly-content v-organism__button-label",
+                                    Icon { icon: icons::MESSAGE_CIRCLE }
+                                    "Message"
+                                }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Save) {
+                    if let Some(part) = part_props(AssemblyPartId::Save) {
                         AssemblyPart {
-                            identity: "save",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("save"),
-                            contour: contour_for(AssemblyPartId::Save),
-                            radius: radius_for(AssemblyPartId::Save),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Save),
-                            r#as: move |slot: Slot| {
+                            ..part.r#as(move |slot: Slot| {
                                 let mut attrs = slot.attributes;
                                 attrs.push(Attribute::new("aria-label", "Save profile", None, false));
                                 attrs.push(Attribute::new(
@@ -2315,15 +2172,16 @@ pub fn OrganismComposition(
                                         {slot.children}
                                     }
                                 }
-                            },
-                            Icon {
-                                class: "v-assembly-content",
-                                icon: if current_state.saved {
-                                    icons::CHECK
-                                } else {
-                                    icons::BOOKMARK
-                                },
-                            }
+                            }).children(rsx! {
+                                Icon {
+                                    class: "v-assembly-content",
+                                    icon: if current_state.saved {
+                                        icons::CHECK
+                                    } else {
+                                        icons::BOOKMARK
+                                    },
+                                }
+                            }).build()
                         }
                     }
                     if current_state.profile_composer {
@@ -2341,70 +2199,41 @@ pub fn OrganismComposition(
                         })
                         .unwrap_or_else(|| "Choose a tool to make it yours.".to_owned());
                     rsx! {
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                        if let Some(part) = part_props(AssemblyPartId::Identity) {
                             AssemblyPart {
-                                identity: "identity",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("identity"),
-                                contour: contour_for(AssemblyPartId::Identity),
-                                radius: radius_for(AssemblyPartId::Identity),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Identity),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__dock-heading",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Meta { class: "v-assembly-content",
-                                    "{name.clone().unwrap_or_else(|| \"YOUR EVERYDAY TOOLS\".to_owned())}"
-                                }
+                                }).children(rsx! {
+                                    Meta { class: "v-assembly-content",
+                                        "{name.clone().unwrap_or_else(|| \"YOUR EVERYDAY TOOLS\".to_owned())}"
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Avatar) {
+                        if let Some(part) = part_props(AssemblyPartId::Avatar) {
                             AssemblyPart {
-                                identity: "avatar",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("avatar"),
-                                contour: contour_for(AssemblyPartId::Avatar),
-                                radius: radius_for(AssemblyPartId::Avatar),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Avatar),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Avatar {
                                         variant: AvatarVariant::Yellow,
                                         class: "v-organism__dock-spark",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                AvatarFallback { class: "v-assembly-content",
-                                    Shape { name: ShapeName::CloverSoft }
-                                }
+                                }).children(rsx! {
+                                    AvatarFallback { class: "v-assembly-content",
+                                        Shape { name: ShapeName::CloverSoft }
+                                    }
+                                }).build()
                             }
                         }
                         for (index, item) in available.iter().enumerate() {
-                            if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Tool(index)) {
+                            if let Some(part) = part_props(AssemblyPartId::Tool(index)) {
                                 {
-                                    let id = AssemblyPartId::Tool(index);
-                                    let id_str = id.to_string();
+                                    let id_str = AssemblyPartId::Tool(index).to_string();
                                     let is_selected = current_state.selected == item.id;
                                     let item_for_click = item.clone();
                                     let label = item.label.clone();
@@ -2412,22 +2241,7 @@ pub fn OrganismComposition(
                                     rsx! {
                                         AssemblyPart {
                                             key: "{id_str}",
-                                            identity: id_str.clone(),
-                                            transition_key: version.to_string(),
-                                            rect,
-                                            from,
-                                            from_contour: floating_contour(&id_str),
-                                            contour: contour_for(id),
-                                            radius: radius_for(id),
-                                            tone,
-                                            delay: delay_for(idx),
-                                            reveal: ready,
-                                            interactive: ready,
-                                            release: ready,
-                                            floating: floating_now,
-                                            immediate: immediate_now,
-                                            on_rest: make_on_rest(id),
-                                            r#as: move |slot: Slot| {
+                                            ..part.r#as(move |slot: Slot| {
                                                 let item_click = item_for_click.clone();
                                                 let mut attrs = slot.attributes;
                                                 attrs.push(Attribute::new("data-morph", "fill", None, false));
@@ -2463,38 +2277,24 @@ pub fn OrganismComposition(
                                                         {slot.children}
                                                     }
                                                 }
-                                            },
-                                            span { class: "v-assembly-content",
-                                                AnimatedIcon { icon, size: IconSize::Lg }
-                                                span {
-                                                    class: "v-organism__tool-name",
-                                                    title: "{item.label}",
-                                                    "{item.label}"
+                                            }).children(rsx! {
+                                                span { class: "v-assembly-content",
+                                                    AnimatedIcon { icon, size: IconSize::Lg }
+                                                    span {
+                                                        class: "v-organism__tool-name",
+                                                        title: "{item.label}",
+                                                        "{item.label}"
+                                                    }
                                                 }
-                                            }
+                                            }).build()
                                         }
                                     }
                                 }
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Caption) {
+                        if let Some(part) = part_props(AssemblyPartId::Caption) {
                             AssemblyPart {
-                                identity: "caption",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("caption"),
-                                contour: contour_for(AssemblyPartId::Caption),
-                                radius: radius_for(AssemblyPartId::Caption),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Caption),
-                                r#as: move |slot: Slot| {
+                                ..part.r#as(move |slot: Slot| {
                                     let mut attrs = slot.attributes;
                                     attrs.push(Attribute::new("role", "status", None, false));
                                     rsx! {
@@ -2504,92 +2304,50 @@ pub fn OrganismComposition(
                                             {slot.children}
                                         }
                                     }
-                                },
-                                Meta { class: "v-assembly-content", "{caption_text}" }
+                                }).children(rsx! {
+                                    Meta { class: "v-assembly-content", "{caption_text}" }
+                                }).build()
                             }
                         }
                     }
                 }
                 OrganismKind::Chat => rsx! {
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Avatar) {
+                    if let Some(part) = part_props(AssemblyPartId::Avatar) {
                         AssemblyPart {
-                            identity: "avatar",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("avatar"),
-                            contour: contour_for(AssemblyPartId::Avatar),
-                            radius: radius_for(AssemblyPartId::Avatar),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Avatar),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 Avatar {
                                     variant: AvatarVariant::Pink,
                                     class: "v-organism__chat-avatar",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            AvatarFallback { class: "v-assembly-content", "SJ" }
+                            }).children(rsx! {
+                                AvatarFallback { class: "v-assembly-content", "SJ" }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                    if let Some(part) = part_props(AssemblyPartId::Identity) {
                         AssemblyPart {
-                            identity: "identity",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("identity"),
-                            contour: contour_for(AssemblyPartId::Identity),
-                            radius: radius_for(AssemblyPartId::Identity),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Identity),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 CardHeader {
                                     class: "v-organism__identity v-organism__identity--chat",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            CardContent { class: "v-assembly-content",
-                                CardTitle { "{title}" }
-                                Meta {
-                                    Shape { name: ShapeName::PebbleSoft }
-                                    "Here for a good idea"
+                            }).children(rsx! {
+                                CardContent { class: "v-assembly-content",
+                                    CardTitle { "{title}" }
+                                    Meta {
+                                        Shape { name: ShapeName::PebbleSoft }
+                                        "Here for a good idea"
+                                    }
                                 }
-                            }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Save) {
+                    if let Some(part) = part_props(AssemblyPartId::Save) {
                         AssemblyPart {
-                            identity: "save",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("save"),
-                            contour: contour_for(AssemblyPartId::Save),
-                            radius: radius_for(AssemblyPartId::Save),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Save),
-                            r#as: move |slot: Slot| {
+                            ..part.r#as(move |slot: Slot| {
                                 let mut attrs = slot.attributes;
                                 attrs.push(Attribute::new("aria-label", "Clear conversation", None, false));
                                 rsx! {
@@ -2613,151 +2371,110 @@ pub fn OrganismComposition(
                                         {slot.children}
                                     }
                                 }
-                            },
-                            span { class: "v-assembly-content",
-                                AnimatedIcon { icon: icons::TRASH_2 }
-                            }
+                            }).children(rsx! {
+                                span { class: "v-assembly-content",
+                                    AnimatedIcon { icon: icons::TRASH_2 }
+                                }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Badge) {
+                    if let Some(part) = part_props(AssemblyPartId::Badge) {
                         AssemblyPart {
-                            identity: "badge",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("badge"),
-                            contour: contour_for(AssemblyPartId::Badge),
-                            radius: radius_for(AssemblyPartId::Badge),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Badge),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 CardContent {
                                     class: "v-organism__chat-date",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            Meta { class: "v-assembly-content",
-                                "{description.clone().unwrap_or_else(|| \"A conversation, just for this page\".to_owned())}"
-                            }
+                            }).children(rsx! {
+                                Meta { class: "v-assembly-content",
+                                    "{description.clone().unwrap_or_else(|| \"A conversation, just for this page\".to_owned())}"
+                                }
+                            }).build()
                         }
                     }
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Thread) {
+                    if let Some(part) = part_props(AssemblyPartId::Thread) {
                         AssemblyPart {
-                            identity: "thread",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("thread"),
-                            contour: contour_for(AssemblyPartId::Thread),
-                            radius: radius_for(AssemblyPartId::Thread),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Thread),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 CardContent {
                                     class: "v-organism__thread",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            CardContent { class: "v-assembly-content v-organism__thread-content",
-                                MessageScroller {
-                                    scrollbar_type: ScrollAreaType::Auto,
-                                    style: "--h:100%",
-                                    "aria-label": "Studio conversation",
-                                    role: "log",
-                                    Bubble { class: "v-organism__conversation",
-                                        MotionPresence { present: true, initial: false,
-                                            for message in current_state.messages.iter() {
-                                                {
-                                                    let is_user = message.from == OrganismMessageFrom::User;
-                                                    let text = message.text.clone();
-                                                    rsx! {
-                                                        MotionSurface {
-                                                            key: "{message.id}",
-                                                            preset: PresencePreset::Rise,
-                                                            r#as: move |slot: Slot| rsx! {
-                                                                BubbleRow {
-                                                                    variant: if is_user {
-                                                                        BubbleRowVariant::Me
-                                                                    } else {
-                                                                        BubbleRowVariant::Default
-                                                                    },
-                                                                    class: "v-organism__message",
-                                                                    attributes: slot.attributes,
-                                                                    {slot.children}
-                                                                }
-                                                            },
-                                                            BubbleContent {
-                                                                "data-morph": "fill",
-                                                                class: "v-organism__bubble",
-                                                                variant: if is_user {
-                                                                    BubbleContentVariant::Me
-                                                                } else {
-                                                                    BubbleContentVariant::Tail
+                            }).children(rsx! {
+                                CardContent { class: "v-assembly-content v-organism__thread-content",
+                                    MessageScroller {
+                                        scrollbar_type: ScrollAreaType::Auto,
+                                        style: "--h:100%",
+                                        "aria-label": "Studio conversation",
+                                        role: "log",
+                                        Bubble { class: "v-organism__conversation",
+                                            MotionPresence { present: true, initial: false,
+                                                for message in current_state.messages.iter() {
+                                                    {
+                                                        let is_user = message.from == OrganismMessageFrom::User;
+                                                        let text = message.text.clone();
+                                                        rsx! {
+                                                            MotionSurface {
+                                                                key: "{message.id}",
+                                                                preset: PresencePreset::Rise,
+                                                                r#as: move |slot: Slot| rsx! {
+                                                                    BubbleRow {
+                                                                        variant: if is_user {
+                                                                            BubbleRowVariant::Me
+                                                                        } else {
+                                                                            BubbleRowVariant::Default
+                                                                        },
+                                                                        class: "v-organism__message",
+                                                                        attributes: slot.attributes,
+                                                                        {slot.children}
+                                                                    }
                                                                 },
-                                                                span { class: "sr-only",
-                                                                    if is_user { "You: " } else { "Studio: " }
+                                                                BubbleContent {
+                                                                    "data-morph": "fill",
+                                                                    class: "v-organism__bubble",
+                                                                    variant: if is_user {
+                                                                        BubbleContentVariant::Me
+                                                                    } else {
+                                                                        BubbleContentVariant::Tail
+                                                                    },
+                                                                    span { class: "sr-only",
+                                                                        if is_user { "You: " } else { "Studio: " }
+                                                                    }
+                                                                    "{text}"
                                                                 }
-                                                                "{text}"
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
-                                        if current_state.messages.is_empty() {
-                                            Meta { class: "v-organism__empty",
-                                                "A fresh page."
-                                                br {}
-                                                "What shall we make of it?"
+                                            if current_state.messages.is_empty() {
+                                                Meta { class: "v-organism__empty",
+                                                    "A fresh page."
+                                                    br {}
+                                                    "What shall we make of it?"
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
+                            }).build()
                         }
                     }
                     {render_composer()}
-                    if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Caption) {
+                    if let Some(part) = part_props(AssemblyPartId::Caption) {
                         AssemblyPart {
-                            identity: "caption",
-                            transition_key: version.to_string(),
-                            rect,
-                            from,
-                            from_contour: floating_contour("caption"),
-                            contour: contour_for(AssemblyPartId::Caption),
-                            radius: radius_for(AssemblyPartId::Caption),
-                            tone,
-                            delay: delay_for(idx),
-                            reveal: ready,
-                            interactive: ready,
-                            release: ready,
-                            floating: floating_now,
-                            immediate: immediate_now,
-                            on_rest: make_on_rest(AssemblyPartId::Caption),
-                            r#as: move |slot: Slot| rsx! {
+                            ..part.r#as(move |slot: Slot| rsx! {
                                 Meta {
                                     class: "v-organism__local-note",
                                     attributes: slot.attributes,
                                     {slot.children}
                                 }
-                            },
-                            span { class: "v-assembly-content",
-                                "Local notes · no messages leave this page"
-                            }
+                            }).children(rsx! {
+                                span { class: "v-assembly-content",
+                                    "Local notes · no messages leave this page"
+                                }
+                            }).build()
                         }
                     }
                 },
@@ -2787,178 +2504,93 @@ pub fn OrganismComposition(
                     let progress_val = (duration - remaining) as f64 / duration as f64 * 100.0;
                     let running = current_state.focus_running;
                     rsx! {
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                        if let Some(part) = part_props(AssemblyPartId::Identity) {
                             AssemblyPart {
-                                identity: "identity",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("identity"),
-                                contour: contour_for(AssemblyPartId::Identity),
-                                radius: radius_for(AssemblyPartId::Identity),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Identity),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardHeader {
                                         class: "v-organism__identity v-organism__focus-heading",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                CardContent { class: "v-assembly-content",
-                                    Meta { "A LITTLE ROOM TO FOCUS" }
-                                    CardTitle { "{title}" }
-                                }
+                                }).children(rsx! {
+                                    CardContent { class: "v-assembly-content",
+                                        Meta { "A LITTLE ROOM TO FOCUS" }
+                                        CardTitle { "{title}" }
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Cover) {
+                        if let Some(part) = part_props(AssemblyPartId::Cover) {
                             AssemblyPart {
-                                identity: "cover",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("cover"),
-                                contour: contour_for(AssemblyPartId::Cover),
-                                radius: radius_for(AssemblyPartId::Cover),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: false,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Cover),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__focus-art",
                                         "aria-hidden": "true",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Shape { class: "v-assembly-content", name: ShapeName::Daisy12 }
+                                }).children(rsx! {
+                                    Shape { class: "v-assembly-content", name: ShapeName::Daisy12 }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Stats) {
+                        if let Some(part) = part_props(AssemblyPartId::Stats) {
                             AssemblyPart {
-                                identity: "stats",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("stats"),
-                                contour: contour_for(AssemblyPartId::Stats),
-                                radius: radius_for(AssemblyPartId::Stats),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Stats),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__clock",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Meta {
-                                    class: "v-assembly-content",
-                                    role: "timer",
-                                    "aria-live": "off",
-                                    "aria-label": "{minutes} minutes {seconds} seconds remaining",
-                                    "{mm}"
-                                    span { ":" }
-                                    "{ss}"
-                                }
-                                Meta { class: "v-assembly-content", "{status_line}" }
+                                }).children(rsx! {
+                                    Meta {
+                                        class: "v-assembly-content",
+                                        role: "timer",
+                                        "aria-live": "off",
+                                        "aria-label": "{minutes} minutes {seconds} seconds remaining",
+                                        "{mm}"
+                                        span { ":" }
+                                        "{ss}"
+                                    }
+                                    Meta { class: "v-assembly-content", "{status_line}" }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Progress) {
+                        if let Some(part) = part_props(AssemblyPartId::Progress) {
                             AssemblyPart {
-                                identity: "progress",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("progress"),
-                                contour: contour_for(AssemblyPartId::Progress),
-                                radius: radius_for(AssemblyPartId::Progress),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Progress),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__progress",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Progress {
-                                    class: "v-assembly-content",
-                                    value: Some(progress_val),
-                                    "aria-label": "Focus session progress",
-                                }
+                                }).children(rsx! {
+                                    Progress {
+                                        class: "v-assembly-content",
+                                        value: Some(progress_val),
+                                        "aria-label": "Focus session progress",
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Badge) {
+                        if let Some(part) = part_props(AssemblyPartId::Badge) {
                             AssemblyPart {
-                                identity: "badge",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("badge"),
-                                contour: contour_for(AssemblyPartId::Badge),
-                                radius: radius_for(AssemblyPartId::Badge),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Badge),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Meta {
                                         class: "v-organism__focus-description",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content",
-                                    "{description.clone().unwrap_or_else(|| \"No rush. Just a little uninterrupted time.\".to_owned())}"
-                                }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content",
+                                        "{description.clone().unwrap_or_else(|| \"No rush. Just a little uninterrupted time.\".to_owned())}"
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Primary) {
+                        if let Some(part) = part_props(AssemblyPartId::Primary) {
                             AssemblyPart {
-                                identity: "primary",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("primary"),
-                                contour: contour_for(AssemblyPartId::Primary),
-                                radius: radius_for(AssemblyPartId::Primary),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Primary),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Button {
                                         variant: ButtonVariant::Accent,
                                         onclick: move |_| {
@@ -2972,33 +2604,19 @@ pub fn OrganismComposition(
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content v-organism__button-label",
-                                    AnimatedIcon {
-                                        icon: if running { icons::PAUSE } else { icons::PLAY },
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content v-organism__button-label",
+                                        AnimatedIcon {
+                                            icon: if running { icons::PAUSE } else { icons::PLAY },
+                                        }
+                                        "{primary_label}"
                                     }
-                                    "{primary_label}"
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Secondary) {
+                        if let Some(part) = part_props(AssemblyPartId::Secondary) {
                             AssemblyPart {
-                                identity: "secondary",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("secondary"),
-                                contour: contour_for(AssemblyPartId::Secondary),
-                                radius: radius_for(AssemblyPartId::Secondary),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Secondary),
-                                r#as: move |slot: Slot| {
+                                ..part.r#as(move |slot: Slot| {
                                     let mut attrs = slot.attributes;
                                     attrs.push(Attribute::new("aria-label", "Reset focus session", None, false));
                                     rsx! {
@@ -3009,39 +2627,26 @@ pub fn OrganismComposition(
                                             {slot.children}
                                         }
                                     }
-                                },
-                                span { class: "v-assembly-content",
-                                    AnimatedIcon { icon: icons::REFRESH_CW }
-                                }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content",
+                                        AnimatedIcon { icon: icons::REFRESH_CW }
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Caption) {
+                        if let Some(part) = part_props(AssemblyPartId::Caption) {
                             AssemblyPart {
-                                identity: "caption",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("caption"),
-                                contour: contour_for(AssemblyPartId::Caption),
-                                radius: radius_for(AssemblyPartId::Caption),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Caption),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Meta {
                                         class: "v-organism__local-note",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content",
-                                    "A local timer. No sound, no notifications."
-                                }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content",
+                                        "A local timer. No sound, no notifications."
+                                    }
+                                }).build()
                             }
                         }
                     }
@@ -3056,24 +2661,9 @@ pub fn OrganismComposition(
                     };
                     let has_participants = !participant_list.is_empty();
                     rsx! {
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Cover) {
+                        if let Some(part) = part_props(AssemblyPartId::Cover) {
                             AssemblyPart {
-                                identity: "cover",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("cover"),
-                                contour: contour_for(AssemblyPartId::Cover),
-                                radius: radius_for(AssemblyPartId::Cover),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: false,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Cover),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Card {
                                         variant: CardVariant::Olive,
                                         class: "v-organism__invite-cover",
@@ -3081,177 +2671,107 @@ pub fn OrganismComposition(
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                CardContent { class: "v-assembly-content",
-                                    Shape { name: ShapeName::Daisy12 }
-                                    Shape { name: ShapeName::SeedWing }
-                                    Meta {
-                                        "GOOD COMPANY."
-                                        br {}
-                                        "BETTER IDEAS."
+                                }).children(rsx! {
+                                    CardContent { class: "v-assembly-content",
+                                        Shape { name: ShapeName::Daisy12 }
+                                        Shape { name: ShapeName::SeedWing }
+                                        Meta {
+                                            "GOOD COMPANY."
+                                            br {}
+                                            "BETTER IDEAS."
+                                        }
                                     }
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                        if let Some(part) = part_props(AssemblyPartId::Identity) {
                             AssemblyPart {
-                                identity: "identity",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("identity"),
-                                contour: contour_for(AssemblyPartId::Identity),
-                                radius: radius_for(AssemblyPartId::Identity),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Identity),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardHeader {
                                         class: "v-organism__identity v-organism__invite-heading",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                CardContent { class: "v-assembly-content",
-                                    CardTitle { "{title}" }
-                                    CardDescription {
-                                        "{description.clone().unwrap_or_else(|| \"Bring a small idea. Leave with a little momentum.\".to_owned())}"
+                                }).children(rsx! {
+                                    CardContent { class: "v-assembly-content",
+                                        CardTitle { "{title}" }
+                                        CardDescription {
+                                            "{description.clone().unwrap_or_else(|| \"Bring a small idea. Leave with a little momentum.\".to_owned())}"
+                                        }
                                     }
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Stats) {
+                        if let Some(part) = part_props(AssemblyPartId::Stats) {
                             AssemblyPart {
-                                identity: "stats",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("stats"),
-                                contour: contour_for(AssemblyPartId::Stats),
-                                radius: radius_for(AssemblyPartId::Stats),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Stats),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__event-details",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Meta { class: "v-assembly-content",
-                                    Icon { icon: icons::CALENDAR }
-                                    span {
-                                        "{invite_date}"
-                                        " · "
-                                        "{invite_time}"
+                                }).children(rsx! {
+                                    Meta { class: "v-assembly-content",
+                                        Icon { icon: icons::CALENDAR }
+                                        span {
+                                            "{invite_date}"
+                                            " · "
+                                            "{invite_time}"
+                                        }
                                     }
-                                }
-                                Meta { class: "v-assembly-content",
-                                    Icon { icon: icons::COMPASS }
-                                    span { "{invite_location}" }
-                                }
+                                    Meta { class: "v-assembly-content",
+                                        Icon { icon: icons::COMPASS }
+                                        span { "{invite_location}" }
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Participants) {
+                        if let Some(part) = part_props(AssemblyPartId::Participants) {
                             AssemblyPart {
-                                identity: "participants",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("participants"),
-                                contour: contour_for(AssemblyPartId::Participants),
-                                radius: radius_for(AssemblyPartId::Participants),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Participants),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__participants",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content v-organism__avatar-stack",
-                                    for (index, person) in participant_list.iter().take(4).enumerate() {
-                                        Avatar {
-                                            key: "{person.name}-{index}",
-                                            variant: tone_to_avatar_variant(TONES[index % TONES.len()]),
-                                            title: "{person.name}",
-                                            "aria-label": "{person.name}",
-                                            AvatarFallback { "{person.initials}" }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content v-organism__avatar-stack",
+                                        for (index, person) in participant_list.iter().take(4).enumerate() {
+                                            Avatar {
+                                                key: "{person.name}-{index}",
+                                                variant: tone_to_avatar_variant(TONES[index % TONES.len()]),
+                                                title: "{person.name}",
+                                                "aria-label": "{person.name}",
+                                                AvatarFallback { "{person.initials}" }
+                                            }
                                         }
                                     }
-                                }
-                                Meta { class: "v-assembly-content",
-                                    if has_participants {
-                                        "A few good people."
-                                    } else {
-                                        "Room for good company."
+                                    Meta { class: "v-assembly-content",
+                                        if has_participants {
+                                            "A few good people."
+                                        } else {
+                                            "Room for good company."
+                                        }
                                     }
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Caption) {
+                        if let Some(part) = part_props(AssemblyPartId::Caption) {
                             AssemblyPart {
-                                identity: "caption",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("caption"),
-                                contour: contour_for(AssemblyPartId::Caption),
-                                radius: radius_for(AssemblyPartId::Caption),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Caption),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Meta {
                                         class: "v-organism__invite-status",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content", "{rsvp_note}" }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content", "{rsvp_note}" }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Primary) {
+                        if let Some(part) = part_props(AssemblyPartId::Primary) {
                             AssemblyPart {
-                                identity: "primary",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("primary"),
-                                contour: contour_for(AssemblyPartId::Primary),
-                                radius: radius_for(AssemblyPartId::Primary),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Primary),
-                                r#as: move |slot: Slot| {
+                                ..part.r#as(move |slot: Slot| {
                                     let mut attrs = slot.attributes;
                                     attrs.push(Attribute::new(
                                         "aria-pressed",
@@ -3271,33 +2791,19 @@ pub fn OrganismComposition(
                                             {slot.children}
                                         }
                                     }
-                                },
-                                span { class: "v-assembly-content v-organism__button-label",
-                                    AnimatedIcon {
-                                        icon: if rsvp_yes { icons::CHECK } else { icons::PLUS },
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content v-organism__button-label",
+                                        AnimatedIcon {
+                                            icon: if rsvp_yes { icons::CHECK } else { icons::PLUS },
+                                        }
+                                        if rsvp_yes { "Count me in" } else { "I'll be there" }
                                     }
-                                    if rsvp_yes { "Count me in" } else { "I'll be there" }
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Secondary) {
+                        if let Some(part) = part_props(AssemblyPartId::Secondary) {
                             AssemblyPart {
-                                identity: "secondary",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("secondary"),
-                                contour: contour_for(AssemblyPartId::Secondary),
-                                radius: radius_for(AssemblyPartId::Secondary),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Secondary),
-                                r#as: move |slot: Slot| {
+                                ..part.r#as(move |slot: Slot| {
                                     let mut attrs = slot.attributes;
                                     attrs.push(Attribute::new(
                                         "aria-pressed",
@@ -3313,10 +2819,11 @@ pub fn OrganismComposition(
                                             {slot.children}
                                         }
                                     }
-                                },
-                                span { class: "v-assembly-content",
-                                    if rsvp_no { "Not this time ✓" } else { "Maybe next time" }
-                                }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content",
+                                        if rsvp_no { "Not this time ✓" } else { "Maybe next time" }
+                                    }
+                                }).build()
                             }
                         }
                     }
@@ -3330,104 +2837,61 @@ pub fn OrganismComposition(
                         "A few good steps forward"
                     };
                     rsx! {
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Identity) {
+                        if let Some(part) = part_props(AssemblyPartId::Identity) {
                             AssemblyPart {
-                                identity: "identity",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("identity"),
-                                contour: contour_for(AssemblyPartId::Identity),
-                                radius: radius_for(AssemblyPartId::Identity),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Identity),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardHeader {
                                         class: "v-organism__identity v-organism__panel-heading",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                CardContent { class: "v-assembly-content",
-                                    Meta {
-                                        "{description.clone().unwrap_or_else(|| \"PROJECT / STUDIO REFRESH\".to_owned())}"
+                                }).children(rsx! {
+                                    CardContent { class: "v-assembly-content",
+                                        Meta {
+                                            "{description.clone().unwrap_or_else(|| \"PROJECT / STUDIO REFRESH\".to_owned())}"
+                                        }
+                                        CardTitle { "{title}" }
                                     }
-                                    CardTitle { "{title}" }
-                                }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Cover) {
+                        if let Some(part) = part_props(AssemblyPartId::Cover) {
                             AssemblyPart {
-                                identity: "cover",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("cover"),
-                                contour: contour_for(AssemblyPartId::Cover),
-                                radius: radius_for(AssemblyPartId::Cover),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: false,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Cover),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__panel-art",
                                         "aria-hidden": "true",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Shape { class: "v-assembly-content", name: ShapeName::SeedWing }
-                                Shape { class: "v-assembly-content", name: ShapeName::CloverSoft }
+                                }).children(rsx! {
+                                    Shape { class: "v-assembly-content", name: ShapeName::SeedWing }
+                                    Shape { class: "v-assembly-content", name: ShapeName::CloverSoft }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Badge) {
+                        if let Some(part) = part_props(AssemblyPartId::Badge) {
                             AssemblyPart {
-                                identity: "badge",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("badge"),
-                                contour: contour_for(AssemblyPartId::Badge),
-                                radius: radius_for(AssemblyPartId::Badge),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Badge),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__task-summary",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Badge { variant: BadgeVariant::Olive, class: "v-assembly-content",
-                                    "{complete_count}"
-                                    " / "
-                                    "{available.len()}"
-                                }
-                                Meta { class: "v-assembly-content", "{summary_text}" }
+                                }).children(rsx! {
+                                    Badge { variant: BadgeVariant::Olive, class: "v-assembly-content",
+                                        "{complete_count}"
+                                        " / "
+                                        "{available.len()}"
+                                    }
+                                    Meta { class: "v-assembly-content", "{summary_text}" }
+                                }).build()
                             }
                         }
                         for (index, item) in available.iter().enumerate() {
-                            if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Task(index)) {
+                            if let Some(part) = part_props(AssemblyPartId::Task(index)) {
                                 {
-                                    let id = AssemblyPartId::Task(index);
-                                    let id_str = id.to_string();
+                                    let id_str = AssemblyPartId::Task(index).to_string();
                                     let done = current_state.completed.contains(&item.id);
                                     let item_for_click = item.clone();
                                     let icon = if done {
@@ -3439,22 +2903,7 @@ pub fn OrganismComposition(
                                     rsx! {
                                         AssemblyPart {
                                             key: "{id_str}",
-                                            identity: id_str.clone(),
-                                            transition_key: version.to_string(),
-                                            rect,
-                                            from,
-                                            from_contour: floating_contour(&id_str),
-                                            contour: contour_for(id),
-                                            radius: radius_for(id),
-                                            tone,
-                                            delay: delay_for(idx),
-                                            reveal: ready,
-                                            interactive: ready,
-                                            release: ready,
-                                            floating: floating_now,
-                                            immediate: immediate_now,
-                                            on_rest: make_on_rest(id),
-                                            r#as: move |slot: Slot| {
+                                            ..part.r#as(move |slot: Slot| {
                                                 let item_click = item_for_click.clone();
                                                 let mut attrs = slot.attributes;
                                                 attrs.push(Attribute::new(
@@ -3494,78 +2943,50 @@ pub fn OrganismComposition(
                                                         {slot.children}
                                                     }
                                                 }
-                                            },
-                                            span { class: "v-assembly-content v-organism__task-mark",
-                                                Shape { name: ShapeName::PebbleSoft }
-                                                AnimatedIcon { icon }
-                                            }
-                                            ItemContent { class: "v-assembly-content",
-                                                ItemTitle { "{item.label}" }
-                                                ItemDescription {
-                                                    "{item.description.clone().unwrap_or_default()}"
+                                            }).children(rsx! {
+                                                span { class: "v-assembly-content v-organism__task-mark",
+                                                    Shape { name: ShapeName::PebbleSoft }
+                                                    AnimatedIcon { icon }
                                                 }
-                                            }
-                                            Meta { class: "v-assembly-content v-organism__task-number",
-                                                "{num_label}"
-                                            }
+                                                ItemContent { class: "v-assembly-content",
+                                                    ItemTitle { "{item.label}" }
+                                                    ItemDescription {
+                                                        "{item.description.clone().unwrap_or_default()}"
+                                                    }
+                                                }
+                                                Meta { class: "v-assembly-content v-organism__task-number",
+                                                    "{num_label}"
+                                                }
+                                            }).build()
                                         }
                                     }
                                 }
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Progress) {
+                        if let Some(part) = part_props(AssemblyPartId::Progress) {
                             AssemblyPart {
-                                identity: "progress",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("progress"),
-                                contour: contour_for(AssemblyPartId::Progress),
-                                radius: radius_for(AssemblyPartId::Progress),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Progress),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     CardContent {
                                         class: "v-organism__progress v-organism__panel-progress",
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                Progress {
-                                    class: "v-assembly-content",
-                                    value: Some(f64::from(progress_pct)),
-                                    "aria-label": "Completed tasks",
-                                }
-                                Meta { class: "v-assembly-content",
-                                    "{progress_pct}"
-                                    "%"
-                                }
+                                }).children(rsx! {
+                                    Progress {
+                                        class: "v-assembly-content",
+                                        value: Some(f64::from(progress_pct)),
+                                        "aria-label": "Completed tasks",
+                                    }
+                                    Meta { class: "v-assembly-content",
+                                        "{progress_pct}"
+                                        "%"
+                                    }
+                                }).build()
                             }
                         }
-                        if let Some((rect, from, idx, ready, tone)) = part_meta(AssemblyPartId::Secondary) {
+                        if let Some(part) = part_props(AssemblyPartId::Secondary) {
                             AssemblyPart {
-                                identity: "secondary",
-                                transition_key: version.to_string(),
-                                rect,
-                                from,
-                                from_contour: floating_contour("secondary"),
-                                contour: contour_for(AssemblyPartId::Secondary),
-                                radius: radius_for(AssemblyPartId::Secondary),
-                                tone,
-                                delay: delay_for(idx),
-                                reveal: ready,
-                                interactive: ready,
-                                release: ready,
-                                floating: floating_now,
-                                immediate: immediate_now,
-                                on_rest: make_on_rest(AssemblyPartId::Secondary),
-                                r#as: move |slot: Slot| rsx! {
+                                ..part.r#as(move |slot: Slot| rsx! {
                                     Button {
                                         variant: ButtonVariant::Ghost,
                                         size: ButtonSize::Sm,
@@ -3584,11 +3005,12 @@ pub fn OrganismComposition(
                                         attributes: slot.attributes,
                                         {slot.children}
                                     }
-                                },
-                                span { class: "v-assembly-content v-organism__button-label",
-                                    AnimatedIcon { icon: icons::REFRESH_CW }
-                                    "Start fresh"
-                                }
+                                }).children(rsx! {
+                                    span { class: "v-assembly-content v-organism__button-label",
+                                        AnimatedIcon { icon: icons::REFRESH_CW }
+                                        "Start fresh"
+                                    }
+                                }).build()
                             }
                         }
                     }

@@ -17,6 +17,46 @@ describe("Phase 9.2 gallery regressions", () => {
     await galleryServer?.close();
   });
 
+  test("organism composition releases the correct parts and retains keyed item state", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=organism-composition`);
+    const variants = {
+      profile: ["surface", "cover", "avatar", "badge", "identity", "stats", "primary", "secondary", "save"],
+      "side-panel": ["surface", "identity", "cover", "badge", "task-0", "task-1", "task-2", "progress", "secondary"],
+      dock: ["surface", "identity", "avatar", "tool-0", "tool-1", "tool-2", "caption"],
+      chat: ["surface", "avatar", "identity", "save", "badge", "thread", "composer", "caption"],
+      focus: ["surface", "identity", "cover", "stats", "progress", "badge", "primary", "secondary", "caption"],
+      invite: ["surface", "cover", "identity", "stats", "participants", "caption", "primary", "secondary"],
+      dashboard: ["surface", "identity", "cover", "badge", "task-0", "task-1", "task-2", "progress", "secondary"],
+    };
+    for (const [kind, expected] of Object.entries(variants)) {
+      await page.locator(`#kind-${kind}`).click();
+      await page.waitForFunction(({ kind, expected }) => {
+        const root = document.querySelector(`[data-slot="organism-composition"][data-kind="${kind}"]`);
+        const parts = [...(root?.querySelectorAll("[data-assembly-part]") ?? [])];
+        const ids = new Set(parts.map((part) => part.dataset.assemblyPart));
+        return parts.length === expected.length && expected.every((id) => ids.has(id)) &&
+          parts.every((part) => part.dataset.assemblyReleased === "true" &&
+            part.hasAttribute("inert") === ["surface", "cover"].includes(part.dataset.assemblyPart));
+      }, { kind, expected });
+    }
+    await page.locator("#kind-dock").click();
+    const tool = page.locator('[data-assembly-part="tool-1"]');
+    await tool.click();
+    assert.equal(await tool.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator('[data-assembly-part="tool-0"]').getAttribute("aria-pressed"), "false");
+    await page.locator("#toggle-particles").click();
+    assert.equal(await tool.getAttribute("aria-pressed"), "true");
+    await page.locator("#kind-side-panel").click();
+    const task = page.locator('[data-assembly-part="task-1"]');
+    await task.click();
+    assert.equal(await task.getAttribute("aria-pressed"), "true");
+    await page.locator("#toggle-particles").click();
+    assert.equal(await task.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator('[data-assembly-part="task-2"]').getAttribute("aria-pressed"), "false");
+  });
+
   for (const [component, triggerSelector] of [
     ["accordion", '#acc-faq-two [data-slot="accordion-trigger"]'],
     ["collapsible", "#default-trigger"],
