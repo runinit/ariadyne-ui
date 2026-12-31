@@ -80,7 +80,7 @@ impl AccordionOrientation {
 
 #[derive(Clone, Copy)]
 struct AccordionContext {
-    mode: AccordionMode,
+    mode: Memo<AccordionMode>,
     collapsible: ReadSignal<bool>,
     single_value: Memo<Option<String>>,
     set_single_value: Callback<Option<String>>,
@@ -88,7 +88,7 @@ struct AccordionContext {
     set_multi_values: Callback<Vec<String>>,
     disabled: ReadSignal<bool>,
     orientation: ReadSignal<AccordionOrientation>,
-    appearance: Option<AccordionAppearance>,
+    appearance: Memo<Option<AccordionAppearance>>,
 }
 
 #[derive(Clone, Copy)]
@@ -298,7 +298,10 @@ pub fn Accordion(
     children: Element,
 ) -> Element {
     let timing = use_choreography();
-    let direction = resolve_direction(dir, use_direction());
+    let resolved_direction = resolve_direction(dir, use_direction());
+    let direction = use_memo(use_reactive(&resolved_direction, |d| d));
+    let mode_memo = use_memo(use_reactive(&mode, |m| m));
+    let appearance_memo = use_memo(use_reactive(&appearance, |a| a));
     let (single_value, set_single_value) =
         crate::controlled::use_controlled_state(value, default_value, on_value_change);
     let (multi_values, set_multi_values) = crate::controlled::use_controlled_state(
@@ -309,7 +312,7 @@ pub fn Accordion(
     let root_el = use_signal(|| None::<HtmlElement>);
 
     use_context_provider(|| AccordionContext {
-        mode,
+        mode: mode_memo,
         collapsible,
         single_value,
         set_single_value,
@@ -317,7 +320,7 @@ pub fn Accordion(
         set_multi_values,
         disabled,
         orientation,
-        appearance,
+        appearance: appearance_memo,
     });
 
     let on_mounted = use_callback(move |event: MountedEvent| {
@@ -349,7 +352,7 @@ pub fn Accordion(
             &event,
             el.as_ref(),
             *orientation.peek(),
-            direction == Direction::Rtl,
+            *direction.peek() == Direction::Rtl,
         );
     });
 
@@ -409,7 +412,7 @@ pub fn AccordionItem(
     let open = use_memo(move || {
         let current = value_signal();
         is_item_open(
-            ctx.mode,
+            (ctx.mode)(),
             ctx.single_value.read().as_deref(),
             &(ctx.multi_values)(),
             &current,
@@ -428,7 +431,7 @@ pub fn AccordionItem(
     let is_open = open();
     let is_disabled = item_disabled();
     let orientation = (ctx.orientation)().as_str();
-    let appearance = ctx.appearance;
+    let appearance = (ctx.appearance)();
     let mut base = attributes!(div {
         "data-slot": "accordion-item",
         "data-part": "item",
@@ -504,7 +507,7 @@ pub fn AccordionTrigger(
 
     let is_open = (item.open)();
     let is_disabled = (item.disabled)();
-    let is_collapsible = ctx.mode == AccordionMode::Multiple || (ctx.collapsible)();
+    let is_collapsible = (ctx.mode)() == AccordionMode::Multiple || (ctx.collapsible)();
     let orientation = (ctx.orientation)().as_str();
     let controls = is_open.then(|| (item.content_id)());
 
@@ -519,7 +522,7 @@ pub fn AccordionTrigger(
             return;
         }
         let key = item.value.peek().clone();
-        match ctx.mode {
+        match *ctx.mode.peek() {
             AccordionMode::Single => {
                 let current = ctx.single_value.peek().clone();
                 if let Some(next) =
@@ -663,7 +666,7 @@ pub fn AccordionContent(
 pub fn AccordionIndicator(
     #[props(extends = GlobalAttributes, extends = svg)] attributes: Vec<Attribute>,
 ) -> Element {
-    let appearance = try_use_context::<AccordionContext>().and_then(|ctx| ctx.appearance);
+    let appearance = try_use_context::<AccordionContext>().and_then(|ctx| (ctx.appearance)());
     let icon = if appearance == Some(AccordionAppearance::Faq) {
         icons::PLUS
     } else {

@@ -208,3 +208,105 @@ fn roving_focus_false_omits_tabindex_and_collection_marker_and_overrides_win() {
         ],
     );
 }
+
+#[test]
+fn changing_variant_and_mode_updates_items_without_losing_pressed_state() {
+    #[derive(Clone, Copy)]
+    struct Controls {
+        variant: Signal<ToggleVariant>,
+        mode: Signal<ToggleGroupMode>,
+    }
+
+    let mut dom = VirtualDom::new(|| {
+        let variant = use_signal(|| ToggleVariant::Default);
+        let mode = use_signal(|| ToggleGroupMode::Single);
+        provide_context(Controls { variant, mode });
+        rsx! {
+            ToggleGroup {
+                variant: variant(),
+                mode: mode(),
+                default_value: "b",
+                default_values: vec!["a".to_string()],
+                ToggleGroupItem { value: "a", "Alpha" }
+                ToggleGroupItem { value: "b", "Beta" }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let controls = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"role="radiogroup""#,
+            r#"data-togglegroup="single""#,
+            r#"class="v-toggle""#,
+            r#"role="radio""#,
+        ],
+    );
+    let (item_a, item_b) = html.split_once("Alpha</button>").expect("first item");
+    assert!(
+        item_a.contains(r#"aria-checked="false""#) && item_b.contains(r#"aria-checked="true""#),
+        "{html}"
+    );
+    assert_lacks(&html, &["aria-pressed", "v-toggle -pink"]);
+
+    dom.in_runtime(|| {
+        let mut variant = controls.variant;
+        variant.set(ToggleVariant::Pink);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_eq!(
+        html.matches(r#"class="v-toggle -pink""#).count(),
+        2,
+        "{html}"
+    );
+    let (_, item_b) = html.split_once("Alpha</button>").expect("first item");
+    assert!(
+        item_b.contains(r#"aria-checked="true""#) && item_b.contains(r#"data-state="on""#),
+        "{html}"
+    );
+
+    dom.in_runtime(|| {
+        let mut mode = controls.mode;
+        mode.set(ToggleGroupMode::Multiple);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"role="toolbar""#,
+            r#"data-togglegroup="multi""#,
+            r#"class="v-toggle -pink""#,
+        ],
+    );
+    assert_lacks(&html, &[r#"role="radio""#, "aria-checked"]);
+    let (item_a, item_b) = html.split_once("Alpha</button>").expect("first item");
+    assert!(
+        item_a.contains(r#"aria-pressed="true""#)
+            && item_a.contains(r#"data-state="on""#)
+            && item_b.contains(r#"aria-pressed="false""#),
+        "{html}"
+    );
+
+    dom.in_runtime(|| {
+        let mut mode = controls.mode;
+        mode.set(ToggleGroupMode::Single);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[r#"role="radiogroup""#, r#"data-togglegroup="single""#],
+    );
+    let (_, item_b) = html.split_once("Alpha</button>").expect("first item");
+    assert!(
+        item_b.contains(r#"aria-checked="true""#) && item_b.contains(r#"data-state="on""#),
+        "{html}"
+    );
+}

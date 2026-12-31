@@ -1,7 +1,6 @@
 use super::EmbedConfig;
 use ariadyne_ui::{
     Slot,
-    theme::{ThemeMode, paper_theme, resolve_theme, use_theme},
     ui::{
         icons::{
             ARROW_LEFT, ARROW_RIGHT, ARROW_UP_RIGHT, BOOKMARK, CHECK, ELLIPSIS, NOTEBOOK, POINTER,
@@ -17,68 +16,6 @@ fn span_slot(slot: Slot) -> Element {
 
 fn article_slot(slot: Slot) -> Element {
     rsx! { article { ..slot.attributes, {slot.children} } }
-}
-
-fn encode_svg_data_uri(svg: &str) -> String {
-    let mut out = String::with_capacity(svg.len() + 64);
-    out.push_str("data:image/svg+xml,");
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    for byte in svg.bytes() {
-        let unreserved = byte.is_ascii_alphanumeric()
-            || matches!(
-                byte,
-                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
-            );
-        if unreserved {
-            out.push(byte as char);
-        } else {
-            out.push('%');
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0f) as usize] as char);
-        }
-    }
-    out
-}
-
-fn linear_study_uris() -> [String; 3] {
-    let ctx = use_theme();
-    let fallback = resolve_theme(&paper_theme(), ThemeMode::Light, 60.0).ok();
-    let resolved = ctx.map(|c| (c.resolved)());
-    let tok = |primary: &str, secondary: &str| -> String {
-        resolved
-            .as_ref()
-            .and_then(|t| t.token(primary).or_else(|| t.token(secondary)))
-            .or_else(|| {
-                fallback
-                    .as_ref()
-                    .and_then(|t| t.token(primary).or_else(|| t.token(secondary)))
-            })
-            .unwrap_or("currentColor")
-            .to_string()
-    };
-    let blue = tok("--v-blue", "--v-paper");
-    let blue_soft = tok("--v-blue-soft", "--v-blue");
-    let olive = tok("--v-olive", "--v-paper");
-    let pink = tok("--v-pink", "--v-paper");
-    let pink_soft = tok("--v-pink-soft", "--v-pink");
-    let yellow = tok("--v-yellow", "--v-paper");
-    let yellow_soft = tok("--v-yellow-soft", "--v-beige");
-    let ink = tok("--v-ink", "--v-text");
-
-    let s0 = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="{blue_soft}"/><path d="M0 470Q180 150 370 380T800 290V600H0" fill="{olive}"/><circle cx="500" cy="210" r="154" fill="{pink}"/><circle cx="140" cy="90" r="90" fill="{yellow}"/><path d="M50 500Q270 30 710 480M30 550Q330 90 750 530" fill="none" stroke="{ink}" stroke-width="3"/><path d="M500 110v200M400 210h200" stroke="{ink}" stroke-width="2"/></svg>"#
-    );
-    let s1 = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="{pink_soft}"/><path d="M110 120Q470 0 620 220T500 540Q140 600 110 120" fill="{blue_soft}"/><path d="M-20 480C240-80 520 740 820 70" fill="none" stroke="{ink}" stroke-width="5"/><path d="M-20 510C240-50 520 770 820 100" fill="none" stroke="{ink}" stroke-width="2"/><circle cx="540" cy="375" r="48" fill="{yellow}"/></svg>"#
-    );
-    let s2 = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="{yellow_soft}"/><path d="M0 0H310Q530 210 310 400T0 600Z" fill="{olive}"/><path d="M800 0H630Q410 210 630 400T800 600Z" fill="{pink}"/><path d="M390 0Q620 180 390 400T390 600" fill="none" stroke="{ink}" stroke-width="3"/><circle cx="480" cy="205" r="38" fill="{blue}"/></svg>"#
-    );
-    [
-        encode_svg_data_uri(&s0),
-        encode_svg_data_uri(&s1),
-        encode_svg_data_uri(&s2),
-    ]
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -439,112 +376,6 @@ fn ItemDemo(
                             ItemTitle { r#as: span_slot, "A selected row" }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn LinearModalDemo(modal_variant: LinearModalVariant, gallery: bool) -> Element {
-    let mut saved = use_signal(Vec::<usize>::new);
-    let mode = if gallery {
-        "gallery"
-    } else {
-        match modal_variant {
-            LinearModalVariant::Centered => "centered",
-            LinearModalVariant::Compact => "compact",
-            LinearModalVariant::Card => "card",
-        }
-    };
-    let titles = [
-        "Room for good ideas",
-        "A line worth following",
-        "The space between",
-    ];
-    let alts = [
-        "Pink sun and olive hills crossed by fine ink contours",
-        "A blue pebble with two looping ink lines and a yellow point",
-        "Olive and pink edges framing an open middle and a fine ink line",
-    ];
-    let images = linear_study_uris();
-    let saved_list = saved();
-    let saved_count = saved_list.len();
-
-    let render_detail = |index: usize| {
-        let is_saved = saved_list.contains(&index);
-        let eyebrow = format!("Notebook study ·0{}", index + 1);
-        rsx! {
-            LinearModal {
-                title: titles[index].to_string(),
-                eyebrow: Some(eyebrow),
-                description: "A quiet place to collect, connect and continue.".to_string(),
-                src: images[index].clone(),
-                alt: alts[index].to_string(),
-                variant: modal_variant,
-                p {
-                    "Some ideas arrive as fragments. Give them somewhere to land, and a small thread to follow back."
-                }
-                p { "One clear subject. Two fine lines. Enough space for the next thought." }
-                div { style: "display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 0",
-                    Button {
-                        variant: ButtonVariant::Accent,
-                        aria_pressed: if is_saved { "true" } else { "false" },
-                        onclick: move |_| {
-                            let mut next = saved.write();
-                            if let Some(pos) = next.iter().position(|&v| v == index) {
-                                next.remove(pos);
-                            } else {
-                                next.push(index);
-                            }
-                        },
-                        Icon { icon: BOOKMARK }
-                        if is_saved { "Remove study" } else { "Keep this study" }
-                    }
-                    span { role: "status",
-                        if is_saved {
-                            "Kept locally in this example."
-                        } else {
-                            "A local notebook study."
-                        }
-                    }
-                }
-            }
-        }
-    };
-
-    rsx! {
-        div { class: "v-linear-example", "data-mode": mode,
-            header {
-                span { class: "v-dialog-example__eyebrow", "From a glimpse to the whole story" }
-                h3 { "A closer look, without losing your place." }
-                p {
-                    "Open the study. Follow the image and title into the detail, then close to return."
-                }
-            }
-            if mode == "gallery" {
-                Carousel { class: "v-linear-example__gallery",
-                    CarouselContent { scrollbar: true, aria_label: "Notebook studies",
-                        for (index, title) in titles.iter().enumerate() {
-                            CarouselItem { key: "{title}", {render_detail(index)} }
-                        }
-                    }
-                    CarouselNavigation {
-                        span { "Three studies · swipe or use the arrows" }
-                        CarouselPrevious {}
-                        CarouselNext {}
-                    }
-                }
-            } else {
-                {render_detail(0)}
-            }
-            p { role: "status",
-                if saved_count > 0 {
-                    "{saved_count} "
-                    if saved_count == 1 { "study" } else { "studies" }
-                    " kept. Your collection stays when you change the view."
-                } else {
-                    "Open a study to keep it in this sample collection."
                 }
             }
         }
@@ -1086,9 +917,15 @@ fn BranchStateTree(compact: bool, state: BranchStateKind) -> Element {
 #[component]
 fn TreeDemo(variant: String, compact: bool) -> Element {
     match variant.as_str() {
-        "loading-branch" => rsx! { BranchStateTree { compact, state: BranchStateKind::Loading } },
-        "empty-branch" => rsx! { BranchStateTree { compact, state: BranchStateKind::Empty } },
-        "failed-branch" => rsx! { BranchStateTree { compact, state: BranchStateKind::Error } },
+        "loading-branch" => {
+            rsx! { BranchStateTree { key: "{variant}", compact, state: BranchStateKind::Loading } }
+        }
+        "empty-branch" => {
+            rsx! { BranchStateTree { key: "{variant}", compact, state: BranchStateKind::Empty } }
+        }
+        "failed-branch" => {
+            rsx! { BranchStateTree { key: "{variant}", compact, state: BranchStateKind::Error } }
+        }
         _ => rsx! { ProjectTreeLedger { compact } },
     }
 }
@@ -1374,14 +1211,6 @@ fn item_appearance(value: &str) -> ItemAppearance {
     }
 }
 
-fn linear_modal_variant(value: &str) -> LinearModalVariant {
-    match value {
-        "compact" => LinearModalVariant::Compact,
-        "centered" => LinearModalVariant::Centered,
-        _ => LinearModalVariant::Card,
-    }
-}
-
 fn marker_variant(value: &str) -> MarkerVariant {
     match value {
         "ok" => MarkerVariant::Ok,
@@ -1447,11 +1276,10 @@ fn tooltip_appearance(value: &str) -> TooltipAppearance {
     }
 }
 
-pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
+pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Element {
     let wide = matches!(
         name,
         "item"
-            | "linear-modal"
             | "message"
             | "message-scroller"
             | "milestone-path"
@@ -1465,11 +1293,9 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "typography"
             | "work-side-panel"
     );
-    let max_width = if compact {
-        "320px"
-    } else if matches!(
+    let max_width = if matches!(
         name,
-        "table" | "tree" | "linear-modal" | "item" | "milestone-path" | "tooltip"
+        "table" | "tree" | "item" | "milestone-path" | "tooltip"
     ) {
         "48rem"
     } else {
@@ -1505,13 +1331,6 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 p { "Open search with " Kbd { if mac { "Command" } else { "Ctrl" } } " + " Kbd { "K" } "." }
-            }
-        }
-        "linear-modal" => {
-            let gallery = config.variant == "gallery";
-            let modal_variant = linear_modal_variant(&config.variant);
-            rsx! {
-                LinearModalDemo { modal_variant, gallery }
             }
         }
         "marker" => {

@@ -1,4 +1,4 @@
-/* deviates: Slice 2A migrates chart marks and accents to dedicated --chart-* tokens. */
+/* deviates: Slice 2A migrates chart marks and accents to dedicated --chart-* tokens, and use container queries on chart frames so desktop iframe previews (854px) keep Brief/Ledger/anatomy side-by-side while stacking at <=680px. */
 [data-slot="chart-bar"] {
   transition:
     height var(--flow-dur) var(--flow-ease),
@@ -80,6 +80,7 @@
   width: 100%;
   min-width: 0;
   margin: 0;
+  container-type: inline-size;
 }
 .v-chart-frame > div > [data-slot="card"] {
   overflow: visible;
@@ -363,6 +364,10 @@
   gap: var(--s-6);
   min-width: 0;
 }
+.v-chart-introduction {
+  width: 100%;
+  container-type: inline-size;
+}
 .v-chart-example__tools {
   display: flex;
   flex-wrap: wrap;
@@ -532,7 +537,7 @@
   margin: 0;
   color: var(--v-text-2);
 }
-@media (max-width: 850px) {
+@container (max-width: 680px) {
   .v-chart-frame[data-appearance="brief"] > div > [data-slot="card"],
   .v-chart-frame[data-appearance="ledger"][data-table-visible="true"]
     > div

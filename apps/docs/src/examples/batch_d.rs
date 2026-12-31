@@ -15,11 +15,11 @@ use ariadyne_ui::{
         CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty, EmptyDescription, EmptyState,
         EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, EmptyTitle, Field, FieldControl,
         FieldLabel, Icon, IconData, IconSize, Input, ItemAdornment, ItemAdornmentConfig,
-        ItemAdornmentSize, ItemAdornmentValue, Padding, Popover, PopoverAnchor, PopoverClose,
-        PopoverContent, PopoverPortal, PopoverTrigger, Progress, ProgressAppearance,
-        ProgressIndicator, ProgressSize, ProgressVariant, ShapeArtwork, ShapeArtworkTone, Side,
-        SignatureShape, Skeleton, SkeletonEffect, SkeletonGroup, SkeletonVariant, Spinner,
-        SpinnerAppearance, SpinnerVariant, icons,
+        ItemAdornmentSize, ItemAdornmentValue, MotionPresence, MotionSurface, Padding, Popover,
+        PopoverAnchor, PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger, PresencePreset,
+        Progress, ProgressAppearance, ProgressIndicator, ProgressSize, ProgressVariant, Shape,
+        ShapeArtwork, ShapeArtworkTone, ShapeName, Side, SignatureShape, Skeleton, SkeletonEffect,
+        SkeletonGroup, SkeletonVariant, Spinner, SpinnerAppearance, SpinnerVariant, icons,
     },
 };
 use dioxus::prelude::*;
@@ -300,7 +300,7 @@ static BADGE_GUIDE: ComponentGuide = ComponentGuide {
 static EMPTY_GUIDE: ComponentGuide = ComponentGuide {
     name: "empty",
     description: "Explains an empty collection or unavailable result and creates space for a useful next step.",
-    variants: &["default", "card", "partial", "error", "filtered"],
+    variants: &[],
     sizes: &["default"],
     configurable_radius: false,
     extra_controls: &[],
@@ -1984,70 +1984,63 @@ fn BadgeExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn EmptyExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut count = use_signal(|| 0u32);
-    let max_width = if compact { "100%" } else { "420px" };
+    let _ = (config, compact);
+    let mut added = use_signal(|| false);
 
-    let action = if compact {
-        rsx! {}
-    } else {
-        rsx! {
-            div { style: "display:flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3)",
-                Button {
-                    size: ButtonSize::Sm,
-                    onclick: move |_| count.set(count() + 1),
-                    if config.variant == "filtered" { "Clear filter" } else { "Create a note" }
-                }
-                if count() > 0 {
-                    span { style: "font-size:var(--fs-small);color:var(--v-text-2)",
-                        if config.variant == "filtered" {
-                            "Filter cleared ({count()})"
-                        } else {
-                            "{count()} draft created"
+    rsx! {
+        div { style: "display:grid;gap:24px;width:100%;min-width:0",
+            MotionPresence { present: added,
+                MotionSurface { preset: PresencePreset::Rise,
+                    Card {
+                        CardTitle { "Your first note" }
+                        CardDescription { "A small beginning." }
+                        Button {
+                            size: ButtonSize::Sm,
+                            onclick: move |_| added.set(false),
+                            "Reset example"
                         }
                     }
                 }
             }
-        }
-    };
-
-    rsx! {
-        div { style: "width:100%;max-width:{max_width};min-width:0",
-            match config.variant.as_str() {
-                "card" => rsx! {
-                    Empty { class: "v-card",
-                        EmptyTitle { "Saved as a card" }
-                        EmptyDescription { "Combines empty spacing with the standard card surface." }
-                        {action}
-                    }
-                },
-                "partial" => rsx! {
-                    EmptyState { variant: EmptyStateVariant::Partial,
-                        EmptyStateTitle { "Partial" }
-                        EmptyStateDescription { "Some notes are still syncing in the background." }
-                        {action}
-                    }
-                },
-                "error" => rsx! {
-                    EmptyState { variant: EmptyStateVariant::Error,
-                        EmptyStateTitle { "Error" }
-                        EmptyStateDescription { "Could not load notes right now. Try again shortly." }
-                        {action}
-                    }
-                },
-                "filtered" => rsx! {
-                    EmptyState { variant: EmptyStateVariant::Filtered,
-                        EmptyStateTitle { "No matches" }
-                        EmptyStateDescription { "Try a broader query or clear active filters." }
-                        {action}
-                    }
-                },
-                _ => rsx! {
+            if !added() {
+                MotionSurface { preset: PresencePreset::Scale,
                     Empty {
+                        Shape { name: ShapeName::Star4, style: "width:48px;height:48px" }
                         EmptyTitle { "Room for your first idea" }
                         EmptyDescription { "Add a note to start collecting what matters." }
-                        {action}
+                        Button {
+                            onclick: move |_| added.set(true),
+                            "Create a note"
+                        }
                     }
-                },
+                }
+            }
+            for variant in [
+                EmptyStateVariant::Partial,
+                EmptyStateVariant::Error,
+                EmptyStateVariant::Filtered,
+            ] {
+                {
+                    let (title, description) = match variant {
+                        EmptyStateVariant::Filtered => ("No matches", "Try another search."),
+                        EmptyStateVariant::Error => (
+                            "Could not load notes",
+                            "This is an example of an empty state.",
+                        ),
+                        _ => (
+                            "Some notes are still loading",
+                            "This is an example of an empty state.",
+                        ),
+                    };
+                    rsx! {
+                        EmptyState {
+                            key: "{variant:?}",
+                            variant,
+                            EmptyStateTitle { "{title}" }
+                            EmptyStateDescription { "{description}" }
+                        }
+                    }
+                }
             }
         }
     }
@@ -2354,14 +2347,8 @@ fn badge_code(config: &PreviewConfig) -> String {
     )
 }
 
-fn empty_code(config: &PreviewConfig) -> String {
-    match config.variant.as_str() {
-        "card" => "use ariadyne_ui::ui::{Button, ButtonSize, Empty, EmptyDescription, EmptyTitle};\nuse dioxus::prelude::*;\n\nrsx! {\n    Empty { class: \"v-card\",\n        EmptyTitle { \"Saved as a card\" }\n        EmptyDescription { \"Combines empty spacing with the standard card surface.\" }\n        Button { size: ButtonSize::Sm, \"Create a note\" }\n    }\n}".to_string(),
-        "partial" => "use ariadyne_ui::ui::{EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant};\nuse dioxus::prelude::*;\n\nrsx! {\n    EmptyState { variant: EmptyStateVariant::Partial,\n        EmptyStateTitle { \"Partial\" }\n        EmptyStateDescription { \"Some notes are still syncing in the background.\" }\n    }\n}".to_string(),
-        "error" => "use ariadyne_ui::ui::{EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant};\nuse dioxus::prelude::*;\n\nrsx! {\n    EmptyState { variant: EmptyStateVariant::Error,\n        EmptyStateTitle { \"Error\" }\n        EmptyStateDescription { \"Could not load notes right now.\" }\n    }\n}".to_string(),
-        "filtered" => "use ariadyne_ui::ui::{EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant};\nuse dioxus::prelude::*;\n\nrsx! {\n    EmptyState { variant: EmptyStateVariant::Filtered,\n        EmptyStateTitle { \"No matches\" }\n        EmptyStateDescription { \"Try a broader query or clear active filters.\" }\n    }\n}".to_string(),
-        _ => "use ariadyne_ui::ui::{Button, ButtonSize, Empty, EmptyDescription, EmptyTitle};\nuse dioxus::prelude::*;\n\nrsx! {\n    Empty {\n        EmptyTitle { \"Room for your first idea\" }\n        EmptyDescription { \"Add a note to start collecting what matters.\" }\n        Button { size: ButtonSize::Sm, \"Create a note\" }\n    }\n}".to_string(),
-    }
+fn empty_code(_config: &PreviewConfig) -> String {
+    "use ariadyne_ui::ui::{\n    Button, ButtonSize, Card, CardDescription, CardTitle, Empty, EmptyDescription,\n    EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, EmptyTitle,\n    MotionPresence, MotionSurface, PresencePreset, Shape, ShapeName,\n};\nuse dioxus::prelude::*;\n\nlet mut added = use_signal(|| false);\nrsx! {\n    div { style: \"display:grid;gap:24px\",\n        MotionPresence { present: added,\n            MotionSurface { preset: PresencePreset::Rise,\n                Card {\n                    CardTitle { \"Your first note\" }\n                    CardDescription { \"A small beginning.\" }\n                    Button { size: ButtonSize::Sm, onclick: move |_| added.set(false), \"Reset example\" }\n                }\n            }\n        }\n        if !added() {\n            MotionSurface { preset: PresencePreset::Scale,\n                Empty {\n                    Shape { name: ShapeName::Star4, style: \"width:48px;height:48px\" }\n                    EmptyTitle { \"Room for your first idea\" }\n                    EmptyDescription { \"Add a note to start collecting what matters.\" }\n                    Button { onclick: move |_| added.set(true), \"Create a note\" }\n                }\n            }\n        }\n        for variant in [EmptyStateVariant::Partial, EmptyStateVariant::Error, EmptyStateVariant::Filtered] {\n            EmptyState { variant,\n                EmptyStateTitle {\n                    match variant {\n                        EmptyStateVariant::Filtered => \"No matches\",\n                        EmptyStateVariant::Error => \"Could not load notes\",\n                        _ => \"Some notes are still loading\",\n                    }\n                }\n                EmptyStateDescription {\n                    match variant {\n                        EmptyStateVariant::Filtered => \"Try another search.\",\n                        _ => \"This is an example of an empty state.\",\n                    }\n                }\n            }\n        }\n    }\n}".to_string()
 }
 
 fn progress_code(config: &PreviewConfig) -> String {

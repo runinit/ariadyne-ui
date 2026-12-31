@@ -184,38 +184,439 @@ fn word_relay_tone(value: &str) -> WordRelayTone {
     }
 }
 
-fn activity_series() -> (Vec<ChartPoint>, Vec<ChartSeries>) {
-    let data = [
-        ("Mon", 18.0, 10.0),
-        ("Tue", 28.0, 14.0),
-        ("Wed", 22.0, 24.0),
-        ("Thu", 34.0, 18.0),
-        ("Fri", 26.0, 22.0),
-        ("Sat", 38.0, 28.0),
+const CHART_WEEK: [(&str, f64, f64); 7] = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+];
+
+const PIE_SLICES: [(&str, f64, ChartRole); 4] = [
+    ("Making", 38.0, ChartRole::Series1),
+    ("Reading", 27.0, ChartRole::Series2),
+    ("Reflecting", 20.0, ChartRole::Series3),
+    ("Exploring", 15.0, ChartRole::Series4),
+];
+
+const RADAR_DATA: [(&str, f64, f64); 5] = [
+    ("Focus", 72.0, 56.0),
+    ("Learning", 82.0, 64.0),
+    ("Making", 60.0, 84.0),
+    ("Rest", 58.0, 72.0),
+    ("Connection", 76.0, 66.0),
+];
+
+const RADIAL_SLICES: [(&str, f64, ChartRole); 3] = [
+    ("Weekly review", 82.0, ChartRole::Series1),
+    ("Reading goal", 64.0, ChartRole::Series2),
+    ("Project notes", 74.0, ChartRole::Series3),
+];
+
+fn week_series() -> Vec<ChartSeries> {
+    vec![
+        ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
     ]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
-    let series = vec![
-        ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-        ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
-    ];
-    (data, series)
 }
 
-fn activity_slices() -> Vec<ChartSlice> {
+fn radar_series() -> Vec<ChartSeries> {
     vec![
-        ChartSlice {
-            label: "Reading".into(),
-            value: Some(60.0),
-            role: Some(ChartRole::Series2),
-        },
-        ChartSlice {
-            label: "Writing".into(),
-            value: Some(40.0),
-            role: Some(ChartRole::Series1),
-        },
+        ChartSeries::new("notes", "This month").with_role(ChartRole::Series1),
+        ChartSeries::new("ideas", "Last month").with_role(ChartRole::Series3),
     ]
+}
+
+fn dataset_options() -> Vec<ChartDatasetOption> {
+    vec![
+        ChartDatasetOption::new("current", "This week"),
+        ChartDatasetOption::new("updated", "Next week"),
+        ChartDatasetOption::new("zero", "All zero"),
+        ChartDatasetOption::new("missing", "Missing observations"),
+        ChartDatasetOption::new("empty", "Empty dataset"),
+    ]
+}
+
+fn dataset_status(mode: &str) -> &'static str {
+    match mode {
+        "updated" => "Next week loaded",
+        "empty" => "No data loaded",
+        "missing" => "Missing observations loaded",
+        "zero" => "Zero values loaded",
+        _ => "Sample data loaded",
+    }
+}
+
+fn sample_points(mode: &str, source: &[(&str, f64, f64)], maximum: f64) -> Vec<ChartPoint> {
+    if mode == "empty" {
+        return Vec::new();
+    }
+    source
+        .iter()
+        .enumerate()
+        .map(|(index, &(label, notes, ideas))| {
+            let sample = |value: f64| match mode {
+                "zero" => Some(0.0),
+                "missing" if index % 3 == 1 => None,
+                "updated" => Some(
+                    (value * if index % 2 == 1 { 1.25 } else { 0.78 })
+                        .round()
+                        .min(maximum),
+                ),
+                _ => Some(value),
+            };
+            ChartPoint::new(label, [("notes", sample(notes)), ("ideas", sample(ideas))])
+        })
+        .collect()
+}
+
+fn sample_slices(mode: &str, source: &[(&str, f64, ChartRole)]) -> Vec<ChartSlice> {
+    if mode == "empty" {
+        return Vec::new();
+    }
+    source
+        .iter()
+        .enumerate()
+        .map(|(index, &(label, value, role))| {
+            let sampled = match mode {
+                "zero" => Some(0.0),
+                "missing" if index % 2 == 1 => None,
+                "updated" => Some((value * if index % 2 == 1 { 1.3 } else { 0.7 }).round()),
+                _ => Some(value),
+            };
+            ChartSlice {
+                label: label.into(),
+                value: sampled,
+                role: Some(role),
+            }
+        })
+        .collect()
+}
+
+fn format_summary_number(value: f64) -> String {
+    let rounded = (value * 10.0).round() / 10.0;
+    let normalized = if rounded == 0.0 { 0.0 } else { rounded };
+    if normalized.fract().abs() < 1e-9 {
+        format!("{normalized:.0}")
+    } else {
+        format!("{normalized:.1}")
+    }
+}
+
+fn observed_summary(values: &[Option<f64>], label: &str, average: bool) -> ChartSummary {
+    let observed = values
+        .iter()
+        .copied()
+        .filter_map(|value| value.filter(|v| v.is_finite()))
+        .collect::<Vec<_>>();
+    let total = observed.iter().sum::<f64>();
+    let formatted = if observed.is_empty() {
+        "—".to_string()
+    } else {
+        format_summary_number(if average {
+            total / observed.len() as f64
+        } else {
+            total
+        })
+    };
+    ChartSummary::new(label, rsx! { "{formatted}" }).with_detail(format!(
+        "{} of {} source observations. Missing values are not counted.",
+        observed.len(),
+        values.len()
+    ))
+}
+
+fn chart_appearance(value: &str) -> ChartAppearance {
+    match value {
+        "brief" => ChartAppearance::Brief,
+        "ledger" => ChartAppearance::Ledger,
+        _ => ChartAppearance::Analysis,
+    }
+}
+
+fn chart_mode(config: &EmbedConfig) -> &str {
+    if config.secondary.is_empty() || config.secondary == "default" {
+        config.variant.as_str()
+    } else {
+        config.secondary.as_str()
+    }
+}
+
+fn radar_chart_mode(variant: RadarChartVariant) -> &'static str {
+    match variant {
+        RadarChartVariant::Rounded => "rounded",
+        RadarChartVariant::Grid => "grid",
+        RadarChartVariant::Polygon => "polygon",
+    }
+}
+
+#[component]
+fn ChartDatasetToolbar(mode: String, on_change: Callback<String>) -> Element {
+    let status = dataset_status(&mode);
+    rsx! {
+        div { class: "v-chart-example__tools",
+            ChartDatasetSelect {
+                value: mode,
+                on_value_change: move |next| on_change.call(next),
+                options: dataset_options(),
+            }
+            span { role: "status", "Local demonstration · {status}" }
+        }
+    }
+}
+
+#[component]
+fn AreaChartDemo(variant: AreaChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_points(&mode, &CHART_WEEK, f64::INFINITY);
+    let notes = data
+        .iter()
+        .map(|point| point.finite("notes"))
+        .collect::<Vec<_>>();
+    let summary = observed_summary(&notes, "Notes gathered this week", false);
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": variant.as_str(),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            AreaChart {
+                data,
+                series: week_series(),
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "A week of useful ideas",
+                description: "Explore the trend, lead with a weekly total, or compare the plot with its exact values.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn BarChartDemo(variant: BarChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_points(&mode, &CHART_WEEK, f64::INFINITY);
+    let ideas = data
+        .iter()
+        .map(|point| point.finite("ideas"))
+        .collect::<Vec<_>>();
+    let summary = observed_summary(&ideas, "Ideas in the collection", false);
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": variant.as_str(),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            BarChart {
+                data,
+                series: week_series(),
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "Small things, kept",
+                description: "Compare collections with grouped bars, stacked contributions or a horizontal reading.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn LineChartDemo(variant: LineChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_points(&mode, &CHART_WEEK, f64::INFINITY);
+    let latest = data.last();
+    let summary_label = latest.map_or_else(
+        || "Latest observation".to_string(),
+        |point| format!("Notes on {}", point.label),
+    );
+    let summary_value = latest
+        .and_then(|point| point.finite("notes"))
+        .map_or_else(|| "—".to_string(), format_summary_number);
+    let summary = ChartSummary::new(summary_label, rsx! { "{summary_value}" })
+        .with_detail("The final source observation, not a smoothed estimate.");
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": variant.as_str(),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            LineChart {
+                data,
+                series: week_series(),
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "A rhythm taking shape",
+                description: "Missing observations remain gaps. Use the ledger to compare exact values with the line.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn PieChartDemo(variant: PieChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_slices(&mode, &PIE_SLICES);
+    let values = data.iter().map(|slice| slice.value).collect::<Vec<_>>();
+    let summary = observed_summary(&values, "Observed activity total", false);
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": variant.as_str(),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            PieChart {
+                data,
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "Room for different kinds of work",
+                description: "A whole and its contributions. Keep exact amounts beside the share chart in Ledger.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn RadarChartDemo(variant: RadarChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_points(&mode, &RADAR_DATA, 100.0);
+    let notes = data
+        .iter()
+        .map(|point| point.finite("notes"))
+        .collect::<Vec<_>>();
+    let summary = observed_summary(&notes, "This month · observed mean", true);
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": radar_chart_mode(variant),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            RadarChart {
+                data,
+                series: radar_series(),
+                max: Some(100.0),
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "A little more balance",
+                description: "Five measures on a shared scale of one hundred. Inspect the table when an observation is missing.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn RadialChartDemo(variant: RadialChartVariant, appearance: ChartAppearance) -> Element {
+    let mut dataset = use_signal(|| "current".to_string());
+    let mode = dataset();
+    let data = sample_slices(&mode, &RADIAL_SLICES);
+    let weekly_value = data
+        .first()
+        .and_then(|slice| slice.value)
+        .filter(|value| value.is_finite())
+        .map_or_else(
+            || "—".to_string(),
+            |value| format!("{}%", format_summary_number(value)),
+        );
+    let summary = ChartSummary::new("Weekly review", rsx! { "{weekly_value}" })
+        .with_detail("This goal has its own target of 100. Other rings are independent goals.");
+    rsx! {
+        div { class: "v-chart-example", "data-chart-mode": variant.as_str(),
+            ChartDatasetToolbar { mode, on_change: move |next| dataset.set(next) }
+            RadialChart {
+                data,
+                max: 100.0,
+                variant,
+                appearance: Some(appearance),
+                summary: Some(summary),
+                caption: "Progress with room to grow",
+                description: "Three independent goals, each measured against one hundred; their percentages must not be added.",
+                show_table: true,
+            }
+        }
+    }
+}
+
+#[component]
+fn PatternBackgroundDemo(pattern: PatternBackgroundVariant, compact: bool) -> Element {
+    let mut spacing = use_signal(|| 24.0_f64);
+    let mut strength = use_signal(|| 16.0_f64);
+    let mut notes = use_signal(|| 0_u32);
+    let disabled = pattern == PatternBackgroundVariant::None;
+    let spacing_value = spacing();
+    let strength_value = strength();
+    let note_count = notes();
+    let note_word = if note_count == 1 { "note" } else { "notes" };
+    let min_height = if compact { "220px" } else { "280px" };
+    let spacing_id = "pattern-background-spacing";
+    let strength_id = "pattern-background-strength";
+
+    rsx! {
+        div { style: "display:grid;gap:24px;width:100%;min-width:0",
+            div {
+                aria_label: "Pattern sample",
+                style: "position:relative;isolation:isolate;overflow:hidden;min-height:{min_height};display:grid;align-content:center;padding:clamp(20px, 5vw, 36px);border:1px solid var(--v-border);border-radius:var(--r-card-sm);background:var(--v-paper)",
+                PatternBackground {
+                    variant: pattern,
+                    spacing: spacing_value,
+                    opacity: strength_value / 100.0,
+                }
+                div { style: "position:relative;z-index:1;display:grid;justify-items:start;gap:12px;max-width:360px;min-width:0",
+                    ariadyne_ui::ui::Title { style: "margin:0", "A quieter canvas." }
+                    if !compact {
+                        BodySecondary { style: "margin:0;color:var(--v-text-2)",
+                            "Just enough texture to frame your work. The content stays in focus."
+                        }
+                    }
+                    Button { size: ButtonSize::Sm, onclick: move |_| notes += 1,
+                        Icon { icon: icons::PLUS, size: IconSize::Sm }
+                        "Add a note"
+                    }
+                    ariadyne_ui::ui::Meta {
+                        role: "status",
+                        aria_live: "polite",
+                        style: "display:block;min-height:20px;color:var(--v-text-2)",
+                        "{note_count} {note_word} added."
+                    }
+                }
+            }
+            if !compact {
+                SliderWrapper { style: "max-width:360px;width:100%",
+                    SliderRow {
+                        Label { id: spacing_id, "Pattern spacing" }
+                        SliderOutput { "{spacing_value:.0} px" }
+                    }
+                    Slider {
+                        aria_labelledby: spacing_id,
+                        value: vec![spacing_value],
+                        range: SliderRange::new(8.0, 80.0).with_step(4.0),
+                        disabled,
+                        on_value_change: move |values: Vec<f64>| {
+                            if let Some(&value) = values.first() {
+                                spacing.set(value);
+                            }
+                        },
+                    }
+                }
+                SliderWrapper { style: "max-width:360px;width:100%",
+                    SliderRow {
+                        Label { id: strength_id, "Pattern strength" }
+                        SliderOutput { "{strength_value:.0}%" }
+                    }
+                    Slider {
+                        aria_labelledby: strength_id,
+                        value: vec![strength_value],
+                        range: SliderRange::new(0.0, 40.0).with_step(1.0),
+                        disabled,
+                        on_value_change: move |values: Vec<f64>| {
+                            if let Some(&value) = values.first() {
+                                strength.set(value);
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn botanical_custom_theme() -> ThemeSpec {
@@ -622,7 +1023,7 @@ fn ChartTooltipDemo(presentation: ChartTooltipPresentation) -> Element {
     }
 }
 
-pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
+pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Element {
     let wide = matches!(
         name,
         "adjuster"
@@ -643,7 +1044,20 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "semantic-bloom"
             | "text-ribbon"
     );
-    let max_width = if compact { "320px" } else { "680px" };
+    let max_width = if matches!(
+        name,
+        "area-chart"
+            | "bar-chart"
+            | "line-chart"
+            | "pie-chart"
+            | "radar-chart"
+            | "radial-chart"
+            | "chart"
+    ) {
+        "100%"
+    } else {
+        "680px"
+    };
     let class = if wide {
         "embed-demo embed-demo--wide"
     } else {
@@ -683,15 +1097,11 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "appearance" => rsx! { AppearanceShowcase {} },
         "area-chart" => {
-            let variant = area_chart_variant(&config.variant);
-            let (data, series) = activity_series();
+            let variant = area_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                AreaChart {
-                    data, series, variant,
-                    caption: "Minutes by day",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                AreaChartDemo { variant, appearance }
             }
         }
         "article-headings" => {
@@ -721,15 +1131,11 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "bar-chart" => {
-            let variant = bar_chart_variant(&config.variant);
-            let (data, series) = activity_series();
+            let variant = bar_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                BarChart {
-                    data, series, variant,
-                    caption: "Minutes by day",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                BarChartDemo { variant, appearance }
             }
         }
         "caret-swap" => {
@@ -804,15 +1210,11 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "line-chart" => {
-            let variant = line_chart_variant(&config.variant);
-            let (data, series) = activity_series();
+            let variant = line_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                LineChart {
-                    data, series, variant,
-                    caption: "Minutes by day",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                LineChartDemo { variant, appearance }
             }
         }
         "particle-text" => {
@@ -836,48 +1238,33 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "pattern-background" => {
-            let variant = pattern_background_variant(&config.variant);
+            let pattern = pattern_background_variant(&config.variant);
             rsx! {
-                div { class: "embed-field-frame", style: "display:grid;place-items:center;min-height:220px",
-                    PatternBackground { variant: variant }
-                    span { style: "position:relative;background:var(--v-paper);padding:var(--s-2) var(--s-4);border-radius:var(--r-pill);border:1px solid var(--v-border)", "Field journal" }
-                }
+                PatternBackgroundDemo { pattern, compact: config.compact }
             }
         }
         "pie-chart" => {
-            let variant = pie_chart_variant(&config.variant);
-            let data = activity_slices();
+            let variant = pie_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                PieChart {
-                    data, variant,
-                    caption: "Minutes by activity",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                PieChartDemo { variant, appearance }
             }
         }
         "radar-chart" => {
-            let variant = radar_chart_variant(&config.variant);
-            let (data, series) = activity_series();
+            let variant = radar_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                RadarChart {
-                    data, series, variant,
-                    caption: "Minutes by day",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                RadarChartDemo { variant, appearance }
             }
         }
         "radial-chart" => {
-            let variant = radial_chart_variant(&config.variant);
-            let data = activity_slices();
+            let variant = radial_chart_variant(chart_mode(&config));
+            let appearance = chart_appearance(&config.variant);
 
             rsx! {
-                RadialChart {
-                    data, max: 100.0, variant,
-                    caption: "Minutes by activity",
-                    description: "Time spent reading and writing.", show_table: true,
-                }
+                RadialChartDemo { variant, appearance }
             }
         }
         "scroll-reveal" => {

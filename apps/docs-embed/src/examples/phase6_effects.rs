@@ -1,39 +1,128 @@
 use super::EmbedConfig;
 use ariadyne_ui::ui::{
-    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, Button, ButtonSize,
-    ButtonVariant, ClickSpark, ContoursBackground, DitherDissolve, DotsBackground, ElasticMesh,
-    FoldsBackground, GhostCursor, GrainDissolve, GridBackground, GuidedPointer, GuidedPointerGlyph,
-    GuidedPointerPoint, ImageMasking, ImageMaskingMethod, ImageTrail, InfiniteSpiral,
-    InfiniteSpiralDirection, InfiniteSpiralItem, MagicRings, Marquee, MarqueeDirection,
-    MarqueeSpeed, MetaBalls, OrbitImage, OrbitImages, PebblesBackground, PixelSwap,
-    ReferenceFieldTone, RippleDistortion, SculptureOrbit, SculptureOrbitState, ShapeArtwork,
-    SignatureShape, SproutsBackground, Strands, SunwashBackground, SwarmCursor, TargetCursor,
-    WaveWipe, WeaveBackground,
+    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, BodySecondary, Button,
+    ButtonSize, ButtonVariant, ClickSpark, ContoursBackground, DitherDissolve, DotsBackground,
+    ElasticMesh, FoldsBackground, GhostCursor, GrainDissolve, GridBackground, GuidedPointer,
+    GuidedPointerGlyph, GuidedPointerPoint, Icon, IconSize, ImageMasking, ImageMaskingMethod,
+    ImageTrail, InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem, Label, MagicRings,
+    Marquee, MarqueeDirection, MarqueeSpeed, Meta, MetaBalls, OrbitImage, OrbitImages,
+    PebblesBackground, PixelSwap, ReferenceFieldTone, RippleDistortion, SculptureOrbit,
+    SculptureOrbitState, ShapeArtwork, ShapeArtworkTone, SignatureShape, Slider, SliderOutput,
+    SliderRange, SliderRow, SliderWrapper, SproutsBackground, Strands, SunwashBackground,
+    SwarmCursor, TargetCursor, Title, WaveWipe, WeaveBackground, icons,
 };
 use dioxus::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-fn spacing(value: &str) -> f64 {
-    match value {
-        "16.0" => 16.0,
-        "40.0" => 40.0,
-        _ => 24.0,
+static NEXT_BACKGROUND_ID: AtomicUsize = AtomicUsize::new(1);
+
+const STUDY_FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
+
+fn encode_uri_component(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {
+        let unreserved = b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
+        if unreserved {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
     }
+    out
 }
 
-fn opacity(value: &str) -> f64 {
-    match value {
-        "0.08" => 0.08,
-        "0.32" => 0.32,
-        _ => 0.18,
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StudyImage {
+    alt: String,
+    src: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct GalleryStudy {
+    id: &'static str,
+    title: &'static str,
+    alt: String,
+    description: &'static str,
+    src: String,
+}
+
+fn studio_images() -> Vec<StudyImage> {
+    SignatureShape::ALL
+        .iter()
+        .take(6)
+        .enumerate()
+        .map(|(i, shape)| {
+            let name = shape.name();
+            let path = shape.path();
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{}"/><path transform="translate(10 25)" d="{path}" fill="#FBF4E6" stroke="#111" stroke-width=".7"/></svg>"##,
+                STUDY_FILLS[i % 4]
+            );
+            StudyImage {
+                alt: format!("{} shape study", name.replace('-', " ")),
+                src: format!("data:image/svg+xml,{}", encode_uri_component(&svg)),
+            }
+        })
+        .collect()
+}
+
+fn gallery_studies() -> Vec<GalleryStudy> {
+    const TITLES: [&str; 6] = ["Begin", "Gather", "Remember", "Grow", "Connect", "Return"];
+    const DESCRIPTIONS: [&str; 6] = [
+        "Every useful thing begins with a little room to explore.",
+        "Bring the pieces together and find the next useful step.",
+        "Keep the things that matter close enough to return to.",
+        "Let a small idea become a dependable daily practice.",
+        "Give related thoughts a place to meet.",
+        "Pick up the thread exactly where you left it.",
+    ];
+    SignatureShape::ALL
+        .iter()
+        .take(6)
+        .enumerate()
+        .map(|(index, shape)| {
+            let name = shape.name();
+            let path = shape.path();
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{}"/><path transform="translate(40 90) scale(2.2)" d="{path}" fill="#FBF4E6" stroke="#111" stroke-width=".45"/></svg>"##,
+                STUDY_FILLS[index % 4]
+            );
+            GalleryStudy {
+                id: name,
+                title: TITLES[index],
+                alt: format!("{} in a printed color field", name.replace('-', " ")),
+                description: DESCRIPTIONS[index],
+                src: format!("data:image/svg+xml,{}", encode_uri_component(&svg)),
+            }
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TransitionKind {
+    Dither,
+    Grain,
+    Wave,
 }
 
 fn reference_field_tone(value: &str) -> ReferenceFieldTone {
+    reference_field_tone_for(value, ReferenceFieldTone::Pink)
+}
+
+fn reference_field_tone_for(value: &str, default: ReferenceFieldTone) -> ReferenceFieldTone {
     match value {
+        "pink" => ReferenceFieldTone::Pink,
         "blue" => ReferenceFieldTone::Blue,
         "olive" => ReferenceFieldTone::Olive,
         "yellow" => ReferenceFieldTone::Yellow,
-        _ => ReferenceFieldTone::Pink,
+        _ => default,
     }
 }
 
@@ -59,14 +148,6 @@ fn pace(value: &str) -> f64 {
     }
 }
 
-fn duration_ms(value: &str) -> f64 {
-    match value {
-        "450.0" => 450.0,
-        "1400.0" => 1400.0,
-        _ => 900.0,
-    }
-}
-
 fn accordion_gallery_orientation(value: &str) -> AccordionGalleryOrientation {
     match value {
         "vertical" => AccordionGalleryOrientation::Vertical,
@@ -79,10 +160,6 @@ fn infinite_spiral_direction(value: &str) -> InfiniteSpiralDirection {
         "down" => InfiniteSpiralDirection::Down,
         _ => InfiniteSpiralDirection::Up,
     }
-}
-
-fn reverse(value: &str) -> bool {
-    value == "yes"
 }
 
 fn signature_shape(value: &str) -> SignatureShape {
@@ -132,59 +209,200 @@ fn instant_tracking(value: &str) -> bool {
 
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
     let demo = match name {
-        "contours-background"
-        | "dots-background"
-        | "folds-background"
-        | "grid-background"
-        | "pebbles-background"
-        | "sprouts-background"
-        | "sunwash-background"
-        | "weave-background" => {
-            pattern_demo(name, spacing(&config.size), opacity(&config.appearance))
-        }
-        "click-spark" => click_spark_demo(
-            reference_field_tone(&config.tone),
-            sparks(&config.appearance),
-        ),
-        "elastic-mesh" | "ghost-cursor" | "magic-rings" | "meta-balls" | "strands"
-        | "swarm-cursor" => canvas_demo(
-            name,
-            reference_field_tone(&config.tone),
-            height(&config.size),
-            pace(&config.appearance),
-        ),
-        "image-trail" | "ripple-distortion" => image_field_demo(
-            name,
-            reference_field_tone(&config.tone),
-            height(&config.size),
-            pace(&config.appearance),
-        ),
-        "dither-dissolve" | "grain-dissolve" | "wave-wipe" | "pixel-swap" => {
-            transition_demo(name, duration_ms(&config.appearance))
-        }
+        "contours-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "contours-background",
+                title: "Contours",
+                description: "Quiet contour lines make space for ideas to take shape.",
+                compact,
+            }
+        },
+        "dots-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "dots-background",
+                title: "Dots",
+                description: "A light rhythm of dots leaves your notes in focus.",
+                compact,
+            }
+        },
+        "folds-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "folds-background",
+                title: "Folds",
+                description: "Subtle paper folds add depth without getting in the way.",
+                compact,
+            }
+        },
+        "grid-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "grid-background",
+                title: "Grid",
+                description: "Fine rules give everyday work a little structure.",
+                compact,
+            }
+        },
+        "pebbles-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "pebbles-background",
+                title: "Pebbles",
+                description: "Scattered organic outlines keep the surface gently irregular.",
+                compact,
+            }
+        },
+        "sprouts-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "sprouts-background",
+                title: "Sprouts",
+                description: "Small botanical marks give new thoughts room to grow.",
+                compact,
+            }
+        },
+        "sunwash-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "sunwash-background",
+                title: "Sunwash",
+                description: "A broad wash of light sits quietly behind your work.",
+                compact,
+            }
+        },
+        "weave-background" => rsx! {
+            SubtleBackgroundDemo {
+                name: "weave-background",
+                title: "Weave",
+                description: "Softly woven lines bring a little texture to the page.",
+                compact,
+            }
+        },
+        "click-spark" => rsx! {
+            ClickSparkDemo {
+                tone: reference_field_tone(&config.tone),
+                appearance: sparks(&config.appearance),
+            }
+        },
+        "elastic-mesh" => rsx! {
+            CanvasDemo {
+                name: "elastic-mesh",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "ghost-cursor" => rsx! {
+            CanvasDemo {
+                name: "ghost-cursor",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "magic-rings" => rsx! {
+            CanvasDemo {
+                name: "magic-rings",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "meta-balls" => rsx! {
+            CanvasDemo {
+                name: "meta-balls",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "strands" => rsx! {
+            CanvasDemo {
+                name: "strands",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "swarm-cursor" => rsx! {
+            CanvasDemo {
+                name: "swarm-cursor",
+                tone: reference_field_tone(&config.tone),
+                size: height(&config.size),
+                appearance: pace(&config.appearance),
+            }
+        },
+        "image-trail" => rsx! {
+            ImageFieldDemo {
+                name: "image-trail",
+                tone: reference_field_tone_for(&config.variant, ReferenceFieldTone::Pink),
+            }
+        },
+        "ripple-distortion" => rsx! {
+            ImageFieldDemo {
+                name: "ripple-distortion",
+                tone: reference_field_tone_for(&config.variant, ReferenceFieldTone::Pink),
+            }
+        },
+        "dither-dissolve" => rsx! {
+            TransitionStudyDemo {
+                kind: TransitionKind::Dither,
+                tone: reference_field_tone_for(&config.variant, ReferenceFieldTone::Olive),
+            }
+        },
+        "grain-dissolve" => rsx! {
+            TransitionStudyDemo {
+                kind: TransitionKind::Grain,
+                tone: reference_field_tone_for(&config.variant, ReferenceFieldTone::Pink),
+            }
+        },
+        "wave-wipe" => rsx! {
+            TransitionStudyDemo {
+                kind: TransitionKind::Wave,
+                tone: reference_field_tone_for(&config.variant, ReferenceFieldTone::Blue),
+            }
+        },
+        "pixel-swap" => rsx! { PixelSwapDemo {} },
         "accordion-gallery" => {
-            accordion_gallery_demo(accordion_gallery_orientation(&config.appearance))
+            let orientation = if config.variant.is_empty() {
+                accordion_gallery_orientation(&config.appearance)
+            } else {
+                accordion_gallery_orientation(&config.variant)
+            };
+            accordion_gallery_demo(orientation)
         }
-        "infinite-spiral" => infinite_spiral_demo(infinite_spiral_direction(&config.appearance)),
-        "orbit-images" => orbit_images_demo(reverse(&config.appearance)),
+        "infinite-spiral" => {
+            let direction = if config.variant.is_empty() {
+                infinite_spiral_direction(&config.appearance)
+            } else {
+                infinite_spiral_direction(&config.variant)
+            };
+            rsx! { InfiniteSpiralDemo { direction } }
+        }
+        "orbit-images" => rsx! { OrbitImagesDemo {} },
         "image-masking" => image_masking_demo(
             signature_shape(&config.appearance),
             image_masking_method(&config.secondary),
         ),
-        "guided-pointer" => guided_pointer_demo(guided_pointer_glyph(&config.appearance)),
+        "guided-pointer" => rsx! {
+            GuidedPointerDemo {
+                appearance: guided_pointer_glyph(&config.appearance),
+            }
+        },
         "marquee" => marquee_demo(
             marquee_direction(&config.appearance),
             marquee_speed(&config.secondary),
         ),
-        "shape-artwork" => {
-            shape_artwork_demo(signature_shape(&config.appearance), fill(&config.secondary))
-        }
-        "target-cursor" => target_cursor_demo(instant_tracking(&config.appearance)),
+        "shape-artwork" => rsx! {
+            ShapeArtworkDemo {
+                appearance: signature_shape(&config.appearance),
+                secondary: fill(&config.secondary),
+            }
+        },
+        "target-cursor" => rsx! {
+            TargetCursorDemo {
+                appearance: instant_tracking(&config.appearance),
+            }
+        },
         "sculpture-orbit" => sculpture_orbit_demo(signature_shape(&config.appearance)),
 
         _ => return rsx! {},
     };
-    let _ = compact;
     rsx! {
         div { class: "embed-demo embed-demo--wide",
             {demo}
@@ -192,44 +410,133 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
     }
 }
 
-fn pattern_demo(name: &str, spacing: f64, opacity: f64) -> Element {
+#[component]
+fn SubtleBackgroundDemo(
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    compact: bool,
+) -> Element {
+    let mut spacing = use_signal(|| 24.0_f64);
+    let mut strength = use_signal(|| 16.0_f64);
+    let mut notes = use_signal(|| 0_usize);
+    let id = use_hook(|| format!("sb-{}", NEXT_BACKGROUND_ID.fetch_add(1, Ordering::Relaxed)));
+    let spacing_id = format!("{id}-spacing");
+    let strength_id = format!("{id}-strength");
+    let sample_label = format!("{title} background sample");
+    let noun = if notes() == 1 { "note" } else { "notes" };
+    let min_height = if compact { 220 } else { 280 };
+    let opacity = strength() / 100.0;
+
     rsx! {
-        div { class: "embed-field-frame", style: "display:grid;place-items:center;height:220px;background:var(--v-paper)",
-            {
-                match name {
-                    "contours-background" => rsx! {
-                        ContoursBackground { spacing, opacity }
-                    },
-                    "dots-background" => rsx! {
-                        DotsBackground { spacing, opacity }
-                    },
-                    "folds-background" => rsx! {
-                        FoldsBackground { spacing, opacity }
-                    },
-                    "grid-background" => rsx! {
-                        GridBackground { spacing, opacity }
-                    },
-                    "pebbles-background" => rsx! {
-                        PebblesBackground { spacing, opacity }
-                    },
-                    "sprouts-background" => rsx! {
-                        SproutsBackground { spacing, opacity }
-                    },
-                    "sunwash-background" => rsx! {
-                        SunwashBackground { spacing, opacity }
-                    },
-                    "weave-background" => rsx! {
-                        WeaveBackground { spacing, opacity }
-                    },
-                    _ => rsx! {},
+        div {
+            style: "display: grid; gap: 24px; width: 100%; min-width: 0;",
+            section {
+                aria_label: "{sample_label}",
+                style: "position: relative; isolation: isolate; overflow: hidden; min-height: {min_height}px; display: grid; align-content: center; padding: clamp(20px, 5vw, 36px); border: 1px solid var(--v-border); border-radius: var(--r-card-sm); background: var(--v-paper);",
+                {
+                    match name {
+                        "contours-background" => rsx! {
+                            ContoursBackground { spacing: spacing(), opacity }
+                        },
+                        "dots-background" => rsx! {
+                            DotsBackground { spacing: spacing(), opacity }
+                        },
+                        "folds-background" => rsx! {
+                            FoldsBackground { spacing: spacing(), opacity }
+                        },
+                        "grid-background" => rsx! {
+                            GridBackground { spacing: spacing(), opacity }
+                        },
+                        "pebbles-background" => rsx! {
+                            PebblesBackground { spacing: spacing(), opacity }
+                        },
+                        "sprouts-background" => rsx! {
+                            SproutsBackground { spacing: spacing(), opacity }
+                        },
+                        "sunwash-background" => rsx! {
+                            SunwashBackground { spacing: spacing(), opacity }
+                        },
+                        "weave-background" => rsx! {
+                            WeaveBackground { spacing: spacing(), opacity }
+                        },
+                        _ => rsx! {},
+                    }
+                }
+                div {
+                    style: "position: relative; z-index: 1; display: grid; justify-items: start; gap: 12px; max-width: 360px; min-width: 0;",
+                    Title { style: "margin: 0;", "Room for your next thought." }
+                    if !compact {
+                        BodySecondary { style: "margin: 0; color: var(--v-text-2);", "{description}" }
+                    }
+                    Button {
+                        size: ButtonSize::Sm,
+                        onclick: move |_| notes.set(notes() + 1),
+                        Icon { icon: icons::PLUS, size: IconSize::Sm, "aria-hidden": "true" }
+                        "Add a note"
+                    }
+                    Meta {
+                        role: "status",
+                        aria_live: "polite",
+                        style: "display: block; min-height: 20px; color: var(--v-text-2);",
+                        "{notes()}"
+                        " "
+                        "{noun}"
+                        " added."
+                    }
                 }
             }
-            strong { style: "position:relative", "Field notes" }
+            if !compact {
+                div {
+                    style: "display: flex; flex-wrap: wrap; gap: 24px;",
+                    SliderWrapper {
+                        style: "flex: 1 1 200px; max-width: 360px; min-width: 0;",
+                        SliderRow {
+                            Label { id: "{spacing_id}", "Pattern spacing" }
+                            SliderOutput {
+                                "{spacing() as i64}"
+                                " px"
+                            }
+                        }
+                        Slider {
+                            aria_labelledby: "{spacing_id}",
+                            value: vec![spacing()],
+                            range: SliderRange::new(8.0, 80.0).with_step(4.0),
+                            on_value_change: move |v: Vec<f64>| {
+                                if let Some(&x) = v.first() {
+                                    spacing.set(x);
+                                }
+                            },
+                        }
+                    }
+                    SliderWrapper {
+                        style: "flex: 1 1 200px; max-width: 360px; min-width: 0;",
+                        SliderRow {
+                            Label { id: "{strength_id}", "Pattern strength" }
+                            SliderOutput {
+                                "{strength() as i64}"
+                                "%"
+                            }
+                        }
+                        Slider {
+                            aria_labelledby: "{strength_id}",
+                            value: vec![strength()],
+                            range: SliderRange::new(0.0, 40.0).with_step(1.0),
+                            on_value_change: move |v: Vec<f64>| {
+                                if let Some(&x) = v.first() {
+                                    strength.set(x);
+                                }
+                            },
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-fn click_spark_demo(tone: ReferenceFieldTone, appearance: f64) -> Element {
+#[component]
+fn ClickSparkDemo(tone: ReferenceFieldTone, appearance: f64) -> Element {
     let mut count = use_signal(|| 0_u32);
     rsx! {
         div { class: "embed-spark-stage",
@@ -243,7 +550,8 @@ fn click_spark_demo(tone: ReferenceFieldTone, appearance: f64) -> Element {
     }
 }
 
-fn canvas_demo(name: &str, tone: ReferenceFieldTone, size: f64, appearance: f64) -> Element {
+#[component]
+fn CanvasDemo(name: &'static str, tone: ReferenceFieldTone, size: f64, appearance: f64) -> Element {
     let mut paused = use_signal(|| false);
     rsx! {
         {
@@ -317,166 +625,313 @@ fn sky_print(color: &str) -> String {
     )
 }
 
-fn image_field_demo(name: &str, tone: ReferenceFieldTone, size: f64, appearance: f64) -> Element {
-    let images = ["coral", "steelblue", "seagreen", "orchid"]
-        .map(sky_print)
-        .to_vec();
+#[component]
+fn ImageFieldDemo(name: &'static str, tone: ReferenceFieldTone) -> Element {
+    let images: Vec<String> = studio_images().into_iter().map(|img| img.src).collect();
     let mut paused = use_signal(|| false);
+    let instruction = if name == "ripple-distortion" {
+        "Move or tap the print to send a ripple through it. The image itself bends as the wave travels."
+    } else {
+        "Move across the field to leave a trail of shape studies. Tap to place one impression."
+    };
+    let label = if paused() {
+        "Resume effect"
+    } else {
+        "Pause effect"
+    };
     rsx! {
-        {
-            match name {
-                "image-trail" => rsx! {
-                    ImageTrail {
-                        height: size,
-                        speed: appearance,
-                        tone,
-                        paused: paused(),
-                        images,
-                    }
-                },
-                "ripple-distortion" => rsx! {
-                    RippleDistortion {
-                        height: size,
-                        speed: appearance,
-                        tone,
-                        paused: paused(),
-                        images,
-                    }
-                },
-                _ => rsx! {},
+        div { style: "width: 100%; min-width: 0; display: grid; gap: 20px;",
+            {
+                match name {
+                    "image-trail" => rsx! {
+                        ImageTrail {
+                            height: 320.0,
+                            tone,
+                            paused: paused(),
+                            images,
+                        }
+                    },
+                    "ripple-distortion" => rsx! {
+                        RippleDistortion {
+                            height: 320.0,
+                            tone,
+                            paused: paused(),
+                            images,
+                        }
+                    },
+                    _ => rsx! {},
+                }
             }
-        }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() {
-                    "Resume"
-                } else {
-                    "Pause"
+            div { style: "display: flex; gap: 16px; flex-wrap: wrap; align-items: center;",
+                Button {
+                    aria_pressed: if paused() { "true" } else { "false" },
+                    onclick: move |_| paused.toggle(),
+                    "{label}"
+                }
+                p { style: "margin: 0; flex: 1 1 200px; color: var(--v-text-2); font-size: 14px;",
+                    "{instruction}"
                 }
             }
         }
     }
 }
 
-fn transition_demo(name: &str, appearance: f64) -> Element {
+#[component]
+fn GalleryScene(second: bool) -> Element {
+    let background = if second {
+        "var(--v-blue)"
+    } else {
+        "var(--v-pink)"
+    };
+    let shape = if second {
+        SignatureShape::CloverSoft
+    } else {
+        SignatureShape::Daisy12
+    };
+    let tone = if second {
+        ShapeArtworkTone::Olive
+    } else {
+        ShapeArtworkTone::Yellow
+    };
+    let heading = if second {
+        "A little more possibility."
+    } else {
+        "A seed of an idea."
+    };
+    let subtitle = if second {
+        "One thought, taking shape."
+    } else {
+        "Begin with something small."
+    };
+    rsx! {
+        div {
+            style: "min-height: 330px; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 28px; background: {background}; color: var(--v-on-accent); text-align: center;",
+            ShapeArtwork {
+                name: shape,
+                tone,
+                width: "150",
+                height: "150",
+            }
+            strong { style: "font-family: var(--font-display); font-size: 30px; line-height: 1.15;",
+                "{heading}"
+            }
+            p { style: "margin: 0; font-size: 14px;", "{subtitle}" }
+        }
+    }
+}
+
+#[component]
+fn TransitionStudyDemo(kind: TransitionKind, tone: ReferenceFieldTone) -> Element {
     let mut active = use_signal(|| false);
-    let first = rsx! {
-        strong { style: "display:grid;place-items:center;height:180px;background:var(--v-beige)",
-            "Daybreak"
-        }
-    };
-    let second = rsx! {
-        strong { style: "display:grid;place-items:center;height:180px;background:var(--v-blue);color:var(--v-on-accent)",
-            "Nightfall"
-        }
-    };
+    let mut paused = use_signal(|| false);
+    let first = rsx! { GalleryScene { second: false } };
+    let second = rsx! { GalleryScene { second: true } };
 
     rsx! {
-        {
-            match name {
-                "dither-dissolve" => rsx! {
-                    DitherDissolve {
-                        active,
-                        duration: appearance,
-                        first,
-                        second,
-                    }
-                },
-                "grain-dissolve" => rsx! {
-                    GrainDissolve {
-                        active,
-                        duration: appearance,
-                        first,
-                        second,
-                    }
-                },
-                "wave-wipe" => rsx! {
-                    WaveWipe {
-                        active,
-                        duration: appearance,
-                        first,
-                        second,
-                    }
-                },
-                "pixel-swap" => rsx! {
-                    PixelSwap {
-                        active,
-                        duration: appearance,
-                        first,
-                        second,
-                    }
-                },
-                _ => rsx! {},
+        div { style: "display: grid; gap: 18px; width: 100%; min-width: 0;",
+            {
+                match kind {
+                    TransitionKind::Dither => rsx! {
+                        DitherDissolve {
+                            tone,
+                            active,
+                            paused: paused(),
+                            first,
+                            second,
+                        }
+                    },
+                    TransitionKind::Grain => rsx! {
+                        GrainDissolve {
+                            tone,
+                            active,
+                            paused: paused(),
+                            first,
+                            second,
+                        }
+                    },
+                    TransitionKind::Wave => rsx! {
+                        WaveWipe {
+                            tone,
+                            active,
+                            paused: paused(),
+                            first,
+                            second,
+                        }
+                    },
+                }
             }
-        }
-        div { class: "embed-actions",
-            Button {
-                variant: ButtonVariant::Outline,
-                size: ButtonSize::Sm,
-                aria_pressed: active().to_string(),
-                onclick: move |_| active.toggle(),
-                if active() { "Daybreak view" } else { "Night view" }
+            div { style: "display: flex; flex-wrap: wrap; gap: 12px;",
+                Button {
+                    aria_pressed: if active() { "true" } else { "false" },
+                    onclick: move |_| active.toggle(),
+                    "Change scene"
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if paused() { "true" } else { "false" },
+                    onclick: move |_| paused.toggle(),
+                    if paused() {
+                        "Enable transition"
+                    } else {
+                        "Use still transitions"
+                    }
+                }
+            }
+            p { style: "margin: 0; font-size: 14px; color: var(--v-text-2);",
+                "Change direction during the transition. Still mode completes the selected scene immediately."
             }
         }
     }
 }
 
-fn accordion_gallery_demo(appearance: AccordionGalleryOrientation) -> Element {
-    let items = ["coral", "steelblue", "seagreen", "orchid"]
+#[component]
+fn PixelSwapDemo() -> Element {
+    let mut active = use_signal(|| false);
+    rsx! {
+        div { style: "display: grid; gap: 20px; width: 100%; min-width: 0;",
+            PixelSwap {
+                active,
+                first: rsx! {
+                    div {
+                        style: "display: grid; place-items: center; padding: 32px; min-height: 320px; background: var(--v-pink); color: var(--v-on-accent);",
+                        ShapeArtwork {
+                            name: SignatureShape::Daisy12,
+                            tone: ShapeArtworkTone::Yellow,
+                            width: "180",
+                            height: "180",
+                        }
+                        strong { "A seed of an idea." }
+                    }
+                },
+                second: rsx! {
+                    div {
+                        style: "display: grid; place-items: center; padding: 32px; min-height: 320px; background: var(--v-blue); color: var(--v-on-accent);",
+                        ShapeArtwork {
+                            name: SignatureShape::CloverSoft,
+                            tone: ShapeArtworkTone::Olive,
+                            width: "180",
+                            height: "180",
+                        }
+                        strong { "Something taking shape." }
+                    }
+                },
+            }
+            Button {
+                aria_pressed: if active() { "true" } else { "false" },
+                onclick: move |_| active.toggle(),
+                "Swap the study"
+            }
+        }
+    }
+}
+
+fn accordion_gallery_demo(orientation: AccordionGalleryOrientation) -> Element {
+    let items = gallery_studies()
         .into_iter()
-        .map(|color| AccordionGalleryItem {
-            id: color.into(),
-            src: sky_print(color),
-            alt: format!("Ivory sun over a ridge against a {color} sky"),
-            title: color.into(),
-            description: Some(format!("A {color} sky at dusk.")),
+        .take(4)
+        .map(|study| AccordionGalleryItem {
+            id: study.id.into(),
+            src: study.src,
+            alt: study.alt,
+            title: study.title.into(),
+            description: Some(study.description.into()),
             href: None,
         })
         .collect::<Vec<_>>();
     rsx! {
         AccordionGallery {
             items,
-            orientation: appearance,
-            style: "min-height:300px;height:390px",
+            orientation,
         }
     }
 }
 
-fn infinite_spiral_demo(appearance: InfiniteSpiralDirection) -> Element {
-    let items = ["coral", "steelblue", "seagreen", "orchid"]
-        .into_iter()
-        .map(|color| InfiniteSpiralItem {
-            id: color.into(),
-            src: sky_print(color),
-            alt: format!("Ivory sun over a ridge against a {color} sky"),
-            title: Some(color.into()),
-            href: None,
-        })
-        .collect::<Vec<_>>();
+#[component]
+fn InfiniteSpiralDemo(direction: InfiniteSpiralDirection) -> Element {
+    let mut replaced = use_signal(|| false);
+    let items = use_memo(move || {
+        let studies = gallery_studies();
+        if replaced() {
+            studies
+                .into_iter()
+                .rev()
+                .map(|study| InfiniteSpiralItem {
+                    id: format!("{}-replacement", study.id),
+                    src: study.src,
+                    alt: study.alt,
+                    title: Some(study.title.into()),
+                    href: None,
+                })
+                .collect::<Vec<_>>()
+        } else {
+            studies
+                .into_iter()
+                .map(|study| InfiniteSpiralItem {
+                    id: study.id.into(),
+                    src: study.src,
+                    alt: study.alt,
+                    title: Some(study.title.into()),
+                    href: None,
+                })
+                .collect::<Vec<_>>()
+        }
+    });
     rsx! {
-        InfiniteSpiral { items, direction: appearance }
+        div { style: "display: grid; gap: 16px; width: 100%; min-width: 0;",
+            InfiniteSpiral { items, direction }
+            Button {
+                variant: ButtonVariant::Secondary,
+                aria_pressed: if replaced() { "true" } else { "false" },
+                onclick: move |_| replaced.toggle(),
+                "Replace images"
+            }
+        }
     }
 }
 
-fn orbit_images_demo(appearance: bool) -> Element {
-    let images = ["coral", "steelblue", "seagreen", "orchid"]
-        .into_iter()
-        .map(|color| OrbitImage {
-            src: sky_print(color),
-            alt: String::new(),
-        })
-        .collect::<Vec<_>>();
+#[component]
+fn OrbitImagesDemo() -> Element {
     let mut paused = use_signal(|| false);
-    rsx! {
-        OrbitImages { images, paused, reverse: appearance,
-            strong { "Four skies" }
+    let mut reverse = use_signal(|| false);
+    let mut replaced = use_signal(|| false);
+    let images = use_memo(move || {
+        let mut images = studio_images()
+            .into_iter()
+            .map(|image| OrbitImage {
+                src: image.src,
+                alt: image.alt,
+            })
+            .collect::<Vec<_>>();
+        if replaced() {
+            images.reverse();
         }
-        div { class: "embed-actions",
-            Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(),
-                if paused() {
-                    "Resume"
-                } else {
-                    "Pause"
+        images
+    });
+    rsx! {
+        div { style: "width: 100%; min-width: 0; display: grid; gap: 20px;",
+            OrbitImages { images, paused, reverse,
+                span { style: "font-family: var(--font-display); font-size: 30px; line-height: 1.1;",
+                    "A family"
+                    br {}
+                    "of forms."
+                }
+            }
+            div { style: "display: flex; gap: 12px; flex-wrap: wrap;",
+                Button {
+                    onclick: move |_| paused.toggle(),
+                    if paused() { "Resume orbit" } else { "Pause orbit" }
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if reverse() { "true" } else { "false" },
+                    onclick: move |_| reverse.toggle(),
+                    "Reverse direction"
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    aria_pressed: if replaced() { "true" } else { "false" },
+                    onclick: move |_| replaced.toggle(),
+                    "Replace images"
                 }
             }
         }
@@ -495,7 +950,8 @@ fn image_masking_demo(appearance: SignatureShape, secondary: ImageMaskingMethod)
     }
 }
 
-fn guided_pointer_demo(appearance: GuidedPointerGlyph) -> Element {
+#[component]
+fn GuidedPointerDemo(appearance: GuidedPointerGlyph) -> Element {
     let mut end = use_signal(|| false);
     let points = vec![
         GuidedPointerPoint {
@@ -548,7 +1004,8 @@ fn marquee_demo(appearance: MarqueeDirection, secondary: MarqueeSpeed) -> Elemen
     }
 }
 
-fn shape_artwork_demo(appearance: SignatureShape, secondary: bool) -> Element {
+#[component]
+fn ShapeArtworkDemo(appearance: SignatureShape, secondary: bool) -> Element {
     let mut angle = use_signal(|| 0.0_f64);
     rsx! {
         ShapeArtwork {
@@ -563,7 +1020,8 @@ fn shape_artwork_demo(appearance: SignatureShape, secondary: bool) -> Element {
     }
 }
 
-fn target_cursor_demo(appearance: bool) -> Element {
+#[component]
+fn TargetCursorDemo(appearance: bool) -> Element {
     let mut choice = use_signal(|| "Ink");
     rsx! {
         TargetCursor { paused: appearance,

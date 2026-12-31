@@ -201,22 +201,27 @@ pub fn Switch(
     if let Some(radius) = radius {
         base.push(radius.style());
     }
+    let mut face_base = attributes!(span {
+        class: face_classes,
+        "data-slot": "switch-face",
+        "data-appearance": appearance_name,
+        "data-state": state,
+        "data-disabled": is_disabled.then_some("true"),
+        "aria-hidden": "true",
+        "aria-disabled": is_disabled.then_some("true"),
+        "data-motion": (quiet || is_disabled).then_some("off"),
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            forward.call(event);
+        },
+    });
+    if let Some(radius) = radius {
+        face_base.push(radius.style());
+    }
 
     rsx! {
         button { ..merge(vec![base, attributes]),
-            span {
-                class: "{face_classes}",
-                "data-slot": "switch-face",
-                "data-appearance": appearance_name,
-                "data-state": state,
-                "data-disabled": is_disabled.then_some("true"),
-                "aria-hidden": "true",
-                "aria-disabled": is_disabled.then_some("true"),
-                "data-motion": (quiet || is_disabled).then_some("off"),
-                onmounted: move |event| {
-                    morph.call(event.clone());
-                    forward.call(event);
-                },
+            span { ..face_base,
                 match appearance {
                     SwitchAppearance::Capsule => rsx! {
                         span {

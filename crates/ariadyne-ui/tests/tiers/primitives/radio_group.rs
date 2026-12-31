@@ -127,3 +127,128 @@ fn appearance_overrides_pictographic_and_forwards_caller_attributes() {
         "appearance must override pictographic on the group, got:\n{html}"
     );
 }
+
+#[test]
+fn changing_group_style_and_config_updates_items_without_losing_selection() {
+    #[derive(Clone, Copy)]
+    struct Controls {
+        appearance: Signal<Option<RadioGroupAppearance>>,
+        size: Signal<Option<SelectorSize>>,
+        tone: Signal<SelectorTone>,
+        shape: Signal<SelectorShape>,
+        indicator: Signal<SelectorIndicator>,
+        show_indicator: Signal<bool>,
+        orientation: Signal<Option<RadioGroupOrientation>>,
+        required: Signal<bool>,
+    }
+
+    let mut dom = VirtualDom::new(|| {
+        let appearance = use_signal(|| Some(RadioGroupAppearance::Row));
+        let size = use_signal(|| Some(SelectorSize::Sm));
+        let tone = use_signal(|| SelectorTone::Pink);
+        let shape = use_signal(|| SelectorShape::Organic);
+        let indicator = use_signal(|| SelectorIndicator::Auto);
+        let show_indicator = use_signal(|| true);
+        let orientation = use_signal(|| Some(RadioGroupOrientation::Vertical));
+        let required = use_signal(|| false);
+        provide_context(Controls {
+            appearance,
+            size,
+            tone,
+            shape,
+            indicator,
+            show_indicator,
+            orientation,
+            required,
+        });
+        rsx! {
+            RadioGroup {
+                default_value: "weekly",
+                name: "cadence",
+                form: "settings",
+                appearance: appearance(),
+                size: size(),
+                tone: tone(),
+                shape: shape(),
+                indicator: indicator(),
+                show_indicator: show_indicator(),
+                orientation: orientation(),
+                required: required(),
+                RadioGroupItem { value: "daily", "Daily" }
+                RadioGroupItem { value: "weekly", "Weekly" }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let controls = dom.in_scope(ScopeId::APP, consume_context::<Controls>);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"data-appearance="row""#,
+            "--selector-size:20px",
+            "--selector-accent:var(--v-pink)",
+            r#"data-selector-shape="organic""#,
+            r#"data-selector-indicator="dot""#,
+            r#"data-orientation="vertical""#,
+            r#"aria-required="false""#,
+            r#"aria-checked="true""#,
+        ],
+    );
+    let (daily, weekly) = html.split_once("Daily</button>").expect("daily radio");
+    assert!(
+        daily.contains(r#"aria-checked="false""#) && weekly.contains(r#"aria-checked="true""#),
+        "{html}"
+    );
+
+    dom.in_runtime(|| {
+        let mut appearance = controls.appearance;
+        let mut size = controls.size;
+        let mut tone = controls.tone;
+        let mut shape = controls.shape;
+        let mut indicator = controls.indicator;
+        let mut show_indicator = controls.show_indicator;
+        let mut orientation = controls.orientation;
+        let mut required = controls.required;
+        appearance.set(Some(RadioGroupAppearance::Card));
+        size.set(Some(SelectorSize::Lg));
+        tone.set(SelectorTone::Blue);
+        shape.set(SelectorShape::Pebble);
+        indicator.set(SelectorIndicator::Check);
+        show_indicator.set(false);
+        orientation.set(Some(RadioGroupOrientation::Horizontal));
+        required.set(true);
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    assert_has(
+        &html,
+        &[
+            r#"data-appearance="card""#,
+            "--selector-size:36px",
+            "--selector-accent:var(--v-blue)",
+            r#"data-selector-shape="pebble""#,
+            r#"data-selector-indicator="none""#,
+            r#"data-orientation="horizontal""#,
+            r#"aria-required="true""#,
+        ],
+    );
+    assert_lacks(
+        &html,
+        &[
+            r#"data-appearance="row""#,
+            "--selector-size:20px",
+            r#"data-orientation="vertical""#,
+        ],
+    );
+    let (daily, weekly) = html.split_once("Daily</button>").expect("daily radio");
+    assert!(
+        daily.contains(r#"aria-checked="false""#) && weekly.contains(r#"aria-checked="true""#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"type="radio""#) && html.contains("required=true"),
+        "{html}"
+    );
+}

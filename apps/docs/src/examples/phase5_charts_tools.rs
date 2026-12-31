@@ -80,15 +80,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "area-chart" => &ComponentGuide {
             name: "area-chart",
             description: "Layered area charts with shared series colors, responsive bounds and a keyboard data inspector.",
-            variants: &["linear", "step", "stacked"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["linear", "step", "stacked"],
+            }],
             usage: &[
-                "Choose stacked areas for cumulative totals. Match each series key to the corresponding value in every ChartPoint.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as AreaChartVariant::{Linear, Step, Stacked} for the plot geometry; the Chart mode control exposes all three independently from the reading approach.",
+                "Use appearance as ChartAppearance::{Analysis, Brief, Ledger} for a full plot, a source-summary composition or a plot-and-values comparison. Supply an explicitly labelled ChartSummary for Brief; missing observations are excluded from observed totals, not treated as zero.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -122,15 +130,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "bar-chart" => &ComponentGuide {
             name: "bar-chart",
             description: "Compare series with grouped, stacked or horizontal bars and a shared interactive tooltip.",
-            variants: &["grouped", "stacked", "horizontal"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["grouped", "stacked", "horizontal"],
+            }],
             usage: &[
-                "Use grouped bars to compare series or stacked bars to compare totals. Horizontal bars leave more space for long labels.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as BarChartVariant::{Grouped, Stacked, Horizontal} for the plot geometry; all three remain in the Chart mode control.",
+                "Use appearance as ChartAppearance::Analysis to compare series, ChartAppearance::Brief to lead with a labelled ChartSummary measure, or ChartAppearance::Ledger for adjacent exact values. Never add geometry-changing decoration to the marks.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -313,15 +329,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "line-chart" => &ComponentGuide {
             name: "line-chart",
             description: "Track changes using linear, smooth or step lines with accessible point inspection.",
-            variants: &["linear", "smooth", "step"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["linear", "smooth", "step"],
+            }],
             usage: &[
-                "Keep points in time order. Use step lines for discrete changes and None for missing observations.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as LineChartVariant::{Linear, Smooth, Step} in the independent Chart mode control. Missing observations (None) remain disconnected even when interpolation is enabled.",
+                "Use appearance as ChartAppearance::Analysis for trend comparison, ChartAppearance::Brief to foreground the explicitly labelled latest ChartSummary observation, or ChartAppearance::Ledger to read the curve beside its values. A missing final observation must not silently become an earlier value.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -379,15 +403,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "pie-chart" => &ComponentGuide {
             name: "pie-chart",
             description: "Show proportions using themed pie and donut layouts, with readable totals and segment inspection.",
-            variants: &["pie", "donut"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["pie", "donut"],
+            }],
             usage: &[
-                "Use labelled ChartSlice values for parts of one whole. Choose Donut to leave the centre open.",
+                "Pass a stable Vec<ChartSlice> and meaningful slice labels.",
+                "Keep variant as PieChartVariant::{Pie, Donut} in the independent Chart mode control. Shares are derived from finite positive values; an all-zero dataset is not a fabricated full slice.",
+                "Use appearance as ChartAppearance::Analysis for a share disc, ChartAppearance::Brief to lead with an explicitly labelled ChartSummary total, or ChartAppearance::Ledger to keep contribution values alongside the graphic. Legend filters do not change an explicitly supplied source-summary total.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -404,15 +436,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "radar-chart" => &ComponentGuide {
             name: "radar-chart",
             description: "Compare several dimensions with a shared radar scale and contextual series highlighting.",
-            variants: &["polygon", "rounded", "grid"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["polygon", "rounded", "grid"],
+            }],
             usage: &[
-                "Keep dimensions in a stable order and compare series that share a common scale.",
+                "Pass a stable Vec<ChartPoint> and meaningful ChartSeries labels.",
+                "Keep variant as RadarChartVariant::{Polygon, Rounded, Grid} in the independent Chart mode control. Keep a shared max across profiles; missing axes (None) break the path and remove its fill rather than becoming zero-valued vertices.",
+                "Use appearance as ChartAppearance::Analysis for profile comparison, ChartAppearance::Brief for an explicitly labelled ChartSummary measure, or ChartAppearance::Ledger for legible companion values. The sample mean names how many observations it includes.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -429,15 +469,23 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "radial-chart" => &ComponentGuide {
             name: "radial-chart",
             description: "Show progress against a shared maximum using full rings or semicircles.",
-            variants: &["full", "semicircle"],
+            variants: &["analysis", "brief", "ledger"],
             sizes: &[],
             configurable_radius: false,
-            extra_controls: &[],
+            extra_controls: &[ExtraControl {
+                key: "secondary",
+                label: "Chart mode",
+                options: &["full", "semicircle"],
+            }],
             usage: &[
-                "Set max to the shared target for every ring. Each slice measures independent progress.",
+                "Pass a stable Vec<ChartSlice> and meaningful ring labels.",
+                "Keep variant as RadialChartVariant::{Full, Semicircle} in the independent Chart mode control. Each goal is measured against max; independent goal percentages must not be added into a shared total.",
+                "Use appearance as ChartAppearance::Analysis for independent goals, ChartAppearance::Brief to foreground one named goal with ChartSummary, or ChartAppearance::Ledger to compare exact values. The sample Brief explicitly labels Weekly review and its target of 100.",
+                "Keep show_table enabled for exact values and assistive technology.",
             ],
             accessibility: &[
-                "Include units in the caption and explain what the series measure. Keep the companion data table available for exact values.",
+                "Provide a caption and description that explain the data.",
+                "The keyboard inspector and optional data table expose values without relying on color or hover.",
             ],
             related: &[
                 "chart",
@@ -734,6 +782,22 @@ fn reference_text_size(value: &str) -> &'static str {
     }
 }
 
+fn chart_appearance(value: &str) -> &'static str {
+    match value {
+        "brief" => "Brief",
+        "ledger" => "Ledger",
+        _ => "Analysis",
+    }
+}
+
+fn chart_mode(config: &PreviewConfig) -> &str {
+    if config.secondary.is_empty() || config.secondary == "default" {
+        config.variant.as_str()
+    } else {
+        config.secondary.as_str()
+    }
+}
+
 fn bar_chart_variant(value: &str) -> &'static str {
     match value {
         "stacked" => "Stacked",
@@ -976,23 +1040,41 @@ rsx! {
     }
     p { "{ROSE_PINE_ATTRIBUTION}" }
 }"##.to_owned(),
-        "area-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+        "area-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     AreaChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Notes gathered this week".into(),
+            value: rsx! { "224" },
+            detail: Some("7 of 7 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "A week of useful ideas",
+        description: "Explore the trend, lead with a weekly total, or compare the plot with its exact values.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("AreaChartVariant::{}", area_chart_variant(&config.variant))),
+            .replace("VAR", &format!("AreaChartVariant::{}", area_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "article-headings" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
@@ -1009,23 +1091,41 @@ rsx! {
     Button { onclick: move |_| replay += 1, "Replay" }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "bar-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+        "bar-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     BarChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Ideas in the collection".into(),
+            value: rsx! { "132" },
+            detail: Some("7 of 7 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "Small things, kept",
+        description: "Compare collections with grouped bars, stacked contributions or a horizontal reading.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("BarChartVariant::{}", bar_chart_variant(&config.variant))),
+            .replace("VAR", &format!("BarChartVariant::{}", bar_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "caret-swap" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
@@ -1101,23 +1201,41 @@ rsx! {
     }
 }"##
             .replace("APP", &format!("{}", config.appearance == "still")),
-        "line-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+        "line-chart" => r##"let data = [
+    ("Mon", 18.0, 10.0),
+    ("Tue", 26.0, 14.0),
+    ("Wed", 22.0, 18.0),
+    ("Thu", 38.0, 16.0),
+    ("Fri", 32.0, 24.0),
+    ("Sat", 46.0, 28.0),
+    ("Sun", 42.0, 22.0),
+]
+.into_iter()
+.map(|(day, notes, ideas)| ChartPoint::new(day, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "Notes").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Ideas").with_role(ChartRole::Series2),
 ];
 
 rsx! {
     LineChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Notes on Sun".into(),
+            value: rsx! { "42" },
+            detail: Some("The final source observation, not a smoothed estimate.".into()),
+        }),
+        caption: "A rhythm taking shape",
+        description: "Missing observations remain gaps. Use the ledger to compare exact values with the line.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("LineChartVariant::{}", line_chart_variant(&config.variant))),
+            .replace("VAR", &format!("LineChartVariant::{}", line_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "particle-text" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
@@ -1130,56 +1248,158 @@ rsx! {
     Button { onclick: move |_| replay += 1, "Replay" }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "pattern-background" => r##"rsx! {
-    div { style: "position:relative;isolation:isolate;display:grid;place-items:center;min-height:200px;overflow:hidden",
-        PatternBackground { variant: VAR }
-        span { style: "position:relative;background:var(--v-surface);padding:8px", "Field journal" }
+        "pattern-background" => r##"let mut spacing = use_signal(|| 24.0_f64);
+let mut strength = use_signal(|| 16.0_f64);
+let mut notes = use_signal(|| 0_u32);
+let pattern = VAR;
+let disabled = pattern == PatternBackgroundVariant::None;
+let spacing_value = spacing();
+let strength_value = strength();
+let note_count = notes();
+let note_word = if note_count == 1 { "note" } else { "notes" };
+
+rsx! {
+    div { style: "display:grid;gap:24px;width:100%;min-width:0",
+        div {
+            aria_label: "Pattern sample",
+            style: "position:relative;isolation:isolate;overflow:hidden;min-height:280px;display:grid;align-content:center;padding:clamp(20px, 5vw, 36px);border:1px solid var(--v-border);border-radius:var(--r-card-sm);background:var(--v-paper)",
+            PatternBackground { variant: pattern, spacing: spacing_value, opacity: strength_value / 100.0 }
+            div { style: "position:relative;z-index:1;display:grid;justify-items:start;gap:12px;max-width:360px;min-width:0",
+                ariadyne_ui::ui::Title { style: "margin:0", "A quieter canvas." }
+                BodySecondary { style: "margin:0;color:var(--v-text-2)",
+                    "Just enough texture to frame your work. The content stays in focus."
+                }
+                Button { size: ButtonSize::Sm, onclick: move |_| notes += 1,
+                    Icon { icon: icons::PLUS, size: IconSize::Sm }
+                    "Add a note"
+                }
+                ariadyne_ui::ui::Meta {
+                    role: "status",
+                    aria_live: "polite",
+                    style: "display:block;min-height:20px;color:var(--v-text-2)",
+                    "{note_count} {note_word} added."
+                }
+            }
+        }
+        SliderWrapper { style: "max-width:360px;width:100%",
+            SliderRow {
+                Label { id: "pattern-background-spacing", "Pattern spacing" }
+                SliderOutput { "{spacing_value:.0} px" }
+            }
+            Slider {
+                aria_labelledby: "pattern-background-spacing",
+                value: vec![spacing_value],
+                range: SliderRange::new(8.0, 80.0).with_step(4.0),
+                disabled,
+                on_value_change: move |values: Vec<f64>| {
+                    if let Some(&value) = values.first() {
+                        spacing.set(value);
+                    }
+                },
+            }
+        }
+        SliderWrapper { style: "max-width:360px;width:100%",
+            SliderRow {
+                Label { id: "pattern-background-strength", "Pattern strength" }
+                SliderOutput { "{strength_value:.0}%" }
+            }
+            Slider {
+                aria_labelledby: "pattern-background-strength",
+                value: vec![strength_value],
+                range: SliderRange::new(0.0, 40.0).with_step(1.0),
+                disabled,
+                on_value_change: move |values: Vec<f64>| {
+                    if let Some(&value) = values.first() {
+                        strength.set(value);
+                    }
+                },
+            }
+        }
     }
 }"##
             .replace("VAR", &format!("PatternBackgroundVariant::{}", pattern_background_variant(&config.variant))),
         "pie-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Making".into(), value: Some(38.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Reading".into(), value: Some(27.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Reflecting".into(), value: Some(20.0), role: Some(ChartRole::Series3) },
+    ChartSlice { label: "Exploring".into(), value: Some(15.0), role: Some(ChartRole::Series4) },
 ];
 
 rsx! {
     PieChart {
-        data, variant: VAR,
-        caption: "Minutes by activity",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Observed activity total".into(),
+            value: rsx! { "100" },
+            detail: Some("4 of 4 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "Room for different kinds of work",
+        description: "A whole and its contributions. Keep exact amounts beside the share chart in Ledger.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("PieChartVariant::{}", pie_chart_variant(&config.variant))),
-        "radar-chart" => r##"let data = [("Mon", 12.0, 8.0), ("Tue", 20.0, 6.0), ("Wed", 14.0, 16.0), ("Thu", 24.0, 10.0)]
-    .into_iter()
-    .map(|(day, read, write)| ChartPoint::new(day, [("read", Some(read)), ("write", Some(write))]))
-    .collect::<Vec<_>>();
+            .replace("VAR", &format!("PieChartVariant::{}", pie_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
+        "radar-chart" => r##"let data = [
+    ("Focus", 72.0, 56.0),
+    ("Learning", 82.0, 64.0),
+    ("Making", 60.0, 84.0),
+    ("Rest", 58.0, 72.0),
+    ("Connection", 76.0, 66.0),
+]
+.into_iter()
+.map(|(dim, notes, ideas)| ChartPoint::new(dim, [("notes", Some(notes)), ("ideas", Some(ideas))]))
+.collect::<Vec<_>>();
 let series = vec![
-    ChartSeries::new("read", "Reading").with_role(ChartRole::Series2),
-    ChartSeries::new("write", "Writing").with_role(ChartRole::Series1),
+    ChartSeries::new("notes", "This month").with_role(ChartRole::Series1),
+    ChartSeries::new("ideas", "Last month").with_role(ChartRole::Series3),
 ];
 
 rsx! {
     RadarChart {
-        data, series, variant: VAR,
-        caption: "Minutes by day",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        series,
+        max: Some(100.0),
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "This month · observed mean".into(),
+            value: rsx! { "69.6" },
+            detail: Some("5 of 5 source observations. Missing values are not counted.".into()),
+        }),
+        caption: "A little more balance",
+        description: "Five measures on a shared scale of one hundred. Inspect the table when an observation is missing.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("RadarChartVariant::{}", radar_chart_variant(&config.variant))),
+            .replace("VAR", &format!("RadarChartVariant::{}", radar_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "radial-chart" => r##"let data = vec![
-    ChartSlice { label: "Reading".into(), value: Some(60.0), role: Some(ChartRole::Series2) },
-    ChartSlice { label: "Writing".into(), value: Some(40.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Weekly review".into(), value: Some(82.0), role: Some(ChartRole::Series1) },
+    ChartSlice { label: "Reading goal".into(), value: Some(64.0), role: Some(ChartRole::Series2) },
+    ChartSlice { label: "Project notes".into(), value: Some(74.0), role: Some(ChartRole::Series3) },
 ];
 
 rsx! {
     RadialChart {
-        data, max: 100.0, variant: VAR,
-        caption: "Minutes by activity",
-        description: "Time spent reading and writing.", show_table: true,
+        data,
+        max: 100.0,
+        variant: VAR,
+        appearance: Some(APP),
+        summary: Some(ChartSummary {
+            label: "Weekly review".into(),
+            value: rsx! { "82%" },
+            detail: Some("This goal has its own target of 100. Other rings are independent goals.".into()),
+        }),
+        caption: "Progress with room to grow",
+        description: "Three independent goals, each measured against one hundred; their percentages must not be added.",
+        show_table: true,
     }
 }"##
-            .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(&config.variant))),
+            .replace("VAR", &format!("RadialChartVariant::{}", radial_chart_variant(chart_mode(config))))
+            .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
         "scroll-reveal" => r##"let mut manual = use_signal(|| false);
 let mut progress = use_signal(|| 0.5_f64);
 let mut target = use_signal(|| None::<web_sys::HtmlElement>);

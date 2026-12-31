@@ -15797,6 +15797,9 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-seg[data-flow-owned].v-glide > .v-glide__pill {
   border-radius: var(--glide-r, var(--v-control-radius, var(--r-pill)));
 }
+.v-organism[data-kind="dock"].v-seg[data-flow-owned].v-glide > .v-glide__pill {
+  border-radius: var(--r-pill);
+}
 .v-seg.-pink[data-flow-owned].v-glide > .v-glide__pill > i, .v-seg.-pink[data-flow-owned].v-glide > .v-glide__trail > i {
   background: var(--v-pink);
 }

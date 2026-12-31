@@ -147,11 +147,19 @@ export const scenarios = [
   }),
 
   scenario("desktop", "navigation-menu", ["embeds", "overlays"], async ({ page, base, check }) => {
-    // NavigationMenu: open Shelf & click destination without iframe 404
+    // NavigationMenu: select Shelf (default is Directory) & click destination without iframe 404
     await untilReady(page, `${base}/docs/navigation-menu`);
+    await chooseOption(page, "Shelf");
     const navFrame = page.frameLocator("iframe.docs-embed-frame").first();
+    await navFrame.locator('#embed-stage[data-variant="shelf"]').waitFor();
+    await page
+      .locator("iframe.docs-embed-frame")
+      .first()
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await navFrame.getByRole("button", { name: "Collections" }).click();
+    await navFrame.locator('[data-slot="navigation-menu-content"][data-state="open"]').first().waitFor();
     const ideas = navFrame.getByRole("link", { name: /Ideas/ });
+    await ideas.waitFor({ state: "visible" });
     await waitForSettled(ideas);
     await ideas.click();
     await navFrame.locator(".v-navigation-example__result").filter({ hasText: "Collection: Ideas" }).waitFor();
@@ -174,14 +182,33 @@ export const scenarios = [
     check("desktop Menubar File > Save", (await output.innerText()).trim() === "Saved");
   }),
 
-  scenario("desktop", "hover-card", ["embeds", "overlays"], async ({ page, base, check }) => {
-    // HoverCard: click trigger stays inside iframe (no 404)
-    await untilReady(page, `${base}/docs/hover-card`);
-    const hcFrame = page.frameLocator("iframe.docs-embed-frame").first();
-    await hcFrame.locator('[data-slot="hover-card-trigger"]').first().click();
-    await hcFrame.locator('[data-slot="hover-card-trigger"][data-state="open"]').first().waitFor();
-    const hcBody = await hcFrame.locator("body").innerText();
-    check("HoverCard click stays in embed (no 404)", !hcBody.includes("404"));
+  scenario("desktop", "hover-card", ["overlays"], async ({ page, base, check }) => {
+    // HoverCard: inline full-viewport overlay (no iframe, no 404, unclipped card height)
+    const notFound = [];
+    const onResponse = (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    };
+    page.on("response", onResponse);
+    try {
+      await untilReady(page, `${base}/docs/hover-card`);
+      const iframeCount = await page.locator("iframe.docs-embed-frame").count();
+      const trigger = page.locator('[data-slot="hover-card-trigger"]').first();
+      await trigger.click();
+      await page.locator('[data-slot="hover-card-trigger"][data-state="open"]').first().waitFor();
+      const content = page.locator('[data-slot="hover-card-content"]').first();
+      await content.waitFor({ state: "visible" });
+      await waitForSettled(content);
+      const box = await content.boundingBox();
+      const height = box ? Math.round(box.height) : 0;
+      const bodyText = await page.locator("body").innerText();
+      check(
+        "HoverCard inline open unclipped height without 404",
+        iframeCount === 0 && height > 240 && notFound.length === 0 && !bodyText.includes("404"),
+        JSON.stringify({ iframeCount, height, notFound }),
+      );
+    } finally {
+      page.off("response", onResponse);
+    }
   }),
 
   scenario("desktop", "tabs", ["embeds", "motion"], async ({ page, base, check }) => {
