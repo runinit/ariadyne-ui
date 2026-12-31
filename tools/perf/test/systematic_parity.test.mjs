@@ -521,6 +521,17 @@ describe("Ariadyne systematic parity regressions", () => {
           drawerMetrics.footerToPanelGap <= 24,
         `mobile drawer scroll area leaves dead gap: ${JSON.stringify(drawerMetrics)}`,
       );
+
+      await drawer.getByRole("button", { name: "Search components", exact: true }).tap();
+      const input = page.locator(".docs-search-dialog input");
+      await input.waitFor();
+      await waitAnimationFrames(page.mainFrame(), 2);
+      // Typing on the page exposes a stolen focus that input.fill() would conceal.
+      await page.keyboard.type("accordion");
+      assert.equal(await input.inputValue(), "accordion");
+      await page.keyboard.press("Escape");
+      await input.waitFor({ state: "hidden" });
+      await page.locator("#docs-mobile-browse:focus").waitFor({ timeout: 3000 });
     } finally {
       await mobileCtx.close();
     }
