@@ -601,8 +601,8 @@ let notes = [
     ("Field notes", "Small observations from outside"),
 ];
 let appearance = APP;
-let span_slot = |slot: Slot| rsx! { span { ..slot.attributes, {slot.children} } };
-let article_slot = |slot: Slot| rsx! { article { ..slot.attributes, {slot.children} } };
+let span_slot = |slot: ariadyne_ui::Slot| rsx! { span { ..slot.attributes, {slot.children} } };
+let article_slot = |slot: ariadyne_ui::Slot| rsx! { article { ..slot.attributes, {slot.children} } };
 
 rsx! {
     section { class: "v-item-example", "data-appearance": match appearance {
@@ -623,7 +623,7 @@ rsx! {
                     let body = rsx! {
                         span { class: "v-item-example__index", aria_hidden: "true", {format!("{:02}", index + 1)} }
                         if appearance == ItemAppearance::Cover {
-                            svg { class: "v-item-example__cover", view_box: "0 0 160 110", aria_hidden: "true",
+                            svg { class: "v-item-example__cover", view_box: "0 0 160 110", "aria-hidden": "true",
                                 rect { width: "160", height: "110", rx: "12", fill: "var(--v-blue-soft)" }
                                 circle { cx: "47", cy: "39", r: "23", fill: "var(--v-pink)" }
                                 path { d: "M20 94Q65 28 143 70", stroke: "var(--v-text)", fill: "none" }
@@ -749,7 +749,9 @@ rsx! {
         Meta { "Scroll up before adding a message to try Jump to latest." }
     }
 }"##.to_owned(),
-        "milestone-path" => r##"struct ProjectStep {
+        "milestone-path" => r##"use ariadyne_ui::ui::Meta;
+
+struct ProjectStep {
     title: &'static str,
     description: &'static str,
     details: Option<&'static str>,

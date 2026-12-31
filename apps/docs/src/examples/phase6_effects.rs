@@ -935,7 +935,7 @@ fn SubtleBackgroundDemo() -> Element {{
                 r##"let mut count = use_signal(|| 0_u32);
     rsx! {{
         div {{ class: "embed-spark-stage",
-            ClickSpark {{ height: 260.0, count: {appearance}, tone: ReferenceFieldTone::{tone},
+            ClickSpark {{ height: 260.0, count: {appearance:.1}, tone: ReferenceFieldTone::{tone},
                 div {{ style: "display:grid;place-items:center;min-height:260px;gap:var(--s-2)",
                     Button {{ onclick: move |_| count += 1, "Make a small mark" }}
                 }}

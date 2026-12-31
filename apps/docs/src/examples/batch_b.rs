@@ -1759,7 +1759,7 @@ rsx! {{
     out.push_str(
         r#"            FieldLabel { "Workspace name" }
             FieldControl {
-                r#as: move |slot: Slot| rsx! {
+                r#as: move |slot: ariadyne_ui::Slot| rsx! {
                     Input {
                         name: "workspace",
                         value: name,
