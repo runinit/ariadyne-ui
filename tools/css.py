@@ -96,6 +96,21 @@ DARK_PREFIX = re.compile(r'(:root)?\[data-mode="dark"\](?=[\s>+~]|$)')
 GLOBAL_ROOT_SELECTOR = re.compile(r'(?<![-\w])html(?![-\w])|::view-transition')
 SCOPE_ROOT_PREFIX = re.compile(r':root(?=(?:\[(?:data-mode|data-flow="off")\])?[\s>+~])')
 GROUP_RULE = re.compile(r"@(?:media|supports|container|layer|starting-style)\b", re.I)
+INLINE_SIZE_CONTAINER = re.compile(
+    r"(?<![-\w])(?:container-type\s*:\s*inline-size|container\s*:[^;]*\binline-size)\b",
+    re.I,
+)
+INLINE_SIZING_DECL = re.compile(r"(?<![-\w])(?:width|inline-size|flex|flex-basis)\s*:", re.I)
+WHITESPACE = re.compile(r"\s+")
+# Rules that declare inline-size containment without their own width/inline-size/flex/flex-basis:
+# - `.v-bento__tile:has(> .v-bento__label)`: grid cell stretched by `.v-bento` column tracks.
+# - `.v-number-input__field`: grid area child sized by `.v-number-input` column tracks.
+# - `.v-preview`: grid container block used inside layout slots rather than shrink-wrap flex rows.
+CONTAINER_INLINE_SIZE_EXEMPT = frozenset({
+    ".v-bento__tile:has(> .v-bento__label)",
+    ".v-number-input__field",
+    ".v-preview",
+})
 TRIVIA = re.compile(r"(?:\s|/\*.*?\*/)*", re.S)
 CSS_TOKEN = re.compile(r"""/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|[()\[\]{},;]""", re.S)
 
@@ -209,6 +224,49 @@ def layer(name, files):
     return f"@layer {name} {{\n{scope_dark_selectors(body)}}}\n"
 
 
+def iter_style_rules(text):
+    """Yield (selector, body) pairs recursively across group at-rules."""
+    start = depth = opening = 0
+    for pos, token in css_delimiters(text):
+        if token == "{":
+            if depth == 0:
+                opening = pos
+            depth += 1
+        elif token == "}":
+            depth -= 1
+            if depth == 0:
+                header = text[start:opening]
+                body = text[opening + 1:pos]
+                hdr_start = TRIVIA.match(header).end()
+                if header.startswith("@", hdr_start):
+                    if GROUP_RULE.match(header, hdr_start):
+                        yield from iter_style_rules(body)
+                else:
+                    yield header, body
+                start = pos + 1
+        elif depth == 0 and token == ";":
+            start = pos + 1
+
+
+def check_inline_size_containers():
+    problems = []
+    for path in sorted(STYLES.glob("*.css")):
+        clean = CSS_COMMENT.sub("", path.read_text())
+        for selector, body in iter_style_rules(clean):
+            if not INLINE_SIZE_CONTAINER.search(body):
+                continue
+            norm = WHITESPACE.sub(" ", selector).strip()
+            if norm in CONTAINER_INLINE_SIZE_EXEMPT:
+                continue
+            if not INLINE_SIZING_DECL.search(body):
+                problems.append(f"{path.name}: {norm}")
+    if problems:
+        sys.exit(
+            "inline-size container missing explicit width/inline-size/flex/flex-basis: "
+            + "; ".join(problems)
+        )
+
+
 def normalize_css(text):
     text = BOOLEAN.sub(r'[\1="true"]', text)
     return BACKDROP_ORDER.sub(r"\3\4\n\1\2", text)
@@ -262,6 +320,8 @@ def load_order():
     ]
     if dir_selectors:
         sys.exit(f"forbidden :dir(...) selector in styles/: {', '.join(dir_selectors)}")
+
+    check_inline_size_containers()
 
     return order
 

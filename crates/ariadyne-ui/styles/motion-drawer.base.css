@@ -7,7 +7,6 @@
   border: 0;
   padding: 0;
   overflow: visible;
-  color: inherit;
   -webkit-tap-highlight-color: initial;
 }
 
@@ -20,6 +19,5 @@
   padding: 0;
   background: transparent;
   overflow: visible;
-  color: inherit;
   -webkit-tap-highlight-color: initial;
 }

@@ -1,3 +1,4 @@
+/* deviates: adds explicit width:100% and min-width:0 to .v-alert[data-slot][data-presentation] so container-type:inline-size never collapses inside flex parents. */
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-alert[data-slot].-info {
   background: var(--status-info-bg);
@@ -354,6 +355,8 @@
 /* New compositions retain semantic colours, with one stamp and one quiet face. */
 .v-alert[data-slot][data-presentation] {
   container-type: inline-size;
+  width: 100%;
+  min-width: 0;
   --alert-accent: var(--hue, var(--v-pink));
   padding: var(--s-6);
   gap: var(--s-4);

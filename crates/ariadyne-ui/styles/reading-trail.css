@@ -1,3 +1,4 @@
+/* deviates: adds explicit width:100% and min-width:0 on .v-reading-trail[data-presentation] alongside container-type:inline-size for self-contained flex sizing. */
 .v-reading-trail__track {
   position: relative;
 }
@@ -183,6 +184,8 @@
 }
 .v-reading-trail[data-presentation] {
   container-type: inline-size;
+  width: 100%;
+  min-width: 0;
 }
 .v-reading-trail[data-presentation] .v-reading-trail__heading {
   font-size: var(--fs-meta);

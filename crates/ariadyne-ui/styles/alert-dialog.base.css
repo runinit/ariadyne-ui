@@ -64,13 +64,11 @@
   border: 0;
   padding: 0;
   overflow: visible;
-  color: inherit;
   -webkit-tap-highlight-color: initial;
 }
 
 [popover][data-slot="alert-dialog-content"] {
   border: 0;
   overflow: visible;
-  color: inherit;
   -webkit-tap-highlight-color: initial;
 }

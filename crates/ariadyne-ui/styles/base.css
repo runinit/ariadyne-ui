@@ -1,4 +1,4 @@
-/* deviates: resets -webkit-tap-highlight-color on D6 top-layer [popover="manual"] wrappers kept inside [data-slot] owners instead of portaled to <body>. */
+/* deviates: resets -webkit-tap-highlight-color and color: var(--popover-foreground) on D6 top-layer [popover="manual"] wrappers kept inside [data-slot] owners instead of portaled to <body>. */
 /* Reset follows the reference. Component rules live in layers so accessibility
    overrides can come last without an importance flag. */
 @layer base {
@@ -20,8 +20,8 @@
   /* Preserve the original browser touch feedback on library elements. */
   :where([data-slot]) { -webkit-tap-highlight-color:initial; }
   /* Top-layer overlays stay inside their owner's DOM node (D6) rather than portaling to <body>,
-     so restore html's transparent tap highlight. */
-  :where([popover="manual"]) { -webkit-tap-highlight-color:transparent; }
+     so restore html's transparent tap highlight and popover foreground. */
+  :where([popover="manual"]) { -webkit-tap-highlight-color:transparent; color:var(--popover-foreground); }
   img,svg { display:block; max-width:100%; }
   a { color:var(--foreground); text-underline-offset:2px; }
   /* The reference preserves native link decoration; Tailwind preflight resets it. */

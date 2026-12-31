@@ -1,5 +1,6 @@
 .v-cmd[data-slot="command"] {
   background: var(--popover);
+  color: var(--popover-foreground);
   width: min(520px, 100%);
   overflow: hidden;
   border: 0;

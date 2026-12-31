@@ -144,8 +144,10 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         } else {
             "22rem"
         }
-    } else if name == "navigation-menu" {
+    } else if matches!(name, "navigation-menu" | "calendar") {
         "none"
+    } else if matches!(name, "command" | "menubar") {
+        "36rem"
     } else if matches!(name, "tabs" | "slider" | "radio-group") {
         "32rem"
     } else {
