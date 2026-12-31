@@ -2,21 +2,14 @@
 
 ## Integration checkpoint · 2026-12-31
 
-Local main integrated the build and parity branches at `4a7bb5c9` on top of
-`0064240b`. The merge tree matches the tested export. The older CI alignment,
-phase 8, Scroll Area styling and release compilation work are already present
-through equivalent or squashed commits. The remaining one-off UI work has a
-separate owner on `fix/docs-one-off-parity`, based on `42094528`.
+Local main merged `fix/docs-one-off-parity` at `667901b4` after the build
+reuse and systematic parity work. The [parity register](visual-comparison/one-offs.md)
+records 138 fixes, 12 cases already covered and 17 intentional choices.
+Its raw captures live in the original audit workspace. Earlier CI alignment,
+phase 8, Scroll Area and release compilation changes are present through
+equivalent or squashed commits.
 
-| Owner | Work in progress | Handoff before the next pass |
-| --- | --- | --- |
-| Build reuse · `perf/build-reuse` | Local commit `ac888229` shares dev-web compilation | Recheck combined styles, uncontended edit timings and release size |
-| Systematic parity · `fix/docs-systematic-parity` | `b932cb90` plus Drawer and preview fixes at `5e5df4cf` | Review changed routes against the original visual evidence |
-| Visual comparison | Baseline and one-off triage complete | Recheck overlapping cases on parity SHA. Keep unmatched and inconclusive cases separate. |
-
-The visual audit separates 167 remaining findings into 3 specific failures,
-90 example differences, 57 comparisons to repeat and 17 product decisions.
-Only the first three go straight to reproduction. Do not count all 167 as bugs.
+### Earlier integration checks
 
 The branches combine without conflicts. The first export of `ac888229` plus
 `b932cb90` passed generated CSS and token checks and 75 tooling tests with
@@ -118,13 +111,29 @@ GALLERY_PUBLIC_DIR="$(bash tools/mirror.sh --path)/target/bundles/apps/gallery/r
   node tools/perf/upstream-accordion.mjs > target/accordion-comparison.json
 ```
 
-[The probe](../tools/perf/upstream-accordion.mjs) alternates five visits per
-implementation. Each visit opens the same closed FAQ item and then toggles it
-20 more times using real Chromium clicks. It checks the resulting ARIA state.
-It measures from click capture to observed mutation and to a second animation
-frame, with reduced motion at 1280 × 900. This excludes device input queues,
-actual presentation, full-motion cost and startup. Count unattempted actions
-and misses alongside latency.
+[The probe](../tools/perf/upstream-accordion.mjs) alternates five fresh
+Chromium contexts per implementation. Each visit reports the first action
+separately from 20 warm actions. Use `--component=<name>` to choose a row.
+
+| Component | Timed action | Observed state |
+| --- | --- | --- |
+| `accordion` (default) | Toggle the second FAQ from closed | `aria-expanded` |
+| `select` | Open Daily | `aria-expanded` |
+| `dropdown-menu` | Open Note actions | `aria-expanded` |
+| `calendar` | Alternate September 13 and 12 | `data-state` |
+| `bar-chart` | Toggle the Notes series | `aria-pressed` |
+| `organism-assembly` | Alternate Focus and Profile | `aria-pressed` |
+
+The menu tests start at pointerdown and reset with Escape outside timing.
+Other rows start at click capture. Each records the observed state change
+and the second animation callback afterwards. Count missed and unattempted
+actions. These timings exclude startup, input queueing and actual presentation.
+A chart selection or assembly choice can precede a completed drawing.
+
+Default runs use reduced motion at 1280 × 900. Add `--touch` for 390 × 844
+with Chromium touch emulation or `--motion` for normal motion with a 500 ms
+pause between actions. Keep the profiles separate. A fixed pause does not
+guarantee that a long animation has settled.
 
 ### First matched Accordion sample
 
@@ -149,10 +158,24 @@ ARIADYNE on warm state changes. The machine load changed between runs, so
 these comparisons cannot isolate the effect of the motion edit. The two-frame
 result gives no evidence of earlier presentation.
 
-Trace first opening separately from closing and subsequent openings. Compare
-event dispatch, disclosure mounting and layout work before changing component
-lifetimes. Repeat with motion enabled and wait for each transition to settle
-outside the measured window. Check the same action at mobile widths.
+### Changes after the parity merge
+
+The disclosure observer could run before the timing observer. In a diagnostic
+with 30 opens and 30 closes, `a9a854c2` removed all 30 synchronous height
+reads and reduced selector queries from 90 to 60. Quiet opens use natural
+height. Restoring motion measures the current panel before animating again.
+The [gallery regressions](../tools/perf/test/phase92_corrections.gallery.mjs)
+cover both Accordion and Collapsible, dynamic content in each mode, closed
+height, inertness, hidden state and reopening.
+
+A Button hover and press trace attributed repeated SVG path reads to its
+loading indicators. `342db9d3` caches the two sets of fixed spinner outlines
+and reuses path buffers. The repeat probe recorded zero per-frame seed path
+reads, down from 248 during the previous two-second probe. Native comparison
+of both variants at each millisecond from 0 through 8,400 produced 16,802
+identical paths. Three alternating optimized Rust trials generating 20,000
+paths had median times of 300 ms before and 148 ms after. This isolates
+path generation. It cannot establish a browser frame-rate improvement.
 
 ### Verify the changed UI and measure startup
 
