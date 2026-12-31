@@ -15,6 +15,20 @@ already present. Local main took the four new commits through `abf2cc67` as
 sample generators, preserve the original audit observations and exercise
 Swapy, Caret Swap and Particle Text.
 
+Eight more changes through `65d1d44b` cover Toggle Group keyboard setup,
+drawer focus, touch targets, narrow Select popovers and the revised browser
+examples. Both retro branches through `8e616231` and `2a9e80b6` now have
+no unmatched patches. The startup suite at `b72da701` exercises both Chat
+and Profile. Profile is inert while its parts move into place. The test
+measures width from mount and continues checking for 1.8 s after the first
+successful hit test. It verifies Follow with mouse, touch, Enter and reduced
+motion.
+
+The release gallery passed 31 tests. The dev docs bundle passed all 144
+functional tests and a separate 32-test run covering startup, overlays,
+interaction regressions and parity. These groups overlap. Neither run
+skipped a test.
+
 ### Earlier integration checks
 
 The branches combine without conflicts. The first export of `ac888229` plus
@@ -33,6 +47,20 @@ browser runs separate slots. Keep compiled UI libraries local to each worktree
 because they embed absolute CSS paths.
 
 ## 1. Shorten edit to verified result
+
+### Reuse the docs exporter during local integration
+
+`just verify-local` already runs `cargo test --workspace`. Starting at
+`8975852e`, the Code tab export selects the same workspace with
+`--bin docs`, reusing the native test executable that just passed. Standalone
+snippet checks and CI still build `-p docs` with its own feature set. Both
+paths compile the generated Rust for Wasm against the docs-embed manifest.
+
+On `b72da701` the workspace export finished in 0.23 s. Package-only export
+rebuilt the UI and docs crates and took 54.27 s including a Cargo lock wait.
+The two output directories matched byte for byte across the module index
+and all 957 samples from 195 pages. This isolates the export step. It does
+not measure the end-to-end saving or reduce the Wasm type check.
 
 ### Test debug information
 
@@ -58,9 +86,10 @@ reuse and background load differed. The results give no reason to change
 defaults or attribute the elapsed difference to debug information alone.
 Both runs passed 101 snippet tests before the new Code tab gate landed.
 
-Measure the new export, its docs-only native dependency graph and Wasm
-check separately from the five feature tiers. Check for redundant compilation
-using Cargo timings before changing feature resolution or target sharing.
+The first run of the new gate took 113 s to build the package-only exporter
+and 150 s to check the generated library for Wasm. Measure the Wasm check
+separately from the five snippet tiers on repeated runs. Verify which Cargo
+units are fresh before changing target sharing.
 
 ### Previous observations
 
