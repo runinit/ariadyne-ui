@@ -1,0 +1,155 @@
+// Matched local parity specimens. Prepare both bundles before running this script.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { decodeSafePathname, launchBrowser, MIME_TYPES, resolveStaticFile } from "../browser.mjs";
+import { computeDistribution } from "./metrics.mjs";
+
+const root = path.resolve(import.meta.dirname, "../..");
+const trigger = '#acc-faq-two [data-slot="accordion-trigger"]';
+
+export async function measureVisit(browser, url, count = 21) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("response", (response) => {
+      if (response.status() >= 400 && !response.url().endsWith("/favicon.ico")) errors.push(`${response.status()} ${response.url()}`);
+    });
+    await page.route((u) => u.origin !== new URL(url).origin, (route) => route.abort());
+    await page.goto(url);
+    const button = page.locator(trigger);
+    await button.waitFor({ state: "visible", timeout: 15000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(250);
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      const before = await button.getAttribute("aria-expanded");
+      assert(["true", "false"].includes(before), `invalid initial aria-expanded: ${before}`);
+      const expected = before === "true" ? "false" : "true";
+      await page.evaluate(({ selector, expected }) => {
+        const element = document.querySelector(selector);
+        window.__accordionSample = null;
+        element.addEventListener("click", () => {
+          const start = performance.now();
+          const observer = new MutationObserver(() => {
+            if (element.getAttribute("aria-expanded") !== expected) return;
+            observer.disconnect();
+            const mutationMs = performance.now() - start;
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              window.__accordionSample = { mutationMs, ms: performance.now() - start, state: element.getAttribute("aria-expanded") };
+            }));
+          });
+          observer.observe(element, { attributes: true, attributeFilter: ["aria-expanded"] });
+          setTimeout(() => observer.disconnect(), 2000);
+        }, { once: true, capture: true });
+      }, { selector: trigger, expected });
+      try {
+        await button.click({ timeout: 2000 });
+        await page.waitForFunction(() => window.__accordionSample !== null, null, { timeout: 2000 });
+        const sample = await page.evaluate(() => window.__accordionSample);
+        rows.push({ expected, ...sample, ok: sample.state === expected });
+      } catch (error) {
+        rows.push({ expected, state: await button.getAttribute("aria-expanded"), ms: null, ok: false, error: error.message.split("\n")[0] });
+      }
+      // A failed action invalidates later state comparisons for this visit.
+      if (!rows.at(-1).ok) break;
+    }
+    if (errors.length) throw new Error(errors.join("; "));
+    return rows;
+  } finally {
+    await context.close();
+  }
+}
+
+export function summarize(visits, plannedPerVisit = 21) {
+  const rows = visits.flat();
+  function stats(samples, key) {
+    const distribution = computeDistribution(samples.filter((row) => row.ok).map((row) => row[key]));
+    return { medianMs: distribution.median, p95Ms: distribution.p95, maxMs: distribution.max };
+  }
+  const first = visits.map((visit) => visit[0]).filter(Boolean);
+  const warm = visits.flatMap((visit) => visit.slice(1));
+  const successful = rows.filter((row) => row.ok && Number.isFinite(row.ms) && Number.isFinite(row.mutationMs));
+  return { planned: visits.length * plannedPerVisit, notAttempted: visits.length * plannedPerVisit - rows.length,
+    attempted: rows.length, succeeded: successful.length, missed: rows.length - successful.length,
+    firstUse: { mutation: stats(first, "mutationMs"), twoFrames: stats(first, "ms") },
+    warm: { mutation: stats(warm, "mutationMs"), twoFrames: stats(warm, "ms") },
+    visits: visits.map((visit) => ({ attempted: visit.length, missed: visit.filter((row) => !row.ok).length,
+      warmMutation: stats(visit.slice(1), "mutationMs"), warmTwoFrames: stats(visit.slice(1), "ms") })) };
+}
+
+function digest(dir) {
+  const hash = createHash("sha256");
+  function visit(base, rel = "") {
+    for (const entry of fs.readdirSync(path.join(base, rel), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const name = path.join(rel, entry.name);
+      if (entry.isDirectory()) visit(base, name);
+      else if (entry.isFile()) hash.update(name).update("\0").update(fs.readFileSync(path.join(base, name)));
+    }
+  }
+  visit(dir);
+  return hash.digest("hex");
+}
+
+function git(dir, ...args) {
+  return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+}
+
+async function main() {
+  const [galleryArg = process.env.GALLERY_PUBLIC_DIR, upstreamArg = path.join(root, "target/parity")] = process.argv.slice(2);
+  if (!galleryArg || process.argv.length > 4) throw new Error("usage: GALLERY_PUBLIC_DIR=<dir> node tools/perf/upstream-accordion.mjs [gallery-public-dir] [upstream-parity-dir]");
+  const gallery = path.resolve(galleryArg), upstream = path.resolve(upstreamArg);
+  for (const file of [path.join(gallery, "index.html"), path.join(upstream, "upstream.css"), path.join(upstream, "js/upstream.js")]) {
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`missing bundle file: ${file}`);
+  }
+  const page = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>';
+  const server = http.createServer((req, res) => {
+    const pathname = decodeSafePathname(req.url);
+    if (pathname === null) return res.writeHead(400).end();
+    if (pathname === "/upstream") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page);
+    const resolved = resolveStaticFile([upstream, gallery], pathname);
+    if (!resolved.file) return res.writeHead(resolved.status).end();
+    res.writeHead(200, { "content-type": MIME_TYPES[path.extname(resolved.file)] ?? "application/octet-stream" });
+    fs.createReadStream(resolved.file).pipe(res);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const results = { upstream: [], ariadyne: [] };
+    for (let visit = 0; visit < 5; visit++) {
+      const order = visit % 2 ? ["ariadyne", "upstream"] : ["upstream", "ariadyne"];
+      for (const side of order) {
+        const url = `${origin}/${side === "upstream" ? "upstream" : ""}?only=accordion&mode=light`;
+        results[side].push(await measureVisit(browser, url));
+      }
+    }
+    const report = {
+      metric: "click capture to aria-expanded mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate",
+      limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
+      provenance: { revision: git(root, "rev-parse", "HEAD"), dirty: git(root, "status", "--porcelain"),
+        upstreamRevision: git(path.join(root, "upstream"), "rev-parse", "HEAD"),
+        galleryPath: gallery, gallerySha256: digest(gallery), upstreamPath: upstream, upstreamSha256: digest(upstream),
+        browser: browser.version(), node: process.version, platform: `${os.platform()} ${os.release()} ${os.arch()}`,
+        cpu: os.cpus()[0]?.model, logicalCpus: os.availableParallelism(), loadAverage: os.loadavg(), timestamp: new Date().toISOString() },
+      visits: results, summary: Object.fromEntries(Object.entries(results).map(([side, visits]) => [side, summarize(visits)])),
+    };
+    console.log(JSON.stringify(report, null, 2));
+    if (Object.values(report.summary).some((side) => side.missed > 0)) process.exitCode = 1;
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => { console.error(error); process.exitCode = 1; });
+}
