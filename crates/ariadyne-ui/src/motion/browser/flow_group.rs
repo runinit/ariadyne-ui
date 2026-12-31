@@ -1028,18 +1028,17 @@ impl Group {
             && !nested.is_some_and(|el| self.el.contains(Some(&el)))
     }
 
-    fn candidates(&self, visible: bool) -> Vec<HtmlElement> {
+    fn candidates(&self) -> Vec<HtmlElement> {
         let Ok(found) = self.el.query_selector_all(self.items) else {
             return Vec::new();
         };
         (0..found.length())
             .filter_map(|i| found.item(i)?.dyn_into::<HtmlElement>().ok())
-            .filter(|item| self.owns(item) && (!visible || item_visible(item)))
+            .filter(|item| self.owns(item))
             .collect()
     }
 
-    fn active(&self) -> Option<HtmlElement> {
-        let candidates = self.candidates(false);
+    fn active(&self, candidates: &[HtmlElement]) -> Option<HtmlElement> {
         let focus = dom::document().and_then(|d| d.active_element());
         let focused = |item: &HtmlElement| {
             focus
@@ -1072,9 +1071,9 @@ impl Group {
             .cloned()
     }
 
-    /// Puts the layers in place. False when the group has nothing to travel between.
-    fn seat(&self) -> bool {
-        let candidates = self.candidates(false);
+    /// Seat the layers and return the items they can travel between.
+    fn seat(&self) -> Option<Vec<HtmlElement>> {
+        let candidates = self.candidates();
         let has = |selector: &str, input: &str| {
             candidates.iter().any(|item| {
                 item.is(selector) || item.query_selector(input).ok().flatten().is_some()
@@ -1088,9 +1087,10 @@ impl Group {
             for name in ["data-flow-v", "data-flow-kind"] {
                 let _ = self.el.remove_attribute(name);
             }
-            return false;
+            return None;
         }
-        if !self.attached.replace(true) {
+        let mut changed = !self.attached.replace(true);
+        if changed {
             let _ = self.el.class_list().add_1("v-glide");
             self.el.attr(
                 "data-flow-kind",
@@ -1107,9 +1107,15 @@ impl Group {
         for layer in self.layers.iter().rev() {
             if layer.parent_node().as_ref() != Some(&**self.el) {
                 let _ = self.el.prepend_with_node_1(layer);
+                changed = true;
             }
         }
-        true
+        // Custom selectors may depend on the host class or child order.
+        Some(if changed {
+            self.candidates()
+        } else {
+            candidates
+        })
     }
 
     /// Takes the layers and markers off again.
@@ -1318,11 +1324,14 @@ impl Group {
         if flow::variant(&self.el) == FlowVariant::Off {
             return self.suspend();
         }
-        if !self.el.is_connected() || !self.seat() {
+        if !self.el.is_connected() {
             return;
         }
+        let Some(candidates) = self.seat() else {
+            return;
+        };
         let last = self.marked.borrow().as_ref().map(|(item, _)| item.clone());
-        let active = self.active();
+        let active = self.active(&candidates);
         if active != last {
             self.unmark();
         }
