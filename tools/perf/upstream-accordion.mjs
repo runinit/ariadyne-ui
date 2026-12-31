@@ -1,4 +1,4 @@
-// Matched local parity specimens. Prepare both bundles before running this script.
+// Matched local parity specimens. Build the release gallery first. The React build is outside the timing window.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeSafePathname, launchBrowser, MIME_TYPES, resolveStaticFile } from "../browser.mjs";
 import { verifyAppBundle } from "../build-provenance.mjs";
+import { buildUpstream, out as upstream } from "../parity/build.mjs";
 import { computeDistribution } from "./metrics.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -106,14 +107,24 @@ function git(dir, ...args) {
   return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
 }
 
+function sources() {
+  const reference = path.join(root, "upstream");
+  assert.equal(git(reference, "status", "--porcelain"), "", "benchmark needs a clean upstream checkout");
+  return {
+    revision: git(root, "rev-parse", "HEAD"),
+    dirty: git(root, "status", "--porcelain"),
+    upstreamRevision: git(reference, "rev-parse", "HEAD"),
+    paritySources: digest(path.join(root, "tools/parity")),
+  };
+}
+
 async function main() {
-  const [galleryArg = process.env.GALLERY_PUBLIC_DIR, upstreamArg = path.join(root, "target/parity")] = process.argv.slice(2);
-  if (!galleryArg || process.argv.length > 4) throw new Error("usage: GALLERY_PUBLIC_DIR=<dir> node tools/perf/upstream-accordion.mjs [gallery-public-dir] [upstream-parity-dir]");
-  const gallery = path.resolve(galleryArg), upstream = path.resolve(upstreamArg);
+  const [galleryArg = process.env.GALLERY_PUBLIC_DIR] = process.argv.slice(2);
+  if (!galleryArg || process.argv.length > 3) throw new Error("usage: node tools/perf/upstream-accordion.mjs <gallery-public-dir>");
+  const gallery = path.resolve(galleryArg);
   const bundle = verifyAppBundle(gallery, { app: "gallery", expectedProfile: "release" });
-  for (const file of [path.join(upstream, "upstream.css"), path.join(upstream, "js/upstream.js")]) {
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`missing bundle file: ${file}`);
-  }
+  const source = sources();
+  await buildUpstream({ freshCss: true });
   const gallerySha256 = digest(gallery), upstreamSha256 = digest(upstream);
   const page = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>';
   const server = http.createServer((req, res) => {
@@ -138,13 +149,14 @@ async function main() {
         results[side].push(await measureVisit(browser, url));
       }
     }
+    assert.deepEqual(sources(), source, "source checkout changed during comparison");
+    verifyAppBundle(gallery, { app: "gallery", expectedProfile: "release" });
     assert.equal(digest(gallery), gallerySha256, "gallery changed during measurement");
     assert.equal(digest(upstream), upstreamSha256, "upstream changed during measurement");
     const report = {
       metric: "click capture to aria-expanded mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate",
       limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
-      provenance: { revision: git(root, "rev-parse", "HEAD"), dirty: git(root, "status", "--porcelain"),
-        upstreamRevision: git(path.join(root, "upstream"), "rev-parse", "HEAD"), upstreamDirty: git(path.join(root, "upstream"), "status", "--porcelain"),
+      provenance: { ...source,
         galleryPath: gallery, gallerySha256, upstreamPath: upstream, upstreamSha256,
         wasmSha256: bundle.wasmSha256, wasmOptApplied: bundle.wasmOptApplied, toolchain: bundle.manifest.toolchain,
         browser: browser.version(), node: process.version, platform: `${os.platform()} ${os.release()} ${os.arch()}`,

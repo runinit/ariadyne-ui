@@ -10,9 +10,9 @@ const tools = path.dirname(here);
 const upstream = path.resolve(tools, "../upstream");
 export const out = path.resolve(tools, "../target/parity");
 
-export async function buildUpstream() {
+export async function buildUpstream({ freshCss = false } = {}) {
   fs.mkdirSync(out, { recursive: true });
-  stylesheet();
+  stylesheet(freshCss);
   const baseModules = path.join(tools, "node_modules");
   const threeModules = ensureThree();
   const nodePaths = threeModules === baseModules ? [baseModules] : [baseModules, threeModules];
@@ -68,7 +68,7 @@ function ensureThree() {
 }
 
 /** Upstream's docs stylesheet, which carries every component, without the docs site itself. */
-function stylesheet() {
+function stylesheet(freshCss) {
   const file = path.join(out, "upstream.css");
   const order = fs.readFileSync(path.join(upstream, "app/styles/docs.css"), "utf8");
   const input = `@layer theme, base, components, utilities, cojeev-states, cojeev-flow, cojeev-morph, cojeev-accessibility;
@@ -82,7 +82,7 @@ ${order.match(/^@import .*;$/gm).join("\n").replaceAll("../../registry", `${upst
   // Compiling takes seconds and the input is pinned, so rebuild only when it changes.
   const rev = execFileSync("git", ["-C", upstream, "rev-parse", "HEAD"], { encoding: "utf8" });
   const stamp = `/* ${createHash("sha256").update(input + rev + fs.readFileSync(path.join(tools, "package-lock.json"))).digest("hex")} */`;
-  if (fs.existsSync(file) && fs.readFileSync(file, "utf8").startsWith(stamp)) return;
+  if (!freshCss && fs.existsSync(file) && fs.readFileSync(file, "utf8").startsWith(stamp)) return;
   const css = execFileSync(path.join(tools, "node_modules/.bin/tailwindcss"), ["-i", "-"], { cwd: tools, input, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] });
   fs.writeFileSync(file, `${stamp}\n${css}`);
 }
