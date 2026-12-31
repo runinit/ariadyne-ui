@@ -799,10 +799,10 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                             for value in options.iter().copied().chain(hero.then_some("capsule")) {
                                                 {
                                                     let item_cfg = if hero {
-                                                        let (appearance, shape) = if value == "capsule" {
-                                                            ("liquid", "capsule")
-                                                        } else {
-                                                            (value, "organic")
+                                                        let (appearance, shape) = match value {
+                                                            "capsule" => ("liquid", "capsule"),
+                                                            "liquid" => ("liquid", "organic"),
+                                                            _ => (value, snapshot.extra("secondary")),
                                                         };
                                                         snapshot.with_extra("appearance", appearance).with_extra("secondary", shape)
                                                     } else if axis_key == "variant" {
