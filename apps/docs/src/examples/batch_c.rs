@@ -2,6 +2,8 @@
 //! for batch C (10 components: dropzone, questionnaire, breadcrumb, carousel, dock,
 //! living-link, pagination, reading-trail, sidebar, scroll-area).
 
+mod paired_scroll_areas;
+
 use super::{ComponentGuide, ExtraControl};
 use crate::preview::PreviewConfig;
 use ariadyne_ui::{
@@ -27,6 +29,7 @@ use ariadyne_ui::{
     },
 };
 use dioxus::prelude::*;
+use paired_scroll_areas::PairedScrollAreas;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_DEMO_SEQ: AtomicUsize = AtomicUsize::new(1);
@@ -398,12 +401,12 @@ const SCROLL_AREA_GUIDE: ComponentGuide = ComponentGuide {
         ExtraControl {
             key: "tone",
             label: "Color",
-            options: &["default", "blue", "pink", "olive"],
+            options: &["grove", "rose", "sky", "default", "blue", "pink", "olive"],
         },
         ExtraControl {
             key: "secondary",
             label: "Axis",
-            options: &["vertical", "horizontal", "both"],
+            options: &["paired", "vertical", "horizontal", "both"],
         },
     ],
     usage: &[
@@ -2658,6 +2661,9 @@ fn scrollbar_size(value: &str) -> f64 {
 
 fn scrollbar_color(value: &str) -> Option<String> {
     match value {
+        "grove" => Some("#53683c".to_string()),
+        "rose" => Some("#bd4c75".to_string()),
+        "sky" => Some("#276b96".to_string()),
         "blue" => Some("var(--v-blue)".to_string()),
         "pink" => Some("var(--v-pink)".to_string()),
         "olive" => Some("var(--v-olive)".to_string()),
@@ -2672,6 +2678,11 @@ fn ScrollAreaDemo(config: PreviewConfig, compact: bool) -> Element {
     let thumb_size = scrollbar_size(&config.size);
     let thumb_color = scrollbar_color(config.extra("tone"));
     let axis = config.extra("secondary");
+    if axis == "paired" && !compact {
+        return rsx! {
+            PairedScrollAreas { variant, thumb: thumb_variant, size: thumb_size, color: thumb_color }
+        };
+    }
     let horizontal = matches!(axis, "horizontal" | "both");
     let label = match axis {
         "horizontal" => "Horizontal field notes",
@@ -2732,6 +2743,23 @@ fn scroll_area_code(config: &PreviewConfig) -> String {
         _ => "ScrollbarVariant::Organic",
     };
     let thumb_size = scrollbar_size(&config.size);
+    if config.extra("secondary") == "paired" {
+        let color = scrollbar_color(config.extra("tone"))
+            .map(|c| format!("Some({c:?}.to_owned())"))
+            .unwrap_or_else(|| "None::<String>".to_string());
+        let component = include_str!("batch_c/paired_scroll_areas.rs");
+        return format!(
+            r#"{component}
+fn example() -> Element {{
+    rsx! {{
+        PairedScrollAreas {{
+            variant: {variant}, thumb: {thumb_variant},
+            size: {thumb_size:.1}, color: {color},
+        }}
+    }}
+}}"#
+        );
+    }
     let color_line = scrollbar_color(config.extra("tone"))
         .map(|c| format!("\n        scrollbar_color: \"{c}\".to_string(),"))
         .unwrap_or_default();
