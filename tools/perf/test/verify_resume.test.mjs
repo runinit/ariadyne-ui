@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { computeAppInputDigest, computeSiteInputDigests, manifestInputs, SCHEMA_VERSION } from "../../build-provenance.mjs";
+import { computeAppInputDigest, computeSiteInputDigests, manifestInputs, publicBundleDigest, SCHEMA_VERSION } from "../../build-provenance.mjs";
 import { runVerify } from "../../verify-run.mjs";
 
 const all = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gallery", "perf-release",
@@ -38,6 +38,7 @@ function publish(root, bundle, toolchain) {
     manifest.inputs = manifestInputs(computeAppInputDigest(root, app, bundle));
     manifest.wasm = { ...wasm("", app), rawBytes: app.length, ozBytes: null, ozGzip9Bytes: null };
   }
+  manifest.publicSha256 = publicBundleDigest(publicDir);
   write(manifestPath, JSON.stringify(manifest));
 }
 
@@ -230,7 +231,7 @@ test("late changes cannot pass against an earlier root smoke", (t) => {
   assert.throws(() => run({}, { "smoke-pages"() {
     write(path.join(outputs["build-root"].publicDir, "index.html"), "changed");
     return { skipped: 0 };
-  } }), /artifacts changed/);
+  } }), /Public bundle SHA-256 mismatch/);
   assert.throws(() => run({ fresh: true }, { "smoke-pages"() {
     write(file("tools/perf/test/new.test.mjs"));
     return { skipped: 0 };

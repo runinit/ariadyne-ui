@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
   SCHEMA_VERSION, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
-  manifestInputs, normalizeBasePath, readToolchainVersions, resolveSourceRoot, usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
+  manifestInputs, normalizeBasePath, publicBundleDigest, readToolchainVersions, resolveSourceRoot, usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -161,6 +161,7 @@ function publish(paths, config, stage) {
       schemaVersion: SCHEMA_VERSION, kind: paths.kind, app: paths.app, profile,
       basePath: paths.basePath, ...config, ...stage(dir),
     };
+    manifest.publicSha256 = publicBundleDigest(dir);
     fs.writeFileSync(stagedManifest, JSON.stringify(manifest, null, 2) + "\n");
     verify(paths, dir, config);
     if (fs.existsSync(paths.publicDir)) fs.renameSync(paths.publicDir, previous);

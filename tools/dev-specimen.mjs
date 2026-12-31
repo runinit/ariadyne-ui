@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   SCHEMA_VERSION, VALID_PROFILES, bundlePaths, computeAppInputDigest, manifestInputs,
-  readToolchainVersions, resolveSourceRoot, verifyAppBundle,
+  publicBundleDigest, readToolchainVersions, resolveSourceRoot, verifyAppBundle,
 } from "./build-provenance.mjs";
 import { attachErrors } from "./smoke/helpers.mjs";
 
@@ -88,6 +88,7 @@ function build(paths, hydration, flags) {
     const manifest = {
       schemaVersion: SCHEMA_VERSION, kind: "app", app, profile, basePath: "", inputs, toolchain,
       worktree: { sourceRoot: resolveSourceRoot(repoRoot) }, wasmOptApplied: false, indexSha256: digest(index),
+      publicSha256: publicBundleDigest(dir),
       wasm: { path: wasmPath, sha256: digest(wasm), bytes, rawBytes: bytes, gzip9Bytes: null, ozBytes: null, ozGzip9Bytes: null },
     };
     fs.writeFileSync(path.join(stage, "provenance.json"), JSON.stringify(manifest, null, 2) + "\n");

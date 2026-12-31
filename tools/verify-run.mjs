@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import {
-  bundlePaths, normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
+  bundlePaths, digestFiles, normalizeBasePath, readToolchainVersions, resolveSourceRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -18,7 +18,7 @@ const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gal
 
 // Only independent functional tests share the browser slot. New measurements run alone.
 const functional = new Set(["analyze_metrics.test.mjs", "bench_check.test.mjs", "build_provenance.test.mjs",
-  "mirror_preflight.test.mjs", "verify_resume.test.mjs",
+  "mirror_preflight.test.mjs", "verify_resume.test.mjs", "menu_readiness.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
   "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs",
   "showcase_parity.test.mjs", "systematic_parity.test.mjs", "upstream-accordion.test.mjs"]);
@@ -63,15 +63,6 @@ export function runReleaseTests(...groups) {
   }
 }
 
-function digestFiles(dir, files) {
-  const hash = createHash("sha256");
-  for (const name of [...files].sort()) {
-    const data = fs.readFileSync(path.join(dir, name));
-    hash.update(`${name}\0${data.length}\0`).update(data);
-  }
-  return hash.digest("hex");
-}
-
 function definitions(repoRoot, command, stage) {
   const files = new Set(["tools/verify-run.mjs", "tools/build-provenance.mjs",
     ...command.filter((arg) => arg.startsWith("tools/") && arg.endsWith(".mjs"))]);
@@ -93,13 +84,12 @@ function artifacts(bundle, options, selections) {
   const verified = bundle.kind === "site"
     ? verifySiteBundle(bundle.publicDir, expected)
     : verifyAppBundle(bundle.publicDir, expected);
-  const { manifest, manifestPath, dir } = verified;
+  const { manifest, manifestPath } = verified;
   const apps = bundle.kind === "site" ? manifest.inputs.apps : { [bundle.app]: manifest.inputs };
   for (const [name, inputs] of Object.entries(apps)) selections[name] = inputs.features;
-  const files = fs.readdirSync(dir, { recursive: true }).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   return {
     manifest: createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex"),
-    public: digestFiles(dir, files),
+    public: manifest.publicSha256,
     ...(bundle.kind === "site" ? { host: manifest.hostWasm.sha256, embed: manifest.embedWasm.sha256 }
       : { wasm: manifest.wasm.sha256 }),
   };

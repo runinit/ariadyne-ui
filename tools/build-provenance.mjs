@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const VALID_PROFILES = Object.freeze(["dev-web", "release-fast", "release"]);
 const APPS = ["docs", "docs-embed", "gallery", "dev-specimen"];
 // Cargo can write dep-info before it finishes copying the Wasm binary.
@@ -95,6 +95,22 @@ function walk(root, relative, files, ignore = []) {
       throw new Error(`Unsupported bundle input or asset: ${name}`);
     }
   }
+}
+
+// Hash names and contents together so missing, added and changed files all invalidate reuse.
+export function digestFiles(dir, files) {
+  const hash = createHash("sha256");
+  for (const name of [...files].sort()) {
+    const data = fs.readFileSync(path.join(dir, name));
+    hash.update(`${name}\0${data.length}\0`).update(data);
+  }
+  return hash.digest("hex");
+}
+
+export function publicBundleDigest(dir) {
+  const files = [];
+  walk(dir, ".", files);
+  return digestFiles(dir, files.map((name) => name.slice(2)));
 }
 
 function inside(root, name) {
@@ -509,6 +525,7 @@ export function verifySiteBundle(publicDir, options = {}) {
   const { hostWasm, embedWasm } = bundle.manifest;
   verifyWasm(bundle.dir, "Host", hostWasm, options.expectedHostSha256);
   verifyWasm(bundle.dir, "Embed", embedWasm, options.expectedEmbedSha256);
+  verifyPublicBundle(bundle);
   return {
     ...bundle,
     hostWasmPath: hostWasm.path, hostWasmBytes: hostWasm.bytes,
@@ -531,8 +548,17 @@ export function verifyAppBundle(publicDir, options = {}) {
   } else if (wasm.rawBytes !== wasm.bytes || wasm.ozBytes !== null || wasm.ozGzip9Bytes !== null) {
     throw new Error(`Invalid raw wasm measurements: ${bundle.manifestPath}`);
   }
+  verifyPublicBundle(bundle);
   return {
     ...bundle, wasmPath: wasm.path, wasmBytes: wasm.bytes, wasmSha256: wasm.sha256,
     wasmGzip9Bytes: bundle.wasmOptApplied ? wasm.ozGzip9Bytes : wasm.gzip9Bytes,
   };
+}
+
+function verifyPublicBundle(bundle) {
+  const expected = bundle.manifest.publicSha256;
+  if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected) ||
+      publicBundleDigest(bundle.dir) !== expected) {
+    throw new Error(`Public bundle SHA-256 mismatch: ${bundle.dir}`);
+  }
 }

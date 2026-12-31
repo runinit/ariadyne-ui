@@ -9,7 +9,7 @@ import test from "node:test";
 import {
   SCHEMA_VERSION, VALID_PROFILES, basePathSlug, bundlePaths, computeAppInputDigest,
   computeSiteInputDigests, locateManifestPath, normalizeBasePath, resolveSourceRoot,
-  verifyAppBundle, verifySiteBundle, parseDepInfo, manifestInputs,
+  verifyAppBundle, verifySiteBundle, parseDepInfo, manifestInputs, publicBundleDigest,
 } from "../../build-provenance.mjs";
 import { parseAllowedProfiles, resolveDocsBundle, resolveGalleryBundle } from "../bundle_provenance.mjs";
 import { resolveRequiredGalleryBundle } from "./gallery-fixture.mjs";
@@ -47,6 +47,8 @@ function fixture(root, { app, profile = "release", basePath = "", output = root,
     const tag = base ? `<meta name="DIOXUS_ASSET_ROOT" content="${base.slice(1)}">` : "";
     write(path.join(publicDir, prefix, "index.html"), `<head>${tag}</head>`);
     write(path.join(publicDir, name), data);
+    write(path.join(publicDir, prefix, "assets/app.css"), "body { color: red }");
+    write(path.join(publicDir, prefix, "assets/app.js"), "console.log('ready')");
     return { path: name, bytes: data.length, sha256: hash(data), gzip9Bytes: null };
   }
   const manifest = {
@@ -62,6 +64,7 @@ function fixture(root, { app, profile = "release", basePath = "", output = root,
     manifest.hostWasm = wasm("", "docs");
     manifest.embedWasm = wasm("embed/", "docs-embed");
   }
+  manifest.publicSha256 = publicBundleDigest(publicDir);
   const save = () => write(manifestPath, JSON.stringify(manifest));
   save();
   const verify = (opts = {}) => (app ? verifyAppBundle : verifySiteBundle)(publicDir, {
@@ -157,7 +160,7 @@ test("input lists are POSIX sorted, content-addressed, and exclude tests and bui
   assert.deepEqual(computeAppInputDigest(root, "docs"), before);
   const inputs = computeSiteInputDigests(root, { profile: "release", basePath: " demo/ " });
   assert.equal(inputs.site, hash(JSON.stringify({
-    schemaVersion: 1, docs: before.digest, docsEmbed: inputs.docsEmbed, profile: "release",
+    schemaVersion: SCHEMA_VERSION, docs: before.digest, docsEmbed: inputs.docsEmbed, profile: "release",
     basePath: "/demo", wasmOptApplied: false, orderEmbedCssSha256: hash("tools/order_embed_css.py"),
   })));
 });
@@ -211,7 +214,7 @@ for (const app of [undefined, "gallery"]) {
     write(b.manifestPath, "{");
     assert.throws(() => b.verify(), /malformed/);
     for (const patch of [
-      { schemaVersion: 2 }, { kind: "other" }, { inputs: {} }, { toolchain: {} },
+      { schemaVersion: 1 }, { kind: "other" }, { inputs: {} }, { toolchain: {} },
       { worktree: null }, { wasmOptApplied: "false" }, { profile: "debug" },
       ...(app ? [{ app: "docs" }] : []),
     ]) {
@@ -247,6 +250,32 @@ for (const app of [undefined, "gallery"]) {
     }
     fs.rmSync(b.publicDir, { recursive: true });
     assert.throws(() => b.verify(), /directory/);
+  });
+
+  test(`${kind} rejects missing, changed or added public assets`, (t) => {
+    const b = fixture(checkout(t), { app });
+    const digest = b.manifest.publicSha256;
+    delete b.manifest.publicSha256;
+    b.save();
+    assert.throws(() => b.verify(), /Public bundle SHA-256 mismatch/);
+    b.manifest.publicSha256 = digest;
+    b.save();
+    for (const prefix of app ? [""] : ["", "embed/"]) {
+      for (const name of ["index.html", "assets/app.css", "assets/app.js"]) {
+        const file = path.join(b.publicDir, prefix, name);
+        const original = fs.readFileSync(file);
+        write(file, Buffer.concat([original, Buffer.from("changed")]));
+        assert.throws(() => b.verify(), /Public bundle SHA-256 mismatch/, name);
+        fs.unlinkSync(file);
+        assert.throws(() => b.verify(), name === "index.html" ? /missing .*index.html/ : /Public bundle SHA-256 mismatch/, name);
+        write(file, original);
+      }
+      const extra = path.join(b.publicDir, prefix, "assets/extra.js");
+      write(extra, "extra");
+      assert.throws(() => b.verify(), /Public bundle SHA-256 mismatch/);
+      fs.unlinkSync(extra);
+    }
+    b.verify();
   });
 
   test(`${kind} enforces base path, profile, worktree and optional toolchain`, (t) => {
