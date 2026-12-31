@@ -113,7 +113,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "article-headings" => &ComponentGuide {
             name: "article-headings",
             description: "Semantic article headings resolve through a brief, grapheme-safe noise frontier.",
-            variants: &[],
+            variants: &["decode", "deliberate"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -163,7 +163,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "caret-swap" => &ComponentGuide {
             name: "caret-swap",
             description: "A colored caret block consumes a phrase before typing its replacement in whole graphemes.",
-            variants: &[],
+            variants: &["thought", "memory"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -291,7 +291,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "falling-text" => &ComponentGuide {
             name: "falling-text",
             description: "Measured word rectangles fall, collide and settle inside a bounded stage.",
-            variants: &[],
+            variants: &["scatter", "gentle"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -314,7 +314,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Motion",
-                options: &["moving", "still"],
+                options: &["moving", "scroll-only", "still"],
             }],
             usage: &[
                 "Set depth and drift in pixels. Set both to zero to keep the foreground still after the entrance.",
@@ -362,7 +362,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "particle-text" => &ComponentGuide {
             name: "particle-text",
             description: "Particles sampled from real glyph pixels gather into a readable phrase and repel the local pointer.",
-            variants: &[],
+            variants: &["gather", "fine"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -592,7 +592,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "tone",
                 label: "Tone",
-                options: &["ink", "pink", "olive", "blue", "yellow"],
+                options: &["pink", "ink", "olive", "blue", "yellow"],
             }],
             usage: &[
                 "Choose a path for the repeated phrase. Use speed and hover_behavior to adjust movement, and allow dragging for direct control.",
@@ -613,7 +613,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "typography-vortex" => &ComponentGuide {
             name: "typography-vortex",
             description: "Nested rotating glyph rings with a local dissolution lens and a finite suction pulse.",
-            variants: &[],
+            variants: &["orbit", "focused"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -647,7 +647,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "warp-text" => &ComponentGuide {
             name: "warp-text",
             description: "Rendered text deforms through a slowly changing noise displacement.",
-            variants: &[],
+            variants: &["liquid", "gentle"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -671,12 +671,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 ExtraControl {
                     key: "appearance",
                     label: "Split",
-                    options: &["phrase", "word", "grapheme"],
+                    options: &["grapheme", "word", "phrase"],
                 },
                 ExtraControl {
                     key: "tone",
                     label: "Tone",
-                    options: &["inherit", "pink", "olive", "blue", "yellow"],
+                    options: &["pink", "olive", "blue", "yellow", "inherit"],
                 },
             ],
             usage: &[
@@ -702,7 +702,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "word-stream" => &ComponentGuide {
             name: "word-stream",
             description: "Phrases build word by word, drift left and run out before the final phrase holds.",
-            variants: &[],
+            variants: &["flow", "calm"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -740,7 +740,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "zoom-words" => &ComponentGuide {
             name: "zoom-words",
             description: "An enlarged camera follows measured centers along a growing word line.",
-            variants: &[],
+            variants: &["close", "wide"],
             sizes: &["default", "sm", "lg"],
             configurable_radius: false,
             extra_controls: &[],
@@ -1021,6 +1021,7 @@ let botanical = (|| -> Result<ThemeSpec, ColorParseError> {
 
 rsx! {
     AppearanceControls {
+        style: "width:100%;max-width:420px;margin-inline:auto",
         value: Some(settings()),
         on_value_change: move |next| settings.set(next),
     }
@@ -1075,22 +1076,42 @@ rsx! {
 }"##
             .replace("VAR", &format!("AreaChartVariant::{}", area_chart_variant(chart_mode(config))))
             .replace("APP", &format!("ChartAppearance::{}", chart_appearance(&config.variant))),
-        "article-headings" => r##"let mut paused = use_signal(|| false);
+        "article-headings" => r##"let deliberate = ALTERNATE;
+let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ArticleHeadings {
         heading_level: 3,
-        items: vec![ArticleHeadingItem {
-            id: "coast".into(), title: "Along the coast".into(),
-            meta: Some("4 min read".into()), href: None,
-        }],
+        items: vec![
+            ArticleHeadingItem {
+                id: "context".into(), title: "Ideas need a place to return to".into(),
+                meta: Some("Product notes · 6 min read".into()), href: None,
+            },
+            ArticleHeadingItem {
+                id: "finish".into(), title: "Small promises, carefully kept".into(),
+                meta: Some("Field guide · 8 min read".into()), href: None,
+            },
+        ],
+        duration: if deliberate { 1200.0 } else { 650.0 },
+        stagger: if deliberate { 220.0 } else { 140.0 },
+        scramble_length: if deliberate { 7.0 } else { 12.0 },
+        tail_chance: if deliberate { 0.06 } else { 0.16 },
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("ALTERNATE", &(config.variant == "deliberate").to_string()),
         "bar-chart" => r##"let data = [
     ("Mon", 18.0, 10.0),
     ("Tue", 26.0, 14.0),
@@ -1131,13 +1152,23 @@ let mut replay = use_signal(|| 0u64);
 
 rsx! {
     CaretSwap {
-        from_text: "First draft", to_text: "Final copy",
+        from_text: "Another open tab?",
+        to_text: "PHRASE",
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("PHRASE", if config.variant == "memory" { "A place to remember." } else { "A little room to think." }),
         "chart" => r##"let mut pages = use_signal(|| 12u32);
 let data = vec![
     ChartDatum::new("Mon", Some(8.0)),
@@ -1149,28 +1180,51 @@ rsx! {
     Chart { data, caption: "Pages read this week", show_table: true }
     Button { onclick: move |_| pages += 1, "Log a page" }
 }"##.to_owned(),
-        "chart-tooltip" => r##"let mut later = use_signal(|| false);
-let point = ChartTooltipData::new(
-    if later() { "Tuesday" } else { "Monday" },
-    vec![
-        ChartTooltipItem::new("Reading", Some(if later() { 20.0 } else { 12.0 })).with_role(ChartRole::Series2),
-        ChartTooltipItem::new("Writing", Some(8.0)).with_role(ChartRole::Series1),
-    ],
-);
+        "chart-tooltip" => r##"let mut active = use_signal(|| None::<usize>);
+let moments = [
+    ("Morning", 12.0, Some(8.0)),
+    ("Afternoon", 18.0, Some(14.0)),
+    ("Evening", 8.0, None),
+];
+let point = active().map(|i| {
+    let (label, notes, ideas) = moments[i];
+    ChartTooltipData::new(label, vec![
+        ChartTooltipItem::new("Notes kept", Some(notes)).with_role(ChartRole::Series1),
+        ChartTooltipItem::new("Ideas explored", ideas).with_role(ChartRole::Series2),
+    ])
+});
 
 rsx! {
-    div { style: "position:relative;height:190px;max-width:260px",
+    div { style: "position:relative;height:280px;width:100%;max-width:420px",
+        for (i, (label, _, _)) in moments.into_iter().enumerate() {
+            Button {
+                onpointerenter: move |_| active.set(Some(i)),
+                onpointerleave: move |_| active.set(None),
+                onfocus: move |_| active.set(Some(i)),
+                onblur: move |_| active.set(None),
+                onkeydown: move |event: KeyboardEvent| {
+                    if event.key() == Key::Escape { active.set(None); }
+                },
+                "{label}"
+            }
+        }
         ChartTooltip {
-            active: Some(point), presentation: VAR,
-            position: PlotPoint { x: 8.0, y: 8.0 },
-            bounds: ChartTooltipBounds { width: 260.0, height: 190.0 },
+            active: point, presentation: VAR,
+            position: PlotPoint { x: 70.0 + 140.0 * active().unwrap_or(0) as f64, y: 74.0 },
+            bounds: ChartTooltipBounds { width: 420.0, height: 280.0 },
         }
     }
-    Button { onclick: move |_| later.toggle(), if later() { "Show Monday" } else { "Show Tuesday" } }
 }"##
             .replace("VAR", &format!("ChartTooltipPresentation::{}", chart_tooltip_presentation(&config.variant))),
-        "code-block" => r##"rsx! {
-    CodeBlock { variant: VAR, code: "cargo test --workspace", language: "sh", wrap: APP }
+        "code-block" => r##"let variant = VAR;
+let (code, language) = if variant == CodeBlockVariant::Terminal {
+    ("cargo test --workspace --locked --no-fail-fast --all-targets --features full -- --show-output", "sh")
+} else {
+    (r#"let titles = notes.iter().filter(|note| note.is_published()).map(|note| note.title.as_str()).collect::<Vec<_>>();"#, "rust")
+};
+
+rsx! {
+    CodeBlock { variant, code, language, wrap: APP }
 }"##
             .replace("VAR", &format!("CodeBlockVariant::{}", code_block_variant(&config.variant)))
             .replace("APP", &format!("{}", config.appearance != "scroll")),
@@ -1186,21 +1240,41 @@ let mut replay = use_signal(|| 0u64);
 
 rsx! {
     FallingText {
-        text: "Ideas fall into place",
+        text: "Let the rigid ways of working fall away.",
+        gravity: GRAVITY,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
-}"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "float-layer" => r##"let still = APP;
-
-rsx! {
-    FloatLayer { depth: if still { 0.0 } else { 12.0 }, drift: if still { 0.0 } else { 4.0 },
-        p { "A note in the margin" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
     }
 }"##
-            .replace("APP", &format!("{}", config.appearance == "still")),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("GRAVITY", if config.variant == "gentle" { "500.0" } else { "1200.0" }),
+        "float-layer" => r##"let still = STILL;
+let moving = MOVING;
+
+rsx! {
+    div { style: "display:grid;place-items:center;min-height:310px;padding:40px;width:100%;box-sizing:border-box",
+        FloatLayer { depth: if still { 0.0 } else { 80.0 }, drift: if moving { 9.0 } else { 0.0 },
+            Card { variant: CardVariant::Pink, style: "width:min(100%,260px)",
+                CardContent {
+                    Shape { name: ShapeName::CloverSoft, style: "--c:var(--v-on-accent);width:56px;height:56px" }
+                    CardTitle { "A different plane." }
+                    p { "Scroll to feel the depth. The card keeps its own hover response." }
+                }
+            }
+        }
+    }
+}"##
+            .replace("STILL", &(config.appearance == "still").to_string())
+            .replace("MOVING", &(config.appearance == "moving").to_string()),
         "line-chart" => r##"let data = [
     ("Mon", 18.0, 10.0),
     ("Tue", 26.0, 14.0),
@@ -1241,13 +1315,25 @@ let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ParticleText {
-        text: "Ink",
+        text: "Made of ideas",
+        density: DENSITY,
+        particle_size: PARTICLE_SIZE,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("DENSITY", if config.variant == "fine" { "3.0" } else { "5.0" })
+            .replace("PARTICLE_SIZE", if config.variant == "fine" { "1.0" } else { "1.7" }),
         "pattern-background" => r##"let mut spacing = use_signal(|| 24.0_f64);
 let mut strength = use_signal(|| 16.0_f64);
 let mut notes = use_signal(|| 0_u32);
@@ -1448,105 +1534,192 @@ rsx! {
     }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "semantic-bloom" => r##"let mut paused = use_signal(|| false);
+        "semantic-bloom" => r##"let mut word = use_signal(|| "Ariadyne".to_string());
+let mut paused = use_signal(|| false);
 
 rsx! {
-    SemanticBloom { text: "Bloom", tone: TONE, paused: paused() }
+    Input { aria_label: "Wordmark", maxlength: 24, value: word, oninput: move |e: FormEvent| word.set(e.value()) }
+    SemanticBloom { text: word(), tone: TONE, paused: paused() }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("TONE", &format!("SemanticBloomTone::{}", semantic_bloom_tone(&config.tone))),
         "text-reveal" => r##"let mut replay = use_signal(|| 0u64);
 
 rsx! {
-    TextReveal { text: "Morning on the water", variant: VAR, split: APP, replay_key: replay() }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { style: "display:grid;gap:24px;max-width:560px",
+        Meta { "A thought finding its form" }
+        TextReveal {
+            as_tag: TextRevealAs::H2, text: "Good things take shape.",
+            variant: VAR, split: APP, duration: 800.0, replay_key: replay(),
+            style: "font:500 clamp(36px,8vw,64px)/1.15 var(--font-display);letter-spacing:-.03em;margin:0",
+        }
+        BodySecondary { "A gentle reveal with readable text, natural wrapping and a still state whenever you need it." }
+        Button { style: "justify-self:start", onclick: move |_| replay += 1, "Replay" }
+    }
 }"##
             .replace("VAR", &format!("TextRevealVariant::{}", text_reveal_variant(&config.variant)))
             .replace("APP", &format!("TextRevealSplit::{}", text_reveal_split(&config.appearance))),
         "text-ribbon" => r##"let mut paused = use_signal(|| false);
 
 rsx! {
-    TextRibbon { text: "Around the garden", shape: VAR, tone: TONE, paused: paused() }
+    TextRibbon { text: "A little room for wonder", guide: true, draggable: true, shape: VAR, tone: TONE, paused: paused() }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("VAR", &format!("TextRibbonShape::{}", text_ribbon_shape(&config.variant)))
             .replace("TONE", &format!("TextRibbonTone::{}", text_ribbon_tone(&config.tone))),
-        "typography-vortex" => r##"let mut paused = use_signal(|| false);
+        "typography-vortex" => r##"let mut pulse = use_signal(|| 0u64);
+let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     TypographyVortex {
-        text: "Orbit",
-        size: SIZE, paused: paused(), pulse: replay(),
+        key: "{replay}",
+        text: "Ideas find their orbit",
+        rings: RINGS,
+        size: SIZE, paused: paused(), pulse: pulse(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Pulse" }
+    Button { variant: ButtonVariant::Secondary, size: ButtonSize::Sm, onclick: move |_| pulse += 1, "Gather rings" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("RINGS", if config.variant == "focused" { "4.0" } else { "8.0" }),
         "variable-proximity" => r##"let mut paused = use_signal(|| false);
 
 rsx! {
     VariableProximity {
-        text: "Come closer", variant: VAR,
+        text: "PHRASE", variant: VAR,
         size: SIZE, paused: paused(),
     }
     Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("PHRASE", if config.variant == "pressure" { "Give ideas room" } else { "Closer feels different" })
             .replace("VAR", &format!("VariableProximityVariant::{}", variable_proximity_variant(&config.variant))),
         "warp-text" => r##"let mut paused = use_signal(|| false);
+let mut replay = use_signal(|| 0u64);
 
 rsx! {
     WarpText {
-        text: "Slow waves",
+        key: "{replay}",
+        text: "A little less rigid.",
+        strength: STRENGTH,
         size: SIZE, paused: paused(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
-        "word-relay" => r##"let mut paused = use_signal(|| false);
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("STRENGTH", if config.variant == "gentle" { "7.0" } else { "20.0" }),
+        "word-relay" => r##"let mut index = use_signal(|| 0usize);
+let mut auto = use_signal(|| false);
 
 rsx! {
-    WordRelay {
-        words: vec!["Collect".to_string(), "Connect".to_string(), "Create".to_string()],
-        split: APP, tone: TONE, auto: true, paused: paused(),
+    div { style: "display:grid;gap:24px;width:100%;max-width:600px",
+        Meta { "Words with a little room to move" }
+        h2 { style: "font:500 clamp(32px,7vw,48px)/1.45 var(--font-display);margin:0;letter-spacing:-.025em",
+            "Make "
+            WordRelay {
+                words: vec!["room to think".into(), "a little wonder".into(), "space to grow".into()],
+                index: Some(index()), on_index_change: move |i| index.set(i), auto: auto(),
+                split: APP, tone: TONE,
+            }
+            "."
+        }
+        BodySecondary { "Each phrase settles into the same space. Hover to hold a thought, or move at your own pace." }
+        div { class: "embed-actions",
+            Button { variant: ButtonVariant::Secondary, onclick: move |_| index.with_mut(|i| *i = (*i + 2) % 3), "Previous" }
+            Button { onclick: move |_| index.with_mut(|i| *i = (*i + 1) % 3), "Next thought" }
+            Button { variant: ButtonVariant::Ghost, onclick: move |_| index.set(0), "Reset" }
+            Switch { checked: auto, on_checked_change: move |next| auto.set(next), aria_label: "Cycle automatically" }
+            "Cycle automatically"
+        }
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
 }"##
             .replace("APP", &format!("WordRelaySplit::{}", word_relay_split(&config.appearance)))
             .replace("TONE", &format!("WordRelayTone::{}", word_relay_tone(&config.tone))),
-        "word-stream" => r##"let mut paused = use_signal(|| true);
+        "word-stream" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     WordStream {
-        text: "A note becomes a story",
+        text: "One clear thought | room to explore | work that feels yours",
+        drift: DRIFT,
+        word_gap: WORD_GAP,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("DRIFT", if config.variant == "calm" { "3.0" } else { "12.0" })
+            .replace("WORD_GAP", if config.variant == "calm" { "400.0" } else { "250.0" }),
         "writing-caret" => r##"let mut replay = use_signal(|| 0u64);
-let brief = APP;
+let mut active = use_signal(|| false);
+let brief = SHORT;
 
 rsx! {
-    p { "A thought in progress" WritingCaret { replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 } } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    p { style: "margin:0;padding:24px;border-radius:24px;background:var(--v-beige);font:400 clamp(22px,4vw,32px)/1.4 var(--font-display);width:100%;box-sizing:border-box",
+        "A thoughtful beginning"
+        WritingCaret { active: active(), replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 }, style: "margin-inline-start:.14em" }
+    }
+    div { class: "embed-actions",
+        Button { onclick: move |_| { active.set(true); replay += 1; }, "Replay" }
+        Button { variant: ButtonVariant::Secondary, aria_pressed: if active() { "false" } else { "true" },
+            onclick: move |_| active.set(false), "Keep it still"
+        }
+    }
+    p { role: "status", class: "embed-status",
+        if active() { "A brief writing cue · replay {replay}" } else { "A still writing mark" }
+    }
 }"##
-            .replace("APP", &format!("{}", config.appearance != "extended")),
+            .replace("SHORT", &(config.appearance != "extended").to_string()),
         "zoom-words" => r##"let mut paused = use_signal(|| false);
 let mut replay = use_signal(|| 0u64);
 
 rsx! {
     ZoomWords {
-        text: "Take a closer look",
+        text: "Small steps make room",
+        zoom: ZOOM,
         size: SIZE, paused: paused(), replay_key: replay(),
     }
-    Button { onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-    Button { onclick: move |_| replay += 1, "Replay" }
+    div { class: "embed-actions",
+        Button {
+            variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+            aria_pressed: if paused() { "true" } else { "false" },
+            onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+        }
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+            onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+        }
+    }
 }"##
-            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size))),
+            .replace("SIZE", &format!("ReferenceTextSize::{}", reference_text_size(&config.size)))
+            .replace("ZOOM", if config.variant == "wide" { "1.15" } else { "1.7" }),
 _=>return String::new(), };
     let body = body
         .lines()
