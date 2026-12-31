@@ -4,7 +4,7 @@ use ariadyne_ui::{
         ColorParseError, Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode,
         ThemeSurfaces, grove_theme,
     },
-    ui::*,
+    ui::{Meta, *},
 };
 use dioxus::prelude::*;
 use wasm_bindgen::JsCast;

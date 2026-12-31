@@ -630,9 +630,10 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                                     InputControl {
                                         placeholder: "Give this idea a name…",
                                         value: query,
-                                        onmounted: move |event| control.set(Some(event)),
                                         oninput: move |e: FormEvent| query.set(e.value()),
-                                        attributes: slot.attributes,
+                                        attributes: slot.attributes.into_iter().chain([
+                                            dioxus::html::events::onmounted(move |event: MountedEvent| control.set(Some(event))),
+                                        ]).collect::<Vec<_>>(),
                                     }
                                 },
                             }
@@ -720,7 +721,7 @@ fn input_code(config: &PreviewConfig) -> String {
                 r#"        InputControl {
             placeholder: "Give this idea a name…",
             value: query,
-            onmounted: move |event| control.set(Some(event)),
+            attributes: vec![dioxus::html::events::onmounted(move |event: MountedEvent| control.set(Some(event)))],
             oninput: move |e: FormEvent| query.set(e.value()),
         }
         InputClear {

@@ -24,7 +24,6 @@ use ariadyne_ui::{
     },
 };
 use dioxus::prelude::*;
-use std::fmt::Write;
 
 // ---------------------------------------------------------------------------
 // Static guide metadata
@@ -794,7 +793,7 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
                         ol { class: "v-card__steps", aria_label: "Project progress",
                             for (index, title) in ["Find the idea", "Make a first draft", "Share the work"].iter().enumerate() {
                                 li { key: "{title}", "data-complete": if index < project_step() as usize { "true" } else { "false" },
-                                    span { aria_hidden: "true", if index < project_step() as usize { "✓".to_string() } else { (index + 1).to_string() } }
+                                    span { aria_hidden: "true", if index < project_step() as usize { "✓" } else { {(index + 1).to_string()} } }
                                     "{title}"
                                     span { class: "sr-only", if index < project_step() as usize { " — complete" } else { " — remaining" } }
                                 }
@@ -2318,7 +2317,7 @@ pub fn Example() -> Element {{
                 ol {{ class: "v-card__steps", aria_label: "Project progress",
                     for (index, title) in ["Find the idea", "Make a first draft", "Share the work"].iter().enumerate() {{
                         li {{ key: "{{title}}", "data-complete": if index < project_step() as usize {{ "true" }} else {{ "false" }},
-                            span {{ aria_hidden: "true", if index < project_step() as usize {{ "✓".to_string() }} else {{ (index + 1).to_string() }} }}
+                            span {{ aria_hidden: "true", if index < project_step() as usize {{ "✓" }} else {{ {{(index + 1).to_string()}} }} }}
                             "{{title}}"
                             span {{ class: "sr-only", if index < project_step() as usize {{ " — complete" }} else {{ " — remaining" }} }}
                         }}

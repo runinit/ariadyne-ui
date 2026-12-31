@@ -2,8 +2,8 @@
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
 use ariadyne_ui::ui::{
-    Button, ButtonSize, ButtonVariant, ScrollExpand, ScrollOrganism, ShapeArtwork,
-    ShapeArtworkTone, SignatureShape,
+    Button, ButtonVariant, ScrollExpand, ScrollOrganism, ShapeArtwork, ShapeArtworkTone,
+    SignatureShape,
 };
 use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
