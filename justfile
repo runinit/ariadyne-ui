@@ -350,7 +350,7 @@ verify-local *SELECTORS:
     node tools/preflight.mjs --browser --build
     just check
     just check-features
-    just check-snippets
+    ARIADYNE_WORKSPACE_EXPORT=1 just check-snippets
     just smoke --dev "${selectors[@]}"
 
 # Resume verified docs, gallery and hydration stages, or use --fresh to rerun
