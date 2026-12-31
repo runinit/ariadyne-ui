@@ -52,6 +52,7 @@ function setup(t) {
     "tools/package-lock.json", "tools/order_embed_css.py", "tools/dev-specimen.mjs", "tools/build-provenance.mjs",
     "tools/verify-run.mjs", "tools/docs-build.mjs", "tools/perf/test/ssr_hydration.test.mjs",
     "tools/perf/test/resources.test.mjs", "tools/perf/test/phase92_corrections.test.mjs",
+    "tools/perf/test/systematic_parity.test.mjs",
     "tools/perf/test/g.gallery.mjs", "tools/perf/test/embed_layout_shift.test.mjs", "tools/smoke/helpers.mjs",
   ]) write(file(name));
   write(file("tools/docs-smoke.mjs"), 'import "./smoke/helpers.mjs";');
@@ -82,7 +83,8 @@ function setup(t) {
         assert.deepEqual(command.filter((arg) => arg.endsWith(".mjs")), gallery
           ? ["tools/perf/test/g.gallery.mjs"]
           : stage === "test-docs"
-            ? ["tools/perf/test/phase92_corrections.test.mjs", "tools/perf/test/resources.test.mjs"]
+            ? ["tools/perf/test/phase92_corrections.test.mjs", "tools/perf/test/resources.test.mjs",
+              "tools/perf/test/systematic_parity.test.mjs"]
             : ["tools/perf/test/a.test.mjs", "tools/perf/test/embed_layout_shift.test.mjs"]);
       } else if (stage === "smoke-hydration") {
         assert.equal(env.HYDRATION_REQUIRED, "1");
@@ -120,6 +122,8 @@ test("only stages using changed test definitions rerun, including imported helpe
   run();
   write(file("tools/perf/test/a.test.mjs"), "v2");
   assert.deepEqual(run(), ["perf-docs"]);
+  write(file("tools/perf/test/systematic_parity.test.mjs"), "v2");
+  assert.deepEqual(run(), ["test-docs"]);
   write(file("tools/perf/test/resources.test.mjs"), "v2");
   assert.deepEqual(run(), ["test-docs"]);
   write(file("tools/perf/test/embed_layout_shift.test.mjs"), "v2");
