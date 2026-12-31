@@ -282,6 +282,9 @@ describe("Phase 9.2B-1 overlay regressions", () => {
 
       const content = scope.getByRole("menu", { name: "Sort notes" });
       await content.waitFor({ state: "visible", timeout: 4000 });
+      // Leave the menu untouched through the delayed click window after touchend.
+      await page.waitForTimeout(150);
+      assert.ok(await content.isVisible(), "Sort notes must stay open after the opening tap");
       await content.getByRole("menuitemradio", { name: "Title", checked: true }).waitFor({ state: "visible", timeout: 4000 });
       assert.equal(
         (await status.innerText({ timeout: 4000 })).trim(),
