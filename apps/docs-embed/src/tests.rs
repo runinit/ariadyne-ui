@@ -30,7 +30,9 @@ fn find_relative_anchor_hrefs(html: &str) -> Vec<String> {
                         || href.starts_with('#')
                         || href.starts_with("http://")
                         || href.starts_with("https://")
-                        || href.starts_with("mailto:");
+                        || href.starts_with("mailto:")
+                        || (tag.contains(r#" download="weekly-notes.txt""#)
+                            && href.starts_with("data:text/plain;charset=utf-8,"));
                     if !safe {
                         bad.push(href.to_owned());
                     }
@@ -108,6 +110,7 @@ fn anchor_href_guard_allows_safe_and_rejects_relative() {
         r##"<a href="#section">Hash</a>"##,
         r#"<a href="https://example.com/docs">Ext</a>"#,
         r#"<a href="mailto:test@example.com">Mail</a>"#,
+        r#"<a href="data:text/plain;charset=utf-8,Notes" download="weekly-notes.txt">Notes</a>"#,
     );
     assert!(find_relative_anchor_hrefs(safe_html).is_empty());
 
@@ -115,10 +118,18 @@ fn anchor_href_guard_allows_safe_and_rejects_relative() {
         r#"<a href="tabs">Tabs</a>"#,
         r#"<a class="link" href="avatar">Avatar</a>"#,
         r#"<a href="../button">Relative</a>"#,
+        r#"<a href="data:text/html,bad" download="weekly-notes.txt">HTML</a>"#,
+        r#"<a href="data:text/plain;charset=utf-8,Notes">Missing download</a>"#,
     );
     assert_eq!(
         find_relative_anchor_hrefs(bad_html),
-        vec!["tabs", "avatar", "../button"]
+        vec![
+            "tabs",
+            "avatar",
+            "../button",
+            "data:text/html,bad",
+            "data:text/plain;charset=utf-8,Notes"
+        ]
     );
 }
 

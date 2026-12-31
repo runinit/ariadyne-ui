@@ -968,7 +968,7 @@ export const scenarios = [
     // Input OTP 320px: all 6 slots + focused outline fit within preview card bounds, typing 6 digits works
     await untilReady(page, `${base}/docs/input-otp`);
     const otpStage = page.locator(".docs-preview-stage .docs-specimen").first();
-    const otpInput = otpStage.locator('input[aria-label="Verification code"]').first();
+    const otpInput = otpStage.getByLabel("Enter the six digit example code", { exact: true });
     await otpInput.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await otpInput.tap();
     await otpInput.and(page.locator(":focus")).waitFor();
@@ -984,7 +984,7 @@ export const scenarios = [
       return { count: slots.length, clipped: clipped.length, cardRight: cardRect.right };
     });
     await page.keyboard.type("483621", { delay: 40 });
-    await page.waitForFunction(() => document.querySelector('input[aria-label="Verification code"]')?.value === "483621");
+    await page.waitForFunction((input) => input.value === "483621", await otpInput.elementHandle());
     const otpValue = await otpInput.inputValue();
     check(
       "narrow 320px Input OTP fits + accepts 6 digits",
