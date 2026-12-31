@@ -20,6 +20,10 @@
   font-weight: var(--fw-medium);
 }
 
+:where([data-slot="select-content"]) {
+  color: var(--popover-foreground);
+}
+
 .v-menu__item:where([data-slot="select-item"]) {
   --tw-outline-style: none;
   outline-style: none;

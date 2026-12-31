@@ -327,7 +327,8 @@ fn DialogDemo(appearance: DialogAppearance) -> Element {
 
 #[component]
 fn DropdownMenuDemo() -> Element {
-    let mut sort = use_signal(|| "Title");
+    let mut sort = use_signal(|| Some("Title".to_string()));
+    let current = sort().unwrap_or_else(|| "Title".to_string());
     rsx! {
         DropdownMenu {
             DropdownMenuTrigger {
@@ -339,17 +340,25 @@ fn DropdownMenuDemo() -> Element {
             }
             DropdownMenuContent {
                 aria_label: "Sort notes",
-                for order in ["Title", "Last edited", "Created", "Word count"] {
-                    DropdownMenuItem {
-                        key: "{order}",
-                        text_value: order,
-                        on_select: move |_| sort.set(order),
-                        "{order}"
+                DropdownMenuRadioGroup {
+                    value: sort,
+                    on_value_change: move |next: Option<String>| {
+                        if let Some(order) = next {
+                            sort.set(Some(order));
+                        }
+                    },
+                    for order in ["Title", "Last edited", "Created", "Word count"] {
+                        DropdownMenuRadioItem {
+                            key: "{order}",
+                            value: order,
+                            text_value: order,
+                            "{order}"
+                        }
                     }
                 }
             }
         }
-        output { class: "embed-status", "Sorted by {sort}" }
+        output { class: "embed-status", "Sorted by {current}" }
     }
 }
 

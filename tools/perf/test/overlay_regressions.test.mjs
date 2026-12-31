@@ -553,6 +553,37 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       const selectContent = page.locator(SELECTORS.selectContentOpen).first();
       await selectContent.waitFor({ state: "visible", timeout: 4000 });
 
+      // On open, the selected (checked) item must keep its pink selection fill even while highlighted.
+      const onOpenDiag = await page.evaluate(() => {
+        const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
+        const checked = content?.querySelector('[data-slot="select-item"][data-state="checked"]');
+        const unchecked = content?.querySelector('[data-slot="select-item"][data-state="unchecked"]');
+        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        return {
+          contentBg: content ? getComputedStyle(content).backgroundColor : null,
+          pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
+          checkedBg: checked ? getComputedStyle(checked).backgroundColor : null,
+          checkedColor: checked ? getComputedStyle(checked).color : null,
+          uncheckedColor: unchecked ? getComputedStyle(unchecked).color : null,
+          vText: getComputedStyle(document.documentElement).getPropertyValue("--v-text").trim(),
+        };
+      });
+      assert.notEqual(
+        onOpenDiag.checkedBg,
+        "rgba(0, 0, 0, 0)",
+        `Selected dark Select item must retain pink fill on open even with data-glide-active: ${JSON.stringify(onOpenDiag)}`,
+      );
+      assert.notEqual(
+        onOpenDiag.checkedBg,
+        onOpenDiag.pillBg,
+        `Selected dark Select item fill must differ from hover pill fill: ${JSON.stringify(onOpenDiag)}`,
+      );
+      assert.equal(
+        onOpenDiag.uncheckedColor,
+        onOpenDiag.checkedColor,
+        `Unselected Select item text must use popover foreground, not inherited muted label color: ${JSON.stringify(onOpenDiag)}`,
+      );
+
       const pinkItem = selectContent.locator('[data-slot="select-item"]').nth(1);
       await pinkItem.hover();
       await page.waitForFunction(() => {
@@ -568,12 +599,14 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       const diag = await page.evaluate(() => {
         const content = document.querySelector('[data-slot="select-content"][data-state="open"]');
         const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        const checked = content?.querySelector('[data-slot="select-item"][data-state="checked"]');
         const pink = content?.querySelectorAll('[data-slot="select-item"]')[1];
         return {
           mode: document.documentElement.getAttribute("data-mode"),
           inlineStyleTags: document.querySelectorAll("style").length,
           contentBg: content ? getComputedStyle(content).backgroundColor : null,
           pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
+          checkedBg: checked ? getComputedStyle(checked).backgroundColor : null,
           pointerInteraction: content?.hasAttribute("data-pointer-interaction") ?? false,
           pinkOutlineStyle: pink ? getComputedStyle(pink).outlineStyle : null,
         };
@@ -587,8 +620,40 @@ describe("Phase 9.2B-1 overlay regressions", () => {
         diag.contentBg,
         `Dark-mode Select hover pill must contrast with listbox background: ${JSON.stringify(diag)}`,
       );
+      assert.equal(
+        diag.checkedBg,
+        onOpenDiag.checkedBg,
+        `Selected dark Select item must keep identical pink fill while another item is hovered: ${JSON.stringify({ onOpenDiag, diag })}`,
+      );
       assert.equal(diag.pointerInteraction, true, "Bare Shift key must preserve pointer-interaction mode");
       assert.equal(diag.pinkOutlineStyle, "none", "Hovered item must not show keyboard focus outline on Shift");
+
+      // Also verify DropdownMenu checked + hover colors in dark mode.
+      await page.goto(`${server.origin}/embed/?name=dropdown-menu&mode=dark`, { waitUntil: "domcontentloaded" });
+      const ddTrigger = page.locator(SELECTORS.dropdownTrigger).first();
+      await ddTrigger.waitFor({ state: "visible", timeout: 10000 });
+      await ddTrigger.click();
+      const ddContent = page.locator(SELECTORS.dropdownContentOpen).first();
+      await ddContent.waitFor({ state: "visible", timeout: 4000 });
+      const firstChecked = ddContent.locator('[data-part="item"][data-state="checked"]').first();
+      await firstChecked.hover();
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"] [data-part="item"][data-state="checked"]');
+        return Boolean(el?.hasAttribute("data-glide-active"));
+      }, undefined, { timeout: 3000 });
+      const ddCheckedHover = await page.evaluate(() => {
+        const content = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+        const checked = content?.querySelector('[data-part="item"][data-state="checked"]');
+        const pillI = content?.querySelector(":scope > .v-glide__pill > i");
+        return {
+          contentBg: content ? getComputedStyle(content).backgroundColor : null,
+          pillBg: pillI ? getComputedStyle(pillI).backgroundColor : null,
+          checkedBg: checked ? getComputedStyle(checked).backgroundColor : null,
+        };
+      });
+      assert.notEqual(ddCheckedHover.checkedBg, "rgba(0, 0, 0, 0)", `Checked DropdownMenu item must keep pink fill when hovered: ${JSON.stringify(ddCheckedHover)}`);
+      assert.notEqual(ddCheckedHover.checkedBg, ddCheckedHover.pillBg, `Checked DropdownMenu item fill must differ from hover pill: ${JSON.stringify(ddCheckedHover)}`);
+      assert.notEqual(ddCheckedHover.pillBg, ddCheckedHover.contentBg, `Dark DropdownMenu hover pill must contrast with panel: ${JSON.stringify(ddCheckedHover)}`);
     } finally {
       await context.close();
     }

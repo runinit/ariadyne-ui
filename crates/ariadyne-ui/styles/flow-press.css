@@ -1,4 +1,4 @@
-/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, preserve checked menu/select item pink selection fill under flow highlight, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -273,9 +273,19 @@
 .v-cmd__list[data-flow-owned].v-glide [data-glide-active].-danger {
   color: var(--v-danger-ink);
 }
-.v-menu[data-flow-owned].v-glide .v-menu__item:hover:not([data-glide-active]),
+.v-menu[data-flow-owned].v-glide
+  .v-menu__item[data-state="checked"][data-glide-active] {
+  background: var(--v-pink-soft);
+}
+:root[data-mode="dark"]
+  .v-listbox.v-menu[data-flow-owned].v-glide
+  .v-menu__item[data-state="checked"][data-glide-active] {
+  background: color-mix(in oklab, var(--v-pink) 22%, var(--v-canvas));
+}
+.v-menu[data-flow-owned].v-glide
+  .v-menu__item:hover:not([data-glide-active]):not([data-state="checked"]),
 .v-cmd__list[data-flow-owned].v-glide
-  .v-menu__item:hover:not([data-glide-active]) {
+  .v-menu__item:hover:not([data-glide-active]):not([data-state="checked"]) {
   background: transparent;
 }
 .v-list[data-flow-owned].v-glide > .v-glide__pill > i {
