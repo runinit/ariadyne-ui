@@ -254,8 +254,8 @@ static BADGE_GUIDE: ComponentGuide = ComponentGuide {
     name: "badge",
     description: "Stamp a review state, attach a filing tag or count a collection. Three compact treatments with one clear meaning in text.",
     variants: &[
-        "default",
         "pink",
+        "default",
         "yellow",
         "olive",
         "blue",
@@ -2631,7 +2631,6 @@ fn badge_code(config: &PreviewConfig) -> String {
     if let Some(r) = radius_code(config.radius) {
         props.push(format!("radius: {r}"));
     }
-    let label = badge_label_for(variant, appearance);
     let prop_str = if props.is_empty() {
         String::new()
     } else {
@@ -2642,8 +2641,29 @@ fn badge_code(config: &PreviewConfig) -> String {
     } else {
         ""
     };
+    let content = if appearance == Some(BadgeAppearance::Counter) {
+        r#""{count}""#
+    } else {
+        r#""{status}""#
+    };
     format!(
-        "use ariadyne_ui::ui::{{Badge, BadgeAppearance, BadgeIndicator, BadgeSize, BadgeVariant, ControlRadius}};\nuse dioxus::prelude::*;\n\nrsx! {{\n    Badge {{{prop_str}{indicator} \"{label}\" }}\n}}"
+        r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+let mut count = use_signal(|| 3_u32);
+let mut ready = use_signal(|| false);
+let status = if ready() {{ "Ready for review" }} else {{ "Draft in progress" }};
+
+rsx! {{
+    div {{ style: "display:grid;gap:12px;justify-items:start",
+        Badge {{{prop_str}{indicator} {content} }}
+        Button {{ onclick: move |_| ready.toggle(),
+            if ready() {{ "Return to draft" }} else {{ "Mark ready" }}
+        }}
+        Button {{ onclick: move |_| count += 1, "Add a local note" }}
+        p {{ role: "status", "{{status}} · {{count}} notes in this preview" }}
+    }}
+}}"#
     )
 }
 
