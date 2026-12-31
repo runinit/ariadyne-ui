@@ -215,7 +215,7 @@ thread_local! {
 /// settling parts) into one microtask pass: detach old decorations, read all computed styles and
 /// boxes in a single layout pass, then write all SVGs and paths with zero interleaved reflows.
 fn schedule_rebuild(host: &Rc<Host>) {
-    if host.rebuild_queued.replace(true) {
+    if host.inactive() || host.rebuild_queued.replace(true) {
         return;
     }
     ENGINE.with(|engine| {
@@ -252,16 +252,23 @@ fn flush_rebuilds() {
         }
         let prepared: Vec<_> = batch
             .into_iter()
-            .map(|host| {
+            .filter_map(|host| {
                 #[cfg(feature = "morph-metrics")]
                 crate::motion::metrics::record_host_rebuild();
                 if host.live.borrow().is_some() || host.painted.borrow().is_some() {
                     host.detach_for_attach();
                 }
+                let Some(resolved) = host.resolve_for_attach() else {
+                    host.finish_rebuild(None);
+                    return None;
+                };
                 let saved_transition = freeze_transition_for_paint(&host.el);
-                (host, saved_transition)
+                Some((host, resolved, saved_transition))
             })
             .collect();
+        if prepared.is_empty() {
+            continue;
+        }
         let time = dom::now();
         let (pointer, layout_epoch) =
             ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
@@ -269,8 +276,8 @@ fn flush_rebuilds() {
         let hidden = dom::hidden();
         let prepared: Vec<_> = prepared
             .into_iter()
-            .map(|(host, saved_transition)| {
-                let prep = host.read_initial_for_attach();
+            .map(|(host, resolved, saved_transition)| {
+                let prep = host.read_initial_for_attach(resolved);
                 (host, saved_transition, prep)
             })
             .collect();
@@ -786,6 +793,13 @@ fn property(style: Option<&web_sys::CssStyleDeclaration>, name: &str) -> String 
         .unwrap_or_default()
 }
 
+fn scrollable(style: Option<&web_sys::CssStyleDeclaration>) -> bool {
+    ["overflow-x", "overflow-y"].into_iter().any(|axis| {
+        let overflow = property(style, axis);
+        overflow.contains("auto") || overflow.contains("scroll")
+    })
+}
+
 fn viewport() -> (f64, f64) {
     dom::window().map_or((f64::INFINITY, f64::INFINITY), |window| {
         let width = window
@@ -1080,16 +1094,19 @@ impl Host {
         signature(&self.el, self.structural_inputs(corner))
     }
 
+    /// Keep watching for explicit requests and settings changes without building a signature.
+    fn inactive(&self) -> bool {
+        let settings = store::settings();
+        self.live.borrow().is_none()
+            && (settings.motion.mode == MotionMode::Off || !settings.motion.category(self.category))
+            && self.el.get_attribute("data-morph").is_none()
+    }
+
     /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
     /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
-        if self.live.borrow().is_none() {
-            let settings = store::settings();
-            if (settings.motion.mode == MotionMode::Off || !settings.motion.category(self.category))
-                && self.el.get_attribute("data-morph").is_none()
-            {
-                return;
-            }
+        if self.inactive() {
+            return;
         }
         self.relevant_style.replace(relevant_style_text(&self.el));
         let (corner, style) = if self.live.borrow().is_some() {
@@ -1111,13 +1128,9 @@ impl Host {
             let same_motion = settings.motion == self.settings.borrow().motion;
             if next_structural == *self.structural_sig.borrow()
                 && same_motion
-                && category::resolve_with_context(
-                    &self.el,
-                    self.category,
-                    &settings.motion,
-                    auto,
-                    style.as_ref(),
-                ) == Some(live.resolved)
+                && category::candidate(&self.el, self.category, &settings.motion, auto)
+                    == Some(live.resolved)
+                && !scrollable(style.as_ref())
             {
                 live.repair(self);
                 live.schedule_repaint();
@@ -1159,15 +1172,23 @@ impl Host {
         }
     }
 
-    fn read_initial_for_attach(&self) -> Option<PreparedAttach> {
-        let el = &self.el;
+    fn resolve_for_attach(&self) -> Option<Resolved> {
         let settings = store::settings();
-        self.settings.replace(settings.clone());
-        let Some(resolved) = category::resolve(el, self.category, &settings.motion) else {
+        let resolved = category::candidate(&self.el, self.category, &settings.motion, None);
+        self.settings.replace(settings);
+        if resolved.is_none() {
+            self.radius.set(None);
+        }
+        resolved
+    }
+
+    fn read_initial_for_attach(&self, resolved: Resolved) -> Option<PreparedAttach> {
+        let el = &self.el;
+        let style = computed_style(el);
+        if scrollable(style.as_ref()) {
             self.radius.set(None);
             return None;
-        };
-        let style = computed_style(el);
+        }
         let corner = property(style.as_ref(), "border-top-left-radius");
         if self.corner.replace(corner.clone()) != corner {
             self.radius.set(None);
@@ -1215,7 +1236,7 @@ impl Host {
             .filter(|active| el.contains(Some(active)));
         Some(PreparedAttach {
             resolved,
-            settings,
+            settings: self.settings.borrow().clone(),
             initial,
             active,
         })
@@ -1255,8 +1276,9 @@ impl Host {
 
     fn attach(self: &Rc<Self>) -> Option<String> {
         self.detach_for_attach();
+        let resolved = self.resolve_for_attach()?;
         let saved_transition = freeze_transition_for_paint(&self.el);
-        let prepared = self.read_initial_for_attach();
+        let prepared = self.read_initial_for_attach(resolved);
         let time = dom::now();
         let (pointer, layout_epoch) =
             ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));

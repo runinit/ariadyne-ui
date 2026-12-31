@@ -88,6 +88,35 @@ gallery("circuit-board", async (page) => {
 });
 
 gallery("dropdown-menu", async (page) => {
+  await page.locator("#open").click();
+  const item = page.locator("#item-duplicate");
+  const changes = await item.evaluate(async el => {
+    const changes = [];
+    const observer = new MutationObserver(records => changes.push(...records.map(r => r.oldValue)));
+    observer.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ["style"] });
+    el.dataset.morph = "none";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    observer.disconnect();
+    return changes.filter(value => value?.includes("transition-property"));
+  });
+  assert.deepEqual(changes, []);
+  const outline = item.locator("svg.v-morph");
+  await item.evaluate(el => {
+    el.style.setProperty("transition-property", "color", "important");
+    el.dataset.morph = "fill";
+  });
+  await outline.waitFor({ state: "attached" });
+  assert.deepEqual(await item.evaluate(el => [
+    el.style.transitionProperty, el.style.getPropertyPriority("transition-property"),
+  ]), ["color", "important"]);
+  await item.evaluate(el => {
+    el.style.overflowY = "auto";
+    el.dataset.morph = "stroke";
+  });
+  await outline.waitFor({ state: "detached" });
+}, "Inactive menu items leave transitions alone and still accept explicit morph changes");
+
+gallery("dropdown-menu", async (page) => {
   await page.setViewportSize({ width: 900, height: 800 });
   const trigger = page.locator("#open");
   await trigger.waitFor();

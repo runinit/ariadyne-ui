@@ -123,23 +123,12 @@ fn filter_requested_morph<'a>(
     requested.filter(|mode| Some(*mode) != auto_mode)
 }
 
-/// The category is a request. Text, layout and scrolling elements never get an outline.
-pub(crate) fn resolve(
-    el: &HtmlElement,
-    category: MorphCategory,
-    settings: &MotionSettings,
-) -> Option<Resolved> {
-    resolve_with_context(el, category, settings, None, None)
-}
-
-/// Like [`resolve`], ignoring an engine-written automatic `data-morph` mode and optionally
-/// reusing an already-fetched computed style declaration.
-pub(crate) fn resolve_with_context(
+/// Match markup before touching styles. The style read phase excludes scroll containers.
+pub(crate) fn candidate(
     el: &HtmlElement,
     category: MorphCategory,
     settings: &MotionSettings,
     auto_mode: Option<&str>,
-    style: Option<&web_sys::CssStyleDeclaration>,
 ) -> Option<Resolved> {
     if VOID.contains(&el.tag_name().as_str())
         || el
@@ -173,26 +162,6 @@ pub(crate) fn resolve_with_context(
         && (settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector))
     {
         return None;
-    }
-    let owned_style;
-    let style = match style {
-        Some(style) => Some(style),
-        None => {
-            owned_style =
-                super::dom::window().and_then(|w| w.get_computed_style(el).ok().flatten());
-            owned_style.as_ref()
-        }
-    };
-    if let Some(style) = style {
-        let ox = style.get_property_value("overflow-x").unwrap_or_default();
-        let oy = style.get_property_value("overflow-y").unwrap_or_default();
-        if ox.contains("auto")
-            || ox.contains("scroll")
-            || oy.contains("auto")
-            || oy.contains("scroll")
-        {
-            return None;
-        }
     }
     if let Some(mode) = explicit_mode {
         let tier = tier.unwrap_or_else(|| {
