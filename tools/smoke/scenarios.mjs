@@ -342,6 +342,8 @@ export const scenarios = [
       const effect = scope.locator(`[data-slot="${name}"]`);
       await effect.scrollIntoViewIfNeeded();
       if (name === "caret-swap") {
+        // Offscreen and paused carets also report complete. Observe a live cycle first.
+        await scope.locator('[data-slot="caret-swap"][data-running="true"]').waitFor();
         await scope.locator('[data-slot="caret-swap"][data-state="complete"]').waitFor();
         await replay.press("Enter");
         const start = scope.locator('[data-slot="caret-swap"][data-state="holding"] .v-caret-swap__text');
