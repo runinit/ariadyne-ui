@@ -576,6 +576,101 @@ lead by the second callback.
 | Organism Assembly | 15.80 / 24.60 | 6.20 / 18.50 | 8.11 / 21.81 | 8.80 / 23.60 | 6.10–6.95 / 18.25–18.70 | 27.80 / 26.00 |
 | Accordion | 3.60 / 4.50 | 0.70 / 2.70 | 0.90 / 3.30 | 1.00 / 4.00 | 0.70–0.80 / 2.70–2.80 | 29.70 / 29.60 |
 
+### Live overlays, keyboard ownership and build reuse
+
+The previous release (`9b73ae01`) left the panel behind when a trigger moved
+without resizing. All eleven overlay call sites now pass live placement
+options. An observer uses the anchor bounds already read for placement and
+schedules a new measurement when the anchor moves. It uses the anchor's own
+document inside an iframe. No geometry is reused across opens. Tests cover
+translation, reflow, partial clipping, scrolling and changing a Popover's side
+and offset without dismissing it or moving focus.
+
+The probe opened each component by keyboard, moved its trigger 31.5 px and
+closed it four times. After settling, neither component produced animation
+callbacks or intersection deliveries for 750 ms. All 16 Dropdown Menu and
+12 Select observers disconnected by the final close. Fully clipped anchors can
+wait until re-entry. Movement of the outer iframe alone was not tested.
+
+The Watchlist now keeps grid navigation on the viewport and names the active
+row only while mounted. End on a row button previously scrolled its own row
+away. ArrowDown now opens its menu without advancing the grid, and Escape
+returns focus. Combobox passes names to the actual input, preserves explicit
+input names and lets composed inputs use an external label.
+
+Bundle schema 2 covers every public file. Disposable release site and gallery
+copies passed intact and failed independently with missing CSS, JavaScript
+or Wasm. A worktree test now isolates its seed from the outer mirror. The
+unchanged release command revalidated all ten stages in 3.6 s.
+
+### Duplicate readiness after the overlay fixes
+
+Separate mirrors held `9b73ae01` and `6204d1a7`. All 737 gallery inputs
+matched the corresponding commit. Both used rustc 1.98.0, dx 0.7.12
+and Dioxus 0.7.10 without wasm-opt. The CLI reported its version mismatch.
+The old schema needed its original verifier plus an independent digest of
+each public file. The new verifier checked the candidate directly. Gallery
+Wasm changed from `50ddbf6202e6` to `58fa1b45b3b1`, 10,275,631 → 10,266,025
+bytes raw and 3,157,367 → 3,156,195 bytes with gzip -9.
+
+A separate instrumented run counted `.v-menu__item` queries. Reusing the
+owned items inside one flow update cut queries before the first successful
+hit from 6 to 4 on first open and 4 to 3 warm, with both motion settings.
+At 350 ms after opening, reduced-motion counts were 18 → 10 first and
+16 → 9 warm. The group still queries again when seating changes the host
+class or child order. No list survives into the next update.
+
+The [readiness probe](../tools/perf/menu-readiness.mjs) ran in Chromium 159,
+1280×900, light theme, reduced motion. Two alternating runs reversed the
+starting build. There was no sampled compiler overlap in these 20 pairs.
+Earlier runs with stalls over 500 ms or concurrent compilation are separate.
+Each build hit 120/120 opens on the first callback, observed all expanded
+state changes and completed 20/20 Duplicate actions. No misses or unattempted
+actions. Times below are in ms, previous → current. The range covers visit
+medians. The hit test can flush layout.
+
+| Hit test | Samples per build | Median | p95 | Worst | Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 20 | 42.00 → 42.05 | 72.43 → 46.52 | 133.70 → 58.20 | 38.50–133.70 → 39.80–58.20 |
+| Warm | 100 | 17.90 → 17.90 | 25.83 → 22.91 | 40.60 → 28.30 | 15.70–25.80 → 15.90–23.10 |
+
+Warm medians went 18.25 → 17.80 with the baseline starting and
+17.65 → 17.90 in reverse. Warm p95 also reversed direction. The combined
+tail is sensitive to a few slow visits. Retain the change for fewer scans
+and correct placement. There is no repeatable speedup here.
+
+| Median since pointerdown | First | Warm |
+| --- | ---: | ---: |
+| Expanded state observed | 36.80 → 36.85 | 15.50 → 15.60 |
+| First animation callback | 41.95 → 42.00 | 17.85 → 17.85 |
+| Second animation callback | 43.55 → 43.45 | 30.50 → 30.45 |
+
+Callbacks do not measure screen presentation. A separate normal-motion
+candidate check hit 6/6 opens and completed both Duplicate actions.
+
+The separate [upstream probe](../tools/perf/upstream-accordion.mjs) compared
+Dropdown Menu against `81f1bc03` over five visits of 21 actions each, with
+reduced motion. Each side completed all 105 actions per profile. These are
+expanded-state timings for ARIADYNE / upstream in ms. The final column measures
+the second callback after mutation from the same pointerdown.
+
+| Profile | First median | Warm median | Warm p95 | Warm worst | Warm range | Warm second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 36.80 / 46.30 | 14.90 / 28.80 | 16.71 / 33.53 | 17.50 / 40.50 | 14.45–15.10 / 28.65–29.05 | 29.00 / 38.60 |
+| Emulated touch, 390 px | 40.40 / 60.40 | 16.40 / 31.00 | 24.92 / 48.91 | 45.50 / 70.10 | 14.95–22.15 / 28.75–39.70 | 32.60 / 42.30 |
+
+The touch run was repeated after a compiler overlapped the first attempt.
+Both profiles above ran without sampled compiler activity. Touch timings
+varied widely between visits and only describe this desktop emulation.
+
+`just mirror just verify-local dropdown-menu` passed with 1,427 Rust tests,
+14 feature checks, 101 tier snippets, 957 displayed examples, 58 smoke checks
+and eight focused checks. The two standard ignores were the separately run
+example export and the Field doctest. `just mirror just verify --profile=release`
+passed 149 functional, 42 docs performance, 36 gallery and eight hydration
+checks, plus 58 smoke checks each at the root and Pages path. Hosted CI,
+deployed Pages and physical phones remain separate checks.
+
 **Next runtime target** is the second style pass before focus. A diagnostic
 that supplied both the previous placement variables and exit duration
 before showing the popover reduced warm state-change time. Reusing prior
