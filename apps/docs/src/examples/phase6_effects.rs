@@ -1009,7 +1009,7 @@ fn studio_images() -> Vec<String> {{
     const FILLS: [&str; 4] = ["#F5B8DB", "#9AAB63", "#B6CAEB", "#F5D867"];
     SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {{
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{{}}"/><path transform="translate(10 25)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".7"/></svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{{}}"/><path transform="translate(10 25)" d="{{}}" fill='#FBF4E6' stroke='#111' stroke-width=".7"/></svg>"#,
             FILLS[i % 4],
             shape.path(),
         );
@@ -1173,7 +1173,7 @@ fn gallery_items() -> Vec<AccordionGalleryItem> {{
     SignatureShape::ALL.iter().take(4).enumerate().map(|(i, shape)| {{
         let name = shape.name();
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".45"/></svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill='#FBF4E6' stroke='#111' stroke-width=".45"/></svg>"#,
             FILLS[i % 4],
             shape.path(),
         );
@@ -1229,7 +1229,7 @@ fn gallery_studies() -> Vec<InfiniteSpiralItem> {{
     SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {{
         let name = shape.name();
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill="#FBF4E6" stroke="#111" stroke-width=".45"/></svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="{{}}"/><path transform="translate(40 90) scale(2.2)" d="{{}}" fill='#FBF4E6' stroke='#111' stroke-width=".45"/></svg>"#,
             FILLS[i % 4],
             shape.path(),
         );
@@ -1297,7 +1297,7 @@ fn studio_images() -> Vec<OrbitImage> {
     SignatureShape::ALL.iter().take(6).enumerate().map(|(i, shape)| {
         let name = shape.name();
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{}"/><path transform="translate(10 25)" d="{}" fill="#FBF4E6" stroke="#111" stroke-width=".7"/></svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="{}"/><path transform="translate(10 25)" d="{}" fill='#FBF4E6' stroke='#111' stroke-width=".7"/></svg>"#,
             FILLS[i % 4],
             shape.path(),
         );

@@ -139,6 +139,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: doc-snippets
@@ -148,6 +150,8 @@ jobs:
             cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked
           done
           cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
+      - name: Check displayed Rust examples for WebAssembly
+        run: bash tools/check-displayed-snippets.sh
 
   feature-tiers-native:
     if: always()
