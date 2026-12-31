@@ -327,7 +327,10 @@ def edited_sidecars():
 def main():
     order = load_order()
     outputs = {BUNDLE: bundle_full(order), **bundle_tiers(order)}
+    edited = edited_sidecars()
     if "--check" not in sys.argv:
+        if edited:
+            sys.exit(f"differs from upstream without a `/* deviates: */` line: {', '.join(edited)}")
         for path, text in outputs.items():
             path.write_text(text)
         return
@@ -336,7 +339,7 @@ def main():
         if not path.exists() or path.read_text() != text:
             rel = path.relative_to(CRATE)
             problems.append(f"{rel} is stale; run `just css`")
-    if edited := edited_sidecars():
+    if edited:
         problems.append(f"differs from upstream without a `/* deviates: */` line: {', '.join(edited)}")
     sys.exit("\n".join(problems) or 0)
 

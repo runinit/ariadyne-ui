@@ -24,6 +24,7 @@ Options:
   --hover=SELECTOR            Hover selector before capture
   --settle-ms=MS              Post-action settle wait in ms (default: 300)
   --selector=SELECTOR         Dump computed style & rect JSON for selector
+  --eval=JS                   Evaluate JS expression/IIFE in page and include result in JSON
   --screenshot=PATH           Write PNG screenshot to PATH
   --full-page                 Capture full scrollable page screenshot
   --help                      Show this help`);
@@ -41,6 +42,7 @@ function parseArgs(argv) {
     hover: null,
     settleMs: 300,
     selector: null,
+    evalExpr: null,
     screenshot: null,
     fullPage: false,
   };
@@ -71,6 +73,8 @@ function parseArgs(argv) {
       opts.settleMs = Number(arg.slice("--settle-ms=".length));
     } else if (arg.startsWith("--selector=")) {
       opts.selector = arg.slice("--selector=".length);
+    } else if (arg.startsWith("--eval=")) {
+      opts.evalExpr = arg.slice("--eval=".length);
     } else if (arg.startsWith("--screenshot=")) {
       opts.screenshot = arg.slice("--screenshot=".length);
     } else if (arg === "--full-page") {
@@ -169,6 +173,9 @@ async function main() {
           opacity: cs.opacity,
         };
       }, opts.selector);
+    }
+    if (opts.evalExpr) {
+      summary.eval = await page.evaluate((code) => (0, eval)(code), opts.evalExpr);
     }
     console.log(JSON.stringify(summary, null, 2));
     await ctx.close();

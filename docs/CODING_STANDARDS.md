@@ -33,6 +33,7 @@
 - **App-owned shells vs. component `appearance` presets:** when an application stylesheet owns a chrome container's surface (such as the docs shell's `#docs-navigation`), pass `data-morph="none"` and omit component `appearance` presets (like `SidebarAppearance::Folio`) so preset SVG frames, pseudo-element washes, and hover/active rules do not collide with the app CSS.
 - **Feature-tier CSS exclusion:** `AriadyneStyles` emits only the stylesheets for enabled crate features (for example `apps/docs` omits `webgl` and therefore `ariadyne-webgl.css`). Do not rely on higher-tier component classes unless their token-driven rules are mirrored in the app stylesheet or promoted to an enabled tier.
 - **Desktop table-header density vs. touch targets:** interactive controls inside `[data-slot="table-head"]` must keep desktop headers at `--table-head` (`44px` Standard, `36px` Compact) while expanding to `>= 44×44` under `@media (pointer: coarse)` (for example, Batch 5's `BulkSelectAllCheckbox` uses `min-block-size: 32px; padding-block: 0; vertical-align: middle` on fine pointers and `var(--hit-min, 44px)` on coarse pointers).
+- **Container queries inside flex stages:** components or showcase roots that declare `container-type: inline-size` inside a flex parent (such as `.docs-preview-stage`) have zero intrinsic inline size and collapse narrow unless they also declare `width: 100%`.
 - Run `just css` after any change and commit the bundle with it.
 
 ## Reactivity
@@ -43,6 +44,7 @@
 - Never hold a `read()` or `write()` guard across an `.await`.
 - Create callbacks with `use_callback`, not inside the render body.
 - In Dioxus 0.7 `rsx!`, do not place `let` bindings directly inside `if` branches (hoist them above `rsx!`). Inside `Fn` closures such as `use_loop`, copy a `CopyValue` handle into a local `let mut slot = val;` before mutating it.
+- Keep hidden helper spans inside `display: contents` children of flex containers positioned out of flow (`VISUALLY_HIDDEN_STYLE` / `position: absolute`) so they do not shift siblings by the flex `gap`. Write animated viewport `ResizeObserver` dimensions directly to DOM CSS custom properties instead of a reactive `Signal`, and track exiting panels synchronously (`CopyValue` + tick) to avoid destroy-then-remount thrash.
 
 ## Motion and browser code
 
@@ -60,6 +62,7 @@
 - **Re-entrant `.click()` guard:** when programmatically calling `.click()` on a hidden input inside a Dioxus `onclick` handler, attach a native `dom::listen(el, "click", |ev: web_sys::Event| ev.stop_propagation())` guard (stored in a drop-safe `CopyValue<Option<dom::Listener>>`) so the synthetic click does not bubble back into the Dioxus handler and trigger a re-entrant `RefCell` borrow panic in Dioxus 0.7.10.
 - **No runtime `<style>` tags in components:** never render `<style>` elements inside Dioxus components (even small Radix-parity rules like scrollbar hiding). Inserting or removing a `<style>` node invalidates all stylesheets across the document (~6,600+ rules) and triggers ~85–250ms synchronous style recalculations on the next `getComputedStyle`; put static rules in `styles/*.css` or `styles/*.base.css`.
 - **Pool document-level observers and listeners:** never register per-component ancestor `MutationObserver` chains, per-component `IntersectionObserver`s, per-component `matchMedia` listeners, or idle `window` listeners on controls that can mount hundreds of times (cards, icons, nav items, menu rows). Use the shared hubs (`dom::Visibility`, `dom::AncestorWatch`, `use_preferences`, and `morph`'s `Environment`) and read root duration CSS tokens through `store::root_token_ms`.
+- **Morph paint sampling and CSS Color 4:** before calling `getComputedStyle(el)` to sample morph fill/stroke colors (`attach`, `flush_rebuilds`, `prepare_repaint`), freeze `transition-property: none !important` (skipping layout-animated rails such as sidebars) so mid-transition colors are never captured, and treat CSS Color 4 zero-alpha serializations (`oklab(... / 0)`, `oklch(... / 0)`, `color(... / 0)`) as transparent.
 - `document::eval` is for one-off calls only.
 
 ## Accessibility

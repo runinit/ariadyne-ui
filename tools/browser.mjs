@@ -139,6 +139,7 @@ export async function serveDir(dir, { basePath = "" } = {}) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   return {
     origin,
+    url: origin,
     server,
     async close() {
       server.closeAllConnections?.();
