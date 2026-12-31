@@ -455,6 +455,50 @@ export const scenarios = [
       srChanged,
       JSON.stringify({ wordCount: srWordsBefore.length, srChanged }),
     );
+    const offset = await srScroller.evaluate((el) => el.scrollTop);
+    const manual = srFrame.getByRole("button", { name: "Manual progress" });
+    await manual.click();
+    const progress = srFrame.locator("input[type=range]");
+    const reveal = srFrame.locator('[data-slot="scroll-reveal"]:visible');
+    await reveal.waitFor();
+    const visible = await reveal.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return !el.closest('[aria-label="Scrollable reveal demo"]') &&
+        rect.height > 0 && rect.bottom > 0 && rect.top < el.ownerDocument.documentElement.clientHeight;
+    });
+    const steps = [];
+    for (const key of [null, "ArrowRight", "ArrowLeft", "Home", "End"]) {
+      if (key) await progress.press(key);
+      const value = await progress.inputValue();
+      await srFrame.locator(`[data-slot="scroll-reveal"][data-progress="${Number(value).toFixed(3)}"]:visible`).waitFor();
+      steps.push(value);
+    }
+    check("manual reveal shows its phrase and steps by one percent",
+      visible && steps.join() === "0.5,0.51,0.5,0,1", JSON.stringify({ steps, visible }));
+    await srFrame.getByRole("button", { name: "Follow scroll" }).click();
+    await srScroller.waitFor();
+    const restored = await srScroller.evaluate((el) => el.scrollTop);
+    await srScroller.evaluate((el) => { el.scrollTop = 0; });
+    await waitForChange(page, async () => JSON.stringify(await readWords()), JSON.stringify(srWordsAfter), "resumed native scroll");
+    await manual.click();
+    check("native and manual reveal retain progress independently",
+      offset > 0 && restored === offset && await progress.inputValue() === "1", JSON.stringify({ offset, restored }));
+  }),
+
+  scenario("desktop", "input", ["forms"], async ({ page, base, check }) => {
+    await untilReady(page, `${base}/docs/input`);
+    const { scope } = await primaryScope(page);
+    const input = scope.locator("input").first();
+    const clear = scope.getByRole("button", { name: /clear/i }).first();
+    for (const activation of ["click", "Enter"]) {
+      await input.fill("Field notes");
+      if (activation === "click") await clear.click();
+      else await clear.press(activation);
+      await input.and(scope.locator(":focus")).waitFor();
+      await page.keyboard.type("new");
+      const value = await input.inputValue();
+      check(`input Clear via ${activation} keeps typing in the same field`, value === "new", value);
+    }
   }),
 
   ...["flow-sculpture", "particle-sculpture", "glyph-sculpture"].map((name) =>

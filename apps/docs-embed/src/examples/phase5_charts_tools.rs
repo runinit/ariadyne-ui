@@ -1053,6 +1053,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "radar-chart"
             | "radial-chart"
             | "chart"
+            | "scroll-reveal"
     ) {
         "100%"
     } else {
@@ -1682,11 +1683,27 @@ fn ScrollRevealDemo(size: ReferenceTextSize) -> Element {
 
     rsx! {
         div { style: "display:flex;flex-direction:column;align-items:center;gap:var(--s-4);width:100%;min-width:0;box-sizing:border-box;",
+            if manual() {
+                ScrollReveal {
+                    text: "Make room for meaningful work. Let the small things find their place.",
+                    size, progress: Some(progress()),
+                }
+                label { style: "display:grid;width:100%;gap:8px",
+                    "Reveal progress ({pct}%)"
+                    input {
+                        r#type: "range", min: "0", max: "1", step: "0.01",
+                        value: "{progress}", style: "width:100%;min-height:28px",
+                        oninput: move |event| {
+                            if let Ok(value) = event.value().parse::<f64>() {
+                                progress.set(value);
+                            }
+                        }
+                    }
+                }
+            }
             div {
-                role: "region",
-                tabindex: "0",
-                aria_label: "Scrollable reveal demo",
-                style: "overflow-y:auto;height:220px;width:100%;padding:var(--s-4);border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper);box-sizing:border-box;",
+                hidden: manual(), role: "region", tabindex: "0", aria_label: "Scrollable reveal demo",
+                style: "overflow-y:auto;height:320px;width:100%;border-radius:var(--r-card)",
                 onmounted: move |event: MountedEvent| {
                     let el = event
                         .data()
@@ -1695,16 +1712,12 @@ fn ScrollRevealDemo(size: ReferenceTextSize) -> Element {
                         .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
                     target.set(el);
                 },
-                div { style: "min-height:150px;display:grid;align-content:start;color:var(--v-text-2);font-size:var(--fs-small);",
-                    "Scroll inside this box to bring the phrase into focus."
-                }
+                div { style: "min-height:160px;display:grid;place-items:center", "A thought, coming into focus ↓" }
                 ScrollReveal {
-                    text: "The river comes into focus",
-                    size,
-                    progress: manual().then_some(progress()),
-                    scroll_target: target,
+                    text: "Make room for meaningful work. Let the small things find their place.",
+                    size, scroll_target: target,
                 }
-                div { style: "min-height:180px;" }
+                div { style: "min-height:280px" }
             }
             div { class: "embed-actions",
                 Button {
@@ -1713,24 +1726,6 @@ fn ScrollRevealDemo(size: ReferenceTextSize) -> Element {
                     aria_pressed: if manual() { "true" } else { "false" },
                     onclick: move |_| manual.toggle(),
                     if manual() { "Follow scroll" } else { "Manual progress" }
-                }
-                if manual() {
-                    label { style: "display:flex;align-items:center;gap:var(--s-3);font-size:var(--fs-meta);color:var(--v-text-2);flex-wrap:wrap;justify-content:center;",
-                        "Reveal progress ({pct}%)"
-                        input {
-                            r#type: "range",
-                            min: "0",
-                            max: "1",
-                            step: "0.05",
-                            value: "{progress}",
-                            style: "min-height:28px",
-                            oninput: move |event| {
-                                if let Ok(value) = event.value().parse::<f64>() {
-                                    progress.set(value);
-                                }
-                            },
-                        }
-                    }
                 }
             }
             p { class: "embed-status", role: "status",

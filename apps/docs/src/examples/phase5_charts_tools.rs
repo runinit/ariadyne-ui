@@ -1403,13 +1403,30 @@ rsx! {
         "scroll-reveal" => r##"let mut manual = use_signal(|| false);
 let mut progress = use_signal(|| 0.5_f64);
 let mut target = use_signal(|| None::<web_sys::HtmlElement>);
+let pct = format!("{:.0}", progress() * 100.0);
 
 rsx! {
+    if manual() {
+        ScrollReveal {
+            text: "Make room for meaningful work. Let the small things find their place.",
+            size: SIZE, progress: Some(progress()),
+        }
+        label { style: "display:grid;width:100%;gap:8px",
+            "Reveal progress ({pct}%)"
+            input {
+                r#type: "range", min: "0", max: "1", step: "0.01",
+                value: "{progress}", style: "width:100%;min-height:28px",
+                oninput: move |event| {
+                    if let Ok(value) = event.value().parse::<f64>() {
+                        progress.set(value);
+                    }
+                }
+            }
+        }
+    }
     div {
-        role: "region",
-        tabindex: "0",
-        aria_label: "Scrollable reveal demo",
-        style: "overflow-y:auto;height:220px;width:100%;padding:var(--s-4);border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-paper);box-sizing:border-box",
+        hidden: manual(), role: "region", tabindex: "0", aria_label: "Scrollable reveal demo",
+        style: "overflow-y:auto;height:320px;width:100%;border-radius:var(--r-card)",
         onmounted: move |event: MountedEvent| {
             use wasm_bindgen::JsCast;
             let el = event
@@ -1419,14 +1436,12 @@ rsx! {
                 .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
             target.set(el);
         },
-        div { style: "min-height:150px", "Scroll inside this box to bring the phrase into focus." }
+        div { style: "min-height:160px;display:grid;place-items:center", "A thought, coming into focus ↓" }
         ScrollReveal {
-            text: "The river comes into focus",
-            size: SIZE,
-            progress: manual().then_some(progress()),
-            scroll_target: target,
+            text: "Make room for meaningful work. Let the small things find their place.",
+            size: SIZE, scroll_target: target,
         }
-        div { style: "min-height:180px" }
+        div { style: "min-height:280px" }
     }
     Button { aria_pressed: if manual() { "true" } else { "false" }, onclick: move |_| manual.toggle(),
         if manual() { "Follow scroll" } else { "Manual progress" }
