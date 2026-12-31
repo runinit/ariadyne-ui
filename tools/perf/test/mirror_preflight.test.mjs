@@ -47,6 +47,36 @@ function makeFakeBin(dir, name, body = "#!/bin/sh\nexit 0\n", executable = true)
   return file;
 }
 
+test("Code tab checks keep identical sources, replace changed routes and reject failed exports", (t) => {
+  const root = makeCheckout(t);
+  const script = "tools/check-displayed-snippets.sh";
+  fs.copyFileSync(path.join(realRepoRoot, script), path.join(root, script));
+  for (const file of ["Cargo.toml", "Cargo.lock", "apps/docs-embed/Cargo.toml"]) write(path.join(root, file));
+  makeFakeBin(root, "cargo", `#!/bin/sh
+set -eu
+if [ "$1" = test ]; then
+  echo "mod $SNIPPET_ROUTES;" > "$SNIPPET_OUTPUT/lib.rs"
+  [ "$SNIPPET_ROUTES" != broken ]
+  touch "$SNIPPET_OUTPUT/$SNIPPET_ROUTES.rs"
+else
+  test "$1" = check
+  cat target/displayed-snippets/apps/docs-embed/src/lib.rs
+fi`);
+  const run = (route) => execFileSync("bash", [script, route], {
+    cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}` },
+  }).trim();
+  const src = path.join(root, "target/displayed-snippets/apps/docs-embed/src");
+  assert.equal(run("first"), "mod first;");
+  const index = path.join(src, "lib.rs");
+  fs.utimesSync(index, 100, 100);
+  assert.equal(run("first"), "mod first;");
+  assert.equal(fs.statSync(index).mtimeMs, 100000);
+  assert.throws(() => run("broken"));
+  assert.equal(fs.readFileSync(index, "utf8").trim(), "mod first;");
+  assert.equal(run("second"), "mod second;");
+  assert.deepEqual(fs.readdirSync(src).sort(), ["lib.rs", "second.rs"]);
+});
+
 test("mirror sync omits visual captures and unlinks legacy dependency symlinks without changing the source", (t) => {
   const source = makeCheckout(t);
   const mirrorRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-mirror-root-"));
