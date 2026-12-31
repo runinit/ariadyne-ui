@@ -9,20 +9,21 @@ use ariadyne_ui::{
     ui::{
         Breadcrumb, BreadcrumbBack, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink,
         BreadcrumbList, BreadcrumbPage, BreadcrumbPresentation, BreadcrumbSeparator, Button,
-        ButtonSize, ButtonVariant, Carousel, CarouselContent, CarouselDot, CarouselDots,
-        CarouselItem, CarouselNavigation, CarouselNext, CarouselPresentation, CarouselPrevious,
-        ControlRadius, Dock, DockItem, DockVariant, DropdownMenu, DropdownMenuContent,
-        DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Dropzone, DropzoneFile,
-        DropzoneRejection, DropzoneVariant, Icon, IconSize, LivingLink, LivingLinkDirection,
-        LivingLinkTone, LivingLinkTreatment, Pagination, PaginationAppearance, Questionnaire,
-        QuestionnaireLabel, QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions,
-        QuestionnairePresentation, QuestionnaireProgress, QuestionnaireQuestion,
-        QuestionnaireWeekday, QuestionnaireWeekdays, ReadingTrail, ReadingTrailItem,
-        ReadingTrailPresentation, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
-        ScrollbarVariant, SelectorIndicator, SelectorShape, SelectorSize, SelectorTone,
-        ShapeArtwork, ShapeArtworkTone, ShapeMorph, Sidebar, SidebarAppearance, SidebarContent,
-        SidebarFooter, SidebarGroupLabel, SidebarHeader, SidebarMenuBadge, SidebarMenuButton,
-        SidebarMenuLabel, SidebarTrigger, SignatureShape, icons,
+        ButtonOpeningVariant, ButtonSize, ButtonType, ButtonVariant, Carousel, CarouselContent,
+        CarouselDot, CarouselDots, CarouselItem, CarouselNavigation, CarouselNext,
+        CarouselPresentation, CarouselPrevious, ControlRadius, Dock, DockItem, DockVariant,
+        DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+        DropdownMenuTrigger, Dropzone, DropzoneFile, DropzoneRejection, DropzoneVariant,
+        FieldAppearance, Icon, IconSize, Input, LivingLink, LivingLinkDirection, LivingLinkTone,
+        LivingLinkTreatment, MotionDrawer, MotionDrawerSide, MotionDrawerVariant, Pagination,
+        PaginationAppearance, Questionnaire, QuestionnaireOption, QuestionnaireOptionBody,
+        QuestionnaireOptions, QuestionnairePresentation, QuestionnaireProgress,
+        QuestionnaireQuestion, ReadingTrail, ReadingTrailItem, ReadingTrailPresentation,
+        ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation, ScrollbarVariant,
+        SelectorIndicator, SelectorShape, SelectorSize, SelectorTone, ShapeArtwork,
+        ShapeArtworkTone, ShapeMorph, Sidebar, SidebarAppearance, SidebarContent, SidebarFooter,
+        SidebarGroupLabel, SidebarHeader, SidebarMenuBadge, SidebarMenuButton, SidebarMenuLabel,
+        SidebarTrigger, SignatureShape, icons,
     },
 };
 use dioxus::prelude::*;
@@ -625,104 +626,334 @@ fn quest_indicator(value: &str) -> SelectorIndicator {
 
 #[component]
 fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
-    let group_name = use_hook(|| next_demo_id("demo-quest"));
-    let mut rhythm = use_signal(|| Some("daily".to_string()));
-    let mut wed = use_signal(|| false);
+    let base_id = use_hook(|| next_demo_id("demo-quest"));
+    let mut ans0 = use_signal(|| None::<String>);
+    let mut ans1 = use_signal(|| None::<String>);
+    let mut compact_val = use_signal(|| Some("plan".to_string()));
+    let mut step = use_signal(|| 0usize);
+    let mut saved = use_signal(String::new);
+    let mut focus_next = use_signal(|| false);
+    #[cfg(target_arch = "wasm32")]
+    let mut heading0 = use_signal(|| None::<web_sys::HtmlElement>);
+    #[cfg(target_arch = "wasm32")]
+    let mut heading1 = use_signal(|| None::<web_sys::HtmlElement>);
+
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        let current = step();
+        if !compact && *focus_next.peek() {
+            let target = if current == 0 {
+                heading0.peek().clone()
+            } else {
+                heading1.peek().clone()
+            };
+            if let Some(el) = target {
+                let opts = web_sys::FocusOptions::new();
+                opts.set_prevent_scroll(true);
+                let _ = el.focus_with_options(&opts);
+            }
+            focus_next.set(false);
+        }
+    });
+
+    let move_step = use_callback(move |next: usize| {
+        focus_next.set(true);
+        step.set(next);
+    });
+
+    let start_again = use_callback(move |()| {
+        ans0.set(None);
+        ans1.set(None);
+        saved.set(String::new());
+        move_step.call(0);
+    });
+
+    let save = use_callback(move |()| {
+        let (Some(first_key), Some(second_key)) = (ans0(), ans1()) else {
+            return;
+        };
+        let first = match first_key.as_str() {
+            "try" => "A small experiment",
+            "plan" => "A clear plan",
+            _ => "A good question",
+        };
+        let rhythm = if second_key == "daily" {
+            "Every day"
+        } else {
+            "Every week"
+        };
+        saved.set(format!("{first} · {rhythm}. Kept in this example only."));
+    });
 
     let presentation = quest_presentation(&config.variant);
+    let is_journey = presentation == QuestionnairePresentation::Journey;
     let tone = quest_tone(config.extra("tone"));
+    let q1_tone = if tone == SelectorTone::Pink {
+        SelectorTone::Blue
+    } else {
+        tone
+    };
     let shape = quest_shape(config.extra("appearance"));
     let size = quest_size(&config.size);
     let indicator = quest_indicator(config.extra("secondary"));
 
-    let answered = f64::from(u8::from(rhythm().is_some())) + f64::from(u8::from(wed()));
+    if compact {
+        return rsx! {
+            div { style: "width:100%;max-width:420px;min-width:0",
+                Questionnaire {
+                    presentation: Some(presentation),
+                    radius: config.radius,
+                    style: "gap:var(--s-3)",
+                    QuestionnaireQuestion { style: "gap:var(--s-2);padding:var(--s-3)",
+                        legend { style: "font-weight:var(--fw-semibold);margin-bottom:var(--s-1)",
+                            "Where should we begin?"
+                        }
+                        QuestionnaireOptions {
+                            name: Some(format!("{base_id}-compact")),
+                            aria_label: "Where should we begin?",
+                            selector_shape: shape,
+                            selector_tone: tone,
+                            selector_size: size,
+                            selector_indicator: indicator,
+                            value: compact_val,
+                            on_value_change: move |next| compact_val.set(next),
+                            QuestionnaireOption {
+                                value: "plan",
+                                QuestionnaireOptionBody {
+                                    b { "Make a little room" }
+                                }
+                            }
+                            QuestionnaireOption {
+                                value: "try",
+                                QuestionnaireOptionBody {
+                                    b { "Try something small" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    let completed = usize::from(ans0().is_some()) + usize::from(ans1().is_some());
+    let remaining = 2 - completed;
+    let noun = if completed == 1 {
+        "question"
+    } else {
+        "questions"
+    };
+    let q0_hidden = is_journey && step() != 0;
+    let q1_hidden = is_journey && step() != 1;
+    let q0_id = format!("{base_id}-question-0");
+    let q1_id = format!("{base_id}-question-1");
+    let h0_id = format!("{base_id}-hint-0");
+    let h1_id = format!("{base_id}-hint-1");
+    let n0 = format!("{base_id}-answer-0");
+    let n1 = format!("{base_id}-answer-1");
+    let required_attr = vec![Attribute::new(
+        "required",
+        dioxus::core::AttributeValue::Bool(true),
+        None,
+        false,
+    )];
 
     rsx! {
-        div { style: "width:100%;max-width:560px;min-width:0",
+        form {
+            class: "v-questionnaire-example",
+            onsubmit: move |e: FormEvent| {
+                e.prevent_default();
+                save.call(());
+            },
             Questionnaire {
                 presentation: Some(presentation),
                 radius: config.radius,
-                style: "gap:var(--s-3)",
-                if !compact {
-                    QuestionnaireProgress { value: answered, total: 2.0 }
+                header { class: "v-questionnaire-example__intro",
+                    span { class: "v-questionnaire-example__tab", aria_hidden: "true",
+                        Icon { icon: icons::SPARKLES }
+                    }
+                    div {
+                        p { "A small beginning" }
+                        h3 { "Make room for your next idea." }
+                    }
                 }
-                QuestionnaireQuestion { style: "gap:var(--s-2);padding-bottom:var(--s-2)",
-                    legend { style: "font-weight:var(--fw-semibold);margin-bottom:var(--s-1)",
-                        "Working rhythm"
-                    }
-                    if !compact {
-                        QuestionnaireLabel { "Choose a check-in cadence" }
-                    }
-                    QuestionnaireOptions {
-                        name: Some(group_name),
-                        aria_label: "Working rhythm",
-                        selector_shape: shape,
-                        selector_tone: tone,
-                        selector_size: size,
-                        selector_indicator: indicator,
-                        value: rhythm,
-                        on_value_change: move |next| rhythm.set(next),
-                        QuestionnaireOption {
-                            value: "daily",
-                            QuestionnaireOptionBody {
-                                b { "Daily" }
-                                if !compact {
-                                    small { "Short morning note" }
+                QuestionnaireProgress { value: completed as f64, total: 2.0 }
+                div { class: "v-questionnaire-example__questions",
+                    QuestionnaireQuestion {
+                        hidden: q0_hidden.then_some(true),
+                        inert: q0_hidden.then_some(true),
+                        legend {
+                            id: "{q0_id}",
+                            tabindex: "-1",
+                            onmounted: move |event: MountedEvent| {
+                                #[cfg(target_arch = "wasm32")]
+                                {
+                                    use wasm_bindgen::JsCast;
+                                    let el = event
+                                        .data()
+                                        .downcast::<web_sys::Element>()
+                                        .and_then(|e| e.clone().dyn_into::<web_sys::HtmlElement>().ok());
+                                    heading0.set(el);
                                 }
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let _ = event;
+                            },
+                            span { class: "v-questionnaire-example__heading",
+                                span { class: "v-questionnaire-example__number", aria_hidden: "true", "01" }
+                                span { class: "v-questionnaire-example__title", "Where should we begin?" }
                             }
                         }
-                        QuestionnaireOption {
-                            value: "weekly",
-                            QuestionnaireOptionBody {
-                                b { "Weekly" }
-                                if !compact {
-                                    small { "Calm Friday summary" }
-                                }
-                            }
+                        p { class: "v-questionnaire-example__hint", id: "{h0_id}",
+                            "Choose the way into your next idea."
                         }
-                        if !compact {
+                        QuestionnaireOptions {
+                            name: Some(n0),
+                            aria_labelledby: "{q0_id}",
+                            aria_describedby: "{h0_id}",
+                            selector_shape: shape,
+                            selector_tone: tone,
+                            selector_size: size,
+                            selector_indicator: indicator,
+                            value: ans0,
+                            on_value_change: move |next| {
+                                ans0.set(next);
+                                saved.set(String::new());
+                            },
                             QuestionnaireOption {
-                                value: "locked",
-                                disabled: true,
+                                value: "plan",
+                                input_attributes: required_attr.clone(),
                                 QuestionnaireOptionBody {
-                                    b { "Monthly" }
-                                    small { "Unavailable on this plan" }
+                                    b { "Make a little room" }
+                                    small { "A clear plan, with just enough structure." }
+                                }
+                            }
+                            QuestionnaireOption {
+                                value: "try",
+                                input_attributes: required_attr.clone(),
+                                QuestionnaireOptionBody {
+                                    b { "Try something small" }
+                                    small { "A small experiment, with room to change your mind." }
+                                }
+                            }
+                            QuestionnaireOption {
+                                value: "explore",
+                                input_attributes: required_attr.clone(),
+                                QuestionnaireOptionBody {
+                                    b { "Follow a good question" }
+                                    small { "Collect a few clues before deciding." }
+                                }
+                            }
+                        }
+                    }
+                    QuestionnaireQuestion {
+                        hidden: q1_hidden.then_some(true),
+                        inert: q1_hidden.then_some(true),
+                        legend {
+                            id: "{q1_id}",
+                            tabindex: "-1",
+                            onmounted: move |event: MountedEvent| {
+                                #[cfg(target_arch = "wasm32")]
+                                {
+                                    use wasm_bindgen::JsCast;
+                                    let el = event
+                                        .data()
+                                        .downcast::<web_sys::Element>()
+                                        .and_then(|e| e.clone().dyn_into::<web_sys::HtmlElement>().ok());
+                                    heading1.set(el);
+                                }
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let _ = event;
+                            },
+                            span { class: "v-questionnaire-example__heading",
+                                span { class: "v-questionnaire-example__number", aria_hidden: "true", "02" }
+                                span { class: "v-questionnaire-example__title", "What rhythm feels right?" }
+                            }
+                        }
+                        p { class: "v-questionnaire-example__hint", id: "{h1_id}",
+                            "A little consistency leaves room to play."
+                        }
+                        QuestionnaireOptions {
+                            name: Some(n1),
+                            aria_labelledby: "{q1_id}",
+                            aria_describedby: "{h1_id}",
+                            selector_shape: shape,
+                            selector_tone: q1_tone,
+                            selector_size: size,
+                            selector_indicator: indicator,
+                            value: ans1,
+                            on_value_change: move |next| {
+                                ans1.set(next);
+                                saved.set(String::new());
+                            },
+                            QuestionnaireOption {
+                                value: "daily",
+                                input_attributes: required_attr.clone(),
+                                QuestionnaireOptionBody {
+                                    b { "Every day" }
+                                    small { "A small moment, woven into the day." }
+                                }
+                            }
+                            QuestionnaireOption {
+                                value: "weekly",
+                                input_attributes: required_attr.clone(),
+                                QuestionnaireOptionBody {
+                                    b { "Every week" }
+                                    small { "One unhurried session to go a little deeper." }
+                                }
+                            }
+                            QuestionnaireOption {
+                                value: "managed",
+                                disabled: true,
+                                input_attributes: required_attr,
+                                QuestionnaireOptionBody {
+                                    b { "Workspace schedule" }
+                                    small { "Set by your team. Unavailable in this example." }
                                 }
                             }
                         }
                     }
                 }
-                if !compact {
-                    QuestionnaireWeekdays {
-                        for (code, label, is_wed) in [
-                            ("M", "Monday", false),
-                            ("T", "Tuesday", false),
-                            ("W", "Wednesday", true),
-                            ("Th", "Thursday", false),
-                            ("F", "Friday", false),
-                        ] {
-                            if is_wed {
-                                QuestionnaireWeekday { key: "{code}",
-                                    input {
-                                        r#type: "checkbox",
-                                        value: code,
-                                        "aria-label": label,
-                                        checked: wed(),
-                                        onchange: move |e: FormEvent| wed.set(e.data().checked()),
-                                    }
-                                    "{code}"
-                                }
-                            } else {
-                                QuestionnaireWeekday { key: "{code}",
-                                    input {
-                                        r#type: "checkbox",
-                                        value: code,
-                                        "aria-label": label,
-                                    }
-                                    "{code}"
-                                }
-                            }
+                footer { class: "v-questionnaire-example__footer",
+                    if is_journey {
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            disabled: step() == 0,
+                            onclick: move |_| move_step.call(step().saturating_sub(1)),
+                            Icon { icon: icons::ARROW_LEFT, size: IconSize::Sm }
+                            "Back"
                         }
+                    }
+                    if is_journey && step() == 0 {
+                        Button {
+                            variant: ButtonVariant::Secondary,
+                            disabled: ans0().is_none(),
+                            onclick: move |_| move_step.call(1),
+                            "Next question"
+                            Icon { icon: icons::ARROW_RIGHT, size: IconSize::Sm }
+                        }
+                    } else {
+                        Button {
+                            variant: ButtonVariant::Accent,
+                            r#type: ButtonType::Submit,
+                            disabled: completed != 2,
+                            "Save my plan"
+                            Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                        }
+                    }
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        r#type: ButtonType::Reset,
+                        onclick: move |_| start_again.call(()),
+                        "Start again"
+                    }
+                }
+                p { class: "v-questionnaire-example__result", role: "status",
+                    if !saved().is_empty() {
+                        "{saved}"
+                    } else if completed == 2 {
+                        "Your two answers are ready. Save a local summary when you’re happy."
+                    } else {
+                        "{remaining} {noun} left. You can change any answer."
                     }
                 }
             }
@@ -1896,101 +2127,213 @@ fn sidebar_appearance(value: &str) -> Option<SidebarAppearance> {
 fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
     let initial_open = config.extra("appearance") != "collapsed";
     let mut open = use_signal(|| initial_open);
-    let mut active = use_signal(|| "notes");
+    let mut drawer_open = use_signal(|| false);
+    let mut active = use_signal(|| "Notes".to_string());
+    let mut draft = use_signal(|| "Leave a little space for an idea.".to_string());
+    let mut long = use_signal(|| false);
 
     use_effect(use_reactive(&initial_open, move |next| {
         open.set(next);
     }));
 
     let appearance = sidebar_appearance(&config.variant);
-    let frame_height = if compact { "220px" } else { "300px" };
-    let frame_style = format!(
-        "height:{frame_height};width:100%;max-width:620px;min-width:0;display:flex;overflow:hidden;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-canvas)"
-    );
-
-    let active_title = match active() {
-        "inbox" => "Inbox",
-        "archive" => "Archive",
-        "settings" => "Settings",
-        _ => "Notes",
+    let is_drawer = config.variant == "drawer";
+    let data_appearance = match config.variant.as_str() {
+        "index" => "index",
+        "drawer" => "drawer",
+        "default" => "default",
+        _ => "folio",
     };
 
-    rsx! {
-        div { style: "{frame_style}",
-            Sidebar {
-                open,
-                on_open_change: move |next| open.set(next),
-                appearance,
-                style: "height:100%;min-height:0;flex-shrink:0",
-                SidebarHeader {
-                    SidebarMenuLabel { "Studio" }
-                    SidebarTrigger {}
-                }
-                SidebarContent { aria_label: "Demo destinations",
-                    if !compact {
-                        SidebarGroupLabel { "Workspace" }
+    if compact {
+        let frame_style = "height:220px;width:100%;max-width:620px;min-width:0;display:flex;overflow:hidden;border:1px solid var(--v-border);border-radius:var(--r-card);background:var(--v-canvas)";
+        return rsx! {
+            div { style: "{frame_style}",
+                Sidebar {
+                    open,
+                    on_open_change: move |next| open.set(next),
+                    appearance,
+                    style: "height:100%;min-height:0;flex-shrink:0",
+                    SidebarHeader {
+                        span { class: "v-sidebar-example__seal", aria_hidden: "true",
+                            Icon { icon: icons::BOOK_OPEN, style: "color:inherit" }
+                        }
+                        SidebarMenuLabel {
+                            if config.variant == "index" { "Index" } else { "Notebook" }
+                        }
+                        SidebarTrigger {}
                     }
-                    SidebarMenuButton {
-                        href: "#demo-notes",
-                        label: (!open()).then_some("Notes".to_string()),
-                        is_active: active() == "notes",
-                        onclick: move |e: MouseEvent| {
-                            e.prevent_default();
-                            active.set("notes");
-                        },
-                        Icon { icon: icons::FILE_TEXT }
-                        SidebarMenuLabel { "Notes" }
-                        SidebarMenuBadge { "3" }
-                    }
-                    SidebarMenuButton {
-                        href: "#demo-inbox",
-                        label: (!open()).then_some("Inbox".to_string()),
-                        is_active: active() == "inbox",
-                        onclick: move |e: MouseEvent| {
-                            e.prevent_default();
-                            active.set("inbox");
-                        },
-                        Icon { icon: icons::INBOX }
-                        SidebarMenuLabel { "Inbox" }
-                    }
-                    if !compact {
+                    SidebarContent { aria_label: "Your notebook destinations",
                         SidebarMenuButton {
-                            href: "#demo-archive",
-                            label: (!open()).then_some("Archive".to_string()),
-                            is_active: active() == "archive",
-                            onclick: move |e: MouseEvent| {
-                                e.prevent_default();
-                                active.set("archive");
+                            label: "Notes",
+                            is_active: active() == "Notes",
+                            r#as: move |slot: Slot| rsx! {
+                                button { r#type: "button", ..slot.attributes, {slot.children} }
                             },
-                            Icon { icon: icons::CLOCK }
-                            SidebarMenuLabel { "Archive" }
+                            onclick: move |_| active.set("Notes".to_string()),
+                            Icon { icon: icons::FILE_TEXT }
+                            SidebarMenuLabel { "Notes" }
+                            SidebarMenuBadge { "data-morph": "none", "aria-hidden": "true", "12" }
                         }
                         SidebarMenuButton {
-                            href: "#demo-settings",
-                            label: (!open()).then_some("Settings".to_string()),
-                            is_active: active() == "settings",
-                            onclick: move |e: MouseEvent| {
-                                e.prevent_default();
-                                active.set("settings");
+                            label: "Ideas",
+                            is_active: active() == "Ideas",
+                            r#as: move |slot: Slot| rsx! {
+                                button { r#type: "button", ..slot.attributes, {slot.children} }
                             },
-                            Icon { icon: icons::SETTINGS }
-                            SidebarMenuLabel { "Settings" }
+                            onclick: move |_| active.set("Ideas".to_string()),
+                            Icon { icon: icons::SPARKLES }
+                            SidebarMenuLabel { "Ideas" }
                         }
-                    }
-                }
-                if !compact {
-                    SidebarFooter {
-                        SidebarGroupLabel { "Local preview" }
                     }
                 }
             }
-            if !compact {
-                div { style: "flex:1;min-width:0;padding:var(--s-4);display:grid;align-content:start;gap:var(--s-2);overflow:auto",
-                    h4 { style: "margin:0;font-family:var(--font-display);font-size:var(--fs-title)", "{active_title}" }
-                    p { style: "margin:0;font-size:var(--fs-small);color:var(--v-text-2);line-height:1.5",
-                        "Toggle the sidebar trigger to expand or collapse while keeping this view in place."
+        };
+    }
+
+    let mut entries = vec![
+        ("Notes".to_string(), icons::FILE_TEXT, 12usize),
+        ("Ideas".to_string(), icons::SPARKLES, 8usize),
+        ("Archive".to_string(), icons::ARCHIVE, 24usize),
+    ];
+    if long() {
+        for i in 1..=12 {
+            entries.push((format!("Chapter {i:02}"), icons::BOOK_OPEN, i));
+        }
+    }
+
+    let navigation = rsx! {
+        SidebarContent { aria_label: "Your notebook destinations",
+            SidebarGroupLabel { "Your space" }
+            for (name, icon, count) in entries {
+                {
+                    let entry_key = name.clone();
+                    let entry_label = name.clone();
+                    let click_name = name.clone();
+                    let is_active = active() == name;
+                    rsx! {
+                        SidebarMenuButton {
+                            key: "{entry_key}",
+                            is_active,
+                            label: entry_label,
+                            r#as: move |slot: Slot| rsx! {
+                                button { r#type: "button", ..slot.attributes, {slot.children} }
+                            },
+                            onclick: move |_| {
+                                active.set(click_name.clone());
+                                if is_drawer {
+                                    drawer_open.set(false);
+                                }
+                            },
+                            Icon { icon }
+                            SidebarMenuLabel { "{name}" }
+                            SidebarMenuBadge { "data-morph": "none", "aria-hidden": "true", "{count}" }
+                        }
                     }
                 }
+            }
+        }
+    };
+
+    let rail = rsx! {
+        Sidebar {
+            appearance,
+            open: if is_drawer {
+                ariadyne_ui::Controlled::Value(true)
+            } else {
+                ariadyne_ui::Controlled::Signal(open.into())
+            },
+            on_open_change: move |next| open.set(next),
+            "data-morph": if is_drawer { "none" } else { "both" },
+            if !is_drawer {
+                SidebarHeader {
+                    span { class: "v-sidebar-example__seal", aria_hidden: "true",
+                        Icon { icon: icons::BOOK_OPEN, style: "color:inherit" }
+                    }
+                    SidebarMenuLabel {
+                        if config.variant == "index" { "Index" } else { "Notebook" }
+                    }
+                    SidebarTrigger {}
+                }
+            }
+            if is_drawer {
+                {navigation}
+            } else {
+                ScrollArea {
+                    variant: ScrollAreaVariant::Plain,
+                    class: "v-sidebar-example__scroll",
+                    aria_label: "Notebook index",
+                    scrollbar_size: Some(6.0),
+                    {navigation}
+                }
+            }
+            SidebarFooter {
+                p { "A place for useful little things." }
+                Button {
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Sm,
+                    onclick: move |_| long.set(!long()),
+                    if long() { "Short index" } else { "Full index" }
+                    Icon { icon: if long() { icons::CHEVRON_UP } else { icons::CHEVRON_DOWN } }
+                }
+            }
+        }
+    };
+
+    let canvas_copy = match active().as_str() {
+        "Ideas" => "Catch the thought before it gets away.",
+        "Archive" => "Good work, ready to return to.",
+        _ => "Keep a little room for what comes next.",
+    };
+
+    rsx! {
+        section {
+            class: "v-sidebar-example",
+            "data-appearance": data_appearance,
+            aria_label: "Notebook workspace example",
+            style: "min-width:0;box-sizing:border-box",
+            header {
+                span { "A QUIET PLACE TO BEGIN" }
+                h3 { "Everything has its place." }
+                p { "Folio gives the notebook room. Index keeps it close. Drawer brings it forward when you need it." }
+            }
+            div { class: "v-sidebar-example__stage",
+                if !is_drawer {
+                    {rail.clone()}
+                }
+                article {
+                    if is_drawer {
+                        MotionDrawer {
+                            title: "Your notebook".to_string(),
+                            description: Some("Choose a destination. Your draft stays where you left it.".to_string()),
+                            width: Some(320.0),
+                            variant: MotionDrawerVariant::Floating,
+                            side: MotionDrawerSide::Start,
+                            open: drawer_open,
+                            on_open_change: move |next| drawer_open.set(next),
+                            button_opening_variants: ButtonOpeningVariant::Stay,
+                            trigger_label: "Open notebook navigation".to_string(),
+                            {rail}
+                        }
+                    }
+                    div { class: "v-sidebar-example__canvas",
+                        span { "LOCAL WORKSPACE PREVIEW" }
+                        h4 { "{active}" }
+                        p { "{canvas_copy}" }
+                        label { class: "v-sidebar-example__draft",
+                            "Workspace draft"
+                            Input {
+                                aria_label: "Workspace draft",
+                                value: draft,
+                                oninput: move |e: FormEvent| draft.set(e.value()),
+                                appearance: FieldAppearance::Editorial,
+                            }
+                        }
+                    }
+                }
+            }
+            p { role: "status",
+                "Current destination: {active}. Draft retained locally in this example."
             }
         }
     }
@@ -2008,32 +2351,73 @@ fn sidebar_code(config: &PreviewConfig) -> String {
     } else {
         "true"
     };
-    format!(
-        r##"rsx! {{
-    div {{ style: "height:300px;display:flex;overflow:hidden",
-        Sidebar {{{appearance_line}
-            default_open: {default_open},
-            SidebarHeader {{
-                SidebarMenuLabel {{ "Studio" }}
-                SidebarTrigger {{}}
-            }}
-            SidebarContent {{
-                SidebarGroupLabel {{ "Workspace" }}
-                SidebarMenuButton {{
-                    href: "#notes",
-                    label: "Notes",
+    if config.variant == "drawer" {
+        return r#"rsx! {
+    MotionDrawer {
+        title: "Your notebook".to_string(),
+        description: Some("Choose a destination. Your draft stays where you left it.".to_string()),
+        width: Some(320.0),
+        variant: MotionDrawerVariant::Floating,
+        side: MotionDrawerSide::Start,
+        button_opening_variants: ButtonOpeningVariant::Stay,
+        trigger_label: "Open notebook navigation".to_string(),
+        Sidebar {
+            appearance: SidebarAppearance::Drawer,
+            open: true,
+            SidebarContent {
+                aria_label: "Your notebook destinations",
+                SidebarGroupLabel { "Your space" }
+                SidebarMenuButton {
                     is_active: true,
-                    Icon {{ icon: icons::FILE_TEXT }}
-                    SidebarMenuLabel {{ "Notes" }}
-                    SidebarMenuBadge {{ "3" }}
+                    label: "Notes",
+                    Icon { icon: icons::FILE_TEXT }
+                    SidebarMenuLabel { "Notes" }
+                    SidebarMenuBadge { "12" }
+                }
+            }
+        }
+    }
+}"#
+        .to_string();
+    }
+    format!(
+        r#"rsx! {{
+    section {{ class: "v-sidebar-example", "data-appearance": "{}",
+        div {{ class: "v-sidebar-example__stage",
+            Sidebar {{{appearance_line}
+                default_open: {default_open},
+                SidebarHeader {{
+                    span {{ class: "v-sidebar-example__seal", aria_hidden: "true",
+                        Icon {{ icon: icons::BOOK_OPEN }}
+                    }}
+                    SidebarMenuLabel {{ "Notebook" }}
+                    SidebarTrigger {{}}
                 }}
-            }}
-            SidebarFooter {{
-                SidebarGroupLabel {{ "Local preview" }}
+                ScrollArea {{
+                    variant: ScrollAreaVariant::Plain,
+                    class: "v-sidebar-example__scroll",
+                    aria_label: "Notebook index",
+                    scrollbar_size: Some(6.0),
+                    SidebarContent {{
+                        aria_label: "Your notebook destinations",
+                        SidebarGroupLabel {{ "Your space" }}
+                        SidebarMenuButton {{
+                            is_active: true,
+                            label: "Notes",
+                            Icon {{ icon: icons::FILE_TEXT }}
+                            SidebarMenuLabel {{ "Notes" }}
+                            SidebarMenuBadge {{ "12" }}
+                        }}
+                    }}
+                }}
+                SidebarFooter {{
+                    p {{ "A place for useful little things." }}
+                }}
             }}
         }}
     }}
-}}"##
+}}"#,
+        config.variant
     )
 }
 

@@ -1014,6 +1014,51 @@ fn BuyMeCoffeeExample(config: PreviewConfig, compact: bool) -> Element {
     }
 }
 
+fn hero_concept(appearance: &str, shape: HeroButtonShape) -> (&'static str, &'static str) {
+    match appearance {
+        "split-arrow" => ("Start something", "The arrow has its own sliding tab."),
+        "paper-fold" => (
+            "Open a new chapter",
+            "A folded corner lifts from the paper.",
+        ),
+        "pressed-key" => ("Make it happen", "A raised key settles under your pointer."),
+        "ribbon" => (
+            "Follow your curiosity",
+            "A directional ribbon pulls its trailing stripes.",
+        ),
+        "ticket" => (
+            "Keep my place",
+            "A perforated admission ticket with a moving stub.",
+        ),
+        "seal" => ("Made for you", "An organic seal turns its inner rim."),
+        "ink-sweep" => ("Leave your mark", "A stroke of ink grows behind the words."),
+        "orbit" => (
+            "Explore an idea",
+            "A small satellite follows the arrow's orbit.",
+        ),
+        "sliding-window" => (
+            "A fresh perspective",
+            "The words roll through a clipped window.",
+        ),
+        "stacked-paper" => (
+            "Start a collection",
+            "Two offset sheets fan beneath the top page.",
+        ),
+        "spotlight" => (
+            "Find your focus",
+            "A quiet pool of light follows the pointer.",
+        ),
+        _ if shape == HeroButtonShape::Capsule => (
+            "Take the next step",
+            "The same drawing arrow, inside a regular resting rim.",
+        ),
+        _ => (
+            "Make something yours",
+            "The original living contour and coiling arrow.",
+        ),
+    }
+}
+
 #[component]
 fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
     let mut count = use_signal(|| 0u32);
@@ -1023,34 +1068,50 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
     let (size, _) = hero_size(&config.size);
     let (appearance, _) = hero_appearance(&config.appearance);
     let (shape, _) = hero_shape(&config.secondary);
+    let (concept_label, concept_cue) = hero_concept(&config.appearance, shape);
 
     if compact {
         return rsx! {
-            HeroButton {
-                variant,
-                size: HeroButtonSize::Sm,
-                appearance,
-                shape,
-                radius: config.radius,
-                "Explore"
+            div { class: "v-hero-demo", "data-compact": "true",
+                HeroButton {
+                    variant,
+                    size: HeroButtonSize::Sm,
+                    appearance,
+                    shape,
+                    radius: config.radius,
+                    onclick: move |_| count += 1,
+                    "Explore"
+                }
             }
         };
     }
 
+    let status_text = match count() {
+        0 => "Hover, focus or activate to try it.".to_string(),
+        1 => "1 local action.".to_string(),
+        n => format!("{n} local actions."),
+    };
+
     rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%;justify-items:start",
-            div { style: "display:flex;flex-wrap:wrap;gap:var(--s-4);align-items:center",
-                HeroButton {
-                    variant,
-                    size,
-                    appearance,
-                    shape,
-                    radius: config.radius,
-                    show_arrow: show_arrow(),
-                    loading: busy,
-                    onclick: move |_| count += 1,
-                    "Start building"
-                }
+        div { class: "v-hero-demo", style: "width:100%",
+            HeroButton {
+                variant,
+                size,
+                appearance,
+                shape,
+                radius: config.radius,
+                show_arrow: show_arrow(),
+                loading: busy,
+                onclick: move |_| count += 1,
+                "{concept_label}"
+            }
+            ariadyne_ui::ui::Meta { "{concept_cue}" }
+            ariadyne_ui::ui::Meta {
+                role: "status",
+                "aria-live": "polite",
+                "{status_text}"
+            }
+            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-2);align-items:center",
                 HeroButton {
                     variant: HeroButtonVariant::Outline,
                     size: HeroButtonSize::Sm,
@@ -1062,11 +1123,10 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
                     },
                     "As link"
                 }
-            }
-            div { style: "display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-2);align-items:center",
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Outline,
+                    style: "min-height:44px",
                     aria_pressed: if show_arrow() { "true" } else { "false" },
                     onclick: move |_| show_arrow.toggle(),
                     if show_arrow() { "Hide arrow" } else { "Show arrow" }
@@ -1074,15 +1134,10 @@ fn HeroButtonExample(config: PreviewConfig, compact: bool) -> Element {
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Outline,
+                    style: "min-height:44px",
                     aria_pressed: if busy() { "true" } else { "false" },
                     onclick: move |_| busy.toggle(),
                     if busy() { "Stop loading" } else { "Simulate loading" }
-                }
-                span {
-                    role: "status",
-                    "aria-live": "polite",
-                    style: "font-size:var(--fs-sm);color:var(--v-text-2);margin-left:var(--s-2)",
-                    "Activations: {count()}"
                 }
             }
         }

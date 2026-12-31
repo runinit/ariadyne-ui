@@ -6,15 +6,15 @@ use crate::preview::PreviewConfig;
 use ariadyne_ui::{
     Slot,
     ui::{
-        AnimatedNumberTreatment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox,
-        CheckboxAppearance, CheckboxBody, CheckboxGroup, CheckboxState, ControlRadius, Field,
-        FieldAppearance, FieldControl, FieldDescription, FieldError, FieldGroup, FieldLabel,
-        FieldLayout, FieldLegend, FieldSet, FieldVariant, Icon, IconSize, Input, InputAddon,
-        InputAffix, InputClear, InputControl, InputGroup, InputGroupAddon, InputGroupButton,
-        InputGroupInput, InputGroupText, InputGroupTextarea, InputOTP, InputOTPGroup,
-        InputOTPSeparator, InputOTPSlot, InputSearch, InputSearchDisk, InputSearchScope, InputSize,
-        InputVariant, InputWrapper, InputWrapperAs, ItemAdornmentValue, Label, LabelSize,
-        MultiSelect, MultiSelectOption, MultiSelectPresentation, NativeSelect,
+        AnimatedNumberTreatment, Badge, BadgeVariant, Button, ButtonSize, ButtonType,
+        ButtonVariant, Checkbox, CheckboxAppearance, CheckboxBody, CheckboxGroup, CheckboxState,
+        ControlRadius, Field, FieldAppearance, FieldControl, FieldDescription, FieldError,
+        FieldGroup, FieldLabel, FieldLayout, FieldLegend, FieldSet, FieldVariant, Icon, IconSize,
+        Input, InputAddon, InputAffix, InputClear, InputControl, InputGroup, InputGroupAddon,
+        InputGroupButton, InputGroupInput, InputGroupText, InputGroupTextarea, InputOTP,
+        InputOTPGroup, InputOTPSeparator, InputOTPSlot, InputSearch, InputSearchDisk,
+        InputSearchScope, InputSize, InputVariant, InputWrapper, ItemAdornmentValue, Label,
+        LabelSize, MultiSelect, MultiSelectOption, MultiSelectPresentation, NativeSelect,
         NativeSelectOptGroup, NativeSelectOption, NativeSelectVariant, NumberFormatOptions,
         NumberFormatStyle, NumberInput, NumberInputPresentation, OptionWheel, OptionWheelItem,
         OptionWheelPresentation, OptionWheelSide, REGEXP_ONLY_DIGITS, REGEXP_ONLY_DIGITS_AND_CHARS,
@@ -493,6 +493,10 @@ fn field_appearance(value: &str) -> Option<FieldAppearance> {
     }
 }
 
+fn form_surface(value: &str) -> FieldAppearance {
+    field_appearance(value).unwrap_or(FieldAppearance::Contour)
+}
+
 fn field_appearance_code(value: &str) -> Option<&'static str> {
     match value {
         "contour" => Some("FieldAppearance::Contour"),
@@ -526,7 +530,7 @@ fn use_next_id(prefix: &str) -> String {
 
 #[component]
 fn InputExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut query = use_signal(|| "Draft note".to_string());
+    let mut query = use_signal(|| "Morning ideas".to_string());
     let variant = match config.variant.as_str() {
         "cream" => InputVariant::Cream,
         _ => InputVariant::Default,
@@ -535,75 +539,125 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
         "sm" => InputSize::Sm,
         _ => InputSize::Default,
     };
-    let appearance = field_appearance(config.extra("appearance"));
+    let surface = form_surface(config.extra("appearance"));
+    let inner_appearance = (surface != FieldAppearance::Inset).then_some(surface);
     let radius = config.radius;
     let composition = config.extra("secondary");
-    let wrap_width = if compact {
-        "width:100%;min-width:0"
-    } else {
-        "display:grid;gap:var(--s-2);width:100%;max-width:420px;min-width:0"
+    let (intro_title, intro_copy, field_label, field_desc) = match surface {
+        FieldAppearance::Editorial => (
+            "Room for your words",
+            "Open lines keep a writing task close to the page.",
+            "Working title",
+            "A title can change as the idea grows.",
+        ),
+        FieldAppearance::Inset => (
+            "Everything in its place",
+            "Label and entry share one shallow, settled surface.",
+            "Note title",
+            "Your words stay here when the appearance changes.",
+        ),
+        FieldAppearance::Contour => (
+            "A clear place to begin",
+            "A quiet edge keeps each entry easy to find.",
+            "Find a note",
+            "Your words stay here when the appearance changes.",
+        ),
     };
+    let query_empty = query().is_empty();
 
     rsx! {
-        div { style: wrap_width,
-            match composition {
-                "plain" => rsx! {
-                    Input {
-                        variant,
-                        size,
-                        appearance,
-                        radius,
-                        placeholder: "Your workspace name",
-                        aria_label: "Workspace name",
-                        value: query,
-                        oninput: move |e: FormEvent| query.set(e.value()),
-                    }
-                },
-                "addons" => rsx! {
-                    InputWrapper {
-                        variant,
-                        size,
-                        appearance,
-                        radius,
-                        r#as: InputWrapperAs::Label,
-                        InputAddon {
-                            Icon { icon: icons::SEARCH, size: IconSize::Sm }
+        div {
+            class: "v-form-example",
+            "data-form-example": "input",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_copy}" }
+                }
+            }
+            Field {
+                appearance: Some(surface),
+                radius,
+                FieldLabel { "{field_label}" }
+                match composition {
+                    "plain" => rsx! {
+                        FieldControl {
+                            r#as: move |slot: Slot| rsx! {
+                                Input {
+                                    variant,
+                                    size,
+                                    appearance: inner_appearance,
+                                    placeholder: "Your workspace name",
+                                    value: query,
+                                    oninput: move |e: FormEvent| query.set(e.value()),
+                                    attributes: slot.attributes,
+                                }
+                            },
                         }
-                        InputControl {
-                            placeholder: "Search notes",
-                            aria_label: "Search notes",
-                            value: query,
-                            oninput: move |e: FormEvent| query.set(e.value()),
+                    },
+                    "addons" => rsx! {
+                        InputWrapper {
+                            variant,
+                            size,
+                            appearance: inner_appearance,
+                            InputAddon {
+                                Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                            }
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    InputControl {
+                                        placeholder: "Search notes",
+                                        value: query,
+                                        oninput: move |e: FormEvent| query.set(e.value()),
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
+                            InputAffix { class: "-pill", "⌘K" }
                         }
-                        InputAffix { class: "-pill", "⌘K" }
-                    }
-                },
-                _ => rsx! {
-                    InputWrapper {
-                        variant,
-                        size,
-                        appearance,
-                        radius,
-                        InputControl {
-                            placeholder: "Type to search",
-                            aria_label: "Search draft",
-                            value: query,
-                            oninput: move |e: FormEvent| query.set(e.value()),
-                        }
-                        if !query().is_empty() {
+                    },
+                    _ => rsx! {
+                        InputWrapper {
+                            variant,
+                            size,
+                            appearance: inner_appearance,
+                            if surface == FieldAppearance::Contour {
+                                InputAffix { "Notes /" }
+                            }
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    InputControl {
+                                        placeholder: "Give this idea a name…",
+                                        value: query,
+                                        oninput: move |e: FormEvent| query.set(e.value()),
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
                             InputClear {
+                                disabled: query_empty,
                                 on_clear: move |_| query.set(String::new()),
                             }
                         }
-                    }
-                },
+                    },
+                }
+                if !compact {
+                    FieldDescription { "{field_desc}" }
+                }
             }
             if !compact {
-                p { style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                    if query().is_empty() {
-                        "Empty value — type above to update the live signal."
-                    } else {
-                        "Current value: {query}"
+                Field {
+                    radius,
+                    FieldLabel { "Shared workspace" }
+                    FieldControl {
+                        r#as: move |slot: Slot| rsx! {
+                            Input {
+                                appearance: Some(surface),
+                                disabled: true,
+                                default_value: "Personal space · read only",
+                                attributes: slot.attributes,
+                            }
+                        },
                     }
                 }
             }
@@ -664,117 +718,190 @@ fn input_code(config: &PreviewConfig) -> String {
 #[component]
 fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut address = use_signal(|| "personal-space".to_string());
-    let mut saved = use_signal(String::new);
     let mut search = use_signal(String::new);
-    let mut note = use_signal(String::new);
-    let mut note_sent = use_signal(|| false);
+    let mut note = use_signal(|| "A small thought, ready to share.".to_string());
+    let mut receipt = use_signal(String::new);
 
-    let appearance = field_appearance(config.extra("appearance"));
-    let radius = config.radius;
-    let wrap_style = if compact {
-        "display:grid;gap:var(--s-2);width:100%;min-width:0"
-    } else {
-        "display:grid;gap:var(--s-2);width:100%;max-width:520px;min-width:0"
+    let composition: &'static str = match config.variant.as_str() {
+        "search" => "search",
+        "composer" => "composer",
+        _ => "address",
     };
+    let surface = form_surface(config.extra("appearance"));
+    let inner_appearance = (surface != FieldAppearance::Inset).then_some(surface);
+    let radius = config.radius;
     let address_empty = address().trim().is_empty();
     let note_empty = note().trim().is_empty();
+    let (intro_title, intro_copy, field_label, field_hint) = match composition {
+        "search" => (
+            "Search without losing context",
+            "Pair an organic icon disk with scope indicators around one field.",
+            "Search workspace",
+            "Filter notes, tags, or commands across the workspace.",
+        ),
+        "composer" => (
+            "The action belongs to the thought",
+            "Keep a message, its limit and its next action together.",
+            "Message",
+            "240 characters. This example sends nothing outside the page.",
+        ),
+        _ => (
+            "One address, one place",
+            "An uneditable prefix and a clear save action frame your entry.",
+            "Workspace address",
+            "Only edit the part after notes /.",
+        ),
+    };
+    let status_text = if !receipt().is_empty() {
+        receipt()
+    } else if composition == "search" {
+        if search().trim().is_empty() {
+            "Changes are local to this example.".to_string()
+        } else {
+            format!("Filtering for \"{}\".", search())
+        }
+    } else {
+        "Changes are local to this example.".to_string()
+    };
 
     rsx! {
-        div { style: wrap_style,
-            match config.variant.as_str() {
-                "search" => rsx! {
-                    InputSearch {
-                        InputSearchDisk {
-                            Icon { icon: icons::SEARCH, size: IconSize::Sm }
-                        }
-                        InputWrapper {
-                            appearance,
-                            radius,
-                            InputControl {
-                                aria_label: "Search workspace",
-                                placeholder: "Search workspace",
-                                value: search,
-                                oninput: move |e: FormEvent| search.set(e.value()),
-                            }
-                        }
-                        if !compact {
-                            InputSearchScope {
-                                Badge { "All" }
-                                Badge { variant: BadgeVariant::Dashed, "⌘K" }
-                            }
+        form {
+            class: "v-form-example",
+            "data-form-example": "input-group",
+            "data-composition": composition,
+            onsubmit: move |event: FormEvent| {
+                event.prevent_default();
+                match composition {
+                    "search" => {
+                        let q = search();
+                        if !q.trim().is_empty() {
+                            receipt.set(format!("Searching locally for \"{q}\"."));
                         }
                     }
-                    if !compact {
-                        p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                            if search().trim().is_empty() {
-                                "Filter notes, tags, or commands across the workspace."
-                            } else {
-                                "Filtering for \"{search}\""
+                    "composer" => {
+                        let msg = note();
+                        if !msg.trim().is_empty() {
+                            receipt.set(format!("Message kept locally: {msg}"));
+                        }
+                    }
+                    _ => {
+                        let addr = address();
+                        if !addr.trim().is_empty() {
+                            receipt.set(format!("Saved notes / {addr} in this example."));
+                        }
+                    }
+                }
+            },
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_copy}" }
+                }
+            }
+            Field {
+                appearance: Some(surface),
+                radius,
+                FieldLabel { "{field_label}" }
+                match composition {
+                    "search" => rsx! {
+                        InputSearch {
+                            InputSearchDisk {
+                                Icon { icon: icons::SEARCH, size: IconSize::Sm }
+                            }
+                            InputWrapper {
+                                appearance: inner_appearance,
+                                FieldControl {
+                                    r#as: move |slot: Slot| rsx! {
+                                        InputControl {
+                                            placeholder: "Search workspace",
+                                            value: search,
+                                            oninput: move |e: FormEvent| {
+                                                search.set(e.value());
+                                                receipt.set(String::new());
+                                            },
+                                            attributes: slot.attributes,
+                                        }
+                                    },
+                                }
+                            }
+                            if !compact {
+                                InputSearchScope {
+                                    Badge { "All" }
+                                    Badge { variant: BadgeVariant::Dashed, "⌘K" }
+                                }
                             }
                         }
-                    }
-                },
-                "composer" => rsx! {
-                    InputGroup {
-                        appearance,
-                        radius,
-                        InputGroupTextarea {
-                            aria_label: "Instruction draft",
-                            rows: 3,
-                            placeholder: "Describe what to watch for…",
-                            value: note,
-                            oninput: move |e: FormEvent| {
-                                note.set(e.value());
-                                note_sent.set(false);
-                            },
-                        }
-                        InputGroupButton {
-                            disabled: note_empty,
-                            variant: ButtonVariant::Accent,
-                            onclick: move |_| note_sent.set(true),
-                            "Add"
-                        }
-                    }
-                    if !compact {
-                        p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                            if note_sent() {
-                                "Instruction added locally."
-                            } else {
-                                "{note().chars().count()} characters in draft."
+                    },
+                    "composer" => rsx! {
+                        InputGroup {
+                            appearance: inner_appearance,
+                            TextareaScrollArea {
+                                FieldControl {
+                                    r#as: move |slot: Slot| rsx! {
+                                        InputGroupTextarea {
+                                            rows: 3,
+                                            maxlength: 240,
+                                            placeholder: "Describe what to watch for…",
+                                            value: note,
+                                            oninput: move |e: FormEvent| {
+                                                note.set(e.value());
+                                                receipt.set(String::new());
+                                            },
+                                            attributes: slot.attributes,
+                                        }
+                                    },
+                                }
                             }
-                        }
-                    }
-                },
-                _ => rsx! {
-                    InputGroup {
-                        appearance,
-                        radius,
-                        InputGroupAddon {
-                            InputGroupText { "notes /" }
-                        }
-                        InputGroupInput {
-                            aria_label: "Workspace address",
-                            value: address,
-                            oninput: move |e: FormEvent| address.set(e.value()),
-                        }
-                        InputGroupAddon {
+                            TextareaCount {
+                                value: note(),
+                                max_length: 240,
+                            }
                             InputGroupButton {
+                                "data-stable-hit": "",
+                                r#type: ButtonType::Submit,
+                                disabled: note_empty,
+                                variant: ButtonVariant::Accent,
+                                aria_label: "Send message",
+                                "Send"
+                                Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                            }
+                        }
+                    },
+                    _ => rsx! {
+                        InputGroup {
+                            appearance: inner_appearance,
+                            InputGroupAddon {
+                                InputGroupText { "notes /" }
+                            }
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    InputGroupInput {
+                                        value: address,
+                                        oninput: move |e: FormEvent| {
+                                            address.set(e.value());
+                                            receipt.set(String::new());
+                                        },
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
+                            InputGroupButton {
+                                "data-stable-hit": "",
+                                r#type: ButtonType::Submit,
                                 disabled: address_empty,
-                                onclick: move |_| saved.set(address()),
+                                aria_label: "Save address",
                                 "Save"
+                                Icon { icon: icons::ARROW_RIGHT, size: IconSize::Sm }
                             }
                         }
-                    }
-                    if !compact {
-                        p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                            if saved().is_empty() {
-                                "Choose a short, memorable address."
-                            } else {
-                                "Saved notes / {saved}"
-                            }
-                        }
-                    }
-                },
+                    },
+                }
+                if !compact {
+                    FieldDescription { "{field_hint}" }
+                }
+            }
+            if !compact {
+                p { class: "v-form-example__status", role: "status", "{status_text}" }
             }
         }
     }
@@ -960,106 +1087,178 @@ const TEXTAREA_SCROLL_SAMPLE: &str = "Line 01 — Quiet margin notes\nLine 02 �
 
 #[component]
 fn TextareaExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut draft = use_signal(|| "A short draft ready to share.".to_string());
+    let mut draft = use_signal(|| "Leave a little room for the unexpected.".to_string());
     let mut scroll_draft = use_signal(|| TEXTAREA_SCROLL_SAMPLE.to_string());
-    let mut sent = use_signal(|| false);
+    let mut saved = use_signal(|| false);
 
-    let appearance = field_appearance(config.extra("appearance"));
+    let composition: &'static str = match config.variant.as_str() {
+        "composer" => "composer",
+        "scrollable" => "scrollable",
+        _ => "writing",
+    };
+    let surface = form_surface(config.extra("appearance"));
+    let inner_appearance = (surface != FieldAppearance::Inset).then_some(surface);
     let radius = config.radius;
-    let wrap_style = if compact {
-        "display:grid;gap:var(--s-2);width:100%;min-width:0"
-    } else {
-        "display:grid;gap:var(--s-2);width:100%;max-width:480px;min-width:0"
+    let draft_count = draft().encode_utf16().count();
+    let remaining = 240usize.saturating_sub(draft_count);
+    let allowance_pct = ((draft_count as f64 / 240.0) * 100.0).clamp(0.0, 100.0);
+    let draft_empty = draft().trim().is_empty();
+    let scroll_empty = scroll_draft().trim().is_empty();
+    let (intro_title, intro_copy) = match composition {
+        "composer" => (
+            "Write, then send it on",
+            "The draft, character count and action share one frame.",
+        ),
+        "scrollable" => (
+            "Room to keep scrolling",
+            "The organic scroll thumb stays attached while editing remains native.",
+        ),
+        _ => (
+            "A little space. A clear thought.",
+            "A visible allowance helps you finish without surprises.",
+        ),
     };
 
     rsx! {
-        div { style: wrap_style,
-            match config.variant.as_str() {
-                "composer" => rsx! {
-                    TextareaComposer {
-                        appearance,
-                        radius,
-                        Textarea {
-                            rows: 3,
-                            maxlength: 240,
-                            aria_label: "Composer draft",
-                            placeholder: "Write a reply…",
-                            style: "min-height:80px;height:80px",
-                            value: draft,
-                            oninput: move |e: FormEvent| {
-                                draft.set(e.value());
-                                sent.set(false);
-                            },
-                        }
-                        TextareaComposerBar {
-                            style: "justify-content:space-between",
-                            TextareaCount {
-                                value: draft(),
-                                max_length: 240,
+        form {
+            class: "v-form-example",
+            "data-form-example": "textarea",
+            "data-composition": composition,
+            onsubmit: move |event: FormEvent| {
+                event.prevent_default();
+                let valid = if composition == "scrollable" {
+                    !scroll_draft().trim().is_empty()
+                } else {
+                    !draft().trim().is_empty()
+                };
+                if valid {
+                    saved.set(true);
+                }
+            },
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_copy}" }
+                }
+            }
+            Field {
+                appearance: Some(surface),
+                radius,
+                FieldLabel { "Note for later" }
+                match composition {
+                    "composer" => rsx! {
+                        TextareaComposer {
+                            appearance: Some(surface),
+                            TextareaScrollArea {
+                                FieldControl {
+                                    r#as: move |slot: Slot| rsx! {
+                                        Textarea {
+                                            rows: 4,
+                                            maxlength: 240,
+                                            placeholder: "Write a reply…",
+                                            value: draft,
+                                            oninput: move |e: FormEvent| {
+                                                draft.set(e.value());
+                                                saved.set(false);
+                                            },
+                                            attributes: slot.attributes,
+                                        }
+                                    },
+                                }
                             }
-                            Button {
-                                size: ButtonSize::Sm,
-                                variant: ButtonVariant::Accent,
-                                disabled: draft().trim().is_empty(),
-                                onclick: move |_| sent.set(true),
-                                "Send"
+                            TextareaComposerBar {
+                                TextareaCount {
+                                    value: draft(),
+                                    max_length: 240,
+                                }
+                                Button {
+                                    "data-stable-hit": "",
+                                    size: ButtonSize::Sm,
+                                    r#type: ButtonType::Submit,
+                                    disabled: draft_empty,
+                                    "Keep note"
+                                    Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                }
                             }
                         }
-                    }
-                    if !compact && sent() {
-                        p { role: "status", style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                            "Draft sent locally."
+                    },
+                    "scrollable" => rsx! {
+                        TextareaScrollArea {
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    Textarea {
+                                        appearance: inner_appearance,
+                                        style: "min-height:112px;height:112px",
+                                        value: scroll_draft,
+                                        oninput: move |e: FormEvent| {
+                                            scroll_draft.set(e.value());
+                                            saved.set(false);
+                                        },
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
                         }
-                    }
-                },
-                "scrollable" => rsx! {
-                    TextareaScrollArea {
-                        Textarea {
-                            appearance,
-                            radius,
-                            aria_label: "Scrollable notes",
-                            style: "min-height:112px;height:112px",
-                            value: scroll_draft,
-                            oninput: move |e: FormEvent| scroll_draft.set(e.value()),
+                    },
+                    _ => rsx! {
+                        TextareaScrollArea {
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    Textarea {
+                                        appearance: inner_appearance,
+                                        rows: 4,
+                                        maxlength: 240,
+                                        placeholder: "Write a thought…",
+                                        value: draft,
+                                        oninput: move |e: FormEvent| {
+                                            draft.set(e.value());
+                                            saved.set(false);
+                                        },
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
                         }
-                    }
-                    if !compact {
-                        p { style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
+                    },
+                }
+                if !compact {
+                    FieldDescription {
+                        if composition == "writing" {
+                            "{remaining} characters left. Keep the part that matters most."
+                        } else if composition == "scrollable" {
                             "Scroll vertically to inspect the organic scroll thumb while keeping native editing."
+                        } else {
+                            "Resize from the lower corner. Only stored in this example."
                         }
                     }
-                },
-                _ => rsx! {
-                    Textarea {
-                        appearance,
-                        radius,
-                        rows: 3,
-                        maxlength: 240,
-                        aria_label: "Notes",
-                        placeholder: "Write a thought…",
-                        style: "min-height:84px;height:84px",
-                        value: draft,
-                        oninput: move |e: FormEvent| {
-                            draft.set(e.value());
-                            sent.set(false);
-                        },
+                }
+            }
+            if !compact && composition == "writing" {
+                div { class: "v-form-example__allowance", "aria-hidden": "true",
+                    span { style: "width:{allowance_pct:.1}%" }
+                }
+            }
+            if !compact && composition != "composer" {
+                div { class: "v-form-example__footer",
+                    if composition == "scrollable" {
+                        TextareaCount { value: scroll_draft() }
+                    } else {
+                        TextareaCount { value: draft(), max_length: 240 }
                     }
-                    if !compact {
-                        div { style: "display:flex;align-items:center;justify-content:space-between;gap:var(--s-3)",
-                            TextareaCount {
-                                value: draft(),
-                                max_length: 240,
-                            }
-                            Button {
-                                size: ButtonSize::Sm,
-                                variant: ButtonVariant::Secondary,
-                                disabled: draft().trim().is_empty(),
-                                onclick: move |_| sent.set(true),
-                                if sent() { "Saved" } else { "Save draft" }
-                            }
-                        }
+                    Button {
+                        "data-stable-hit": "",
+                        size: ButtonSize::Sm,
+                        r#type: ButtonType::Submit,
+                        disabled: if composition == "scrollable" { scroll_empty } else { draft_empty },
+                        "Keep note"
+                        Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
                     }
-                },
+                }
+            }
+            if !compact {
+                p { class: "v-form-example__status", role: "status",
+                    if saved() { "Kept in this example." }
+                }
             }
         }
     }
@@ -1309,85 +1508,118 @@ fn checkbox_code(config: &PreviewConfig) -> String {
 
 #[component]
 fn FieldExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut slug = use_signal(|| {
-        if config.variant == "invalid" {
-            "Ariadyne Docs!".to_string()
+    let variant_invalid = config.variant == "invalid";
+    let mut name = use_signal(|| {
+        if variant_invalid {
+            "ab".to_string()
         } else {
-            "ariadyne-docs".to_string()
+            "Personal space".to_string()
         }
     });
+    let mut checked = use_signal(|| variant_invalid);
     let mut email = use_signal(|| "ada@example.com".to_string());
 
-    let is_invalid = config.variant == "invalid";
-    let variant = if is_invalid {
+    use_effect(use_reactive((&variant_invalid,), move |(invalid_mode,)| {
+        name.set(if invalid_mode {
+            "ab".to_string()
+        } else {
+            "Personal space".to_string()
+        });
+        checked.set(invalid_mode);
+    }));
+
+    let layout = match config.extra("secondary") {
+        "inline" => FieldLayout::Inline,
+        "integrated" => FieldLayout::Integrated,
+        _ => FieldLayout::Stacked,
+    };
+    let surface = field_appearance(config.extra("appearance")).unwrap_or({
+        if layout == FieldLayout::Integrated {
+            FieldAppearance::Inset
+        } else {
+            FieldAppearance::Contour
+        }
+    });
+    let inner_appearance = (surface != FieldAppearance::Inset).then_some(surface);
+    let radius = config.radius;
+    let is_invalid = checked() && name().trim().chars().count() < 3;
+    let field_variant = if is_invalid {
         FieldVariant::Invalid
     } else {
         FieldVariant::Default
     };
-    let appearance = field_appearance(config.extra("appearance"));
-    let layout = match config.extra("secondary") {
-        "inline" => Some(FieldLayout::Inline),
-        "integrated" => Some(FieldLayout::Integrated),
-        _ => Some(FieldLayout::Stacked),
-    };
-    let radius = config.radius;
-
-    let input_style: &'static str = if appearance.is_some() {
-        "width:100%;height:32px;padding:0 var(--s-2);border:0;background:transparent;color:var(--v-text);font-size:var(--fs-control)"
-    } else {
-        "width:100%;height:34px;padding:0 var(--s-3);border:1px solid var(--v-edge);border-radius:var(--v-control-radius,var(--r-pill));background:var(--v-beige);color:var(--v-text);font-size:var(--fs-control)"
-    };
-    let wrap_style = if compact {
-        "width:100%;min-width:0"
-    } else {
-        "display:grid;gap:var(--s-5);width:100%;max-width:460px;min-width:0"
-    };
 
     rsx! {
-        div { style: wrap_style,
+        form {
+            class: "v-form-example",
+            "data-form-example": "field",
+            novalidate: true,
+            onsubmit: move |event: FormEvent| {
+                event.prevent_default();
+                checked.set(true);
+            },
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "Give the field a voice" }
+                    p { "Input is the entry. Field connects its label, instructions and feedback." }
+                    p { "Try a two-letter name to see validation without losing your draft." }
+                }
+            }
             Field {
-                variant,
+                variant: field_variant,
                 invalid: is_invalid,
-                appearance,
-                layout,
+                appearance: Some(surface),
+                layout: Some(layout),
                 radius,
-                FieldLabel { "Project slug" }
+                FieldLabel { "Workspace name" }
                 FieldControl {
                     r#as: move |slot: Slot| rsx! {
-                        input {
-                            r#type: "text",
-                            class: "v-input",
-                            placeholder: "ariadyne-docs",
-                            style: input_style,
-                            value: slug(),
-                            oninput: move |e: FormEvent| slug.set(e.value()),
-                            ..slot.attributes,
+                        Input {
+                            appearance: inner_appearance,
+                            name: "workspace",
+                            minlength: 3,
+                            required: true,
+                            value: name,
+                            oninput: move |e: FormEvent| {
+                                name.set(e.value());
+                                checked.set(false);
+                            },
+                            attributes: slot.attributes,
                         }
                     },
                 }
-                FieldDescription { "Lowercase letters, numbers, and hyphens only." }
+                FieldDescription { "Choose a name with at least three characters." }
                 if is_invalid {
-                    FieldError { "Remove spaces and punctuation." }
+                    FieldError { "Use at least three characters, then try again." }
                 }
             }
             if !compact {
+                div { class: "v-form-example__footer",
+                    Button {
+                        r#type: ButtonType::Submit,
+                        size: ButtonSize::Sm,
+                        "Check name"
+                    }
+                    p { class: "v-form-example__status", role: "status",
+                        if checked() && !is_invalid { "This name is ready." }
+                    }
+                }
                 FieldSet { style: "gap:var(--s-3)",
                     FieldLegend { "Contact" }
                     FieldGroup {
                         Field {
-                            appearance,
+                            appearance: Some(surface),
                             radius,
                             FieldLabel { "Notification email" }
                             FieldControl {
                                 r#as: move |slot: Slot| rsx! {
-                                    input {
+                                    Input {
                                         r#type: "email",
-                                        class: "v-input",
+                                        appearance: inner_appearance,
                                         placeholder: "ada@example.com",
-                                        style: input_style,
-                                        value: email(),
+                                        value: email,
                                         oninput: move |e: FormEvent| email.set(e.value()),
-                                        ..slot.attributes,
+                                        attributes: slot.attributes,
                                     }
                                 },
                             }
@@ -1433,7 +1665,7 @@ fn field_code(config: &PreviewConfig) -> String {
 fn LabelExample(config: PreviewConfig, compact: bool) -> Element {
     let input_id = use_next_id("docs-label-input");
     let help_id = format!("{input_id}-help");
-    let mut name = use_signal(|| "Editorial notes".to_string());
+    let mut name = use_signal(|| "Personal space".to_string());
 
     let size = match config.size.as_str() {
         "sm" => LabelSize::Sm,
@@ -1449,49 +1681,71 @@ fn LabelExample(config: PreviewConfig, compact: bool) -> Element {
 
     if is_stats {
         return rsx! {
-            Stats {
-                Stat { variant: stat_variant,
-                    span { "Latency" }
-                    b { "12" span { class: "u", "ms" } }
-                }
-                Stat { variant: stat_variant,
-                    span { "Requests" }
-                    b { "4,210" }
-                }
+            div { class: "v-form-example", "data-form-example": "label",
                 if !compact {
-                    Stat { variant: stat_variant, class: "-dashed", style: "--wm:var(--v-pink)",
-                        span { "Target" }
-                        b { "99.9%" }
+                    div { class: "v-form-example__intro",
+                        strong { "Named values without a field" }
+                        p { "Use Stats and Stat for concise metric pairs when no control is involved." }
+                    }
+                }
+                Stats {
+                    Stat { variant: stat_variant,
+                        span { "Latency" }
+                        b { "12" span { class: "u", "ms" } }
+                    }
+                    Stat { variant: stat_variant,
+                        span { "Requests" }
+                        b { "4,210" }
+                    }
+                    if !compact {
+                        Stat { variant: stat_variant, class: "-dashed", style: "--wm:var(--v-pink)",
+                            span { "Target" }
+                            b { "99.9%" }
+                        }
                     }
                 }
             }
         };
     }
 
+    let badge_text = match semantics {
+        "required" => "Required",
+        "optional" => "Optional",
+        "underline" => "Rule below",
+        _ => "Help below",
+    };
+
     rsx! {
-        div { style: "display:grid;gap:var(--s-2);width:100%;max-width:340px",
-            Label {
-                size,
-                r#for: input_id.clone(),
-                match semantics {
-                    "required" => "Display name *",
-                    "optional" => "Display name (optional)",
-                    _ => "Display name",
+        div { class: "v-form-example", "data-form-example": "label",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "A name is part of the interface" }
+                    p { "Click the label to focus its entry. Requirements and help stay visible." }
                 }
+            }
+            div { class: "v-form-example__label-row",
+                Label {
+                    size,
+                    r#for: input_id.clone(),
+                    "Workspace name"
+                }
+                span { "{badge_text}" }
             }
             Input {
                 id: input_id,
+                appearance: Some(FieldAppearance::Contour),
+                name: "workspace",
                 required: semantics == "required",
                 aria_describedby: help_id.clone(),
                 value: name,
                 oninput: move |e: FormEvent| name.set(e.value()),
             }
             if !compact {
-                p { id: help_id, style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
+                p { id: help_id, class: "v-form-example__hint",
                     match semantics {
-                        "required" => "Native required attribute sits on the input, not the label.",
-                        "optional" => "Click the label above to focus the paired input.",
-                        _ => "Shown in workspace headers. Click the label to focus.",
+                        "required" => "A name is needed to create a workspace.",
+                        "optional" => "Leave this blank to use your account name.",
+                        _ => "Choose a short, recognisable name. You can change it later.",
                     }
                 }
             }
@@ -1542,43 +1796,109 @@ fn label_code(config: &PreviewConfig) -> String {
 
 /* ---------- 8. NativeSelect ---------- */
 
+fn paper_stock_label(value: &str) -> &'static str {
+    match value {
+        "cream" => "Cream cotton",
+        "slate" => "Slate rag",
+        "mist" => "Mist (sold out)",
+        _ => "Berry tint",
+    }
+}
+
 #[component]
 fn NativeSelectExample(config: PreviewConfig, compact: bool) -> Element {
+    let id = use_next_id("docs-native-select");
+    let help_id = format!("{id}-help");
     let mut selected = use_signal(|| "berry".to_string());
+    let mut receipt = use_signal(String::new);
     let variant = match config.variant.as_str() {
         "ink" => NativeSelectVariant::Ink,
         _ => NativeSelectVariant::Default,
     };
-    let appearance = field_appearance(config.extra("appearance"));
+    let explicit_appearance = field_appearance(config.extra("appearance"));
+    let appearance = if variant == NativeSelectVariant::Ink && explicit_appearance.is_none() {
+        None
+    } else {
+        Some(explicit_appearance.unwrap_or(FieldAppearance::Contour))
+    };
     let radius = config.radius;
     let listbox_size = if config.extra("secondary") == "listbox" {
-        Some(3u32)
+        Some(4u32)
     } else {
         None
     };
+    let (intro_title, intro_copy) = if listbox_size.is_some() {
+        (
+            "All choices, already in view",
+            "A native listbox keeps the alternatives visible without opening a menu.",
+        )
+    } else {
+        (
+            "Native, with a familiar home",
+            "Your browser opens the menu. Your form keeps its native behavior.",
+        )
+    };
+    let current_label = paper_stock_label(&selected());
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-2);justify-items:start;width:100%;max-width:300px",
-            NativeSelect {
-                variant,
-                appearance,
-                radius,
-                size: listbox_size,
-                aria_label: "Paper stock",
-                value: selected(),
-                onchange: move |e: FormEvent| selected.set(e.value()),
-                NativeSelectOptGroup { label: "Warm",
-                    NativeSelectOption { value: "cream", selected: selected() == "cream", "Cream cotton" }
-                    NativeSelectOption { value: "berry", selected: selected() == "berry", "Berry tint" }
+        div { class: "v-form-example", "data-form-example": "native-select",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_copy}" }
                 }
-                NativeSelectOptGroup { label: "Cool",
-                    NativeSelectOption { value: "slate", selected: selected() == "slate", "Slate rag" }
-                    NativeSelectOption { value: "mist", disabled: true, "Mist (sold out)" }
+            }
+            div {
+                class: (!compact && listbox_size.is_none()).then_some("v-form-example__selection-action"),
+                div { style: "display:grid;gap:8px;min-width:0",
+                    Label { r#for: id.clone(), "Paper stock" }
+                    NativeSelect {
+                        id,
+                        name: "paper-stock",
+                        variant,
+                        appearance,
+                        radius,
+                        size: listbox_size,
+                        aria_describedby: help_id.clone(),
+                        value: selected(),
+                        onchange: move |e: FormEvent| {
+                            selected.set(e.value());
+                            receipt.set(String::new());
+                        },
+                        NativeSelectOptGroup { label: "Warm",
+                            NativeSelectOption { value: "cream", selected: selected() == "cream", "Cream cotton" }
+                            NativeSelectOption { value: "berry", selected: selected() == "berry", "Berry tint" }
+                        }
+                        NativeSelectOptGroup { label: "Cool",
+                            NativeSelectOption { value: "slate", selected: selected() == "slate", "Slate rag" }
+                            NativeSelectOption { value: "mist", disabled: true, "Mist (sold out)" }
+                        }
+                    }
+                }
+                if !compact && listbox_size.is_none() {
+                    Button {
+                        "data-stable-hit": "",
+                        radius,
+                        aria_label: "Apply paper stock",
+                        onclick: move |_| {
+                            let label = paper_stock_label(&selected());
+                            receipt.set(format!("Applied locally: {label}."));
+                        },
+                        "Apply"
+                        Icon { icon: icons::CHECK, size: IconSize::Sm }
+                    }
                 }
             }
             if !compact {
-                p { style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "Selected value: {selected}"
+                p { id: help_id, class: "v-form-example__hint",
+                    "Native menus and listbox scrollbars follow the browser and operating system."
+                }
+                p { role: "status", class: "v-form-example__status",
+                    if receipt().is_empty() {
+                        "Selected: {current_label}."
+                    } else {
+                        "{receipt}"
+                    }
                 }
             }
         }
@@ -1609,22 +1929,45 @@ fn native_select_code(config: &PreviewConfig) -> String {
 
 /* ---------- 9. NumberInput ---------- */
 
+fn format_contribution_status(value: Option<f64>, tone: &str) -> String {
+    match value {
+        None => "No contribution entered.".to_string(),
+        Some(v) => match tone {
+            "plain" => {
+                if v.fract() == 0.0 {
+                    format!("Contribution set to {v:.0}.")
+                } else {
+                    format!("Contribution set to {v:.2}.")
+                }
+            }
+            "decimal-de" => {
+                let text = format!("{v:.2}").replace('.', ",");
+                format!("Contribution set to {text}.")
+            }
+            _ => format!("Contribution set to ${v:.2}."),
+        },
+    }
+}
+
 #[component]
 fn NumberInputExample(config: PreviewConfig, compact: bool) -> Element {
+    let id = use_next_id("docs-number-input");
+    let help_id = format!("{id}-help");
     let mut amount = use_signal(|| Some(24.5f64));
     let presentation = match config.variant.as_str() {
         "quantity" => NumberInputPresentation::Quantity,
         "scrub" => NumberInputPresentation::Scrub,
         _ => NumberInputPresentation::Stepper,
     };
-    let appearance = field_appearance(config.extra("appearance"));
+    let surface = form_surface(config.extra("appearance"));
     let radius = config.radius;
     let treatment = match config.extra("secondary") {
         "count" => AnimatedNumberTreatment::Count,
         "steps" => AnimatedNumberTreatment::Steps,
         _ => AnimatedNumberTreatment::Roll,
     };
-    let (locale, format) = match config.extra("tone") {
+    let tone = config.extra("tone");
+    let (locale, format) = match tone {
         "plain" => ("en-US", None),
         "decimal-de" => (
             "de-DE",
@@ -1642,17 +1985,41 @@ fn NumberInputExample(config: PreviewConfig, compact: bool) -> Element {
             }),
         ),
     };
+    let help_text = match presentation {
+        NumberInputPresentation::Scrub => {
+            "Drag the measuring strip left or right; each notch adds fifty cents. Click the value to type, or use the arrow keys."
+        }
+        NumberInputPresentation::Quantity => {
+            "A larger readout with stacked controls. Type an exact amount or add fifty cents at a time."
+        }
+        NumberInputPresentation::Stepper => {
+            "Type an amount, or adjust it by fifty cents with the buttons and arrow keys."
+        }
+    };
+    let status_text = format_contribution_status(amount(), tone);
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:340px;min-width:0",
+        div { class: "v-adjustment-example",
+            if !compact {
+                div { class: "v-adjustment-example__heading",
+                    span { class: "v-adjustment-example__stamp", "aria-hidden": "true", "№" }
+                    div {
+                        label { r#for: id.clone(), "Weekly contribution" }
+                        p { "A little more, a little less." }
+                    }
+                }
+            }
             NumberInput {
+                id,
+                name: "contribution",
                 presentation,
-                appearance,
+                appearance: Some(surface),
                 radius,
                 treatment,
                 locale,
                 format,
-                aria_label: "Budget amount",
+                aria_label: compact.then_some("Weekly contribution"),
+                aria_describedby: (!compact).then_some(help_id.clone()),
                 value: amount,
                 on_value_change: move |next| amount.set(next),
                 min: 0.0,
@@ -1660,29 +2027,20 @@ fn NumberInputExample(config: PreviewConfig, compact: bool) -> Element {
                 step: 0.5,
             }
             if !compact {
-                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center",
+                p { class: "v-adjustment-example__help", id: help_id, "{help_text}" }
+                div { class: "v-adjustment-example__footer",
                     Button {
-                        size: ButtonSize::Sm,
                         variant: ButtonVariant::Secondary,
-                        onclick: move |_| {
-                            let next = amount().unwrap_or(0.0) + 5.0;
-                            amount.set(Some(next.min(500.0)));
-                        },
-                        "+5"
-                    }
-                    Button {
-                        size: ButtonSize::Sm,
-                        variant: ButtonVariant::Ghost,
                         onclick: move |_| amount.set(Some(24.5)),
-                        "Reset"
+                        "Reset amount"
                     }
                     Button {
-                        size: ButtonSize::Sm,
                         variant: ButtonVariant::Ghost,
                         onclick: move |_| amount.set(None),
-                        "Clear"
+                        "Clear amount"
                     }
                 }
+                p { class: "v-adjustment-example__status", role: "status", "{status_text}" }
             }
         }
     }
@@ -1753,41 +2111,93 @@ fn MultiSelectExample(config: PreviewConfig, compact: bool) -> Element {
             "archive".to_string(),
         ]
     });
+    let mut receipt = use_signal(String::new);
     let presentation = match config.variant.as_str() {
         "summary" => MultiSelectPresentation::Summary,
         "checklist" => MultiSelectPresentation::Checklist,
         _ => MultiSelectPresentation::Tokens,
     };
-    let appearance = field_appearance(config.extra("appearance"));
+    let surface = form_surface(config.extra("appearance"));
     let radius = config.radius;
     let adornment = if config.extra("secondary") == "none" {
         ItemAdornmentValue::None
     } else {
         ItemAdornmentValue::Auto
     };
-    let wrap_style = if compact {
-        "width:100%;min-width:0"
-    } else {
-        "display:grid;gap:var(--s-2);width:100%;max-width:440px;min-width:0"
+    let (intro_title, intro_copy) = match presentation {
+        MultiSelectPresentation::Summary => (
+            "A selection without the sprawl",
+            "Chosen names stay compact; open the summary to edit the full collection.",
+        ),
+        MultiSelectPresentation::Checklist => (
+            "See the list. Shape your selection.",
+            "Search and compare in place. No popup between you and the choices.",
+        ),
+        MultiSelectPresentation::Tokens => (
+            "Collect the places that matter",
+            "Add workspaces, then remove one directly from its token.",
+        ),
     };
 
     rsx! {
-        div { style: wrap_style,
+        div { class: "v-form-example", "data-form-example": "multi-select",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_copy}" }
+                }
+            }
             MultiSelect {
                 label: "Workspaces",
                 name: "workspaces",
                 presentation,
-                appearance,
+                appearance: Some(surface),
                 radius,
                 adornment,
                 options: multi_select_options(),
                 value: selected,
-                on_value_change: move |next| selected.set(next),
-                description: if compact { None } else { Some("Archive is locked; active choices stay synced across views.".to_string()) },
+                on_value_change: move |next| {
+                    selected.set(next);
+                    receipt.set(String::new());
+                },
+                description: if compact { None } else { Some("Choose any number. Archived workspaces cannot be added.".to_string()) },
+                no_results_message: "No matching workspaces.",
             }
             if !compact {
-                p { style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "{selected().len()} selected"
+                div { class: "v-form-example__footer",
+                    Button {
+                        "data-stable-hit": "",
+                        variant: ButtonVariant::Secondary,
+                        radius,
+                        onclick: move |_| {
+                            let opts = multi_select_options();
+                            let values = selected();
+                            if values.is_empty() {
+                                receipt.set("Saved locally: no workspaces selected.".to_string());
+                            } else {
+                                let names = values
+                                    .iter()
+                                    .map(|value| {
+                                        opts.iter()
+                                            .find(|item| item.value == *value)
+                                            .map(|item| item.label.as_str())
+                                            .unwrap_or(value.as_str())
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                receipt.set(format!("Saved locally: {names}."));
+                            }
+                        },
+                        "Save selection"
+                        Icon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                    }
+                }
+                p { role: "status", class: "v-form-example__status",
+                    if receipt().is_empty() {
+                        "{selected().len()} selected — changes stay in this example until you save."
+                    } else {
+                        "{receipt}"
+                    }
                 }
             }
         }
@@ -1860,7 +2270,7 @@ fn wheel_items() -> Vec<OptionWheelItem> {
 
 #[component]
 fn OptionWheelExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut selected = use_signal(|| 1isize);
+    let mut selected = use_signal(|| 0isize);
     let items = use_hook(wheel_items);
     let presentation = match config.variant.as_str() {
         "reel" => OptionWheelPresentation::Reel,
@@ -1872,13 +2282,9 @@ fn OptionWheelExample(config: PreviewConfig, compact: bool) -> Element {
     } else {
         OptionWheelSide::Left
     };
-    let active_label = items
-        .get(usize::try_from(selected()).unwrap_or(0))
-        .map(|item| item.label.as_str())
-        .unwrap_or("None");
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;min-width:0",
+        div { class: "v-wheel-example",
             OptionWheel {
                 items: items.clone(),
                 presentation,
@@ -1887,8 +2293,8 @@ fn OptionWheelExample(config: PreviewConfig, compact: bool) -> Element {
                 on_selection_change: move |next| selected.set(next as isize),
             }
             if !compact {
-                p { style: "margin:0;text-align:center;font-size:var(--fs-meta);color:var(--v-text-2)",
-                    "Selected direction: {active_label}"
+                p {
+                    "Scroll to explore · Arrow keys to choose · The page scrolls again at either end."
                 }
             }
         }

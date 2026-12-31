@@ -8,18 +8,18 @@ use ariadyne_ui::{
     Slot,
     ui::{
         Alert, AlertActions, AlertBody, AlertClose, AlertDescription, AlertIcon, AlertKicker,
-        AlertPresentation, AlertTitle, AlertVariant, Align, AsyncContent, AsyncRow, Badge,
-        BadgeAppearance, BadgeIndicator, BadgeSize, BadgeVariant, Button, ButtonSize,
-        ButtonVariant, Card, CardAction, CardAppearance, CardContent, CardCover, CardDescription,
-        CardFooter, CardHeader, CardSize, CardTitle, CardVariant, Collapsible,
-        CollapsibleAppearance, CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty,
-        EmptyDescription, EmptyState, EmptyStateDescription, EmptyStateTitle, EmptyStateVariant,
-        EmptyTitle, Icon, IconData, IconSize, ItemAdornment, ItemAdornmentConfig,
+        AlertPresentation, AlertTitle, AlertVariant, Align, AsyncContent, Badge, BadgeAppearance,
+        BadgeIndicator, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Card,
+        CardAction, CardAppearance, CardContent, CardCover, CardDescription, CardFooter,
+        CardHeader, CardSize, CardTitle, CardVariant, Collapsible, CollapsibleAppearance,
+        CollapsibleContent, CollapsibleTrigger, ControlRadius, Empty, EmptyDescription, EmptyState,
+        EmptyStateDescription, EmptyStateTitle, EmptyStateVariant, EmptyTitle, Field, FieldControl,
+        FieldLabel, Icon, IconData, IconSize, Input, ItemAdornment, ItemAdornmentConfig,
         ItemAdornmentSize, ItemAdornmentValue, Padding, Popover, PopoverAnchor, PopoverClose,
         PopoverContent, PopoverPortal, PopoverTrigger, Progress, ProgressAppearance,
-        ProgressIndicator, ProgressSize, ProgressVariant, Quiet, Side, SignatureShape, Skeleton,
-        SkeletonEffect, SkeletonGroup, SkeletonVariant, Spinner, SpinnerAppearance, SpinnerVariant,
-        icons,
+        ProgressIndicator, ProgressSize, ProgressVariant, ShapeArtwork, ShapeArtworkTone, Side,
+        SignatureShape, Skeleton, SkeletonEffect, SkeletonGroup, SkeletonVariant, Spinner,
+        SpinnerAppearance, SpinnerVariant, icons,
     },
 };
 use dioxus::prelude::*;
@@ -535,8 +535,7 @@ fn alert_variant_code(value: &str) -> &'static str {
 
 fn alert_icon_for(variant: AlertVariant) -> IconData {
     match variant {
-        AlertVariant::Default => icons::BELL,
-        AlertVariant::Info => icons::INFO,
+        AlertVariant::Default | AlertVariant::Info => icons::INFO,
         AlertVariant::Ok => icons::CHECK,
         AlertVariant::Warn => icons::TRIANGLE_ALERT,
         AlertVariant::Danger => icons::OCTAGON_ALERT,
@@ -544,12 +543,11 @@ fn alert_icon_for(variant: AlertVariant) -> IconData {
     }
 }
 
-fn alert_presentation_from(value: &str) -> Option<AlertPresentation> {
+fn alert_presentation_from(value: &str) -> AlertPresentation {
     match value {
-        "note" => Some(AlertPresentation::Note),
-        "banner" => Some(AlertPresentation::Banner),
-        "dispatch" => Some(AlertPresentation::Dispatch),
-        _ => None,
+        "banner" => AlertPresentation::Banner,
+        "dispatch" => AlertPresentation::Dispatch,
+        _ => AlertPresentation::Note,
     }
 }
 
@@ -971,7 +969,12 @@ fn PopoverExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn AlertExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut dismissed = use_signal(|| false);
+    let mut visible = use_signal(|| true);
+    let mut reviewed = use_signal(|| false);
+    let mut pending_focus = use_signal(|| None::<&'static str>);
+    #[cfg(target_arch = "wasm32")]
+    let mut root_el = use_signal(|| None::<web_sys::Element>);
+
     let variant = alert_variant_from(&config.tone);
     let presentation = alert_presentation_from(&config.variant);
     let icon = alert_icon_for(variant);
@@ -980,76 +983,192 @@ fn AlertExample(config: PreviewConfig, compact: bool) -> Element {
     } else {
         "status"
     };
-    let max_width = if compact { "100%" } else { "480px" };
 
-    let (kicker, title, description) = match presentation {
-        Some(AlertPresentation::Note) => (
-            Some("Note"),
-            "Quiet reminder",
-            "Local drafts stay on this device until you publish.",
+    let (kicker, title, description) = match variant {
+        AlertVariant::Default => (
+            "A small reminder",
+            "Keep a little context",
+            "A useful note has a title, a thought and a place to return to.",
         ),
-        Some(AlertPresentation::Banner) => (
-            None,
-            "Ready to share",
-            "All required sections have been reviewed.",
+        AlertVariant::Info => (
+            "For your attention",
+            "Your workspace is ready",
+            "Three local notes are available to explore. Pick up a thought where you left it.",
         ),
-        Some(AlertPresentation::Dispatch) => (
-            Some("Dispatch"),
-            "Release ready",
-            "Confirm your release notes before publishing.",
+        AlertVariant::Ok => (
+            "All in place",
+            "Three notes, safely kept",
+            "This local sample is ready to review. Nothing has been sent or shared.",
         ),
-        None => (
-            None,
-            match variant {
-                AlertVariant::Ok => "Changes saved",
-                AlertVariant::Warn => "Check contrast",
-                AlertVariant::Danger => "Action required",
-                AlertVariant::Pink => "Featured update",
-                AlertVariant::Default => "Notice",
-                AlertVariant::Info => "Heads up",
-            },
-            "Explain what happened and suggest the clearest next step.",
+        AlertVariant::Warn => (
+            "Worth remembering",
+            "Keep a second copy",
+            "Local notes stay on this device. Remember to export a copy before moving your work.",
+        ),
+        AlertVariant::Danger => (
+            "Error-message example",
+            "Give the next step a little care",
+            "A destructive action should explain what will be lost and offer a safe way back.",
+        ),
+        AlertVariant::Pink => (
+            "An open invitation",
+            "Make room for the next idea",
+            "There is a good starting point in these three notes. Follow the one that catches your attention.",
         ),
     };
 
-    rsx! {
-        div { style: "width:100%;max-width:{max_width};min-width:0",
-            if !dismissed() || compact {
-                Alert { variant, presentation, role,
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        let _ = visible();
+        let _ = reviewed();
+        if compact {
+            return;
+        }
+        if let Some(target_kind) = pending_focus.take() {
+            let selector = match target_kind {
+                "restore" => "[data-alert-restore]",
+                "panel" => "[data-alert-panel]",
+                "notes" => ".v-message-example__notes",
+                _ => return,
+            };
+            use wasm_bindgen::JsCast;
+            if let Some(el) = root_el
+                .peek()
+                .as_ref()
+                .and_then(|root| root.query_selector(selector).ok().flatten())
+                .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let opts = web_sys::FocusOptions::new();
+                opts.set_prevent_scroll(true);
+                let _ = el.focus_with_options(&opts);
+            }
+        }
+    });
+
+    if compact {
+        return rsx! {
+            div { style: "width:100%;min-width:0",
+                Alert { variant, presentation: Some(presentation), role,
                     AlertIcon {
                         Icon { icon }
                     }
                     AlertBody {
-                        if let Some(k) = kicker {
-                            AlertKicker { "{k}" }
-                        }
                         AlertTitle { "{title}" }
                         AlertDescription { "{description}" }
-                        if !compact && matches!(presentation, Some(AlertPresentation::Banner | AlertPresentation::Dispatch)) {
-                            AlertActions {
-                                Button { size: ButtonSize::Sm, variant: ButtonVariant::Outline, "Review" }
+                    }
+                }
+            }
+        };
+    }
+
+    let notes = [
+        ("01", "A question worth following"),
+        ("02", "The shape of a quieter morning"),
+        ("03", "One small thing to try"),
+    ];
+
+    rsx! {
+        div {
+            class: "v-message-example",
+            onmounted: move |event: MountedEvent| {
+                #[cfg(target_arch = "wasm32")]
+                root_el.set(event.data().downcast::<web_sys::Element>().cloned());
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = event;
+            },
+            if visible() {
+                Alert {
+                    variant,
+                    presentation: Some(presentation),
+                    role,
+                    tabindex: "-1",
+                    "data-alert-panel": "",
+                    AlertIcon {
+                        Icon { icon }
+                    }
+                    AlertBody {
+                        AlertKicker { "{kicker}" }
+                        AlertTitle { "{title}" }
+                        AlertDescription { "{description}" }
+                        AlertActions {
+                            Button {
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Outline,
+                                onclick: move |_| {
+                                    if *reviewed.peek() {
+                                        #[cfg(target_arch = "wasm32")]
+                                        {
+                                            use wasm_bindgen::JsCast;
+                                            if let Some(el) = root_el
+                                                .peek()
+                                                .as_ref()
+                                                .and_then(|root| {
+                                                    root.query_selector(".v-message-example__notes")
+                                                        .ok()
+                                                        .flatten()
+                                                })
+                                                .and_then(|node| {
+                                                    node.dyn_into::<web_sys::HtmlElement>().ok()
+                                                })
+                                            {
+                                                let opts = web_sys::FocusOptions::new();
+                                                opts.set_prevent_scroll(true);
+                                                let _ = el.focus_with_options(&opts);
+                                            }
+                                        }
+                                    } else {
+                                        pending_focus.set(Some("notes"));
+                                        reviewed.set(true);
+                                    }
+                                },
+                                "Review notes"
+                                Icon { icon: icons::ARROW_RIGHT }
                             }
                         }
                     }
-                    if !compact {
-                        AlertClose {
-                            onclick: move |_| dismissed.set(true),
-                            Icon { icon: icons::CLOSE }
-                        }
+                    AlertClose {
+                        onclick: move |_| {
+                            pending_focus.set(Some("restore"));
+                            visible.set(false);
+                        },
+                        Icon { icon: icons::CLOSE }
                     }
                 }
             } else {
-                div {
-                    style: "display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px dashed var(--v-border);border-radius:var(--r-card-sm);background:var(--v-beige-2)",
-                    span { style: "font-size:var(--fs-small);color:var(--v-text-2)", "Alert dismissed." }
+                div { class: "v-message-example__restored",
+                    p { "Message dismissed. Your notes are still here." }
                     Button {
                         variant: ButtonVariant::Secondary,
-                        size: ButtonSize::Sm,
-                        onclick: move |_| dismissed.set(false),
-                        Icon { icon: icons::REFRESH_CW, size: IconSize::Sm }
-                        "Restore alert"
+                        style: "min-height:44px",
+                        "data-alert-restore": "",
+                        onclick: move |_| {
+                            pending_focus.set(Some("panel"));
+                            visible.set(true);
+                        },
+                        "Show alert again"
+                        Icon { icon: icons::REFRESH_CW }
                     }
                 }
+            }
+            if reviewed() {
+                div {
+                    class: "v-message-example__notes",
+                    role: "region",
+                    aria_label: "Local notes",
+                    tabindex: "-1",
+                    h4 { "Three thoughts to pick up" }
+                    ul {
+                        for (num, note) in notes {
+                            li { key: "{num}",
+                                span { "{num}" }
+                                "{note}"
+                            }
+                        }
+                    }
+                }
+            }
+            p { class: "v-message-example__hint",
+                "Local message preview. Status changes the meaning; Approach changes how it sits in the page."
             }
         }
     }
@@ -1057,14 +1176,8 @@ fn AlertExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut value = use_signal(|| {
-        if config.variant == "unavailable" {
-            None::<f64>
-        } else {
-            Some(45.0_f64)
-        }
-    });
-    let mut last_value = use_signal(|| 45.0f64);
+    let mut value = use_signal(|| 45.0_f64);
+    let mut unavailable = use_signal(|| false);
 
     let size = match config.size.as_str() {
         "sm" => ProgressSize::Sm,
@@ -1079,82 +1192,194 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
     };
     let is_custom = config.variant == "custom";
     let is_unavailable_variant = config.variant == "unavailable";
+    let unknown = is_unavailable_variant || unavailable();
+    let presentation = match appearance {
+        ProgressAppearance::Orbit => "report",
+        ProgressAppearance::Segmented => "milestones",
+        _ => "inline",
+    };
+
+    let current = value().clamp(0.0, 100.0);
+    let done = (current / 5.0).floor() as i64;
+    let total = 20_i64;
+    let remaining = total - done;
+    let pct = current.round() as i64;
     let effective_value = use_memo(move || {
-        if is_unavailable_variant {
+        if is_unavailable_variant || unavailable() {
             None
         } else {
-            value()
+            Some(value().clamp(0.0, 100.0))
         }
     });
-    let pct = effective_value().unwrap_or(0.0).round() as i64;
-    let width = if compact { "100%" } else { "340px" };
+    let value_text = if unknown {
+        "Measurement unavailable".to_string()
+    } else {
+        format!("{pct}% complete; {done} of {total} sample notes indexed")
+    };
+
+    let meter = if is_custom {
+        rsx! {
+            Progress {
+                value: effective_value,
+                variant: if unknown { ProgressVariant::Unavail } else { surface },
+                size,
+                appearance,
+                aria_label: "Example progress",
+                aria_valuetext: value_text.clone(),
+                ProgressIndicator { style: "--p:{pct}%;--c:var(--v-pink)" }
+            }
+        }
+    } else {
+        rsx! {
+            Progress {
+                value: effective_value,
+                variant: if unknown { ProgressVariant::Unavail } else { surface },
+                size,
+                appearance,
+                segments: 20,
+                aria_label: "Example progress",
+                aria_valuetext: value_text,
+            }
+        }
+    };
+
+    if compact {
+        return rsx! {
+            div { style: "width:100%;max-width:320px;min-width:0;display:grid;place-items:center",
+                {meter}
+            }
+        };
+    }
+
+    let milestones = ["Gather", "Read", "Connect", "Keep"];
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:{width};justify-items:center",
-            if is_custom {
-                Progress {
-                    value: effective_value,
-                    variant: surface,
-                    size,
-                    appearance,
-                    aria_label: "Custom progress indicator",
-                    ProgressIndicator { style: "--p:{pct}%;--c:var(--v-pink)" }
+        div {
+            class: "v-progress-example",
+            "data-presentation": presentation,
+            "data-appearance": config.appearance.as_str(),
+            div { class: "v-progress-example__paper",
+                header { class: "v-progress-example__heading",
+                    span { "THE LITTLE INDEX" }
+                    span {
+                        if unknown { "Awaiting a measurement" } else { "A measured amount" }
+                    }
                 }
-            } else {
-                Progress {
-                    value: effective_value,
-                    variant: if is_unavailable_variant { ProgressVariant::Unavail } else { surface },
-                    size,
-                    appearance,
-                    segments: 8,
-                    aria_label: "Upload progress",
+                div { class: "v-progress-example__summary",
+                    div {
+                        h3 { "Putting thoughts in order." }
+                        p {
+                            if unknown {
+                                "The amount completed is unknown, not zero."
+                            } else {
+                                "{done} of {total} sample notes indexed."
+                            }
+                        }
+                    }
+                    if appearance != ProgressAppearance::Orbit {
+                        output { class: "v-progress-example__value", aria_hidden: "true",
+                            if unknown { "—" } else { "{pct}%" }
+                        }
+                    }
+                }
+                div { class: "v-progress-example__meter",
+                    {meter}
+                }
+                if presentation == "report" {
+                    div { class: "v-progress-example__totals",
+                        div {
+                            strong {
+                                if unknown { "—" } else { "{done}" }
+                            }
+                            span { "in their place" }
+                        }
+                        div {
+                            strong {
+                                if unknown { "—" } else { "{remaining}" }
+                            }
+                            span { "still to go" }
+                        }
+                    }
+                }
+                if presentation == "milestones" {
+                    ol { class: "v-progress-example__milestones",
+                        for (index, label) in milestones.iter().enumerate() {
+                            {
+                                let start = (index as f64) * 25.0;
+                                let end = ((index + 1) as f64) * 25.0;
+                                let start_i = start as i64;
+                                let end_i = end as i64;
+                                let step_num = format!("{:02}", index + 1);
+                                let (status, state_attr) = if unknown {
+                                    ("Unknown", "unknown")
+                                } else if current >= end {
+                                    ("Complete", "complete")
+                                } else if current >= start {
+                                    ("In progress", "in-progress")
+                                } else {
+                                    ("Next", "next")
+                                };
+                                rsx! {
+                                    li { key: "{label}", "data-state": state_attr,
+                                        span { class: "v-progress-example__checkpoint", aria_hidden: "true",
+                                            if status == "Complete" {
+                                                Icon { icon: icons::CHECK }
+                                            } else {
+                                                "{step_num}"
+                                            }
+                                        }
+                                        span {
+                                            strong { "{label}" }
+                                            small { "{status} · {start_i}–{end_i}%" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            if !compact {
-                div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center;justify-content:center",
-                    span { style: "font-size:var(--fs-small);color:var(--v-text-2);min-width:86px;text-align:center",
-                        if let Some(v) = effective_value() {
-                            "{v.round() as i64}% complete"
-                        } else {
-                            "Unavailable"
-                        }
+            div { class: "v-progress-example__controls",
+                div {
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Outline,
+                        disabled: unknown || pct == 0,
+                        onclick: move |_| value.set((value() - 10.0).clamp(0.0, 100.0)),
+                        "Decrease"
                     }
-                    if !is_unavailable_variant {
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: ButtonVariant::Outline,
-                            onclick: move |_| {
-                                let next = (value().unwrap_or(last_value()) - 15.0).clamp(0.0, 100.0);
-                                last_value.set(next);
-                                value.set(Some(next));
-                            },
-                            "−15"
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: ButtonVariant::Outline,
-                            onclick: move |_| {
-                                let next = (value().unwrap_or(last_value()) + 15.0).clamp(0.0, 100.0);
-                                last_value.set(next);
-                                value.set(Some(next));
-                            },
-                            "+15"
-                        }
-                        Button {
-                            size: ButtonSize::Sm,
-                            variant: ButtonVariant::Secondary,
-                            onclick: move |_| {
-                                if let Some(v) = value() {
-                                    last_value.set(v);
-                                    value.set(None);
-                                } else {
-                                    value.set(Some(last_value()));
-                                }
-                            },
-                            if value().is_some() { "Indeterminate" } else { "Restore" }
-                        }
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Secondary,
+                        disabled: unknown || pct == 100,
+                        onclick: move |_| value.set((value() + 10.0).clamp(0.0, 100.0)),
+                        "Increase"
+                    }
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        disabled: unknown,
+                        onclick: move |_| {
+                            if value().round() as i64 == 100 {
+                                value.set(0.0);
+                            } else {
+                                value.set(100.0);
+                            }
+                        },
+                        if pct == 100 { "Reset" } else { "Complete" }
                     }
                 }
+                if !is_unavailable_variant {
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        onclick: move |_| unavailable.set(!unavailable()),
+                        if unavailable() { "Restore measurement" } else { "Make unavailable" }
+                    }
+                }
+            }
+            p { class: "v-progress-example__hint",
+                "Sample data, changed by you. Track shape changes the drawing; the amount stays the same."
             }
         }
     }
@@ -1162,67 +1387,268 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn SkeletonExample(config: PreviewConfig, compact: bool) -> Element {
+    let config_paused = config.secondary == "paused";
     let mut loading = use_signal(|| Some(true));
+    let mut paused = use_signal(|| config_paused);
+    let mut title = use_signal(|| "Make room for a thoughtful beginning.".to_string());
+
+    use_effect(use_reactive(&config_paused, move |next| {
+        paused.set(next);
+    }));
+
     let is_loading = loading().unwrap_or(false);
+    let is_paused = paused();
     let effect = skeleton_effect_from(&config.appearance);
-    let paused = config.secondary == "paused";
-    let max_width = if compact { "100%" } else { "420px" };
 
-    let shape_preview = match config.variant.as_str() {
-        "pill" => {
-            rsx! { Skeleton { variant: SkeletonVariant::Pill, effect, paused, style: "width:120px;height:32px" } }
-        }
-        "card" => {
-            rsx! { Skeleton { variant: SkeletonVariant::Card, effect, paused, style: "width:100%;max-width:220px;height:84px" } }
-        }
-        "disk" => {
-            rsx! { Skeleton { variant: SkeletonVariant::Disk, effect, paused, style: "width:48px;height:48px" } }
-        }
-        "line" => {
-            rsx! { Skeleton { variant: SkeletonVariant::Line, effect, paused, style: "width:100%;max-width:220px" } }
-        }
-        "group" => rsx! {
-            SkeletonGroup { class: "v-card", style: "width:100%",
-                Skeleton { variant: SkeletonVariant::Line, effect, paused, style: "width:88%" }
-                Skeleton { variant: SkeletonVariant::Line, effect, paused, style: "width:68%" }
-                Skeleton { variant: SkeletonVariant::Line, effect, paused, style: "width:48%" }
+    if compact {
+        let shape_preview = match config.variant.as_str() {
+            "pill" => {
+                rsx! { Skeleton { variant: SkeletonVariant::Pill, effect, paused: is_paused, style: "width:120px;height:32px" } }
             }
-        },
-        _ => rsx! { Skeleton { effect, paused, style: "width:140px;height:32px" } },
-    };
-
-    rsx! {
-        div { style: "display:grid;gap:var(--s-4);width:100%;max-width:{max_width};justify-items:center",
-            if config.variant != "async" {
+            "card" => {
+                rsx! { Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, style: "width:100%;max-width:220px;height:84px" } }
+            }
+            "disk" => {
+                rsx! { Skeleton { variant: SkeletonVariant::Disk, effect, paused: is_paused, style: "width:48px;height:48px" } }
+            }
+            "line" => {
+                rsx! { Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, style: "width:100%;max-width:220px" } }
+            }
+            "group" => rsx! {
+                SkeletonGroup { class: "v-card", style: "width:100%",
+                    Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, style: "width:88%" }
+                    Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, style: "width:68%" }
+                    Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, style: "width:48%" }
+                }
+            },
+            _ => rsx! { Skeleton { effect, paused: is_paused, style: "width:140px;height:32px" } },
+        };
+        return rsx! {
+            div { style: "width:100%;min-width:0;display:grid;place-items:center",
                 {shape_preview}
             }
-            if config.variant == "async" || !compact {
-                div { style: "display:grid;gap:var(--s-3);width:100%",
-                    if !compact {
-                        div { style: "display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)",
-                            span { style: "font-size:var(--fs-small);color:var(--v-text-2)",
-                                if is_loading { "AsyncContent: loading" } else { "AsyncContent: loaded" }
+        };
+    }
+
+    let layout = match config.variant.as_str() {
+        "disk" => "profile",
+        "card" | "group" => "board",
+        _ => "article",
+    };
+
+    let heading_copy = match layout {
+        "profile" => "A person, coming into focus",
+        "board" => "Room for the next ideas",
+        _ => "A page taking shape",
+    };
+
+    let fallback = rsx! {
+        div { class: "v-loading-template", "data-layout": layout,
+            if layout == "profile" {
+                div { class: "v-loading-template__identity",
+                    Skeleton { variant: SkeletonVariant::Disk, effect, paused: is_paused, class: "v-loading-template__portrait" }
+                    SkeletonGroup {
+                        Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__name" }
+                        Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__short" }
+                    }
+                }
+                Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, class: "v-loading-template__field" }
+                div { class: "v-loading-template__stats",
+                    Skeleton { variant: SkeletonVariant::Pill, effect, paused: is_paused, class: "v-loading-template__stat" }
+                    Skeleton { variant: SkeletonVariant::Pill, effect, paused: is_paused, class: "v-loading-template__stat" }
+                }
+            } else if layout == "board" {
+                div { class: "v-loading-template__board-head",
+                    Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__name" }
+                    Skeleton { variant: SkeletonVariant::Disk, effect, paused: is_paused, class: "v-loading-template__seal" }
+                }
+                Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, class: "v-loading-template__field" }
+                div { class: "v-loading-template__tiles",
+                    for n in 0..3 {
+                        SkeletonGroup { key: "{n}", class: "v-loading-template__tile",
+                            Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, class: "v-loading-template__tile-art" }
+                            Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__short" }
+                            Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__name" }
+                        }
+                    }
+                }
+            } else {
+                div { class: "v-loading-template__article-head",
+                    Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__short" }
+                    Skeleton { variant: SkeletonVariant::Disk, effect, paused: is_paused, class: "v-loading-template__seal" }
+                }
+                Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, class: "v-loading-template__field" }
+                div { class: "v-loading-template__article-body",
+                    Skeleton { variant: SkeletonVariant::Card, effect, paused: is_paused, class: "v-loading-template__illustration" }
+                    SkeletonGroup {
+                        Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__name" }
+                        Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__name" }
+                        Skeleton { variant: SkeletonVariant::Line, effect, paused: is_paused, class: "v-loading-template__short" }
+                    }
+                }
+            }
+        }
+    };
+
+    let note_field = rsx! {
+        Field {
+            FieldLabel { "A note for later" }
+            FieldControl {
+                r#as: move |slot: Slot| rsx! {
+                    Input {
+                        value: title,
+                        oninput: move |e: FormEvent| title.set(e.value()),
+                        attributes: slot.attributes,
+                    }
+                },
+            }
+        }
+    };
+
+    let blocks = [
+        ("default", "Default", SkeletonVariant::Default),
+        ("pill", "Pill", SkeletonVariant::Pill),
+        ("card", "Card", SkeletonVariant::Card),
+        ("disk", "Disk", SkeletonVariant::Disk),
+        ("line", "Line", SkeletonVariant::Line),
+        ("skel-group", "Group", SkeletonVariant::SkelGroup),
+    ];
+
+    let board_tiles = [
+        (
+            "Notice",
+            "Keep a small detail.",
+            SignatureShape::Daisy12,
+            ShapeArtworkTone::Pink,
+        ),
+        (
+            "Connect",
+            "Follow a shared thread.",
+            SignatureShape::PebbleSoft,
+            ShapeArtworkTone::Blue,
+        ),
+        (
+            "Make",
+            "Give an idea a form.",
+            SignatureShape::CloverSoft,
+            ShapeArtworkTone::Yellow,
+        ),
+    ];
+
+    rsx! {
+        div { class: "v-loading-example",
+            div { class: "v-loading-example__heading",
+                span { "{heading_copy}" }
+                span { aria_live: "polite",
+                    if is_loading { "Placeholder preview" } else { "Content ready" }
+                }
+            }
+            AsyncContent {
+                loading,
+                fallback,
+                class: "v-loading-example__surface",
+                div { class: "v-loading-template", "data-layout": layout,
+                    if layout == "profile" {
+                        div { class: "v-loading-template__identity",
+                            div { class: "v-loading-template__portrait v-loading-template__monogram", "SA" }
+                            div {
+                                strong { "Samira Arun" }
+                                p { "Designer & careful observer" }
                             }
-                            Button {
-                                size: ButtonSize::Sm,
-                                variant: ButtonVariant::Secondary,
-                                onclick: move |_| loading.set(Some(!is_loading)),
-                                if is_loading { "Show content" } else { "Show loading" }
+                        }
+                        {note_field}
+                        div { class: "v-loading-template__stats",
+                            span {
+                                strong { "12" }
+                                " field notes"
+                            }
+                            span {
+                                strong { "03" }
+                                " collections"
+                            }
+                        }
+                    } else if layout == "board" {
+                        div { class: "v-loading-template__board-head",
+                            strong { "Small discoveries" }
+                            Icon { icon: icons::SPARKLES }
+                        }
+                        {note_field}
+                        div { class: "v-loading-template__tiles",
+                            for (name, desc, shape, tone) in board_tiles {
+                                div { key: "{name}", class: "v-loading-template__tile",
+                                    ShapeArtwork {
+                                        name: shape,
+                                        tone,
+                                        class: "v-loading-template__tile-art",
+                                        echo: false,
+                                        shadow: false,
+                                    }
+                                    strong { "{name}" }
+                                    p { "{desc}" }
+                                }
+                            }
+                        }
+                    } else {
+                        div { class: "v-loading-template__article-head",
+                            span { "FIELD NOTES · 01" }
+                            Icon { icon: icons::SPARKLES }
+                        }
+                        {note_field}
+                        div { class: "v-loading-template__article-body",
+                            ShapeArtwork {
+                                name: SignatureShape::Daisy12,
+                                tone: ShapeArtworkTone::Pink,
+                                class: "v-loading-template__illustration",
+                                shadow: false,
+                            }
+                            div {
+                                strong { "Good ideas begin with attention." }
+                                p { "Keep a detail that caught your eye. A small beginning is still a beginning." }
                             }
                         }
                     }
-                    AsyncContent {
-                        loading,
-                        fallback: rsx! {
-                            AsyncRow {
-                                Skeleton { variant: SkeletonVariant::Disk, effect, paused, style: "width:20px;height:20px;flex-shrink:0" }
-                                Quiet { "Syncing notes…" }
+                }
+            }
+            div { class: "v-loading-example__actions",
+                Button {
+                    size: ButtonSize::Sm,
+                    variant: ButtonVariant::Secondary,
+                    onclick: move |_| loading.set(Some(!is_loading)),
+                    if is_loading { "Show content" } else { "Show placeholder" }
+                    Icon { icon: if is_loading { icons::ARROW_RIGHT } else { icons::REFRESH_CW } }
+                }
+                if is_loading {
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        onclick: move |_| paused.set(!paused()),
+                        if is_paused { "Resume effect" } else { "Pause effect" }
+                    }
+                }
+            }
+            section {
+                class: "v-loading-example__blocks",
+                aria_label: "Placeholder building blocks",
+                div {
+                    strong { "Six building blocks, still yours." }
+                    p { "Combine these shapes to match your actual content." }
+                }
+                div { class: "v-loading-example__block-grid",
+                    for (key, caption, skel_variant) in blocks {
+                        {
+                            let w = if skel_variant == SkeletonVariant::Disk { 32 } else { 72 };
+                            let h = if skel_variant == SkeletonVariant::Line { 12 } else { 32 };
+                            rsx! {
+                                figure { key: "{key}", "data-building-block": key,
+                                    Skeleton {
+                                        variant: skel_variant,
+                                        effect,
+                                        paused: is_paused,
+                                        style: "width:{w}px;height:{h}px",
+                                    }
+                                    figcaption { "{caption}" }
+                                }
                             }
-                        },
-                        input {
-                            aria_label: "Draft note",
-                            initial_value: "Edits survive loading toggles",
-                            style: "width:100%;min-width:0;padding:var(--s-2) var(--s-3);border:1px solid var(--v-border);border-radius:var(--r-sm);background:var(--v-paper);color:var(--v-text);font:inherit;font-size:var(--fs-small)",
                         }
                     }
                 }
@@ -1233,35 +1659,324 @@ fn SkeletonExample(config: PreviewConfig, compact: bool) -> Element {
 
 #[component]
 fn SpinnerExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut local_paused = use_signal(|| false);
+    let config_paused = config.secondary == "paused";
+    let mut local_paused = use_signal(|| config_paused);
+    let mut complete = use_signal(|| false);
+    #[cfg(target_arch = "wasm32")]
+    let mut root_el = use_signal(|| None::<web_sys::Element>);
+
+    use_effect(use_reactive(&config_paused, move |next| {
+        local_paused.set(next);
+    }));
+
     let appearance = spinner_appearance_from(&config.variant);
+    let appearance_str = match appearance {
+        SpinnerAppearance::Orbit => "orbit",
+        SpinnerAppearance::Relay => "relay",
+        SpinnerAppearance::Bloom => "bloom",
+    };
     let variant = if config.appearance == "point" {
         SpinnerVariant::Point
     } else {
         SpinnerVariant::Default
     };
-    let paused = config.secondary == "paused" || local_paused();
-    let label = match appearance {
-        SpinnerAppearance::Bloom => "Loading preview",
-        SpinnerAppearance::Orbit => "Gathering updates",
-        SpinnerAppearance::Relay => "Syncing notes",
+    let paused = local_paused();
+    let (tag, title, text) = match appearance {
+        SpinnerAppearance::Orbit => (
+            "02 / GATHER",
+            "Keeping things connected",
+            "Three seeds circle a steady centre. A useful signal while related pieces come together.",
+        ),
+        SpinnerAppearance::Relay => (
+            "03 / PASS",
+            "One thought to the next",
+            "A gentle hand-off from left to right. For work that moves through a sequence.",
+        ),
+        SpinnerAppearance::Bloom => (
+            "01 / GROW",
+            "An idea, unfolding",
+            "A seed opens, gathers itself and begins again. For quiet, open-ended work.",
+        ),
     };
 
-    rsx! {
-        div { style: "display:grid;gap:var(--s-3);justify-items:center",
-            Spinner {
-                variant,
-                appearance,
-                label,
-                paused,
+    if compact {
+        return rsx! {
+            div { style: "display:grid;place-items:center",
+                Spinner {
+                    variant,
+                    appearance,
+                    paused,
+                    aria_label: if paused { "Loading preview paused" } else { "Loading preview running" },
+                }
             }
-            if !compact {
+        };
+    }
+
+    rsx! {
+        div {
+            class: "v-loader-example",
+            "data-appearance": appearance_str,
+            "data-complete": if complete() { "true" } else { "false" },
+            onmounted: move |event: MountedEvent| {
+                #[cfg(target_arch = "wasm32")]
+                root_el.set(event.data().downcast::<web_sys::Element>().cloned());
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = event;
+            },
+            div { class: "v-loader-example__stage",
+                span { class: "v-loader-example__index", "{tag}" }
+                div { class: "v-loader-example__drawing",
+                    if complete() {
+                        Icon { icon: icons::CHECK, class: "v-loader-example__done" }
+                    } else {
+                        Spinner {
+                            appearance,
+                            variant,
+                            paused,
+                            aria_label: if paused { "Loading preview paused" } else { "Loading preview running" },
+                            style: "--pulse:80px",
+                        }
+                    }
+                }
+                div { class: "v-loader-example__copy",
+                    h3 { if complete() { "Preview complete" } else { "{title}" } }
+                    p {
+                        if complete() {
+                            "The local demonstration is finished. Restart whenever you like."
+                        } else {
+                            "{text}"
+                        }
+                    }
+                }
+                span { class: "v-loader-example__status", role: "status",
+                    if complete() {
+                        "Finished"
+                    } else if paused {
+                        "Paused"
+                    } else {
+                        "Local loading preview"
+                    }
+                }
+            }
+            div { class: "v-loading-example__actions",
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Secondary,
-                    onclick: move |_| local_paused.set(!local_paused()),
-                    if paused { "Resume" } else { "Pause" }
+                    "data-spinner-action": "",
+                    onclick: move |_| {
+                        if complete() {
+                            complete.set(false);
+                            local_paused.set(false);
+                        } else {
+                            local_paused.set(!local_paused());
+                        }
+                    },
+                    if complete() {
+                        "Restart preview"
+                    } else if paused {
+                        "Resume preview"
+                    } else {
+                        "Pause preview"
+                    }
+                    Icon { icon: if complete() { icons::REFRESH_CW } else { icons::SPARKLES } }
                 }
+                if !complete() {
+                    Button {
+                        size: ButtonSize::Sm,
+                        variant: ButtonVariant::Ghost,
+                        onclick: move |_| {
+                            complete.set(true);
+                            #[cfg(target_arch = "wasm32")]
+                            {
+                                use wasm_bindgen::JsCast;
+                                if let Some(el) = root_el
+                                    .peek()
+                                    .as_ref()
+                                    .and_then(|root| {
+                                        root.query_selector("[data-spinner-action]").ok().flatten()
+                                    })
+                                    .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+                                {
+                                    let opts = web_sys::FocusOptions::new();
+                                    opts.set_prevent_scroll(true);
+                                    let _ = el.focus_with_options(&opts);
+                                }
+                            }
+                        },
+                        "Finish preview"
+                        Icon { icon: icons::CHECK }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn BadgeExample(config: PreviewConfig, compact: bool) -> Element {
+    let mut ready = use_signal(|| false);
+    let mut count = use_signal(|| 3usize);
+
+    let variant = badge_variant_from(&config.variant);
+    let size = match config.size.as_str() {
+        "sm" => BadgeSize::Sm,
+        "lg" => BadgeSize::Lg,
+        _ => BadgeSize::Default,
+    };
+    let appearance = badge_appearance_from(&config.tone);
+    let layout = match config.tone.as_str() {
+        "tag" => "tag",
+        "counter" => "counter",
+        _ => "stamp",
+    };
+
+    if compact {
+        let label = badge_label_for(variant, appearance);
+        return rsx! {
+            Badge { variant, size, appearance, radius: config.radius,
+                if matches!(variant, BadgeVariant::Live | BadgeVariant::Pending) {
+                    BadgeIndicator {}
+                }
+                "{label}"
+            }
+        };
+    }
+
+    let status = if ready() {
+        "Ready for review"
+    } else {
+        "Draft in progress"
+    };
+    let status_appearance = if layout == "counter" {
+        None
+    } else {
+        appearance
+    };
+    let status_badge = rsx! {
+        Badge {
+            appearance: status_appearance,
+            variant,
+            size,
+            radius: config.radius,
+            if matches!(variant, BadgeVariant::Live | BadgeVariant::Pending) {
+                BadgeIndicator {}
+            } else {
+                Icon {
+                    icon: if ready() { icons::CHECK } else { icons::SPARKLES },
+                    size: IconSize::Sm,
+                    aria_hidden: "true",
+                }
+            }
+            "{status}"
+        }
+    };
+
+    let treatments = [
+        ("default", BadgeVariant::Default, false, "default"),
+        ("pending", BadgeVariant::Pending, true, "pending"),
+        ("count", BadgeVariant::Count, false, "3"),
+        ("dashed", BadgeVariant::Dashed, false, "dashed"),
+        ("caps", BadgeVariant::Caps, false, "caps"),
+        ("test", BadgeVariant::Test, false, "test"),
+        ("live", BadgeVariant::Live, true, "live"),
+    ];
+
+    rsx! {
+        section { class: "v-badge-example", aria_label: "Badge example",
+            article { class: "v-badge-example__surface", "data-layout": layout,
+                div { class: "v-badge-example__kicker",
+                    span { "Field notes" }
+                    span { "No. 024" }
+                }
+                if layout == "counter" {
+                    div { class: "v-badge-example__counter", style: "margin-top:var(--s-6)",
+                        h3 { "Little observations" }
+                        Badge {
+                            appearance: Some(BadgeAppearance::Counter),
+                            variant,
+                            size,
+                            radius: config.radius,
+                            aria_label: format!("{} local notes", count()),
+                            span { "data-badge-count": "", "{count}" }
+                        }
+                    }
+                    p { "A growing collection of small things worth noticing." }
+                    {status_badge}
+                } else {
+                    h3 { "Little observations" }
+                    p { "A growing collection of small things worth noticing." }
+                    if layout == "stamp" {
+                        div { class: "v-badge-example__stamp",
+                            div { class: "v-badge-example__meta",
+                                span { "Notebook status" }
+                                strong {
+                                    span { "data-badge-count": "", "{count}" }
+                                    " local notes"
+                                }
+                            }
+                            {status_badge}
+                        }
+                    } else {
+                        dl { class: "v-badge-example__tags",
+                            div {
+                                dt { "Collection" }
+                                dd {
+                                    Badge {
+                                        appearance: Some(BadgeAppearance::Tag),
+                                        variant: BadgeVariant::Cream,
+                                        size,
+                                        radius: config.radius,
+                                        "Studio journal"
+                                    }
+                                }
+                            }
+                            div {
+                                dt { "Status" }
+                                dd { {status_badge} }
+                            }
+                            div {
+                                dt { "Contents" }
+                                dd {
+                                    span { "data-badge-count": "", "{count}" }
+                                    " local notes"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "v-badge-example__actions",
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    size: ButtonSize::Sm,
+                    style: "min-height:44px",
+                    onclick: move |_| ready.set(!ready()),
+                    if ready() { "Return to draft" } else { "Mark ready" }
+                }
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    style: "min-height:44px",
+                    onclick: move |_| count.set(count() + 1),
+                    "Add a local note"
+                }
+            }
+            span { class: "v-badge-example__eyebrow", role: "status",
+                "{status} · {count} notes in this preview"
+            }
+            div { class: "v-badge-example__copy",
+                span { class: "v-badge-example__eyebrow", "Original treatments · still available" }
+                div { class: "v-badge-example__treatments",
+                    for (key, tv, has_dot, text) in treatments {
+                        Badge { key: "{key}", variant: tv,
+                            if has_dot {
+                                BadgeIndicator {}
+                            }
+                            "{text}"
+                        }
+                    }
+                }
+                small { "Choose an accent above. Status is written in text, never colour alone." }
             }
         }
     }
@@ -1446,24 +2161,7 @@ pub(crate) fn render(name: &str, config: &PreviewConfig, compact: bool) -> Eleme
         "collapsible" => rsx! { CollapsibleExample { config: config.clone(), compact } },
         "popover" => rsx! { PopoverExample { config: config.clone(), compact } },
         "alert" => rsx! { AlertExample { config: config.clone(), compact } },
-        "badge" => {
-            let variant = badge_variant_from(&config.variant);
-            let size = match config.size.as_str() {
-                "sm" => BadgeSize::Sm,
-                "lg" => BadgeSize::Lg,
-                _ => BadgeSize::Default,
-            };
-            let appearance = badge_appearance_from(&config.tone);
-            let label = badge_label_for(variant, appearance);
-            rsx! {
-                Badge { variant, size, appearance, radius: config.radius,
-                    if matches!(variant, BadgeVariant::Live | BadgeVariant::Pending) {
-                        BadgeIndicator {}
-                    }
-                    "{label}"
-                }
-            }
-        }
+        "badge" => rsx! { BadgeExample { config: config.clone(), compact } },
         "empty" => rsx! { EmptyExample { config: config.clone(), compact } },
         "progress" => rsx! { ProgressExample { config: config.clone(), compact } },
         "skeleton" => rsx! { SkeletonExample { config: config.clone(), compact } },
@@ -1606,10 +2304,9 @@ fn alert_code(config: &PreviewConfig) -> String {
         "status"
     };
     let pres = match config.variant.as_str() {
-        "note" => "\n        presentation: AlertPresentation::Note,",
         "banner" => "\n        presentation: AlertPresentation::Banner,",
         "dispatch" => "\n        presentation: AlertPresentation::Dispatch,",
-        _ => "",
+        _ => "\n        presentation: AlertPresentation::Note,",
     };
     format!(
         "use ariadyne_ui::ui::{{Alert, AlertBody, AlertClose, AlertDescription, AlertIcon, AlertPresentation, AlertTitle, AlertVariant, Icon, icons}};\nuse dioxus::prelude::*;\n\nlet mut dismissed = use_signal(|| false);\nrsx! {{\n    if !dismissed() {{\n        Alert {{\n            variant: {variant},{pres}\n            role: \"{role}\",\n            AlertIcon {{ Icon {{ icon: icons::INFO }} }}\n            AlertBody {{\n                AlertTitle {{ \"Release ready\" }}\n                AlertDescription {{ \"Confirm notes before publishing.\" }}\n            }}\n            AlertClose {{\n                onclick: move |_| dismissed.set(true),\n                Icon {{ icon: icons::CLOSE }}\n            }}\n        }}\n    }}\n}}"
