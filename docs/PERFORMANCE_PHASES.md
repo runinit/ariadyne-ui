@@ -177,6 +177,32 @@ identical paths. Three alternating optimized Rust trials generating 20,000
 paths had median times of 300 ms before and 148 ms after. This isolates
 path generation. It cannot establish a browser frame-rate improvement.
 
+### Matched release results on this workstation
+
+For the Accordion comparison, alternate the merged gallery at `667901b4`
+with the disclosure and spinner build at `342db9d3`. Both used the same
+release profile, Rust 1.98.0 and Chromium 159 with no extra wasm-opt pass.
+The merged Wasm SHA-256 starts with `3bc733a0793f`, the candidate with
+`a857be0a792d`. All 258 attempted actions per side succeeded. The table
+shows milliseconds before → after.
+
+| Input and motion | Visits × actions each | First median | Warm median | Warm p95 | Warm second callback median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop, reduced | 10 × 21 | 5.60 → 3.60 | 1.40 → 0.70 | 2.30 → 0.90 | 29.75 → 29.70 |
+| Emulated touch, reduced | 4 × 7 | 5.05 → 3.55 | 1.50 → 0.80 | 2.30 → 0.99 | 31.70 → 31.80 |
+| Desktop, normal | 4 × 5 | 5.85 → 5.80 | 2.30 → 2.30 | 3.28 → 3.38 | 30.85 → 29.95 |
+
+Warm reduced-motion desktop opens fell from 2.10 to 0.70 ms. Closes were
+0.80 ms in both builds. Normal motion still needs a numeric target for its
+height tween. There is no clear speed change with motion enabled.
+
+Six separate instrumented visits per build had the same 117 initial elements,
+2,686,976 bytes of Wasm linear memory capacity and a 16 ms click Event Timing
+duration. Median first contentful paint was 136 ms before and 130 ms after.
+Two traces per build showed two Layout and Paint events before and one each
+after on opening, with no animation frame callbacks during 750 ms idle samples.
+These small samples do not establish a startup or presentation win.
+
 ### Verify the changed UI and measure startup
 
 Compare the combined dev stylesheet against release on desktop and mobile,
