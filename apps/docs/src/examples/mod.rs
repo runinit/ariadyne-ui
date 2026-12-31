@@ -17,7 +17,6 @@ mod phase7_webgl;
 mod routing;
 
 use crate::preview::PreviewConfig;
-use ariadyne_ui::ui::{PatternBackground, PatternBackgroundVariant};
 use dioxus::prelude::*;
 mod frame;
 #[cfg(test)]
@@ -198,7 +197,14 @@ fn widget(name: &str) -> EmbedConfig {
 pub(crate) fn DocsAtmosphere() -> Element {
     rsx! {
         div { class: "docs-atmosphere", aria_hidden: "true", inert: true,
-            PatternBackground { variant: PatternBackgroundVariant::Contours, opacity: 0.14 }
+            div {
+                class: "v-pigment-field",
+                "data-slot": "pigment-field",
+                "data-tone": "balanced",
+                "data-renderer": "fallback",
+                style: "--field-intensity: 0.8;",
+                span { "data-slot": "field-fallback" }
+            }
         }
     }
 }

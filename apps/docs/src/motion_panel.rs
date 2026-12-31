@@ -1,5 +1,8 @@
 //! Site-wide choreography and appearance controls.
-use crate::route::Route;
+use crate::{
+    route::Route,
+    shell::{CollapsedStyle, DocsSidebarContext},
+};
 use ariadyne_ui::{
     Slot,
     ui::{
@@ -17,6 +20,7 @@ pub(crate) fn DocsMotionPanel(
     #[props(default = ButtonVariant::Ghost)] variant: ButtonVariant,
 ) -> Element {
     let mut open = use_signal(|| false);
+    let sidebar_ctx = try_use_context::<DocsSidebarContext>();
     rsx! {
         Sheet { open, on_open_change: move |v| open.set(v),
             SheetTrigger {
@@ -25,14 +29,15 @@ pub(crate) fn DocsMotionPanel(
                         size: ButtonSize::Sm,
                         variant,
                         class: "docs-motion-launch",
-                        aria_label: icon_only.then_some("Motion settings"),
+                        aria_label: Some("Motion settings".to_string()),
+                        title: icon_only.then_some("Motion settings".to_string()),
                         attributes: slot.attributes,
                         {slot.children}
                     }
                 },
-                AnimatedIcon { icon: icons::SLIDERS_HORIZONTAL, size: IconSize::Sm }
+                AnimatedIcon { icon: icons::SETTINGS, size: IconSize::Sm }
                 if !icon_only {
-                    "{label}"
+                    span { class: "docs-motion-launch__label", "{label}" }
                 }
             }
             SheetContent { class: "docs-motion-panel",
@@ -63,6 +68,34 @@ pub(crate) fn DocsMotionPanel(
                     },
                     onclick: move |_| open.set(false),
                     "Explore body shapes and advanced tuning →"
+                }
+                if let Some(ctx) = sidebar_ctx {
+                    Separator { decorative: true }
+                    div { class: "docs-sidebar-style-panel",
+                        div { class: "docs-sidebar-style-panel__head",
+                            strong { "Collapsed sidebar style" }
+                            p { "Pick how the navigation rail folds when collapsed." }
+                        }
+                        div {
+                            class: "docs-sidebar-style-choices",
+                            role: "group",
+                            "aria-label": "Collapsed sidebar style",
+                            for style in CollapsedStyle::ALL {
+                                Button {
+                                    key: "{style.as_str()}",
+                                    size: ButtonSize::Sm,
+                                    variant: if (ctx.style)() == style {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Ghost
+                                    },
+                                    "aria-pressed": if (ctx.style)() == style { "true" } else { "false" },
+                                    onclick: move |_| ctx.set_style(style),
+                                    "{style.label()}"
+                                }
+                            }
+                        }
+                    }
                 }
                 Separator { decorative: true }
                 AppearanceControls {}

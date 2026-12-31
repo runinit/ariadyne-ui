@@ -26,6 +26,96 @@ use wasm_bindgen::{JsCast, closure::Closure};
 
 #[cfg(target_arch = "wasm32")]
 const NAV_PREF_KEY: &str = "cojeev-docs-navigation";
+#[cfg(target_arch = "wasm32")]
+const COLLAPSED_STYLE_KEY: &str = "cojeev-docs-collapsed-style";
+
+/// Selectable visual layout used when the desktop docs sidebar is collapsed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CollapsedStyle {
+    /// Upstream Cojeev compact floating ribbon with fold-down component index.
+    #[default]
+    Ribbon,
+    /// Full-height narrow rail keeping the component index visible with three bottom icons.
+    Mini,
+    /// Ultra-slim icon dock with quick route icons and centered bottom controls.
+    Icon,
+}
+
+impl CollapsedStyle {
+    pub(crate) const ALL: [Self; 3] = [Self::Ribbon, Self::Mini, Self::Icon];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ribbon => "ribbon",
+            Self::Mini => "mini",
+            Self::Icon => "icon",
+        }
+    }
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Ribbon => "Ribbon",
+            Self::Mini => "Mini",
+            Self::Icon => "Icon",
+        }
+    }
+
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Ribbon => Self::Mini,
+            Self::Mini => Self::Icon,
+            Self::Icon => Self::Ribbon,
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "ribbon" => Some(Self::Ribbon),
+            "mini" => Some(Self::Mini),
+            "icon" => Some(Self::Icon),
+            _ => None,
+        }
+    }
+}
+
+/// Shared collapsed-rail presentation context consumed by the sidebar and motion sheet.
+#[derive(Clone, Copy)]
+pub(crate) struct DocsSidebarContext {
+    pub(crate) style: Signal<CollapsedStyle>,
+}
+
+impl DocsSidebarContext {
+    pub(crate) fn set_style(mut self, next: CollapsedStyle) {
+        self.style.set(next);
+        save_collapsed_style(next);
+    }
+}
+
+fn read_collapsed_style() -> CollapsedStyle {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(window) = web_sys::window()
+            && let Ok(Some(storage)) = window.local_storage()
+            && let Ok(Some(val)) = storage.get_item(COLLAPSED_STYLE_KEY)
+            && let Some(parsed) = CollapsedStyle::parse(&val)
+        {
+            return parsed;
+        }
+    }
+    CollapsedStyle::default()
+}
+
+fn save_collapsed_style(_style: CollapsedStyle) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(window) = web_sys::window()
+            && let Ok(Some(storage)) = window.local_storage()
+        {
+            let _ = storage.set_item(COLLAPSED_STYLE_KEY, _style.as_str());
+        }
+    }
+}
 
 fn read_nav_expanded() -> bool {
     #[cfg(target_arch = "wasm32")]
@@ -142,9 +232,8 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
                     CollapsibleTrigger {
                         class: "docs-library-trigger",
                         span { "{group_name}" }
-                        Badge {
-                            variant: BadgeVariant::Cream,
-                            size: BadgeSize::Sm,
+                        small {
+                            class: "docs-library-count",
                             "aria-hidden": "true",
                             "{entries.len()}"
                         }
@@ -252,20 +341,167 @@ fn use_desktop_navigation() -> bool {
     }
 }
 
+#[component]
+fn IconDockNav() -> Element {
+    let current = use_route::<Route>();
+    let is_home = matches!(current, Route::Landing {});
+    let is_gs = matches!(current, Route::GettingStarted {});
+    let is_wf = matches!(current, Route::Workflows {});
+    let is_catalog = matches!(current, Route::Catalog {} | Route::Component { .. });
+    rsx! {
+        SidebarContent { aria_label: "Quick navigation", class: "docs-icon-dock-nav",
+            SidebarMenuButton {
+                is_active: is_home,
+                label: "Home",
+                title: "Home",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                AnimatedIcon { icon: icons::HOME, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_gs,
+                label: "Getting started",
+                title: "Getting started",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
+                AnimatedIcon { icon: icons::BOOK_OPEN, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_wf,
+                label: "Workflows",
+                title: "Workflows",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, None),
+                AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_catalog,
+                label: "All components",
+                title: "All components",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, None),
+                AnimatedIcon { icon: icons::LAYOUT_GRID, size: IconSize::Sm }
+            }
+        }
+    }
+}
+
+#[component]
+fn CollapsedStyleSwitcher(style: CollapsedStyle, on_select: Callback<CollapsedStyle>) -> Element {
+    if style == CollapsedStyle::Icon {
+        let next = style.next();
+        let tooltip = format!(
+            "Collapsed style: {} (switch to {})",
+            style.label(),
+            next.label()
+        );
+        return rsx! {
+            Button {
+                variant: ButtonVariant::Ghost,
+                size: ButtonSize::Sm,
+                class: "docs-collapsed-style-cycle",
+                aria_label: tooltip.clone(),
+                title: tooltip,
+                onclick: move |_| on_select.call(next),
+                AnimatedIcon { icon: icons::PANEL_LEFT, size: IconSize::Sm }
+            }
+        };
+    }
+    rsx! {
+        div {
+            class: "docs-collapsed-style-switcher",
+            role: "group",
+            "aria-label": "Collapsed sidebar style",
+            for option in CollapsedStyle::ALL {
+                button {
+                    key: "{option.as_str()}",
+                    r#type: "button",
+                    class: "docs-collapsed-style-pill",
+                    "data-active": if style == option { "true" } else { "false" },
+                    "aria-pressed": if style == option { "true" } else { "false" },
+                    onclick: move |_| on_select.call(option),
+                    "{option.label()}"
+                }
+            }
+        }
+    }
+}
+
 /// Shared layout wrapping `/docs` and `/docs/:name`.
 #[component]
 pub(crate) fn DocsLayout() -> Element {
     let mut expanded = use_signal(read_nav_expanded);
+    let collapsed_style = use_signal(read_collapsed_style);
+    let sidebar_ctx = use_context_provider(|| DocsSidebarContext {
+        style: collapsed_style,
+    });
+    let mut compact_index_open = use_signal(|| false);
     let desktop = use_desktop_navigation();
     let mut mobile_open = use_signal(|| false);
     let search = use_docs_search();
     let close = use_callback(move |()| mobile_open.set(false));
     let desktop_home_href = route_href(&Route::Landing {});
     let mobile_home_href = desktop_home_href.clone();
+
+    let style = collapsed_style();
+    let is_expanded = expanded();
+    let is_ribbon = !is_expanded && style == CollapsedStyle::Ribbon;
+    let is_mini = !is_expanded && style == CollapsedStyle::Mini;
+    let is_icon = !is_expanded && style == CollapsedStyle::Icon;
+    let show_settings_labels = is_expanded || is_ribbon;
+    let ribbon_index_open = is_ribbon && compact_index_open();
+
+    let on_style_select = use_callback(move |next: CollapsedStyle| {
+        sidebar_ctx.set_style(next);
+        if next != CollapsedStyle::Ribbon {
+            compact_index_open.set(false);
+        }
+    });
+
     rsx! {
         div {
             class: "docs-shell",
-            "data-navigation": if expanded() { "expanded" } else { "collapsed" },
+            "data-navigation": if is_expanded { "expanded" } else { "collapsed" },
+            "data-collapsed-style": style.as_str(),
+            onkeydown: move |e: KeyboardEvent| {
+                if is_ribbon && compact_index_open() && e.key() == Key::Escape {
+                    #[cfg(target_arch = "wasm32")]
+                    let fold = if !e.default_action_enabled() {
+                        false
+                    } else if let Some(raw) = e.data().downcast::<web_sys::KeyboardEvent>() {
+                        if raw.default_prevented() {
+                            false
+                        } else if let Some(target) = raw.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                            && let Some(rail) = web_sys::window()
+                                .and_then(|w| w.document())
+                                .and_then(|d| d.get_element_by_id("docs-navigation"))
+                        {
+                            // Portalled overlays (Colours popover, Motion sheet) own Escape first.
+                            rail.contains(Some(target.as_ref()))
+                        } else {
+                            false
+                        }
+                    } else {
+                        true
+                    };
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let fold = e.default_action_enabled();
+                    if fold {
+                        e.prevent_default();
+                        compact_index_open.set(false);
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(btn) = web_sys::window()
+                            .and_then(|w| w.document())
+                            .and_then(|d| d.get_element_by_id("docs-compact-disclosure"))
+                            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                        {
+                            let opts = web_sys::FocusOptions::new();
+                            opts.set_prevent_scroll(true);
+                            let _ = btn.focus_with_options(&opts);
+                        }
+                    }
+                }
+            },
             crate::examples::DocsAtmosphere {}
             a { class: "docs-skip", href: "#docs-main", "Skip to content" }
 
@@ -273,13 +509,22 @@ pub(crate) fn DocsLayout() -> Element {
             Sidebar {
                 id: "docs-navigation",
                 class: "docs-sidebar",
+                "data-morph": "none",
+                "data-collapsed-style": style.as_str(),
+                "data-compact-index": if ribbon_index_open { "open" } else { "closed" },
                 layout: SidebarLayout::Container,
-                appearance: SidebarAppearance::Folio,
                 open: expanded,
                 on_open_change: move |next: bool| {
                     expanded.set(next);
+                    compact_index_open.set(false);
                     save_nav_expanded(next);
                 },
+                div {
+                    class: "docs-navigation-surface",
+                    "data-slot": "navigation-surface",
+                    aria_hidden: "true",
+                    div { class: "docs-navigation-art" }
+                }
                 SidebarHeader { class: "docs-rail-heading",
                     a {
                         class: "docs-brand",
@@ -292,13 +537,13 @@ pub(crate) fn DocsLayout() -> Element {
                                 navigator().push(Route::Landing {});
                             }
                         },
-                        if !expanded() {
+                        if !is_expanded {
                             span { class: "sr-only", "Ariadyne UI home" }
                         }
                         span { class: "docs-brand-seal",
                             BrandMark {}
                         }
-                        if expanded() {
+                        if is_expanded {
                             span { class: "docs-brand-name",
                                 "Ariadyne UI"
                                 small { "Rust & Dioxus UI" }
@@ -306,10 +551,15 @@ pub(crate) fn DocsLayout() -> Element {
                         }
                     }
                     SidebarTrigger {
-                        aria_label: if expanded() { "Collapse navigation" } else { "Expand navigation" },
+                        aria_label: if is_expanded { "Collapse navigation" } else { "Expand navigation" },
+                        title: if is_expanded { "Collapse navigation" } else { "Expand navigation" },
+                        AnimatedIcon {
+                            icon: if is_expanded { icons::CHEVRON_LEFT } else { icons::ARROW_RIGHT },
+                            size: IconSize::Sm,
+                        }
                     }
                 }
-                if expanded() {
+                if is_expanded {
                     Button {
                         variant: ButtonVariant::Ghost,
                         size: ButtonSize::Sm,
@@ -320,32 +570,102 @@ pub(crate) fn DocsLayout() -> Element {
                         span { class: "docs-search-label", "Search library" }
                         Kbd { "⌘K" }
                     }
+                } else if is_icon {
+                    Button {
+                        variant: ButtonVariant::Ghost,
+                        size: ButtonSize::Sm,
+                        shape: ButtonShape::Card,
+                        class: "docs-search-launch docs-search-launch--icon",
+                        aria_label: Some("Search library"),
+                        title: Some("Search library (⌘K)"),
+                        onclick: move |_| search.open_search(),
+                        AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
+                    }
                 } else {
                     Button {
                         variant: ButtonVariant::Ghost,
                         size: ButtonSize::Sm,
                         shape: ButtonShape::Card,
                         class: "docs-search-launch",
-                        aria_label: Some("Search library"),
+                        aria_label: Some("Search components"),
                         onclick: move |_| search.open_search(),
                         AnimatedIcon { icon: icons::SEARCH, size: IconSize::Sm }
+                        span { class: "docs-search-label", "Search" }
+                    }
+                }
+                if is_ribbon {
+                    div { class: "docs-rail-settings docs-rail-settings--stacked", aria_label: "Display settings",
+                        ThemeControl { show_label: true, label: Some("Theme".to_string()) }
+                        AppearanceMenu { compact: false }
+                        DocsMotionPanel { label: "Motion", icon_only: false }
                     }
                 }
                 if desktop {
-                    div { class: "docs-index-content",
-                        ScrollArea {
-                            class: "docs-navigation-scroll",
-                            r#type: ScrollAreaType::Auto,
-                            variant: ScrollAreaVariant::Plain,
-                            NavigationTree {}
+                    if is_icon {
+                        IconDockNav {}
+                    } else {
+                        div {
+                            id: "docs-index-content",
+                            class: "docs-index-content",
+                            hidden: is_ribbon && !ribbon_index_open,
+                            ScrollArea {
+                                class: "docs-navigation-scroll",
+                                r#type: ScrollAreaType::Auto,
+                                variant: ScrollAreaVariant::Plain,
+                                NavigationTree {}
+                            }
                         }
                     }
                 }
-                SidebarFooter {
-                    div { class: "docs-rail-settings",
-                        ThemeControl { show_label: false }
-                        AppearanceMenu { compact: true }
-                        DocsMotionPanel { label: "Motion", icon_only: !expanded() }
+                if is_ribbon {
+                    Button {
+                        id: "docs-compact-disclosure",
+                        variant: ButtonVariant::Secondary,
+                        size: ButtonSize::Sm,
+                        class: "docs-compact-disclosure",
+                        aria_label: if ribbon_index_open {
+                            "Hide compact component index"
+                        } else {
+                            "Show compact component index"
+                        },
+                        aria_controls: "docs-index-content",
+                        aria_expanded: if ribbon_index_open { "true" } else { "false" },
+                        onclick: move |_| compact_index_open.set(!compact_index_open()),
+                        span {
+                            if ribbon_index_open { "Fold index" } else { "Components" }
+                        }
+                        span { class: "docs-compact-disclosure-arrow", aria_hidden: "true",
+                            AnimatedIcon { icon: icons::CHEVRON_DOWN, size: IconSize::Sm }
+                        }
+                    }
+                }
+                SidebarFooter { class: "docs-navigation-footer",
+                    if !is_ribbon {
+                        div {
+                            class: if is_mini {
+                                "docs-rail-settings docs-rail-settings--icons-row"
+                            } else if is_icon {
+                                "docs-rail-settings docs-rail-settings--icons-col"
+                            } else {
+                                "docs-rail-settings"
+                            },
+                            aria_label: "Display settings",
+                            ThemeControl {
+                                show_label: show_settings_labels,
+                                label: show_settings_labels.then(|| "Theme".to_string()),
+                            }
+                            AppearanceMenu { compact: !show_settings_labels }
+                            DocsMotionPanel {
+                                label: "Motion",
+                                icon_only: !show_settings_labels,
+                            }
+                        }
+                    }
+                    if !is_expanded {
+                        CollapsedStyleSwitcher {
+                            style,
+                            on_select: on_style_select,
+                        }
                     }
                 }
             }

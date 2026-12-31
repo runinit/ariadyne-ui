@@ -86,9 +86,12 @@ pub(crate) fn use_docs_theme() -> DocsThemeContext {
 /// Thin wrapper around [`ThemeToggle`] wired to [`DocsThemeContext`].
 #[component]
 pub(crate) fn ThemeControl(
-    /// Show the `"Light"` / `"Dark"` text label beside the morphing icon.
+    /// Show the text label beside the morphing icon.
     #[props(default = true)]
     show_label: bool,
+    /// Optional fixed label (e.g. `"Theme"`) instead of `"Light"` / `"Dark"`.
+    #[props(default, into)]
+    label: Option<String>,
     /// Collapse label on narrow screens.
     #[props(default)]
     responsive: bool,
@@ -99,6 +102,7 @@ pub(crate) fn ThemeControl(
         ThemeToggle {
             mode: current(),
             show_label,
+            label: label.map(|text| rsx! { "{text}" }),
             responsive,
             on_mode_change: move |(next, details): (ThemeMode, Option<ThemeChangeDetails>)| {
                 theme.set_mode(next, details);
