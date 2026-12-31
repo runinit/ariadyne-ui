@@ -66,7 +66,7 @@ fn compact_variant_and_constraints_render_expected_attributes_and_help() {
         &[
             r#"class="v-drop -compact""#,
             r#"accept="image/*, .pdf""#,
-            "Accepts image/*, .pdf. Up to 5.0 MB per file. One file at a time.",
+            "Accepts image/*, .pdf. Up to 5 MiB per file. One file at a time.",
         ],
     );
     assert_lacks(&html, &[r#"multiple=true"#]);
