@@ -1338,19 +1338,15 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "typography"
             | "work-side-panel"
     );
-    let max_width = if matches!(
-        name,
-        "table" | "tree" | "item" | "milestone-path" | "tooltip"
-    ) {
-        "48rem"
-    } else if name == "message-scroller" {
-        "100%"
-    } else if name == "typography" {
-        "46rem"
-    } else if name == "work-side-panel" {
-        "696px"
-    } else {
-        "640px"
+    let max_width = match name {
+        "marker" | "message" | "message-scroller" | "milestone-path" | "resizable" | "swapy" => {
+            "100%"
+        }
+        "table" | "tree" | "item" | "tooltip" => "48rem",
+        "typography" => "46rem",
+        "organism-composition" | "profile-card" => "680px",
+        "work-side-panel" => "696px",
+        _ => "640px",
     };
     let class = if wide {
         "embed-demo embed-demo--wide"

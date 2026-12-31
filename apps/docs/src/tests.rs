@@ -726,3 +726,16 @@ fn text_demo_snippets_follow_the_selected_treatment() {
         assert!(selected.contains(token), "{name}: {selected}");
     }
 }
+
+#[test]
+fn opening_examples_show_the_documented_composition() {
+    for (name, token) in [
+        ("separator", "SeparatorOrientation::Vertical"),
+        ("collapsible", "CollapsibleAppearance::Inline"),
+        ("message", "variant: MessageVariant::Me"),
+    ] {
+        let config = PreviewConfig::from_guide(examples::guide(name).unwrap());
+        let code = examples::example_code(name, &config);
+        assert!(code.contains(token), "{name}: {code}");
+    }
+}

@@ -370,7 +370,7 @@ static PRESENCE_GUIDE: ComponentGuide = ComponentGuide {
 static SEPARATOR_GUIDE: ComponentGuide = ComponentGuide {
     name: "separator",
     description: "Divides adjacent content with a horizontal or vertical rule.",
-    variants: &["horizontal", "vertical", "decorative"],
+    variants: &["vertical", "horizontal", "decorative"],
     sizes: &["default"],
     configurable_radius: false,
     extra_controls: &[],
@@ -1468,15 +1468,10 @@ fn SeparatorExample(config: PreviewConfig, compact: bool) -> Element {
 
     if vertical {
         return rsx! {
-            div { style: "display:grid;gap:var(--s-3);width:100%;justify-items:start",
-                div { style: "display:flex;align-items:center;gap:var(--s-4);height:44px;font-size:var(--fs-sm);color:var(--v-ink)",
-                    span { "Notes" }
-                    Separator { orientation: SeparatorOrientation::Vertical }
-                    span { "Ideas" }
-                }
-                p { style: "margin:0;font-size:var(--fs-xs);color:var(--v-text-2)",
-                    "role=\"separator\" aria-orientation=\"vertical\""
-                }
+            div { style: "display:flex;min-height:48px;width:100%",
+                span { "Notes" }
+                Separator { orientation: SeparatorOrientation::Vertical }
+                span { "Ideas" }
             }
         };
     }
@@ -1911,7 +1906,7 @@ pub fn Example() -> Element {{
             )
         }
         "separator" => match config.variant.as_str() {
-            "vertical" => "use ariadyne_ui::ui::{Separator, SeparatorOrientation};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        div { style: \"display:flex;align-items:center;gap:var(--s-4);height:44px\",\n            span { \"Notes\" }\n            Separator { orientation: SeparatorOrientation::Vertical }\n            span { \"Ideas\" }\n        }\n    }\n}\n".to_string(),
+            "vertical" => "use ariadyne_ui::ui::{Separator, SeparatorOrientation};\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        div { style: \"display:flex;min-height:48px;width:100%\",\n            span { \"Notes\" }\n            Separator { orientation: SeparatorOrientation::Vertical }\n            span { \"Ideas\" }\n        }\n    }\n}\n".to_string(),
             "decorative" => "use ariadyne_ui::ui::Separator;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        Separator { decorative: true }\n    }\n}\n".to_string(),
             _ => "use ariadyne_ui::ui::Separator;\nuse dioxus::prelude::*;\n\n#[component]\npub fn Example() -> Element {\n    rsx! {\n        Separator {}\n    }\n}\n".to_string(),
         },
