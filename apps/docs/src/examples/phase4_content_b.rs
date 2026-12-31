@@ -602,24 +602,80 @@ fn tooltip_appearance(value: &str) -> &'static str {
 
 pub(super) fn code(name: &str, config: &PreviewConfig) -> String {
     let body = match name {
-        "item" => r##"let mut saved = use_signal(|| false);
+        "item" => r##"let mut selected = use_signal(|| 0usize);
+let mut kept = use_signal(Vec::<usize>::new);
+let notes = [
+    ("Morning plan", "A gentle start to the day"),
+    ("Colour study", "Shapes and colours to revisit"),
+    ("Field notes", "Small observations from outside"),
+];
+let appearance = APP;
+let span_slot = |slot: Slot| rsx! { span { ..slot.attributes, {slot.children} } };
+let article_slot = |slot: Slot| rsx! { article { ..slot.attributes, {slot.children} } };
 
 rsx! {
-    Item {
-        variant: VAR, appearance: APP, RADIUS
-        onclick: move |_| saved.toggle(),
-        aria_pressed: if saved() { "true" } else { "false" },
-        ItemContent {
-            r#as: |slot: ariadyne_ui::Slot| rsx! { span { ..slot.attributes, {slot.children} } },
-            ItemTitle {
-                r#as: |slot: ariadyne_ui::Slot| rsx! { span { ..slot.attributes, {slot.children} } },
-                "Field notes"
-            }
-            ItemDescription {
-                r#as: |slot: ariadyne_ui::Slot| rsx! { span { ..slot.attributes, {slot.children} } },
-                if saved() { "Saved" } else { "Save to library" }
+    section { class: "v-item-example", "data-appearance": match appearance {
+        ItemAppearance::Ledger => "ledger", ItemAppearance::Cover => "cover", ItemAppearance::Detail => "detail",
+    },
+        header { span { "FROM THE NOTEBOOK" } h3 { "Good things, kept together." } }
+        ItemGroup { class: "v-item-example__list", "data-morph": "none", "data-flow": "off",
+            for (index, (title, description)) in notes.iter().enumerate() {
+                {
+                    let active = selected() == index;
+                    let is_kept = kept().contains(&index);
+                    let variant = match VAR {
+                        ItemVariant::Selected => ItemVariant::Selected,
+                        ItemVariant::Flat if !active => ItemVariant::Flat,
+                        _ if active => ItemVariant::Selected,
+                        _ => ItemVariant::Default,
+                    };
+                    let body = rsx! {
+                        span { class: "v-item-example__index", aria_hidden: "true", {format!("{:02}", index + 1)} }
+                        if appearance == ItemAppearance::Cover {
+                            svg { class: "v-item-example__cover", view_box: "0 0 160 110", aria_hidden: "true",
+                                rect { width: "160", height: "110", rx: "12", fill: "var(--v-blue-soft)" }
+                                circle { cx: "47", cy: "39", r: "23", fill: "var(--v-pink)" }
+                                path { d: "M20 94Q65 28 143 70", stroke: "var(--v-text)", fill: "none" }
+                            }
+                        }
+                        ItemContent { r#as: span_slot,
+                            ItemTitle { r#as: span_slot, "{title}" }
+                            ItemDescription { r#as: span_slot, "{description}" }
+                        }
+                    };
+                    if appearance == ItemAppearance::Detail {
+                        rsx! {
+                            Item { key: "{title}", r#as: article_slot, appearance, variant, RADIUS
+                                div { class: "v-item-example__detail-content", {body} }
+                                div { class: "v-item-example__actions",
+                                    Button { aria_pressed: if active { "true" } else { "false" },
+                                        onclick: move |_| selected.set(index),
+                                        if active { "Selected" } else { "Select note" }
+                                    }
+                                    Button { aria_pressed: if is_kept { "true" } else { "false" },
+                                        onclick: move |_| {
+                                            let mut list = kept.write();
+                                            if let Some(pos) = list.iter().position(|n| *n == index) { list.remove(pos); }
+                                            else { list.push(index); }
+                                        },
+                                        if is_kept { "Kept" } else { "Keep" }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        rsx! {
+                            Item { key: "{title}", appearance, variant, RADIUS
+                                aria_pressed: if active { "true" } else { "false" },
+                                onclick: move |_| selected.set(index),
+                                {body}
+                            }
+                        }
+                    }
+                }
             }
         }
+        p { role: "status", {format!("Selected: {}", notes[selected()].0)} }
     }
 }"##
             .replace("VAR", &format!("ItemVariant::{}", item_variant(&config.variant)))
@@ -702,65 +758,243 @@ rsx! {
         Meta { "Scroll up before adding a message to try Jump to latest." }
     }
 }"##.to_owned(),
-        "milestone-path" => r##"use ariadyne_ui::ui::Meta;
+        "milestone-path" => r##"struct ProjectStep {
+    title: &'static str,
+    description: &'static str,
+    details: Option<&'static str>,
+    steps: &'static [&'static str],
+}
 
-let mut current = use_signal(|| 1usize);
-let mut failed = use_signal(|| false);
-let retry = use_callback(move |()| failed.set(false));
-let active = current();
-let names = [
-    "Find the right question",
-    "Make a first version",
-    "Invite a fresh perspective",
-    "Bring it into the day",
-];
-let items = names.iter().enumerate().map(|(index, name)| {
-    let id = format!("milestone-{index}");
-    let title = rsx! { "{name}" };
-    let mut item = if index < active {
-        Milestone::complete(id, title)
-    } else if index > active {
-        Milestone::upcoming(id, title)
-    } else if failed() {
-        Milestone::needs(id, title, MilestoneAction {
-            label: "Try again".into(),
-            on_action: retry,
-        })
-    } else {
-        Milestone::current(id, title)
-    };
-    if index == 0 {
-        item.details = Some(rsx! { "Collect the notes and decide which question to ask." });
-    }
-    if index == active && failed() {
-        item.meta = Some(rsx! { "The draft could not be saved." });
-    }
-    item
-}).collect::<Vec<_>>();
-
-rsx! {
-    MilestonePath {
-        title: Some(rsx! { "From a thought to a useful thing" }),
-        description: Some(rsx! { "Four moments in a small creative project." }),
-        items,
-        presentation: Some(VAR),
-    }
-    Button { onclick: move |_| {
-        current.set(if active == names.len() { 0 } else { active + 1 });
-        failed.set(false);
+let project = [
+    ProjectStep {
+        title: "Find the right question",
+        description: "Gather the notes and constraints.",
+        details: Some("Three notes and one constraint shaped the brief."),
+        steps: &[],
     },
-        if active == names.len() { "Start again" } else { "Complete this milestone" }
+    ProjectStep {
+        title: "Make a first version",
+        description: "Make the open questions easier to see.",
+        details: None,
+        steps: &["Sketch the outline", "Write the draft", "Tidy the wording"],
+    },
+    ProjectStep {
+        title: "Invite a fresh perspective",
+        description: "Make room for feedback.",
+        details: Some("Two people read it; one question changed the ending."),
+        steps: &[],
+    },
+    ProjectStep {
+        title: "Bring it into the day",
+        description: "Keep what is useful.",
+        details: None,
+        steps: &[],
+    },
+];
+let total = project.len();
+
+let now = || {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::js_sys::Date::now()
     }
-    Button {
-        disabled: active == names.len() || failed(),
-        onclick: move |_| failed.set(true),
-        "Fail this step"
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .unwrap_or_default()
+            .as_secs_f64()
+            * 1000.0
     }
-    Button { onclick: move |_| {
-        current.set(1);
-        failed.set(false);
-    }, "Reset" }
-    Meta { role: "status", "{active} of {names.len()} completed" }
+};
+let seeded_progress = || vec![252_000.0];
+let seeded_timer = move || (83_000.0, Some(now()));
+let mut completed = use_signal(seeded_progress);
+let mut timer = use_signal(seeded_timer);
+let mut selected = use_signal(|| None::<(String, usize)>);
+let mut run = use_signal(|| 0usize);
+#[cfg(target_arch = "wasm32")]
+let mut root = use_signal(|| None::<web_sys::Element>);
+
+let sample_elapsed = move || {
+    let (elapsed, started_at) = *timer.peek();
+    elapsed + started_at.map_or(0.0, |start| (now() - start).max(0.0))
+};
+let retry = use_callback(move |()| {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+
+        let index = completed.peek().len();
+        let selector = format!(
+            "[data-milestone-id='milestone-{index}'] [data-slot='milestone-path-title'] button"
+        );
+        // Move focus within the row before its retry button is removed.
+        if let Some(title) = root
+            .peek()
+            .as_ref()
+            .and_then(|el| el.query_selector(&selector).ok().flatten())
+            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = title.focus();
+        }
+    }
+    timer.write().1 = Some(now());
+});
+
+let progress = completed.read();
+let cur = progress.len();
+let finished = cur == total;
+let (elapsed_ms, started_at) = timer();
+let is_failed = !finished && started_at.is_none();
+
+let items: Vec<Milestone> = project
+    .iter()
+    .enumerate()
+    .map(|(index, def)| {
+        let steps: Vec<Milestone> = def
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(step, title)| {
+                let id = format!("milestone-{index}-{step}");
+                if index < cur || (index == cur && step == 0) {
+                    Milestone::complete(id, rsx! { "{title}" })
+                } else if index == cur && step == 1 && !is_failed {
+                    Milestone::current(id, rsx! { "{title}" })
+                } else {
+                    Milestone::upcoming(id, rsx! { "{title}" })
+                }
+            })
+            .collect();
+
+        let id = format!("milestone-{index}");
+        let mut item = if let Some(&elapsed_ms) = progress.get(index) {
+            let mut m = Milestone::complete(id, rsx! { "{def.title}" });
+            m.duration = Some(MilestoneDuration::Frozen { elapsed_ms });
+            m
+        } else if index > cur {
+            Milestone::upcoming(id, rsx! { "{def.title}" })
+        } else if is_failed {
+            let mut m = Milestone::needs(
+                id,
+                rsx! { "{def.title}" },
+                MilestoneAction {
+                    label: "Try again".to_string(),
+                    on_action: retry,
+                },
+            );
+            m.meta = Some(rsx! { "The draft could not be saved." });
+            m.duration = Some(MilestoneDuration::Frozen { elapsed_ms });
+            m
+        } else {
+            let mut m = Milestone::current(id, rsx! { "{def.title}" });
+            m.duration = started_at.map(|started_at| MilestoneDuration::Running {
+                started_at,
+                elapsed_ms: Some(elapsed_ms),
+            });
+            m
+        };
+        item.description = Some(rsx! { "{def.description}" });
+        item.details = def.details.map(|text| rsx! { "{text}" });
+        item.steps = steps;
+        item
+    })
+    .collect();
+
+let selection = selected();
+let selected_detail = selection.as_ref().and_then(|(id, revision)| {
+    items
+        .iter()
+        .flat_map(|item| std::iter::once(item).chain(&item.steps))
+        .find(|item| item.id == *id)
+        .map(|item| (item.title.clone(), item.description.clone(), *revision))
+});
+debug_assert_eq!(selection.is_some(), selected_detail.is_some());
+let selected_title = selected_detail.as_ref().map(|(title, _, _)| title.clone());
+rsx! {
+    div {
+        onmounted: move |event: MountedEvent| {
+            #[cfg(target_arch = "wasm32")]
+            root.set(event.data().downcast::<web_sys::Element>().cloned());
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = event;
+        },
+        for (run_id, items) in [(run(), items)] {
+            MilestonePath {
+                key: "{run_id}",
+                title: Some(rsx! { "From a thought to a useful thing" }),
+                description: Some(rsx! { "Four moments in a small creative project." }),
+                presentation: Some(VAR),
+                items,
+                on_milestone_select: move |id: String| {
+                    let revision = selected.peek().as_ref().map_or(0, |(_, revision)| revision + 1);
+                    selected.set(Some((id, revision)));
+                },
+            }
+        }
+        for (title, description, revision) in selected_detail.into_iter() {
+            div {
+                key: "{revision}",
+                tabindex: "-1",
+                role: "region",
+                aria_label: "Selected milestone",
+                onmounted: move |event: MountedEvent| async move {
+                    let _ = event.data().set_focus(true).await;
+                },
+                strong { {title} }
+                if let Some(description) = description {
+                    p { {description} }
+                }
+                Meta { "Selection opens this local detail; it does not change progress." }
+            }
+        }
+        div {
+            Button {
+                disabled: is_failed,
+                onclick: move |_| {
+                    let index = completed.peek().len();
+                    if index == total {
+                        completed.set(Vec::new());
+                        timer.set((0.0, Some(now())));
+                        selected.set(None);
+                        run += 1;
+                    } else {
+                        completed.write().push(sample_elapsed());
+                        timer.set((0.0, (index + 1 < total).then(now)));
+                    }
+                },
+                if finished {
+                    "Start again"
+                } else {
+                    "Complete this milestone"
+                }
+            }
+            Button {
+                variant: ButtonVariant::Secondary,
+                disabled: finished || is_failed,
+                onclick: move |_| timer.set((sample_elapsed(), None)),
+                "Fail this step"
+            }
+            Button {
+                variant: ButtonVariant::Ghost,
+                onclick: move |_| {
+                    completed.set(seeded_progress());
+                    timer.set(seeded_timer());
+                    selected.set(None);
+                    run += 1;
+                },
+                "Reset"
+            }
+            Meta { role: "status",
+                "{cur} of {total} completed"
+                if let Some(title) = selected_title {
+                    " · Selected: "
+                    {title}
+                }
+            }
+        }
+    }
 }"##
             .replace("VAR", &format!("MilestonePresentation::{}", milestone_presentation(&config.variant))),
         "motion-drawer" => {
@@ -779,7 +1013,7 @@ rsx! {
         description: "Each chapter has its own card. Choose one to bring it forward.",
         trigger_label: "Choose a chapter",
         button_opening_variants: ButtonOpeningVariant::Push,
-        value: selected,
+        value: selected(),
         on_value_change: move |v| selected.set(v),
         panels: Some(vec![
             MotionDrawerPanel::new("0", "Overview", rsx! { p { "A quiet starting point." } }),
@@ -834,18 +1068,44 @@ rsx! {
     }
 }"##
                 .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
-            } else {
-                r##"rsx! {
+            } else if config.variant == "floating" {
+                r##"let mut open = use_signal(|| false);
+let mut pinned = use_signal(|| false);
+let mut notifications = use_signal(|| false);
+rsx! {
     MotionDrawer {
-        title: "Chapters",
-        trigger_label: "Explore chapters",
-        variant: VAR,
-        side: APP,
-        description: "Open a workspace from the edge of the screen.",
-        p { "Select a chapter to update the workspace." }
+        open, on_open_change: move |v| open.set(v),
+        variant: MotionDrawerVariant::Floating, side: APP,
+        title: "A small thought", trigger_label: "Open quick actions",
+        Button { aria_pressed: if pinned() { "true" } else { "false" },
+            onclick: move |_| pinned.toggle(), if pinned() { "Unpin note" } else { "Pin note" }
+        }
+        Button { aria_pressed: if notifications() { "true" } else { "false" },
+            onclick: move |_| notifications.toggle(), "Notifications"
+        }
+        Button { onclick: move |_| open.set(false), "Done" }
     }
+    p { role: "status", {format!("Note {} · Notifications {}.", if pinned() { "pinned" } else { "unpinned" }, if notifications() { "on" } else { "off" })} }
 }"##
-                .replace("VAR", &format!("MotionDrawerVariant::{}", motion_drawer_variant(&config.variant)))
+                .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
+            } else {
+                r##"let mut open = use_signal(|| false);
+let mut layout = use_signal(|| "Notebook");
+rsx! {
+    MotionDrawer {
+        open, on_open_change: move |v| open.set(v),
+        variant: MotionDrawerVariant::Bottom, side: APP,
+        title: "Make room for your ideas", trigger_label: "Change layout",
+        div { role: "group", aria_label: "Note layout",
+            for name in ["Notebook", "Cards", "Focus"] {
+                Button { key: "{name}", aria_pressed: if layout() == name { "true" } else { "false" },
+                    onclick: move |_| { layout.set(name); open.set(false); }, "{name}"
+                }
+            }
+        }
+    }
+    p { role: "status", "{layout()} layout selected." }
+}"##
                 .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
             }
         }
