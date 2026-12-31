@@ -47,7 +47,7 @@ function makeFakeBin(dir, name, body = "#!/bin/sh\nexit 0\n", executable = true)
   return file;
 }
 
-test("mirror sync unlinks legacy tools/node_modules symlink without touching source dependencies", (t) => {
+test("mirror sync omits visual captures and unlinks legacy dependency symlinks without changing the source", (t) => {
   const source = makeCheckout(t);
   const mirrorRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-mirror-root-"));
   t.after(() => fs.rmSync(mirrorRoot, { recursive: true, force: true }));
@@ -61,12 +61,23 @@ test("mirror sync unlinks legacy tools/node_modules symlink without touching sou
     cwd: source, env, encoding: "utf8",
   }).trim();
 
+  write(path.join(source, "docs/inventory.json"), "inventory");
+  write(path.join(source, "docs/visual-comparison/README.md"), "routes");
+  const captures = ["runs/rev/page.png", "screenshots/page.png"];
+  for (const name of captures) write(path.join(source, "docs/visual-comparison", name), "evidence");
+
   // Simulate an older mirror whose tools/node_modules was symlinked to the source checkout.
   fs.mkdirSync(path.join(mirrorPath, "tools"), { recursive: true });
   fs.symlinkSync(path.join(source, "tools/node_modules"), path.join(mirrorPath, "tools/node_modules"));
   assert.ok(fs.lstatSync(path.join(mirrorPath, "tools/node_modules")).isSymbolicLink());
 
   execFileSync("bash", [path.join(source, "tools/mirror.sh"), "true"], { cwd: source, env });
+  assert.equal(fs.readFileSync(path.join(mirrorPath, "docs/inventory.json"), "utf8"), "inventory");
+  assert.equal(fs.readFileSync(path.join(mirrorPath, "docs/visual-comparison/README.md"), "utf8"), "routes");
+  for (const name of captures) {
+    assert.equal(fs.existsSync(path.join(mirrorPath, "docs/visual-comparison", name)), false);
+    assert.equal(fs.readFileSync(path.join(source, "docs/visual-comparison", name), "utf8"), "evidence");
+  }
   assert.equal(fs.existsSync(path.join(mirrorPath, "tools/node_modules")), false);
   assert.equal(fs.readFileSync(path.join(source, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
 });

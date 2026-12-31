@@ -316,6 +316,7 @@ else
     rm -f "$MIRROR/.ariadyne-mirror.json"
     rsync -a --delete \
       --exclude='/.git' --exclude='/target' --exclude='/upstream' \
+      --exclude='/docs/visual-comparison/runs/' --exclude='/docs/visual-comparison/screenshots/' \
       --exclude='/tools/node_modules' --exclude='/.ariadyne-mirror.json' \
       "$ROOT/" "$MIRROR/"
     # Never symlink tools/node_modules: npm ci follows symlinks and wipes the source checkout.
