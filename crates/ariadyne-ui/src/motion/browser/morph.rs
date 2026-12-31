@@ -712,22 +712,11 @@ fn clear(color: &str) -> bool {
     let trimmed = color.trim();
     if trimmed.is_empty()
         || trimmed.eq_ignore_ascii_case("transparent")
-        || trimmed == "rgba(0, 0, 0, 0)"
+        || trimmed.eq_ignore_ascii_case("none")
     {
         return true;
     }
-    // Modern CSS color functions (oklab/oklch/color/rgb/hsl) serialize zero alpha with `/ 0)`.
-    if let Some(inner) = trimmed.strip_suffix(')') {
-        if let Some((_, alpha)) = inner.rsplit_once('/') {
-            return alpha.trim().parse::<f64>().is_ok_and(|a| a == 0.0);
-        }
-        if (trimmed.starts_with("rgba(") || trimmed.starts_with("hsla("))
-            && let Some((_, alpha)) = inner.rsplit_once(',')
-        {
-            return alpha.trim().parse::<f64>().is_ok_and(|a| a == 0.0);
-        }
-    }
-    false
+    crate::motion::parse_css_alpha(trimmed).is_some_and(|a| a <= 0.0)
 }
 
 /// Temporarily disables CSS transitions while sampling a host's authored background endpoint so
@@ -986,6 +975,7 @@ fn at_rest(mut cfg: MorphConfig, still: bool) -> MorphConfig {
 struct InitialStyle {
     corner: String,
     static_position: bool,
+    mfill: String,
     fill: Option<(String, String)>,
     bounds: Bounds,
     offset_w: i32,
@@ -1218,15 +1208,17 @@ impl Host {
         } else {
             (Bounds::default(), 0, 0)
         };
+        let mfill = if resolved.mode != "stroke" {
+            property(style.as_ref(), "--mfill")
+        } else {
+            String::new()
+        };
         let initial = InitialStyle {
             corner,
             static_position: property(style.as_ref(), "position") == "static",
-            fill: (!resolved.explicit && resolved.mode != "stroke").then(|| {
-                (
-                    property(style.as_ref(), "background-color"),
-                    property(style.as_ref(), "--mfill"),
-                )
-            }),
+            fill: (!resolved.explicit && resolved.mode != "stroke")
+                .then(|| (property(style.as_ref(), "background-color"), mfill.clone())),
+            mfill,
             bounds,
             offset_w,
             offset_h,
@@ -1384,6 +1376,7 @@ struct Live {
     fast_shape_rendering: Cell<bool>,
     echo_visible: Cell<bool>,
     dots_visible: Cell<bool>,
+    painted: Cell<bool>,
     measured: Cell<Option<f64>>,
     scrolled: Cell<bool>,
     layout_epoch: Cell<u64>,
@@ -1446,6 +1439,26 @@ fn resolve_morph_size(offset_w: i32, offset_h: i32, bounds_w: f64, bounds_h: f64
     } else {
         (js_round(bounds_w), js_round(bounds_h))
     }
+}
+
+fn should_mark_painted(
+    resolved: Resolved,
+    fill: &str,
+    animated_colors: bool,
+    preserve_css_paint: bool,
+) -> bool {
+    if resolved.mode == "stroke" || preserve_css_paint {
+        return false;
+    }
+    animated_colors || !clear(fill)
+}
+
+fn preserves_css_paint(el: &HtmlElement, resolved: Resolved) -> bool {
+    !resolved.explicit
+        && resolved.mode == "fill"
+        && el.is(
+            r#".v-btn:is(:disabled,[aria-disabled="true"]:not([aria-busy="true"])),.v-badge.-live,.v-bubble.-tail,.v-card.-featured,.v-input"#,
+        )
 }
 
 impl Live {
@@ -1562,6 +1575,7 @@ impl Live {
             fast_shape_rendering: Cell::new(false),
             echo_visible: Cell::new(false),
             dots_visible: Cell::new(false),
+            painted: Cell::new(false),
             measured: Cell::new(None),
             scrolled: Cell::new(false),
             layout_epoch,
@@ -1600,6 +1614,23 @@ impl Live {
         }
     }
 
+    fn set_painted(&self, el: &HtmlElement, painted: bool) {
+        if self.painted.replace(painted) == painted {
+            return;
+        }
+        #[cfg(feature = "morph-metrics")]
+        crate::motion::metrics::record_layout_write();
+        if painted {
+            el.attr("data-morph-painted", "true");
+        } else {
+            let _ = el.remove_attribute("data-morph-painted");
+        }
+    }
+
+    fn suspend_painted(&self, el: &HtmlElement) {
+        self.set_painted(el, false);
+    }
+
     fn repair(&self, host: &Host) {
         if self.svg.parent_node().as_ref() != Some(&**host.el) {
             let _ = host.el.prepend_with_node_1(&self.svg);
@@ -1609,6 +1640,11 @@ impl Live {
         self.mark();
         if !self.resolved.explicit && host.el.get_attribute("data-morph").is_none() {
             host.el.attr("data-morph", self.resolved.mode);
+        }
+        if self.painted.get()
+            && host.el.get_attribute("data-morph-painted").as_deref() != Some("true")
+        {
+            host.el.attr("data-morph-painted", "true");
         }
     }
 
@@ -1797,6 +1833,23 @@ impl Live {
                 crate::motion::metrics::record_layout_write();
             }
             el.style_to("--mfill", &next);
+            let painted = should_mark_painted(
+                self.resolved,
+                &next,
+                !self.colors.is_empty() && !self.still,
+                preserves_css_paint(el, self.resolved),
+            );
+            self.set_painted(el, painted);
+        } else if self.resolved.mode != "stroke" {
+            let painted = should_mark_painted(
+                self.resolved,
+                &initial.mfill,
+                !self.colors.is_empty() && !self.still,
+                false,
+            );
+            self.set_painted(el, painted);
+        } else {
+            self.set_painted(el, false);
         }
         host.painted
             .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
@@ -1826,6 +1879,7 @@ impl Live {
                 crate::motion::metrics::record_layout_write();
             }
             let _ = live.svg.class_list().remove_1("v-morph");
+            live.suspend_painted(el);
             saved
         } else {
             None
@@ -1846,7 +1900,7 @@ impl Live {
         } else {
             String::new()
         };
-        let sheet = if prepared.need_fill {
+        let sheet = if prepared.live.resolved.mode != "stroke" {
             property(style.as_ref(), "--mfill")
         } else {
             String::new()
@@ -1901,6 +1955,23 @@ impl Live {
                 crate::motion::metrics::record_layout_write();
             }
             el.style_to("--mfill", &next);
+            let painted = should_mark_painted(
+                live.resolved,
+                &next,
+                !live.colors.is_empty() && !live.still,
+                preserves_css_paint(el, live.resolved),
+            );
+            live.set_painted(el, painted);
+        } else if live.resolved.mode != "stroke" {
+            let painted = should_mark_painted(
+                live.resolved,
+                &sheet,
+                !live.colors.is_empty() && !live.still,
+                false,
+            );
+            live.set_painted(el, painted);
+        } else {
+            live.set_painted(el, false);
         }
         restore_transition_after_paint(el, transition);
         host.painted
@@ -2440,6 +2511,7 @@ impl Drop for Live {
             let _ = classes.remove_1(MARKERS[2]);
         }
         let _ = el.remove_attribute("data-hover");
+        let _ = el.remove_attribute("data-morph-painted");
         if !self.resolved.explicit {
             if el.get_attribute("data-morph").as_deref() == Some(self.resolved.mode) {
                 let _ = el.remove_attribute("data-morph");
@@ -2677,15 +2749,56 @@ mod tests {
     fn clear_recognizes_modern_zero_alpha_color_functions() {
         assert!(clear(""));
         assert!(clear("transparent"));
+        assert!(clear("none"));
+        assert!(clear("NONE"));
         assert!(clear("rgba(0, 0, 0, 0)"));
         assert!(clear("oklab(0 0 0 / 0)"));
+        assert!(clear("oklch(0 0 0 / 0%)"));
         assert!(clear("oklch(0.5 0.1 120 / 0)"));
+        assert!(clear("color(srgb 0 0 0 / 0)"));
         assert!(clear("color(srgb 1 0 0 / 0.0)"));
         assert!(clear("hsla(0, 0%, 0%, 0)"));
         assert!(!clear("rgb(240, 164, 204)"));
         assert!(!clear("oklab(0.360425 -0.00021 -0.00764)"));
         assert!(!clear("oklab(0.966 -0.001 0 / 0.1)"));
         assert!(!clear("rgba(0, 0, 0, 0.2)"));
+    }
+
+    #[test]
+    fn should_mark_painted_handles_fill_mode_preservation_and_animated_colors() {
+        let fill = Resolved {
+            mode: "fill",
+            tier: TierName::Pill,
+            explicit: false,
+        };
+        let both = Resolved {
+            mode: "both",
+            tier: TierName::Pill,
+            explicit: true,
+        };
+        let stroke = Resolved {
+            mode: "stroke",
+            tier: TierName::Pill,
+            explicit: false,
+        };
+        assert!(should_mark_painted(
+            fill,
+            "rgb(240, 164, 204)",
+            false,
+            false
+        ));
+        assert!(should_mark_painted(both, "var(--v-pink)", false, false));
+        assert!(!should_mark_painted(fill, "transparent", false, false));
+        assert!(!should_mark_painted(fill, "oklab(0 0 0 / 0)", false, false));
+        assert!(!should_mark_painted(
+            stroke,
+            "rgb(240, 164, 204)",
+            true,
+            false
+        ));
+        assert!(!should_mark_painted(fill, "rgb(240, 164, 204)", true, true));
+        assert!(should_mark_painted(fill, "transparent", true, false));
+        assert!(should_mark_painted(both, "oklab(0 0 0 / 0)", true, false));
     }
 
     #[test]

@@ -45,3 +45,49 @@ pub use settings::{
     FlowSettings, FlowVariant, MorphCategory, MorphConfig, MorphProfile, MotionMode,
     MotionSettings, PRODUCT_CATEGORIES, ProfileError, Settings, Tier, TierName,
 };
+
+/// Parses the explicit alpha component of a CSS Color 4 or legacy `rgba`/`hsla` function.
+pub(crate) fn parse_css_alpha(paint: &str) -> Option<f64> {
+    let trimmed = paint.trim();
+    let (func, rest) = trimmed.split_once('(')?;
+    let (inner, _) = rest.rsplit_once(')')?;
+    let raw = if let Some((_, slash)) = inner.rsplit_once('/') {
+        slash.trim()
+    } else if func.eq_ignore_ascii_case("rgba") || func.eq_ignore_ascii_case("hsla") {
+        let mut parts = inner.split(',');
+        let _ = (parts.next()?, parts.next()?, parts.next()?);
+        let alpha = parts.next()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        alpha.trim()
+    } else {
+        return None;
+    };
+    let alpha = if let Some(percent) = raw.strip_suffix('%') {
+        percent.trim().parse::<f64>().ok()? / 100.0
+    } else {
+        raw.parse::<f64>().ok()?
+    };
+    alpha.is_finite().then_some(alpha)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_css_alpha;
+
+    #[test]
+    fn parse_css_alpha_handles_modern_and_legacy_color_functions() {
+        assert_eq!(parse_css_alpha("oklab(0 0 0 / 0)"), Some(0.0));
+        assert_eq!(parse_css_alpha("oklch(0 0 0 / 0%)"), Some(0.0));
+        assert_eq!(parse_css_alpha("oklch(0.5 0.1 120 / 50%)"), Some(0.5));
+        assert_eq!(parse_css_alpha("color(srgb 0 0 0 / 0)"), Some(0.0));
+        assert_eq!(parse_css_alpha("color(srgb 1 0 0 / 0.0)"), Some(0.0));
+        assert_eq!(parse_css_alpha("rgba(0, 0, 0, 0)"), Some(0.0));
+        assert_eq!(parse_css_alpha("rgba(0, 0, 0, 0.2)"), Some(0.2));
+        assert_eq!(parse_css_alpha("hsla(0, 0%, 0%, 0%)"), Some(0.0));
+        assert_eq!(parse_css_alpha("rgb(240, 164, 204)"), None);
+        assert_eq!(parse_css_alpha("oklab(0.360425 -0.00021 -0.00764)"), None);
+        assert_eq!(parse_css_alpha("oklab(0 0 0 / NaN)"), None);
+    }
+}

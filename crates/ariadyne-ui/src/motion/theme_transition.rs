@@ -221,36 +221,12 @@ fn is_opaque_paint(paint: &str, face_opacity: Option<f64>) -> bool {
     {
         return false;
     }
-    if let Some(alpha) = parse_css_alpha(paint)
+    if let Some(alpha) = super::parse_css_alpha(paint)
         && alpha < 0.999
     {
         return false;
     }
     true
-}
-
-fn parse_css_alpha(paint: &str) -> Option<f64> {
-    let inner = paint
-        .split_once('(')
-        .and_then(|(_, rest)| rest.rsplit_once(')'))?
-        .0;
-    let raw = if let Some((_, slash)) = inner.rsplit_once('/') {
-        slash.trim()
-    } else if paint.trim_start().starts_with("rgba(") || paint.trim_start().starts_with("hsla(") {
-        let parts: Vec<&str> = inner.split(',').collect();
-        if parts.len() == 4 {
-            parts[3].trim()
-        } else {
-            return None;
-        }
-    } else {
-        return None;
-    };
-    if let Some(percent) = raw.strip_suffix('%') {
-        percent.trim().parse::<f64>().ok().map(|v| v / 100.0)
-    } else {
-        raw.parse::<f64>().ok()
-    }
 }
 
 struct PendingOrigin {
