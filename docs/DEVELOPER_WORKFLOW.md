@@ -21,6 +21,15 @@ The manifest's `wasmOptApplied` tracks the builder's explicit pass after dx. The
 
 `just mirror just verify-local` runs `check`, `check-features`, `check-snippets`, then `smoke --dev desktop mobile reduced-motion select`. This covers the full root scenario matrix and the four Select checks, including Composition menu clipping at both widths. Extra selectors are additive. For a selection control inside a resources table, run `just mirror just verify-local table resources`. This also checks compact header height and touch targets. Use `just dev hydration --smoke` for affected SSR paths. The local checkpoint writes no release pass records. Keep `just verify` for candidates and `just wasm-budget` for size evidence.
 
+`just mirror just check-displayed-snippets input-group swapy` compiles the Rust shown on those two pages.
+Omit the page names to cover the catalog. The check varies each control individually from its opening
+value and deduplicates identical examples per page. It checks full examples as written and wraps RSX
+fragments in a function with the UI and Dioxus prelude imports. Errors name the page and sample number.
+
+Both `just check-snippets` and the CI snippet job run this WebAssembly check after the minimum-feature
+tests. For preview changes, run `just mirror just smoke --dev swapy caret-swap particle-text` before the
+full smoke suite. The [shared component audit](visual-comparison/one-offs.md) records the original findings.
+
 `just mirror just wasm-budget --require-wasm-opt --json` builds each consumer separately in a fresh temporary workspace. Cargo keeps intermediate files in `target/wasm-budget` across runs. For a clean comparison, set `CARGO_BUILD_BUILD_DIR` to an empty directory, or use a relative path such as `CARGO_BUILD_BUILD_DIR=./scratch` to keep intermediates inside the temporary workspace. See the [compiler measurements](VERIFICATION_AUDIT.md#consumer-compilation).
 
 Keep the same checkout and mirror for release verification and retries. When modifying an existing workflow or shared control, run the affected cross-cutting selectors from `tools/smoke-run.mjs` and preserve public API conventions (`Hash` on unit/copy enums, `#[must_use]` on pure constructors and helpers).
