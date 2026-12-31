@@ -314,58 +314,25 @@ describe("Ariadyne systematic parity regressions", () => {
         { timeout: 5000 },
       );
 
-      // Toggle group: Multiple + Italic stays pressed on Pink with pink style, Reset resets.
+      // Multiple starts with Bold and Italic. Add Underline, restyle, then reset.
       scope = await openDocsRoute(page, server.origin, "toggle-group", { embedded: true });
       await pickWorkbenchOption(page, /Mode/i, "Multiple");
-      await waitAnimationFrames(scope, 2);
-      const italicBtn = scope.getByRole("button", { name: "Italic", exact: true }).first();
-      await italicBtn.click();
-      await scope.waitForFunction(
-        () => {
-          const btn = [...document.querySelectorAll('[data-slot="toggle-group-item"]')].find((el) =>
-            (el.getAttribute("aria-label") || el.textContent || "").includes("Italic"),
-          );
-          return btn?.getAttribute("aria-pressed") === "true";
-        },
-        undefined,
-        { timeout: 5000 },
-      );
-      const beforePink = await scope.evaluate(() => {
-        const italic = [...document.querySelectorAll('[data-slot="toggle-group-item"]')].find((el) =>
-          (el.getAttribute("aria-label") || el.textContent || "").includes("Italic"),
+      const group = scope.getByRole("toolbar", { name: "Text formatting" });
+      const underline = group.getByRole("button", { name: "Underline", exact: true });
+      const selected = () =>
+        group.locator('[aria-pressed="true"]').evaluateAll((items) =>
+          items.map((item) => item.getAttribute("aria-label")),
         );
-        return italic ? { cls: italic.className, variant: italic.getAttribute("data-variant") } : null;
-      });
+      await group.locator('[aria-label="Italic"][aria-pressed="true"]').waitFor({ timeout: 5000 });
+      assert.deepEqual(await selected(), ["Bold", "Italic"]);
+      await underline.click();
+      await group.locator('[aria-label="Underline"][aria-pressed="true"]').waitFor({ timeout: 5000 });
       await pickWorkbenchOption(page, /Variant|Tone/i, "Pink");
-      await waitAnimationFrames(scope, 3);
-      const afterPink = await scope.evaluate(() => {
-        const italic = [...document.querySelectorAll('[data-slot="toggle-group-item"]')].find((el) =>
-          (el.getAttribute("aria-label") || el.textContent || "").includes("Italic"),
-        );
-        return {
-          pressed: italic?.getAttribute("aria-pressed"),
-          cls: italic?.className || "",
-          variant: italic?.getAttribute("data-variant") || "",
-        };
-      });
-      assert.equal(afterPink.pressed, "true", "toggle-group: Italic must stay pressed on Pink");
-      assert.ok(
-        afterPink.cls.includes("-pink") ||
-          afterPink.variant === "pink" ||
-          afterPink.cls !== beforePink?.cls,
-        `toggle-group: expected pink style (before=${JSON.stringify(beforePink)}, after=${JSON.stringify(afterPink)})`,
-      );
+      await group.locator('[aria-label="Underline"].-pink').waitFor({ timeout: 5000 });
+      assert.deepEqual(await selected(), ["Bold", "Italic", "Underline"]);
       await clickResetExample(page);
-      await scope.waitForFunction(
-        () => {
-          const btn = [...document.querySelectorAll('[data-slot="toggle-group-item"]')].find((el) =>
-            (el.getAttribute("aria-label") || el.textContent || "").includes("Italic"),
-          );
-          return btn?.getAttribute("aria-pressed") !== "true";
-        },
-        undefined,
-        { timeout: 5000 },
-      );
+      await group.locator('[aria-label="Underline"][aria-pressed="false"]').waitFor({ timeout: 5000 });
+      assert.deepEqual(await selected(), ["Bold", "Italic"]);
 
       // Item control regression.
       scope = await openDocsRoute(page, server.origin, "item", { embedded: true });
@@ -521,6 +488,17 @@ describe("Ariadyne systematic parity regressions", () => {
           drawerMetrics.footerToPanelGap <= 24,
         `mobile drawer scroll area leaves dead gap: ${JSON.stringify(drawerMetrics)}`,
       );
+
+      await drawer.getByRole("button", { name: "Search components", exact: true }).tap();
+      const input = page.locator(".docs-search-dialog input");
+      await input.waitFor();
+      await waitAnimationFrames(page.mainFrame(), 2);
+      // Typing on the page exposes a stolen focus that input.fill() would conceal.
+      await page.keyboard.type("accordion");
+      assert.equal(await input.inputValue(), "accordion");
+      await page.keyboard.press("Escape");
+      await input.waitFor({ state: "hidden" });
+      await page.locator("#docs-mobile-browse:focus").waitFor({ timeout: 3000 });
     } finally {
       await mobileCtx.close();
     }

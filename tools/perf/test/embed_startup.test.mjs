@@ -3,7 +3,7 @@
 //   1. Built embed/index.html links exactly one ariadyne-*.css and one embed-*.css in order.
 //   2. Live DOM has no duplicate full or embed CSS link and keeps ariadyne-*.css before embed-*.css.
 //   3. /docs/organism-composition (desktop 1280x900 & mobile 390x844 touch) does not shrink
-//      width or re-disable Follow after first render due to late-loading embed.css.
+//      width or re-disable the chat input after first render due to late-loading embed.css.
 //   4. Fonts (DM Sans, Bricolage Grotesque), dynamic variants, keyboard focus, and
 //      prefers-reduced-motion all remain healthy with zero page errors.
 //
@@ -62,15 +62,15 @@ function installEmbedStartupProbe() {
   };
   window.__embedStartupProbe = state;
 
-  function isActionable(btn) {
-    if (!btn) return false;
-    if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return false;
-    if (btn.closest("[inert],[hidden]")) return false;
-    const style = getComputedStyle(btn);
+  function isActionable(control) {
+    if (!control) return false;
+    if (control.disabled || control.getAttribute("aria-disabled") === "true") return false;
+    if (control.closest("[inert],[hidden]")) return false;
+    const style = getComputedStyle(control);
     if (style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") {
       return false;
     }
-    const r = btn.getBoundingClientRect();
+    const r = control.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return false;
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
@@ -78,7 +78,7 @@ function installEmbedStartupProbe() {
       return true;
     }
     const hit = document.elementFromPoint(cx, cy);
-    return Boolean(hit && (hit === btn || btn.contains(hit)));
+    return Boolean(hit && (hit === control || control.contains(hit)));
   }
 
   let observedDoc = null;
@@ -88,8 +88,8 @@ function installEmbedStartupProbe() {
   function record(now) {
     const stage = document.getElementById("embed-stage");
     const comp = document.querySelector('[data-slot="organism-composition"]');
-    const btn = document.querySelector('[data-slot="organism-composition"] button[aria-pressed]');
-    if (!comp || !btn) return;
+    const control = document.querySelector('[data-slot="organism-composition"] input[aria-label="Your message"]');
+    if (!comp || !control) return;
 
     if (observedStage !== stage && stage) {
       observedStage = stage;
@@ -105,7 +105,7 @@ function installEmbedStartupProbe() {
     }
     const stageW = stage ? Math.round(stage.getBoundingClientRect().width * 10) / 10 : 0;
     const compW = Math.round(comp.getBoundingClientRect().width * 10) / 10;
-    const actionable = isActionable(btn);
+    const actionable = isActionable(control);
 
     if (stageW > 0) {
       if (state.initialStageWidth === null) state.initialStageWidth = stageW;
@@ -122,10 +122,10 @@ function installEmbedStartupProbe() {
         tMs: Math.round((now - state.startedAt) * 10) / 10,
         stageW,
         compW,
-        disabled: Boolean(btn.disabled),
-        ariaDisabled: btn.getAttribute("aria-disabled"),
-        inert: Boolean(btn.closest("[inert]")),
-        pointerEvents: getComputedStyle(btn).pointerEvents,
+        disabled: Boolean(control.disabled),
+        ariaDisabled: control.getAttribute("aria-disabled"),
+        inert: Boolean(control.closest("[inert]")),
+        pointerEvents: getComputedStyle(control).pointerEvents,
       });
     }
     if (actionable) state.sawEnabled = true;
@@ -307,7 +307,7 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
     }
   });
 
-  test("no late-CSS width collapse or Follow re-disable on desktop and mobile", async (t) => {
+  test("no late-CSS width collapse or chat input re-disable on desktop and mobile", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
     const viewports = [
@@ -353,12 +353,12 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         assert.equal(
           probe.sawEnabled,
           true,
-          `${vp.name}: Follow button never became actionable (${JSON.stringify(probe)})`,
+          `${vp.name}: Chat input never became actionable (${JSON.stringify(probe)})`,
         );
         assert.equal(
           probe.reDisableEvents.length,
           0,
-          `${vp.name}: Follow became disabled/inert after being actionable: ${JSON.stringify(probe.reDisableEvents)}`,
+          `${vp.name}: Chat input became disabled/inert after being actionable: ${JSON.stringify(probe.reDisableEvents)}`,
         );
         assert.ok(
           probe.maxStageShrinkPx <= 2,
@@ -369,25 +369,18 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
           `${vp.name}: organism-composition shrank by ${probe.maxCompShrinkPx}px after first render (initial ${probe.initialCompWidth}px)`,
         );
 
-        const follow = scope
-          .locator('[data-slot="organism-composition"] button[aria-pressed]')
-          .first();
-        const before = await follow.getAttribute("aria-pressed");
+        const input = scope.locator('[data-slot="organism-composition"] input[aria-label="Your message"]');
         if (vp.options.hasTouch) {
-          await follow.tap();
+          await input.tap();
         } else {
-          await follow.click();
+          await input.click();
         }
-        await scope.waitForFunction(
-          (prev) => {
-            const el = document.querySelector('[data-slot="organism-composition"] button[aria-pressed]');
-            return Boolean(el && el.getAttribute("aria-pressed") !== prev);
-          },
-          before,
-          { timeout: 3000 },
-        );
-        const after = await follow.getAttribute("aria-pressed");
-        assert.notEqual(after, before, `${vp.name}: Follow aria-pressed did not toggle`);
+        await page.keyboard.type(`Startup ${vp.name}`);
+        const send = scope.getByRole("button", { name: "Send message" });
+        if (vp.options.hasTouch) await send.tap();
+        else await send.click();
+        await scope.getByRole("log").getByText(`Startup ${vp.name}`).waitFor({ timeout: 5000 });
+        assert.equal(await input.inputValue(), "", `${vp.name}: chat input did not clear after sending`);
       } finally {
         await context.close();
       }
@@ -430,29 +423,19 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         `Expected Bricolage Grotesque loaded in embed, got ${JSON.stringify(loadedFonts)}`,
       );
 
-      // Verify keyboard Tab/Enter focusability on Follow button.
-      const follow = scope
-        .locator('[data-slot="organism-composition"] button[aria-pressed]')
-        .first();
-      const beforeEnter = await follow.getAttribute("aria-pressed");
-      await follow.focus();
-      const focused = await scope.evaluate(
-        () => document.activeElement?.getAttribute("aria-pressed") !== null,
-      );
-      assert.equal(focused, true, "Expected Follow button to accept keyboard focus");
+      // Verify the chat input accepts focus and sends with Enter.
+      const input = scope.locator('[data-slot="organism-composition"] input[aria-label="Your message"]');
+      await input.focus();
+      assert.equal(await input.evaluate((el) => document.activeElement === el), true,
+        "Expected chat input to accept keyboard focus");
+      await page.keyboard.type("Keyboard startup check");
       await page.keyboard.press("Enter");
-      await scope.waitForFunction(
-        (prev) => {
-          const el = document.querySelector('[data-slot="organism-composition"] button[aria-pressed]');
-          return Boolean(el && el.getAttribute("aria-pressed") !== prev);
-        },
-        beforeEnter,
-        { timeout: 3000 },
-      );
+      await scope.getByRole("log").getByText("Keyboard startup check").waitFor({ timeout: 5000 });
+      assert.equal(await input.inputValue(), "", "Expected chat input to clear after Enter");
 
-      // Switch host #studio-variant dynamically across profile -> chat -> focus.
+      // Switch host #studio-variant dynamically across chat -> profile -> focus.
       for (const [label, expectedSelector] of [
-        ["Chat", 'input[aria-label="Your message"]'],
+        ["Profile", '[data-slot="organism-composition"] button[aria-pressed]'],
         ["Focus", 'button[aria-label="Reset focus session"]'],
       ]) {
         await page.locator("#studio-variant").first().click();
@@ -460,12 +443,16 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
         await menu.waitFor({ state: "visible", timeout: 4000 });
         await menu.locator('[data-slot="select-item"]').filter({ hasText: label }).first().click();
         await scope.locator(expectedSelector).first().waitFor({ state: "visible", timeout: 5000 });
+        if (label === "Profile") {
+          await scope.getByRole("button", { name: "Follow", exact: true }).press("Enter", { timeout: 5000 });
+          await scope.getByRole("button", { name: "Following", pressed: true }).waitFor({ timeout: 5000 });
+        }
       }
     } finally {
       await context.close();
     }
 
-    // Verify reduced motion loads cleanly with Follow actionable.
+    // Verify reduced motion loads cleanly with the chat input actionable.
     const reducedCtx = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       reducedMotion: "reduce",
@@ -479,11 +466,11 @@ describe("Phase 9.2 docs-embed D14 static stylesheet startup", () => {
       await waitForDocsReady(page, { expectMainEmbed: true, expectedReadyEmbeds: 1 });
       const scope = await getMainEmbedFrame(page);
       assert.ok(scope, "Expected main embed frame under reducedMotion");
-      const follow = scope
-        .locator('[data-slot="organism-composition"] button[aria-pressed]')
+      const input = scope
+        .locator('[data-slot="organism-composition"] input[aria-label="Your message"]')
         .first();
-      await follow.waitFor({ state: "visible", timeout: 5000 });
-      assert.equal(await follow.isEnabled(), true, "Expected Follow enabled under reducedMotion");
+      await input.waitFor({ state: "visible", timeout: 5000 });
+      assert.equal(await input.isEnabled(), true, "Expected chat input enabled under reducedMotion");
     } finally {
       await reducedCtx.close();
     }

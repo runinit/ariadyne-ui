@@ -21,9 +21,8 @@ use super::{Direction, resolve_direction, use_direction};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
-        BROWSER, FlowOptions, MorphCategory,
-        browser::dom::{self, Listener},
-        use_behaviour, use_flow_group, use_flow_press, use_morph,
+        BROWSER, FlowOptions, MorphCategory, browser::dom, use_behaviour, use_flow_group,
+        use_flow_press, use_morph,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
@@ -324,16 +323,14 @@ pub fn ToggleGroup(
         active: Some(r#"[aria-pressed="true"],[aria-checked="true"]"#),
     });
 
-    let mount_root = use_behaviour(move |el| -> Option<Vec<Listener>> {
+    let mount_root = use_behaviour(move |el| {
         root_el.set(Some(el.clone()));
-        if !*roving_focus_sig.peek() {
-            return None;
-        }
         let mut listeners = Vec::with_capacity(3);
         let focus_root = el.clone();
         listeners.push(dom::listen(&el, "mousedown", move |event: Event| {
             // Child clicks bubble, but their focus never reaches the root's focus listener.
-            is_click_focus.set(event.target() == event.current_target());
+            is_click_focus
+                .set(*roving_focus_sig.peek() && event.target() == event.current_target());
         }));
         listeners.push(dom::listen(&el, "focus", move |event: WebFocusEvent| {
             let is_self = event
@@ -342,7 +339,7 @@ pub fn ToggleGroup(
                 .is_some_and(|n| n.is_same_node(Some(focus_root.as_ref())));
             let click_focus = *is_click_focus.peek();
             is_click_focus.set(false);
-            if !is_self || click_focus || *tabbing_back_out.peek() {
+            if !*roving_focus_sig.peek() || !is_self || click_focus || *tabbing_back_out.peek() {
                 return;
             }
             let items: Vec<HtmlElement> = owned_items(&focus_root)
@@ -369,7 +366,7 @@ pub fn ToggleGroup(
                 tabbing_back_out.set(false);
             }
         }));
-        Some(listeners)
+        listeners
     });
 
     use_drop(move || {

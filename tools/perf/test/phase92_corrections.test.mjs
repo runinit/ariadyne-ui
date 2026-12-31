@@ -97,7 +97,7 @@ describe("Phase 9.2 docs regressions", () => {
         await page.goto(`${docsServer.origin}/embed/?name=dropdown-menu`, {
           waitUntil: "domcontentloaded",
         });
-        const trigger = page.locator(SELECTORS.dropdownTrigger).first();
+        const trigger = page.getByRole("button", { name: "Sort notes", exact: true });
         await trigger.waitFor({ state: "visible", timeout: 10000 });
         await trigger.focus();
 
@@ -149,12 +149,8 @@ describe("Phase 9.2 docs regressions", () => {
         // Escape dismisses and returns focus to trigger without outer scroll.
         await page.keyboard.press("Escape");
         await page.locator(SELECTORS.dropdownContentOpen).first().waitFor({ state: "hidden", timeout: 4000 });
-        const afterEsc = await page.evaluate((sel) => ({
-          scrollY: window.scrollY,
-          focusedTrigger: document.activeElement === document.querySelector(sel),
-        }), SELECTORS.dropdownTrigger);
-        assert.equal(afterEsc.scrollY, 0, `390x${height}: Escape must not scroll document`);
-        assert.equal(afterEsc.focusedTrigger, true, `390x${height}: Escape must return focus to trigger`);
+        assert.equal(await page.evaluate(() => window.scrollY), 0, `390x${height}: Escape must not scroll document`);
+        assert.ok(await trigger.evaluate((el) => document.activeElement === el), `390x${height}: Escape must return focus to trigger`);
       } finally {
         await ctx.close();
       }
@@ -638,24 +634,24 @@ describe("Phase 9.2 docs regressions", () => {
     }
   });
 
-  test("Menubar closing Edit wrapper passes pointer events through to reopened File -> Save", async (t) => {
+  test("Menubar closing View wrapper passes pointer events through to reopened Notebook -> Save", async (t) => {
     if (!docsServer) return t.skip("DOCS_PUBLIC_DIR unset");
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     try {
       const page = await ctx.newPage();
       await page.goto(`${docsServer.origin}/embed/?name=menubar`, { waitUntil: "domcontentloaded" });
       await page.locator(SELECTORS.menubarTrigger).first().waitFor({ state: "visible", timeout: 10000 });
-      const fileBtn = page.locator(SELECTORS.menubarTrigger).filter({ hasText: "File" }).first();
+      const notebook = page.locator(SELECTORS.menubarTrigger).filter({ hasText: "Notebook" }).first();
       const content = page.locator(SELECTORS.menubarContentOpen).first();
 
-      await fileBtn.click();
+      await notebook.click();
       await content.waitFor({ state: "visible", timeout: 4000 });
       await page.keyboard.press("ArrowRight");
-      await page.waitForTimeout(80);
+      await content.getByText("Compact view", { exact: true }).waitFor({ timeout: 4000 });
       await page.keyboard.press("Escape");
       await content.waitFor({ state: "hidden", timeout: 4000 });
 
-      await fileBtn.click();
+      await notebook.click();
       await content.waitFor({ state: "visible", timeout: 4000 });
       const saveInfo = await page.evaluate(() => {
         const item = [...document.querySelectorAll('[data-slot="menubar-item"]')].find((el) =>
@@ -675,16 +671,15 @@ describe("Phase 9.2 docs regressions", () => {
           hitPopover: hit?.getAttribute?.("popover") ?? null,
         };
       });
-      assert.equal(saveInfo.found, true, "Save item must exist in reopened File menu");
+      assert.equal(saveInfo.found, true, "Save item must exist in reopened Notebook menu");
       assert.equal(
         saveInfo.hitInsideItem,
         true,
-        `Save item must not be occluded by closing Edit wrapper (hit=${saveInfo.hitTag}, popover=${saveInfo.hitPopover})`,
+        `Save item must not be occluded by closing View wrapper (hit=${saveInfo.hitTag}, popover=${saveInfo.hitPopover})`,
       );
       await page.mouse.click(saveInfo.cx, saveInfo.cy);
       await content.waitFor({ state: "hidden", timeout: 4000 });
-      const status = (await page.locator("output").first().innerText()).trim();
-      assert.match(status, /Save/, `Expected output status to mention Save, got "${status}"`);
+      await page.getByRole("status").filter({ hasText: /^Saved$/ }).waitFor({ timeout: 4000 });
     } finally {
       await ctx.close();
     }

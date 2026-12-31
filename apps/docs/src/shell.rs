@@ -435,9 +435,10 @@ pub(crate) fn DocsLayout() -> Element {
     let mut mobile_open = use_signal(|| false);
     let search = use_docs_search();
     let close = use_callback(move |()| mobile_open.set(false));
+    let mut search_after_close = use_hook(|| CopyValue::new(false));
     let on_mobile_search = use_callback(move |()| {
+        search_after_close.set(true);
         mobile_open.set(false);
-        search.open_search();
     });
     let desktop_home_href = route_href(&Route::Landing {});
     let mobile_home_href = desktop_home_href.clone();
@@ -701,6 +702,22 @@ pub(crate) fn DocsLayout() -> Element {
                     MotionDrawer {
                         title:"Browse components", trigger_label:"Browse", close_label:"Close navigation",
                         width:Some(340.0), open:mobile_open, on_open_change:move |v| mobile_open.set(v),
+                        on_close_auto_focus: move |event: ariadyne_ui::ui::MotionDrawerEvent| {
+                            if search_after_close.replace(false) {
+                                // Return focus now so Search remembers Browse as its opener.
+                                // The drawer's deferred restore would steal focus from the input.
+                                event.prevent_default();
+                                #[cfg(target_arch = "wasm32")]
+                                if let Some(browse) = web_sys::window()
+                                    .and_then(|window| window.document())
+                                    .and_then(|doc| doc.get_element_by_id("docs-mobile-browse"))
+                                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                                {
+                                    ariadyne_ui::motion::restore_focus(&browse);
+                                }
+                                search.open_search();
+                            }
+                        },
                         trigger: move |slot:Slot| rsx! {
                             Button { id:"docs-mobile-browse", size: ButtonSize::Sm, variant: ButtonVariant::Secondary,
                                 aria_label:"Browse components", attributes:slot.attributes,

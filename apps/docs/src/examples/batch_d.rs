@@ -1323,6 +1323,7 @@ fn ProgressExample(config: PreviewConfig, compact: bool) -> Element {
             div { role: "group", aria_label: "Progress presentation", style: "display:flex;flex-wrap:wrap;gap:8px",
                 for (choice, label) in [("inline", "Inline"), ("report", "Report"), ("milestones", "Milestones")] {
                     Button { size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+                        style: "min-height:44px",
                         aria_pressed: if presentation() == choice { "true" } else { "false" },
                         onclick: move |_| presentation.set(choice), "{label}"
                     }
@@ -2754,6 +2755,7 @@ pub fn Example() -> Element {{
             div {{ role: "group", aria_label: "Progress presentation", style: "display:flex;flex-wrap:wrap;gap:8px",
                 for (choice, label) in [("inline", "Inline"), ("report", "Report"), ("milestones", "Milestones")] {{
                     Button {{ size: ButtonSize::Sm, variant: ButtonVariant::Outline,
+                        style: "min-height:44px",
                         aria_pressed: if presentation() == choice {{ "true" }} else {{ "false" }},
                         onclick: move |_| presentation.set(choice), "{{label}}"
                     }}
