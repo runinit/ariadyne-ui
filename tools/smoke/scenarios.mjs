@@ -485,6 +485,22 @@ export const scenarios = [
       offset > 0 && restored === offset && await progress.inputValue() === "1", JSON.stringify({ offset, restored }));
   }),
 
+  scenario("desktop", "questionnaire", ["forms"], async ({ page, base, check }) => {
+    await untilReady(page, `${base}/docs/questionnaire`);
+    const { scope } = await primaryScope(page);
+    await chooseOption(page, "Journey");
+    await scope.getByText("Try something small", { exact: true }).first().click();
+    const next = scope.getByRole("button", { name: "Next question" });
+    await next.press("Enter");
+    await scope.getByText("Every week", { exact: true }).first().click();
+    await scope.getByRole("button", { name: "Back", exact: true }).press("Enter");
+    await next.press("Enter");
+    await scope.getByRole("button", { name: "Save my plan" }).press("Enter");
+    const summary = scope.getByRole("status").filter({ hasText: "A small experiment · Every week" });
+    await summary.waitFor();
+    check("Journey retains both answers across Back and Next", await summary.isVisible());
+  }),
+
   scenario("desktop", "input", ["forms"], async ({ page, base, check }) => {
     await untilReady(page, `${base}/docs/input`);
     const { scope } = await primaryScope(page);
