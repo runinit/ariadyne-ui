@@ -723,7 +723,7 @@ pub fn DropdownMenuTrigger(
     let content = rsx! {
         {children}
         if chevron {
-            StateChevron {}
+            StateChevron { open: is_open }
         }
     };
 
@@ -1317,7 +1317,7 @@ pub fn DropdownMenuSubTrigger(
         &identity,
         has_visual,
         Some(rsx! {
-            StateChevron { direction: StateChevronDirection::Right }
+            StateChevron { open: is_open, direction: StateChevronDirection::Right }
         }),
     );
 

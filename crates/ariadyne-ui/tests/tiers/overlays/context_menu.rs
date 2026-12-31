@@ -187,6 +187,7 @@ fn open_submenu_renders_trigger_and_content_aria_relationship() {
         &html,
         &[
             r#"data-slot="context-menu-sub-trigger""#,
+            "data-open=true",
             r#"aria-haspopup="menu""#,
             r#"aria-expanded="true""#,
             "aria-controls=",

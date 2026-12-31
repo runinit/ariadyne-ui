@@ -30,6 +30,7 @@ fn closed_trigger_exposes_menu_aria_and_omits_content() {
             r#"data-part="trigger""#,
             r#"data-menu="""#,
             "v-state-chevron",
+            "data-open=false",
         ],
     );
     common::assert_lacks(
@@ -59,7 +60,7 @@ fn open_menu_renders_roles_aria_states_adornments_and_submenu() {
     fn app() -> Element {
         rsx! {
             DropdownMenu { default_open: true,
-                DropdownMenuTrigger { "Actions" }
+                DropdownMenuTrigger { chevron: true, "Actions" }
                 DropdownMenuPortal {
                     DropdownMenuContent {
                         class: "custom-menu",
@@ -112,6 +113,7 @@ fn open_menu_renders_roles_aria_states_adornments_and_submenu() {
         }
     }
     let html = common::render(app);
+    assert_eq!(html.matches("data-open=true").count(), 2, "{html}");
     common::assert_lacks(
         &html,
         &[

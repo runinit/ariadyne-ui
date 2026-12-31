@@ -1579,7 +1579,7 @@ pub fn ContextMenuSubTrigger(
                 &identity,
                 skip_auto_adornment,
                 Some(rsx! {
-                    StateChevron { direction: StateChevronDirection::Right }
+                    StateChevron { open: is_open, direction: StateChevronDirection::Right }
                 }),
             );
             rsx! { div { ..merged, {body} } }
