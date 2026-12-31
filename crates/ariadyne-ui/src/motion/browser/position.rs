@@ -6,7 +6,7 @@ use super::{
     overlay::call_popover_method,
 };
 use crate::position::{
-    ComputedPosition, PositionOptions, Rect, compute_position, intersect_iframe_viewport,
+    ComputedPosition, PositionOptions, Rect, Side, compute_position, intersect_iframe_viewport,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -402,10 +402,57 @@ fn popper_vars(computed: &ComputedPosition) -> [(&'static str, String); 4] {
     ]
 }
 
-fn write_popper_vars(wrapper: &HtmlElement, computed: &ComputedPosition) {
-    for (name, value) in popper_vars(computed) {
-        wrapper.style_to(name, &value);
+fn write_prefix_aliases(content: &HtmlElement, prefix: &str) {
+    content.style_to(
+        &format!("--radix-{prefix}-content-transform-origin"),
+        "var(--radix-popper-transform-origin)",
+    );
+    content.style_to(
+        &format!("--radix-{prefix}-content-available-width"),
+        "var(--radix-popper-available-width)",
+    );
+    content.style_to(
+        &format!("--radix-{prefix}-content-available-height"),
+        "var(--radix-popper-available-height)",
+    );
+    content.style_to(
+        &format!("--radix-{prefix}-trigger-width"),
+        "var(--radix-popper-anchor-width)",
+    );
+    content.style_to(
+        &format!("--radix-{prefix}-trigger-height"),
+        "var(--radix-popper-anchor-height)",
+    );
+}
+
+fn write_origin(wrapper: &HtmlElement, pos: &ComputedPosition) {
+    wrapper.style_to(
+        "--radix-popper-transform-origin",
+        &format!("{} {}", pos.transform_origin_x, pos.transform_origin_y),
+    );
+}
+
+fn write_popper_vars(wrapper: &HtmlElement, vars: &[(&str, String)]) {
+    for (name, value) in vars {
+        wrapper.style_to(name, value);
     }
+}
+
+fn bottom_menu_seed(
+    anchor: Rect,
+    viewport: Rect,
+    options: &PositionOptions,
+) -> Option<ComputedPosition> {
+    let padding = options.collision_padding;
+    let above = anchor.y - viewport.y - padding.top;
+    let below = viewport.y + viewport.height - padding.bottom - anchor.y - anchor.height;
+    // Do not constrain the natural height before a potential flip to a roomier side.
+    if below < above {
+        return None;
+    }
+    // Bottom placement's available space and origin are independent of the menu size.
+    let pos = compute_position(anchor, Rect::default(), viewport, 1.0, options);
+    (pos.side == Side::Bottom && !pos.reference_hidden).then_some(pos)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -449,30 +496,10 @@ fn measure_and_apply(
 
     // Write phase: batch alias and popper variable writes.
     if !wrote_prefix_aliases.replace(true) {
-        let prefix = config.prefix;
-        content.style_to(
-            &format!("--radix-{prefix}-content-transform-origin"),
-            "var(--radix-popper-transform-origin)",
-        );
-        content.style_to(
-            &format!("--radix-{prefix}-content-available-width"),
-            "var(--radix-popper-available-width)",
-        );
-        content.style_to(
-            &format!("--radix-{prefix}-content-available-height"),
-            "var(--radix-popper-available-height)",
-        );
-        content.style_to(
-            &format!("--radix-{prefix}-trigger-width"),
-            "var(--radix-popper-anchor-width)",
-        );
-        content.style_to(
-            &format!("--radix-{prefix}-trigger-height"),
-            "var(--radix-popper-anchor-height)",
-        );
+        write_prefix_aliases(content, config.prefix);
     }
     if vars_changed {
-        write_popper_vars(wrapper, &pos);
+        write_popper_vars(wrapper, &next_vars);
     }
 
     let popover_uses_anchor_width = config.prefix == "popover"
@@ -510,7 +537,7 @@ fn measure_and_apply(
             pos = compute_position(anchor_rect, rect, viewport, ratio, &options);
             let vars = popper_vars(&pos);
             if vars != last_vars {
-                write_popper_vars(wrapper, &pos);
+                write_popper_vars(wrapper, &vars);
                 last_vars = vars;
             }
             prev_constrained.set(
@@ -529,10 +556,7 @@ fn measure_and_apply(
         wrapper.style_to("will-change", "");
     }
     wrapper.style_to("z-index", z_index);
-    wrapper.style_to(
-        "--radix-popper-transform-origin",
-        &format!("{} {}", pos.transform_origin_x, pos.transform_origin_y),
-    );
+    write_origin(wrapper, &pos);
     if config.hide_when_detached && pos.reference_hidden {
         wrapper.style_to("visibility", "hidden");
         wrapper.style_to("pointer-events", "none");
@@ -571,6 +595,31 @@ pub(crate) fn mount(
     wrapper.style_to("left", "0px");
     wrapper.style_to("top", "0px");
     wrapper.style_to("min-width", "max-content");
+    let ancestors = Rc::new(
+        dom::window()
+            .map(|window| same_origin_ancestors(&window))
+            .unwrap_or_default(),
+    );
+    let wrote_prefix_aliases = Rc::new(Cell::new(false));
+    // Avoid a second subtree restyle. Always remeasure both boxes after showPopover.
+    if config.portal
+        && config.prefix == "dropdown-menu"
+        && config.options.side == Side::Bottom
+        && config.options.avoid_collisions
+        && !wrapper.is(":popover-open")
+        && let OverlayAnchor::Element(el) = &anchor
+        && let Some(window) = dom::window()
+    {
+        let rect = el.get_bounding_client_rect();
+        let anchor = Rect::new(rect.left(), rect.top(), rect.width(), rect.height());
+        let viewport = viewport_rect(&ancestors, local_viewport_rect(&window));
+        if let Some(pos) = bottom_menu_seed(anchor, viewport, &config.options) {
+            write_prefix_aliases(&content, config.prefix);
+            wrote_prefix_aliases.set(true);
+            write_popper_vars(&wrapper, &popper_vars(&pos));
+            write_origin(&wrapper, &pos);
+        }
+    }
     if config.portal {
         call_popover_method(&wrapper, "showPopover");
     }
@@ -586,14 +635,8 @@ pub(crate) fn mount(
         .and_then(|style| style.get_property_value("z-index").ok())
         .unwrap_or_default();
 
-    let wrote_prefix_aliases = Rc::new(Cell::new(false));
     let prev_constrained = Rc::new(Cell::new(false));
     let updating = Rc::new(Cell::new(false));
-    let ancestors = Rc::new(
-        dom::window()
-            .map(|window| same_origin_ancestors(&window))
-            .unwrap_or_default(),
-    );
     let sizes: Rc<RefCell<MeasuredSizes>> = Rc::new(RefCell::new((
         (0.0_f64, 0.0_f64),
         (0.0_f64, 0.0_f64),
@@ -758,6 +801,32 @@ pub(crate) fn mount(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bottom_seed_matches_live_variables_and_leaves_room_to_flip() {
+        let viewport = Rect::new(10.0, 30.0, 400.0, 600.0);
+        let options = PositionOptions {
+            side_offset: 6.0,
+            collision_padding: crate::position::Padding::new(4.0, 12.0, 16.0, 8.0),
+            ..Default::default()
+        };
+        let anchor = Rect::new(15.0, 72.25, 123.5, 38.75);
+        let menu = Rect::new(0.0, 0.0, 260.0, 310.0);
+        let Some(seed) = bottom_menu_seed(anchor, viewport, &options) else {
+            panic!("expected space below the anchor")
+        };
+        let live = compute_position(anchor, menu, viewport, 2.0, &options);
+        assert_eq!(popper_vars(&seed), popper_vars(&live));
+        assert_eq!(seed.transform_origin_x, live.transform_origin_x);
+        assert_eq!(seed.transform_origin_y, live.transform_origin_y);
+
+        let lower = Rect { y: 455.0, ..anchor };
+        assert!(bottom_menu_seed(lower, viewport, &options).is_none());
+        assert_eq!(
+            compute_position(lower, menu, viewport, 2.0, &options).side,
+            Side::Top
+        );
+    }
 
     #[test]
     fn remeasure_pass_only_runs_when_constrained_or_width_dependent() {

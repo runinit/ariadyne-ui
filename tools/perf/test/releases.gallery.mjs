@@ -60,6 +60,40 @@ gallery("circuit-board", async (page) => {
   assert.equal(await page.getByRole("group", { name: "Weather readings" }).locator('[data-part="input"]').count(), 3);
 });
 
+gallery("dropdown-menu", async (page) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  const trigger = page.locator("#open");
+  await trigger.waitFor();
+  // The modal lock makes the body the absolute trigger's containing block.
+  await page.addStyleTag({ content: `
+    body { margin-top: 80px !important; height: 1800px; }
+    #open { position: absolute; left: 250px; top: 70px; }
+  ` });
+  for (const side of ["bottom", "top"]) {
+    await trigger.evaluate((button, side) => {
+      if (side === "top") Object.assign(button.style, { top: "610px", width: "192px" });
+      document.addEventListener("focusin", function record(event) {
+        const menu = event.target;
+        if (!menu.matches('[data-slot="dropdown-menu-content"]')) return;
+        document.removeEventListener("focusin", record, true);
+        const panel = menu.getBoundingClientRect(), anchor = button.getBoundingClientRect();
+        const gap = side === "bottom" ? panel.top - anchor.bottom : anchor.top - panel.bottom;
+        const width = getComputedStyle(menu).getPropertyValue("--radix-dropdown-menu-trigger-width");
+        menu.dataset.atFocus = JSON.stringify({ gap, width: parseFloat(width), trigger: anchor.width });
+      }, true);
+    }, side);
+    await trigger.click();
+    const menu = page.locator('[data-slot="dropdown-menu-content"][data-at-focus]');
+    const atFocus = JSON.parse(await menu.getAttribute("data-at-focus"));
+    assert.equal(await menu.getAttribute("data-side"), side);
+    assert.ok(Math.abs(atFocus.gap - 6) < 1, JSON.stringify(atFocus));
+    assert.equal(atFocus.width, atFocus.trigger);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+  }
+}, "Dropdown Menu accounts for scroll lock before focus and remeasures on a flipped reopen");
+
 gallery("popover&fixture=live-position", async (page) => {
   const trigger = page.locator("#open");
   await trigger.waitFor();

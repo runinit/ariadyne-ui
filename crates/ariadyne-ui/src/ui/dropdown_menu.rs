@@ -869,6 +869,11 @@ fn DropdownMenuContentInner(
     };
     use_context_provider(|| menu_ctx);
 
+    // Locking the body can move the trigger. Measure after the lock and motion setup.
+    let scroll_lock_active = use_memo(move || root_ctx.modal && (root_ctx.open)());
+    use_scroll_lock(scroll_lock_active.into());
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     let options = crate::motion::use_position_options(PositionOptions {
         side,
         align,
@@ -891,8 +896,6 @@ fn DropdownMenuContentInner(
         hide_when_detached,
     );
 
-    let scroll_lock_active = use_memo(move || root_ctx.modal && (root_ctx.open)());
-    use_scroll_lock(scroll_lock_active.into());
     let defer_focus_return = use_signal(|| false);
     let mut outside_shield_guard = use_hook(|| CopyValue::new(None::<PointerGestureResetGuard>));
     // Keep body `pointer-events: none` until unmount when animated-closing after a primary outside
@@ -901,8 +904,6 @@ fn DropdownMenuContentInner(
         use_memo(move || root_ctx.modal && ((root_ctx.open)() || defer_focus_return()));
     use_modal_pointer_shield(body_pe_active.into(), portal, content_el.into());
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));
