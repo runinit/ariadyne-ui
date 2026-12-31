@@ -531,6 +531,7 @@ fn use_next_id(prefix: &str) -> String {
 #[component]
 fn InputExample(config: PreviewConfig, compact: bool) -> Element {
     let mut query = use_signal(|| "Morning ideas".to_string());
+    let mut control = use_signal(|| None::<MountedEvent>);
     let variant = match config.variant.as_str() {
         "cream" => InputVariant::Cream,
         _ => InputVariant::Default,
@@ -629,6 +630,7 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                                     InputControl {
                                         placeholder: "Give this idea a name…",
                                         value: query,
+                                        onmounted: move |event| control.set(Some(event)),
                                         oninput: move |e: FormEvent| query.set(e.value()),
                                         attributes: slot.attributes,
                                     }
@@ -636,7 +638,13 @@ fn InputExample(config: PreviewConfig, compact: bool) -> Element {
                             }
                             InputClear {
                                 disabled: query_empty,
-                                on_clear: move |_| query.set(String::new()),
+                                on_clear: move |_| async move {
+                                    let input = control.peek().clone();
+                                    if let Some(input) = input {
+                                        let _ = input.set_focus(true).await;
+                                    }
+                                    query.set(String::new());
+                                },
                             }
                         }
                     },
@@ -700,13 +708,30 @@ fn input_code(config: &PreviewConfig) -> String {
             );
         }
         _ => {
-            out.push_str("rsx! {\n    InputWrapper {\n");
+            out.push_str("let mut control = use_signal(|| None::<MountedEvent>);\n\nrsx! {\n    InputWrapper {\n");
             push_opt_prop(&mut out, "        ", "variant", variant);
             push_opt_prop(&mut out, "        ", "size", size);
             push_opt_prop(&mut out, "        ", "appearance", app);
             push_opt_prop(&mut out, "        ", "radius", rad);
             out.push_str(
-                "        InputControl {\n            placeholder: \"Type to search\",\n            value: query,\n            oninput: move |e: FormEvent| query.set(e.value()),\n        }\n        if !query().is_empty() {\n            InputClear { on_clear: move |_| query.set(String::new()) }\n        }\n    }\n}",
+                r#"        InputControl {
+            placeholder: "Give this idea a name…",
+            value: query,
+            onmounted: move |event| control.set(Some(event)),
+            oninput: move |e: FormEvent| query.set(e.value()),
+        }
+        InputClear {
+            disabled: query().is_empty(),
+            on_clear: move |_| async move {
+                let input = control.peek().clone();
+                if let Some(input) = input {
+                    let _ = input.set_focus(true).await;
+                }
+                query.set(String::new());
+            },
+        }
+    }
+}"#,
             );
         }
     }
