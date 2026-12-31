@@ -1393,7 +1393,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             };
 
             rsx! {
-                Marker { variant, style: "width:min(100%,480px);text-align:center", Icon { icon: CHECK, aria_hidden: "true" } span { "{label}" } }
+                Marker { variant, style: "width:100%;text-align:center", Icon { icon: CHECK, aria_hidden: "true" } span { "{label}" } }
             }
         }
         "message" => {
@@ -1537,7 +1537,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     Caps { "Field journal" }
                     Hero {
                         r#as: move |slot: Slot| rsx! { h3 { ..slot.attributes, {slot.children} } },
-                        style: "font-size:clamp(36px,8vw,72px);white-space:normal;",
+                        style: "font-size:clamp(36px,9vw,72px);white-space:normal;",
                         "A morning walk"
                     }
                     Display {

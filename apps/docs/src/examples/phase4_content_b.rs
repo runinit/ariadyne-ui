@@ -694,7 +694,7 @@ rsx! {
 };
 
 rsx! {
-    Marker { variant: VAR, style: "width:min(100%,480px);text-align:center", Icon { icon: icons::CHECK, aria_hidden: "true" } span { "{label}" } }
+    Marker { variant: VAR, style: "width:100%;text-align:center", Icon { icon: icons::CHECK, aria_hidden: "true" } span { "{label}" } }
 }"##
             .replace("VAR", &format!("MarkerVariant::{}", marker_variant(&config.variant))),
         "message" => r##"let sender = if VAR == MessageVariant::Me { "You" } else { "Ariadyne" };
@@ -1410,7 +1410,7 @@ rsx! {
         Caps { "Field journal" }
         Hero {
             r#as: move |slot: ariadyne_ui::Slot| rsx! { h3 { ..slot.attributes, {slot.children} } },
-            style: "font-size:clamp(36px,8vw,72px);white-space:normal;",
+            style: "font-size:clamp(36px,9vw,72px);white-space:normal;",
             "A morning walk"
         }
         Display {
