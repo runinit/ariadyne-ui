@@ -924,6 +924,7 @@ fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
                             "Back"
                         }
                     }
+                    // Keep Next and Submit in separate branches so switching layouts cannot reuse a dropped click handler.
                     if is_journey && step() == 0 {
                         Button {
                             variant: ButtonVariant::Secondary,
@@ -932,7 +933,8 @@ fn QuestionnaireDemo(config: PreviewConfig, compact: bool) -> Element {
                             "Next question"
                             Icon { icon: icons::ARROW_RIGHT, size: IconSize::Sm }
                         }
-                    } else {
+                    }
+                    if !is_journey || step() != 0 {
                         Button {
                             variant: ButtonVariant::Accent,
                             r#type: ButtonType::Submit,
@@ -984,6 +986,11 @@ fn questionnaire_code(config: &PreviewConfig) -> String {
         "yellow" => "SelectorTone::Yellow",
         _ => "SelectorTone::Pink",
     };
+    let rhythm_tone = if tone == "SelectorTone::Pink" {
+        "SelectorTone::Blue"
+    } else {
+        tone
+    };
     let shape = match config.extra("appearance") {
         "circle" => "SelectorShape::Circle",
         "rounded" => "SelectorShape::Rounded",
@@ -1009,36 +1016,163 @@ fn questionnaire_code(config: &PreviewConfig) -> String {
         .unwrap_or_default();
 
     format!(
-        r#"let mut rhythm = use_signal(|| Some("daily".to_string()));
+        r#"let presentation = {pres};
+let journey = presentation == QuestionnairePresentation::Journey;
+let mut beginning = use_signal(|| None::<String>);
+let mut rhythm = use_signal(|| None::<String>);
+let mut step = use_signal(|| 0);
+let mut saved = use_signal(String::new);
+let mut beginning_legend = use_signal(|| None::<std::rc::Rc<MountedData>>);
+let mut rhythm_legend = use_signal(|| None::<std::rc::Rc<MountedData>>);
+let mut focus_question = use_signal(|| None);
+let answered = usize::from(beginning().is_some()) + usize::from(rhythm().is_some());
+let hide_beginning = journey && step() != 0;
+let hide_rhythm = journey && step() != 1;
+
+use_effect(move || {{
+    let Some(question) = focus_question() else {{ return }};
+    focus_question.set(None);
+    let legend = if question == 0 {{ beginning_legend() }} else {{ rhythm_legend() }};
+    if let Some(legend) = legend {{
+        spawn(async move {{
+            let _ = legend.set_focus(true).await;
+        }});
+    }}
+}});
+
 rsx! {{
-    Questionnaire {{
-        presentation: {pres},{radius_line}
-        QuestionnaireProgress {{ value: 1.0, total: 2.0 }}
-        QuestionnaireQuestion {{
-            legend {{ "Working rhythm" }}
-            QuestionnaireOptions {{
-                aria_label: "Working rhythm",
-                selector_shape: {shape},
-                selector_tone: {tone},
-                selector_size: {size},
-                selector_indicator: {indicator},
-                value: rhythm,
-                on_value_change: move |next| rhythm.set(next),
-                QuestionnaireOption {{
-                    value: "daily",
-                    QuestionnaireOptionBody {{
-                        b {{ "Daily" }}
-                        small {{ "Short morning note" }}
+    form {{
+        class: "v-questionnaire-example",
+        onsubmit: move |event: FormEvent| {{
+            event.prevent_default();
+            if let (Some(first), Some(second)) = (beginning(), rhythm()) {{
+                let plan = match first.as_str() {{
+                    "plan" => "A clear plan",
+                    "try" => "A small experiment",
+                    _ => "A good question",
+                }};
+                let cadence = if second == "daily" {{ "Every day" }} else {{ "Every week" }};
+                saved.set(format!("{{plan}} · {{cadence}}. Kept in this example only."));
+            }}
+        }},
+        Questionnaire {{
+            presentation: presentation,{radius_line}
+            QuestionnaireProgress {{ value: answered as f64, total: 2.0 }}
+            // Keep both groups mounted so their answers survive Back and mode changes.
+            div {{ class: "v-questionnaire-example__questions",
+                QuestionnaireQuestion {{
+                    hidden: hide_beginning.then_some(true),
+                    inert: hide_beginning.then_some(true),
+                    legend {{
+                        tabindex: "-1",
+                        onmounted: move |event: MountedEvent| beginning_legend.set(Some(event.data())),
+                        "Where should we begin?"
+                    }}
+                    QuestionnaireOptions {{
+                        aria_label: "Where should we begin?",
+                        selector_shape: {shape},
+                        selector_tone: {tone},
+                        selector_size: {size},
+                        selector_indicator: {indicator},
+                        value: beginning,
+                        on_value_change: move |next| {{
+                            beginning.set(next);
+                            saved.set(String::new());
+                        }},
+                        QuestionnaireOption {{
+                            value: "plan",
+                            QuestionnaireOptionBody {{ "Make a little room" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "try",
+                            QuestionnaireOptionBody {{ "Try something small" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "explore",
+                            QuestionnaireOptionBody {{ "Follow a good question" }}
+                        }}
                     }}
                 }}
-                QuestionnaireOption {{
-                    value: "weekly",
-                    QuestionnaireOptionBody {{
-                        b {{ "Weekly" }}
-                        small {{ "Calm Friday summary" }}
+                QuestionnaireQuestion {{
+                    hidden: hide_rhythm.then_some(true),
+                    inert: hide_rhythm.then_some(true),
+                    legend {{
+                        tabindex: "-1",
+                        onmounted: move |event: MountedEvent| rhythm_legend.set(Some(event.data())),
+                        "What rhythm feels right?"
+                    }}
+                    QuestionnaireOptions {{
+                        aria_label: "What rhythm feels right?",
+                        selector_shape: {shape},
+                        selector_tone: {rhythm_tone},
+                        selector_size: {size},
+                        selector_indicator: {indicator},
+                        value: rhythm,
+                        on_value_change: move |next| {{
+                            rhythm.set(next);
+                            saved.set(String::new());
+                        }},
+                        QuestionnaireOption {{
+                            value: "daily",
+                            QuestionnaireOptionBody {{ "Every day" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "weekly",
+                            QuestionnaireOptionBody {{ "Every week" }}
+                        }}
+                        QuestionnaireOption {{
+                            value: "managed",
+                            disabled: true,
+                            QuestionnaireOptionBody {{ "Workspace schedule" }}
+                        }}
                     }}
                 }}
             }}
+            footer {{ class: "v-questionnaire-example__footer",
+                if journey {{
+                    Button {{
+                        variant: ButtonVariant::Ghost,
+                        disabled: step() == 0,
+                        onclick: move |_| {{
+                            step.set(0);
+                            focus_question.set(Some(0));
+                        }},
+                        "Back"
+                    }}
+                }}
+                if journey && step() == 0 {{
+                    Button {{
+                        variant: ButtonVariant::Secondary,
+                        disabled: beginning().is_none(),
+                        onclick: move |_| {{
+                            step.set(1);
+                            focus_question.set(Some(1));
+                        }},
+                        "Next question"
+                    }}
+                }}
+                if !journey || step() != 0 {{
+                    Button {{
+                        variant: ButtonVariant::Accent,
+                        r#type: ButtonType::Submit,
+                        disabled: answered != 2,
+                        "Save my plan"
+                    }}
+                }}
+                Button {{
+                    variant: ButtonVariant::Ghost,
+                    r#type: ButtonType::Reset,
+                    onclick: move |_| {{
+                        beginning.set(None);
+                        rhythm.set(None);
+                        saved.set(String::new());
+                        step.set(0);
+                        focus_question.set(Some(0));
+                    }},
+                    "Start again"
+                }}
+            }}
+            p {{ role: "status", "{{saved}}" }}
         }}
     }}
 }}"#
