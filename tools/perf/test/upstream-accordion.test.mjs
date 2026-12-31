@@ -26,13 +26,22 @@ test("actual pointer clicks must change accordion state", async () => {
   }
 });
 
-test("menu opening and calendar selection report equivalent state changes", async () => {
+test("menu, date, legend and assembly actions reach their expected states", async () => {
   const server = http.createServer((req, res) => res.end(`<!doctype html>
     <button id="sel-main" aria-expanded="false">Daily</button>
     <button id="open" aria-expanded="false">Note actions</button>
+    <div class="v-chart-legend"><button aria-pressed="true">Notes</button></div>
+    <button data-assembly-choice="profile" aria-pressed="true">Profile</button>
+    <button data-assembly-choice="focus" aria-pressed="false">Focus</button>
     <div id="cal-main"><button data-date="2026-09-12" data-state="active">12</button>
       <button data-date="2026-09-13" data-state="inactive">13</button></div>
     <script>
+      const legend = document.querySelector(".v-chart-legend button");
+      legend.onclick = () => legend.setAttribute("aria-pressed", legend.getAttribute("aria-pressed") !== "true");
+      const choices = document.querySelectorAll("[data-assembly-choice]");
+      for (const b of choices) b.onclick = () => {
+        for (const other of choices) other.setAttribute("aria-pressed", other === b);
+      };
       for (const id of ["sel-main", "open"]) {
         const b = document.getElementById(id);
         b.onpointerdown = () => b.setAttribute("aria-expanded", "true");
@@ -47,8 +56,8 @@ test("menu opening and calendar selection report equivalent state changes", asyn
   const browser = await launchBrowser();
   try {
     const url = `http://127.0.0.1:${server.address().port}`;
-    for (const component of ["select", "dropdown-menu", "calendar"]) {
-      const rows = await measureVisit(browser, url, 3, component);
+    for (const component of ["select", "dropdown-menu", "calendar", "bar-chart", "organism-assembly"]) {
+      const rows = await measureVisit(browser, url, 3, component, { touch: component === "bar-chart" });
       assert.equal(rows.length, 3);
       assert(rows.every((row) => row.ok), JSON.stringify(rows));
     }

@@ -6,24 +6,29 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { decodeSafePathname, launchBrowser, MIME_TYPES, resolveStaticFile } from "../browser.mjs";
 import { verifyAppBundle } from "../build-provenance.mjs";
 import { buildUpstream, out as upstream } from "../parity/build.mjs";
+import { PROFILES } from "./workloads/common.mjs";
 import { computeDistribution } from "./metrics.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-export const components = {
+const components = {
   accordion: { trigger: '#acc-faq-two [data-slot="accordion-trigger"]', text: "Second question", attribute: "aria-expanded", initial: "false" },
   select: { trigger: "#sel-main", text: "Daily", attribute: "aria-expanded", initial: "false", event: "pointerdown" },
   "dropdown-menu": { trigger: "#open", text: "Note actions", attribute: "aria-expanded", initial: "false", event: "pointerdown" },
-  calendar: { trigger: '#cal-main [data-date="2026-09-13"]', alternate: '#cal-main [data-date="2026-09-12"]', text: "13", attribute: "data-state", initial: "inactive" },
+  calendar: { trigger: '#cal-main [data-date="2026-09-13"]', alternate: '#cal-main [data-date="2026-09-12"]', text: "13", attribute: "data-state", initial: "inactive", selected: "active" },
+  "bar-chart": { trigger: ".v-chart-legend > button:first-of-type", text: "Notes", attribute: "aria-pressed", initial: "true" },
+  "organism-assembly": { trigger: '[data-assembly-choice="focus"]', alternate: '[data-assembly-choice="profile"]', text: "Focus", attribute: "aria-pressed", initial: "false", selected: "true" },
 };
 
-export async function measureVisit(browser, url, count = 21, component = "accordion") {
+export async function measureVisit(browser, url, count = 21, component = "accordion", { touch = false, motion = false } = {}) {
   const config = components[component];
-  if (!config) throw new Error(`unknown component: ${component}`);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  if (!Object.hasOwn(components, component)) throw new Error(`unknown component: ${component}`);
+  const { viewport, hasTouch, isMobile } = PROFILES[touch ? "mobile-390-touch" : "desktop-1280"];
+  const context = await browser.newContext({ viewport, hasTouch, isMobile, reducedMotion: motion ? "no-preference" : "reduce" });
   const errors = [];
   try {
     const page = await context.newPage();
@@ -35,9 +40,10 @@ export async function measureVisit(browser, url, count = 21, component = "accord
     await page.goto(url);
     let button = page.locator(config.trigger);
     await button.waitFor({ state: "visible", timeout: 15000 });
-    assert.equal(await button.count(), 1, "expected one FAQ trigger");
+    assert.equal(await button.count(), 1, `expected one ${component} trigger`);
     assert.equal((await button.innerText()).trim(), config.text);
     assert.equal(await button.getAttribute(config.attribute), config.initial, "unexpected initial state");
+    if (config.alternate) assert.equal(await page.locator(config.alternate).getAttribute(config.attribute), config.selected);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(250);
     const rows = [];
@@ -45,12 +51,12 @@ export async function measureVisit(browser, url, count = 21, component = "accord
       const selector = config.alternate && i % 2 ? config.alternate : config.trigger;
       button = page.locator(selector);
       const before = await button.getAttribute(config.attribute);
-      if (config.alternate) assert.equal(before, "inactive", "calendar day must start inactive");
+      if (config.alternate || config.event) assert.equal(before, config.initial, "action must start inactive");
       else assert(["true", "false"].includes(before), `invalid initial state: ${before}`);
-      const expected = config.alternate ? "active" : before === "true" ? "false" : "true";
+      const expected = config.selected ?? (before === "true" ? "false" : "true");
       await page.evaluate(({ selector, expected, attribute, event }) => {
         const element = document.querySelector(selector);
-        window.__accordionSample = null;
+        window.__interactionSample = null;
         element.addEventListener(event, () => {
           const start = performance.now();
           const observer = new MutationObserver(() => {
@@ -58,7 +64,7 @@ export async function measureVisit(browser, url, count = 21, component = "accord
             observer.disconnect();
             const mutationMs = performance.now() - start;
             requestAnimationFrame(() => requestAnimationFrame(() => {
-              window.__accordionSample = { mutationMs, ms: performance.now() - start, state: element.getAttribute(attribute) };
+              window.__interactionSample = { mutationMs, ms: performance.now() - start, state: element.getAttribute(attribute) };
             }));
           });
           observer.observe(element, { attributes: true, attributeFilter: [attribute] });
@@ -66,9 +72,10 @@ export async function measureVisit(browser, url, count = 21, component = "accord
         }, { once: true, capture: true });
       }, { selector, expected, attribute: config.attribute, event: config.event ?? "click" });
       try {
-        await button.click({ timeout: 2000 });
-        await page.waitForFunction(() => window.__accordionSample !== null, null, { timeout: 2000 });
-        const sample = await page.evaluate(() => window.__accordionSample);
+        if (touch) await button.tap({ timeout: 2000 });
+        else await button.click({ timeout: 2000 });
+        await page.waitForFunction(() => window.__interactionSample !== null, null, { timeout: 2000 });
+        const sample = await page.evaluate(() => window.__interactionSample);
         rows.push({ expected, ...sample, ok: sample.state === expected });
       } catch (error) {
         rows.push({ expected, state: await button.getAttribute(config.attribute), ms: null, ok: false, error: error.message.split("\n")[0] });
@@ -81,6 +88,7 @@ export async function measureVisit(browser, url, count = 21, component = "accord
       }
       // A failed action invalidates later state comparisons for this visit.
       if (!rows.at(-1).ok) break;
+      if (motion) await page.waitForTimeout(500);
     }
     if (errors.length) throw new Error(errors.join("; "));
     return rows;
@@ -135,20 +143,21 @@ function sources() {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const componentArgs = args.filter((arg) => arg.startsWith("--component="));
-  const positional = args.filter((arg) => !arg.startsWith("--"));
-  const component = componentArgs[0]?.slice("--component=".length) ?? "accordion";
-  const galleryArg = positional[0] ?? process.env.GALLERY_PUBLIC_DIR;
-  if (!galleryArg || positional.length > 1 || componentArgs.length > 1 || args.length !== positional.length + componentArgs.length || !components[component]) {
-    throw new Error("usage: node tools/perf/upstream-accordion.mjs [gallery-public-dir] [--component=accordion|select|dropdown-menu|calendar]");
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { component: { type: "string", multiple: true }, touch: { type: "boolean" }, motion: { type: "boolean" } },
+  });
+  const component = values.component?.[0] ?? "accordion";
+  const galleryArg = positionals[0] ?? process.env.GALLERY_PUBLIC_DIR;
+  if (!galleryArg || positionals.length > 1 || values.component?.length > 1 || !Object.hasOwn(components, component)) {
+    throw new Error(`usage: node tools/perf/upstream-accordion.mjs [gallery-public-dir] [--component=${Object.keys(components).join("|")}] [--touch] [--motion]`);
   }
   const gallery = path.resolve(galleryArg);
   const bundle = verifyAppBundle(gallery, { app: "gallery", expectedProfile: "release" });
   const source = sources();
   await buildUpstream({ freshCss: true });
   const gallerySha256 = digest(gallery), upstreamSha256 = digest(upstream);
-  const page = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>';
+  const page = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/upstream.css"></head><body><div></div><div id="main"></div><script type="module" src="/js/upstream.js"></script></body></html>';
   const server = http.createServer((req, res) => {
     const pathname = decodeSafePathname(req.url);
     if (pathname === null) return res.writeHead(400).end();
@@ -168,7 +177,7 @@ async function main() {
       const order = visit % 2 ? ["ariadyne", "upstream"] : ["upstream", "ariadyne"];
       for (const side of order) {
         const url = `${origin}/${side === "upstream" ? "upstream" : ""}?only=${component}&mode=light`;
-        results[side].push(await measureVisit(browser, url, 21, component));
+        results[side].push(await measureVisit(browser, url, 21, component, values));
       }
     }
     assert.deepEqual(sources(), source, "source checkout changed during comparison");
@@ -176,9 +185,10 @@ async function main() {
     assert.equal(digest(gallery), gallerySha256, "gallery changed during measurement");
     assert.equal(digest(upstream), upstreamSha256, "upstream changed during measurement");
     const report = {
-      metric: `${components[component].event ?? "click"} capture to ${components[component].attribute} mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate`,
-      component,
-      limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
+      metric: `${components[component].event ?? "click"} capture to ${components[component].attribute} mutation and second animation frame after mutation, milliseconds; first interaction separate`,
+      component, profile: values.touch ? "mobile-390-touch" : "desktop-1280",
+      reducedMotion: !values.motion,
+      limits: "local specimens; does not measure input queue delay, first load, presentation, or full docs pages",
       provenance: { ...source,
         galleryPath: gallery, gallerySha256, upstreamPath: upstream, upstreamSha256,
         wasmSha256: bundle.wasmSha256, wasmOptApplied: bundle.wasmOptApplied, toolchain: bundle.manifest.toolchain,
