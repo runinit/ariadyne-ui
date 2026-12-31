@@ -252,6 +252,34 @@ with Chromium touch emulation or `--motion` for normal motion with a 500 ms
 pause between actions. Keep the profiles separate. A fixed pause does not
 guarantee that a long animation has settled.
 
+### Measure time to a clickable menu item
+
+Use [menu-readiness](../tools/perf/menu-readiness.mjs) with two verified release
+gallery mirrors from this checkout. Keep both mirrors unchanged during the run.
+Set `BASE` and `CANDIDATE` to their repository roots and run from the source
+checkout without other builds or timings.
+
+```bash
+gallery=target/bundles/apps/gallery/release/root/public
+args=(--baseline "$BASE/$gallery" --baseline-root "$BASE"
+      --candidate "$CANDIDATE/$gallery" --candidate-root "$CANDIDATE")
+node tools/perf/menu-readiness.mjs "${args[@]}" > target/menu-forward.json
+node tools/perf/menu-readiness.mjs "${args[@]}" --reverse > target/menu-reverse.json
+```
+
+The default alternates ten visits per build. Each opens the menu six times,
+dismisses five times with Escape and clicks Duplicate on the last open.
+The benchmark verifies the resulting status and reports unattempted opens,
+missed hits and failed actions separately. It checks both bundles before and
+after each run. Supply `--baseline-sha` and `--candidate-sha` to pin the Wasm
+digests. A single pair of directory and root flags measures one build.
+
+Time starts at pointerdown. On each animation callback the probe checks
+whether the center of Duplicate hits that item or a descendant. The query
+can flush layout. Element discovery, ARIA mutation and callback timestamps
+are separate observations. None measures actual display presentation.
+Use `--motion` for a separate normal-motion run.
+
 ### First matched Accordion sample
 
 On `5b37c265` versus upstream `81f1bc03`, both completed 105/105 actions.
