@@ -7,10 +7,11 @@ use ariadyne_ui::{
     ui::{
         AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
         AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-        AlertDialogTrigger, Button, ButtonType, ButtonVariant, CalendarSelection, ControlRadius,
-        DatePicker, Dialog, DialogAppearance, DialogBody, DialogClose, DialogContent,
-        DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, FieldAppearance,
-        Icon, Input, Label, Meta, icons,
+        AlertDialogTrigger, Button, ButtonType, ButtonVariant, CalendarDate, CalendarMark,
+        CalendarMode, CalendarSelection, ControlRadius, DateMatcher, DatePicker,
+        DatePickerCalendarProps, DateRange, Dialog, DialogAppearance, DialogBody, DialogClose,
+        DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+        FieldAppearance, Icon, Input, Label, Meta, format_date_default, icons,
     },
 };
 use dioxus::prelude::*;
@@ -202,6 +203,11 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                     key: "appearance",
                     label: "Appearance",
                     options: &["contour", "editorial", "inset"],
+                },
+                ExtraControl {
+                    key: "tone",
+                    label: "Week numbers",
+                    options: &["hide", "show"],
                 },
             ],
             usage: &[
@@ -437,7 +443,14 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Appearance",
-                options: &["organic", "line", "segmented", "rubber"],
+                options: &[
+                    "organic",
+                    "line",
+                    "segmented",
+                    "rubber",
+                    "range",
+                    "vertical",
+                ],
             }],
             usage: &[
                 "Set range with SliderRange::new(min, max).with_step(step). Each entry in default_value creates a thumb. Use on_value_change for live output.",
@@ -518,7 +531,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "toast" => &ComponentGuide {
             name: "toast",
             description: "Reports a brief outcome in a notification area without moving the user away from the current task.",
-            variants: &["default", "cream", "danger"],
+            variants: &["cream", "default", "danger"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[ExtraControl {
@@ -709,7 +722,7 @@ fn tabs_variant(value: &str) -> &'static str {
 
 fn toast_variant(value: &str) -> &'static str {
     match value {
-        "cream" => "Cream",
+        "" | "cream" => "Cream",
         "danger" => "Danger",
         _ => "Default",
     }
@@ -787,74 +800,151 @@ pub fn Example() -> Element {
     }
 }"#.replace("$selection", calendar_selection(&config.secondary).1)
             .replace("$weeks", &format!("{:?}", week_numbers(&config.appearance))),
-        "combobox" => r#"use ariadyne_ui::ui::*;
+        "combobox" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let mut selected = use_signal(|| Some("notes".to_owned()));
+    let status = match selected().as_deref() {
+        Some("notes") => "Selected collection: Personal notes",
+        Some("ideas") => "Selected collection: Project ideas",
+        Some("books") => "Selected collection: Reading list",
+        _ => "No collection selected.",
+    };
     rsx! {
         Combobox {
+            style: "width:100%",
             "aria-label": "Choose a collection",
             placeholder: "Search collections…",
+            value: selected,
+            on_value_change: move |next| selected.set(next),
             options: vec![
-                ComboboxOption::new("notes", "Field notes"),
-                ComboboxOption::new("ideas", "Ideas"),
+                ComboboxOption::new("notes", "Personal notes"),
+                ComboboxOption::new("ideas", "Project ideas"),
                 ComboboxOption::new("books", "Reading list"),
+                ComboboxOption::new("archive", "Archive").disabled(true),
             ],
+        }
+        div { style: "display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2)",
+            Meta { role: "status", "{status}" }
+            Button {
+                variant: ButtonVariant::Ghost,
+                size: ButtonSize::Sm,
+                onclick: move |_| selected.set(None),
+                "Clear selection"
+            }
         }
     }
 }"#.to_owned(),
-        "command" => r#"use ariadyne_ui::ui::*;
+        "command" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
     let mut open = use_signal(|| false);
-    let mut selected = use_signal(|| "No action selected");
+    let mut status = use_signal(|| "Choose an action with the pointer or keyboard.");
     rsx! {
-        Button { onclick: move |_| open.set(true), "Find an action" }
+        Command { style: "width:min(100%, 32.5rem)",
+            NotebookCommands { on_action: move |next| status.set(next) }
+        }
+        Meta { role: "status", "{status}" }
+        Button {
+            variant: ButtonVariant::Outline,
+            onclick: move |_| open.set(true),
+            "Find an action"
+        }
         CommandDialog {
             open,
             on_open_change: move |next| open.set(next),
-            CommandInput { aria_label: "Find an action", placeholder: "Search actions…" }
-            CommandList {
-                CommandEmpty { "No matching actions." }
-                for action in ["New note", "Open archive"] {
-                    CommandItem {
-                        key: "{action}",
-                        value: action.to_owned(),
-                        on_select: move |_| {
-                            selected.set(action);
-                            open.set(false);
-                        },
-                        "{action}"
-                    }
+            NotebookCommands {
+                on_action: move |next| {
+                    status.set(next);
+                    open.set(false);
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn NotebookCommands(on_action: Callback<&'static str>) -> Element {
+    rsx! {
+        CommandInput { aria_label: "Search commands", placeholder: "Find an action…" }
+        CommandList {
+            CommandEmpty { "No matching action." }
+            CommandGroup { heading: "Notebook",
+                CommandItem {
+                    value: "New note",
+                    on_select: move |_| on_action.call("Created a blank note"),
+                    "New note"
+                }
+                CommandItem {
+                    value: "Reading list",
+                    on_select: move |_| on_action.call("Opened your reading list"),
+                    "Reading list"
+                }
+                CommandItem {
+                    value: "Archive",
+                    on_select: move |_| on_action.call("Showing archived notes"),
+                    "Archive"
                 }
             }
         }
-        output { "{selected}" }
     }
 }"#.to_owned(),
-        "context-menu" => r#"use ariadyne_ui::ui::*;
+        "context-menu" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut pinned = use_signal(|| false);
+    let mut pinned = use_signal(|| CheckboxState::Unchecked);
+    let mut status = use_signal(|| "Ready");
+    let set_pin = use_callback(move |next: CheckboxState| {
+        pinned.set(next);
+        status.set(if next == CheckboxState::Checked {
+            "Example note pinned"
+        } else {
+            "Example note unpinned"
+        });
+    });
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
                 tabindex: "0",
-                style: "display:block;padding:1rem;border:1px dashed var(--v-border);cursor:context-menu",
-                "Field notes · Right-click or press Shift+F10"
+                "aria-label": "Example note context menu",
+                style: "box-sizing:border-box;width:100%;display:grid;align-content:center;padding:clamp(16px, 5vw, 40px);min-height:122px;background:var(--v-paper);border-radius:var(--r-card);cursor:context-menu",
+                strong { "Morning note" }
+                span { style: "color:var(--v-text-2)", "Right-click or press Shift+F10 for actions." }
             }
             ContextMenuContent {
                 aria_label: "Note actions",
-                ContextMenuItem { text_value: "Pin", on_select: move |_| pinned.set(true), "Pin" }
-                ContextMenuItem { text_value: "Unpin", on_select: move |_| pinned.set(false), "Unpin" }
+                ContextMenuLabel { "Note actions" }
+                ContextMenuItem {
+                    text_value: "Duplicate",
+                    on_select: move |_| status.set("A copy of the example note was created"),
+                    "Duplicate"
+                }
+                ContextMenuSeparator {}
+                ContextMenuCheckboxItem {
+                    text_value: "Pin note",
+                    checked: pinned,
+                    on_checked_change: move |next| set_pin.call(next),
+                    "Pin note"
+                }
             }
         }
-        Button { onclick: move |_| pinned.toggle(), if pinned() { "Unpin note" } else { "Pin note" } }
+        Meta { role: "status", "{status}" }
+        Button {
+            variant: ButtonVariant::Outline,
+            size: ButtonSize::Sm,
+            onclick: move |_| set_pin.call(if pinned() == CheckboxState::Checked {
+                CheckboxState::Unchecked
+            } else {
+                CheckboxState::Checked
+            }),
+            if pinned() == CheckboxState::Checked { "Unpin note" } else { "Pin note" }
+        }
     }
 }"#.to_owned(),
         "date-picker" => r#"use ariadyne_ui::ui::*;
@@ -862,16 +952,114 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let default_selection = $selection;
+    let appearance = $appearance;
+    let radius = $radius;
+    let weeks = $weeks;
+    let compact = false;
+    let single = use_signal(|| CalendarSelection::Single(None));
+    let range = use_signal(|| CalendarSelection::Range(None));
+    let multiple = use_signal(|| CalendarSelection::Multiple(Vec::new()));
+    let mode = default_selection.mode();
+    let (mut selection, title, label, placeholder, cue, help, empty) = match mode {
+        CalendarMode::Single => (
+            single,
+            "Make time for a conversation",
+            "Appointment day",
+            "Choose an appointment day",
+            "Try choosing the 18th, when the studio review is scheduled.",
+            "Choose one day. Escape closes the calendar.",
+            "No appointment day chosen yet.",
+        ),
+        CalendarMode::Range => (
+            range,
+            "Leave room for a short break",
+            "Time away",
+            "Choose dates for a break",
+            "Try 29 September to 3 October. The 20th is unavailable.",
+            "Choose a start and an end. At least one night.",
+            "No break dates chosen yet.",
+        ),
+        CalendarMode::Multiple => (
+            multiple,
+            "Find your weekly rhythm",
+            "Focus days",
+            "Choose your focus days",
+            "Try adding and removing dates. A sixth day starts a new set.",
+            "Choose separate days, then select Done.",
+            "No focus days chosen yet.",
+        ),
+    };
+    let status = match selection() {
+        CalendarSelection::Single(Some(date)) => {
+            let review = if CalendarDate::new(2026, 9, 18) == Some(date) { " · Studio review" } else { "" };
+            format!("Appointment · {}{review}", format_date_default(date))
+        }
+        CalendarSelection::Range(Some(DateRange { from: Some(from), to })) => match to {
+            Some(to) => format!("{} → {}", format_date_default(from), format_date_default(to)),
+            None => format!("{} · Choose an end date", format_date_default(from)),
+        },
+        CalendarSelection::Multiple(dates) if !dates.is_empty() => format!(
+            "{} focus days · {}",
+            dates.len(),
+            dates.into_iter().map(format_date_default).collect::<Vec<_>>().join(" · ")
+        ),
+        _ => empty.to_owned(),
+    };
+    let field_id = format!("appointment-date-{}", dioxus::dioxus_core::current_scope_id().0);
+    let help_id = format!("{field_id}-help");
+    let calendar_props = DatePickerCalendarProps {
+        default_month: CalendarDate::new(2026, 9, 1),
+        today: CalendarDate::new(2026, 9, 10),
+        disabled_dates: CalendarDate::new(2026, 9, 20).into_iter().map(DateMatcher::Date).collect(),
+        show_week_number: weeks,
+        marks: [("2026-09-18".to_owned(), CalendarMark::Olive)].into(),
+        max: match mode {
+            CalendarMode::Single => None,
+            CalendarMode::Range => Some(14),
+            CalendarMode::Multiple => Some(5),
+        },
+        exclude_disabled: mode == CalendarMode::Range,
+        reset_on_select: mode == CalendarMode::Range,
+        ..Default::default()
+    };
     rsx! {
-        DatePicker {
-            default_selection: $selection,
-            appearance: $appearance,
-            radius: $radius,
+        div { class: "v-calendar-example",
+            if !compact {
+                div { class: "v-calendar-example__intro",
+                    h3 { "{title}" }
+                    p { "{cue}" }
+                }
+            }
+            div { style: "display:grid;gap:var(--s-2);min-width:0",
+                Label { r#for: field_id.clone(), "{label}" }
+                DatePicker {
+                    key: "{mode.as_str()}",
+                    default_selection: $selection,
+                    selection,
+                    on_selection_change: move |next| selection.set(next),
+                    appearance,
+                    radius,
+                    placeholder,
+                    calendar_props,
+                    style: "width:100%",
+                    trigger_attributes: vec![
+                        Attribute::new("id", field_id, None, false),
+                        Attribute::new("aria-describedby", help_id.clone(), None, false),
+                        Attribute::new("style", "width:100%", None, false),
+                    ],
+                }
+                p { id: help_id, class: "v-form-example__hint", "{help}" }
+            }
+            div { class: "v-calendar-example__summary",
+                p { role: "status", "{status}" }
+            }
         }
     }
 }"#.replace("$selection", calendar_selection(&config.secondary).1)
             .replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
-            .replace("$radius", &radius_code(config.radius)),
+            .replace("$radius", &radius_code(config.radius))
+            .replace("$weeks", if config.tone == "show" { "true" } else { "false" }),
         "dialog" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
@@ -889,52 +1077,135 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$appearance", &format!("DialogAppearance::{}", dialog_appearance(&config.appearance))),
-        "dropdown-menu" => r#"use ariadyne_ui::ui::*;
+        "dropdown-menu" => r#"use ariadyne_ui::{Slot, ui::{Meta, *}};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut sort = use_signal(|| "Title");
+    let mut pinned = use_signal(|| CheckboxState::Unchecked);
+    let mut duplicated = use_signal(|| false);
+    let mut sort = use_signal(|| Some("Title".to_string()));
+    let current = sort().unwrap_or_else(|| "Title".to_string());
+    let status = if duplicated() {
+        "Example note duplicated"
+    } else if pinned() == CheckboxState::Checked {
+        "Note pinned"
+    } else {
+        "Note unpinned"
+    };
     rsx! {
         DropdownMenu {
-            DropdownMenuTrigger { style: "padding:0.6rem 1rem;border:1px solid var(--v-border);border-radius:var(--r-pill);cursor:pointer", chevron: true, "Sort notes" }
+            DropdownMenuTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { variant: ButtonVariant::Secondary, attributes: slot.attributes, {slot.children} }
+                },
+                chevron: true,
+                "Note actions"
+            }
+            DropdownMenuContent {
+                aria_label: "Note actions",
+                DropdownMenuLabel { "Morning note" }
+                DropdownMenuItem {
+                    text_value: "Duplicate",
+                    on_select: move |_| duplicated.set(true),
+                    "Duplicate"
+                }
+                DropdownMenuCheckboxItem {
+                    checked: pinned,
+                    text_value: "Pin note",
+                    on_checked_change: move |next| {
+                        pinned.set(next);
+                        duplicated.set(false);
+                    },
+                    "Pin note"
+                }
+                DropdownMenuSeparator {}
+                DropdownMenuItem { disabled: true, "Share link · unavailable in example" }
+            }
+        }
+        Meta { role: "status", "{status}" }
+        DropdownMenu {
+            DropdownMenuTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { variant: ButtonVariant::Outline, attributes: slot.attributes, {slot.children} }
+                },
+                chevron: true,
+                "Sort notes"
+            }
             DropdownMenuContent {
                 aria_label: "Sort notes",
-                for order in ["Title", "Last edited"] {
-                    DropdownMenuItem {
-                        key: "{order}",
-                        text_value: order,
-                        on_select: move |_| sort.set(order),
-                        "{order}"
+                DropdownMenuRadioGroup {
+                    value: sort,
+                    on_value_change: move |next: Option<String>| {
+                        if let Some(order) = next {
+                            sort.set(Some(order));
+                        }
+                    },
+                    for order in ["Title", "Last edited", "Created", "Word count"] {
+                        DropdownMenuRadioItem {
+                            key: "{order}",
+                            value: order,
+                            text_value: order,
+                            "{order}"
+                        }
                     }
                 }
             }
         }
-        output { "Sorted by {sort}" }
+        Meta { role: "status", "Sorted by {current}" }
     }
 }"#.to_owned(),
-        "menubar" => r#"use ariadyne_ui::ui::*;
+        "menubar" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut status = use_signal(|| "Ready");
+    let mut status = use_signal(|| "Choose a menu action.");
+    let mut compact = use_signal(|| CheckboxState::Unchecked);
     rsx! {
-        Menubar { aria_label: "Notebook commands",
-            MenubarMenu { value: "file",
-                MenubarTrigger { "File" }
+        Menubar { aria_label: "Notebook commands", style: "display:flex;width:100%;box-sizing:border-box",
+            MenubarMenu { value: "notebook",
+                MenubarTrigger { "Notebook" }
                 MenubarContent {
-                    MenubarItem { text_value: "Save", on_select: move |_| status.set("Saved"), "Save" }
+                    MenubarItem {
+                        text_value: "New notebook",
+                        on_select: move |_| status.set("New notebook created in the example"),
+                        "New notebook"
+                    }
+                    MenubarItem {
+                        text_value: "Rename",
+                        on_select: move |_| status.set("Example notebook renamed"),
+                        "Rename"
+                    }
+                    MenubarSeparator {}
+                    MenubarItem {
+                        text_value: "Save",
+                        on_select: move |_| status.set("Saved"),
+                        "Save"
+                    }
+                    MenubarItem {
+                        text_value: "Undo",
+                        on_select: move |_| status.set("Undone"),
+                        "Undo"
+                    }
                 }
             }
-            MenubarMenu { value: "edit",
-                MenubarTrigger { "Edit" }
+            MenubarMenu { value: "view",
+                MenubarTrigger { "View" }
                 MenubarContent {
-                    MenubarItem { text_value: "Undo", on_select: move |_| status.set("Undone"), "Undo" }
+                    MenubarCheckboxItem {
+                        text_value: "Compact view",
+                        checked: compact,
+                        on_checked_change: move |next| {
+                            compact.set(next);
+                            status.set(if next == CheckboxState::Checked { "Compact view on" } else { "Compact view off" });
+                        },
+                        "Compact view"
+                    }
                 }
             }
         }
-        output { "{status}" }
+        Meta { role: "status", "{status}" }
     }
 }"#.to_owned(),
         "navigation-menu" => r#"use ariadyne_ui::ui::*;
@@ -967,7 +1238,7 @@ pub fn Example() -> Element {
             } else {
                 "\n                            small { \"{description}\" }"
             };
-            r#"use ariadyne_ui::ui::*;
+            r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
@@ -1022,167 +1293,259 @@ pub fn Example() -> Element {
             .replace("$radius", &radius_code(config.radius))
             .replace("$description", description_line)
         }
-        "select" => {
-            let template = match config.variant.as_str() {
-                "action" => r#"use ariadyne_ui::ui::*;
+        "select" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
+
+const RHYTHM_OPTIONS: &[(&str, &str, &str, IconData, bool)] = &[
+    (
+        "Daily",
+        "Daily",
+        "A small reflection at the end of each day.",
+        icons::SUN,
+        false,
+    ),
+    (
+        "Weekly",
+        "Weekly",
+        "Leave room for work; review the week together.",
+        icons::CALENDAR,
+        false,
+    ),
+    (
+        "Monthly",
+        "Monthly · unavailable",
+        "Not available in this demonstration.",
+        icons::CALENDAR,
+        true,
+    ),
+    (
+        "Off",
+        "Off",
+        "Review only when you choose to.",
+        icons::PAUSE,
+        false,
+    ),
+];
 
 #[component]
 pub fn Example() -> Element {
+    let variant = $variant.to_owned();
+    let appearance = $appearance;
+    let radius = $radius;
+    let compact = false;
+    let approach = match variant.as_str() {
+        "action" | "rich" => variant.as_str(),
+        _ => "field",
+    };
     let mut schedule = use_signal(|| Some("Daily".to_owned()));
     let mut receipt = use_signal(String::new);
-    let label = schedule().unwrap_or_default();
+    let selected = schedule.read().clone();
+    let (selected_label, caption) = match selected.as_deref() {
+        Some(val) => RHYTHM_OPTIONS
+            .iter()
+            .find(|(opt_val, _, _, _, _)| *opt_val == val)
+            .map(|(_, label, desc, _, _)| (*label, *desc))
+            .unwrap_or(("Daily", "A small reflection at the end of each day.")),
+        None => ("", ""),
+    };
+    let (intro_title, intro_cue) = match approach {
+        "action" => (
+            "Choose, then make it count",
+            "Keep a small setting beside the action it changes.",
+        ),
+        "rich" => (
+            "The choice comes with context",
+            "Compare what each choice means before committing.",
+        ),
+        _ => (
+            "A rhythm that fits your work",
+            "A familiar field with keyboard navigation and a clear selected value.",
+        ),
+    };
+    let status_text = {
+        let r = receipt();
+        if !r.is_empty() {
+            r
+        } else if !selected_label.is_empty() {
+            format!("Selected: {selected_label}.")
+        } else {
+            "No rhythm selected.".to_owned()
+        }
+    };
+
     rsx! {
-        div { class: "v-form-example", "data-form-example": "select",
-            div { class: "v-form-example__selection-action",
+        div {
+            class: "v-form-example",
+            "data-form-example": "select",
+            if !compact {
+                div { class: "v-form-example__intro",
+                    strong { "{intro_title}" }
+                    p { "{intro_cue}" }
+                }
+            }
+            div { class: (approach == "action").then_some("v-form-example__selection-action"),
                 div { style: "display:grid;gap:8px;min-width:0",
-                    Label { r#for: "rhythm-select", "Review rhythm" }
+                    Label { r#for: "embed-rhythm-select", "Review rhythm" }
                     Select {
                         value: schedule,
                         on_value_change: move |next| {
                             receipt.set(String::new());
                             schedule.set(next);
                         },
+                        name: "rhythm",
                         SelectTrigger {
-                            id: "rhythm-select",
-                            appearance: $appearance,
-                            radius: $radius,
+                            id: "embed-rhythm-select",
+                            aria_label: "Review rhythm",
+                            aria_describedby: "embed-rhythm-select-help",
+                            appearance,
+                            radius,
+                            style: "width:100%",
                             SelectValue { placeholder: "Choose a rhythm", {schedule()} }
                         }
                         SelectContent {
                             SelectGroup {
                                 SelectLabel { "Reflection schedule" }
-                                SelectItem { value: "Daily", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Daily" }
-                                SelectItem { value: "Weekly", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Weekly" }
-                                SelectItem { value: "Monthly", disabled: true, adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Monthly · unavailable" }
-                                SelectItem { value: "Off", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Off" }
+                                for (opt_val, label, desc, icon, disabled) in RHYTHM_OPTIONS {
+                                    SelectItem {
+                                        key: "{opt_val}",
+                                        value: (*opt_val).to_owned(),
+                                        text_value: (*label).to_owned(),
+                                        disabled: *disabled,
+                                        show_indicator: true,
+                                        adornment: if approach == "rich" {
+                                            Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
+                                                icon: Some(*icon),
+                                                show_background: Some(false),
+                                                ..Default::default()
+                                            }))
+                                        } else {
+                                            Some(ItemAdornmentValue::None)
+                                        },
+                                        description: (approach == "rich")
+                                            .then(|| (*desc).to_owned()),
+                                        "{label}"
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                Button {
-                    "data-stable-hit": "",
-                    aria_label: "Apply rhythm",
-                    onclick: move |_| receipt.set(format!("Applied locally: {label}.")),
-                    "Apply"
-                    Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                if approach == "action" {
+                    Button {
+                        "data-stable-hit": "",
+                        aria_label: "Apply rhythm",
+                        onclick: move |_| {
+                            if !selected_label.is_empty() {
+                                receipt.set(format!("Applied locally: {selected_label}."));
+                            }
+                        },
+                        "Apply"
+                        Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                    }
                 }
             }
-            p { role: "status", class: "v-form-example__status",
-                if receipt().is_empty() { "Selected: {label}." } else { "{receipt}" }
+            p {
+                id: "embed-rhythm-select-help",
+                class: "v-form-example__hint embed-status",
+                style: "text-align:left",
+                "{caption}"
             }
+            p { role: "status", class: "v-form-example__status", "{status_text}" }
         }
     }
-}"#,
-                "rich" => r#"use ariadyne_ui::ui::*;
+}"#.replace("$variant", &format!("{:?}", config.variant))
+            .replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
+            .replace("$radius", &radius_code(config.radius)),
+        "slider" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
-    let mut schedule = use_signal(|| Some("Daily".to_owned()));
-    let options = [
-        ("Daily", "Daily", "A small reflection at the end of each day.", icons::SUN, false),
-        ("Weekly", "Weekly", "Leave room for work; review the week together.", icons::CALENDAR, false),
-        ("Monthly", "Monthly · unavailable", "Not available in this demonstration.", icons::CALENDAR, true),
-        ("Off", "Off", "Review only when you choose to.", icons::PAUSE, false),
-    ];
+    let variant = $variant;
+    let appearance = $appearance;
+    let approach = $approach.to_owned();
+    let compact = false;
+    let duration = use_signal(|| vec![45.0]);
+    let cadence = use_signal(|| vec![50.0]);
+    let interval = use_signal(|| vec![20.0, 70.0]);
+    let mix = use_signal(|| vec![68.0]);
+    let vertical = approach == "vertical";
+    let ranged = approach == "range";
+    let segmented = appearance == SliderAppearance::Segmented;
+    let (label, mut values, max, step) = match approach.as_str() {
+        "segmented" => ("Review cadence", cadence, 100.0, 25.0),
+        "range" => ("Working interval", interval, 100.0, 1.0),
+        "vertical" => ("Voice mix", mix, 100.0, 1.0),
+        "rubber" => ("Elastic tension", duration, 90.0, 5.0),
+        _ => ("Focus duration", duration, 90.0, 5.0),
+    };
+    let current = values.read();
+    let output = if ranged {
+        format!("{}–{}", current[0], current[1])
+    } else if vertical || segmented {
+        format!("{}%", current[0])
+    } else {
+        format!("{} min", current[0])
+    };
+    drop(current);
+    let slider = rsx! {
+        Slider {
+            variant,
+            appearance,
+            orientation: if vertical { SliderOrientation::Vertical } else { SliderOrientation::Horizontal },
+            value: values,
+            on_value_change: move |next| values.set(next),
+            range: SliderRange::new(0.0, max).with_step(step),
+            min_steps_between_thumbs: if ranged { 5.0 } else { 0.0 },
+            thumb_label: if ranged {
+                SliderThumbLabel::by_index(|index| {
+                    if index == 0 { "Interval start" } else { "Interval end" }.to_owned()
+                })
+            } else {
+                SliderThumbLabel::text(label)
+            },
+            style: if vertical { Some("--h:184px") } else { None },
+        }
+    };
     rsx! {
-        div { class: "v-form-example", "data-form-example": "select",
-            Label { r#for: "rhythm-select", "Review rhythm" }
-            Select {
-                value: schedule,
-                on_value_change: move |next| schedule.set(next),
-                SelectTrigger {
-                    id: "rhythm-select",
-                    appearance: $appearance,
-                    radius: $radius,
-                    SelectValue { placeholder: "Choose a rhythm", {schedule()} }
-                }
-                SelectContent {
-                    SelectGroup {
-                        SelectLabel { "Reflection schedule" }
-                        for (val, label, desc, icon, disabled) in options {
-                            SelectItem {
-                                key: "{val}",
-                                value: val,
-                                disabled,
-                                show_indicator: true,
-                                adornment: Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
-                                    icon: Some(icon),
-                                    show_background: Some(false),
-                                    ..Default::default()
-                                })),
-                                description: Some(desc.to_owned()),
-                                "{label}"
-                            }
+        SliderWrapper { style: if compact { "gap:18px" } else { "gap:28px" },
+            SliderRow { Label { "{label}" } SliderOutput { "{output}" } }
+            if vertical {
+                div { style: "display:flex;align-items:center;gap:20px;min-height:208px",
+                    {slider}
+                    if !compact {
+                        div { style: "display:grid;gap:4px",
+                            Meta { "Foreground" }
+                            Meta { "Lower this for a quieter mix." }
                         }
                     }
                 }
-            }
-        }
-    }
-}"#,
-                _ => r#"use ariadyne_ui::ui::*;
-use dioxus::prelude::*;
-
-#[component]
-pub fn Example() -> Element {
-    let mut schedule = use_signal(|| Some("Daily".to_owned()));
-    rsx! {
-        div { class: "v-form-example", "data-form-example": "select",
-            Label { r#for: "rhythm-select", "Review rhythm" }
-            Select {
-                value: schedule,
-                on_value_change: move |next| schedule.set(next),
-                SelectTrigger {
-                    id: "rhythm-select",
-                    appearance: $appearance,
-                    radius: $radius,
-                    SelectValue { placeholder: "Choose a rhythm", {schedule()} }
-                }
-                SelectContent {
-                    SelectGroup {
-                        SelectLabel { "Reflection schedule" }
-                        SelectItem { value: "Daily", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Daily" }
-                        SelectItem { value: "Weekly", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Weekly" }
-                        SelectItem { value: "Monthly", disabled: true, adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Monthly · unavailable" }
-                        SelectItem { value: "Off", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Off" }
+            } else {
+                {slider}
+                if segmented {
+                    div { "aria-hidden": "true", style: "display:flex;justify-content:space-between;margin-top:-8px",
+                        for mark in [0, 25, 50, 75, 100] {
+                            Meta { key: "{mark}", "{mark}" }
+                        }
                     }
                 }
-            }
-        }
-    }
-}"#,
-            };
-            template
-                .replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
-                .replace("$radius", &radius_code(config.radius))
-        }
-        "slider" => r#"use ariadyne_ui::ui::*;
-use dioxus::prelude::*;
-
-#[component]
-pub fn Example() -> Element {
-    let mut volume = use_signal(|| 45.0);
-    rsx! {
-        SliderWrapper {
-            SliderRow { Label { "Volume" } SliderOutput { "{volume}%" } }
-            Slider {
-                variant: $variant,
-                appearance: $appearance,
-                default_value: vec![45.0],
-                range: SliderRange::new(0.0, 100.0).with_step(5.0),
-                thumb_label: SliderThumbLabel::text("Volume"),
-                on_value_change: move |values: Vec<f64>| {
-                    if let Some(value) = values.first() {
-                        volume.set(*value);
+                if !compact {
+                    Meta {
+                        if ranged {
+                            "Use the arrow keys to adjust each bound independently."
+                        } else if segmented {
+                            "Each step moves the review cadence by 25 percentage points."
+                        } else {
+                            "Drag or use the arrow keys to adjust the duration."
+                        }
                     }
-                },
+                }
             }
         }
     }
 }"#.replace("$variant", &format!("SliderVariant::{}", slider_variant(&config.variant)))
-            .replace("$appearance", &format!("SliderAppearance::{}", slider_appearance(&config.appearance))),
+            .replace("$appearance", &format!("SliderAppearance::{}", slider_appearance(&config.appearance)))
+            .replace("$approach", &format!("{:?}", config.appearance)),
         "switch" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
@@ -1223,14 +1586,90 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let variant = $variant;
+    let mut selected = use_signal(|| "notes".to_owned());
+    let mut saved = use_signal(Vec::<&'static str>::new);
+    let sections: &[(&'static str, &str, &str, &str, IconData, usize)] = &[
+        (
+            "notes",
+            "Notes",
+            "12 useful notes",
+            "Little things you wanted to remember. Keep a thought close for the next time you need it.",
+            icons::FILE_TEXT,
+            12,
+        ),
+        (
+            "ideas",
+            "Ideas",
+            "8 ideas taking shape",
+            "A question, a sketch, a possible next step. Give curiosity somewhere to land.",
+            icons::SPARKLES,
+            8,
+        ),
+        (
+            "reading",
+            "Reading",
+            "4 things to read",
+            "Follow a thread that interests you. Save this collection for a quieter moment.",
+            icons::BOOK_OPEN,
+            4,
+        ),
+    ];
+    let show_count = matches!(variant, TabsVariant::Notebook | TabsVariant::Rail);
+    let orientation = if variant == TabsVariant::Rail {
+        TabsOrientation::Vertical
+    } else {
+        TabsOrientation::Horizontal
+    };
+    let tabs_list_key = if variant == TabsVariant::Underline {
+        "underline"
+    } else {
+        "other"
+    };
     rsx! {
-        Tabs { variant: $variant, default_value: "drafts".to_owned(),
-            TabsList { aria_label: "Notebook views",
-                TabsTrigger { value: "drafts".to_owned(), "Drafts" }
-                TabsTrigger { value: "sent".to_owned(), "Sent" }
+        div { style: "width:100%;min-width:0",
+            Tabs {
+                variant: variant,
+                orientation: orientation,
+                value: selected,
+                on_value_change: move |next| selected.set(next),
+                TabsList { key: "{tabs_list_key}", aria_label: "Notebook sections",
+                    for (id, label, _, _, icon, count) in sections {
+                        TabsTrigger { key: "{id}", value: (*id).to_owned(),
+                            Icon { icon: *icon, size: IconSize::Sm, aria_hidden: "true" }
+                            span { "{label}" }
+                            if show_count {
+                                span { class: "v-tabs__count", aria_hidden: "true", "{count:02}" }
+                            }
+                        }
+                    }
+                }
+                for (id, label, title, description, _, _) in sections {
+                    TabsContent { key: "{id}", value: (*id).to_owned(),
+                        div { class: "v-tabs__story",
+                            small { "Field notebook / {label}" }
+                            h3 { "{title}" }
+                            p { "{description}" }
+                            Button {
+                                variant: ButtonVariant::Outline,
+                                onclick: move |_| {
+                                    let mut list = saved.write();
+                                    if let Some(pos) = list.iter().position(|item| *item == *id) {
+                                        list.remove(pos);
+                                    } else {
+                                        list.push(*id);
+                                    }
+                                },
+                                if saved().contains(id) {
+                                    "Collection saved"
+                                } else {
+                                    "Save collection"
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            TabsContent { value: "drafts".to_owned(), "Two notes in progress" }
-            TabsContent { value: "sent".to_owned(), "One note shared" }
         }
     }
 }"#.replace("$variant", &format!("TabsVariant::{}", tabs_variant(&config.variant))),
@@ -1239,20 +1678,81 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let variant = $variant;
+    let appearance = $appearance;
     let mut open = use_signal(|| false);
+    let mut saved = use_signal(|| false);
+    let mut undone = use_signal(|| false);
+    let status = if saved() {
+        "Example note saved on this page."
+    } else if undone() {
+        "Save undone. Your example note is not saved."
+    } else {
+        "No example note saved."
+    };
+    let title = if appearance == ToastAppearance::Receipt {
+        "A little thought, kept."
+    } else {
+        "Note saved"
+    };
+    let description = if appearance == ToastAppearance::Receipt {
+        "Field notes.md"
+    } else {
+        "One small thought is ready for you to return to."
+    };
+
     rsx! {
         ToastProvider {
             lifetime: ToastLifetime::from_secs(5),
-            Button { onclick: move |_| open.set(true), "Save note" }
-            Toast {
-                open,
-                on_open_change: move |next| open.set(next),
-                variant: $variant,
-                appearance: $appearance,
-                ToastTitle { "Note saved locally" }
-                ToastClose { aria_label: "Dismiss notification" }
+            div { class: "v-toast-demo",
+                Button {
+                    variant: ButtonVariant::Accent,
+                    style: "min-height:44px",
+                    onclick: move |_| {
+                        saved.set(true);
+                        undone.set(false);
+                        open.set(true);
+                    },
+                    "Save example note"
+                }
+                span { class: "v-toast-demo__status", role: "status", "{status}" }
+                Toast {
+                    open,
+                    on_open_change: move |next| open.set(next),
+                    variant,
+                    appearance: Some(appearance),
+                    lifetime: Some(ToastLifetime::Persistent),
+                    ToastIndicator {}
+                    ToastTitle { "{title}" }
+                    if appearance != ToastAppearance::Compact {
+                        ToastDescription { "{description}" }
+                    }
+                    if appearance == ToastAppearance::Receipt {
+                        div { class: "v-toast__receipt",
+                            span {
+                                "Destination"
+                                strong { "Personal notebook" }
+                            }
+                            span {
+                                "Storage"
+                                strong { "Local example only" }
+                            }
+                        }
+                    }
+                    if appearance == ToastAppearance::Actionable {
+                        ToastAction {
+                            alt_text: "Undo saving this example note",
+                            onclick: move |_| {
+                                saved.set(false);
+                                undone.set(true);
+                            },
+                            "Undo"
+                        }
+                    }
+                    ToastClose { aria_label: "Dismiss notification" }
+                }
+                ToastViewport { class: "v-toast-demo__viewport" }
             }
-            ToastViewport {}
         }
     }
 }"#.replace("$variant", &format!("ToastVariant::{}", toast_variant(&config.variant)))
@@ -1262,30 +1762,168 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let variant = $variant;
+    let appearance = $appearance;
+    let radius = $radius;
+    let compact = false;
+    let mut pressed = use_signal(|| false);
+    let appearance_attr = match appearance {
+        ToggleAppearance::Bookmark => "bookmark",
+        ToggleAppearance::Preference => "preference",
+        ToggleAppearance::Tool => "tool",
+    };
+    let is_circle = variant == ToggleVariant::Circle;
+    let is_tool = appearance == ToggleAppearance::Tool;
+    let toggle_style = if is_circle {
+        Some("width:44px;min-width:44px;min-height:44px;padding:0;justify-self:end")
+    } else if is_tool {
+        Some("flex-wrap:wrap;row-gap:var(--s-1)")
+    } else {
+        None
+    };
+    let status = if pressed() {
+        "Pinned in this example. Press again to unpin."
+    } else {
+        "Not pinned. Press Pin note to keep it close."
+    };
+
     rsx! {
-        Toggle {
-            variant: $variant,
-            appearance: $appearance,
-            radius: $radius,
-            aria_label: "Bookmark",
-            Icon { icon: icons::STAR, aria_hidden: "true" }
+        section {
+            class: "v-toggle-example",
+            "data-appearance": appearance_attr,
+            "aria-label": "Keep a note close",
+            if !compact {
+                header {
+                    span { class: "v-toggle-example__eyebrow", "A small everyday action" }
+                    h3 { "Keep this one close." }
+                    p {
+                        "Pin a useful thought without leaving your reading. The same choice, three ways to keep it within reach."
+                    }
+                }
+            }
+            div { class: "v-toggle-example__scene",
+                Toggle {
+                    variant,
+                    appearance: Some(appearance),
+                    radius,
+                    pressed,
+                    on_pressed_change: move |next| pressed.set(next),
+                    style: toggle_style,
+                    aria_label: "Pin note",
+                    span { class: "v-toggle-example__stamp", "aria-hidden": "true",
+                        Icon {
+                            icon: if pressed() { icons::CHECK } else { icons::PIN },
+                            aria_hidden: "true",
+                        }
+                    }
+                    if !is_circle {
+                        span { class: "v-toggle-example__word",
+                            strong { style: "white-space:nowrap", "Pin note" }
+                            if appearance == ToggleAppearance::Preference {
+                                span { "Keep it at the top of your notebook." }
+                            }
+                        }
+                        span { class: "v-toggle-example__state", "aria-hidden": "true",
+                            if pressed() { "Pinned" } else { "Not pinned" }
+                        }
+                    }
+                }
+                article {
+                    span { "FIELD NOTE · 01" }
+                    h4 { "Notice the little things." }
+                    p {
+                        "One good detail can change the feeling of a whole day. Leave a little space to find it."
+                    }
+                    div { class: "v-toggle-example__rule", "aria-hidden": "true" }
+                }
+            }
+            if !compact {
+                p { role: "status", "{status}" }
+                details { class: "v-toggle-example__legacy",
+                    summary { "Original toggle treatments" }
+                    ToggleWell {
+                        for (legacy_variant, label) in [
+                            (ToggleVariant::Default, "Default"),
+                            (ToggleVariant::Pink, "Pink"),
+                            (ToggleVariant::Circle, "Circle"),
+                        ] {
+                            Toggle {
+                                key: "{label}",
+                                variant: legacy_variant,
+                                pressed,
+                                on_pressed_change: move |next| pressed.set(next),
+                                style: if legacy_variant == ToggleVariant::Circle {
+                                    "min-width:44px;min-height:44px"
+                                } else {
+                                    "min-height:44px"
+                                },
+                                aria_label: format!("Legacy {label} pin"),
+                                if legacy_variant == ToggleVariant::Circle {
+                                    Icon { icon: icons::PIN, aria_hidden: "true" }
+                                } else {
+                                    "{label}"
+                                }
+                            }
+                        }
+                    }
+                    Toggle {
+                        variant: ToggleVariant::Pressed,
+                        default_pressed: true,
+                        disabled: true,
+                        style: "min-height:44px",
+                        aria_label: "Unavailable pin",
+                        "Unavailable"
+                    }
+                    p {
+                        "Pressed is state; pink and circle remain independent legacy treatments."
+                    }
+                }
+            }
         }
     }
 }"#.replace("$variant", &format!("ToggleVariant::{}", toggle_variant(&config.variant)))
             .replace("$appearance", &format!("ToggleAppearance::{}", toggle_appearance(&config.appearance)))
             .replace("$radius", &radius_code(config.radius)),
-        "toggle-group" => r#"use ariadyne_ui::ui::*;
+        "toggle-group" => r#"use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let variant = $variant;
+    let mode = $mode;
+    let mut single = use_signal(|| Some("bold".to_owned()));
+    let mut multiple = use_signal(|| vec!["bold".to_owned(), "italic".to_owned()]);
+    let active = |name: &str| match mode {
+        ToggleGroupMode::Single => single.read().as_deref() == Some(name),
+        ToggleGroupMode::Multiple => multiple.read().iter().any(|value| value == name),
+    };
+    let weight = if active("bold") { 700 } else { 400 };
+    let font_style = if active("italic") { "italic" } else { "normal" };
+    let decoration = if active("underline") { "underline" } else { "none" };
+    let selected = [("bold", "Bold"), ("italic", "Italic"), ("underline", "Underline")]
+        .into_iter()
+        .filter_map(|(name, label)| active(name).then_some(label))
+        .collect::<Vec<_>>()
+        .join(", ");
     rsx! {
         ToggleGroup {
             aria_label: "Text formatting",
-            mode: $mode,
-            variant: $variant,
-            ToggleGroupItem { value: "bold", aria_label: "Bold", strong { "B" } }
+            style: "width:100%",
+            mode,
+            variant,
+            value: single,
+            on_value_change: move |next| single.set(next),
+            values: multiple,
+            on_values_change: move |next| multiple.set(next),
+            ToggleGroupItem { value: "bold", aria_label: "Bold", "B" }
             ToggleGroupItem { value: "italic", aria_label: "Italic", em { "I" } }
+            ToggleGroupItem { value: "underline", aria_label: "Underline", u { "U" } }
+        }
+        p { style: "margin:0;font-weight:{weight};font-style:{font_style};text-decoration:{decoration}",
+            "A thought worth keeping."
+        }
+        Meta { role: "status",
+            if selected.is_empty() { "No formatting selected." } else { "Formatting: {selected}" }
         }
     }
 }"#.replace("$variant", &format!("ToggleVariant::{}", toggle_variant(&config.variant)))
@@ -1305,22 +1943,14 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -
                 "inset" => FieldAppearance::Inset,
                 _ => FieldAppearance::Contour,
             };
-            let radius = config.radius;
-            let key = format!(
-                "{}-{}-{:?}-{}",
-                config.secondary, config.appearance, radius, config.revision
-            );
             Some(rsx! {
-                div {
-                    key: "{key}",
-                    style: "display:flex;justify-content:center;width:100%;max-width:100%;min-width:0;box-sizing:border-box;",
-                    div { style: "display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:26rem;min-width:0;",
-                        DatePicker {
-                            default_selection,
-                            appearance,
-                            radius,
-                        }
-                    }
+                DatePickerDemo {
+                    key: "{config.revision}",
+                    default_selection,
+                    appearance,
+                    radius: config.radius,
+                    weeks: config.tone == "show",
+                    compact,
                 }
             })
         }
@@ -1331,6 +1961,136 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -
             }
         }),
         _ => None,
+    }
+}
+
+#[component]
+fn DatePickerDemo(
+    default_selection: CalendarSelection,
+    appearance: FieldAppearance,
+    radius: Option<ControlRadius>,
+    weeks: bool,
+    compact: bool,
+) -> Element {
+    let single = use_signal(|| CalendarSelection::Single(None));
+    let range = use_signal(|| CalendarSelection::Range(None));
+    let multiple = use_signal(|| CalendarSelection::Multiple(Vec::new()));
+    let mode = default_selection.mode();
+    let (mut selection, title, label, placeholder, cue, help, empty) = match mode {
+        CalendarMode::Single => (
+            single,
+            "Make time for a conversation",
+            "Appointment day",
+            "Choose an appointment day",
+            "Try choosing the 18th, when the studio review is scheduled.",
+            "Choose one day. Escape closes the calendar.",
+            "No appointment day chosen yet.",
+        ),
+        CalendarMode::Range => (
+            range,
+            "Leave room for a short break",
+            "Time away",
+            "Choose dates for a break",
+            "Try 29 September to 3 October. The 20th is unavailable.",
+            "Choose a start and an end. At least one night.",
+            "No break dates chosen yet.",
+        ),
+        CalendarMode::Multiple => (
+            multiple,
+            "Find your weekly rhythm",
+            "Focus days",
+            "Choose your focus days",
+            "Try adding and removing dates. A sixth day starts a new set.",
+            "Choose separate days, then select Done.",
+            "No focus days chosen yet.",
+        ),
+    };
+    let status = match selection() {
+        CalendarSelection::Single(Some(date)) => {
+            let review = if CalendarDate::new(2026, 9, 18) == Some(date) {
+                " · Studio review"
+            } else {
+                ""
+            };
+            format!("Appointment · {}{review}", format_date_default(date))
+        }
+        CalendarSelection::Range(Some(DateRange {
+            from: Some(from),
+            to,
+        })) => match to {
+            Some(to) => format!(
+                "{} → {}",
+                format_date_default(from),
+                format_date_default(to)
+            ),
+            None => format!("{} · Choose an end date", format_date_default(from)),
+        },
+        CalendarSelection::Multiple(dates) if !dates.is_empty() => format!(
+            "{} focus days · {}",
+            dates.len(),
+            dates
+                .into_iter()
+                .map(format_date_default)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        ),
+        _ => empty.to_owned(),
+    };
+    let field_id = format!(
+        "appointment-date-{}",
+        dioxus::dioxus_core::current_scope_id().0
+    );
+    let help_id = format!("{field_id}-help");
+    let calendar_props = DatePickerCalendarProps {
+        default_month: CalendarDate::new(2026, 9, 1),
+        today: CalendarDate::new(2026, 9, 10),
+        disabled_dates: CalendarDate::new(2026, 9, 20)
+            .into_iter()
+            .map(DateMatcher::Date)
+            .collect(),
+        show_week_number: weeks,
+        marks: [("2026-09-18".to_owned(), CalendarMark::Olive)].into(),
+        max: match mode {
+            CalendarMode::Single => None,
+            CalendarMode::Range => Some(14),
+            CalendarMode::Multiple => Some(5),
+        },
+        exclude_disabled: mode == CalendarMode::Range,
+        reset_on_select: mode == CalendarMode::Range,
+        ..Default::default()
+    };
+    rsx! {
+        div { class: "v-calendar-example",
+            if !compact {
+                div { class: "v-calendar-example__intro",
+                    h3 { "{title}" }
+                    p { "{cue}" }
+                }
+            }
+            div { style: "display:grid;gap:var(--s-2);min-width:0",
+                Label { r#for: field_id.clone(), "{label}" }
+                DatePicker {
+                    key: "{mode.as_str()}",
+                    default_selection,
+                    selection,
+                    on_selection_change: move |next| selection.set(next),
+                    appearance,
+                    radius,
+                    placeholder,
+                    calendar_props,
+                    style: "width:100%",
+                    trigger_attributes: vec![
+                        Attribute::new("id", field_id, None, false),
+                        Attribute::new("aria-describedby", help_id.clone(), None, false),
+                        Attribute::new("style", "width:100%", None, false),
+                    ],
+                }
+                p { id: help_id, class: "v-form-example__hint", "{help}" }
+            }
+            div { class: "v-calendar-example__summary",
+                p { role: "status", "{status}" }
+            }
+        }
     }
 }
 
