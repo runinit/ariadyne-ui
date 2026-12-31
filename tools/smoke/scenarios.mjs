@@ -383,6 +383,7 @@ export const scenarios = [
   scenario("desktop", "scroll-expand", ["scroll", "motion"], async ({ page, base, check }) => {
     // Inline scroll-expand: 0 embed iframes + native host scroll updates data-progress
     await untilReady(page, `${base}/docs/scroll-expand`);
+    await page.getByRole("button", { name: "Follow page scrolling" }).first().click();
     const seIframes = await page.locator("iframe.docs-embed-frame").count();
     const seEl = page.locator('[data-slot="scroll-expand"]').first();
     const seDocTop = await seEl.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -476,7 +477,9 @@ export const scenarios = [
     check("manual reveal shows its phrase and steps by one percent",
       visible && steps.join() === "0.5,0.51,0.5,0,1", JSON.stringify({ steps, visible }));
     await srFrame.getByRole("button", { name: "Follow scroll" }).click();
-    await srScroller.waitFor();
+    // The mode change resizes the frame. Offscreen specimens intentionally pause.
+    await srScroller.scrollIntoViewIfNeeded();
+    await waitForSettled(srScroller);
     const restored = await srScroller.evaluate((el) => el.scrollTop);
     await srScroller.evaluate((el) => { el.scrollTop = 0; });
     await waitForChange(page, async () => JSON.stringify(await readWords()), JSON.stringify(srWordsAfter), "resumed native scroll");
@@ -831,6 +834,7 @@ export const scenarios = [
 
   scenario("mobile", "scroll-expand", ["scroll", "motion"], async ({ page, base, check }) => {
     await untilReady(page, `${base}/docs/scroll-expand`);
+    await page.getByRole("button", { name: "Follow page scrolling" }).first().click();
     const mobSeIframes = await page.locator("iframe.docs-embed-frame").count();
     const mobSe = page.locator('[data-slot="scroll-expand"]').first();
     const mobSeTop = await mobSe.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
