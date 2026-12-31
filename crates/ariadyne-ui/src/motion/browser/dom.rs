@@ -135,66 +135,286 @@ impl Drop for Listener {
     }
 }
 
+#[cfg(any(feature = "effects", feature = "webgl"))]
+const THEME_ANCESTOR_ATTRS: &[&str] = &[
+    "class",
+    "data-mode",
+    "data-theme",
+    "data-palette",
+    "data-contrast",
+];
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+type ThemeCallback = std::rc::Rc<dyn Fn()>;
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+type ThemeAlive = std::rc::Rc<std::cell::Cell<bool>>;
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+struct ThemeEntry {
+    id: u64,
+    host: Element,
+    alive: ThemeAlive,
+    callback: ThemeCallback,
+}
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+fn dispatch_theme(callbacks: Vec<(ThemeAlive, ThemeCallback)>) {
+    for (alive, cb) in callbacks {
+        if alive.get() {
+            cb();
+        }
+    }
+}
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+struct ThemePool {
+    doc_root: Option<HtmlElement>,
+    _subtree_observer: Option<Mutations>,
+    style_observer: Option<Mutations>,
+    _event: Option<Listener>,
+    entries: std::rc::Rc<std::cell::RefCell<Vec<ThemeEntry>>>,
+}
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+thread_local! {
+    static THEME_POOL: std::cell::RefCell<Option<ThemePool>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+impl ThemePool {
+    fn new() -> Self {
+        let doc_root = root();
+        let entries: std::rc::Rc<std::cell::RefCell<Vec<ThemeEntry>>> = std::rc::Rc::default();
+
+        let subtree_observer = doc_root.as_ref().and_then(|doc_root| {
+            let entries_cb = std::rc::Rc::clone(&entries);
+            let observer = Mutations::new(move |records| {
+                let mut changed: Vec<Element> = Vec::new();
+                for record in records {
+                    let Some(node) = record.target().and_then(|t| t.dyn_into::<Element>().ok())
+                    else {
+                        continue;
+                    };
+                    if !changed.contains(&node) {
+                        changed.push(node);
+                    }
+                }
+                if changed.is_empty() {
+                    return;
+                }
+                let callbacks = {
+                    let list = entries_cb.borrow();
+                    list.iter()
+                        .filter(|entry| {
+                            changed
+                                .iter()
+                                .any(|t| *t == entry.host || t.contains(Some(&entry.host)))
+                        })
+                        .map(|entry| {
+                            (
+                                std::rc::Rc::clone(&entry.alive),
+                                std::rc::Rc::clone(&entry.callback),
+                            )
+                        })
+                        .collect()
+                };
+                dispatch_theme(callbacks);
+            })?;
+            observer.subtree_attributes(doc_root, THEME_ANCESTOR_ATTRS);
+            Some(observer)
+        });
+
+        let style_observer = Mutations::new({
+            let entries_cb = std::rc::Rc::clone(&entries);
+            let doc_root_cb = doc_root.clone();
+            move |records| {
+                let mut root_style_changed = false;
+                let mut changed_hosts: Vec<Element> = Vec::new();
+                let revealing = doc_root_cb
+                    .as_ref()
+                    .is_some_and(|r| r.has_attribute("data-theme-reveal"));
+                for record in records {
+                    let Some(node) = record.target().and_then(|t| t.dyn_into::<Element>().ok())
+                    else {
+                        continue;
+                    };
+                    let is_doc_root = doc_root_cb
+                        .as_ref()
+                        .is_some_and(|r| r.is_same_node(Some(&node)));
+                    if is_doc_root {
+                        // Skip 60fps `--v-theme-clip` / `--flow-*` inline style writes on `<html>`
+                        // while a theme reveal transition is actively animating.
+                        if !revealing {
+                            root_style_changed = true;
+                        }
+                    } else if !changed_hosts.contains(&node) {
+                        changed_hosts.push(node);
+                    }
+                }
+                if !root_style_changed && changed_hosts.is_empty() {
+                    return;
+                }
+                let callbacks = {
+                    let list = entries_cb.borrow();
+                    list.iter()
+                        .filter(|entry| {
+                            let hit_root = root_style_changed
+                                && doc_root_cb.as_ref().is_some_and(|r| {
+                                    r.is_same_node(Some(&entry.host))
+                                        || r.contains(Some(&entry.host))
+                                });
+                            hit_root || changed_hosts.contains(&entry.host)
+                        })
+                        .map(|entry| {
+                            (
+                                std::rc::Rc::clone(&entry.alive),
+                                std::rc::Rc::clone(&entry.callback),
+                            )
+                        })
+                        .collect()
+                };
+                dispatch_theme(callbacks);
+            }
+        });
+        if let (Some(observer), Some(doc_root)) = (&style_observer, &doc_root) {
+            observer.attributes(doc_root, &["style"]);
+        }
+
+        let event = window().map(|win| {
+            let entries_cb = std::rc::Rc::clone(&entries);
+            listen::<web_sys::Event>(&win, "cojeev:appearancechange", move |_| {
+                let callbacks = {
+                    let list = entries_cb.borrow();
+                    list.iter()
+                        .map(|entry| {
+                            (
+                                std::rc::Rc::clone(&entry.alive),
+                                std::rc::Rc::clone(&entry.callback),
+                            )
+                        })
+                        .collect()
+                };
+                dispatch_theme(callbacks);
+            })
+        });
+
+        Self {
+            doc_root,
+            _subtree_observer: subtree_observer,
+            style_observer,
+            _event: event,
+            entries,
+        }
+    }
+
+    fn observe_host_style(&self, host: &Element) {
+        if let Some(observer) = &self.style_observer
+            && self
+                .doc_root
+                .as_ref()
+                .is_none_or(|r| !r.is_same_node(Some(host)))
+        {
+            observer.attributes(host, &["style"]);
+        }
+    }
+
+    fn sync_style_targets(&self, entries: &[ThemeEntry]) {
+        let Some(observer) = &self.style_observer else {
+            return;
+        };
+        observer.observer.disconnect();
+        if let Some(doc_root) = &self.doc_root {
+            observer.attributes(doc_root, &["style"]);
+        }
+        let mut observed: Vec<&Element> = Vec::new();
+        for entry in entries {
+            if self
+                .doc_root
+                .as_ref()
+                .is_some_and(|r| r.is_same_node(Some(&entry.host)))
+            {
+                continue;
+            }
+            if !observed.iter().any(|known| **known == entry.host) {
+                observer.attributes(&entry.host, &["style"]);
+                observed.push(&entry.host);
+            }
+        }
+    }
+}
+
 /// Watches theme/appearance changes on `host` and its ancestors without observing inline `style`
 /// on intermediate ancestors (preventing 60fps storms from animated wrappers), plus window
 /// `cojeev:appearancechange`.
+///
+/// Shares one document-level observer pool and one window listener across all active subscribers,
+/// tearing them down automatically when the last subscriber drops.
 #[cfg(any(feature = "effects", feature = "webgl"))]
 pub(crate) struct ThemeObserver {
-    _mutations: Option<Mutations>,
-    _event: Option<Listener>,
+    id: u64,
+    host: Element,
+    alive: ThemeAlive,
 }
 
 #[cfg(any(feature = "effects", feature = "webgl"))]
 impl ThemeObserver {
     pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
-        let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
-        let doc_root = root();
-        let mutations = Mutations::new({
-            let cb = cb.clone();
-            let doc_root = doc_root.clone();
-            move |records| {
-                // Skip 60fps `--v-theme-clip` / `--flow-*` inline style writes on `<html>` while
-                // a theme reveal transition is actively animating.
-                let relevant = records.iter().any(|record| {
-                    if record.attribute_name().as_deref() != Some("style") {
-                        return true;
-                    }
-                    let is_doc_root = doc_root
-                        .as_ref()
-                        .zip(record.target())
-                        .is_some_and(|(r, t)| r.is_same_node(Some(t.unchecked_ref())));
-                    !(is_doc_root
-                        && doc_root
-                            .as_ref()
-                            .is_some_and(|r| r.has_attribute("data-theme-reveal")))
-                });
-                if relevant {
-                    cb();
-                }
+        let id = next_watch_id();
+        let alive = std::rc::Rc::new(std::cell::Cell::new(true));
+        let callback: ThemeCallback = std::rc::Rc::new(f);
+        THEME_POOL.with(|pool| {
+            let mut slot = pool.borrow_mut();
+            let state = slot.get_or_insert_with(ThemePool::new);
+            let already_watched = state
+                .entries
+                .borrow()
+                .iter()
+                .any(|entry| entry.host == *host);
+            state.entries.borrow_mut().push(ThemeEntry {
+                id,
+                host: host.clone(),
+                alive: std::rc::Rc::clone(&alive),
+                callback,
+            });
+            if !already_watched {
+                state.observe_host_style(host);
             }
         });
-        if let Some(observer) = &mutations {
-            let full = &[
-                "style",
-                "class",
-                "data-mode",
-                "data-theme",
-                "data-palette",
-                "data-contrast",
-            ];
-            let ancestor_attrs = &full[1..];
-            observer.attributes(host, full);
-            for ancestor in host.ancestors() {
-                let is_root = doc_root.as_ref().is_some_and(|r| **r == ancestor);
-                observer.attributes(&ancestor, if is_root { full } else { ancestor_attrs });
-            }
-        }
-        let event = window()
-            .map(|win| listen::<web_sys::Event>(&win, "cojeev:appearancechange", move |_| cb()));
         Self {
-            _mutations: mutations,
-            _event: event,
+            id,
+            host: host.clone(),
+            alive,
         }
+    }
+}
+
+#[cfg(any(feature = "effects", feature = "webgl"))]
+impl Drop for ThemeObserver {
+    fn drop(&mut self) {
+        self.alive.set(false);
+        let _ = THEME_POOL.try_with(|pool| {
+            let Ok(mut slot) = pool.try_borrow_mut() else {
+                return;
+            };
+            let Some(state) = slot.as_ref() else {
+                return;
+            };
+            let empty = {
+                let Ok(mut entries) = state.entries.try_borrow_mut() else {
+                    return;
+                };
+                entries.retain(|entry| entry.id != self.id);
+                let host_still_watched = entries.iter().any(|entry| entry.host == self.host);
+                if !entries.is_empty() && !host_still_watched {
+                    state.sync_style_targets(&entries);
+                }
+                entries.is_empty()
+            };
+            if empty {
+                *slot = None;
+            }
+        });
     }
 }
 

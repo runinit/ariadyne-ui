@@ -103,8 +103,28 @@ pub(crate) fn clear_root_token_cache() {
     ROOT_TOKENS.with(|cache| cache.borrow_mut().clear());
 }
 
-/// A cached duration token in milliseconds, read once from `document.documentElement`.
-pub(crate) fn root_token_ms(name: &'static str, fallback: f64) -> f64 {
+/// Parses a CSS duration token (`ms`, `s`, or unitless seconds) into finite non-negative
+/// milliseconds.
+#[must_use]
+fn parse_duration_ms(raw: &str) -> Option<f64> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let (number, scale) = match value.strip_suffix("ms") {
+        Some(number) => (number, 1.0),
+        None => (value.strip_suffix('s').unwrap_or(value), 1000.0),
+    };
+    let parsed = number.parse::<f64>().ok()?;
+    let ms = parsed * scale;
+    (ms.is_finite() && ms >= 0.0).then_some(ms)
+}
+
+fn cached_root_token_ms(
+    name: &'static str,
+    fallback: f64,
+    read: impl FnOnce(&str) -> Option<String>,
+) -> f64 {
     if let Some(cached) = ROOT_TOKENS.with(|cache| {
         cache
             .borrow()
@@ -114,7 +134,9 @@ pub(crate) fn root_token_ms(name: &'static str, fallback: f64) -> f64 {
     }) {
         return cached;
     }
-    let value = dom::root().map_or(fallback, |root| token_ms(&root, name, fallback));
+    let Some(value) = read(name).and_then(|raw| parse_duration_ms(&raw)) else {
+        return fallback;
+    };
     ROOT_TOKENS.with(|cache| {
         let mut entries = cache.borrow_mut();
         if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| *k == name) {
@@ -126,15 +148,19 @@ pub(crate) fn root_token_ms(name: &'static str, fallback: f64) -> f64 {
     value
 }
 
+/// A cached duration token in milliseconds, read once from `document.documentElement`.
+///
+/// Only parsed stylesheet values are cached; missing or unparseable values return `fallback`
+/// without poisoning the cache if stylesheets finish loading later.
+pub(crate) fn root_token_ms(name: &'static str, fallback: f64) -> f64 {
+    cached_root_token_ms(name, fallback, |token| {
+        dom::root().map(|root| root.computed(token))
+    })
+}
+
 /// A duration token in milliseconds, read from `element`.
 pub(crate) fn token_ms(element: &Element, name: &str, fallback: f64) -> f64 {
-    let value = element.computed(name);
-    let value = value.trim();
-    let (number, scale) = match value.strip_suffix("ms") {
-        Some(number) => (number, 1.0),
-        None => (value.strip_suffix('s').unwrap_or(value), 1000.0),
-    };
-    number.parse::<f64>().map_or(fallback, |v| v * scale)
+    parse_duration_ms(&element.computed(name)).unwrap_or(fallback)
 }
 
 /// Writes the travelling surface's character where the stylesheet reads it. Unchanged values are
@@ -190,5 +216,68 @@ pub(crate) fn apply(settings: &Settings) {
         if root.unchecked_ref::<web_sys::HtmlElement>().inline(name) != value {
             root.style_to(name, &value);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_duration_ms_handles_units_whitespace_and_invalid_values() {
+        assert_eq!(parse_duration_ms("0ms"), Some(0.0));
+        assert_eq!(parse_duration_ms("220ms"), Some(220.0));
+        assert_eq!(parse_duration_ms(" 125.5ms "), Some(125.5));
+        assert_eq!(parse_duration_ms("0.3s"), Some(300.0));
+        assert_eq!(parse_duration_ms(" 1.25s "), Some(1250.0));
+        assert_eq!(parse_duration_ms("0.5"), Some(500.0));
+
+        assert_eq!(parse_duration_ms(""), None);
+        assert_eq!(parse_duration_ms("   "), None);
+        assert_eq!(parse_duration_ms("ms"), None);
+        assert_eq!(parse_duration_ms("s"), None);
+        assert_eq!(parse_duration_ms("auto"), None);
+        assert_eq!(parse_duration_ms("200 ms"), None);
+        assert_eq!(parse_duration_ms("-50ms"), None);
+        assert_eq!(parse_duration_ms("-0.2s"), None);
+        assert_eq!(parse_duration_ms("NaN"), None);
+        assert_eq!(parse_duration_ms("inf"), None);
+        assert_eq!(parse_duration_ms("-inf"), None);
+        assert_eq!(parse_duration_ms("1e308s"), None);
+    }
+
+    #[test]
+    fn cached_root_token_ms_does_not_cache_fallbacks_and_caches_parsed_values() {
+        clear_root_token_cache();
+        const TOKEN: &str = "--test-duration-token";
+
+        // Missing or empty CSS custom property returns each caller's fallback without caching.
+        assert_eq!(cached_root_token_ms(TOKEN, 180.0, |_| None), 180.0);
+        assert_eq!(
+            cached_root_token_ms(TOKEN, 320.0, |_| Some("   ".to_string())),
+            320.0
+        );
+        assert_eq!(
+            cached_root_token_ms(TOKEN, 240.0, |_| Some("invalid".to_string())),
+            240.0
+        );
+
+        // Once stylesheets load and expose a valid duration, that value is cached.
+        assert_eq!(
+            cached_root_token_ms(TOKEN, 240.0, |_| Some("0.4s".to_string())),
+            400.0
+        );
+        assert_eq!(
+            cached_root_token_ms(TOKEN, 999.0, |_| Some("10ms".to_string())),
+            400.0
+        );
+
+        // Clearing the cache allows a subsequent stylesheet update to take effect.
+        clear_root_token_cache();
+        assert_eq!(
+            cached_root_token_ms(TOKEN, 999.0, |_| Some("95ms".to_string())),
+            95.0
+        );
+        clear_root_token_cache();
     }
 }

@@ -150,6 +150,20 @@ impl BulkSelection {
             && (self.keys().iter().any(|key| key == id) != self.is_all_matching())
     }
 
+    /// Builds an amortized `O(1)` lookup index for checking many rows against this selection.
+    #[must_use]
+    pub fn lookup(&self) -> BulkSelectionLookup<'_> {
+        BulkSelectionLookup {
+            keys: self
+                .keys()
+                .iter()
+                .map(String::as_str)
+                .filter(|id| !id.trim().is_empty())
+                .collect(),
+            all_matching: self.is_all_matching(),
+        }
+    }
+
     fn sanitized(&self) -> Self {
         match self {
             Self::Items(ids) => Self::items(ids),
@@ -305,6 +319,22 @@ impl BulkSelection {
             .filter(|item| !item.disabled && (keys.contains(&item.id) != all))
             .map(|item| item.id.clone())
             .collect()
+    }
+}
+
+/// Pre-indexed membership lookup for a [`BulkSelection`], answering per-row checks in amortized
+/// `O(1)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BulkSelectionLookup<'a> {
+    keys: HashSet<&'a str>,
+    all_matching: bool,
+}
+
+impl BulkSelectionLookup<'_> {
+    /// Checks an individual matching row. Blank and locked rows are always unchecked.
+    #[must_use]
+    pub fn contains(&self, id: &str, disabled: bool) -> bool {
+        !disabled && !id.trim().is_empty() && (self.keys.contains(id) != self.all_matching)
     }
 }
 
@@ -999,5 +1029,41 @@ mod tests {
                 .with_confirm(BulkActionConfirm::Never)
                 .requires_confirmation(&all)
         );
+    }
+
+    #[test]
+    fn lookup_matches_contains_for_items_all_matching_blanks_and_disabled_rows() {
+        let items = BulkSelection::Items(["a", " ", "b", "a"].map(String::from).into());
+        let all = BulkSelection::all_matching();
+        let excluded = BulkSelection::AllMatching {
+            excluded: ["b", " ", "b"].map(String::from).into(),
+        };
+        let empty = BulkSelection::empty();
+
+        for selection in [&items, &all, &excluded, &empty] {
+            let lookup = selection.lookup();
+            for id in ["a", "b", "c", "", "   ", "\t"] {
+                for disabled in [false, true] {
+                    assert_eq!(
+                        lookup.contains(id, disabled),
+                        selection.contains(id, disabled),
+                        "mismatch for selection={selection:?} id={id:?} disabled={disabled}"
+                    );
+                }
+            }
+        }
+
+        let items_lookup = items.lookup();
+        assert!(items_lookup.contains("a", false));
+        assert!(!items_lookup.contains("a", true));
+        assert!(!items_lookup.contains("c", false));
+        assert!(!items_lookup.contains(" ", false));
+
+        let excluded_lookup = excluded.lookup();
+        assert!(excluded_lookup.contains("a", false));
+        assert!(!excluded_lookup.contains("a", true));
+        assert!(!excluded_lookup.contains("b", false));
+        assert!(!excluded_lookup.contains("", false));
+        assert!(!excluded_lookup.contains("   ", false));
     }
 }

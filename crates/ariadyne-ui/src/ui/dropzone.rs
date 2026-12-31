@@ -95,7 +95,11 @@ fn accepts_file(file: &DropzoneFile, accept: Option<&str>) -> bool {
     let file_type = file.file_type.to_lowercase();
     accept.split(',').any(|rule| {
         let rule = rule.trim().to_lowercase();
-        if rule.starts_with('.') {
+        if rule.is_empty() {
+            false
+        } else if rule == "*/*" {
+            true
+        } else if rule.starts_with('.') {
             name.ends_with(&rule)
         } else if rule.ends_with("/*") {
             file_type.starts_with(&rule[..rule.len() - 1])
@@ -658,6 +662,7 @@ mod tests {
         let pdf = file("report.pdf", "application/pdf", 10);
         let txt = file("notes.txt", "text/plain", 10);
         let bin = file("archive.zip", "application/zip", 10);
+        let unknown = file("blob", "", 10);
 
         assert!(accepts_file(&bin, None));
         assert!(accepts_file(&bin, Some("")));
@@ -671,6 +676,17 @@ mod tests {
         assert!(!accepts_file(&png, Some("TEXT/PLAIN")));
         assert!(accepts_file(&png, Some(".png")));
         assert!(!accepts_file(&pdf, Some(".png")));
+
+        // Trailing commas and whitespace-only segments must not match files with an empty MIME.
+        assert!(!accepts_file(&unknown, Some("image/*,")));
+        assert!(!accepts_file(&unknown, Some("image/*,   , .pdf")));
+        assert!(!accepts_file(&unknown, Some(" , , ")));
+        assert!(accepts_file(&pdf, Some(" , .pdf , ")));
+
+        // Universal wildcard accepts every file, including unknown browser MIME types.
+        assert!(accepts_file(&bin, Some("*/*")));
+        assert!(accepts_file(&unknown, Some("*/*")));
+        assert!(accepts_file(&txt, Some(".pdf, */*")));
     }
 
     #[test]

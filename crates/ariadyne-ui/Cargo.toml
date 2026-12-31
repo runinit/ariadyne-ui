@@ -50,11 +50,8 @@ js-sys.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = [
-    "AbortController",
-    "AbortSignal",
     "AddEventListenerOptions",
     "Blob",
-    "BlobPropertyBag",
     "CanvasRenderingContext2d",
     "Clipboard",
     "ClipboardEvent",
@@ -64,7 +61,6 @@ web-sys = { workspace = true, features = [
     "Document",
     "DomRect",
     "DomRectReadOnly",
-    "DomParser",
     "DomStringMap",
     "DomTokenList",
     "DragEvent",
