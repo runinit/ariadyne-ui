@@ -60,6 +60,36 @@ describe("Phase 9.2 gallery regressions", () => {
     });
   }
 
+  test("Button reuses its outline on state changes and keeps focus through retuning", async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=button`);
+    const button = page.locator("button").first();
+    await button.locator("svg.v-morph").waitFor();
+    const result = await button.evaluate(async (el) => {
+      const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const outline = () => el.querySelector("svg.v-morph");
+      el.focus();
+      await settle();
+      const original = outline();
+      el.setAttribute("aria-pressed", "true");
+      await settle();
+      const pressed = outline();
+      el.setAttribute("data-reach", "42");
+      await settle();
+      const tuned = outline();
+      el.removeAttribute("aria-pressed");
+      await settle();
+      return {
+        reused: original === pressed && tuned === outline(),
+        retuned: pressed !== tuned && !!tuned?.querySelector("path[d]"),
+        focused: document.activeElement === el,
+        outlines: el.querySelectorAll("svg.v-morph").length,
+      };
+    });
+    assert.deepEqual(result, { reused: true, retuned: true, focused: true, outlines: 1 });
+  });
+
   test("Bloom spinners settle and resume together while a paused spinner stays still", async (t) => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     t.after(() => page.close());

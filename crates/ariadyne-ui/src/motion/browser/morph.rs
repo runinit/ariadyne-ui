@@ -922,47 +922,10 @@ fn shape(name: &str, w: f64, h: f64, step: f64) -> Option<crate::motion::geometr
     Some(shapes::fit(&raw, w, h, step))
 }
 
-/// Everything that makes the engine build a different body.
-fn signature(el: &HtmlElement, auto: Option<&str>, corner: &str) -> String {
-    let mut parts = vec![Some(corner.to_string())];
-    parts.push(Some(
-        el.class_name()
-            .split_ascii_whitespace()
-            .filter(|c| !MARKERS.contains(c))
-            .collect::<Vec<_>>()
-            .join(" "),
-    ));
-    parts.extend(
-        TUNING
-            .iter()
-            .chain(&STATE)
-            .map(|name| el.get_attribute(name)),
-    );
-    parts.push(
-        el.get_attribute("data-morph")
-            .filter(|mode| Some(mode.as_str()) != auto),
-    );
-    parts.extend(["--mfill", "--mstroke"].map(|name| Some(el.inline(name))));
-    format!("{parts:?}")
-}
-
-/// Structural host inputs excluding state attributes and paint overrides so state-only updates
-/// (e.g. `aria-expanded` / `data-state`) can repaint in place without rebuilding `svg.v-morph`.
-fn structural_signature(el: &HtmlElement, auto: Option<&str>, corner: &str) -> String {
-    let mut parts = vec![Some(corner.to_string())];
-    parts.push(Some(
-        el.class_name()
-            .split_ascii_whitespace()
-            .filter(|c| !MARKERS.contains(c))
-            .collect::<Vec<_>>()
-            .join(" "),
-    ));
-    parts.extend(TUNING.iter().map(|name| el.get_attribute(name)));
-    parts.push(
-        el.get_attribute("data-morph")
-            .filter(|mode| Some(mode.as_str()) != auto),
-    );
-    format!("{parts:?}")
+fn signature(el: &HtmlElement, mut structural: Vec<Option<String>>) -> String {
+    structural.extend(STATE.iter().map(|name| el.get_attribute(name)));
+    structural.extend(["--mfill", "--mstroke"].map(|name| Some(el.inline(name))));
+    format!("{structural:?}")
 }
 
 /// Switches off everything that moves by itself.
@@ -1087,15 +1050,34 @@ impl Host {
         });
     }
 
-    fn sign_with_corner(&self, corner: &str) -> String {
+    /// Excludes state and paint so a changed selection can repaint the existing outline.
+    fn structural_inputs(&self, corner: &str) -> Vec<Option<String>> {
+        let mut parts = Vec::with_capacity(TUNING.len() + STATE.len() + 5);
+        parts.push(Some(corner.to_string()));
+        parts.push(Some(
+            self.el
+                .class_name()
+                .split_ascii_whitespace()
+                .filter(|c| !MARKERS.contains(c))
+                .collect::<Vec<_>>()
+                .join(" "),
+        ));
+        parts.extend(TUNING.iter().map(|name| self.el.get_attribute(name)));
         let live = self.live.borrow();
-        signature(
-            &self.el,
-            live.as_ref()
-                .filter(|live| !live.resolved.explicit)
-                .map(|live| live.resolved.mode),
-            corner,
-        )
+        let auto = live
+            .as_ref()
+            .filter(|live| !live.resolved.explicit)
+            .map(|live| live.resolved.mode);
+        parts.push(
+            self.el
+                .get_attribute("data-morph")
+                .filter(|mode| Some(mode.as_str()) != auto),
+        );
+        parts
+    }
+
+    fn sign_with_corner(&self, corner: &str) -> String {
+        signature(&self.el, self.structural_inputs(corner))
     }
 
     /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
@@ -1124,7 +1106,7 @@ impl Host {
         let existing_live = self.live.borrow().clone();
         if let Some(live) = existing_live {
             let auto = (!live.resolved.explicit).then_some(live.resolved.mode);
-            let next_structural = structural_signature(&self.el, auto, &corner);
+            let next_structural = format!("{:?}", self.structural_inputs(&corner));
             let settings = store::settings();
             let same_motion = settings.motion == self.settings.borrow().motion;
             if next_structural == *self.structural_sig.borrow()
@@ -1157,15 +1139,9 @@ impl Host {
     fn finish_rebuild(&self, corner: Option<String>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
-        let auto = self
-            .live
-            .borrow()
-            .as_ref()
-            .filter(|live| !live.resolved.explicit)
-            .map(|live| live.resolved.mode);
-        self.structural_sig
-            .replace(structural_signature(&self.el, auto, &corner));
-        self.signature.replace(self.sign_with_corner(&corner));
+        let parts = self.structural_inputs(&corner);
+        self.structural_sig.replace(format!("{parts:?}"));
+        self.signature.replace(signature(&self.el, parts));
     }
 
     fn detach_for_attach(&self) {
@@ -1314,18 +1290,7 @@ impl Host {
         } else {
             self.attach()
         };
-        self.relevant_style.replace(relevant_style_text(&self.el));
-        let resolved_corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
-        let auto = self
-            .live
-            .borrow()
-            .as_ref()
-            .filter(|live| !live.resolved.explicit)
-            .map(|live| live.resolved.mode);
-        self.structural_sig
-            .replace(structural_signature(&self.el, auto, &resolved_corner));
-        self.signature
-            .replace(self.sign_with_corner(&resolved_corner));
+        self.finish_rebuild(corner);
     }
 }
 
@@ -1833,8 +1798,6 @@ impl Live {
 
     fn repaint_initial(&self, host: &Host, initial: &InitialStyle) {
         let el = &host.el;
-        let pending_state = !host.signature.borrow().is_empty()
-            && host.sign_with_corner(&initial.corner) != *host.signature.borrow();
         self.paint_stroke(el);
         if let Some((background, sheet)) = &initial.fill {
             let next = self.choose_fill(el, background.clone(), sheet.clone());
@@ -1863,11 +1826,7 @@ impl Live {
         }
         host.painted
             .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
-        host.relevant_style.replace(relevant_style_text(el));
-        if !pending_state {
-            host.signature
-                .replace(host.sign_with_corner(&initial.corner));
-        }
+        // finish_rebuild snapshots the host once after restoring its transition.
     }
 
     fn schedule_repaint(&self) {
