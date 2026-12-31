@@ -268,3 +268,18 @@ fn element_scrollbar_with_none_stays_hidden_and_unmounted_from_document() {
     );
     assert_lacks(&html, &["data-dragging", "data-native-fallback"]);
 }
+
+#[test]
+fn viewport_scrolls_vertically_on_first_render_and_respects_override() {
+    let html = render(|| {
+        rsx! {
+            ScrollArea { p { "Default" } }
+            ScrollAreaList {
+                viewport_attributes: vec![Attribute::new("overflow-y", "auto", Some("style"), false)],
+                p { "Override" }
+            }
+        }
+    });
+    assert_eq!(html.matches("overflow-y:scroll").count(), 1, "{html}");
+    assert_eq!(html.matches("overflow-y:auto").count(), 1, "{html}");
+}

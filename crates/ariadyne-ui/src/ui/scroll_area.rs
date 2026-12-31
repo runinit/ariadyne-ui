@@ -299,7 +299,6 @@ struct ScrollAreaContext {
     scrollbar_x: Signal<Option<HtmlElement>>,
     scrollbar_y: Signal<Option<HtmlElement>>,
     scrollbar_x_enabled: Signal<bool>,
-    scrollbar_y_enabled: Signal<bool>,
     corner_width: Signal<f64>,
     corner_height: Signal<f64>,
 }
@@ -857,7 +856,6 @@ fn ScrollAreaCore(
     let scrollbar_x = use_signal(|| None::<HtmlElement>);
     let scrollbar_y = use_signal(|| None::<HtmlElement>);
     let scrollbar_x_enabled = use_signal(|| false);
-    let scrollbar_y_enabled = use_signal(|| false);
     let corner_width = use_signal(|| 0.0);
     let corner_height = use_signal(|| 0.0);
     let hide_delay = use_signal(|| scroll_hide_delay);
@@ -872,7 +870,6 @@ fn ScrollAreaCore(
         scrollbar_x,
         scrollbar_y,
         scrollbar_x_enabled,
-        scrollbar_y_enabled,
         corner_width,
         corner_height,
     });
@@ -955,14 +952,7 @@ fn ScrollAreaCore(
                 "hidden"
             },
         ));
-        list.push(style(
-            "overflow-y",
-            if scrollbar_y_enabled() {
-                "scroll"
-            } else {
-                "hidden"
-            },
-        ));
+        list.push(style("overflow-y", "scroll"));
         list.extend(attributes!(div {
             onmounted: move |event| mount_viewport.call(event),
         }));
@@ -1217,19 +1207,17 @@ pub fn ScrollBar(
     let is_horizontal = !orientation.is_vertical();
     let vertical = orientation.is_vertical();
 
-    // Tell the viewport which axes have custom scrollbars enabled.
-    let mut enabled_guard = use_hook(|| CopyValue::new(None::<(Signal<bool>, bool)>));
+    // ScrollAreaCore always mounts its vertical bar. Only horizontal bars are optional.
+    let mut enabled_guard = use_hook(|| CopyValue::new(None::<Signal<bool>>));
     use_effect(move || {
-        let mut target = if is_horizontal {
-            ctx.scrollbar_x_enabled
-        } else {
-            ctx.scrollbar_y_enabled
-        };
-        target.set(true);
-        enabled_guard.set(Some((target, is_horizontal)));
+        if is_horizontal {
+            let mut target = ctx.scrollbar_x_enabled;
+            target.set(true);
+            enabled_guard.set(Some(target));
+        }
     });
     use_drop(move || {
-        if let Some((mut target, _)) = enabled_guard.take() {
+        if let Some(mut target) = enabled_guard.take() {
             let _ = target.try_write().map(|mut v| *v = false);
         }
     });
