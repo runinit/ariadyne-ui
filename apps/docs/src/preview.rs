@@ -467,16 +467,17 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let bg_label = option_label(&background());
     let bg_aria = format!("Stage background: {bg_label}");
     let preview_active = tab() == "preview";
-    let gallery_axis: Option<(&'static str, &'static [&'static str])> = if guide.variants.len() > 1
-    {
-        Some(("variant", guide.variants))
-    } else {
-        guide
-            .extra_controls
-            .iter()
-            .find(|ctrl| ctrl.key == "appearance" && ctrl.options.len() > 1)
-            .map(|ctrl| ("appearance", ctrl.options))
-    };
+    let hero = name == "hero-button";
+    let gallery_axis: Option<(&'static str, &'static [&'static str])> =
+        if !hero && guide.variants.len() > 1 {
+            Some(("variant", guide.variants))
+        } else {
+            guide
+                .extra_controls
+                .iter()
+                .find(|ctrl| ctrl.key == "appearance" && ctrl.options.len() > 1)
+                .map(|ctrl| ("appearance", ctrl.options))
+        };
     let is_compact_grid = matches!(
         name.as_str(),
         "button"
@@ -795,19 +796,27 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                             class: "docs-specimen-gallery",
                                             "data-example": "{name}",
                                             "data-compact": if is_compact_grid { "true" } else { "false" },
-                                            for &value in options {
+                                            for value in options.iter().copied().chain(hero.then_some("capsule")) {
                                                 {
-                                                    let item_cfg = if axis_key == "variant" {
+                                                    let item_cfg = if hero {
+                                                        let (appearance, shape) = if value == "capsule" {
+                                                            ("liquid", "capsule")
+                                                        } else {
+                                                            (value, "organic")
+                                                        };
+                                                        snapshot.with_extra("appearance", appearance).with_extra("secondary", shape)
+                                                    } else if axis_key == "variant" {
                                                         snapshot.with_variant(value)
                                                     } else {
                                                         snapshot.with_extra(axis_key, value)
                                                     };
+                                                    let caption = if hero && value == "liquid" { "Organic".to_owned() } else { option_label(value) };
                                                     rsx! {
                                                         figure {
                                                             key: "{name}:{axis_key}:{value}",
                                                             class: "docs-specimen-card",
                                                             figcaption { class: "docs-specimen-caption",
-                                                                "{option_label(value)}"
+                                                                "{caption}"
                                                             }
                                                             div {
                                                                 class: "docs-specimen",
