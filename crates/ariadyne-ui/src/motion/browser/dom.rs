@@ -425,13 +425,18 @@ pub(crate) fn media(query: &str) -> Option<MediaQueryList> {
 
 pub(crate) const REDUCED: &str = "(prefers-reduced-motion: reduce)";
 
+thread_local! {
+    // The query stays live when the OS preference changes.
+    static REDUCED_QUERY: Option<MediaQueryList> = media(REDUCED);
+}
+
 pub(crate) fn reduced() -> bool {
-    media(REDUCED).is_some_and(|m| m.matches())
+    REDUCED_QUERY.with(|query| query.as_ref().is_some_and(MediaQueryList::matches))
 }
 
 /// Calls `f` whenever the system's reduced motion setting changes.
 pub(crate) fn on_reduced(f: impl FnMut(web_sys::Event) + 'static) -> Option<Listener> {
-    media(REDUCED).map(|query| listen(&query, "change", f))
+    REDUCED_QUERY.with(|query| query.as_ref().map(|q| listen(q, "change", f)))
 }
 
 /// Watches DOM changes until dropped.

@@ -57,8 +57,39 @@ describe("Phase 9.2 gallery regressions", () => {
         await trigger.click();
         await fits();
       }
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate((id) => {
+        const old = document.getElementById(id).querySelector("[data-disclosure-inner]");
+        const replacement = old.cloneNode(true);
+        replacement.style.height = "220px";
+        old.replaceWith(replacement);
+      }, id);
+      await fits();
+      await page.evaluate((id) => {
+        document.getElementById(id).querySelector("[data-disclosure-inner]").style.height = "260px";
+      }, id);
+      await fits();
     });
   }
+
+  test("AnimatedIcon follows live motion preferences and keeps its SVG through toggles", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=animated-icon`);
+    const loader = page.locator('#btn-loader-active [data-slot="animated-icon"]');
+    const svg = await loader.locator('svg[data-slot="icon"]').elementHandle();
+    assert.equal(await loader.getAttribute("data-animated"), null);
+    for (const reducedMotion of ["no-preference", "reduce", "no-preference"]) {
+      await page.emulateMedia({ reducedMotion });
+      await page.waitForFunction((running) =>
+        document.querySelector('#btn-loader-active [data-slot="animated-icon"]')?.hasAttribute("data-animated") === running,
+      reducedMotion === "no-preference");
+      assert.ok(await svg.evaluate((node) => node.isConnected && node.getAttribute("aria-hidden") === "true"));
+    }
+    await page.locator('#btn-custom [data-icon-treatment="duotone"] [data-icon-accent]').first().waitFor({ state: "attached" });
+    await page.locator("#chev-toggle").click();
+    await page.locator('#chev-toggle [data-open="true"] svg[data-slot="icon"]').waitFor();
+  });
 
   test("Button reuses its outline on state changes and keeps focus through retuning", async (t) => {
     const page = await browser.newPage();

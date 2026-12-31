@@ -207,8 +207,10 @@ pub(crate) fn mount(
     let changes = {
         let sync = sync.clone();
         let observe_inner = observe_inner.clone();
-        dom::Mutations::new(move |_| {
-            observe_inner();
+        dom::Mutations::new(move |records| {
+            if records.iter().any(|record| record.type_() == "childList") {
+                observe_inner();
+            }
             sync(true);
         })
     };

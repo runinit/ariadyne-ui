@@ -173,6 +173,28 @@ pub fn Icon(
             _ => None,
         }
     });
+    IconGlyph(IconGlyphProps {
+        icon,
+        size,
+        treatment,
+        tone,
+        stroke_width,
+        mount: Some(mount),
+        attributes,
+    })
+}
+
+// AnimatedIcon and StateChevron already own motion, so their SVG needs no feedback hooks.
+#[component]
+pub(super) fn IconGlyph(
+    icon: IconData,
+    size: IconSize,
+    #[props(default)] treatment: IconTreatment,
+    #[props(default)] tone: IconTone,
+    stroke_width: Option<f64>,
+    mount: Option<crate::motion::Mount>,
+    #[props(default)] attributes: Vec<Attribute>,
+) -> Element {
     let mut base = attributes!(svg {
         class: match size {
             IconSize::Default => "v-icon",
@@ -188,8 +210,10 @@ pub fn Icon(
         },
         view_box: "0 0 24 24",
         "aria-hidden": "true",
-        onmounted: mount,
     });
+    if let Some(mount) = mount {
+        base.extend(attributes!(svg { onmounted: mount }));
+    }
     // The stylesheet sets the width, so a plain attribute would lose.
     base.extend(stroke_width.map(|width| style("stroke-width", width)));
     let organic = treatment == IconTreatment::Organic;

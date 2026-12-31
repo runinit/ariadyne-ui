@@ -1,12 +1,12 @@
-//! Replayable micro-interactions for [`Icon`] and a state-aware disclosure chevron.
+//! Replayable micro-interactions for [`super::icon::Icon`] and a state-aware disclosure chevron.
 //!
-//! [`AnimatedIcon`] wraps [`Icon`] and reuses its SVG stroke/part painter from `ui::icon::motion`.
+//! [`AnimatedIcon`] shares the SVG markup and stroke/part painter with [`super::icon::Icon`].
 //! Because Dioxus cannot spread JSX children onto `<svg>`, upstream's `children` prop is omitted.
-//! Caller `attributes` (including `class` and `style`) forward to the inner `<Icon>`, matching
+//! Caller `attributes` (including `class` and `style`) forward to the inner SVG, matching
 //! upstream.
 
 use super::icon::{
-    Icon, IconData, IconEase, IconSize, IconTone, IconTreatment, icons,
+    IconData, IconEase, IconGlyph, IconSize, IconTone, IconTreatment, icons,
     motion::{self, Frame, Painter, Part, Pose},
 };
 use crate::{
@@ -586,15 +586,12 @@ pub fn AnimatedIcon(
             "data-animated": animated_attr,
             onmounted: mount,
             span {
-                Icon {
+                IconGlyph {
                     icon,
                     size,
                     treatment,
                     tone,
                     stroke_width,
-                    feedback: false,
-                    feedback_duration: duration,
-                    feedback_ease: ease,
                     attributes,
                 }
             }
@@ -729,7 +726,7 @@ pub fn StateChevron(
                     "transform:rotate(180deg)"
                 },
                 onmounted: mount_inner,
-                Icon { icon, size: IconSize::Sm, feedback: false }
+                IconGlyph { icon, size: IconSize::Sm }
             }
         }
     }
