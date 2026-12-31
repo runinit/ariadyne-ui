@@ -1468,23 +1468,25 @@ pub fn Example() -> Element {
     let approach = $approach.to_owned();
     let compact = false;
     let duration = use_signal(|| vec![45.0]);
+    let tension = use_signal(|| vec![45.0]);
     let cadence = use_signal(|| vec![50.0]);
     let interval = use_signal(|| vec![20.0, 70.0]);
     let mix = use_signal(|| vec![68.0]);
     let vertical = approach == "vertical";
     let ranged = approach == "range";
+    let rubber = appearance == SliderAppearance::Rubber;
     let segmented = appearance == SliderAppearance::Segmented;
     let (label, mut values, max, step) = match approach.as_str() {
         "segmented" => ("Review cadence", cadence, 100.0, 25.0),
         "range" => ("Working interval", interval, 100.0, 1.0),
         "vertical" => ("Voice mix", mix, 100.0, 1.0),
-        "rubber" => ("Elastic tension", duration, 90.0, 5.0),
+        "rubber" => ("Elastic tension", tension, 100.0, 1.0),
         _ => ("Focus duration", duration, 90.0, 5.0),
     };
     let current = values.read();
     let output = if ranged {
         format!("{}–{}", current[0], current[1])
-    } else if vertical || segmented {
+    } else if vertical || segmented || rubber {
         format!("{}%", current[0])
     } else {
         format!("{} min", current[0])
@@ -1537,6 +1539,8 @@ pub fn Example() -> Element {
                             "Use the arrow keys to adjust each bound independently."
                         } else if segmented {
                             "Each step moves the review cadence by 25 percentage points."
+                        } else if rubber {
+                            "Pull it like chewing gum: a short strand is thick; stretching it makes the middle thinner. Try Home, End or the arrow keys."
                         } else {
                             "Drag or use the arrow keys to adjust the duration."
                         }
