@@ -26,6 +26,9 @@ export async function measureVisit(browser, url, count = 21) {
     await page.goto(url);
     const button = page.locator(trigger);
     await button.waitFor({ state: "visible", timeout: 15000 });
+    assert.equal(await button.count(), 1, "expected one FAQ trigger");
+    assert.equal((await button.innerText()).trim(), "Second question");
+    assert.equal(await button.getAttribute("aria-expanded"), "false", "FAQ must start closed");
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(250);
     const rows = [];
@@ -136,7 +139,7 @@ async function main() {
       metric: "click capture to aria-expanded mutation and second animation frame after mutation, milliseconds; reduced motion; first interaction separate",
       limits: "warm interaction; does not measure input queue delay, first load, presentation, or full docs pages",
       provenance: { revision: git(root, "rev-parse", "HEAD"), dirty: git(root, "status", "--porcelain"),
-        upstreamRevision: git(path.join(root, "upstream"), "rev-parse", "HEAD"),
+        upstreamRevision: git(path.join(root, "upstream"), "rev-parse", "HEAD"), upstreamDirty: git(path.join(root, "upstream"), "status", "--porcelain"),
         galleryPath: gallery, gallerySha256: digest(gallery), upstreamPath: upstream, upstreamSha256: digest(upstream),
         browser: browser.version(), node: process.version, platform: `${os.platform()} ${os.release()} ${os.arch()}`,
         cpu: os.cpus()[0]?.model, logicalCpus: os.availableParallelism(), loadAverage: os.loadavg(), timestamp: new Date().toISOString() },

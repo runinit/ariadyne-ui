@@ -13,7 +13,7 @@ test("summary excludes failed samples and retains missing actions", () => {
 });
 
 test("actual pointer clicks must change accordion state", async () => {
-  const server = http.createServer((req, res) => res.end(`<!doctype html><div id="acc-faq-two"><button data-slot="accordion-trigger" aria-expanded="false">Open</button></div><script>const b=document.querySelector('button'); b.onclick=()=>b.setAttribute('aria-expanded',b.getAttribute('aria-expanded')==='true'?'false':'true');</script>`));
+  const server = http.createServer((req, res) => res.end(`<!doctype html><div id="acc-faq-two"><button data-slot="accordion-trigger" aria-expanded="false">Second question</button></div><script>const b=document.querySelector('button'); b.onclick=()=>b.setAttribute('aria-expanded',b.getAttribute('aria-expanded')==='true'?'false':'true');</script>`));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const browser = await launchBrowser();
   try {
