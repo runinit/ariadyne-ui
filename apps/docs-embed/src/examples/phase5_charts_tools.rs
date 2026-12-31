@@ -890,7 +890,7 @@ fn ChartDemo(variant: String, compact: bool) -> Element {
 
 #[component]
 fn ChartTooltipDemo(presentation: ChartTooltipPresentation) -> Element {
-    let mut active = use_signal(|| Some(1usize));
+    let mut active = use_signal(|| None::<usize>);
     let mut focused = use_signal(|| None::<usize>);
     let width = use_signal(|| 320.0_f64);
     let mut host_el = use_signal(|| None::<web_sys::Element>);
@@ -1053,7 +1053,19 @@ pub(super) fn render(name: &str, config: &EmbedConfig, _compact: bool) -> Elemen
             | "radar-chart"
             | "radial-chart"
             | "chart"
+            | "semantic-bloom"
+            | "code-block"
+            | "article-headings"
+            | "caret-swap"
+            | "falling-text"
+            | "particle-text"
             | "scroll-reveal"
+            | "typography-vortex"
+            | "variable-proximity"
+            | "warp-text"
+            | "word-stream"
+            | "writing-caret"
+            | "zoom-words"
     ) {
         "100%"
     } else {
@@ -1107,6 +1119,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "article-headings" => {
             let size = reference_text_size(&config.size);
+            let deliberate = config.variant == "deliberate";
             let mut paused = use_signal(|| false);
             let mut replay = use_signal(|| 0u64);
 
@@ -1115,19 +1128,29 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
                     heading_level: 3,
                     items: vec![
                         ArticleHeadingItem {
-                            id: "coast".into(), title: "Along the coast".into(),
-                            meta: Some("4 min read".into()), href: None,
+                            id: "context".into(), title: "Ideas need a place to return to".into(),
+                            meta: Some("Product notes · 6 min read".into()), href: None,
                         },
                         ArticleHeadingItem {
-                            id: "paper".into(), title: "Notes on warm paper".into(),
-                            meta: Some("6 min read".into()), href: None,
+                            id: "finish".into(), title: "Small promises, carefully kept".into(),
+                            meta: Some("Field guide · 8 min read".into()), href: None,
                         },
                     ],
+                    duration: if deliberate { 1200.0 } else { 650.0 },
+                    stagger: if deliberate { 220.0 } else { 140.0 },
+                    scramble_length: if deliberate { 7.0 } else { 12.0 },
+                    tail_chance: if deliberate { 0.06 } else { 0.16 },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
@@ -1146,12 +1169,19 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 CaretSwap {
-                    from_text: "First draft", to_text: "Final copy",
+                    from_text: "Another open tab?",
+                    to_text: if config.variant == "memory" { "A place to remember." } else { "A little room to think." },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
@@ -1169,8 +1199,19 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "code-block" => {
             let variant = code_block_variant(&config.variant);
             let appearance = config.appearance != "scroll";
+            let (code, language) = if variant == CodeBlockVariant::Terminal {
+                (
+                    "cargo test --workspace --locked --no-fail-fast --all-targets --features full -- --show-output",
+                    "sh",
+                )
+            } else {
+                (
+                    r#"let titles = notes.iter().filter(|note| note.is_published()).map(|note| note.title.as_str()).collect::<Vec<_>>();"#,
+                    "rust",
+                )
+            };
             rsx! {
-                CodeBlock { variant, code: "cargo test --workspace", language: "sh", wrap: appearance }
+                CodeBlock { variant, code, language, wrap: appearance }
             }
         }
         "depth-background" => {
@@ -1189,23 +1230,36 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 FallingText {
-                    text: "Ideas fall into place",
+                    text: "Let the rigid ways of working fall away.",
+                    gravity: if config.variant == "gentle" { 500.0 } else { 1200.0 },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
         "float-layer" => {
             let still = config.appearance == "still";
+            let moving = config.appearance == "moving";
 
             rsx! {
-                FloatLayer { depth: if still { 0.0 } else { 12.0 }, drift: if still { 0.0 } else { 4.0 },
-                    div { class: "embed-tab-panel", style: "max-width:300px",
-                        strong { "Margin note" }
-                        p { "Drifts gently in response to viewport scroll and idle motion." }
+                div { style: "display:grid;place-items:center;min-height:310px;padding:40px;width:100%;box-sizing:border-box",
+                    FloatLayer { depth: if still { 0.0 } else { 80.0 }, drift: if moving { 9.0 } else { 0.0 },
+                        Card { variant: CardVariant::Pink, style: "width:min(100%,260px)",
+                            CardContent {
+                                Shape { name: ShapeName::CloverSoft, style: "--c:var(--v-on-accent);width:56px;height:56px" }
+                                CardTitle { "A different plane." }
+                                p { "Scroll to feel the depth. The card keeps its own hover response." }
+                            }
+                        }
                     }
                 }
             }
@@ -1219,22 +1273,26 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             }
         }
         "particle-text" => {
-            let size = if config.size == "default" {
-                ReferenceTextSize::Lg
-            } else {
-                reference_text_size(&config.size)
-            };
+            let size = reference_text_size(&config.size);
             let mut paused = use_signal(|| false);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
                 ParticleText {
-                    text: "Ariadyne",
+                    text: "Made of ideas",
+                    density: if config.variant == "fine" { 3.0 } else { 5.0 },
+                    particle_size: if config.variant == "fine" { 1.0 } else { 1.7 },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
@@ -1274,26 +1332,30 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "semantic-bloom" => {
             let tone = semantic_bloom_tone(&config.tone);
+            let mut word = use_signal(|| "Ariadyne".to_string());
             let mut paused = use_signal(|| false);
 
             rsx! {
-                SemanticBloom { text: "Bloom", tone, paused: paused() }
+                Input { aria_label: "Wordmark", maxlength: 24, value: word, oninput: move |e: FormEvent| word.set(e.value()) }
+                SemanticBloom { text: word(), tone, paused: paused() }
                 div { class: "embed-actions",
                     Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
                 }
             }
         }
         "text-reveal" => {
-            let variant = text_reveal_variant(&config.variant);
-            let appearance = text_reveal_split(&config.appearance);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
-                div { class: "embed-display",
-                    TextReveal { text: "Morning on the water", variant, split: appearance, replay_key: replay() }
-                }
-                div { class: "embed-actions",
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                div { style: "display:grid;gap:24px;max-width:560px",
+                    Meta { "A thought finding its form" }
+                    TextReveal {
+                        as_tag: TextRevealAs::H2, text: "Good things take shape.",
+                        variant: text_reveal_variant(&config.variant), split: text_reveal_split(&config.appearance), duration: 800.0, replay_key: replay(),
+                        style: "font:500 clamp(36px,8vw,64px)/1.15 var(--font-display);letter-spacing:-.03em;margin:0",
+                    }
+                    BodySecondary { "A gentle reveal with readable text, natural wrapping and a still state whenever you need it." }
+                    Button { style: "justify-self:start", onclick: move |_| replay += 1, "Replay" }
                 }
             }
         }
@@ -1303,7 +1365,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let mut paused = use_signal(|| false);
 
             rsx! {
-                TextRibbon { text: "Around the garden", shape: variant, tone, paused: paused() }
+                TextRibbon { text: "A little room for wonder", guide: true, draggable: true, shape: variant, tone, paused: paused() }
                 div { class: "embed-actions",
                     Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
                 }
@@ -1311,17 +1373,27 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         }
         "typography-vortex" => {
             let size = reference_text_size(&config.size);
+            let mut pulse = use_signal(|| 0u64);
             let mut paused = use_signal(|| false);
             let mut replay = use_signal(|| 0u64);
 
             rsx! {
                 TypographyVortex {
-                    text: "Orbit",
-                    size, paused: paused(), pulse: replay(),
+                    key: "{replay}",
+                    text: "Ideas find their orbit",
+                    rings: if config.variant == "focused" { 4.0 } else { 8.0 },
+                    size, paused: paused(), pulse: pulse(),
                 }
+                Button { variant: ButtonVariant::Secondary, size: ButtonSize::Sm, onclick: move |_| pulse += 1, "Gather rings" }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Pulse" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
@@ -1332,7 +1404,7 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 VariableProximity {
-                    text: "Come closer", variant,
+                    text: if config.variant == "pressure" { "Give ideas room" } else { "Closer feels different" }, variant,
                     size, paused: paused(),
                 }
                 div { class: "embed-actions",
@@ -1343,31 +1415,51 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
         "warp-text" => {
             let size = reference_text_size(&config.size);
             let mut paused = use_signal(|| false);
+            let mut replay = use_signal(|| 0u64);
 
             rsx! {
                 WarpText {
-                    text: "Slow waves",
+                    key: "{replay}",
+                    text: "A little less rigid.",
+                    strength: if config.variant == "gentle" { 7.0 } else { 20.0 },
                     size, paused: paused(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
         "word-relay" => {
-            let appearance = word_relay_split(&config.appearance);
-            let tone = word_relay_tone(&config.tone);
-            let mut paused = use_signal(|| false);
+            let mut index = use_signal(|| 0usize);
+            let mut auto = use_signal(|| false);
 
             rsx! {
-                div { class: "embed-display",
-                    WordRelay {
-                        words: vec!["Collect".to_string(), "Connect".to_string(), "Create".to_string()],
-                        split: appearance, tone, auto: true, paused: paused(),
+                div { style: "display:grid;gap:24px;width:100%;max-width:600px",
+                    Meta { "Words with a little room to move" }
+                    h2 { style: "font:500 clamp(32px,7vw,48px)/1.45 var(--font-display);margin:0;letter-spacing:-.025em",
+                        "Make "
+                        WordRelay {
+                            words: vec!["room to think".into(), "a little wonder".into(), "space to grow".into()],
+                            index: Some(index()), on_index_change: move |i| index.set(i), auto: auto(),
+                            split: word_relay_split(&config.appearance), tone: word_relay_tone(&config.tone),
+                        }
+                        "."
                     }
-                }
-                div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
+                    BodySecondary { "Each phrase settles into the same space. Hover to hold a thought, or move at your own pace." }
+                    div { class: "embed-actions",
+                        Button { variant: ButtonVariant::Secondary, onclick: move |_| index.with_mut(|i| *i = (*i + 2) % 3), "Previous" }
+                        Button { onclick: move |_| index.with_mut(|i| *i = (*i + 1) % 3), "Next thought" }
+                        Button { variant: ButtonVariant::Ghost, onclick: move |_| index.set(0), "Reset" }
+                        Switch { checked: auto, on_checked_change: move |next| auto.set(next), aria_label: "Cycle automatically" }
+                        "Cycle automatically"
+                    }
                 }
             }
         }
@@ -1378,23 +1470,41 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 WordStream {
-                    text: "A note becomes a story",
+                    text: "One clear thought | room to explore | work that feels yours",
+                    drift: if config.variant == "calm" { 3.0 } else { 12.0 },
+                    word_gap: if config.variant == "calm" { 400.0 } else { 250.0 },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
         "writing-caret" => {
             let mut replay = use_signal(|| 0u64);
+            let mut active = use_signal(|| false);
             let brief = config.appearance != "extended";
 
             rsx! {
-                p { class: "embed-display", "A thought in progress" WritingCaret { replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 } } }
+                p { style: "margin:0;padding:24px;border-radius:24px;background:var(--v-beige);font:400 clamp(22px,4vw,32px)/1.4 var(--font-display);width:100%;box-sizing:border-box",
+                    "A thoughtful beginning"
+                    WritingCaret { active: active(), replay_key: replay(), blink_count: if brief { 2.0 } else { 5.0 }, style: "margin-inline-start:.14em" }
+                }
                 div { class: "embed-actions",
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button { onclick: move |_| { active.set(true); replay += 1; }, "Replay" }
+                    Button { variant: ButtonVariant::Secondary, aria_pressed: if active() { "false" } else { "true" },
+                        onclick: move |_| active.set(false), "Keep it still"
+                    }
+                }
+                p { role: "status", class: "embed-status",
+                    if active() { "A brief writing cue · replay {replay}" } else { "A still writing mark" }
                 }
             }
         }
@@ -1405,12 +1515,19 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
 
             rsx! {
                 ZoomWords {
-                    text: "Take a closer look",
+                    text: "Small steps make room",
+                    zoom: if config.variant == "wide" { 1.15 } else { 1.7 },
                     size, paused: paused(), replay_key: replay(),
                 }
                 div { class: "embed-actions",
-                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" } }
-                    Button { size: ButtonSize::Sm, onclick: move |_| replay += 1, "Replay" }
+                    Button {
+                        variant: ButtonVariant::Outline, size: ButtonSize::Sm,
+                        aria_pressed: if paused() { "true" } else { "false" },
+                        onclick: move |_| paused.toggle(), if paused() { "Resume" } else { "Pause" }
+                    }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
+                        onclick: move |_| { paused.set(false); replay += 1; }, "Replay"
+                    }
                 }
             }
         }
@@ -1444,6 +1561,7 @@ fn AppearanceShowcase() -> Element {
             "data-testid": "theme-scope-showcase",
             style: "display:grid;gap:var(--s-4);width:100%;box-sizing:border-box",
             AppearanceControls {
+                style: "width:100%;max-width:420px;margin-inline:auto",
                 value: Some(settings()),
                 on_value_change: move |next| settings.set(next),
             }

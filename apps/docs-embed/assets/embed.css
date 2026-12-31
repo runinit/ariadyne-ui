@@ -9,6 +9,12 @@ html[data-embedded="true"] #embed-stage { padding: 0; }
 #embed-stage:is([data-name="bento-grid"], [data-name="bento-builder"]) .embed-demo { padding: 0; }
 #embed-stage:is([data-name="select"], [data-name="navigation-menu"]) { align-items: start; padding-top: 8px; }
 #embed-stage:is([data-name="select"], [data-name="navigation-menu"]) .embed-demo { padding-top: 0; }
+/* The specimen iframe is narrower than the docs viewport used by the type scale. */
+#embed-stage :is(.v-caret-swap, .v-particle-text, .v-scroll-reveal, .v-variable-proximity, .v-warp-text, .v-word-stream, .v-zoom-words)[data-size="default"] {
+  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+#embed-stage .v-article-headings[data-size="default"] h3 { font-size: clamp(1.5rem, 5vw, 2.4rem); }
+#embed-stage .v-falling-text[data-size="default"] { font-size: clamp(1.25rem, 4vw, 2rem); }
 .embed-content { min-width: 0; width: 100%; display: flex; justify-content: flex-start; }
 #embed-stage[data-widget] { padding: 0; }
 #embed-stage:is([data-widget="pigment"], [data-widget="atmosphere"]),
