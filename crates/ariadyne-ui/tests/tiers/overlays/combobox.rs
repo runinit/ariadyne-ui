@@ -204,6 +204,119 @@ fn combobox_input_forwards_aria_label_and_custom_leading_without_empty_labelledb
     assert_lacks(&html, &[r#"aria-labelledby=""#]);
 }
 
+fn combobox_input_tag(html: &str) -> &str {
+    html.split('<')
+        .find(|tag| tag.starts_with("input ") && tag.contains(r#"role="combobox""#))
+        .unwrap_or_else(|| panic!("missing combobox input in {html}"))
+}
+
+#[test]
+fn combobox_accessible_names_follow_input_then_root_and_label() {
+    let default =
+        render(|| rsx! { Combobox { label: "Departure", options: Vec::<ComboboxOption>::new() } });
+    let input = combobox_input_tag(&default);
+    assert!(
+        input.contains(r#"aria-labelledby="cojeev-combobox-0-label""#),
+        "{input}"
+    );
+    assert!(!input.contains("aria-label="), "{input}");
+
+    let composed = render(|| {
+        rsx! {
+            Combobox { "aria-label": "Root name", ComboboxInput {} }
+        }
+    });
+    assert!(combobox_input_tag(&composed).contains(r#"aria-label="Root name""#));
+
+    let labelled = render(|| {
+        rsx! {
+            Combobox { label: "Hidden label", "aria-label": "Root name", "aria-labelledby": "root-name",
+                ComboboxInput { "aria-label": "Input name" }
+            }
+        }
+    });
+    let input = combobox_input_tag(&labelled);
+    assert!(input.contains(r#"aria-label="Input name""#), "{input}");
+    assert!(!input.contains("aria-labelledby="), "{input}");
+
+    let labelledby = render(|| {
+        rsx! {
+            Combobox { "aria-label": "Root name", "aria-labelledby": "root-name", ComboboxInput {} }
+        }
+    });
+    let input = combobox_input_tag(&labelledby);
+    assert!(input.contains(r#"aria-labelledby="root-name""#), "{input}");
+    assert!(!input.contains("aria-label="), "{input}");
+
+    let own_labelledby = render(|| {
+        rsx! {
+            Combobox { label: "Root label", "aria-label": "Root name",
+                ComboboxInput { "aria-labelledby": "input-name" }
+            }
+        }
+    });
+    let input = combobox_input_tag(&own_labelledby);
+    assert!(input.contains(r#"aria-labelledby="input-name""#), "{input}");
+    assert!(!input.contains("aria-label="), "{input}");
+
+    let fallback = render(|| rsx! { Combobox { options: Vec::<ComboboxOption>::new() } });
+    assert!(combobox_input_tag(&fallback).contains(r#"aria-label="Choose an option""#));
+
+    let external_label = render(|| {
+        rsx! {
+            label { r#for: "external-input", "External label" }
+            Combobox { ComboboxInput { id: "external-input" } }
+        }
+    });
+    let input = combobox_input_tag(&external_label);
+    assert!(input.contains(r#"id="external-input""#), "{input}");
+    assert!(!input.contains("aria-label="), "{input}");
+    assert!(!input.contains("aria-labelledby="), "{input}");
+}
+
+#[test]
+fn combobox_accessible_name_updates_when_root_props_change() {
+    let mut dom = VirtualDom::new(|| {
+        let label = use_signal(|| None::<String>);
+        let root_name = use_signal(|| "Origin".to_string());
+        use_context_provider(|| (label, root_name));
+        rsx! {
+            Combobox { label: label(), ComboboxInput {} }
+            Combobox { "aria-label": root_name(), ComboboxInput {} }
+        }
+    });
+    dom.rebuild_in_place();
+    let before = dioxus_ssr::render(&dom);
+    assert!(!combobox_input_tag(&before).contains("aria-label="));
+    let (mut label, mut root_name) = dom.in_scope(
+        ScopeId::APP,
+        consume_context::<(Signal<Option<String>>, Signal<String>)>,
+    );
+    dom.in_runtime(|| {
+        label.set(Some("Destination".to_string()));
+        root_name.set("Current location".to_string());
+    });
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+    let input = combobox_input_tag(&html);
+    assert!(
+        input.contains(r#"aria-labelledby="cojeev-combobox-0-label""#),
+        "{html}"
+    );
+    assert!(!input.contains("aria-label="), "{html}");
+    assert!(html.contains(">Destination</label>"), "{html}");
+    let second = html
+        .split('<')
+        .filter(|tag| tag.starts_with("input ") && tag.contains(r#"role="combobox""#))
+        .nth(1)
+        .unwrap_or_else(|| panic!("missing second combobox input in {html}"));
+    assert!(
+        second.contains(r#"aria-label="Current location""#),
+        "{html}"
+    );
+}
+
 #[test]
 fn combobox_links_aria_controls_without_empty_flash() {
     let html = render(|| {

@@ -17,6 +17,21 @@ describe("Phase 9.2 gallery regressions", () => {
     await galleryServer?.close();
   });
 
+  test("Combobox exposes names for default and composed inputs", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=combobox`);
+    for (const [id, name] of [
+      ["combo-main", "Choose a collection"],
+      ["combo-preset", "Saved collection"],
+      ["combo-grouped", "Grouped collections"],
+    ]) {
+      const input = page.locator(`#${id} [role="combobox"]`);
+      await input.waitFor({ state: "visible" });
+      assert.match(await input.ariaSnapshot(), new RegExp(`combobox "${name}"`));
+    }
+  });
+
   test("organism composition releases the correct parts and retains keyed item state", async (t) => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     t.after(() => page.close());

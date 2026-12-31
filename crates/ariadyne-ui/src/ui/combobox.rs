@@ -113,7 +113,7 @@ struct ComboboxContext {
     input_id: Memo<String>,
     list_id: Memo<String>,
     label_id: Memo<String>,
-    has_label: Memo<bool>,
+    input_name: Memo<(Option<String>, Option<String>)>,
     open: Memo<bool>,
     set_open: Callback<bool>,
     disabled: ReadSignal<bool>,
@@ -593,16 +593,27 @@ pub fn Combobox(
             .map(|item| item.id.clone())
     });
 
-    let aria_label = attr_text(&attributes, "aria-label");
     let label_text = label;
-    let label_present = label_text.is_some();
-    let has_label = use_memo(move || label_present);
+    let input_name = if let Some(id) = attr_text(&attributes, "aria-labelledby") {
+        (None, Some(id))
+    } else if let Some(name) = attr_text(&attributes, "aria-label") {
+        (Some(name), None)
+    } else if label_text.is_some() {
+        (None, Some(label_id()))
+    } else {
+        // A composed input may already be named by an external native label.
+        (
+            children.is_none().then(|| "Choose an option".to_string()),
+            None,
+        )
+    };
+    let input_name = use_memo(use_reactive(&input_name, |name| name));
 
     let mut ctx = use_context_provider(|| ComboboxContext {
         input_id,
         list_id,
         label_id,
-        has_label,
+        input_name,
         open: is_open,
         disabled,
         set_open,
@@ -763,8 +774,6 @@ pub fn Combobox(
         onmounted: on_root_mount,
         onkeydown: on_key_down,
     });
-    let default_aria_label = aria_label.unwrap_or_else(|| "Choose an option".to_string());
-
     rsx! {
         div { ..merge(vec![base, attributes]),
             if let Some(name) = name {
@@ -782,10 +791,7 @@ pub fn Combobox(
             if let Some(children) = children {
                 {children}
             } else {
-                ComboboxInput {
-                    placeholder,
-                    "aria-label": default_aria_label,
-                }
+                ComboboxInput { placeholder }
                 ComboboxContent {
                     ComboboxEmpty { "{empty_text}" }
                     for option in options_list {
@@ -825,8 +831,13 @@ pub fn ComboboxInput(
     let mut ctx = use_context::<ComboboxContext>();
     let is_open = (ctx.open)();
     let active_descendant = (ctx.active_item_id)();
-    let has_own_label = attr_text(&attributes, "aria-label").is_some();
-    let labelledby = ((ctx.has_label)() && !has_own_label).then(|| (ctx.label_id)());
+    let has_own_label = attr_text(&attributes, "aria-label").is_some()
+        || attr_text(&attributes, "aria-labelledby").is_some();
+    let (aria_label, labelledby) = if has_own_label {
+        (None, None)
+    } else {
+        (ctx.input_name)()
+    };
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         ctx.anchor_el.set(element_from_mounted(&event));
@@ -903,6 +914,7 @@ pub fn ComboboxInput(
         aria_autocomplete: "list",
         aria_expanded: if is_open { "true" } else { "false" },
         aria_controls: (ctx.list_id)(),
+        aria_label: aria_label,
         aria_labelledby: labelledby,
         aria_activedescendant: active_descendant,
         "data-slot": "combobox-input",
