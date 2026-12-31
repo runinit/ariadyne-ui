@@ -1198,7 +1198,7 @@ let items = [
     ("Grow", SignatureShape::Petal7, ShapeArtworkTone::Yellow),
 ].into_iter().map(|(label, name, tone)| SwapyItem {
     id: label.into(), label: label.into(),
-    content: rsx! { ShapeArtwork { name, tone, width: "100", height: "100", aria_hidden: "true" } },
+    content: rsx! { ShapeArtwork { name, tone, aria_hidden: "true" } },
 }).collect::<Vec<_>>();
 
 rsx! {

@@ -1492,13 +1492,25 @@ fn Demo(name: String, config: EmbedConfig) -> Element {
             let mut order = use_signal(Vec::<String>::new);
             let items = [
                 ("Collect", SignatureShape::Daisy12, ShapeArtworkTone::Pink),
-                ("Connect", SignatureShape::CloverSoft, ShapeArtworkTone::Olive),
-                ("Continue", SignatureShape::PebbleSoft, ShapeArtworkTone::Blue),
+                (
+                    "Connect",
+                    SignatureShape::CloverSoft,
+                    ShapeArtworkTone::Olive,
+                ),
+                (
+                    "Continue",
+                    SignatureShape::PebbleSoft,
+                    ShapeArtworkTone::Blue,
+                ),
                 ("Grow", SignatureShape::Petal7, ShapeArtworkTone::Yellow),
-            ].into_iter().map(|(label, name, tone)| SwapyItem {
-                id: label.into(), label: label.into(),
-                content: rsx! { ShapeArtwork { name, tone, width: "100", height: "100", aria_hidden: "true" } },
-            }).collect::<Vec<_>>();
+            ]
+            .into_iter()
+            .map(|(label, name, tone)| SwapyItem {
+                id: label.into(),
+                label: label.into(),
+                content: rsx! { ShapeArtwork { name, tone, aria_hidden: "true" } },
+            })
+            .collect::<Vec<_>>();
             rsx! {
                 div { style: "display:grid;gap:16px;width:100%",
                     Swapy { items, variant, order, on_order_change: move |next| order.set(next) }
