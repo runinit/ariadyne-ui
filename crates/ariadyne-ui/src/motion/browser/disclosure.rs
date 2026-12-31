@@ -35,10 +35,9 @@ pub(crate) struct DisclosureHeight {
 }
 
 impl DisclosureHeight {
-    /// Updates whether motion is suppressed, settling immediately when switching to quiet.
+    /// Settle on entry to quiet mode and seed the lane with the current height on return.
     pub fn set_quiet(&self, quiet: bool) {
-        self.quiet.set(quiet);
-        if quiet {
+        if self.quiet.replace(quiet) != quiet {
             (self.sync)(false);
         }
     }
@@ -76,12 +75,9 @@ pub(crate) fn mount(
 
     let lane = {
         let el = content.clone();
-        Rc::new(LiveLane::new(
-            content.get_bounding_client_rect().height(),
-            move |height| {
-                el.style_to("height", &format!("{}px", height.max(0.0)));
-            },
-        ))
+        Rc::new(LiveLane::new(0.0, move |height| {
+            el.style_to("height", &format!("{}px", height.max(0.0)));
+        }))
     };
 
     let quiet = Rc::new(Cell::new(initial_quiet));
@@ -94,6 +90,7 @@ pub(crate) fn mount(
         let content = content.clone();
         let lane = lane.clone();
         let quiet = quiet.clone();
+        let observed = observed.clone();
         let last_motion = last_motion.clone();
         let original_hidden = original_hidden.clone();
         Rc::new(move |animate: bool| {
@@ -122,12 +119,19 @@ pub(crate) fn mount(
             };
             content.style_to("--disclosure-exit-duration", &exit_retain);
 
+            // Natural height follows content changes without forcing layout on a quiet open.
+            if open && quiet.get() {
+                lane.stop();
+                last_motion.set(None);
+                content.style_to("height", "auto");
+                return;
+            }
+
             let target = if open {
-                content
-                    .query_selector(INNER_SELECTOR)
-                    .ok()
-                    .flatten()
-                    .and_then(|el| el.dyn_into::<HtmlElement>().ok())
+                observed
+                    .borrow()
+                    .as_ref()
+                    .and_then(|el| el.dyn_ref::<HtmlElement>())
                     .map_or(0.0, |inner| f64::from(inner.offset_height()))
             } else {
                 0.0
@@ -168,9 +172,12 @@ pub(crate) fn mount(
 
     let resize = {
         let sync = sync.clone();
+        let quiet = quiet.clone();
         let initialized = initialized.clone();
         dom::Resizes::new(move |_| {
-            sync(initialized.get());
+            if !quiet.get() {
+                sync(initialized.get());
+            }
         })
     };
     *resize_holder.borrow_mut() = resize;
