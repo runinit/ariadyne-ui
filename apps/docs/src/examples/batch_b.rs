@@ -175,7 +175,7 @@ const GUIDES: &[ComponentGuide] = &[
     ComponentGuide {
         name: "input-group",
         description: "Combines a text control with adjacent prefixes, suffixes, or actions in one input surface.",
-        variants: &["address", "search", "composer"],
+        variants: &["address", "quantity", "search", "composer"],
         sizes: &["default"],
         configurable_radius: true,
         extra_controls: SURFACE_EXTRAS,
@@ -747,11 +747,13 @@ fn input_code(config: &PreviewConfig) -> String {
 #[component]
 fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut address = use_signal(|| "personal-space".to_string());
+    let mut copies = use_signal(|| "2".to_string());
     let mut search = use_signal(String::new);
     let mut note = use_signal(|| "A small thought, ready to share.".to_string());
     let mut receipt = use_signal(String::new);
 
     let composition: &'static str = match config.variant.as_str() {
+        "quantity" => "quantity",
         "search" => "search",
         "composer" => "composer",
         _ => "address",
@@ -761,7 +763,19 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let radius = config.radius;
     let address_empty = address().trim().is_empty();
     let note_empty = note().trim().is_empty();
+    let valid_copies = move || {
+        copies()
+            .parse::<f64>()
+            .is_ok_and(|value| (1.0..=99.0).contains(&value) && value.fract() == 0.0)
+    };
+    let copies_disabled = !valid_copies();
     let (intro_title, intro_copy, field_label, field_hint) = match composition {
+        "quantity" => (
+            "The number needs its unit",
+            "Set a quantity without separating the value from its meaning.",
+            "Copies",
+            "Choose a whole number from 1 to 99 copies.",
+        ),
         "search" => (
             "Search without losing context",
             "Pair an organic icon disk with scope indicators around one field.",
@@ -801,6 +815,11 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
             onsubmit: move |event: FormEvent| {
                 event.prevent_default();
                 match composition {
+                    "quantity" => {
+                        if valid_copies() {
+                            receipt.set(format!("Added {} copies to this example.", copies()));
+                        }
+                    }
                     "search" => {
                         let q = search();
                         if !q.trim().is_empty() {
@@ -832,6 +851,37 @@ fn InputGroupExample(config: PreviewConfig, compact: bool) -> Element {
                 radius,
                 FieldLabel { "{field_label}" }
                 match composition {
+                    "quantity" => rsx! {
+                        InputGroup {
+                            appearance: inner_appearance,
+                            FieldControl {
+                                r#as: move |slot: Slot| rsx! {
+                                    InputGroupInput {
+                                        r#type: "number",
+                                        name: "copies",
+                                        min: "1",
+                                        max: "99",
+                                        step: "1",
+                                        value: copies,
+                                        oninput: move |e: FormEvent| {
+                                            copies.set(e.value());
+                                            receipt.set(String::new());
+                                        },
+                                        attributes: slot.attributes,
+                                    }
+                                },
+                            }
+                            InputGroupAddon { aria_hidden: "true", "copies" }
+                            InputGroupButton {
+                                "data-stable-hit": "",
+                                r#type: ButtonType::Submit,
+                                disabled: copies_disabled,
+                                aria_label: "Add copies",
+                                "Add"
+                                Icon { icon: icons::PLUS, size: IconSize::Sm }
+                            }
+                        }
+                    },
                     "search" => rsx! {
                         InputSearch {
                             InputSearchDisk {
@@ -942,6 +992,69 @@ fn input_group_code(config: &PreviewConfig) -> String {
     let mut out = String::new();
 
     match config.variant.as_str() {
+        "quantity" => {
+            let surface = app.unwrap_or("FieldAppearance::Contour");
+            out.push_str(
+                r#"let mut copies = use_signal(|| "2".to_owned());
+let mut receipt = use_signal(String::new);
+let valid_copies = move || {
+    copies()
+        .parse::<f64>()
+        .is_ok_and(|value| (1.0..=99.0).contains(&value) && value.fract() == 0.0)
+};
+let copies_disabled = !valid_copies();
+
+rsx! {
+    form {
+        onsubmit: move |event: FormEvent| {
+            event.prevent_default();
+            if valid_copies() {
+                receipt.set(format!("Added {} copies to this example.", copies()));
+            }
+        },
+        Field {
+"#,
+            );
+            push_opt_prop(&mut out, "            ", "appearance", Some(surface));
+            push_opt_prop(&mut out, "            ", "radius", rad);
+            out.push_str("            FieldLabel { \"Copies\" }\n            InputGroup {\n");
+            if config.extra("appearance") != "inset" {
+                push_opt_prop(&mut out, "                ", "appearance", Some(surface));
+            }
+            out.push_str(
+                r#"                FieldControl {
+                    r#as: move |slot: Slot| rsx! {
+                        InputGroupInput {
+                            r#type: "number",
+                            name: "copies",
+                            min: "1",
+                            max: "99",
+                            step: "1",
+                            value: copies,
+                            oninput: move |event: FormEvent| {
+                                copies.set(event.value());
+                                receipt.set(String::new());
+                            },
+                            attributes: slot.attributes,
+                        }
+                    },
+                }
+                InputGroupAddon { aria_hidden: "true", "copies" }
+                InputGroupButton {
+                    r#type: ButtonType::Submit,
+                    disabled: copies_disabled,
+                    aria_label: "Add copies",
+                    "Add"
+                    Icon { icon: icons::PLUS, size: IconSize::Sm }
+                }
+            }
+            FieldDescription { "Choose a whole number from 1 to 99 copies." }
+        }
+        p { role: "status", "{receipt}" }
+    }
+}"#,
+            );
+        }
         "search" => {
             out.push_str(
                 "let mut query = use_signal(String::new);\n\nrsx! {\n    InputSearch {\n        InputSearchDisk { Icon { icon: icons::SEARCH, size: IconSize::Sm } }\n        InputWrapper {\n",
