@@ -16,6 +16,7 @@ export const suites = {
     [["popover"], "Bug #1: host-background-picker does not shift scrollY and restores focus on Escape"],
     [["dropdown-menu"], "Bug #3: sort-notes dropdown stays open without ghost-click selection on touch tap at collision height"],
     [["dropdown-menu"], "dropdown-menu outside click releases pointer shield promptly so trigger reopens on first click"],
+    [["dropdown-menu"], "dropdown-menu tracks transformed and scrolled trigger, fits after resize, and supports keyboard selection"],
     [["select", "dropdown-menu"], "Dark-mode Select hover pill contrasts with listbox, ignores Shift, and injects zero <style> tags"],
   ],
   surfaces_density: [

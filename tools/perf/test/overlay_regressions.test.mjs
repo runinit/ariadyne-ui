@@ -493,6 +493,55 @@ describe("Phase 9.2B-1 overlay regressions", () => {
     }
   });
 
+  test("dropdown-menu tracks transformed and scrolled trigger, fits after resize, and supports keyboard selection", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/embed/?name=dropdown-menu`, { waitUntil: "domcontentloaded" });
+      const trigger = page.getByRole("button", { name: "Note actions", exact: true });
+      const menu = page.getByRole("menu", { name: "Note actions" });
+      await trigger.waitFor({ state: "visible", timeout: 10000 });
+      await page.evaluate(() => {
+        document.body.style.paddingTop = "150px";
+        document.body.style.paddingLeft = "200px";
+        document.body.style.minHeight = "2000px";
+      });
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      await menu.waitFor({ state: "visible", timeout: 4000 });
+
+      const initial = await menu.boundingBox();
+      assert.ok(initial, "Expected a positioned menu");
+      await trigger.evaluate((el) => { el.style.transform = "translateX(30px)"; });
+      await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+      await page.waitForFunction(({ x }) => {
+        const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().left - x - 30) < 2;
+      }, initial, { timeout: 4000 });
+
+      const beforeScroll = await menu.boundingBox();
+      await page.evaluate(() => window.scrollTo(0, 35));
+      await page.waitForFunction(({ y }) => {
+        const menu = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]');
+        return menu && Math.abs(menu.getBoundingClientRect().top - y + 35) < 2;
+      }, beforeScroll, { timeout: 4000 });
+
+      await page.setViewportSize({ width: 390, height: 340 });
+      await page.waitForFunction(() => {
+        const rect = document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]')?.getBoundingClientRect();
+        return rect && rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1;
+      }, null, { timeout: 4000 });
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Enter");
+      await menu.waitFor({ state: "hidden", timeout: 4000 });
+      await page.getByRole("status").filter({ hasText: "Example note duplicated" }).waitFor({ state: "visible", timeout: 4000 });
+    } finally {
+      await context.close();
+    }
+  });
+
   test("closing host-variant-select top-layer wrapper does not swallow touch tap on Stage background", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
