@@ -493,14 +493,6 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     })
 }
 
-fn accordion_appearance(value: &str) -> &'static str {
-    match value {
-        "chapters" => "Chapters",
-        "editorial" => "Editorial",
-        _ => "Faq",
-    }
-}
-
 fn activity_feed_variant(value: &str) -> &'static str {
     match value {
         "ledger" => "Ledger",
@@ -615,24 +607,169 @@ fn hover_card_appearance(value: &str) -> &'static str {
 
 pub(super) fn code(name: &str, config: &PreviewConfig) -> String {
     match name {
-        "accordion" => r#"use ariadyne_ui::ui::*;
+        "accordion" => match config.appearance.as_str() {
+            "editorial" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut engaged = use_signal(|| None::<&'static str>);
+    rsx! {
+        Accordion { appearance: AccordionAppearance::Editorial, collapsible: true, default_value: "local",
+            AccordionItem {
+                value: "local",
+                onpointerenter: move |_| engaged.set(Some("local")),
+                onpointerleave: move |_| engaged.set(None),
+                onfocusin: move |_| engaged.set(Some("local")),
+                onfocusout: move |_| engaged.set(None),
+                AccordionTrigger {
+                    span { class: "v-acc__index", "aria-hidden": "true", "01" }
+                    span { class: "v-acc__summary",
+                        span { "Where do my notes live?" }
+                        small { "A home for your own ideas" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__preview", "aria-hidden": "true",
+                        ShapeMorph {
+                            class: "v-acc__preview-echo",
+                            name: SignatureShape::CloverSoft,
+                            variant: ShapeMorphVariant::Outline,
+                        }
+                        ShapeMorph {
+                            class: "v-acc__preview-shape",
+                            name: if engaged() == Some("local") {
+                                SignatureShape::CloverSoft
+                            } else {
+                                SignatureShape::Cushion
+                            },
+                        }
+                        span { class: "v-acc__preview-letter", "Aa" }
+                        span { class: "v-acc__preview-caption", "Your notebook, your rules" }
+                    }
+                    div { class: "v-acc__detail",
+                        span { class: "v-acc__eyebrow", "01 / Ownership" }
+                        p { "Keep your own data and choose where it belongs." }
+                    }
+                }
+            }
+            AccordionItem {
+                value: "compose",
+                onpointerenter: move |_| engaged.set(Some("compose")),
+                onpointerleave: move |_| engaged.set(None),
+                onfocusin: move |_| engaged.set(Some("compose")),
+                onfocusout: move |_| engaged.set(None),
+                AccordionTrigger {
+                    span { class: "v-acc__index", "aria-hidden": "true", "02" }
+                    span { class: "v-acc__summary",
+                        span { "Can I compose the pieces?" }
+                        small { "Small parts, more possibilities" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__preview", "aria-hidden": "true",
+                        ShapeMorph {
+                            class: "v-acc__preview-echo",
+                            name: SignatureShape::ScallopedSquare,
+                            variant: ShapeMorphVariant::Outline,
+                        }
+                        ShapeMorph {
+                            class: "v-acc__preview-shape",
+                            name: if engaged() == Some("compose") {
+                                SignatureShape::ScallopedSquare
+                            } else {
+                                SignatureShape::Cushion
+                            },
+                        }
+                        span { class: "v-acc__preview-letter",
+                            Icon { icon: icons::LAYERS, feedback: false }
+                        }
+                        span { class: "v-acc__preview-caption", "Build something of your own" }
+                    }
+                    div { class: "v-acc__detail",
+                        span { class: "v-acc__eyebrow", "02 / Composition" }
+                        p { "Each part is a Dioxus component." }
+                    }
+                }
+            }
+        }
+    }
+}"#.to_owned(),
+            "chapters" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
     rsx! {
-        Accordion { appearance: $appearance, collapsible: true, default_value: "hours",
-            AccordionItem { value: "hours",
-                AccordionTrigger { "When is the studio open?" }
-                AccordionContent { "Weekdays from nine to five." }
+        Accordion { appearance: AccordionAppearance::Chapters, collapsible: true, default_value: "local",
+            AccordionItem { value: "local",
+                AccordionTrigger {
+                    span { class: "v-acc__index", "aria-hidden": "true", "01" }
+                    span { class: "v-acc__summary",
+                        span { "Where do my notes live?" }
+                        small { "A home for your own ideas" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__detail",
+                        span { class: "v-acc__eyebrow", "01 / Ownership" }
+                        p { "Keep your own data and choose where it belongs." }
+                    }
+                }
             }
-            AccordionItem { value: "visit",
-                AccordionTrigger { "Can I visit?" }
-                AccordionContent { "Drop in on Friday afternoons." }
+            AccordionItem { value: "compose",
+                AccordionTrigger {
+                    span { class: "v-acc__index", "aria-hidden": "true", "02" }
+                    span { class: "v-acc__summary",
+                        span { "Can I compose the pieces?" }
+                        small { "Small parts, more possibilities" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__detail",
+                        span { class: "v-acc__eyebrow", "02 / Composition" }
+                        p { "Each part is a Dioxus component." }
+                    }
+                }
             }
         }
     }
-}"#.replace("$appearance", &format!("AccordionAppearance::{}", accordion_appearance(&config.appearance))),
+}"#.to_owned(),
+            _ => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    rsx! {
+        Accordion { appearance: AccordionAppearance::Faq, collapsible: true, default_value: "local",
+            AccordionItem { value: "local",
+                AccordionTrigger {
+                    span { class: "v-acc__summary",
+                        span { "Where do my notes live?" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__detail",
+                        p { "Keep your own data and choose where it belongs." }
+                    }
+                }
+            }
+            AccordionItem { value: "compose",
+                AccordionTrigger {
+                    span { class: "v-acc__summary",
+                        span { "Can I compose the pieces?" }
+                    }
+                }
+                AccordionContent {
+                    div { class: "v-acc__detail",
+                        p { "Each part is a Dioxus component." }
+                    }
+                }
+            }
+        }
+    }
+}"#.to_owned(),
+        },
         "action-dock" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 

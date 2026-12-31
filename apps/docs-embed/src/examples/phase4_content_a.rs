@@ -145,7 +145,7 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "hover-card"
             | "invite-card"
     );
-    let max_width = if matches!(name, "bento-builder" | "bento-grid") {
+    let max_width = if matches!(name, "bento-builder" | "bento-grid" | "accordion") && !compact {
         "100%"
     } else if compact {
         "22rem"
@@ -220,21 +220,122 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
     }
 }
 
+struct AccordionChapter {
+    id: &'static str,
+    title: &'static str,
+    subtitle: &'static str,
+    detail: &'static str,
+    icon: IconData,
+    caption: &'static str,
+    tag: &'static str,
+    silhouette: SignatureShape,
+}
+
+const ACCORDION_CHAPTERS: &[AccordionChapter] = &[
+    AccordionChapter {
+        id: "local",
+        title: "Where do my notes live?",
+        subtitle: "A home for your own ideas",
+        detail: "Keep your own data and choose where it belongs. These examples run locally in the page — no account, upload, or hidden sync.",
+        icon: icons::BOOK_OPEN,
+        caption: "Your notebook, your rules",
+        tag: "01 / Ownership",
+        silhouette: SignatureShape::CloverSoft,
+    },
+    AccordionChapter {
+        id: "compose",
+        title: "Can I compose the pieces?",
+        subtitle: "Small parts, more possibilities",
+        detail: "Each part is a Dioxus component. Add your content, state, and event handlers. Use a quiet list for quick answers, connected chapters for a guide, or a visual preview when the detail benefits from a little more room.",
+        icon: icons::LAYERS,
+        caption: "Build something of your own",
+        tag: "02 / Composition",
+        silhouette: SignatureShape::ScallopedSquare,
+    },
+    AccordionChapter {
+        id: "keyboard",
+        title: "Does it work with a keyboard?",
+        subtitle: "A clear path through the details",
+        detail: "Tab to a trigger, use the arrow keys to move, and press Enter or Space to open it. Focus stays with the summary, and hidden detail stays out of the keyboard path. Reduced motion reveals the same content immediately.",
+        icon: icons::KEYBOARD,
+        caption: "Every detail within reach",
+        tag: "03 / Access",
+        silhouette: SignatureShape::Petal7,
+    },
+];
+
 #[component]
 fn AccordionDemo(appearance: AccordionAppearance) -> Element {
+    let mut engaged = use_signal(|| None::<&'static str>);
+    let show_meta = appearance != AccordionAppearance::Faq;
+    let show_preview = appearance == AccordionAppearance::Editorial;
     rsx! {
-        Accordion { appearance: appearance, collapsible: true, default_value: "hours",
-            AccordionItem { value: "hours",
-                AccordionTrigger { "When is the studio open?" }
-                AccordionContent { "Weekdays from nine to five, with quiet printmaking sessions on Wednesday mornings." }
-            }
-            AccordionItem { value: "visit",
-                AccordionTrigger { "Can I drop in for a critique?" }
-                AccordionContent { "Open table critiques run every Friday afternoon at three — bring work in progress." }
-            }
-            AccordionItem { value: "motion",
-                AccordionTrigger { "How does reduced motion behave?" }
-                AccordionContent { "Every disclosure settles immediately with zero spring travel when prefers-reduced-motion is active." }
+        Accordion { appearance, collapsible: true, default_value: "local",
+            for (index , chapter) in ACCORDION_CHAPTERS.iter().enumerate() {
+                AccordionItem {
+                    key: "{chapter.id}",
+                    value: chapter.id,
+                    onpointerenter: move |_| engaged.set(Some(chapter.id)),
+                    onpointerleave: move |_| {
+                        if *engaged.peek() == Some(chapter.id) {
+                            engaged.set(None);
+                        }
+                    },
+                    onfocusin: move |_| engaged.set(Some(chapter.id)),
+                    onfocusout: move |_| {
+                        if *engaged.peek() == Some(chapter.id) {
+                            engaged.set(None);
+                        }
+                    },
+                    AccordionTrigger {
+                        if show_meta {
+                            span { class: "v-acc__index", "aria-hidden": "true",
+                                "{index + 1:02}"
+                            }
+                        }
+                        span { class: "v-acc__summary",
+                            span { "{chapter.title}" }
+                            if show_meta {
+                                small { "{chapter.subtitle}" }
+                            }
+                        }
+                    }
+                    AccordionContent {
+                        if show_preview {
+                            div { class: "v-acc__preview", "aria-hidden": "true",
+                                ShapeMorph {
+                                    class: "v-acc__preview-echo",
+                                    name: chapter.silhouette,
+                                    variant: ShapeMorphVariant::Outline,
+                                }
+                                ShapeMorph {
+                                    class: "v-acc__preview-shape",
+                                    name: if engaged() == Some(chapter.id) {
+                                        chapter.silhouette
+                                    } else {
+                                        SignatureShape::Cushion
+                                    },
+                                }
+                                span { class: "v-acc__preview-letter",
+                                    if index == 0 {
+                                        "Aa"
+                                    } else {
+                                        Icon { icon: chapter.icon, feedback: false }
+                                    }
+                                }
+                                span { class: "v-acc__preview-caption",
+                                    "{chapter.caption}"
+                                }
+                            }
+                        }
+                        div { class: "v-acc__detail",
+                            if show_meta {
+                                span { class: "v-acc__eyebrow", "{chapter.tag}" }
+                            }
+                            p { "{chapter.detail}" }
+                        }
+                    }
+                }
             }
         }
     }

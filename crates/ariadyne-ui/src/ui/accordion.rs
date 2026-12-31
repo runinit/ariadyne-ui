@@ -382,6 +382,14 @@ pub fn AccordionItem(
     /// Disables toggling this item.
     #[props(default)]
     disabled: ReadSignal<bool>,
+    /// Called when a pointer enters this item.
+    onpointerenter: Option<EventHandler<PointerEvent>>,
+    /// Called when a pointer leaves this item.
+    onpointerleave: Option<EventHandler<PointerEvent>>,
+    /// Called when focus enters this item or one of its descendants.
+    onfocusin: Option<EventHandler<FocusEvent>>,
+    /// Called when focus leaves this item or one of its descendants.
+    onfocusout: Option<EventHandler<FocusEvent>>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
@@ -421,7 +429,7 @@ pub fn AccordionItem(
     let is_disabled = item_disabled();
     let orientation = (ctx.orientation)().as_str();
     let appearance = ctx.appearance;
-    let base = attributes!(div {
+    let mut base = attributes!(div {
         "data-slot": "accordion-item",
         "data-part": "item",
         "data-state": state_str(is_open),
@@ -437,6 +445,26 @@ pub fn AccordionItem(
         },
         onmounted: morph,
     });
+    base.extend(
+        onpointerenter
+            .into_iter()
+            .flat_map(|onpointerenter| attributes!(div { onpointerenter })),
+    );
+    base.extend(
+        onpointerleave
+            .into_iter()
+            .flat_map(|onpointerleave| attributes!(div { onpointerleave })),
+    );
+    base.extend(
+        onfocusin
+            .into_iter()
+            .flat_map(|onfocusin| attributes!(div { onfocusin })),
+    );
+    base.extend(
+        onfocusout
+            .into_iter()
+            .flat_map(|onfocusout| attributes!(div { onfocusout })),
+    );
 
     rsx! {
         div { ..merge(vec![base, attributes]),
