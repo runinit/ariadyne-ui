@@ -562,7 +562,7 @@ color-scheme:dark;
     display: none !important;
   }
 }
-/* deviates: resets -webkit-tap-highlight-color on D6 top-layer [popover="manual"] wrappers kept inside [data-slot] owners instead of portaled to <body>. */
+/* deviates: resets -webkit-tap-highlight-color and color: var(--popover-foreground) on D6 top-layer [popover="manual"] wrappers kept inside [data-slot] owners instead of portaled to <body>. */
 /* Reset follows the reference. Component rules live in layers so accessibility
    overrides can come last without an importance flag. */
 @layer base {
@@ -584,8 +584,8 @@ color-scheme:dark;
   /* Preserve the original browser touch feedback on library elements. */
   :where([data-slot]) { -webkit-tap-highlight-color:initial; }
   /* Top-layer overlays stay inside their owner's DOM node (D6) rather than portaling to <body>,
-     so restore html's transparent tap highlight. */
-  :where([popover="manual"]) { -webkit-tap-highlight-color:transparent; }
+     so restore html's transparent tap highlight and popover foreground. */
+  :where([popover="manual"]) { -webkit-tap-highlight-color:transparent; color:var(--popover-foreground); }
   img,svg { display:block; max-width:100%; }
   a { color:var(--foreground); text-underline-offset:2px; }
   /* The reference preserves native link decoration; Tailwind preflight resets it. */
@@ -4727,6 +4727,7 @@ div[data-slot="field-group"] {
 }
 
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* deviates: adds explicit width:100% and min-width:0 to .v-alert[data-slot][data-presentation] so container-type:inline-size never collapses inside flex parents. */
 /* Orthogonal authored class modifiers remain composable with CVA axes. */
 .v-alert[data-slot].-info {
   background: var(--status-info-bg);
@@ -5093,6 +5094,8 @@ div[data-slot="field-group"] {
 /* New compositions retain semantic colours, with one stamp and one quiet face. */
 .v-alert[data-slot][data-presentation] {
   container-type: inline-size;
+  width: 100%;
+  min-width: 0;
   --alert-accent: var(--hue, var(--v-pink));
   padding: var(--s-6);
   gap: var(--s-4);
@@ -6356,7 +6359,6 @@ div[data-slot="field-group"] {
 }
 }
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: hands filled button surface paint to `svg.v-morph` when active so inward press and contour morphing are visible instead of masked by an opaque CSS background (matching hero-button.css, select.css, and toggle.css). */
 /* The face and the morph layer share the same opaque state paint. Busy keeps its
    variant identity; disabled is a separate, deliberately quiet state. */
 .v-btn[data-slot] {
@@ -6402,14 +6404,6 @@ div[data-slot="field-group"] {
 }
  }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-stable-hit].v-btn { transform:none; }
-/* Hand paint to the mounted contour on filled buttons so inward press, wobble and reach
-   deformation show through. Without the SVG (SSR, Motion Off, ghost, outline, disabled),
-   ordinary CSS stays. Match dark-mode default specificity so dark filled buttons hand paint
-   to `svg.v-morph` cleanly as well. */
-:scope[data-mode] .v-btn[data-slot="button"][data-morph].v-morph-host:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph), :scope .v-btn[data-slot="button"][data-morph].v-morph-host.v-morph-live:not(.-ghost):not(.-outline):not(:disabled):not([aria-disabled="true"]:not([aria-busy="true"])):has(> svg.v-morph) {
-  background: transparent;
-  box-shadow: none;
-}
 /* deviates: narrow-viewport cell containment (minmax(0, 1fr) track on td and <=360px sizing) so [data-slot="calendar-day"] max-width:100% prevents overlapping hit targets, and avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* An open date grid: type carries the hierarchy; colour carries the date state. */
 [data-slot="calendar"] { min-width:0; max-width:100%; color:var(--v-text); }
@@ -13019,6 +13013,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-animated-number[data-quiet="true"] .v-animated-number__track {will-change:auto}
 .v-animated-number__run {display:inline-flex;direction:ltr;unicode-bidi:isolate;flex-wrap:wrap;max-inline-size:100%;align-items:baseline;vertical-align:-.15em}
 .v-animated-number__run .v-animated-number__digit {flex:none;vertical-align:baseline}
+/* deviates: adds explicit width:100% and min-width:0 on .v-reading-trail[data-presentation] alongside container-type:inline-size for self-contained flex sizing. */
 .v-reading-trail__track {
   position: relative;
 }
@@ -13208,6 +13203,8 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 }
 .v-reading-trail[data-presentation] {
   container-type: inline-size;
+  width: 100%;
+  min-width: 0;
 }
 .v-reading-trail[data-presentation] .v-reading-trail__heading {
   font-size: var(--fs-meta);
@@ -16914,6 +16911,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 
 }
 @layer cojeev-morph {
+/* deviates: centralizes painted svg.v-morph surface handover in @layer cojeev-morph via data-morph-painted="true" so it beats @layer cojeev-states dark/hover rules without per-component specificity hacks. */
 [data-slot].v-morph-host { isolation: isolate; }
 [data-slot].v-morph-rel { position: relative; }
 [data-slot].v-morph-host > svg.v-morph { max-width: none; max-height: none; }
@@ -16924,4 +16922,5 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 [data-slot].v-morph-host > svg.v-morph > [data-morph-echo] { fill: none; }
 [data-slot].v-morph-live[data-morph="stroke"], [data-slot].v-morph-live[data-morph="both"] { border-color: transparent; box-shadow: none; }
 [data-slot=badge].v-badge.-dashed.v-morph-live, [data-slot=badge].v-badge.-test.v-morph-live { border-color: transparent; }
+[data-slot].v-morph-host[data-morph-painted="true"]:has(> svg.v-morph) { background: transparent; box-shadow: none; }
 }

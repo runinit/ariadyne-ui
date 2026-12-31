@@ -967,4 +967,227 @@ describe("Phase 9.2B-1 overlay regressions", () => {
       await context.close();
     }
   });
+
+  test("Systemic Layer Fixes #1-#3: dark morph paint ownership, muted-host Command foreground, presentation container widths, and embed stages", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: "dark",
+    });
+    try {
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on("pageerror", (err) => pageErrors.push(err.message));
+      await page.addInitScript(() => {
+        localStorage.setItem("cojeev-docs-theme", "dark");
+        const applyDark = () => document.documentElement?.setAttribute("data-mode", "dark");
+        applyDark();
+        if (!document.documentElement) {
+          document.addEventListener("DOMContentLoaded", applyDark, { once: true });
+        }
+      });
+
+      const inspectMorphSelector = (sel) =>
+        page.evaluate((selector) => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          const body = el.querySelector(":scope > svg.v-morph path[data-morph-body]");
+          return {
+            mode: document.documentElement.getAttribute("data-mode"),
+            dataMorph: el.getAttribute("data-morph"),
+            dataMorphPainted: el.getAttribute("data-morph-painted"),
+            bg: cs.backgroundColor,
+            hasBody: Boolean(body),
+            bodyFill: body ? getComputedStyle(body).fill : null,
+            text: (el.textContent ?? "").trim(),
+          };
+        }, sel);
+
+      const assertPaintedMorphHost = (label, diag) => {
+        assert.ok(diag, `${label}: element not found`);
+        assert.equal(diag.mode, "dark", `${label}: expected dark mode, got ${JSON.stringify(diag)}`);
+        assert.equal(diag.dataMorphPainted, "true", `${label}: expected data-morph-painted="true", got ${JSON.stringify(diag)}`);
+        assert.equal(diag.hasBody, true, `${label}: expected direct > svg.v-morph path[data-morph-body], got ${JSON.stringify(diag)}`);
+        assert.ok(
+          diag.bodyFill && diag.bodyFill !== "rgba(0, 0, 0, 0)" && diag.bodyFill !== "none",
+          `${label}: expected non-transparent morph body fill, got ${JSON.stringify(diag)}`,
+        );
+        assert.equal(diag.bg, "rgba(0, 0, 0, 0)", `${label}: expected transparent host background, got ${JSON.stringify(diag)}`);
+      };
+
+      // 1. Dark-mode morph paint ownership: Button, Toggle, OptionWheel, plus Sidebar sanity.
+      await page.goto(`${server.origin}/docs/button`, { waitUntil: "domcontentloaded" });
+      const filledBtn = page.locator('.docs-preview-stage button.v-btn[data-slot="button"]', { hasText: "Save changes" }).first();
+      await filledBtn.waitFor({ state: "visible", timeout: 10000 });
+      await page.waitForFunction(() => {
+        const el = [...document.querySelectorAll('.docs-preview-stage button.v-btn[data-slot="button"]')]
+          .find((b) => (b.textContent ?? "").trim() === "Save changes");
+        return Boolean(el?.querySelector(":scope > svg.v-morph path[data-morph-body]"));
+      }, undefined, { timeout: 5000 });
+      const btnDiag = await page.evaluate(() => {
+        const inspect = (el) => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          const body = el.querySelector(":scope > svg.v-morph path[data-morph-body]");
+          return {
+            mode: document.documentElement.getAttribute("data-mode"),
+            dataMorph: el.getAttribute("data-morph"),
+            dataMorphPainted: el.getAttribute("data-morph-painted"),
+            bg: cs.backgroundColor,
+            hasBody: Boolean(body),
+            bodyFill: body ? getComputedStyle(body).fill : null,
+            text: (el.textContent ?? "").trim(),
+          };
+        };
+        const stage = document.querySelector(".docs-preview-stage");
+        const allBtns = [...(stage?.querySelectorAll('[data-slot="button"].v-btn') ?? [])];
+        const filled = allBtns.find((b) => b.textContent.trim() === "Save changes");
+        const ghosts = allBtns.filter((b) => b.classList.contains("-ghost"));
+        const outlines = allBtns.filter((b) => b.classList.contains("-outline"));
+        return {
+          filled: inspect(filled),
+          ghosts: ghosts.map(inspect),
+          outlines: outlines.map(inspect),
+        };
+      });
+      assertPaintedMorphHost("dark filled Button", btnDiag.filled);
+      assert.ok(btnDiag.ghosts.length > 0, "Expected at least one ghost Button on /docs/button");
+      assert.ok(btnDiag.outlines.length > 0, "Expected at least one outline Button on /docs/button");
+      for (const g of btnDiag.ghosts) {
+        assert.notEqual(g.dataMorphPainted, "true", `Ghost Button must not set data-morph-painted="true": ${JSON.stringify(g)}`);
+      }
+      for (const o of btnDiag.outlines) {
+        assert.notEqual(o.dataMorphPainted, "true", `Outline Button must not set data-morph-painted="true": ${JSON.stringify(o)}`);
+      }
+
+      await page.goto(`${server.origin}/embed/?name=toggle&mode=dark`, { waitUntil: "domcontentloaded" });
+      await page.locator('[data-slot="toggle"]').first().waitFor({ state: "visible", timeout: 10000 });
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('[data-slot="toggle"] > svg.v-morph path[data-morph-body]')),
+        undefined,
+        { timeout: 5000 },
+      );
+      assertPaintedMorphHost("dark Toggle", await inspectMorphSelector('[data-slot="toggle"]'));
+
+      await page.goto(`${server.origin}/docs/option-wheel`, { waitUntil: "domcontentloaded" });
+      await page.locator('.v-option-wheel__option[aria-selected="true"]').first().waitFor({ state: "visible", timeout: 10000 });
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('.v-option-wheel__option[aria-selected="true"] > svg.v-morph path[data-morph-body]')),
+        undefined,
+        { timeout: 5000 },
+      );
+      assertPaintedMorphHost(
+        "dark selected OptionWheel option",
+        await inspectMorphSelector('.v-option-wheel__option[aria-selected="true"]'),
+      );
+
+      await page.goto(`${server.origin}/docs/sidebar`, { waitUntil: "domcontentloaded" });
+      await page.locator('[data-slot="sidebar"]').first().waitFor({ state: "visible", timeout: 10000 });
+      const sidebarDiag = await page.evaluate(() => {
+        const el = document.querySelector('[data-slot="sidebar"]');
+        const r = el?.getBoundingClientRect();
+        return {
+          mode: document.documentElement.getAttribute("data-mode"),
+          width: r?.width ?? 0,
+          height: r?.height ?? 0,
+        };
+      });
+      assert.equal(sidebarDiag.mode, "dark", `Sidebar sanity expected dark mode: ${JSON.stringify(sidebarDiag)}`);
+      assert.ok(
+        sidebarDiag.width > 100 && sidebarDiag.height > 100,
+        `Sidebar collapsed unexpectedly in dark mode: ${JSON.stringify(sidebarDiag)}`,
+      );
+
+      // 2. Command inside muted-color ancestor resolves --popover-foreground.
+      await page.goto(`${server.origin}/embed/?name=command&mode=dark`, { waitUntil: "domcontentloaded" });
+      const cmdTrigger = page.getByRole("button", { name: "Find an action" });
+      await cmdTrigger.waitFor({ state: "visible", timeout: 10000 });
+      await cmdTrigger.evaluate((el) => {
+        const host = el.closest(".embed-demo") ?? el.parentElement;
+        if (host) host.style.color = "rgb(112, 118, 124)";
+      });
+      await cmdTrigger.click();
+      await page.locator('[data-slot="command"]').first().waitFor({ state: "visible", timeout: 4000 });
+      const cmdColors = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--popover-foreground)";
+        document.body.appendChild(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
+        const cmd = document.querySelector('[data-slot="command"]');
+        const item = document.querySelector('[data-slot="command-item"]');
+        return {
+          expected,
+          cmdColor: cmd ? getComputedStyle(cmd).color : null,
+          itemColor: item ? getComputedStyle(item).color : null,
+        };
+      });
+      assert.equal(cmdColors.cmdColor, cmdColors.expected, `Command must resolve to --popover-foreground: ${JSON.stringify(cmdColors)}`);
+      assert.equal(cmdColors.itemColor, cmdColors.expected, `CommandItem must resolve to --popover-foreground: ${JSON.stringify(cmdColors)}`);
+      assert.notEqual(cmdColors.cmdColor, "rgb(112, 118, 124)", `Command leaked muted host color: ${JSON.stringify(cmdColors)}`);
+      assert.notEqual(cmdColors.itemColor, "rgb(112, 118, 124)", `CommandItem leaked muted host color: ${JSON.stringify(cmdColors)}`);
+
+      // 3. Alert and ReadingTrail presentation widths inside a flex-start column parent.
+      const checkFlexContainerWidth = async (label, selector) => {
+        const width = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          if (!el || !el.parentElement) return null;
+          const parent = el.parentElement;
+          const wrapper = document.createElement("div");
+          wrapper.style.display = "flex";
+          wrapper.style.flexDirection = "column";
+          wrapper.style.alignItems = "flex-start";
+          wrapper.style.width = "640px";
+          parent.insertBefore(wrapper, el);
+          wrapper.appendChild(el);
+          const w = el.getBoundingClientRect().width;
+          parent.insertBefore(el, wrapper);
+          wrapper.remove();
+          return w;
+        }, selector);
+        assert.ok(
+          width !== null && width > 200,
+          `${label}: expected presentation container width > 200px inside flex column align-items:flex-start, got ${width}`,
+        );
+      };
+
+      await page.goto(`${server.origin}/docs/alert`, { waitUntil: "domcontentloaded" });
+      const variantTrigger = page.locator(SELECTORS.variantTrigger).first();
+      await variantTrigger.waitFor({ state: "visible", timeout: 10000 });
+      if ((await page.locator(".v-alert[data-slot][data-presentation]").count()) === 0) {
+        await variantTrigger.click();
+        const noteOption = page.locator(SELECTORS.selectContentOpen).locator('[data-slot="select-item"]', { hasText: /note/i }).first();
+        await noteOption.waitFor({ state: "visible", timeout: 4000 });
+        await noteOption.click();
+      }
+      await page.locator(".v-alert[data-slot][data-presentation]").first().waitFor({ state: "visible", timeout: 5000 });
+      await checkFlexContainerWidth("Alert presentation", ".v-alert[data-slot][data-presentation]");
+
+      await page.goto(`${server.origin}/docs/reading-trail`, { waitUntil: "domcontentloaded" });
+      await page.locator(".v-reading-trail[data-presentation]").first().waitFor({ state: "visible", timeout: 10000 });
+      await checkFlexContainerWidth("ReadingTrail presentation", ".v-reading-trail[data-presentation]");
+
+      // 4. Command, Menubar, and Calendar embed stage widths at 1280x900.
+      for (const [name, expectedMaxWidth] of [["command", "576px"], ["menubar", "576px"], ["calendar", "none"]]) {
+        await page.goto(`${server.origin}/embed/?name=${name}`, { waitUntil: "domcontentloaded" });
+        await page.locator(".embed-demo").first().waitFor({ state: "visible", timeout: 10000 });
+        const stage = await page.evaluate(() => {
+          const el = document.querySelector(".embed-demo");
+          if (!el) return null;
+          return {
+            maxWidth: getComputedStyle(el).maxWidth,
+            width: el.getBoundingClientRect().width,
+          };
+        });
+        assert.ok(stage, `${name}: missing .embed-demo`);
+        assert.equal(stage.maxWidth, expectedMaxWidth, `${name}: unexpected .embed-demo maxWidth: ${JSON.stringify(stage)}`);
+        assert.ok(stage.width > 450, `${name}: expected .embed-demo width > 450px, got ${JSON.stringify(stage)}`);
+      }
+
+      assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${JSON.stringify(pageErrors)}`);
+    } finally {
+      await context.close();
+    }
+  });
 });
