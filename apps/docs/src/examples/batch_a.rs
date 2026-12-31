@@ -966,7 +966,7 @@ fn BuyMeCoffeeExample(config: PreviewConfig, compact: bool) -> Element {
 
     if compact {
         return rsx! {
-            div { style: "width:100%;max-width:320px",
+            div { style: "display:grid;justify-items:center;width:100%;min-width:0",
                 BuyMeCoffee {
                     href: "#buy-me-coffee-preview",
                     tone,

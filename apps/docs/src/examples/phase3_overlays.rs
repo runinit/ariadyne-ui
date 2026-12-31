@@ -1,7 +1,18 @@
 //! Live examples and Rust source for overlays and selection controls.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
-use ariadyne_ui::ui::{CalendarSelection, ControlRadius, DatePicker, FieldAppearance};
+use ariadyne_ui::{
+    Slot,
+    theme::{ThemeMode, paper_theme, resolve_theme, use_theme},
+    ui::{
+        AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+        AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+        AlertDialogTrigger, Button, ButtonType, ButtonVariant, CalendarSelection, ControlRadius,
+        DatePicker, Dialog, DialogAppearance, DialogBody, DialogClose, DialogContent,
+        DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, FieldAppearance,
+        Icon, Input, Label, Meta, icons,
+    },
+};
 use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
@@ -382,7 +393,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "select" => &ComponentGuide {
             name: "select",
             description: "Opens a list of options from a trigger and stores one selected value.",
-            variants: &[],
+            variants: &["field", "action", "rich"],
             sizes: &[],
             configurable_radius: true,
             extra_controls: &[ExtraControl {
@@ -391,8 +402,11 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
                 options: &["contour", "editorial", "inset"],
             }],
             usage: &[
-                "Pair each SelectItem value with its display label. Use SelectValue inside the trigger to show the current selection.",
-                "Pass an Option<String> signal to value and update it in on_value_change. None keeps the selection empty. Omit value to let Select manage the choice.",
+                "Use a full Field, a compact Action selector, or Rich choices with explanatory text. These examples preserve the selected value across layout changes.",
+                "SelectItem description is supporting text outside ItemText, so only its actual label appears in SelectValue. Appearance and inherited radius belong to SelectTrigger; Editorial stays borderless.",
+                "Menu items use one stable icon by default. Pass Some(ItemAdornmentValue::None) to hide it, or ItemAdornmentConfig for a custom icon or blob.",
+                "Compose SelectTrigger, SelectValue, SelectContent, and value-based SelectItem parts. Pass an Option<String> signal to value and handle on_value_change, or omit value for local state.",
+                "Selection is shown by the moving background and accessible selected state. Set show_indicator: true only when an additional selected check is needed.",
             ],
             accessibility: &[
                 "Associate a visible label with the trigger and retain the supplied item parts for keyboard navigation and selection announcements.",
@@ -623,6 +637,14 @@ fn dialog_appearance(value: &str) -> &'static str {
         "editor" => "Editor",
         "exhibit" => "Exhibit",
         _ => "Confirmation",
+    }
+}
+
+fn dialog_appearance_value(value: &str) -> DialogAppearance {
+    match value {
+        "editor" => DialogAppearance::Editor,
+        "exhibit" => DialogAppearance::Exhibit,
+        _ => DialogAppearance::Confirmation,
     }
 }
 
@@ -934,53 +956,208 @@ pub fn Example() -> Element {
         }
     }
 }"#.replace("$appearance", &format!("NavigationMenuAppearance::{}", navigation_menu_appearance(&config.variant))),
-        "radio-group" => r#"use ariadyne_ui::ui::*;
+        "radio-group" => {
+            let appearance_attr = match config.appearance.as_str() {
+                "card" => "card",
+                "chip" => "chip",
+                _ => "row",
+            };
+            let description_line = if appearance_attr == "chip" {
+                ""
+            } else {
+                "\n                            small { \"{description}\" }"
+            };
+            r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let mut selected = use_signal(|| Some("notes".to_owned()));
+    let choices = [
+        ("notes", "Working notes", "A useful trail of decisions, questions, and next steps."),
+        ("sketches", "Quick sketches", "Make space for rough ideas before the details settle."),
+        ("links", "Reading list", "Keep the sources you want to return to close at hand."),
+    ];
+    let selected_label = choices
+        .iter()
+        .find(|(id, _, _)| selected.read().as_deref() == Some(*id))
+        .map(|(_, label, _)| label.to_ascii_lowercase())
+        .unwrap_or_else(|| "working notes".to_owned());
     rsx! {
-        RadioGroup {
-            aria_label: "Digest schedule",
-            default_value: "daily",
-            appearance: $appearance,
-            size: $size,
-            radius: $radius,
-            RadioGroupItem { value: "daily", "Daily" }
-            RadioGroupItem { value: "weekly", "Weekly" }
+        section { class: "v-choice-example", "data-choice-example": "radio-group",
+            header {
+                strong { "Choose a starting point" }
+                p { "Choose one way to open your next project." }
+            }
+            RadioGroup {
+                class: "v-choice-options",
+                "data-approach": "$approach",
+                appearance: Some(RadioGroupAppearance::$appearance),
+                size: Some(SelectorSize::$size),
+                radius: $radius,
+                value: selected,
+                on_value_change: move |next: Option<String>| {
+                    if next.is_some() {
+                        selected.set(next);
+                    }
+                },
+                aria_label: "Project starting point",
+                for (id, label, description) in choices {
+                    RadioGroupItem { key: "{id}", value: id,
+                        RadioGroupBody {
+                            b { "{label}" }$description
+                        }
+                    }
+                }
+            }
+            p { class: "v-choice-result", role: "status",
+                "Your project opens with {selected_label}."
+            }
         }
     }
-}"#.replace("$appearance", &format!("RadioGroupAppearance::{}", radio_group_appearance(&config.appearance)))
-            .replace("$size", &format!("SelectorSize::{}", selector_size(&config.size)))
-            .replace("$radius", &radius_code(config.radius)),
-        "select" => r#"use ariadyne_ui::ui::*;
+}"#
+            .replace("$approach", appearance_attr)
+            .replace("$appearance", radio_group_appearance(&config.appearance))
+            .replace("$size", selector_size(&config.size))
+            .replace("$radius", &radius_code(config.radius))
+            .replace("$description", description_line)
+        }
+        "select" => {
+            let template = match config.variant.as_str() {
+                "action" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut schedule = use_signal(|| Some("Daily".to_owned()));
+    let mut receipt = use_signal(String::new);
+    let label = schedule().unwrap_or_default();
+    rsx! {
+        div { class: "v-form-example", "data-form-example": "select",
+            div { class: "v-form-example__selection-action",
+                div { style: "display:grid;gap:8px;min-width:0",
+                    Label { r#for: "rhythm-select", "Review rhythm" }
+                    Select {
+                        value: schedule,
+                        on_value_change: move |next| {
+                            receipt.set(String::new());
+                            schedule.set(next);
+                        },
+                        SelectTrigger {
+                            id: "rhythm-select",
+                            appearance: $appearance,
+                            radius: $radius,
+                            SelectValue { placeholder: "Choose a rhythm", {schedule()} }
+                        }
+                        SelectContent {
+                            SelectGroup {
+                                SelectLabel { "Reflection schedule" }
+                                SelectItem { value: "Daily", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Daily" }
+                                SelectItem { value: "Weekly", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Weekly" }
+                                SelectItem { value: "Monthly", disabled: true, adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Monthly · unavailable" }
+                                SelectItem { value: "Off", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Off" }
+                            }
+                        }
+                    }
+                }
+                Button {
+                    "data-stable-hit": "",
+                    aria_label: "Apply rhythm",
+                    onclick: move |_| receipt.set(format!("Applied locally: {label}.")),
+                    "Apply"
+                    Icon { icon: icons::CHECK, size: IconSize::Sm, aria_hidden: "true" }
+                }
+            }
+            p { role: "status", class: "v-form-example__status",
+                if receipt().is_empty() { "Selected: {label}." } else { "{receipt}" }
+            }
+        }
+    }
+}"#,
+                "rich" => r#"use ariadyne_ui::ui::*;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Example() -> Element {
+    let mut schedule = use_signal(|| Some("Daily".to_owned()));
+    let options = [
+        ("Daily", "Daily", "A small reflection at the end of each day.", icons::SUN, false),
+        ("Weekly", "Weekly", "Leave room for work; review the week together.", icons::CALENDAR, false),
+        ("Monthly", "Monthly · unavailable", "Not available in this demonstration.", icons::CALENDAR, true),
+        ("Off", "Off", "Review only when you choose to.", icons::PAUSE, false),
+    ];
+    rsx! {
+        div { class: "v-form-example", "data-form-example": "select",
+            Label { r#for: "rhythm-select", "Review rhythm" }
+            Select {
+                value: schedule,
+                on_value_change: move |next| schedule.set(next),
+                SelectTrigger {
+                    id: "rhythm-select",
+                    appearance: $appearance,
+                    radius: $radius,
+                    SelectValue { placeholder: "Choose a rhythm", {schedule()} }
+                }
+                SelectContent {
+                    SelectGroup {
+                        SelectLabel { "Reflection schedule" }
+                        for (val, label, desc, icon, disabled) in options {
+                            SelectItem {
+                                key: "{val}",
+                                value: val,
+                                disabled,
+                                show_indicator: true,
+                                adornment: Some(ItemAdornmentValue::Config(ItemAdornmentConfig {
+                                    icon: Some(icon),
+                                    show_background: Some(false),
+                                    ..Default::default()
+                                })),
+                                description: Some(desc.to_owned()),
+                                "{label}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}"#,
+                _ => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
     let mut schedule = use_signal(|| Some("Daily".to_owned()));
     rsx! {
-        span { "Digest schedule" }
-        Select {
-            value: schedule,
-            on_value_change: move |next| schedule.set(next),
-            SelectTrigger {
-                aria_label: "Digest schedule",
-                appearance: $appearance,
-                radius: $radius,
-                SelectValue {
-                    placeholder: "Choose a schedule",
-                    if let Some(label) = schedule() { "Digest: {label}" }
+        div { class: "v-form-example", "data-form-example": "select",
+            Label { r#for: "rhythm-select", "Review rhythm" }
+            Select {
+                value: schedule,
+                on_value_change: move |next| schedule.set(next),
+                SelectTrigger {
+                    id: "rhythm-select",
+                    appearance: $appearance,
+                    radius: $radius,
+                    SelectValue { placeholder: "Choose a rhythm", {schedule()} }
                 }
-            }
-            SelectContent {
-                SelectItem { value: "Daily", "Daily" }
-                SelectItem { value: "Weekly", "Weekly" }
+                SelectContent {
+                    SelectGroup {
+                        SelectLabel { "Reflection schedule" }
+                        SelectItem { value: "Daily", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Daily" }
+                        SelectItem { value: "Weekly", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Weekly" }
+                        SelectItem { value: "Monthly", disabled: true, adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Monthly · unavailable" }
+                        SelectItem { value: "Off", adornment: Some(ItemAdornmentValue::None), show_indicator: true, "Off" }
+                    }
+                }
             }
         }
     }
-}"#.replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
-            .replace("$radius", &radius_code(config.radius)),
+}"#,
+            };
+            template
+                .replace("$appearance", &format!("FieldAppearance::{}", field_appearance(&config.appearance)))
+                .replace("$radius", &radius_code(config.radius))
+        }
         "slider" => r#"use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
@@ -1011,13 +1188,31 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Example() -> Element {
+    let mut enabled = use_signal(|| true);
+    let id = "quiet-hours";
     rsx! {
-        SwitchRow { "Daily digest "
-            Switch {
-                appearance: $appearance,
-                radius: $radius,
-                default_checked: true,
-                aria_label: "Daily digest",
+        section { class: "v-choice-example", "data-choice-example": "switch",
+            header {
+                strong { "Make room for focus" }
+                p { "One setting, applied immediately." }
+            }
+            SwitchRow { r#for: id,
+                b { "Quiet hours" }
+                small { "Pause non-essential alerts while you work." }
+                Switch {
+                    id,
+                    appearance: $appearance,
+                    radius: $radius,
+                    checked: enabled,
+                    on_checked_change: move |next| enabled.set(next),
+                }
+            }
+            p { class: "v-choice-result", role: "status",
+                if enabled() {
+                    "On · Non-essential alerts are paused."
+                } else {
+                    "Off · All alerts can come through."
+                }
             }
         }
     }
@@ -1100,8 +1295,9 @@ pub fn Example() -> Element {
 }
 
 /// Renders viewport-anchored overlay controls inline so popovers use the host viewport.
-pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) -> Option<Element> {
+pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -> Option<Element> {
     match name {
+        "alert-dialog" => Some(rsx! { AlertDialogDemo {} }),
         "date-picker" => {
             let (default_selection, _) = calendar_selection(&config.secondary);
             let appearance = match config.appearance.as_str() {
@@ -1128,6 +1324,254 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, _compact: bool) 
                 }
             })
         }
+        "dialog" => Some(rsx! {
+            DialogDemo {
+                appearance: dialog_appearance_value(&config.appearance),
+                compact,
+            }
+        }),
         _ => None,
+    }
+}
+
+#[component]
+fn AlertDialogDemo() -> Element {
+    let mut discarded = use_signal(|| false);
+    rsx! {
+        div { style: "display:grid;justify-items:start;gap:12px;",
+            AlertDialog {
+                AlertDialogTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button { variant: ButtonVariant::Danger, attributes: slot.attributes, {slot.children} }
+                    },
+                    "Discard draft"
+                }
+                AlertDialogContent {
+                    AlertDialogHeader { AlertDialogTitle { "Discard this draft?" } }
+                    AlertDialogDescription { "Your unsaved edits to this notebook entry will be permanently removed." }
+                    AlertDialogFooter {
+                        AlertDialogCancel { "Keep editing" }
+                        AlertDialogAction { onclick: move |_| discarded.set(true), "Discard" }
+                    }
+                }
+            }
+            if discarded() {
+                Meta { role: "status", aria_live: "polite", "Draft discarded in this example." }
+            }
+        }
+    }
+}
+
+fn encode_uri_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 32);
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            use std::fmt::Write;
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+fn exhibit_study_data_uri(theme: Option<ariadyne_ui::theme::ThemeContext>) -> String {
+    let resolved = theme
+        .map(|ctx| (ctx.resolved)())
+        .or_else(|| resolve_theme(&paper_theme(), ThemeMode::Light, 60.0).ok());
+    let tok = |name: &str| {
+        resolved
+            .as_ref()
+            .and_then(|r| r.token(name))
+            .unwrap_or("currentColor")
+    };
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="{blue}"/><path d="M0 470Q180 150 370 380T800 290V600H0" fill="{olive}"/><circle cx="500" cy="210" r="154" fill="{pink}"/><circle cx="140" cy="90" r="90" fill="{yellow}"/><path d="M50 500Q270 30 710 480M30 550Q330 90 750 530" fill="none" stroke="{ink}" stroke-width="3"/><path d="M500 110v200M400 210h200" stroke="{ink}" stroke-width="2"/></svg>"#,
+        blue = tok("--v-blue"),
+        olive = tok("--v-olive"),
+        pink = tok("--v-pink"),
+        yellow = tok("--v-yellow"),
+        ink = tok("--v-ink"),
+    );
+    format!("data:image/svg+xml,{}", encode_uri_component(&svg))
+}
+
+#[component]
+fn DialogDemo(appearance: DialogAppearance, compact: bool) -> Element {
+    let mut open = use_signal(|| false);
+    let mut name = use_signal(|| "Room for good ideas".to_owned());
+    let mut draft = use_signal(|| "Room for good ideas".to_owned());
+    let mut kept = use_signal(|| false);
+    let stamp_icon = match appearance {
+        DialogAppearance::Editor => icons::PENCIL,
+        DialogAppearance::Exhibit => icons::EYE,
+        DialogAppearance::Confirmation => icons::BOOKMARK,
+    };
+    let title = match appearance {
+        DialogAppearance::Confirmation => "Give this idea a home.".to_owned(),
+        DialogAppearance::Editor => "A name worth keeping.".to_owned(),
+        DialogAppearance::Exhibit => name(),
+    };
+    let description = match appearance {
+        DialogAppearance::Confirmation => {
+            "Keep this note in the local sample collection. Nothing is sent anywhere."
+        }
+        DialogAppearance::Editor => {
+            "A small change to this sample note. Cancel leaves the original intact."
+        }
+        DialogAppearance::Exhibit => "A field study in colour, contour and a little room to think.",
+    };
+    let theme_ctx = use_theme();
+    let study_uri =
+        (appearance == DialogAppearance::Exhibit).then(|| exhibit_study_data_uri(theme_ctx));
+    let form_id = "docs-dialog-editor-form";
+    let input_id = "docs-dialog-editor-name";
+    let status_prefix = if kept() {
+        "Kept in this sample collection."
+    } else {
+        "Not yet kept."
+    };
+
+    rsx! {
+        div { class: "v-dialog-example", style: "width:100%;box-sizing:border-box;",
+            div { class: "v-dialog-example__slip",
+                if !compact {
+                    span { class: "v-dialog-example__eyebrow", "One note. Three moments." }
+                }
+                strong { "{name}" }
+                if !compact {
+                    p { "Confirm a choice, shape a draft or look a little closer." }
+                }
+            }
+            Dialog {
+                open,
+                on_open_change: move |next| {
+                    open.set(next);
+                    if next {
+                        draft.set(name());
+                    }
+                },
+                DialogTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            style: "min-height:44px",
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    Icon { icon: icons::PLUS, aria_hidden: "true" }
+                    "Open note"
+                }
+                DialogContent {
+                    appearance: Some(appearance),
+                    show_close_button: true,
+                    DialogHeader {
+                        span { class: "v-dialog__stamp", "aria-hidden": "true",
+                            Icon { icon: stamp_icon, aria_hidden: "true" }
+                        }
+                        DialogTitle { "{title}" }
+                        DialogDescription { "{description}" }
+                    }
+                    DialogBody { aria_label: "Note detail",
+                        match appearance {
+                            DialogAppearance::Confirmation => rsx! {
+                                p { style: "margin:0;line-height:1.7",
+                                    strong { "{name}" }
+                                    br {}
+                                    "An idea can start small. Keep it nearby until the next piece arrives."
+                                }
+                            },
+                            DialogAppearance::Editor => rsx! {
+                                form {
+                                    id: form_id,
+                                    style: "display:grid;gap:12px;padding:12px",
+                                    onsubmit: move |event: FormEvent| {
+                                        event.prevent_default();
+                                        let trimmed = draft().trim().to_owned();
+                                        if !trimmed.is_empty() {
+                                            name.set(trimmed);
+                                            open.set(false);
+                                        }
+                                    },
+                                    Label { r#for: input_id, "Note name" }
+                                    Input {
+                                        id: input_id,
+                                        value: draft,
+                                        oninput: move |event: FormEvent| draft.set(event.value()),
+                                        appearance: FieldAppearance::Editorial,
+                                        autocomplete: "off",
+                                        required: true,
+                                        maxlength: "80",
+                                    }
+                                    small { "Up to 80 characters. Saved in this example only." }
+                                }
+                            },
+                            DialogAppearance::Exhibit => rsx! {
+                                div { class: "v-dialog__exhibit",
+                                    if let Some(src) = study_uri {
+                                        img {
+                                            src: "{src}",
+                                            alt: "Pink sun, olive hills and two fine ink contours",
+                                        }
+                                    }
+                                    div {
+                                        strong { "Collect. Connect. Continue." }
+                                        p { style: "line-height:1.7",
+                                            "A simple composition with a clear centre of attention. The ink line carries your eye through it."
+                                        }
+                                        dl {
+                                            dt { "Medium" }
+                                            dd { "Locally authored SVG" }
+                                            dt { "Collection" }
+                                            dd { "Notebook studies · 01" }
+                                        }
+                                    }
+                                }
+                            },
+                        }
+                    }
+                    DialogFooter {
+                        DialogClose {
+                            r#as: move |slot: Slot| rsx! {
+                                Button {
+                                    variant: ButtonVariant::Ghost,
+                                    style: "min-height:44px",
+                                    attributes: slot.attributes,
+                                    {slot.children}
+                                }
+                            },
+                            "Cancel"
+                        }
+                        if appearance == DialogAppearance::Editor {
+                            Button {
+                                r#type: ButtonType::Submit,
+                                form: form_id,
+                                style: "min-height:44px",
+                                disabled: draft().trim().is_empty(),
+                                "Save name"
+                                Icon { icon: icons::ARROW_RIGHT, aria_hidden: "true" }
+                            }
+                        } else {
+                            Button {
+                                style: "min-height:44px",
+                                onclick: move |_| {
+                                    kept.toggle();
+                                    open.set(false);
+                                },
+                                if kept() {
+                                    "Remove from collection"
+                                } else {
+                                    "Keep this note"
+                                }
+                                Icon { icon: icons::BOOKMARK, aria_hidden: "true" }
+                            }
+                        }
+                    }
+                }
+            }
+            if !compact {
+                p { role: "status", "{status_prefix} Current name: {name}." }
+            }
+        }
     }
 }

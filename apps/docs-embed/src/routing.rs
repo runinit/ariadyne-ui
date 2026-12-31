@@ -2,7 +2,16 @@
 
 /// Phase 3+ overlay examples rendered inline in the docs host for full viewport geometry.
 #[allow(dead_code)] // Shared by the docs host and docs-embed tests.
-pub const INLINE_VIEWPORT_OVERLAYS: &[&str] = &["date-picker", "motion-drawer", "sheet"];
+pub const INLINE_VIEWPORT_OVERLAYS: &[&str] = &[
+    "alert-dialog",
+    "date-picker",
+    "dialog",
+    "drawer",
+    "hover-card",
+    "linear-modal",
+    "motion-drawer",
+    "sheet",
+];
 
 /// Phase 3+ scroll-linked examples rendered inline in the docs host for native scrolling.
 #[allow(dead_code)] // Shared by the docs host and docs-embed tests.

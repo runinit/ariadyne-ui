@@ -131,6 +131,7 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
         }
         ExampleHostMode::InlineViewportOverlay => {
             phase3_overlays::render_inline(name, config, compact)
+                .or_else(|| phase4_content_a::render_inline(name, config, compact))
                 .or_else(|| phase4_content_b::render_inline(name, config, compact))
                 .unwrap_or_else(|| rsx! { p { "No live example registered for {name}." } })
         }
@@ -299,8 +300,8 @@ mod tests {
             "duplicate slug in routing inline lists"
         );
         assert_eq!(inline_late, declared_late);
-        assert_eq!(inline_late.len(), 5);
-        assert_eq!(embed_late.len(), 125);
+        assert_eq!(inline_late.len(), 10);
+        assert_eq!(embed_late.len(), 120);
         assert!(inline_late.is_disjoint(&embed_late));
     }
 }

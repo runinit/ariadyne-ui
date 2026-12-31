@@ -29,11 +29,13 @@ const HOST_INLINE_ROUTES = [
   { slug: "spinner", selector: ".v-loader-example" },
   { slug: "skeleton", selector: ".v-loading-example" },
   { slug: "badge", selector: ".v-badge-example" },
+  { slug: "dialog", selector: ".v-dialog-example" },
+  { slug: "hover-card", selector: ".v-hovercard-example" },
+  { slug: "linear-modal", selector: ".v-linear-example" },
 ];
 
 const EMBED_ROUTES = [
   { slug: "calendar", selector: ".v-calendar-example" },
-  { slug: "dialog", selector: ".v-dialog-example" },
   { slug: "toast", selector: ".v-toast-demo" },
   { slug: "toggle", selector: ".v-toggle-example" },
   { slug: "select", selector: ".v-form-example" },
@@ -41,10 +43,8 @@ const EMBED_ROUTES = [
   { slug: "activity-feed", selector: ".v-activity-example" },
   { slug: "agent-chat", selector: ".v-agent-chat-demo" },
   { slug: "agent-state", selector: ".v-agent-state-demo" },
-  { slug: "hover-card", selector: ".v-hovercard-example" },
   { slug: "table", selector: ".v-table-demo" },
   { slug: "tree", selector: ".v-tree-example" },
-  { slug: "linear-modal", selector: ".v-linear-example" },
   { slug: "item", selector: ".v-item-example" },
   { slug: "milestone-path", selector: ".v-milestone-example" },
   { slug: "tooltip", selector: ".v-tooltip-example" },

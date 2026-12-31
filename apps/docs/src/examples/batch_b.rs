@@ -7,16 +7,16 @@ use ariadyne_ui::{
     Slot,
     ui::{
         AnimatedNumberTreatment, Badge, BadgeVariant, Button, ButtonSize, ButtonType,
-        ButtonVariant, Checkbox, CheckboxAppearance, CheckboxBody, CheckboxGroup, CheckboxState,
-        ControlRadius, Field, FieldAppearance, FieldControl, FieldDescription, FieldError,
-        FieldGroup, FieldLabel, FieldLayout, FieldLegend, FieldSet, FieldVariant, Icon, IconSize,
-        Input, InputAddon, InputAffix, InputClear, InputControl, InputGroup, InputGroupAddon,
-        InputGroupButton, InputGroupInput, InputGroupText, InputGroupTextarea, InputOTP,
-        InputOTPGroup, InputOTPSeparator, InputOTPSlot, InputSearch, InputSearchDisk,
-        InputSearchScope, InputSize, InputVariant, InputWrapper, ItemAdornmentValue, Label,
-        LabelSize, MultiSelect, MultiSelectOption, MultiSelectPresentation, NativeSelect,
-        NativeSelectOptGroup, NativeSelectOption, NativeSelectVariant, NumberFormatOptions,
-        NumberFormatStyle, NumberInput, NumberInputPresentation, OptionWheel, OptionWheelItem,
+        ButtonVariant, Checkbox, CheckboxAppearance, CheckboxBody, CheckboxState, ControlRadius,
+        Field, FieldAppearance, FieldControl, FieldDescription, FieldError, FieldGroup, FieldLabel,
+        FieldLayout, FieldLegend, FieldSet, FieldVariant, Icon, IconSize, Input, InputAddon,
+        InputAffix, InputClear, InputControl, InputGroup, InputGroupAddon, InputGroupButton,
+        InputGroupInput, InputGroupText, InputGroupTextarea, InputOTP, InputOTPGroup,
+        InputOTPSeparator, InputOTPSlot, InputSearch, InputSearchDisk, InputSearchScope, InputSize,
+        InputVariant, InputWrapper, ItemAdornmentValue, Label, LabelSize, MultiSelect,
+        MultiSelectOption, MultiSelectPresentation, NativeSelect, NativeSelectOptGroup,
+        NativeSelectOption, NativeSelectVariant, NumberFormatOptions, NumberFormatStyle,
+        NumberInput, NumberInputPresentation, OptionWheel, OptionWheelItem,
         OptionWheelPresentation, OptionWheelSide, REGEXP_ONLY_DIGITS, REGEXP_ONLY_DIGITS_AND_CHARS,
         SelectorIndicator, SelectorShape, SelectorSize, SelectorTone, Stat, StatVariant, Stats,
         Textarea, TextareaComposer, TextareaComposerBar, TextareaCount, TextareaScrollArea, icons,
@@ -982,7 +982,7 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
     ));
 
     rsx! {
-        div { style: "display:grid;gap:var(--s-3);justify-items:center;width:100%;min-width:0;padding:4px;box-sizing:border-box;",
+        div { style: "display:grid;gap:var(--s-3);width:100%;min-width:0;padding:4px;box-sizing:border-box;",
             InputOTP {
                 max_length,
                 disabled,
@@ -1302,17 +1302,34 @@ fn textarea_code(config: &PreviewConfig) -> String {
 
 /* ---------- 5. Checkbox ---------- */
 
+const CHOICE_OPTIONS: &[(&str, &str, &str)] = &[
+    (
+        "notes",
+        "Working notes",
+        "A useful trail of decisions, questions, and next steps.",
+    ),
+    (
+        "sketches",
+        "Quick sketches",
+        "Make space for rough ideas before the details settle.",
+    ),
+    (
+        "links",
+        "Reading list",
+        "Keep the sources you want to return to close at hand.",
+    ),
+];
+
 #[component]
 fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
-    let mut primary = use_signal(|| CheckboxState::Checked);
-    let mut secondary = use_signal(|| CheckboxState::Unchecked);
+    let mut selected = use_signal(|| vec!["notes"]);
 
-    let appearance = match config.variant.as_str() {
-        "row" => Some(CheckboxAppearance::Row),
-        "card" => Some(CheckboxAppearance::Card),
-        "chip" => Some(CheckboxAppearance::Chip),
-        _ => None,
+    let (appearance, appearance_str) = match config.variant.as_str() {
+        "card" => (CheckboxAppearance::Card, "card"),
+        "chip" => (CheckboxAppearance::Chip, "chip"),
+        _ => (CheckboxAppearance::Row, "row"),
     };
+    let is_chip = appearance == CheckboxAppearance::Chip;
     let size = match config.size.as_str() {
         "sm" => SelectorSize::Sm,
         "lg" => SelectorSize::Lg,
@@ -1341,112 +1358,79 @@ fn CheckboxExample(config: PreviewConfig, compact: bool) -> Element {
         _ => (SelectorIndicator::Auto, true),
     };
     let radius = config.radius;
-
-    let group_state = match (primary(), secondary()) {
-        (CheckboxState::Checked, CheckboxState::Checked) => CheckboxState::Checked,
-        (CheckboxState::Unchecked, CheckboxState::Unchecked) => CheckboxState::Unchecked,
-        _ => CheckboxState::Indeterminate,
+    let status = {
+        let current = selected.read();
+        let labels: Vec<&str> = CHOICE_OPTIONS
+            .iter()
+            .filter(|(id, _, _)| current.contains(id))
+            .map(|(_, label, _)| *label)
+            .collect();
+        if labels.is_empty() {
+            "Nothing packed yet. Choose any tool to begin.".to_owned()
+        } else {
+            format!("{} packed · {}", labels.len(), labels.join(", "))
+        }
     };
 
-    if compact {
-        return rsx! {
-            Checkbox {
-                appearance,
-                radius,
-                shape,
-                tone,
-                size,
-                indicator,
-                show_indicator,
-                checked: primary,
-                on_checked_change: move |next| primary.set(next),
-                if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
-                    CheckboxBody {
-                        b { "Weekly digest" }
-                        small { "Friday summary" }
-                    }
-                } else {
-                    "Weekly digest"
+    rsx! {
+        section {
+            class: "v-choice-example",
+            "data-choice-example": "checkbox",
+            if !compact {
+                header {
+                    strong { "Pack your project notebook" }
+                    p { "Choose any tools you want to bring." }
                 }
             }
-        };
-    }
-
-    rsx! {
-        div { style: "display:grid;gap:var(--s-3);width:100%;max-width:380px",
-            CheckboxGroup {
-                if appearance.is_none() {
+            div {
+                class: "v-choice-options",
+                "data-approach": appearance_str,
+                role: "group",
+                aria_label: "Project notebook tools",
+                for &(id, label, description) in CHOICE_OPTIONS {
                     Checkbox {
+                        key: "{id}",
+                        appearance: Some(appearance),
                         radius,
                         shape,
                         tone,
                         size,
                         indicator,
                         show_indicator,
-                        checked: group_state,
-                        on_checked_change: move |next| {
-                            let target = match next {
-                                CheckboxState::Checked => CheckboxState::Checked,
-                                _ => CheckboxState::Unchecked,
-                            };
-                            primary.set(target);
-                            secondary.set(target);
+                        checked: if selected.read().contains(&id) {
+                            CheckboxState::Checked
+                        } else {
+                            CheckboxState::Unchecked
                         },
-                        "All notifications"
-                    }
-                }
-                Checkbox {
-                    appearance,
-                    radius,
-                    shape,
-                    tone,
-                    size,
-                    indicator,
-                    show_indicator,
-                    checked: primary,
-                    on_checked_change: move |next| primary.set(next),
-                    if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
+                        on_checked_change: move |next| {
+                            let mut list = selected.write();
+                            if next == CheckboxState::Checked {
+                                if !list.contains(&id) {
+                                    list.push(id);
+                                }
+                            } else {
+                                list.retain(|item| *item != id);
+                            }
+                        },
                         CheckboxBody {
-                            b { "Weekly digest" }
-                            small { "Concise summary every Friday morning." }
+                            b { "{label}" }
+                            if !is_chip {
+                                small { "{description}" }
+                            }
                         }
-                    } else {
-                        "Weekly digest"
-                    }
-                }
-                Checkbox {
-                    appearance,
-                    radius,
-                    shape,
-                    tone,
-                    size,
-                    indicator,
-                    show_indicator,
-                    checked: secondary,
-                    on_checked_change: move |next| secondary.set(next),
-                    if matches!(appearance, Some(CheckboxAppearance::Row | CheckboxAppearance::Card)) {
-                        CheckboxBody {
-                            b { "Release notes" }
-                            small { "Updates when new waves land." }
-                        }
-                    } else {
-                        "Release notes"
                     }
                 }
             }
-            p { style: "margin:0;font-size:var(--fs-meta);color:var(--v-text-2)",
-                "Parent state: {group_state:?}"
-            }
+            p { class: "v-choice-result", role: "status", "{status}" }
         }
     }
 }
 
 fn checkbox_code(config: &PreviewConfig) -> String {
-    let appearance = match config.variant.as_str() {
-        "row" => Some("CheckboxAppearance::Row"),
-        "card" => Some("CheckboxAppearance::Card"),
-        "chip" => Some("CheckboxAppearance::Chip"),
-        _ => None,
+    let (appearance, approach) = match config.variant.as_str() {
+        "card" => ("CheckboxAppearance::Card", "card"),
+        "chip" => ("CheckboxAppearance::Chip", "chip"),
+        _ => ("CheckboxAppearance::Row", "row"),
     };
     let size = match config.size.as_str() {
         "sm" => Some("SelectorSize::Sm"),
@@ -1477,30 +1461,74 @@ fn checkbox_code(config: &PreviewConfig) -> String {
     };
     let rad = radius_code(config.radius);
 
-    let mut out = String::from(
-        "let mut checked = use_signal(|| CheckboxState::Checked);\n\nrsx! {\n    Checkbox {\n",
+    let mut out = format!(
+        "let mut selected = use_signal(|| vec![\"notes\"]);\n\
+let choices = [\n\
+    (\"notes\", \"Working notes\", \"A useful trail of decisions, questions, and next steps.\"),\n\
+    (\"sketches\", \"Quick sketches\", \"Make space for rough ideas before the details settle.\"),\n\
+    (\"links\", \"Reading list\", \"Keep the sources you want to return to close at hand.\"),\n\
+];\n\n\
+rsx! {{\n\
+    section {{ class: \"v-choice-example\", \"data-choice-example\": \"checkbox\",\n\
+        header {{\n\
+            strong {{ \"Pack your project notebook\" }}\n\
+            p {{ \"Choose any tools you want to bring.\" }}\n\
+        }}\n\
+        div {{\n\
+            class: \"v-choice-options\",\n\
+            \"data-approach\": \"{approach}\",\n\
+            role: \"group\",\n\
+            aria_label: \"Project notebook tools\",\n\
+            for (id, label, description) in choices {{\n\
+                Checkbox {{\n\
+                    key: \"{{id}}\",\n\
+                    appearance: Some({appearance}),\n"
     );
-    push_opt_prop(&mut out, "        ", "appearance", appearance);
-    push_opt_prop(&mut out, "        ", "radius", rad);
-    push_opt_prop(&mut out, "        ", "shape", shape);
-    push_opt_prop(&mut out, "        ", "tone", tone);
-    push_opt_prop(&mut out, "        ", "size", size);
-    push_opt_prop(&mut out, "        ", "indicator", indicator);
+    push_opt_prop(&mut out, "                    ", "radius", rad);
+    push_opt_prop(&mut out, "                    ", "shape", shape);
+    push_opt_prop(&mut out, "                    ", "tone", tone);
+    push_opt_prop(&mut out, "                    ", "size", size);
+    push_opt_prop(&mut out, "                    ", "indicator", indicator);
     if !show_ind {
-        out.push_str("        show_indicator: false,\n");
+        out.push_str("                    show_indicator: false,\n");
     }
-    out.push_str("        checked,\n        on_checked_change: move |next| checked.set(next),\n");
-    if matches!(
-        appearance,
-        Some("CheckboxAppearance::Row" | "CheckboxAppearance::Card")
-    ) {
-        out.push_str(
-            "        CheckboxBody {\n            b { \"Weekly digest\" }\n            small { \"Concise summary every Friday morning.\" }\n        }\n",
-        );
-    } else {
-        out.push_str("        \"Weekly digest\"\n");
+    out.push_str(
+        "                    checked: if selected.read().contains(&id) {\n\
+                        CheckboxState::Checked\n\
+                    } else {\n\
+                        CheckboxState::Unchecked\n\
+                    },\n\
+                    on_checked_change: move |next| {\n\
+                        let mut list = selected.write();\n\
+                        if next == CheckboxState::Checked {\n\
+                            if !list.contains(&id) {\n\
+                                list.push(id);\n\
+                            }\n\
+                        } else {\n\
+                            list.retain(|item| *item != id);\n\
+                        }\n\
+                    },\n\
+                    CheckboxBody {\n\
+                        b { \"{label}\" }\n",
+    );
+    if approach != "chip" {
+        out.push_str("                        small { \"{description}\" }\n");
     }
-    out.push_str("    }\n}");
+    out.push_str(
+        "                    }\n\
+                }\n\
+            }\n\
+        }\n\
+        p { class: \"v-choice-result\", role: \"status\",\n\
+            if selected.read().is_empty() {\n\
+                \"Nothing packed yet. Choose any tool to begin.\"\n\
+            } else {\n\
+                \"{selected.read().len()} packed\"\n\
+            }\n\
+        }\n\
+    }\n\
+}",
+    );
     out
 }
 

@@ -1,6 +1,16 @@
 //! Live examples and Rust source for content components from Accordion through InviteCard.
 
 use super::{ComponentGuide, ExtraControl, PreviewConfig};
+use ariadyne_ui::{
+    Slot,
+    ui::{
+        Align, Avatar, AvatarFallback, AvatarShape, AvatarVariant, Button, ButtonSize,
+        ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, Drawer, DrawerClose,
+        DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger,
+        HoverCard, HoverCardAppearance, HoverCardContent, HoverCardTrigger, Icon, Side, icons,
+    },
+};
+use dioxus::prelude::*;
 pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
     Some(match name {
         "accordion" => &ComponentGuide {
@@ -602,6 +612,187 @@ fn hover_card_appearance(value: &str) -> &'static str {
         "identity" => "Identity",
         "media" => "Media",
         _ => "Preview",
+    }
+}
+
+fn hover_card_appearance_value(value: &str) -> HoverCardAppearance {
+    match value {
+        "identity" => HoverCardAppearance::Identity,
+        "media" => HoverCardAppearance::Media,
+        _ => HoverCardAppearance::Preview,
+    }
+}
+
+/// Renders viewport-fixed drawer and hover-card examples inline so overlays span the real viewport.
+pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -> Option<Element> {
+    let _ = compact;
+    match name {
+        "drawer" => Some(rsx! { DrawerDemo {} }),
+        "hover-card" => Some(rsx! {
+            HoverCardDemo { appearance: hover_card_appearance_value(&config.appearance) }
+        }),
+        _ => None,
+    }
+}
+
+#[component]
+fn DrawerDemo() -> Element {
+    rsx! {
+        Drawer {
+            DrawerTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { attributes: slot.attributes, {slot.children} }
+                },
+                "View session"
+            }
+            DrawerContent {
+                DrawerHeader { DrawerTitle { "Open studio" } }
+                DrawerDescription { "Friday at three, in the print room. Bring drafts and sketches." }
+                DrawerFooter { DrawerClose { "Done" } }
+            }
+        }
+    }
+}
+
+const HOVER_CARD_NOTES: [&str; 4] = [
+    "Look for the detail that earns its place. A line can connect ideas; a colour can help you find the next action.",
+    "Leave enough room around the important thing. Quiet space is part of the composition, not an unfinished area.",
+    "Motion should answer a gesture or explain a change. The text and the target should stay easy to follow.",
+    "Keep the same meaning in light and dark. A mark, a label and a clear state should tell the same story.",
+];
+
+fn hover_card_detail(appearance: HoverCardAppearance, long: bool) -> Element {
+    rsx! {
+        div { class: "v-hovercard-detail",
+            match appearance {
+                HoverCardAppearance::Identity => rsx! {
+                    div { class: "v-hovercard-detail__top",
+                        Avatar { variant: AvatarVariant::Pink, shape: AvatarShape::Pebble,
+                            AvatarFallback { "MS" }
+                        }
+                        div {
+                            h3 { "Mira Sen" }
+                            span { class: "v-hovercard-detail__meta", "Design · Sample author" }
+                        }
+                    }
+                    p { "Collecting useful little discoveries about type, motion and everyday interfaces." }
+                },
+                HoverCardAppearance::Preview => rsx! {
+                    span { class: "v-hovercard-detail__meta", "Excerpt · 01 / 12" }
+                    h3 { "Make room for the small things." }
+                    p { class: "v-hovercard-detail__excerpt",
+                        "A useful interface does not need to shout. One considered detail can make the next step feel obvious."
+                    }
+                },
+                HoverCardAppearance::Media => rsx! {
+                    svg {
+                        class: "v-hovercard-detail__art",
+                        view_box: "0 0 320 160",
+                        role: "img",
+                        "aria-label": "An abstract notebook study with a pink flower and a winding ink line",
+                        rect { width: "320", height: "160", fill: "var(--v-blue-soft)" }
+                        path { d: "M-10 150Q70 40 160 112T340 30V170H-10Z", fill: "var(--v-olive-soft)" }
+                        path {
+                            d: "M75 90C39 87 38 55 65 47C58 12 98 1 109 30C140 10 161 44 138 63C169 82 146 115 121 99C107 133 72 119 75 90Z",
+                            fill: "var(--v-pink)",
+                        }
+                        path {
+                            d: "M28 131C104 59 169 160 280 35",
+                            stroke: "var(--v-text)",
+                            "stroke-width": "2",
+                            fill: "none",
+                        }
+                        circle { cx: "248", cy: "51", r: "7", fill: "var(--v-yellow)" }
+                    }
+                    h3 { "A little field study" }
+                    p { "Authored shapes, one ink line and room to breathe." }
+                },
+            }
+            if long {
+                for (index, note) in HOVER_CARD_NOTES.iter().enumerate() {
+                    p { key: "{index}", "{note}" }
+                }
+            }
+            div { class: "v-hovercard-detail__footer",
+                span { class: "v-hovercard-detail__meta", "12 sample notes" }
+                span { class: "v-hovercard-detail__meta", "Local preview" }
+            }
+        }
+    }
+}
+
+#[component]
+fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
+    let mut open = use_signal(|| false);
+    let mut long = use_signal(|| false);
+    let mut read = use_signal(|| false);
+    let is_open = open();
+
+    rsx! {
+        section { class: "v-hovercard-example", aria_label: "Hover card example",
+            span { class: "v-hovercard-detail__meta", "From the studio notebook" }
+            h3 { "There is a little more to this." }
+            p { "Meet the maker, read an excerpt, or take a closer look. Hover, focus or tap the button—or read the same detail below." }
+            HoverCard {
+                open,
+                on_open_change: move |next| open.set(next),
+                HoverCardTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            variant: ButtonVariant::Secondary,
+                            aria_expanded: if is_open { "true" } else { "false" },
+                            onclick: move |_| open.toggle(),
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    "About this notebook"
+                    Icon { icon: icons::CHEVRON_DOWN }
+                }
+                HoverCardContent {
+                    appearance,
+                    side: Side::Bottom,
+                    align: Align::Start,
+                    aria_label: "Notebook preview",
+                    {hover_card_detail(appearance, long())}
+                }
+            }
+            div { class: "v-hovercard-example__actions",
+                Button {
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Sm,
+                    style: "min-height:44px",
+                    onclick: move |_| long.toggle(),
+                    if long() { "Use short preview" } else { "Use long preview" }
+                }
+            }
+            Collapsible {
+                open: read,
+                on_open_change: move |value| {
+                    read.set(value);
+                    open.set(false);
+                },
+                CollapsibleTrigger {
+                    r#as: move |slot: Slot| rsx! {
+                        Button {
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            style: "min-height:44px",
+                            attributes: slot.attributes,
+                            {slot.children}
+                        }
+                    },
+                    if read() { "Hide readable preview" } else { "Read preview" }
+                    Icon { icon: icons::CHEVRON_DOWN }
+                }
+                CollapsibleContent {
+                    class: "v-hovercard-inline",
+                    role: "region",
+                    aria_label: "Readable notebook preview",
+                    {hover_card_detail(appearance, long())}
+                }
+            }
+        }
     }
 }
 

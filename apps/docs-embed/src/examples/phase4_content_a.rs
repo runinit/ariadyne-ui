@@ -118,14 +118,6 @@ fn duration(value: &str) -> f64 {
     }
 }
 
-fn hover_card_appearance(value: &str) -> HoverCardAppearance {
-    match value {
-        "identity" => HoverCardAppearance::Identity,
-        "media" => HoverCardAppearance::Media,
-        _ => HoverCardAppearance::Preview,
-    }
-}
-
 pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element {
     let wide = matches!(
         name,
@@ -142,16 +134,13 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
             | "conversation-panel"
             | "data-table"
             | "focus-session"
-            | "hover-card"
             | "invite-card"
     );
-    let max_width = if matches!(name, "bento-builder" | "bento-grid" | "accordion") && !compact {
+    let max_width = if matches!(name, "bento-builder" | "bento-grid" | "accordion") {
         "100%"
-    } else if compact {
-        "22rem"
     } else if matches!(
         name,
-        "data-table" | "agent-chat" | "avatar" | "activity-feed" | "hover-card"
+        "data-table" | "agent-chat" | "avatar" | "activity-feed"
     ) {
         "44rem"
     } else {
@@ -193,23 +182,14 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
         "conversation-panel" => rsx! { ConversationPanelDemo {} },
         "data-table" => rsx! { DataTableDemo { appearance: table_appearance(&config.appearance) } },
         "direction" => rsx! { DirectionDemo {} },
-        "drawer" => rsx! { DrawerDemo {} },
         "focus-session" => {
             rsx! { FocusSessionDemo { duration: duration(&config.secondary) } }
-        }
-        "hover-card" => {
-            rsx! { HoverCardDemo { appearance: hover_card_appearance(&config.appearance) } }
         }
         "invite-card" => rsx! { InviteCardDemo {} },
         _ => return rsx! {},
     };
-    // Some compound controls capture their initial appearance and mode in context.
-    // BentoBuilder and BentoGrid react to `variant` in place so edits survive Classic/Interlock toggles.
-    let demo_key = if matches!(name, "bento-builder" | "bento-grid") {
-        format!("{name}-{compact}-{}", config.revision)
-    } else {
-        format!("{config:?}")
-    };
+    // Keep interactive demo state across config changes while honoring explicit resets via `revision`.
+    let demo_key = format!("{name}-{compact}-{}", config.revision);
     rsx! {
         div {
             key: "{demo_key}",
@@ -405,6 +385,11 @@ fn activity_feed_variant_str(variant: ActivityFeedVariant) -> &'static str {
 #[component]
 fn ActivityFeedDemo(variant: ActivityFeedVariant) -> Element {
     let mut look = use_signal(move || variant);
+    let mut last_variant = use_hook(|| CopyValue::new(variant));
+    if variant != *last_variant.peek() {
+        last_variant.set(variant);
+        look.set(variant);
+    }
     let mut entries = use_signal(activity_seed_entries);
     let mut added = use_signal(|| false);
     let mut undone = use_signal(|| None::<(usize, ActivityEntry)>);
@@ -1024,7 +1009,10 @@ fn AgentChatDemo() -> Element {
                 AgentChatComposer {
                     value: draft,
                     on_value_change: move |next| draft.set(next),
-                    on_send: move |_| start.call((draft.peek().clone(), false)),
+                    on_send: move |_| {
+                        let text = draft.peek().clone();
+                        start.call((text, false));
+                    },
                     status,
                     disabled: is_decision,
                     on_stop: move |_| stop.call(()),
@@ -1080,6 +1068,11 @@ fn agent_status_button_label(status: AgentStatus) -> &'static str {
 #[component]
 fn AgentStateDemo(status: AgentStatus, size: AgentStateSize) -> Element {
     let mut current_status = use_signal(move || status);
+    let mut last_status = use_hook(|| CopyValue::new(status));
+    if status != *last_status.peek() {
+        last_status.set(status);
+        current_status.set(status);
+    }
     let active = current_status();
     rsx! {
         div { class: "v-agent-state-demo",
@@ -1752,170 +1745,9 @@ fn DirectionDemo() -> Element {
 }
 
 #[component]
-fn DrawerDemo() -> Element {
-    rsx! {
-        Drawer {
-            DrawerTrigger {
-                r#as: move |slot: Slot| rsx! {
-                    Button { attributes: slot.attributes, {slot.children} }
-                },
-                "View session"
-            }
-            DrawerContent {
-                DrawerHeader { DrawerTitle { "Open studio" } }
-                DrawerDescription { "Friday at three, in the print room. Bring drafts and sketches." }
-                DrawerFooter { DrawerClose { "Done" } }
-            }
-        }
-    }
-}
-
-#[component]
 fn FocusSessionDemo(duration: f64) -> Element {
     rsx! {
         FocusSession { name: "Sketch a cover", duration_seconds: duration }
-    }
-}
-
-const HOVER_CARD_NOTES: [&str; 4] = [
-    "Look for the detail that earns its place. A line can connect ideas; a colour can help you find the next action.",
-    "Leave enough room around the important thing. Quiet space is part of the composition, not an unfinished area.",
-    "Motion should answer a gesture or explain a change. The text and the target should stay easy to follow.",
-    "Keep the same meaning in light and dark. A mark, a label and a clear state should tell the same story.",
-];
-
-fn hover_card_detail(appearance: HoverCardAppearance, long: bool) -> Element {
-    rsx! {
-        div { class: "v-hovercard-detail",
-            match appearance {
-                HoverCardAppearance::Identity => rsx! {
-                    div { class: "v-hovercard-detail__top",
-                        Avatar { variant: AvatarVariant::Pink, shape: AvatarShape::Pebble,
-                            AvatarFallback { "MS" }
-                        }
-                        div {
-                            h3 { "Mira Sen" }
-                            span { class: "v-hovercard-detail__meta", "Design · Sample author" }
-                        }
-                    }
-                    p { "Collecting useful little discoveries about type, motion and everyday interfaces." }
-                },
-                HoverCardAppearance::Preview => rsx! {
-                    span { class: "v-hovercard-detail__meta", "Excerpt · 01 / 12" }
-                    h3 { "Make room for the small things." }
-                    p { class: "v-hovercard-detail__excerpt",
-                        "A useful interface does not need to shout. One considered detail can make the next step feel obvious."
-                    }
-                },
-                HoverCardAppearance::Media => rsx! {
-                    svg {
-                        class: "v-hovercard-detail__art",
-                        view_box: "0 0 320 160",
-                        role: "img",
-                        "aria-label": "An abstract notebook study with a pink flower and a winding ink line",
-                        rect { width: "320", height: "160", fill: "var(--v-blue-soft)" }
-                        path { d: "M-10 150Q70 40 160 112T340 30V170H-10Z", fill: "var(--v-olive-soft)" }
-                        path {
-                            d: "M75 90C39 87 38 55 65 47C58 12 98 1 109 30C140 10 161 44 138 63C169 82 146 115 121 99C107 133 72 119 75 90Z",
-                            fill: "var(--v-pink)",
-                        }
-                        path {
-                            d: "M28 131C104 59 169 160 280 35",
-                            stroke: "var(--v-text)",
-                            "stroke-width": "2",
-                            fill: "none",
-                        }
-                        circle { cx: "248", cy: "51", r: "7", fill: "var(--v-yellow)" }
-                    }
-                    h3 { "A little field study" }
-                    p { "Authored shapes, one ink line and room to breathe." }
-                },
-            }
-            if long {
-                for (index, note) in HOVER_CARD_NOTES.iter().enumerate() {
-                    p { key: "{index}", "{note}" }
-                }
-            }
-            div { class: "v-hovercard-detail__footer",
-                span { class: "v-hovercard-detail__meta", "12 sample notes" }
-                span { class: "v-hovercard-detail__meta", "Local preview" }
-            }
-        }
-    }
-}
-
-#[component]
-fn HoverCardDemo(appearance: HoverCardAppearance) -> Element {
-    let mut open = use_signal(|| false);
-    let mut long = use_signal(|| false);
-    let mut read = use_signal(|| false);
-    let is_open = open();
-
-    rsx! {
-        section { class: "v-hovercard-example", aria_label: "Hover card example",
-            span { class: "v-hovercard-detail__meta", "From the studio notebook" }
-            h3 { "There is a little more to this." }
-            p { "Meet the maker, read an excerpt, or take a closer look. Hover, focus or tap the button—or read the same detail below." }
-            HoverCard {
-                open,
-                on_open_change: move |next| open.set(next),
-                HoverCardTrigger {
-                    r#as: move |slot: Slot| rsx! {
-                        Button {
-                            variant: ButtonVariant::Secondary,
-                            aria_expanded: if is_open { "true" } else { "false" },
-                            onclick: move |_| open.toggle(),
-                            attributes: slot.attributes,
-                            {slot.children}
-                        }
-                    },
-                    "About this notebook"
-                    Icon { icon: icons::CHEVRON_DOWN }
-                }
-                HoverCardContent {
-                    appearance,
-                    side: Side::Bottom,
-                    align: Align::Start,
-                    aria_label: "Notebook preview",
-                    {hover_card_detail(appearance, long())}
-                }
-            }
-            div { class: "v-hovercard-example__actions",
-                Button {
-                    variant: ButtonVariant::Ghost,
-                    size: ButtonSize::Sm,
-                    style: "min-height:44px",
-                    onclick: move |_| long.toggle(),
-                    if long() { "Use short preview" } else { "Use long preview" }
-                }
-            }
-            Collapsible {
-                open: read,
-                on_open_change: move |value| {
-                    read.set(value);
-                    open.set(false);
-                },
-                CollapsibleTrigger {
-                    r#as: move |slot: Slot| rsx! {
-                        Button {
-                            variant: ButtonVariant::Outline,
-                            size: ButtonSize::Sm,
-                            style: "min-height:44px",
-                            attributes: slot.attributes,
-                            {slot.children}
-                        }
-                    },
-                    if read() { "Hide readable preview" } else { "Read preview" }
-                    Icon { icon: icons::CHEVRON_DOWN }
-                }
-                CollapsibleContent {
-                    class: "v-hovercard-inline",
-                    role: "region",
-                    aria_label: "Readable notebook preview",
-                    {hover_card_detail(appearance, long())}
-                }
-            }
-        }
     }
 }
 

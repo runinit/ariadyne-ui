@@ -5,9 +5,10 @@ use ariadyne_ui::{
     Slot,
     ui::{
         AnimatedIcon, BodySecondary, Button, ButtonOpeningVariant, ButtonShape, ButtonSize,
-        ButtonVariant, Icon, IconSize, Meta, MotionDrawer, MotionDrawerPanel, MotionDrawerSide,
-        MotionDrawerVariant, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter,
-        SheetHeader, SheetSide, SheetTitle, SheetTrigger, Title, icons,
+        ButtonVariant, Icon, IconSize, LinearModal, LinearModalVariant, Meta, MotionDrawer,
+        MotionDrawerPanel, MotionDrawerSide, MotionDrawerVariant, Sheet, SheetClose, SheetContent,
+        SheetDescription, SheetFooter, SheetHeader, SheetSide, SheetTitle, SheetTrigger, Title,
+        icons,
     },
 };
 use dioxus::prelude::*;
@@ -412,7 +413,12 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "tree" => &ComponentGuide {
             name: "tree",
             description: "Browse nested files with independent disclosure and selection controls.",
-            variants: &[],
+            variants: &[
+                "branch-ledger",
+                "loading-branch",
+                "empty-branch",
+                "failed-branch",
+            ],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[],
@@ -793,22 +799,165 @@ rsx! {
     }
 }"##
             .replace("APP", &format!("TooltipAppearance::{}", tooltip_appearance(&config.appearance))),
-        "tree" => r##"let mut expanded = use_signal(|| vec!["notes".to_string()]);
-let mut selected = use_signal(|| None::<String>);
-let nodes = vec![TreeNode {
-    children: Some(vec![TreeNode::file("index", "Index.md"), TreeNode::file("map", "Map.svg")]),
-    ..TreeNode::folder("notes", "Notes")
-}];
+        "tree" => match config.variant.as_str() {
+            "loading-branch" => r##"let mut expanded = use_signal(|| vec!["notes".to_string(), "inbox".to_string()]);
+let mut selected = use_signal(|| Some("welcome".to_string()));
+let nodes = vec![
+    TreeNode {
+        children: Some(vec![TreeNode::file("welcome", "welcome.md")]),
+        ..TreeNode::folder("notes", "Notes")
+    },
+    TreeNode {
+        status: TreeNodeStatus::Loading,
+        message: Some("Waiting for this example to supply notes…".to_string()),
+        ..TreeNode::folder("inbox", "Incoming notes")
+    },
+];
 
 rsx! {
     Tree {
-        aria_label: "Notebook", nodes, expanded_ids: expanded, selected_id: selected,
+        aria_label: "Loading branch example",
+        nodes,
+        expanded_ids: expanded,
+        selected_id: selected,
         on_expanded_change: move |(id, open): (String, bool)| {
-            expanded.set(if open { vec![id] } else { Vec::new() });
+            let mut ids = expanded.write();
+            if open {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            } else {
+                ids.retain(|v| v != &id);
+            }
         },
         on_selection_change: move |id| selected.set(Some(id)),
     }
 }"##.to_owned(),
+            "empty-branch" => r##"let mut expanded = use_signal(|| vec!["notes".to_string(), "inbox".to_string()]);
+let mut selected = use_signal(|| Some("welcome".to_string()));
+let nodes = vec![
+    TreeNode {
+        children: Some(vec![TreeNode::file("welcome", "welcome.md")]),
+        ..TreeNode::folder("notes", "Notes")
+    },
+    TreeNode {
+        children: Some(Vec::new()),
+        ..TreeNode::folder("inbox", "Empty archive")
+    },
+];
+
+rsx! {
+    Tree {
+        aria_label: "Empty branch example",
+        nodes,
+        expanded_ids: expanded,
+        selected_id: selected,
+        on_expanded_change: move |(id, open): (String, bool)| {
+            let mut ids = expanded.write();
+            if open {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            } else {
+                ids.retain(|v| v != &id);
+            }
+        },
+        on_selection_change: move |id| selected.set(Some(id)),
+    }
+}"##.to_owned(),
+            "failed-branch" => r##"let mut expanded = use_signal(|| vec!["notes".to_string(), "inbox".to_string()]);
+let mut selected = use_signal(|| Some("welcome".to_string()));
+let mut status = use_signal(|| TreeNodeStatus::Error);
+let nodes = vec![
+    TreeNode {
+        children: Some(vec![TreeNode::file("welcome", "welcome.md")]),
+        ..TreeNode::folder("notes", "Notes")
+    },
+    TreeNode {
+        status: status(),
+        message: match status() {
+            TreeNodeStatus::Error => Some("This example has not supplied its references.".to_string()),
+            TreeNodeStatus::Loading => Some("Retrying the local example…".to_string()),
+            TreeNodeStatus::Idle => None,
+        },
+        children: (status() == TreeNodeStatus::Idle)
+            .then(|| vec![TreeNode::file("source", "source-note.md")]),
+        ..TreeNode::folder("inbox", "Remote references")
+    },
+];
+
+rsx! {
+    Tree {
+        aria_label: "Failed branch example",
+        nodes,
+        expanded_ids: expanded,
+        selected_id: selected,
+        on_expanded_change: move |(id, open): (String, bool)| {
+            let mut ids = expanded.write();
+            if open {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            } else {
+                ids.retain(|v| v != &id);
+            }
+        },
+        on_selection_change: move |id| selected.set(Some(id)),
+        on_retry: move |id: String| {
+            if id != "inbox" || *status.peek() == TreeNodeStatus::Loading {
+                return;
+            }
+            status.set(TreeNodeStatus::Loading);
+            // Replace with your async fetch, then set Idle and supply children.
+            status.set(TreeNodeStatus::Idle);
+        },
+    }
+}"##.to_owned(),
+            _ => r##"let mut expanded = use_signal(|| vec!["notes".to_string()]);
+let mut selected = use_signal(|| Some("index".to_string()));
+let nodes = vec![
+    TreeNode {
+        children: Some(vec![
+            TreeNode {
+                trailing: Some(rsx! {
+                    IconButton {
+                        size: IconButtonSize::Sm,
+                        aria_label: "More actions for Index.md",
+                        Icon { icon: icons::ELLIPSIS, size: IconSize::Sm, feedback: false }
+                    }
+                }),
+                ..TreeNode::file("index", "Index.md")
+            },
+            TreeNode::file("map", "Map.svg"),
+        ]),
+        ..TreeNode::folder("notes", "Notes")
+    },
+    TreeNode {
+        disabled: true,
+        ..TreeNode::file("locked", "Locked record")
+    },
+];
+
+rsx! {
+    Tree {
+        aria_label: "Notebook",
+        nodes,
+        expanded_ids: expanded,
+        selected_id: selected,
+        on_expanded_change: move |(id, open): (String, bool)| {
+            let mut ids = expanded.write();
+            if open {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            } else {
+                ids.retain(|v| v != &id);
+            }
+        },
+        on_selection_change: move |id| selected.set(Some(id)),
+    }
+}"##.to_owned(),
+        },
         "typography" => r##"let lead = APP;
 
 rsx! {
@@ -838,9 +987,13 @@ _=>return String::new(), };
     )
 }
 
-/// Renders viewport-fixed drawer/sheet components inline so their top-layer panels span the real viewport.
+/// Renders viewport-fixed drawer, sheet, and linear-modal components inline so their top-layer panels span the real viewport.
 pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -> Option<Element> {
     match name {
+        "linear-modal" => {
+            let modal_variant = linear_modal_variant_enum(&config.variant);
+            Some(rsx! { LinearModalDemo { modal_variant } })
+        }
         "motion-drawer" => {
             let side = if config.appearance == "start" {
                 MotionDrawerSide::Start
@@ -863,6 +1016,137 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -
             Some(rsx! { SheetExample { side } })
         }
         _ => None,
+    }
+}
+
+fn linear_modal_variant_enum(value: &str) -> LinearModalVariant {
+    match value {
+        "compact" => LinearModalVariant::Compact,
+        "centered" => LinearModalVariant::Centered,
+        _ => LinearModalVariant::Card,
+    }
+}
+
+fn encode_svg_data_uri(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len() + 64);
+    out.push_str("data:image/svg+xml,");
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for byte in svg.bytes() {
+        let unreserved = byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
+        if unreserved {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+fn linear_study_uris() -> [String; 3] {
+    // Keep the illustrated study palette fixed across light and dark themes to match upstream artwork.
+    const S0: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#aec9d1"/><path d="M0 470Q180 150 370 380T800 290V600H0" fill="#a7b974"/><circle cx="500" cy="210" r="154" fill="#edacc6"/><circle cx="140" cy="90" r="90" fill="#f1d58d"/><path d="M50 500Q270 30 710 480M30 550Q330 90 750 530" fill="none" stroke="#25332d" stroke-width="3"/><path d="M500 110v200M400 210h200" stroke="#25332d" stroke-width="2"/></svg>"##;
+    const S1: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#eec4ca"/><path d="M110 120Q470 0 620 220T500 540Q140 600 110 120" fill="#adc9d2"/><path d="M-20 480C240-80 520 740 820 70" fill="none" stroke="#25332d" stroke-width="5"/><path d="M-20 510C240-50 520 770 820 100" fill="none" stroke="#25332d" stroke-width="2"/><circle cx="540" cy="375" r="48" fill="#f1d58d"/></svg>"##;
+    const S2: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#e8d8af"/><path d="M0 0H310Q530 210 310 400T0 600Z" fill="#a7b974"/><path d="M800 0H630Q410 210 630 400T800 600Z" fill="#edacc6"/><path d="M390 0Q620 180 390 400T390 600" fill="none" stroke="#25332d" stroke-width="3"/><circle cx="480" cy="205" r="38" fill="#adc9d2"/></svg>"##;
+    [
+        encode_svg_data_uri(S0),
+        encode_svg_data_uri(S1),
+        encode_svg_data_uri(S2),
+    ]
+}
+
+#[component]
+fn LinearModalDemo(modal_variant: LinearModalVariant) -> Element {
+    let mut saved = use_signal(Vec::<usize>::new);
+    let mode = match modal_variant {
+        LinearModalVariant::Centered => "centered",
+        LinearModalVariant::Compact => "compact",
+        LinearModalVariant::Card => "card",
+    };
+    let titles = [
+        "Room for good ideas",
+        "A line worth following",
+        "The space between",
+    ];
+    let alts = [
+        "Pink sun and olive hills crossed by fine ink contours",
+        "A blue pebble with two looping ink lines and a yellow point",
+        "Olive and pink edges framing an open middle and a fine ink line",
+    ];
+    let images = linear_study_uris();
+    let saved_list = saved();
+    let saved_count = saved_list.len();
+
+    let render_detail = |index: usize| {
+        let is_saved = saved_list.contains(&index);
+        let eyebrow = format!("Notebook study ·0{}", index + 1);
+        rsx! {
+            LinearModal {
+                title: titles[index].to_string(),
+                eyebrow: Some(eyebrow),
+                description: "A quiet place to collect, connect and continue.".to_string(),
+                src: images[index].clone(),
+                alt: alts[index].to_string(),
+                variant: modal_variant,
+                p {
+                    "Some ideas arrive as fragments. Give them somewhere to land, and a small thread to follow back."
+                }
+                p { "One clear subject. Two fine lines. Enough space for the next thought." }
+                div { style: "display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 0",
+                    Button {
+                        variant: ButtonVariant::Accent,
+                        aria_pressed: if is_saved { "true" } else { "false" },
+                        onclick: move |_| {
+                            let mut next = saved.write();
+                            if let Some(pos) = next.iter().position(|&v| v == index) {
+                                next.remove(pos);
+                            } else {
+                                next.push(index);
+                            }
+                        },
+                        Icon { icon: icons::BOOKMARK }
+                        if is_saved { "Remove study" } else { "Keep this study" }
+                    }
+                    span { role: "status",
+                        if is_saved {
+                            "Kept locally in this example."
+                        } else {
+                            "A local notebook study."
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        div {
+            class: "v-linear-example",
+            "data-mode": mode,
+            style: "width:100%;max-width:48rem;box-sizing:border-box;",
+            header {
+                span { class: "v-dialog-example__eyebrow", "From a glimpse to the whole story" }
+                h3 { "A closer look, without losing your place." }
+                p {
+                    "Open the study. Follow the image and title into the detail, then close to return."
+                }
+            }
+            {render_detail(0)}
+            p { role: "status",
+                if saved_count > 0 {
+                    "{saved_count} "
+                    if saved_count == 1 { "study" } else { "studies" }
+                    " kept. Your collection stays when you change the view."
+                } else {
+                    "Open a study to keep it in this sample collection."
+                }
+            }
+        }
     }
 }
 

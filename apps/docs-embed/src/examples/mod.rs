@@ -23,19 +23,19 @@ pub(super) fn render(config: &EmbedConfig) -> Element {
         Some("pigment") => phase7_webgl::render_pigment_bg(),
         Some("workflow-dashboard-chart") => workflow_dashboard::render(config),
         _ => match config.name.as_str() {
-            "alert-dialog" | "calendar" | "combobox" | "command" | "context-menu" | "dialog"
-            | "dropdown-menu" | "menubar" | "navigation-menu" | "radio-group" | "select"
-            | "slider" | "switch" | "tabs" | "toast" | "toggle" | "toggle-group" => {
+            "calendar" | "combobox" | "command" | "context-menu" | "dropdown-menu" | "menubar"
+            | "navigation-menu" | "radio-group" | "select" | "slider" | "switch" | "tabs"
+            | "toast" | "toggle" | "toggle-group" => {
                 phase3_overlays::render(&config.name, config, config.compact)
             }
             "accordion" | "action-dock" | "activity-feed" | "agent-chat" | "agent-state"
             | "aspect-ratio" | "assembly-part" | "attachment" | "avatar" | "bento-builder"
             | "bento-grid" | "bubble" | "compact-dashboard" | "conversation-panel"
-            | "data-table" | "direction" | "drawer" | "focus-session" | "hover-card"
-            | "invite-card" => phase4_content_a::render(&config.name, config, config.compact),
+            | "data-table" | "direction" | "focus-session" | "invite-card" => {
+                phase4_content_a::render(&config.name, config, config.compact)
+            }
             "item"
             | "kbd"
-            | "linear-modal"
             | "marker"
             | "message"
             | "message-scroller"
