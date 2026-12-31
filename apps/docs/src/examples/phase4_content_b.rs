@@ -85,7 +85,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "marker" => &ComponentGuide {
             name: "marker",
             description: "Separates or annotates a sequence with a short event, status, or time label.",
-            variants: &["default", "ok", "danger"],
+            variants: &["ok", "danger", "default"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[],
@@ -168,7 +168,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             extra_controls: &[ExtraControl {
                 key: "appearance",
                 label: "Edge",
-                options: &["end", "start"],
+                options: &["start", "end"],
             }],
             usage: &[
                 "Use trigger_label for the launcher and title for the panel. Supply panels for a stack of related views.",
@@ -214,10 +214,10 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
             name: "organism-composition",
             description: "Combine existing ARIADYNE controls into an interactive profile, panel, dock, conversation, timer, invitation or dashboard.",
             variants: &[
+                "chat",
                 "profile",
                 "side-panel",
                 "dock",
-                "chat",
                 "focus",
                 "invite",
                 "dashboard",
@@ -281,7 +281,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "resizable" => &ComponentGuide {
             name: "resizable",
             description: "Divides a region into panels whose relative sizes can be adjusted with a separator.",
-            variants: &["horizontal", "vertical"],
+            variants: &["vertical", "horizontal"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[],
@@ -340,7 +340,7 @@ pub(super) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         "swapy" => &ComponentGuide {
             name: "swapy",
             description: "Reorder cards with a drag handle or keyboard controls.",
-            variants: &["list", "grid"],
+            variants: &["grid", "list"],
             sizes: &[],
             configurable_radius: false,
             extra_controls: &[],
@@ -546,8 +546,8 @@ fn motion_drawer_variant(value: &str) -> &'static str {
 
 fn motion_drawer_side(value: &str) -> &'static str {
     match value {
-        "start" => "Start",
-        _ => "End",
+        "end" => "End",
+        _ => "Start",
     }
 }
 
@@ -641,48 +641,126 @@ rsx! {
 }"##
             .replace("VAR", &format!("LinearModalVariant::{}", linear_modal_variant(&config.variant))),
         "marker" => r##"let label = match VAR {
-    MarkerVariant::Ok => "Saved at 10:30",
-    MarkerVariant::Danger => "Sync failed at 10:30",
-    MarkerVariant::Default => "Today at 10:30",
+    MarkerVariant::Ok => "All changes saved",
+    MarkerVariant::Danger => "Connection needs attention",
+    MarkerVariant::Default => "Updated a moment ago",
 };
 
 rsx! {
-    Marker { variant: VAR, "{label}" }
+    Marker { variant: VAR, Icon { icon: icons::CHECK, aria_hidden: "true" } span { "{label}" } }
 }"##
             .replace("VAR", &format!("MarkerVariant::{}", marker_variant(&config.variant))),
-        "message" => r##"let sender = if VAR == MessageVariant::Me { "You" } else { "Sam" };
+        "message" => r##"let sender = if VAR == MessageVariant::Me { "You" } else { "Ariadyne" };
 
 rsx! {
     Message { variant: VAR,
+        Avatar { variant: AvatarVariant::Pink, aria_hidden: "true", AvatarFallback { if VAR == MessageVariant::Me { "You" } else { "AR" } } }
         MessageContent {
-            div { class: "v-bubble", "Meet at the library?" }
-            MessageDescription { "{sender} · 10:30" }
+            div { class: "v-bubble", "Let’s start with the reading list." }
+            MessageDescription { "{sender} · 09:41" }
         }
     }
 }"##
             .replace("VAR", &format!("MessageVariant::{}", message_variant(&config.variant))),
-        "message-scroller" => r##"let mut count = use_signal(|| 8usize);
+        "message-scroller" => r##"use ariadyne_ui::ui::Meta;
 
-rsx! {
-    MessageScroller { aria_label: "Reading group", style: "height:180px",
-        for i in 1..=count() {
-            Message { key: "{i}", MessageContent {
-                "Chapter {i} is ready"
-                MessageDescription { "Sam · Reading group" }
-            } }
-        }
-        MessageScrollerJump {}
-    }
-    Button { onclick: move |_| count += 1, "Add message" }
-}"##.to_owned(),
-        "milestone-path" => r##"let items = vec![
-    Milestone::complete("draft", rsx! { "Draft" }),
-    Milestone::current("review", rsx! { "Review" }),
-    Milestone::upcoming("publish", rsx! { "Publish" }),
+let initial = [
+    "I made a place for the notes from our walk.",
+    "Let’s put the river sketches there, too.",
+    "The rough sketches are worth keeping.",
+    "I’ll add the first one after lunch.",
 ];
+let mut count = use_signal(|| initial.len());
 
 rsx! {
-    MilestonePath { items, presentation: Some(VAR) }
+    div { style: "display:grid;justify-items:start;gap:16px;width:100%;min-width:0;",
+        MessageScroller { aria_label: "Field notes conversation", style: "height:240px;width:100%;",
+            for index in 0..count() {
+                {
+                    let note = index + 1;
+                    let me = index % 2 == 1;
+                    let sender = if me { "You" } else { "Sam" };
+                    let text = initial.get(index).map(|text| (*text).to_owned())
+                        .unwrap_or_else(|| format!("New thought {note}: keep what matters."));
+                    rsx! {
+                        Message {
+                            key: "{note}",
+                            variant: if me { MessageVariant::Me } else { MessageVariant::Default },
+                            style: "min-height:64px;",
+                            MessageContent {
+                                Body { style: "margin:0;", "{text}" }
+                                MessageDescription { "{sender} · note {note}" }
+                            }
+                        }
+                    }
+                }
+            }
+            MessageScrollerJump {}
+        }
+        Button { onclick: move |_| count += 1, "Add a message" }
+        Meta { role: "status", "{count()} messages" }
+        Meta { "Scroll up before adding a message to try Jump to latest." }
+    }
+}"##.to_owned(),
+        "milestone-path" => r##"use ariadyne_ui::ui::Meta;
+
+let mut current = use_signal(|| 1usize);
+let mut failed = use_signal(|| false);
+let retry = use_callback(move |()| failed.set(false));
+let active = current();
+let names = [
+    "Find the right question",
+    "Make a first version",
+    "Invite a fresh perspective",
+    "Bring it into the day",
+];
+let items = names.iter().enumerate().map(|(index, name)| {
+    let id = format!("milestone-{index}");
+    let title = rsx! { "{name}" };
+    let mut item = if index < active {
+        Milestone::complete(id, title)
+    } else if index > active {
+        Milestone::upcoming(id, title)
+    } else if failed() {
+        Milestone::needs(id, title, MilestoneAction {
+            label: "Try again".into(),
+            on_action: retry,
+        })
+    } else {
+        Milestone::current(id, title)
+    };
+    if index == 0 {
+        item.details = Some(rsx! { "Collect the notes and decide which question to ask." });
+    }
+    if index == active && failed() {
+        item.meta = Some(rsx! { "The draft could not be saved." });
+    }
+    item
+}).collect::<Vec<_>>();
+
+rsx! {
+    MilestonePath {
+        title: Some(rsx! { "From a thought to a useful thing" }),
+        description: Some(rsx! { "Four moments in a small creative project." }),
+        items,
+        presentation: Some(VAR),
+    }
+    Button { onclick: move |_| {
+        current.set(if active == names.len() { 0 } else { active + 1 });
+        failed.set(false);
+    },
+        if active == names.len() { "Start again" } else { "Complete this milestone" }
+    }
+    Button {
+        disabled: active == names.len() || failed(),
+        onclick: move |_| failed.set(true),
+        "Fail this step"
+    }
+    Button { onclick: move |_| {
+        current.set(1);
+        failed.set(false);
+    }, "Reset" }
+    Meta { role: "status", "{active} of {names.len()} completed" }
 }"##
             .replace("VAR", &format!("MilestonePresentation::{}", milestone_presentation(&config.variant))),
         "motion-drawer" => {
@@ -708,6 +786,51 @@ rsx! {
             MotionDrawerPanel::new("1", "Shapes", rsx! { p { "Soft corners and organic contours." } }),
             MotionDrawerPanel::new("2", "Motion", rsx! { p { "Springs that show what changed." } }),
         ]),
+    }
+}"##
+                .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
+            } else if config.variant == "default" {
+                r##"use ariadyne_ui::ui::{Meta, Title};
+
+let mut open = use_signal(|| false);
+let mut selected = use_signal(|| 0usize);
+let chapters = ["Overview", "Shapes", "Motion", "Principles"];
+let chapter = chapters[selected()];
+
+rsx! {
+    MotionDrawer {
+        open,
+        on_open_change: move |value| open.set(value),
+        variant: MotionDrawerVariant::Default,
+        side: APP,
+        title: "Chapters",
+        trigger_label: "Explore chapters",
+        width: Some(300.0),
+        nav { aria_label: "Example chapters", style: "display:grid;gap:6px;padding-block:8px;",
+            for (index, name) in chapters.iter().enumerate() {
+                Button {
+                    key: "{name}",
+                    variant: ButtonVariant::Ghost,
+                    shape: ButtonShape::Card,
+                    style: if selected() == index {
+                        "justify-content:flex-start;width:100%;font-weight:600;"
+                    } else {
+                        "justify-content:flex-start;width:100%;font-weight:400;"
+                    },
+                    aria_current: (selected() == index).then_some("page"),
+                    onclick: move |_| {
+                        selected.set(index);
+                        open.set(false);
+                    },
+                    "{name}"
+                }
+            }
+        }
+    }
+    section { aria_label: "Selected chapter",
+        Meta { "THE FIELD GUIDE" }
+        Title { "{chapter}" }
+        Meta { role: "status", "{chapter} is open." }
     }
 }"##
                 .replace("APP", &format!("MotionDrawerSide::{}", motion_drawer_side(&config.appearance)))
@@ -738,33 +861,98 @@ rsx! {
     ProfileCard { name: "Mira Chen", initials: "MC", description: "Field illustrator" }
 }"##.to_owned(),
         "resizable" => r##"rsx! {
-    ResizablePanelGroup { orientation: VAR, style: "height:180px;min-width:0",
-        ResizablePanel { default_size: "40%", min_size: "25%", "Index" }
-        ResizableHandle { aria_label: "Resize index" }
-        ResizablePanel { min_size: "25%", "Notes" }
+    ResizablePanelGroup { orientation: VAR, style: "height:280px;min-width:0",
+        ResizablePanel { default_size: "35%", min_size: "20%",
+            div { style: "padding:20px", strong { "Notes" } p { "Morning pages" } p { "Reading list" } }
+        }
+        ResizableHandle { aria_label: "Resize notebook panels" }
+        ResizablePanel { default_size: "65%", min_size: "25%",
+            div { style: "padding:20px", strong { "Room to think" } p { "Drag the handle, or focus it and use the arrow keys, to adjust your space." } }
+        }
     }
 }"##
             .replace("VAR", &format!("ResizableOrientation::{}", resizable_orientation(&config.variant))),
-        "sheet" => r##"rsx! {
-    Sheet {
-        SheetTrigger {
-            style: "display:inline-flex;align-items:center;min-height:36px;padding:0.25rem 0.75rem",
-            "Open reading list"
+        "sheet" => r##"use ariadyne_ui::ui::Meta;
+use ariadyne_ui::Slot;
+let side = APP;
+let mut open = use_signal(|| false);
+let mut saved = use_signal(|| false);
+rsx! {
+    div { style: "display:grid;justify-items:start;gap:12px;",
+        Sheet { open, on_open_change: move |v| open.set(v),
+            SheetTrigger {
+                r#as: move |slot: Slot| rsx! {
+                    Button { attributes: slot.attributes, {slot.children} }
+                },
+                "Open reading list"
+            }
+            SheetContent { side,
+                SheetHeader {
+                    div { style: "display:grid;gap:4px;",
+                        SheetTitle { "Reading list" }
+                        SheetDescription { "Two essays saved for later reading." }
+                    }
+                    SheetClose {
+                        r#as: move |slot: Slot| rsx! {
+                            Button {
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Ghost,
+                                aria_label: "Close reading list",
+                                attributes: slot.attributes,
+                                {slot.children}
+                            }
+                        },
+                        AnimatedIcon { icon: icons::X, size: IconSize::Sm }
+                        "Close"
+                    }
+                }
+                div { style: "display:grid;gap:10px;",
+                    BodySecondary { style: "margin:0;", "1. Soft corners and tactile surfaces" }
+                    BodySecondary { style: "margin:0;", "2. Physics that match human attention" }
+                }
+                SheetFooter {
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        size: ButtonSize::Sm,
+                        onclick: move |_| saved.toggle(),
+                        if saved() { "Marked read" } else { "Mark all read" }
+                    }
+                    SheetClose {
+                        r#as: move |slot: Slot| rsx! {
+                            Button {
+                                variant: ButtonVariant::Default,
+                                size: ButtonSize::Sm,
+                                attributes: slot.attributes,
+                                {slot.children}
+                            }
+                        },
+                        "Done"
+                    }
+                }
+            }
         }
-        SheetContent { side: APP, show_close_button: true,
-            SheetHeader { SheetTitle { "Reading list" } }
-            SheetDescription { "Two essays saved for later." }
-            SheetFooter { SheetClose { "Done" } }
+        Meta { role: "status", aria_live: "polite",
+            if saved() { "All essays marked read." } else { "2 essays unread." }
         }
     }
 }"##
             .replace("APP", &format!("SheetSide::{}", sheet_side(&config.appearance))),
-        "swapy" => r##"let items = ["Plan", "Draft", "Review"].into_iter().map(|label| SwapyItem {
-    id: label.into(), label: label.into(), content: rsx! { "{label}" },
+        "swapy" => r##"let mut order = use_signal(Vec::<String>::new);
+let items = [
+    ("Collect", SignatureShape::Daisy12, ShapeArtworkTone::Pink),
+    ("Connect", SignatureShape::CloverSoft, ShapeArtworkTone::Olive),
+    ("Continue", SignatureShape::PebbleSoft, ShapeArtworkTone::Blue),
+    ("Grow", SignatureShape::Petal7, ShapeArtworkTone::Yellow),
+].into_iter().map(|(label, name, tone)| SwapyItem {
+    id: label.into(), label: label.into(),
+    content: rsx! { ShapeArtwork { name, tone, width: "100", height: "100", aria_hidden: "true" } },
 }).collect::<Vec<_>>();
 
 rsx! {
-    Swapy { items, variant: VAR }
+    div { style: "display:grid;gap:16px;width:100%",
+        Swapy { items, variant: VAR, order, on_order_change: move |next| order.set(next) }
+        Button { variant: ButtonVariant::Secondary, onclick: move |_| order.set(vec!["Collect".into(), "Connect".into(), "Continue".into(), "Grow".into()]), "Restore original order" }
+    }
 }"##
             .replace("VAR", &format!("SwapyVariant::{}", swapy_variant(&config.variant))),
         "table" => r##"rsx! {
@@ -958,23 +1146,49 @@ rsx! {
     }
 }"##.to_owned(),
         },
-        "typography" => r##"let lead = APP;
+        "typography" => r##"use ariadyne_ui::ui::{Meta, Title};
+
+let lead = APP;
+let paragraph = "Mist settled over the river. We followed the bank until the path opened into a meadow.";
+let supporting = "A few notes from the walk, written before the details faded.";
 
 rsx! {
     Typography {
         Caps { "Field journal" }
-        SectionTitle { "A morning walk" }
-        if lead { Lead { "Mist settled over the river." } }
-        else { Body { "Mist settled over the river." } }
+        Hero {
+            r#as: move |slot: ariadyne_ui::Slot| rsx! { h3 { ..slot.attributes, {slot.children} } },
+            style: "font-size:clamp(36px,8vw,72px);white-space:normal;",
+            "A morning walk"
+        }
+        Display {
+            r#as: move |slot: ariadyne_ui::Slot| rsx! { h4 { ..slot.attributes, {slot.children} } },
+            "Along the river"
+        }
+        SectionTitle {
+            r#as: move |slot: ariadyne_ui::Slot| rsx! { h5 { ..slot.attributes, {slot.children} } },
+            "Things worth keeping"
+        }
+        Title {
+            r#as: move |slot: ariadyne_ui::Slot| rsx! { h6 { ..slot.attributes, {slot.children} } },
+            "First light"
+        }
+        if lead {
+            Lead { "{paragraph}" }
+            Body { "{supporting}" }
+        } else {
+            Body { "{paragraph}" }
+            Lead { "{supporting}" }
+        }
+        BodySecondary { "Cloudy, with breaks in the afternoon." }
+        ControlText { "Save entry" }
+        Meta { "Updated today at 09:41" }
+        Value { "128" }
         Identifier { "entry-07" }
     }
 }"##
             .replace("APP", &format!("{}", config.appearance != "body")),
         "work-side-panel" => r##"rsx! {
-    WorkSidePanel {
-        name: "Publication",
-        items: vec![OrganismItem::new("edit", "Edit draft"), OrganismItem::new("send", "Send proof")],
-    }
+    WorkSidePanel {}
 }"##.to_owned(),
 _=>return String::new(), };
     let body = body
@@ -995,10 +1209,10 @@ pub(super) fn render_inline(name: &str, config: &PreviewConfig, compact: bool) -
             Some(rsx! { LinearModalDemo { modal_variant } })
         }
         "motion-drawer" => {
-            let side = if config.appearance == "start" {
-                MotionDrawerSide::Start
-            } else {
+            let side = if config.appearance == "end" {
                 MotionDrawerSide::End
+            } else {
+                MotionDrawerSide::Start
             };
             Some(match config.variant.as_str() {
                 "floating" => rsx! { FloatingDrawerExample { side, compact } },
@@ -1209,9 +1423,13 @@ fn ChapterDrawerExample(side: MotionDrawerSide, compact: bool) -> Element {
                     for (index, item) in DRAWER_CHAPTERS.iter().enumerate() {
                         Button {
                             key: "{item.name}",
-                            variant: if selected() == index { ButtonVariant::Secondary } else { ButtonVariant::Ghost },
+                            variant: ButtonVariant::Ghost,
                             shape: ButtonShape::Card,
-                            style: "justify-content:flex-start;width:100%;",
+                            style: if selected() == index {
+                                "justify-content:flex-start;width:100%;font-weight:600;"
+                            } else {
+                                "justify-content:flex-start;width:100%;font-weight:400;"
+                            },
                             aria_current: (selected() == index).then_some("page"),
                             onclick: move |_| {
                                 selected.set(index);
