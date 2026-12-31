@@ -256,8 +256,9 @@ pub fn ScrollbarProvider(
     scrollbar_variant: ReadSignal<Option<ScrollbarVariant>>,
     children: Element,
 ) -> Element {
-    let parent = try_consume_context::<ScrollbarContext>();
-    let owns_root_policy = use_hook(|| parent.is_none());
+    // Resolve once before providing our own context, or a rerender can read its own memo.
+    let parent = try_use_context::<ScrollbarContext>();
+    let owns_root_policy = parent.is_none();
     let appearance = use_memo(move || {
         let inherited = parent.map(|ctx| (ctx.appearance)()).unwrap_or_default();
         resolve_appearance(
