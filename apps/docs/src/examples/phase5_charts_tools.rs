@@ -1728,6 +1728,8 @@ _=>return String::new(), };
         .join("\n");
     let imports = if name == "appearance" {
         "use ariadyne_ui::{\n    theme::{ColorParseError, ROSE_PINE_ATTRIBUTION, ThemeAccents, ThemeMode, ThemeSurfaces, grove_theme},\n    ui::*,\n};"
+    } else if matches!(name, "text-reveal" | "word-relay") {
+        "use ariadyne_ui::ui::{Meta, *};"
     } else {
         "use ariadyne_ui::ui::*;"
     };
