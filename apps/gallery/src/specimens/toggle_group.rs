@@ -1,5 +1,6 @@
 use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
+use web_sys::wasm_bindgen::JsCast;
 
 #[component]
 pub fn Specimen() -> Element {
@@ -50,6 +51,13 @@ pub fn Specimen() -> Element {
             div { style: row,
                 ToggleGroup {
                     id: "seg-group",
+                    onmounted: move |event: MountedEvent| {
+                        if live_roving
+                            && let Some(el) = event.data().downcast::<web_sys::Element>()
+                        {
+                            let _ = el.unchecked_ref::<web_sys::HtmlElement>().focus();
+                        }
+                    },
                     class: "v-seg",
                     mode: ToggleGroupMode::Single,
                     value: Some(shape()),
