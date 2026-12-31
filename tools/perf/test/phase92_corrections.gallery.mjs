@@ -17,6 +17,42 @@ describe("Phase 9.2 gallery regressions", () => {
     await galleryServer?.close();
   });
 
+  test("Accordion follows content changes when reduced motion changes while open", async (t) => {
+    const context = await browser.newContext({ reducedMotion: "no-preference" });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.goto(`${galleryServer.origin}/?only=accordion`);
+    const item = page.locator("#acc-faq-two");
+    const trigger = item.locator('[data-slot="accordion-trigger"]');
+    const body = item.locator('[data-slot="accordion-content"]');
+    await trigger.click();
+    await page.waitForFunction(() => document.querySelector('#acc-faq-two [data-slot="accordion-trigger"]')?.getAttribute("aria-expanded") === "true");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    await body.locator('[data-disclosure-inner]').evaluate((inner) => {
+      const extra = document.createElement("div");
+      extra.id = "dynamic-content";
+      extra.style.height = "80px";
+      inner.appendChild(extra);
+    });
+    await page.waitForFunction(() => {
+      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
+      const inner = body?.querySelector('[data-disclosure-inner]');
+      return inner && body.getBoundingClientRect().height >= inner.getBoundingClientRect().height - 1;
+    });
+    await trigger.click();
+    await page.waitForFunction(() => {
+      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
+      return body && body.getBoundingClientRect().height <= 1 && body.hasAttribute("inert");
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await trigger.click();
+    await page.waitForFunction(() => {
+      const body = document.querySelector('#acc-faq-two [data-slot="accordion-content"]');
+      return body && body.getBoundingClientRect().height > 1 && !body.hasAttribute("inert");
+    });
+  });
+
   for (const [group, preceding, selected, next] of [
     ["radio-group", "rhythm-daily", "focus-make", "focus-rest"],
     ["toggle-group", "tone-balanced", "shape-clover", "shape-seed"],
