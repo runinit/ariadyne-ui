@@ -133,6 +133,8 @@ describe("Phase 9.2 gallery regressions", () => {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.goto(`${galleryServer.origin}/?only=toggle-group&fixture=live-roving`);
+    // The second group focuses its root synchronously in its public mount callback.
+    await page.locator("#shape-daisy:focus").waitFor({ timeout: 3000 });
     const toggle = page.locator("#toggle-roving");
     const group = await page.locator("#tone-group").elementHandle();
     await toggle.click();
