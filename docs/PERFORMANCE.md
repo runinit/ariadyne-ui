@@ -1293,6 +1293,8 @@ Use `chromium` for the second engine. Reverse the pair in the middle batch. Omit
 
 ## 9.2 · Optimization experiments in priority order
 
+See the [current performance and refactoring queue](PERFORMANCE_PHASES.md) for integration order and acceptance checks.
+
 Take the smallest change supported by the traces. For each row compare against the same baseline, verify the predicted work disappeared and repeat uninstrumented. Retain a resource win even when latency stays flat only if it meets its own budget without harming responsiveness. Revert a failed experiment independently.
 
 ### A. Reduce concurrent docs work
@@ -1312,7 +1314,7 @@ Take the smallest change supported by the traces. For each row compare against t
 ### C. Make morph work proportional to active surfaces
 
 - [Frame scheduling](../crates/ariadyne-ui/src/motion/browser/frame.rs) already sleeps when work finishes. [Morph tick](../crates/ariadyne-ui/src/motion/browser/morph.rs) visits all live hosts on an outline frame, including measurement, drawing and transform handling. Instrument visits versus changed paths. Test skipping redundant style calls, sharing viewport reads and avoiding temporary per-frame collections before introducing a new scheduler.
-- [Body](../crates/ariadyne-ui/src/motion/body.rs) clones a frame containing a path string and point vector even on a throttled cache hit. Test a borrowed or unchanged result with per-body scratch storage. Preserve echo, dots, overlays, colour cycling, invalidation and final rest. Profile formatting and allocation separately from browser paint.
+- [Body](../crates/ariadyne-ui/src/motion/body.rs) already stores the frame in place. The browser calls `step_in_place` and borrows `last_frame`. Only the test helper clones it. Compare body steps, reuse and path changes with `morph-metrics` before optimizing active frames. Preserve echo, dots, overlays, colour cycling, invalidation and final rest. Profile formatting and allocation separately from browser paint.
 - Prepare interpolation once per [ShapeMorph](../crates/ariadyne-ui/src/ui/shape.rs) transition using the existing [ShapeArtwork](../crates/ariadyne-ui/src/ui/shape_artwork.rs) pattern. Start interruptions from the displayed contour. Check all 12 signatures, final path equality, reduced motion and offscreen updates.
 - If traversal still dominates, compare an active/dirty set with the full scan. Include proximity wake-up, focus, press release, resize, scroll, layout shifts, style changes and returning to view. Preserve lane-before-outline ordering, elapsed-time behaviour and same-frame paint during theme transitions. Avoid unbounded caches of arbitrary sizes.
 
