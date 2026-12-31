@@ -169,7 +169,6 @@ const ITEM_NOTES: [ItemNote; 3] = [
 struct MilestoneDef {
     title: &'static str,
     description: &'static str,
-    ms: f64,
     details: Option<&'static str>,
     steps: &'static [&'static str],
 }
@@ -178,28 +177,24 @@ const MILESTONE_DEFS: [MilestoneDef; 4] = [
     MilestoneDef {
         title: "Find the right question",
         description: "Gather the notes, constraints, and small details that give this work its shape.",
-        ms: 252_000.0,
         details: Some("Three notes and one constraint shaped the brief."),
         steps: &[],
     },
     MilestoneDef {
         title: "Make a first version",
         description: "A working draft makes the open questions easier to see.",
-        ms: 1_105_000.0,
         details: None,
         steps: &["Sketch the outline", "Write the draft", "Tidy the wording"],
     },
     MilestoneDef {
         title: "Invite a fresh perspective",
         description: "Make room for feedback while the work is still easy to change.",
-        ms: 538_000.0,
         details: Some("Two people read it; one question changed the ending."),
         steps: &[],
     },
     MilestoneDef {
         title: "Bring it into the day",
         description: "Keep what is useful and carry the learning into the next piece of work.",
-        ms: 3_725_000.0,
         details: None,
         steps: &[],
     },
@@ -933,7 +928,6 @@ fn TreeDemo(variant: String, compact: bool) -> Element {
 
 #[component]
 fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
-    let mut current = use_signal(|| 1usize);
     let now = || {
         #[cfg(target_arch = "wasm32")]
         {
@@ -948,30 +942,48 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 * 1000.0
         }
     };
-    let mut timer = use_signal(|| (83_000.0, Some(now())));
+    let seeded_progress = || vec![252_000.0];
+    let seeded_timer = move || (83_000.0, Some(now()));
+    let mut completed = use_signal(seeded_progress);
+    let mut timer = use_signal(seeded_timer);
     let mut travel = use_signal(|| MilestoneTravel::Seed);
-    let mut selected = use_signal(|| None::<String>);
+    let mut selected = use_signal(|| None::<(String, usize)>);
+    let mut run = use_signal(|| 0usize);
     #[cfg(target_arch = "wasm32")]
-    let mut detail_el = use_signal(|| None::<web_sys::HtmlElement>);
+    let mut root = use_signal(|| None::<web_sys::Element>);
 
+    let sample_elapsed = move || {
+        let (elapsed, started_at) = *timer.peek();
+        elapsed + started_at.map_or(0.0, |start| (now() - start).max(0.0))
+    };
     let retry = use_callback(move |()| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            use wasm_bindgen::JsCast;
+
+            let index = completed.peek().len();
+            let selector = format!(
+                "[data-milestone-id='milestone-{index}'] [data-slot='milestone-path-title'] button"
+            );
+            // Move focus within the row before its retry button is removed.
+            if let Some(title) = root
+                .peek()
+                .as_ref()
+                .and_then(|el| el.query_selector(&selector).ok().flatten())
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let _ = title.focus();
+            }
+        }
         timer.write().1 = Some(now());
     });
 
-    let cur = current();
+    let progress = completed.read();
+    let cur = progress.len();
+    let finished = cur == MILESTONE_DEFS.len();
     let (elapsed_ms, started_at) = timer();
-    let is_failed = started_at.is_none();
-    let selected_id = selected();
+    let is_failed = !finished && started_at.is_none();
     let travel_value = travel();
-
-    #[cfg(target_arch = "wasm32")]
-    use_effect(use_reactive((&selected_id,), move |(sel,)| {
-        if sel.is_some()
-            && let Some(el) = detail_el.peek().as_ref()
-        {
-            let _ = el.focus();
-        }
-    }));
 
     let items: Vec<Milestone> = MILESTONE_DEFS
         .iter()
@@ -994,9 +1006,9 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 .collect();
 
             let id = format!("milestone-{index}");
-            let mut item = if index < cur {
+            let mut item = if let Some(&elapsed_ms) = progress.get(index) {
                 let mut m = Milestone::complete(id, rsx! { "{def.title}" });
-                m.duration = Some(MilestoneDuration::Frozen { elapsed_ms: def.ms });
+                m.duration = Some(MilestoneDuration::Frozen { elapsed_ms });
                 m
             } else if index > cur {
                 Milestone::upcoming(id, rsx! { "{def.title}" })
@@ -1027,14 +1039,16 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
         })
         .collect();
 
-    let done = cur.min(MILESTONE_DEFS.len());
-    let selected_def = selected_id.as_deref().and_then(|id| {
-        MILESTONE_DEFS
+    let selection = selected();
+    let selected_detail = selection.as_ref().and_then(|(id, revision)| {
+        items
             .iter()
-            .enumerate()
-            .find(|(idx, _)| format!("milestone-{idx}") == id)
-            .map(|(_, def)| def)
+            .flat_map(|item| std::iter::once(item).chain(&item.steps))
+            .find(|item| item.id == *id)
+            .map(|item| (item.title.clone(), item.description.clone(), *revision))
     });
+    debug_assert_eq!(selection.is_some(), selected_detail.is_some());
+    let selected_title = selected_detail.as_ref().map(|(title, _, _)| title.clone());
     let travel_str = match travel_value {
         MilestoneTravel::Seed => "seed",
         MilestoneTravel::Droplet => "droplet",
@@ -1043,6 +1057,12 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
 
     rsx! {
         div { class: "v-milestone-example",
+            onmounted: move |event: MountedEvent| {
+                #[cfg(target_arch = "wasm32")]
+                root.set(event.data().downcast::<web_sys::Element>().cloned());
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = event;
+            },
             ToggleGroup {
                 mode: ToggleGroupMode::Single,
                 value: Some(travel_str.to_string()),
@@ -1060,52 +1080,54 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 ToggleGroupItem { value: "droplet", "Droplet" }
                 ToggleGroupItem { value: "division", "Division" }
             }
-            MilestonePath {
-                title: Some(rsx! { "From a thought to a useful thing" }),
-                description: Some(rsx! { "Four moments in a small creative project." }),
-                presentation: Some(presentation),
-                travel: travel_value,
-                items,
-                on_milestone_select: move |id: String| selected.set(Some(id)),
+            for (run_id, items) in [(run(), items)] {
+                MilestonePath {
+                    key: "{run_id}",
+                    title: Some(rsx! { "From a thought to a useful thing" }),
+                    description: Some(rsx! { "Four moments in a small creative project." }),
+                    presentation: Some(presentation),
+                    travel: travel_value,
+                    items,
+                    on_milestone_select: move |id: String| {
+                        let revision = selected.peek().as_ref().map_or(0, |(_, revision)| revision + 1);
+                        selected.set(Some((id, revision)));
+                    },
+                }
             }
-            if let Some(def) = selected_def {
+            for (title, description, revision) in selected_detail.into_iter() {
                 div {
+                    key: "{revision}",
                     class: "v-milestone-example__detail",
                     tabindex: "-1",
                     role: "region",
                     aria_label: "Selected milestone",
-                    onmounted: move |event: MountedEvent| {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            use wasm_bindgen::JsCast;
-                            let el = event
-                                .data()
-                                .downcast::<web_sys::Element>()
-                                .cloned()
-                                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
-                            detail_el.set(el);
-                        }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let _ = event;
+                    onmounted: move |event: MountedEvent| async move {
+                        let _ = event.data().set_focus(true).await;
                     },
-                    strong { "{def.title}" }
-                    p { "{def.description}" }
+                    strong { {title} }
+                    if let Some(description) = description {
+                        p { {description} }
+                    }
                     ariadyne_ui::ui::Meta { "Selection opens this local detail; it does not change progress." }
                 }
             }
             div { class: "v-milestone-example__actions",
                 Button {
                     size: ButtonSize::Sm,
+                    disabled: is_failed,
                     onclick: move |_| {
-                        let next = if *current.peek() == MILESTONE_DEFS.len() {
-                            0
+                        let index = completed.peek().len();
+                        if index == MILESTONE_DEFS.len() {
+                            completed.set(Vec::new());
+                            timer.set((0.0, Some(now())));
+                            selected.set(None);
+                            run += 1;
                         } else {
-                            *current.peek() + 1
-                        };
-                        current.set(next);
-                        timer.set((0.0, Some(now())));
+                            completed.write().push(sample_elapsed());
+                            timer.set((0.0, (index + 1 < MILESTONE_DEFS.len()).then(now)));
+                        }
                     },
-                    if cur == MILESTONE_DEFS.len() {
+                    if finished {
                         "Start again"
                     } else {
                         "Complete this milestone"
@@ -1114,28 +1136,27 @@ fn MilestonePathDemo(presentation: MilestonePresentation) -> Element {
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Secondary,
-                    disabled: cur == MILESTONE_DEFS.len() || is_failed,
-                    onclick: move |_| {
-                        let mut timer = timer.write();
-                        if let Some(started_at) = timer.1.take() {
-                            timer.0 += (now() - started_at).max(0.0);
-                        }
-                    },
+                    disabled: finished || is_failed,
+                    onclick: move |_| timer.set((sample_elapsed(), None)),
                     "Fail this step"
                 }
                 Button {
                     size: ButtonSize::Sm,
                     variant: ButtonVariant::Ghost,
                     onclick: move |_| {
-                        current.set(1);
-                        timer.set((0.0, Some(now())));
+                        completed.set(seeded_progress());
+                        timer.set(seeded_timer());
+                        selected.set(None);
+                        travel.set(MilestoneTravel::Seed);
+                        run += 1;
                     },
                     "Reset"
                 }
                 ariadyne_ui::ui::Meta { role: "status",
-                    "{done} of {MILESTONE_DEFS.len()} completed"
-                    if let Some(def) = selected_def {
-                        " · Selected: {def.title}"
+                    "{cur} of {MILESTONE_DEFS.len()} completed"
+                    if let Some(title) = selected_title {
+                        " · Selected: "
+                        {title}
                     }
                 }
             }
