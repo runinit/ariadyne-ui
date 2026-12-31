@@ -29,6 +29,18 @@ functional tests and a separate 32-test run covering startup, overlays,
 interaction regressions and parity. These groups overlap. Neither run
 skipped a test.
 
+Remote main then merged both parity branches at `b4a44110`. The local
+merge at `93d6c9b0` has the identical tree to the verified `502ec040`.
+Both conflicts were in files whose incoming versions exactly matched
+`65d1d44b`. The merge retains the later startup test and exporter edits.
+
+The final `just mirror just verify-local` passed 1,425 native tests,
+14 native and Wasm feature checks, 101 tiered snippet tests, the generated
+examples, 58 smoke checks and five Select cases. The workspace run ignores
+the exporter, which runs separately, and one existing Field doc test.
+The warm export reused the same native binary, with Cargo taking 0.11 s.
+Checking the generated library for Wasm still took 38.56 s.
+
 ### Earlier integration checks
 
 The branches combine without conflicts. The first export of `ac888229` plus
@@ -290,23 +302,47 @@ The second callback median stayed at 30.30 ms. Touch first use was
 5.10 → 3.35 ms. Normal desktop motion was mixed at 4.70 → 4.90 ms first
 and 2.15 → 2.05 ms warm. Prioritize normal motion before claiming a general win.
 
-For the separate upstream run, each cell is **ARIADYNE / upstream**
+### Reconciled main
+
+The `93d6c9b0` gallery used Wasm `fafb7b77c8a9…` with 10,308,726 raw
+bytes and 3,158,823 gzip -9 bytes. That is +7,241 raw and +1,484 gzip
+bytes relative to `667901b4`, including the new Toggle Group fixture.
+
+Alternating this gallery with `667901b4` on the same three Accordion profiles
+again completed all 258 actions per build. Times are in milliseconds before → after.
+
+| Input and motion | First median | Warm median | Warm p95 | Warm second callback median |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop, reduced | 5.50 → 3.50 | 1.40 → 0.70 | 2.30 → 0.90 | 29.90 → 29.80 |
+| Emulated touch, reduced | 6.35 → 4.00 | 1.55 → 0.80 | 2.30 → 1.00 | 31.70 → 31.60 |
+| Desktop, normal | 5.85 → 5.75 | 2.20 → 2.30 | 3.25 → 3.20 | 30.20 → 30.15 |
+
+The separate comparison with upstream `81f1bc03` shows **ARIADYNE / upstream**
 in milliseconds. All 630 actions per side succeeded. First-use medians have
-only five samples per side. The last column measures callback timing. Presentation remains unverified.
+only five samples per side. The last column measures callback timing.
+Presentation remains unverified.
 
 | Component | First median | Warm median | Warm p95 | Warm second callback median |
 | --- | ---: | ---: | ---: | ---: |
-| accordion | 2.80 / 3.60 | 0.65 / 2.20 | 0.80 / 2.80 | 30.20 / 30.15 |
-| select | 21.60 / 25.40 | 6.70 / 16.60 | 8.31 / 26.65 | 30.30 / 30.15 |
-| dropdown-menu | 40.90 / 49.50 | 15.05 / 28.70 | 17.43 / 33.81 | 29.70 / 39.30 |
-| calendar | 2.70 / 8.10 | 1.70 / 4.50 | 2.32 / 8.20 | 27.70 / 25.10 |
-| bar-chart | 3.70 / 3.70 | 1.90 / 2.55 | 3.01 / 4.50 | 29.80 / 30.30 |
-| organism-assembly | 16.80 / 32.80 | 6.05 / 19.50 | 7.80 / 24.22 | 28.55 / 27.40 |
+| accordion | 3.70 / 4.40 | 0.70 / 2.70 | 0.90 / 3.21 | 29.60 / 29.80 |
+| select | 18.60 / 23.40 | 7.55 / 16.35 | 8.50 / 17.85 | 29.70 / 29.45 |
+| dropdown-menu | 36.70 / 47.20 | 15.55 / 28.45 | 17.40 / 32.30 | 28.80 / 38.00 |
+| calendar | 2.60 / 7.50 | 1.80 / 5.25 | 2.10 / 6.11 | 26.05 / 23.60 |
+| bar-chart | 3.90 / 3.80 | 2.40 / 2.80 | 3.20 / 4.02 | 29.55 / 29.60 |
+| organism-assembly | 16.00 / 24.70 | 6.95 / 18.70 | 8.40 / 21.91 | 27.60 / 26.00 |
 
-**Next runtime target** is opening Dropdown Menu. Measure time to the first
-actionable item and separate item creation, layout and position updates.
-Preserve the focus target, keyboard dismissal, scrolling and constrained
-placement. Recheck Select and normal-motion disclosures in the same pass.
+In a separate Dropdown Menu diagnostic, each side opened the menu six times
+on each of five visits. Escape closed the first five opens and selecting
+Duplicate on the last open produced “Duplicated”. From pointerdown, the
+first animation callback that hit Duplicate at its center came at a median
+41.5 / 59.6 ms on first use and 19.0 / 39.2 ms warm. These hit tests can
+force layout. They ran separately from the state timing above.
+
+**Next runtime target** is the work before the Duplicate node is observed.
+It accounts for a median 88% of the time to a successful hit in ARIADYNE on
+both first and warm opens. Separate item and icon creation from layout and
+position updates. Preserve keyboard dismissal, focus return, scrolling
+and constrained placement. Recheck Select and normal-motion disclosures.
 
 ### Verify the changed UI and measure startup
 
