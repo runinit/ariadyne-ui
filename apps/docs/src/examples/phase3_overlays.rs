@@ -851,6 +851,8 @@ pub fn Example() -> Element {
         Meta { role: "status", "{status}" }
         Button {
             variant: ButtonVariant::Outline,
+            aria_haspopup: "dialog",
+            aria_expanded: if open() { "true" } else { "false" },
             onclick: move |_| open.set(true),
             "Find an action"
         }

@@ -847,6 +847,10 @@ fn CardExample(config: PreviewConfig, compact: bool) -> Element {
 fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
     let appearance = collapsible_appearance_from(&config.appearance);
     let default_open = config.variant == "open";
+    let mut open = use_signal(|| default_open);
+    use_effect(use_reactive(&config.variant, move |variant| {
+        open.set(variant == "open");
+    }));
     let disabled = config.variant == "disabled";
     let max_width = if compact { "100%" } else { "480px" };
 
@@ -908,8 +912,8 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
     rsx! {
         div { style: "width:100%;max-width:{max_width};min-width:0",
             Collapsible {
-                key: "{config.variant}-{compact}",
-                default_open,
+                open,
+                on_open_change: move |next| open.set(next),
                 disabled,
                 appearance,
                 CollapsibleTrigger { {trigger_content} }

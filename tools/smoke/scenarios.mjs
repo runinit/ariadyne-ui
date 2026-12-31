@@ -175,11 +175,11 @@ export const scenarios = [
   scenario("desktop", "menubar", ["embeds", "overlays"], async ({ page, base, check }) => {
     await untilReady(page, `${base}/docs/menubar`);
     const frame = page.frameLocator("iframe.docs-embed-frame").first();
-    await frame.locator('[data-slot="menubar-trigger"]').filter({ hasText: "File" }).click();
+    await frame.getByRole("menuitem", { name: "Notebook", exact: true }).click();
     await frame.locator('[data-slot="menubar-item"]').filter({ hasText: "Save" }).click();
-    const output = frame.locator("output").filter({ hasText: "Saved" }).first();
+    const output = frame.getByRole("status").filter({ hasText: "Saved" }).first();
     await output.waitFor();
-    check("desktop Menubar File > Save", (await output.innerText()).trim() === "Saved");
+    check("desktop Menubar Notebook > Save", (await output.innerText()).trim() === "Saved");
   }),
 
   scenario("desktop", "hover-card", ["overlays"], async ({ page, base, check }) => {
