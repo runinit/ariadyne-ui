@@ -712,6 +712,7 @@ fn text_demo_snippets_follow_the_selected_treatment() {
         ("caret-swap", "memory", "A place to remember."),
         ("falling-text", "gentle", "gravity: 500.0"),
         ("particle-text", "fine", "density: 3.0"),
+        ("particle-text", "fine", "particle_size: 1.0"),
         ("typography-vortex", "focused", "rings: 4.0"),
         ("warp-text", "gentle", "strength: 7.0"),
         ("word-stream", "calm", "drift: 3.0"),

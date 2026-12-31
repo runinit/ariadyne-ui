@@ -596,9 +596,9 @@ pub(super) fn code(name: &str, config: &PreviewConfig) -> String {
         "item" => r##"let mut selected = use_signal(|| 0usize);
 let mut kept = use_signal(Vec::<usize>::new);
 let notes = [
-    ("Morning plan", "A gentle start to the day"),
-    ("Colour study", "Shapes and colours to revisit"),
-    ("Field notes", "Small observations from outside"),
+    ("Morning plan", "A little room for the work that matters."),
+    ("Small discoveries", "Details worth noticing, and ideas worth returning to."),
+    ("Weekend ideas", "Good places, quiet walks and things to make."),
 ];
 let appearance = APP;
 let span_slot = |slot: ariadyne_ui::Slot| rsx! { span { ..slot.attributes, {slot.children} } };
