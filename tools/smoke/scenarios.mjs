@@ -281,6 +281,97 @@ export const scenarios = [
     );
   }),
 
+  scenario("desktop", "swapy", ["embeds"], async ({ page, base, check }) => {
+    await untilReady(page, `${base}/docs/swapy`);
+    const { scope } = await primaryScope(page);
+    const cards = scope.locator("[data-swap-id]");
+    const handle = scope.getByRole("button", { name: "Move Collect", exact: true });
+    await handle.waitFor();
+    const order = () => cards.evaluateAll((items) => items.map((item) => item.dataset.swapId).join(","));
+    const initial = await order();
+    await handle.press("ArrowRight");
+    const moved = await waitForChange(page, order, initial, "Swapy order");
+    const focused = await handle.evaluate((el) => el.ownerDocument.activeElement === el);
+    await handle.press("ArrowLeft");
+    const restored = await waitForChange(page, order, moved, "Swapy restore");
+    check("Swapy keeps focus and reverses a keyboard swap",
+      initial === "Collect,Connect,Continue,Grow" && moved === "Connect,Collect,Continue,Grow" &&
+      focused && restored === initial, `${initial} -> ${moved} -> ${restored}, focus=${focused}`);
+
+    for (const layout of ["Grid", "List"]) {
+      if (layout === "List") await chooseOption(page, layout);
+      const root = scope.locator(`[data-slot="swapy"][data-variant="${layout.toLowerCase()}"]`);
+      const art = root.locator('[data-swap-id] [data-slot="shape-artwork"]');
+      await art.first().waitFor();
+      const sizes = await art.evaluateAll((items) => items.map((item) => {
+        const { width, height } = item.getBoundingClientRect();
+        return { width, height, available: item.parentElement.clientWidth };
+      }));
+      check(`Swapy ${layout} artwork fills each card`, sizes.length === 4 && sizes.every(
+        ({ width, height, available }) => width > 100 && Math.abs(width - height) < 1 && Math.abs(width - available) < 1,
+      ), JSON.stringify(sizes));
+    }
+  }),
+
+  ...[["caret-swap", "Memory"], ["particle-text", "Fine"]].map(([name, variant]) =>
+    scenario("desktop", name, ["embeds", "motion"], async ({ page, base, check }) => {
+      await untilReady(page, `${base}/docs/${name}`);
+      await chooseOption(page, variant);
+      const { scope } = await primaryScope(page);
+      const pause = scope.getByRole("button", { name: "Pause", exact: true });
+      const resume = scope.getByRole("button", { name: "Resume", exact: true });
+      await pause.click();
+      await resume.waitFor();
+      if (name === "caret-swap") {
+        const caret = scope.locator('[data-slot="caret-swap"][data-running="false"]');
+        const label = await caret.locator(".v-caret-swap__accessible").textContent();
+        const mark = await caret.locator(".v-caret-swap__caret").boundingBox();
+        const box = await caret.boundingBox();
+        check("Memory shows its final text with the caret inside the frame",
+          label === "A place to remember." && mark && box && mark.x > box.x &&
+          mark.x < box.x + box.width && mark.y >= box.y && mark.y < box.y + box.height);
+      }
+      await resume.click();
+      await pause.click();
+      await resume.waitFor();
+      const replay = scope.getByRole("button", { name: "Replay", exact: true });
+      await replay.click();
+      await pause.waitFor();
+      check(`${name} resumes and replays from pause`, await pause.getAttribute("aria-pressed") === "false");
+      // Controls can scroll text offscreen, which intentionally suspends both effects.
+      const effect = scope.locator(`[data-slot="${name}"]`);
+      await effect.scrollIntoViewIfNeeded();
+      if (name === "caret-swap") {
+        // A suspended clock also shows "complete". Once typing starts, only Replay can return to holding.
+        await scope.locator('[data-slot="caret-swap"][data-state="typing"][data-running="true"]').waitFor();
+        await scope.locator('[data-slot="caret-swap"][data-state="complete"]').waitFor();
+        await replay.press("Enter");
+        const start = scope.locator('[data-slot="caret-swap"][data-state="holding"] .v-caret-swap__text');
+        check("Replay restarts the completed phrase", await start.textContent() === "Another open tab?");
+      } else {
+        const canvas = scope.locator('[data-slot="particle-text"][data-running="true"][data-ready="true"] canvas');
+        const size = await canvas.evaluate((el) => [el.width, el.height]);
+        check("Fine particles have a ready canvas after replay", size.every((n) => n > 1), size.join("x"));
+        // A second replay must refresh the active canvas, even without a pause transition.
+        // The reset and rebuild can finish in the same frame.
+        const reset = await effect.evaluateHandle((root) => {
+          const state = { restarted: false };
+          const observer = new MutationObserver((records) => {
+            if (records.some((record) => record.oldValue === "false")) {
+              state.restarted = true;
+              observer.disconnect();
+            }
+          });
+          observer.observe(root, { attributes: true, attributeFilter: ["data-ready"], attributeOldValue: true });
+          return state;
+        });
+        await replay.press("Enter");
+        await waitForChange(page, () => reset.evaluate((state) => state.restarted), false, "particle replay");
+        await canvas.waitFor({ state: "attached" });
+        await reset.dispose();
+      }
+    })),
+
   scenario("desktop", "motion-drawer", ["motion", "overlays"], async ({ page, base, check }) => {
     // MotionDrawer: inline full-viewport drawer + Stack 4-card tabs + Escape close
     await untilReady(page, `${base}/docs/motion-drawer`);
