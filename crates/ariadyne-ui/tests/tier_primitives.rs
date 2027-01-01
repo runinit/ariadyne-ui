@@ -31,6 +31,8 @@ mod avatar;
 mod badge;
 #[path = "tiers/primitives/border_beam.rs"]
 mod border_beam;
+#[path = "tiers/primitives/bottom_nav.rs"]
+mod bottom_nav;
 #[path = "tiers/primitives/breadcrumb.rs"]
 mod breadcrumb;
 #[path = "tiers/primitives/bubble.rs"]
@@ -77,10 +79,14 @@ mod dropzone;
 mod empty;
 #[path = "tiers/primitives/field.rs"]
 mod field;
+#[path = "tiers/primitives/form_state.rs"]
+mod form_state;
 #[path = "tiers/primitives/form_wizard.rs"]
 mod form_wizard;
 #[path = "tiers/primitives/hero_button.rs"]
 mod hero_button;
+#[path = "tiers/primitives/hold_button.rs"]
+mod hold_button;
 #[path = "tiers/primitives/icon.rs"]
 mod icon;
 #[path = "tiers/primitives/input.rs"]
@@ -173,6 +179,8 @@ mod theme_tokens_drift;
 mod toggle;
 #[path = "tiers/primitives/toggle_group.rs"]
 mod toggle_group;
+#[path = "tiers/primitives/toolbar.rs"]
+mod toolbar;
 #[path = "tiers/primitives/typography.rs"]
 mod typography;
 #[path = "tiers/primitives/virtual_table.rs"]

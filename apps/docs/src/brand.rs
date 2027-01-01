@@ -122,6 +122,17 @@ pub(crate) fn SiteHeader() -> Element {
                     "Hooks"
                 }
                 Button {
+                    variant: if matches!(current, Route::ThemeStudio {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::ThemeStudio {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, None),
+                    "Studio"
+                }
+                Button {
                     variant: if matches!(current, Route::GettingStarted {}) {
                         ButtonVariant::Secondary
                     } else {
@@ -207,6 +218,14 @@ pub(crate) fn SiteHeader() -> Element {
                             variant: ButtonVariant::Ghost,
                             full_width: true,
                             r#as: move |slot: Slot| {
+                                route_slot(Route::ThemeStudio {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Studio"
+                        }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
                                 route_slot(Route::GettingStarted {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
                             },
                             "Get started"
@@ -252,6 +271,7 @@ pub(crate) fn SiteFooter(
                     Link { to: Route::Workflows {}, class: "story-link", "Workflows" }
                     Link { to: Route::Recipes {}, class: "story-link", "Recipes" }
                     Link { to: Route::Hooks {}, class: "story-link", "Hooks" }
+                    Link { to: Route::ThemeStudio {}, class: "story-link", "Studio" }
                     Link { to: Route::GettingStarted {}, class: "story-link", "Get started" }
                     LivingLink {
                         href: "https://github.com/runinit/ariadyne-ui",

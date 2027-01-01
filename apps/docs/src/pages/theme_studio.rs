@@ -224,13 +224,12 @@ impl StudioDrafts {
             (ThemeMode::Dark, ColorSlot::Paper) => self.dark_paper.set(raw.clone()),
         }
         if let Ok(color) = Rgb::parse_hex(&raw) {
-            match apply_color_override(
-                &self.active_spec.peek(),
-                *self.contrast.peek(),
-                target_mode,
-                slot,
-                color,
-            ) {
+            let result = {
+                let spec = self.active_spec.peek();
+                let contrast = *self.contrast.peek();
+                apply_color_override(&spec, contrast, target_mode, slot, color)
+            };
+            match result {
                 Ok(updated) => {
                     self.active_spec.set(updated);
                     self.edit_error.set(None);

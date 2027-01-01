@@ -1,6 +1,18 @@
 # ARIADYNE UI API Migration Guide
 
-This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), Phase 11 Wave 2 (11E) additive APIs, along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), Phase 11 Wave 2 (11E) and Phase 11F Wave 1 additive APIs, along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+
+## Phase 11F Wave 1 API additions
+
+All Phase 11F Wave 1 additions (Priorities 4, 5, and 7) are backward-compatible and require zero breaking migrations:
+
+- **Portable theme preset codec & Theme Studio (zero extra Cargo feature, `ariadyne_ui::theme` / `prelude`):** Manual `serde_json::Value` codec (no `serde` derive proc-macros) exporting `PORTABLE_THEME_VERSION`, `PortableThemeError`, `PortableThemePreset` (`from_theme_spec`, `to_json`, `from_json`, `to_theme_spec`, `to_presentation_preset`), and deterministic `export_theme_css(spec, contrast)`. Interactive `/theme-studio` page in `apps/docs`.
+- **Non-macro form state & validation (zero extra Cargo feature, `ariadyne_ui::form_state` / `prelude`):** `FormFieldSpec`, `FieldState`, `FormSubmitOutcome`, `FormState`, `FormHandle`, `use_form_state`, and SSR-safe `focus_first_invalid`. Preserves raw text verbatim (`"00123"`), distinguishes empty optional values (`None`), skips disabled fields, guards duplicate submit, keeps edits intact on rejected server saves, and pairs cleanly with `FormWizardShell`.
+- **Practical controls (`primitives` feature, `ariadyne_ui::ui` / `prelude`):**
+  - `Toolbar`, `ToolbarOrientation`, `ToolbarGroup`, `ToolbarButton`, `ToolbarToggle`, `ToolbarSeparator`
+  - `BottomNav`, `BottomNavItem` (`env(safe-area-inset-bottom)`, `44×44` min touch targets)
+  - `HoldButton` (reuses `hooks::use_press_hold`, optional non-timed `instant_label` confirm button, reduced-motion aware)
+  - `InputPhone` remains intentionally deferred. Priorities 6 (opt-in `grid` crate/feature) and 8 (opt-in workflow editor prototype) are reserved for Wave 2.
 
 ## Phase 11 Wave 2 (11E) API additions
 

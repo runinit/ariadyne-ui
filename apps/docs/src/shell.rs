@@ -194,6 +194,7 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     let is_wf = matches!(current, Route::Workflows {});
     let is_recipes = matches!(current, Route::Recipes {});
     let is_hooks = matches!(current, Route::Hooks {});
+    let is_studio = matches!(current, Route::ThemeStudio {});
     let is_gs = matches!(current, Route::GettingStarted {});
     let count_badge = format!("{live_count}/{total}");
     rsx! {
@@ -230,6 +231,12 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
                     class: "docs-nav-item",
                     r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, on_select),
                     SidebarMenuLabel { "Hooks" }
+                }
+                SidebarMenuButton {
+                    is_active: is_studio,
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, on_select),
+                    SidebarMenuLabel { "Studio" }
                 }
                 SidebarMenuButton {
                     is_active: is_catalog,
@@ -359,6 +366,7 @@ fn IconDockNav() -> Element {
     let is_wf = matches!(current, Route::Workflows {});
     let is_recipes = matches!(current, Route::Recipes {});
     let is_hooks = matches!(current, Route::Hooks {});
+    let is_studio = matches!(current, Route::ThemeStudio {});
     let is_catalog = matches!(current, Route::Catalog {} | Route::Component { .. });
     rsx! {
         SidebarContent { aria_label: "Quick navigation", class: "docs-icon-dock-nav",
@@ -401,6 +409,14 @@ fn IconDockNav() -> Element {
                 class: "docs-nav-item docs-icon-nav-item",
                 r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, None),
                 AnimatedIcon { icon: icons::WRENCH, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_studio,
+                label: "Studio",
+                title: "Theme Studio",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, None),
+                AnimatedIcon { icon: icons::PALETTE, size: IconSize::Sm }
             }
             SidebarMenuButton {
                 is_active: is_catalog,

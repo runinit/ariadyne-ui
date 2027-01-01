@@ -15,7 +15,7 @@ Keep three responsibilities in the existing workspace crates and examples. Primi
 | P0 · 11C | Fix CSS layer placement (`<name>.base.css` moved below `@layer utilities`), pass the embedded-CSS architectural decision gate, offer [opt-in CSS isolation](#embedding-in-an-existing-app) (L1 coexistence), and evaluate the opt-in [Tailwind CSS 4](#tailwind-css-4) token-bridge recipe (L2) while rejecting L3 (`tw_merge`). | Plain host elements keep their styles in embedded mode. Existing full-page apps retain their appearance. Conflicting utility properties and `:root` token collisions are verified, and Waves 0–4 perf budgets hold. |
 | P0 · 11D | Establish [versioned distribution](#distribution-and-upgrades). Verify fresh outside-workspace Git installs across the post-`ADR-002`/`ADR-003` 9-crate workspace and evaluate the exact `dioxus = "=0.7.10"` pin. | **Done (pre-tag) on `f5e59089`.** Clean Git installs (`primitives`, `overlays`, `embedded-styles`, `full`), `1b2f5f60 → f5e59089` upgrade, 136-byte `manganis` path check, missing-feature diagnostic, and `=0.7.10` pin evaluation verified; tag & crates.io publish remain explicit release decisions. |
 | P1 · 11E | [Priorities 1–3](#1-source-explorer-and-installation) · Source explorer, **four native `primitives` layout primitives (`Stack`, `Inline`, `Grid`, `Container`)**, curated responsive block recipes and public hooks, plus a tiered catalog status ledger. | **Done.** `196/196` catalog tier tests covered (`0` missing) via [api-ledger.mjs](../tools/api-ledger.mjs); `23` public hooks indexed at `/hooks` (`use_media_query`, `use_clipboard`, `use_press_hold`); 4 layout primitives add `+534 B` CSS gz9 and `±0 B` minimal raw Wasm; on-demand static `sources/` source explorer (zero `include_str!`) and 25 search aliases live; 12 docs-only responsive block recipes across 6 families live at `/recipes`. |
-| P2 · 11F | [Priorities 4–8](#4-visual-theme-studio) · Theme studio, form state, opt-in editable grid, practical controls (with conditional `InputPhone`) and an opt-in workflow editor prototype. | Demonstrate each capability in an application using the same consumer checks. Record the prototype decision separately from any commitment to ship a public editor. |
+| P2 · 11F | [Priorities 4–8](#4-visual-theme-studio) · Theme studio, form state, opt-in editable grid, practical controls (with conditional `InputPhone`) and an opt-in workflow editor prototype. | **Wave 1 Done (Priorities 4, 5, 7).** Portable v1 JSON theme codec + `/theme-studio` live, non-macro `form_state` engine + `FormWizardShell` tier test live, `Toolbar` / `BottomNav` / `HoldButton` live (`199/199` catalog tier tests, `0` missing; `+587 B` CSS gz9, `+220 B` minimal gz9 Wasm). **Wave 2 pending:** Priority 6 (opt-in `grid` crate/feature) and Priority 8 (opt-in workflow editor prototype); `InputPhone` remains deferred. |
 
 ## First consumer
 
@@ -171,6 +171,8 @@ ARIADYNE already exports 25+ `use_*` hooks, and [tabs.rs](../crates/ariadyne-pri
 
 ### 4. Visual theme studio
 
+**Done (Phase 11F Wave 1).** Added manual `serde_json::Value` codec ([portable.rs](../crates/ariadyne-foundation/src/theme/portable.rs), zero `serde` derive proc-macros) exporting `PORTABLE_THEME_VERSION`, `PortableThemeError`, `PortableThemePreset` (`from_theme_spec`, `to_json`, `from_json`, `to_theme_spec`, `to_presentation_preset`), and deterministic `export_theme_css`. Added `/theme-studio` ([theme_studio.rs](../apps/docs/src/pages/theme_studio.rs)) with live `ThemeScope` preview (real controls, `BarChart`, portaled `Dialog`), WCAG contrast diagnostics, generated CSS tab, and strict portable JSON import/export rejecting invalid or failing-contrast inputs without mutating the active theme or draft.
+
 Build on [preset import and preview](EXPANSION.md#prioritized-follow-up) and the [theme resolver](../crates/ariadyne-foundation/src/theme/resolve.rs). Preview palette, typography, surfaces, density and motion on real controls, charts and a portaled dialog. Show contrast diagnostics. Export generated CSS for inspection and a versioned portable preset code for re-import.
 
 **Dependency boundary.** [ariadyne-foundation/Cargo.toml](../crates/ariadyne-foundation/Cargo.toml) intentionally omits `serde` derive proc-macros (only `serde_json` is linked). Use a lightweight manual or `serde_json::Value` codec for the versioned portable preset format so root foundation compile times stay fast.
@@ -178,6 +180,8 @@ Build on [preset import and preview](EXPANSION.md#prioritized-follow-up) and the
 **Acceptance.** Round-trip the preset through a second app. Compare resolved roles, nested light and dark scopes, portal inheritance and chart colors. Reject malformed or unsupported inputs without replacing the current theme or losing a draft. Keep the checked Rust theme model authoritative.
 
 ### 5. Form state and validation
+
+**Done (Phase 11F Wave 1).** Added non-macro typed form state engine ([form_state.rs](../crates/ariadyne-foundation/src/form_state.rs)) exporting `FormFieldSpec`, `FieldState`, `FormSubmitOutcome`, `FormState`, `FormHandle`, `use_form_state`, and SSR-safe `focus_first_invalid`. Preserves raw text verbatim (`"00123"`), distinguishes empty optional values (`None`), skips disabled fields, guards duplicate submissions, retains edits on rejected server saves, and is validated against `FormWizardShell` in [form_state.rs](../crates/ariadyne-ui/tests/tiers/primitives/form_state.rs).
 
 Compose fields with reusable typed state for values, touched and dirty status, parsing, validation, server errors, reset and submit. Keep submission and persistence with the application. Keep v1 non-macro and validate it directly against the [form wizard](../crates/ariadyne-primitives/src/blocks/form_wizard.rs) and the 11A settings form before stabilizing. Defer general form generation pending a concrete need.
 
@@ -192,6 +196,10 @@ Keep `DataTable` for record listings. Evaluate the [virtual table](../crates/ari
 **Acceptance.** Select a range without dragging, edit, cancel, commit, sort and scroll an edited row out of view and back. Check focus and selection against record IDs, pinned alignment and rejected edits. Measure input latency, rendered cells and memory on a representative dataset with keyboard and touch.
 
 ### 7. Toolbar, Bottom Nav, hold confirmation and conditional Input Phone
+
+**Done (Phase 11F Wave 1).** Added `Toolbar` (`ToolbarOrientation`, `ToolbarGroup`, `ToolbarButton`, `ToolbarToggle`, `ToolbarSeparator`), `BottomNav` (`BottomNavItem` with `env(safe-area-inset-bottom)` and `44×44` targets), and `HoldButton` (reusing `use_press_hold`, with optional non-timed `instant_label` confirm button and reduced-motion support) in `ariadyne-primitives` with compact plain CSS (`+587 B` CSS gz9 combined), tier tests (`199/199` catalog tier tests covered, `0` missing in [api-ledger.mjs](../tools/api-ledger.mjs)), and inline docs guides. `InputPhone` remains intentionally deferred.
+
+Measured `just wasm-budget --json` (release, post-11F Wave 1 vs 11E `f02f0f5c`): `primitives-minimal` `703,262 B` raw (`+750 B`) / `304,317 B` gz9 (`+220 B`) / CSS `466,693 B` (`68,702 B` gz9, `+587 B`); `core-minimal` `697,695 B` raw (`+749 B`) / `302,603 B` gz9 (`+145 B`) / CSS `562,910 B` (`84,314 B` gz9, `+587 B`); `primitives-icon` `740,185 B` (`319,276 B` gz9); `organisms-composition` `1,313,469 B` (`525,984 B` gz9); `primitives-blocks-login` `855,906 B` (`361,968 B` gz9).
 
 | Control | Tier / status | Acceptance in a consuming app |
 | --- | --- | --- |

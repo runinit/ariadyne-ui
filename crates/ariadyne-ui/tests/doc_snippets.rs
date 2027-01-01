@@ -1340,3 +1340,69 @@ fn layout_primitives_and_hooks_doc_snippets_compile_and_render() {
         ],
     );
 }
+
+#[test]
+fn phase_11f_wave1_snippets_compile_and_render() {
+    use ariadyne_ui::form_state::{FormFieldSpec, use_form_state};
+    use ariadyne_ui::theme::{PORTABLE_THEME_VERSION, PortableThemePreset, export_theme_css};
+    use ariadyne_ui::ui::{
+        BottomNav, BottomNavItem, HoldButton, Toolbar, ToolbarButton, ToolbarGroup,
+        ToolbarSeparator, ToolbarToggle,
+    };
+
+    let spec = ariadyne_ui::theme::paper_theme();
+    let portable = PortableThemePreset::from_theme_spec(
+        &spec,
+        60.0,
+        None,
+        Density::Standard,
+        MotionPolicy::Inherit,
+        None,
+        None,
+    );
+    assert_eq!(portable.version, PORTABLE_THEME_VERSION);
+    let round_trip = match PortableThemePreset::from_json(&portable.to_json()) {
+        Ok(preset) => preset,
+        Err(err) => panic!("portable preset round-trip failed: {err}"),
+    };
+    assert_eq!(round_trip.id, spec.id);
+    assert!(export_theme_css(&spec, 60.0).is_ok());
+
+    let html = common::render(|| {
+        let form =
+            use_form_state(|| vec![FormFieldSpec::new("zip", "Postal code").with_initial("00123")]);
+        let zip = form.state().raw("zip").to_string();
+        rsx! {
+            Toolbar { aria_label: "Formatting",
+                ToolbarGroup { aria_label: "Style",
+                    ToolbarToggle { default_pressed: true, "Bold" }
+                    ToolbarButton { "Clear" }
+                }
+                ToolbarSeparator {}
+                span { "{zip}" }
+            }
+            BottomNav { aria_label: "Primary",
+                BottomNavItem { active: true, href: "#home", "Home" }
+                BottomNavItem { href: "#settings", "Settings" }
+            }
+            HoldButton {
+                duration_ms: 900,
+                instant_label: "Confirm now",
+                on_confirm: move |()| {},
+                "Hold to confirm"
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="toolbar""#,
+            r#"data-slot="toolbar-toggle""#,
+            "00123",
+            r#"data-slot="bottom-nav""#,
+            r#"aria-current="page""#,
+            r#"data-slot="hold-button""#,
+            "Confirm now",
+        ],
+    );
+}

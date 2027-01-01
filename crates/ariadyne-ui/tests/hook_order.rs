@@ -37,6 +37,7 @@ fn is_dioxus_hook(name: &str) -> bool {
             | "use_controlled_state"
             | "use_controlled_resettable"
             | "use_form_reset"
+            | "use_form_state"
             | "use_picker_selection"
             | "use_direction"
             | "use_instance_id"

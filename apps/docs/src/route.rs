@@ -3,7 +3,7 @@
 use crate::{
     pages::{
         catalog::Catalog, component::Component, getting_started::GettingStarted, hooks::Hooks,
-        landing::Landing, not_found::NotFound,
+        landing::Landing, not_found::NotFound, theme_studio::ThemeStudio,
     },
     recipes::Recipes,
     search::DocsSearch,
@@ -50,6 +50,11 @@ pub(crate) enum Route {
     #[route("/hooks")]
     #[redirect("/hooks/", || Route::Hooks {})]
     Hooks {},
+
+    /// Interactive visual theme studio with contrast diagnostics and portable JSON export/import.
+    #[route("/theme-studio")]
+    #[redirect("/theme-studio/", || Route::ThemeStudio {})]
+    ThemeStudio {},
 
     /// Documentation shell hosting the full catalog and per-component pages.
     #[layout(DocsLayout)]

@@ -50,6 +50,12 @@ const SEARCH_ALIASES: &[(&str, &str)] = &[
     ("use_media_query", "tabs"),
     ("media query", "tabs"),
     ("breakpoint", "tabs"),
+    ("Toolbar", "toolbar"),
+    ("ToolbarToggle", "toolbar"),
+    ("BottomNav", "bottom-nav"),
+    ("bottom navigation", "bottom-nav"),
+    ("HoldButton", "hold-button"),
+    ("press and hold", "hold-button"),
 ];
 
 /// A ranked search hit returned by [`search_catalog`].

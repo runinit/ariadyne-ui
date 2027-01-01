@@ -164,3 +164,6 @@ surface
 density
 blocks
 layout
+toolbar
+bottom-nav
+hold-button

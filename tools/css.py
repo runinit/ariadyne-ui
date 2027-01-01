@@ -38,12 +38,12 @@ TIER_STEMS = {
     "primitives": frozenset({
         "accordion", "activity-calendar", "adjuster", "agent-state", "alert",
         "animated-icon", "animated-number", "annotated-text", "applied-filters", "aspect-ratio", "attachment",
-        "avatar", "badge", "blocks", "border-beam", "breadcrumb",
+        "avatar", "badge", "blocks", "border-beam", "bottom-nav", "breadcrumb",
         "bubble", "bulk-action-bar", "button", "button-group", "buy-me-coffee", "calendar",
         "card", "checkbox", "circuit-board", "code-block", "code-comparison",
         "collapsible", "color-contrast", "color-field", "color-swatch", "color-swatch-picker",
         "control-appearance", "density", "direction", "dock", "dropzone",
-        "empty", "field", "hero-button", "icon", "input",
+        "empty", "field", "hero-button", "hold-button", "icon", "input",
         "input-group", "input-otp", "item", "kbd", "label", "layout",
         "living-link", "marker", "message", "message-scroller", "meter",
         "native-select", "number-input", "pagination", "pattern-background", "presence",
@@ -51,7 +51,7 @@ TIER_STEMS = {
         "scroll-area", "search-highlight", "separator", "shape", "sidebar",
         "skeleton", "slider", "spinner", "surface", "switch",
         "table", "tabs", "textarea", "theme-scope", "theme-toggle",
-        "toggle", "toggle-group", "typography",
+        "toggle", "toggle-group", "toolbar", "typography",
     }),
     "organisms": frozenset({
         "assembly-part", "agent-chat", "bento-builder", "data-table", "organism-assembly",

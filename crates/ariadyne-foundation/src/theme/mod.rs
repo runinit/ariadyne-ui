@@ -6,6 +6,7 @@
 //! [`resolve_variant`], and apply them to isolated subtrees via [`ThemeScope`].
 
 mod color;
+mod portable;
 mod presentation;
 mod preset_selection;
 mod presets;
@@ -16,6 +17,9 @@ mod storage;
 
 pub use crate::motion::theme_transition::ThemeMode;
 pub use color::{ColorParseError, Rgb, Rgba, composited_contrast_ratio};
+pub use portable::{
+    PORTABLE_THEME_VERSION, PortableThemeError, PortableThemePreset, export_theme_css,
+};
 pub use presentation::{Density, MotionPolicy, PresentationPreset, ResolvedPresentation};
 pub use preset_selection::{PresetSelection, use_persisted_preset};
 pub use presets::{

@@ -9,6 +9,7 @@ mod blocks;
 mod extensions;
 mod icon_typecase;
 mod layout_guide;
+mod phase11f_guides;
 mod phase3_overlays;
 mod phase4_content_a;
 mod phase4_content_b;
@@ -74,6 +75,7 @@ pub(crate) fn guide(name: &str) -> Option<&'static ComponentGuide> {
         .or_else(|| batch_d::guide(name))
         .or_else(|| extensions::guide(name))
         .or_else(|| layout_guide::guide(name))
+        .or_else(|| phase11f_guides::guide(name))
         .or_else(|| blocks::guide(name))
         .or_else(|| phase3_overlays::guide(name))
         .or_else(|| phase4_content_a::guide(name))
@@ -98,6 +100,7 @@ pub(crate) fn host_mode(name: &str) -> ExampleHostMode {
         || batch_d::guide(name).is_some()
         || extensions::guide(name).is_some()
         || layout_guide::guide(name).is_some()
+        || phase11f_guides::guide(name).is_some()
         || blocks::guide(name).is_some()
     {
         ExampleHostMode::InlineCore
@@ -130,6 +133,8 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
                 extensions::render(name, config, compact)
             } else if layout_guide::guide(name).is_some() {
                 layout_guide::render(name, config, compact)
+            } else if phase11f_guides::guide(name).is_some() {
+                phase11f_guides::render(name, config, compact)
             } else {
                 blocks::render(name, config, compact)
             }
@@ -178,6 +183,8 @@ pub(crate) fn example_code(name: &str, config: &PreviewConfig) -> String {
         extensions::code(name, config)
     } else if layout_guide::guide(name).is_some() {
         layout_guide::code(name, config)
+    } else if phase11f_guides::guide(name).is_some() {
+        phase11f_guides::code(name, config)
     } else if blocks::guide(name).is_some() {
         blocks::code(name, config)
     } else if phase3_overlays::guide(name).is_some() {
@@ -253,8 +260,8 @@ mod tests {
     fn all_inventory_entries_have_guides_and_disjoint_late_routing() {
         let entries = crate::inventory::all_entries();
         assert_eq!(crate::inventory::ported_count(), 172);
-        assert_eq!(crate::inventory::extension_count(), 24);
-        assert_eq!(entries.len(), 196);
+        assert_eq!(crate::inventory::extension_count(), 27);
+        assert_eq!(entries.len(), 199);
 
         let mut inline_late = std::collections::BTreeSet::new();
         let mut embed_late = std::collections::BTreeSet::new();

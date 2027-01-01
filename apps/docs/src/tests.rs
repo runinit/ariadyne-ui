@@ -89,16 +89,16 @@ fn render_route(path: &str) -> String {
 #[test]
 fn inventory_counts_match_all_ported() {
     assert_eq!(ported_count(), 172);
-    assert_eq!(extension_count(), 24);
+    assert_eq!(extension_count(), 27);
     assert_eq!(block_count(), 8);
-    assert_eq!(total_count(), 196);
-    assert_eq!(done_count(), 196);
+    assert_eq!(total_count(), 199);
+    assert_eq!(done_count(), 199);
     assert_eq!(
         all_entries()
             .iter()
             .filter(|entry| entry.status == ComponentStatus::Done)
             .count(),
-        196
+        199
     );
 }
 
@@ -205,8 +205,8 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 76);
-    assert_eq!(registered_count, 196);
+    assert_eq!(inline, 79);
+    assert_eq!(registered_count, 199);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn top_level_routes_render_via_ssr() {
     assert!(landing.contains("widget=shape-playground"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
-    assert!(landing.contains("196"), "landing missing live count");
+    assert!(landing.contains("199"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
     assert!(
@@ -363,7 +363,7 @@ fn top_level_routes_render_via_ssr() {
 
     let catalog = render_route("/docs");
     assert!(
-        catalog.contains("196 / 196 live"),
+        catalog.contains("199 / 199 live"),
         "catalog missing live badge"
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
@@ -831,4 +831,42 @@ fn phase_11e_routes_source_explorer_and_search_aliases() {
             .any(|h| h.entry.name == "layout"),
         "alias `Grid` should include `layout` in top 3 hits"
     );
+}
+
+#[test]
+fn phase_11f_wave1_routes_and_search_aliases() {
+    let studio = render_route("/theme-studio");
+    for expected in [
+        "Theme Studio",
+        "Diagnostics",
+        "Generated CSS",
+        "Portable JSON",
+        r#"data-slot="theme-scope""#,
+    ] {
+        assert!(
+            studio.contains(expected),
+            "/theme-studio missing {expected}"
+        );
+    }
+
+    for (slug, marker) in [
+        ("toolbar", r#"data-slot="toolbar""#),
+        ("bottom-nav", r#"data-slot="bottom-nav""#),
+        ("hold-button", r#"data-slot="hold-button""#),
+    ] {
+        let html = render_route(&format!("/docs/{slug}"));
+        assert!(html.contains(marker), "/docs/{slug} missing {marker}");
+    }
+
+    for (query, target) in [
+        ("Toolbar", "toolbar"),
+        ("BottomNav", "bottom-nav"),
+        ("HoldButton", "hold-button"),
+    ] {
+        assert_eq!(
+            search_catalog(query).first().map(|h| h.entry.name),
+            Some(target),
+            "alias `{query}` should rank `{target}` first"
+        );
+    }
 }
