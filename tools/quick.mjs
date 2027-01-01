@@ -41,24 +41,35 @@ function targets() {
   const uiFeatures = new Map([...read("src/ui/mod.rs").matchAll(
     /#\[cfg\(feature = "(\w+)"\)\]\s+(?:pub(?:\(\w+\))? )?mod (\w+);/g,
   )].map(([, tier, name]) => [name, tier]));
-  for (const file of readdirSync(path.join(crate, "src"), { recursive: true }).sort()) {
-    if (!file.endsWith(".rs") || !/^\s*#\[test\]/m.test(read(`src/${file}`))) continue;
-    const parts = file.replace(/(?:\/mod)?\.rs$/, "").split("/");
-    const [area, component] = parts;
-    const tier = area === "ui" ? uiFeatures.get(component) : "primitives";
-    if (!tier) continue;
-    // Prefer the public component over a same-named private browser helper.
-    const names = [parts.at(-1)];
-    if (area === "ui") names.unshift(component);
-    else names.push(area);
-    for (const name of names) {
-      if (name === "ui") continue;
-      const module = parts.slice(0, parts.indexOf(name) + 1).join("::");
-      const previous = result.get(name);
-      if (previous?.lib && previous.lib.split("::").length <= module.split("::").length) continue;
-      const features = module === "motion::browser::float_layer" ? "effects" :
-        module === "motion::metrics" ? "primitives,morph-metrics" : tier;
-      result.set(name, { tier: features, ...previous, lib: module });
+  const crateDirs = readdirSync(path.join(repo, "crates"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("ariadyne-"))
+    .map((entry) => entry.name)
+    .sort();
+  for (const pkg of crateDirs) {
+    const srcRoot = path.join(repo, "crates", pkg, "src");
+    if (!existsSync(srcRoot)) continue;
+    for (const file of readdirSync(srcRoot, { recursive: true }).sort()) {
+      if (!file.endsWith(".rs") || !/^\s*#\[test\]/m.test(readFileSync(path.join(srcRoot, file), "utf8"))) continue;
+      const parts = file.replace(/(?:\/mod)?\.rs$/, "").split("/");
+      const [area, component] = parts;
+      const tier = pkg === "ariadyne-ui"
+        ? (area === "ui" ? uiFeatures.get(component) : "primitives")
+        : pkg === "ariadyne-foundation"
+          ? "primitives"
+          : pkg.replace(/^ariadyne-/, "");
+      if (!tier) continue;
+      // Prefer the public component over a same-named private browser helper.
+      const names = [parts.at(-1)];
+      if (area === "ui") names.unshift(component);
+      else names.push(area);
+      for (const name of names) {
+        if (name === "ui") continue;
+        const module = parts.slice(0, parts.indexOf(name) + 1).join("::");
+        const previous = result.get(name);
+        if (previous?.lib && previous.lib.split("::").length <= module.split("::").length) continue;
+        const features = module === "motion::metrics" ? "primitives,morph-metrics" : tier;
+        result.set(name, { tier: features, ...previous, lib: module, libPkg: pkg });
+      }
     }
   }
   return result;
@@ -89,7 +100,7 @@ if (args.includes("--list")) {
 const [raw, ...extra] = args.filter((arg) => arg !== "--no-wasm");
 const target = catalog.get(raw?.replaceAll("-", "_"));
 if (!target) fail(`Missing or unknown quick target '${raw ?? ""}'. Use --list.`);
-const { tier, test, group, lib } = target;
+const { tier, test, group, lib, libPkg } = target;
 console.log(`quick ${raw} [${tier}]`);
 const flags = ["--no-default-features", "--features", tier, "--locked"];
 const filters = [];
@@ -108,8 +119,13 @@ for (let i = 0; i < extra.length; i++) {
 }
 let total = 0;
 
-function native(kind, module) {
-  const command = ["test", "-p", "ariadyne-ui", ...flags, ...kind];
+function native(kind, module, pkg = "ariadyne-ui") {
+  const pkgFlags = pkg === "ariadyne-ui"
+    ? flags
+    : tier.includes("morph-metrics")
+      ? ["--features", "morph-metrics", "--locked"]
+      : ["--locked"];
+  const command = ["test", "-p", pkg, ...pkgFlags, ...kind];
   let selection = module ? [`${module}::`] : [];
   const grouped = group && kind[0] === "--test";
   if (grouped || filters.length) {
@@ -136,7 +152,7 @@ function native(kind, module) {
 }
 
 if (test) native(["--test", test], group);
-if (lib) native(["--lib"], lib);
+if (lib) native(["--lib"], lib, libPkg ?? "ariadyne-ui");
 if (!total) fail(`No native tests matched ${raw} ${filters.join(" ")}`, 1);
 if (!args.includes("--no-wasm")) {
   cargo(["check", "-p", "ariadyne-ui", "--target", "wasm32-unknown-unknown", "--target-dir", "target/wasm-check", ...flags]);

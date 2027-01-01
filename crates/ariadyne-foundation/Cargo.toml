@@ -1,0 +1,98 @@
+[package]
+name = "ariadyne-foundation"
+description = "Internal foundation crate for ariadyne-ui: theme engine, surface geometry, positioning, motion runtime, and shared control hooks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+morph-metrics = []
+
+[dependencies]
+dioxus = { workspace = true, features = ["lib"] }
+dioxus-primitives.workspace = true
+js-sys.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "AddEventListenerOptions",
+    "Blob",
+    "CanvasRenderingContext2d",
+    "Clipboard",
+    "ClipboardEvent",
+    "CompositionEvent",
+    "CssStyleDeclaration",
+    "DataTransfer",
+    "Document",
+    "DomRect",
+    "DomRectList",
+    "DomRectReadOnly",
+    "DomStringMap",
+    "DomTokenList",
+    "DragEvent",
+    "Element",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FocusEvent",
+    "FocusOptions",
+    "FontFaceSet",
+    "HtmlCanvasElement",
+    "HtmlCollection",
+    "HtmlDocument",
+    "HtmlElement",
+    "HtmlFormElement",
+    "HtmlHeadElement",
+    "HtmlImageElement",
+    "HtmlInputElement",
+    "HtmlLabelElement",
+    "HtmlTextAreaElement",
+    "ImageData",
+    "IntersectionObserver",
+    "IntersectionObserverEntry",
+    "IntersectionObserverInit",
+    "KeyboardEvent",
+    "KeyboardEventInit",
+    "MediaQueryList",
+    "MouseEvent",
+    "MutationObserver",
+    "MutationObserverInit",
+    "MutationRecord",
+    "Navigator",
+    "Node",
+    "NodeList",
+    "Performance",
+    "PointerEvent",
+    "Range",
+    "ResizeObserver",
+    "ResizeObserverEntry",
+    "ScrollBehavior",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
+    "ScrollToOptions",
+    "Selection",
+    "Storage",
+    "StorageEvent",
+    "SvgElement",
+    "SvgGeometryElement",
+    "SvgPathElement",
+    "SvgPoint",
+    "SvgTextContentElement",
+    "TextMetrics",
+    "VisibilityState",
+    "VisualViewport",
+    "WheelEvent",
+    "Window",
+] }
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

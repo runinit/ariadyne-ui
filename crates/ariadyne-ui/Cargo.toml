@@ -41,9 +41,10 @@ webgl = [
     "web-sys/WebglLoseContext",
 ]
 full = ["core", "overlays", "charts", "effects", "webgl"]
-morph-metrics = []
+morph-metrics = ["ariadyne-foundation/morph-metrics"]
 
 [dependencies]
+ariadyne-foundation.workspace = true
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
 js-sys.workspace = true

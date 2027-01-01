@@ -3,23 +3,20 @@
 //! Render [`AriadyneStyles`] once near the root, import common types from [`prelude`], use any
 //! component from [`ui`], or compose minimal-feature workflow shells from [`blocks`].
 
-mod attributes;
+pub(crate) use ariadyne_foundation::attributes;
 #[cfg(feature = "primitives")]
 pub mod blocks;
-mod controlled;
+pub(crate) use ariadyne_foundation::controlled;
 #[cfg(feature = "primitives")]
-mod form;
+pub(crate) use ariadyne_foundation::event_helpers;
 #[cfg(feature = "primitives")]
-mod id;
-pub mod motion;
-pub mod position;
+pub(crate) use ariadyne_foundation::form;
+#[cfg(feature = "primitives")]
+pub(crate) use ariadyne_foundation::id;
+pub use ariadyne_foundation::{AsChild, Controlled, Slot, motion, position, surface, theme};
 mod styles;
-pub mod surface;
-pub mod theme;
 pub mod ui;
 
-pub use attributes::{AsChild, Slot};
-pub use controlled::Controlled;
 pub use styles::AriadyneStyles;
 
 /// Common crate-level types, theme helpers, block module, and stylesheet component for quick imports.
