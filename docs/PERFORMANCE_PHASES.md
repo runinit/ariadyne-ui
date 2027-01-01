@@ -1,5 +1,15 @@
 # Performance and refactoring queue
 
+## Current release measurements
+
+Start with [the comparison to the handoff](#duplicate-readiness-since-the-original-handoff)
+and [the final checks](#final-verification). The latest wave improved
+[opening Menubar, Select and Combobox](#time-to-a-target-that-passes-hit-testing)
+and [selection in large groups](#isolate-selection-updates-in-tabs-and-choice-groups).
+[Duplicate readiness](#combined-menu-and-release-checks) was flat in this
+wave alone. The [next investigation](#next-investigations) is list registration
+and removal.
+
 ## Integration checkpoint · 2026-12-31
 
 Local main merged `fix/docs-one-off-parity` at `667901b4` after the build
@@ -1236,22 +1246,434 @@ and at the Pages path. The hosted CI and Pages results apply to `8fd41040`.
 These local checks used Chromium, including touch emulation. Physical phones
 remain untested.
 
+### Consolidate adjacent theme scopes
+
+`38327fac` lets a media query share an enclosing `@scope` when its rules
+all have the same scope. The [generator](../tools/css.py) leaves mixed
+queries, global rules, layers and containers in place. The full stylesheet
+went from 499 scopes to 218 and lost 18,590 source bytes, 633 at gzip -9.
+The primitive, overlay and organism bundles lost 9,567, 1,453 and 2,238
+source bytes respectively. The other three tiers were unchanged.
+
+An independent walk of generated CSS matched every ordered selector,
+declaration and enclosing condition, treating one scope around a media
+query as equivalent to the same scope inside it. It checked 5,687 full
+bundle entries and all six tiers. The browser comparison used the verified
+`803fcd3c` Wasm with the two generated stylesheets substituted at the same
+URL. Full CSS, primitives and primitives plus overlays were compared at
+1,280 and 390 px, light and dark, both motion settings, forced colors on and
+off. The first pass sampled different phases of transitions and morphing.
+With animations sampled at the same time, computed properties and both
+pseudo-elements agreed for all 24,544 node pairs across Calendar, an open
+Dropdown Menu and nested synthetic ThemeScope and Toast markup. The 24
+reduced-motion screenshots without forced colors were byte-identical.
+This comparison covers settled rendering and synthetic toast boundaries.
+It does not cover the whole animation or a real toast portal.
+
+#### Selector experiments
+
+One instrumented warm open recorded 109,177 selector attempts, 86,577
+involving `data-slot`, and 2,909 matches on both full stylesheets.
+Co-qualifying selected rules with an existing class at equal specificity
+dropped 499 attempts for two Select slots and 1,747 for eight slots across
+Select, Accordion and Table. Neither rewrite shipped. Some renderers can
+supply their own classes. An intentionally non-shippable diagnostic made
+rules for 289 unrelated slot names ineligible on this fixture. It cut
+attempts to 64,313 while retaining 2,909 matches. Attempt counts depend on
+browser version, instrumentation and trace boundaries.
+
+The separate reduced-motion timings alternated four stylesheets and
+repeated in reverse. Each had eight first and 40 warm opens at 1,280 × 900.
+All 192 opens hit Duplicate and all 32 final item clicks changed the status.
+Times in ms start at pointerdown. The range covers warm visit medians.
+
+| Readable CSS injected | First hit | Warm hit | Warm p95 | Warm worst | Range | Warm ARIA observer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 38.65 | 13.70 | 14.40 | 15.00 | 13.50–14.20 | 12.10 |
+| Shared scopes | 38.25 | 13.80 | 14.30 | 14.80 | 13.50–14.20 | 12.00 |
+| Eight slot types | 39.00 | 13.70 | 14.20 | 14.30 | 13.30–14.10 | 12.00 |
+| Inactive-slot diagnostic | 37.20 | 13.70 | 14.61 | 14.80 | 12.90–14.30 | 11.05 |
+
+The median successful hit was on the first callback in every variant.
+Earlier observer delivery in the diagnostic did not yield a repeatable
+warm hit improvement. Retain the scope change for its size saving.
+These measurements do not establish presentation time.
+
+### Reuse keyboard navigation and skip unused option sorting
+
+`bf47d660` removes Accordion's separate ownership scan and index arithmetic.
+[Accordion](../crates/ariadyne-ui/src/ui/accordion.rs) now uses the same
+[roving search](../crates/ariadyne-ui/src/ui/roving.rs) as the three groups.
+The search checks the current trigger's owner and the candidates it visits.
+It keeps Accordion's `data-disabled="false"` rule and still queries the
+live DOM. It can still walk the whole set for distant targets.
+
+In a reduced-motion comparison of `803fcd3c` and `d3277f94`, each build
+completed 420 correct moves. There were five visits per order, ten first
+and 200 warm samples per row and build. The larger fixture added 1,000
+plain matching buttons after the three real triggers. Arrow keys moved
+between the first two real triggers. These are keydown-to-focus times in
+ms. They measure a short move in a large DOM, not mounting 1,003 components.
+
+| Candidates | First median | Warm median | Warm p95 | Warm worst | Warm visit median range |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 1.90 → 2.00 | 0.30 → 0.30 | 0.60 → 0.50 | 0.80 → 0.60 | 0.20–0.50 → 0.25–0.40 |
+| 1,003 | 5.35 → 2.25 | 1.60 → 0.30 | 2.20 → 0.60 | 2.50 → 0.70 | 1.50–1.90 → 0.30–0.50 |
+
+Separate counters on the first move found one list query on each side.
+Owner checks fell from 1,003 to two in the large case and from three to
+two on the stock fixture. Both orders gave 1.60 → 0.30 ms at scale.
+
+The [Select](../crates/ariadyne-ui/src/ui/select.rs) key handler now sorts
+only for keys that consume the order. Shift followed by Control+x made
+21 option comparisons on the stock control and zero after the change.
+[Gallery tests](../tools/perf/test/releases.gallery.mjs) also exercise
+modified Space, nested triggers and disabled markers. In the two scratch
+builds below, a synthetic Shift keydown with 1,000 real options made 999
+comparisons before and zero after, twice in each case. Across 40 warm
+dispatches per build the median dropped from 2.30 ms to below clock
+resolution. At five options, four comparisons became zero and both warm
+medians were below clock resolution. This measures synchronous dispatch
+with focus retained and default behavior intact.
+
+### Isolate selection updates in Tabs and choice groups
+
+The shared navigation search addresses DOM traversal. A second experiment
+measured how long it takes the selected state to update after focus moves.
+Each trigger or option now subscribes to its own selected and current
+booleans together. Item value changes remain reactive. All affected memos
+can still run when the group changes. Equal results avoid rendering those
+items again. There is no new group controller or change to public props.
+
+The scratch gallery mounted 5 and 250 actual components in otherwise
+identical fixtures, with single-selection Toggle Group, automatic Tabs and
+horizontal Radio Group. The two builds used the original stylesheet and
+the same release settings. The second build also included the independent
+Select key change, tested on a different route. HTML and JS entry points
+resolved to Wasm `8a7d0df85af3` and `f4111ed49b8c`. Each build completed
+1,008 correct focus moves at reduced motion over four visits in each
+order, with 21 alternating arrows per visit. The metrics below are in ms
+from keydown to observing `aria-selected` or `aria-checked`. Each row had
+eight first and 160 warm observations per build. No compilers ran during
+timing.
+
+| Real items | First median | Warm median | Warm p95 | Warm worst | Warm visit median range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tabs, 5 | 3.50 → 3.65 | 1.30 → 1.40 | 1.80 → 1.90 | 2.30 → 2.50 | 1.30–1.50 → 1.20–1.60 |
+| Tabs, 250 | 8.95 → 7.15 | 5.40 → 3.90 | 6.50 → 5.30 | 7.60 → 7.50 | 5.25–5.70 → 3.75–4.75 |
+| Radio Group, 5 | 6.40 → 6.20 | 3.00 → 3.00 | 3.80 → 3.60 | 4.50 → 4.40 | 2.85–3.55 → 2.85–3.05 |
+| Radio Group, 250 | 12.05 → 8.55 | 7.85 → 5.50 | 9.10 → 6.50 | 10.40 → 7.90 | 7.60–8.75 → 5.40–5.80 |
+
+Both larger selection cases improved in both orders. Toggle Group arrows
+only move focus. For Enter, one activation per visit, selection medians
+were 2.35 → 2.35 ms at five items and 6.25 → 4.75 at 250. The latter p95
+was 6.53 → 5.63 and worst 6.60 → 5.80 over eight activations per build.
+Warm arrow-to-focus medians at 250 items were 0.60 → 0.60 for Tabs,
+1.30 → 1.40 for Radio Group and 0.80 → 0.70 for Toggle Group. These
+measurements do not establish faster focus or cheaper mounts.
+
+The first implementation left a stale checkmark in Color Swatch Picker
+when a controlled value changed owners. The existing test reproduced it
+ten times in isolation. The final version resolves the group's active
+selection during the parent render, before item memos consume it. The
+table uses the corrected build. The original swatch test and
+[new ownership checks](../crates/ariadyne-ui/tests/tiers/primitives/roving.rs)
+cover the single-render requirement. A gallery check also exercises
+multiple independent toggles.
+
+### Narrow mutation delivery for inactive motion
+
+`d3277f94` keeps one direct observer per morph host. When a host has no
+live outline, no explicit override and its category or motion is off,
+the observer watches only `data-morph`. The same observer expands its
+filter on activation. This keeps explicit overrides live even in shadow
+trees. A shared document observer would miss those trees.
+
+Separate instrumented gallery runs counted callbacks over three cycles.
+In normal and reduced motion respectively, inactive Dropdown Menu delivery
+fell from 96 and 12 callbacks to zero. Inactive Select delivery fell from
+105 and 18 to zero. Active Select delivery stayed at 19 callbacks in each
+profile. Table had none. The runs still allocated 27 host observers for
+Dropdown Menu and 17 for Select. This saves callback work, with no claim
+of a lower observer count or lower memory use.
+
+The checked-in menu test removes and restores an override and checks the
+actual SVG for a stroke width, a fill change and scrollable fallback.
+Additional Button and menu checks covered 38 states per build across
+both motion profiles, including live mode and category changes, edits
+while inactive, reopening and unmounting.
+
+### Prepare floating surfaces before opening the top layer
+
+`6cba7e56` extends the Dropdown Menu change to element-anchored portals.
+[Placement](../crates/ariadyne-ui/src/motion/browser/position.rs) can
+publish initial size variables when collision handling is enabled, the
+preferred side has at least as much padded room as its opposite, and
+the empty-panel calculation keeps the side, alignment and reference.
+Top and left transform origins wait for live panel dimensions. Point
+anchors, including context clicks, skip the early calculation. Every
+path still measures the live boxes after `showPopover()`. The other ten
+hook sites now follow the root menu's ordering for surface motion and
+positioning. Scroll locking and exit handling remain local to the
+components that need them.
+
+The `d3277f94` control and this build used the same CSS, toolchain and
+release flags. All 738 gallery inputs in each mirror matched its Git
+revision. Wasm changed from `501ac99dd302` to `93143b158b09` (+129 bytes
+raw, +104 gzip -9). A separate instrumented pass counted seven wrapper
+property changes after the start of `showPopover()` and before the second
+frame on Menubar, Select, Combobox, Popover, Hover Card and Tooltip.
+That became two on first and repeat opens. Dropdown Menu stayed at two.
+The other writes happen earlier. Combobox wrapper reads in that interval
+fell from three to one.
+
+#### Time to a target that passes hit testing
+
+Chromium at 1,280 × 900, reduced motion, four visits per order. Each
+row has eight first and 48 warm observations per build in ms. The clock
+starts at ArrowDown for Menubar and Select, and at pointerdown for
+Combobox and Popover. Each frame checks the center of the first option,
+New item or Done button. All 448 planned checks hit, with zero misses or
+unattempted opens. Escape closed each panel. This measures eligibility
+to receive a pointer event. It does not activate those items. The probe
+can flush layout.
+
+| Control | First median | Warm median | Warm p95 | Warm worst | Warm visit range | Warm, order A | Warm, order B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Menubar | 41.15 → 37.45 | 15.40 → 13.00 | 16.70 → 14.03 | 17.10 → 14.60 | 14.70–15.75 → 12.50–13.25 | 15.35 → 13.10 | 15.65 → 13.00 |
+| Select | 24.05 → 22.70 | 8.85 → 7.15 | 9.40 → 7.83 | 10.40 → 8.00 | 8.55–9.15 → 7.00–7.45 | 8.80 → 7.20 | 8.85 → 7.10 |
+| Combobox | 35.60 → 31.60 | 14.60 → 13.20 | 15.36 → 13.96 | 19.30 → 14.10 | 14.50–14.80 → 13.00–13.35 | 14.55 → 13.15 | 14.65 → 13.20 |
+| Popover | 15.95 → 15.75 | 14.50 → 14.50 | 15.26 → 15.17 | 15.40 → 15.30 | 13.90–14.80 → 14.00–14.95 | 14.55 → 14.45 | 14.50 → 14.70 |
+
+The first three improved in both orders. Popover was flat. The following
+warm medians separate observed expansion and the first two frame callbacks
+from hit testing. Neither callback measures presentation.
+
+| Control | Observed expansion ms | First callback ms | Second callback ms |
+| --- | ---: | ---: | ---: |
+| Menubar | 13.35 → 11.00 | 15.00 → 12.60 | 17.30 → 14.90 |
+| Select | 8.20 → 6.40 | 8.60 → 6.80 | 13.00 → 12.65 |
+| Combobox | 11.30 → 8.90 | 14.50 → 13.10 | 30.10 → 30.10 |
+| Popover | 3.10 → 3.00 | 14.40 → 14.50 | 31.00 → 31.00 |
+
+Geometry, focus, pointer targets, side, alignment and custom properties
+matched in 40 pairs at open, after moving and resizing, and after scrolling.
+The check allowed one pixel for numeric geometry and included both desktop
+and emulated mobile viewports. Twelve additional Popover pairs combined
+LTR and RTL, clipped same-origin frames, scaled triggers and custom
+width and height constraints, then changed the content while open.
+The [gallery test](../tools/perf/test/releases.gallery.mjs) moves and
+widens the trigger during opening and checks the flip and live width.
+Unit tests cover four sides, three alignments and both directions.
+These checks sample specific layouts and settled rendering. The timing
+comparison measures placement and hook ordering together.
+
+### Share the opening focus search across menus
+
+`04e3e9c8` gives Dropdown Menu, Context Menu and Menubar a lazy,
+double-ended [owned-item iterator](../crates/ariadyne-ui/src/ui/menu_shared.rs).
+A keyboard open stops at the first eligible item from the requested end.
+A pointer open that focuses Menubar itself can skip the item query.
+Directional navigation and typeahead still collect the full live list.
+Each caller keeps its existing disabled, hidden, viewport and fallback
+rules.
+
+Compared with `6cba7e56`, on both initial and repeat keyboard opens the
+stock Dropdown Menu went from seven owner checks and seven hidden reads
+to one each. Menubar's first and last actions went from five owner checks
+and ten disabled-attribute checks to one and two. Pointer opens went from
+five and ten to zero. The other panel-focus cases already skipped these
+checks. The browser can still enumerate every selector match. This is a
+reduction in DOM calls at a cost of 824 raw Wasm bytes and 504 gzip bytes.
+
+Tracking the opening action matters for focus restoration. Tests cover
+the panel and both edges of Menubar, entering and leaving a Context Menu
+submenu, and scrolling items into view. Separate probes inserted nested
+and disabled candidates at both ends and checked the selected element
+after opening.
+
+### Combined menu and release checks
+
+Matched `803fcd3c` against `04e3e9c8` before changing the release tools.
+Both used rustc 1.98.0, dx 0.7.12, the same release flags and no additional
+optimizer pass after dx. Each saved mirror matched all 738 tracked gallery
+inputs in Git. The gallery Wasm went from `d39aa8f1a66d` to `bd3b459ab880`,
+10,269,739 → 10,282,224 bytes raw and 3,158,102 → 3,160,420 at gzip
+level 9. Packaged CSS went from 769,623 → 752,969 bytes, or 111,094 →
+110,577 compressed. Combined Wasm and CSS grew 1,801 compressed bytes.
+
+The [readiness probe](../tools/perf/menu-readiness.mjs) alternated the
+builds and ran again with the starting order reversed. Per build there
+were 20 first and 100 warm reduced-motion opens, then ten first and 50
+warm normal-motion opens. All 180 hit Duplicate on the first frame
+callback. All 30 Duplicate clicks per build produced Duplicated. There
+were no missed or skipped actions. Times start at pointerdown, in ms.
+
+| Motion | First hit median | Warm hit median | Warm p95 | Warm worst | Warm visit median range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced | 38.70 → 39.05 | 13.50 → 13.30 | 14.51 → 14.41 | 14.90 → 15.20 | 13.00–14.00 → 12.90–14.40 |
+| Normal | 38.95 → 39.45 | 13.50 → 13.50 | 14.20 → 14.41 | 14.60 → 14.60 | 13.00–13.90 → 13.20–13.70 |
+
+| Motion and sample | ARIA observer | First frame callback | Second frame callback |
+| --- | ---: | ---: | ---: |
+| Reduced, first | 35.40 → 35.50 | 38.65 → 38.95 | 40.25 → 40.60 |
+| Reduced, warm | 12.00 → 11.75 | 13.40 → 13.20 | 29.80 → 29.85 |
+| Normal, first | 35.85 → 36.40 | 38.85 → 39.40 | 40.70 → 41.20 |
+| Normal, warm | 11.85 → 11.60 | 13.50 → 13.40 | 30.00 → 30.10 |
+
+The small differences overlap visit variation. There is no clear Duplicate
+latency gain. These probes can force layout and do not time screen
+presentation. The final four reduced-motion Dropdown Menu screenshots
+were byte-identical at 1,280 × 900 and 390 × 340 in light and dark themes.
+Geometry and Escape checks passed, as did the 18 separate cases for edge
+placement, transformed triggers and live updates.
+
+#### Pinned upstream comparison
+
+[Upstream probe](../tools/perf/upstream-accordion.mjs) against
+`81f1bc03`, assets `b06cf201d999`. Chromium 159, reduced motion,
+desktop 1,280 and emulated touch 390. Each cell shows ARIADYNE / upstream,
+in ms. Both sides completed all 105 actions in each of six cases.
+Dropdown Menu and Select measure pointerdown to observed expansion.
+Calendar measures click to observed state. The last column is the second
+frame callback after that mutation. Calendar changed state earlier but
+had a later second callback. These are distinct from the Duplicate test.
+
+| Component | First median | Warm median | Warm p95 | Warm worst | Warm visit range | Warm second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| dropdown-menu | 34.70 / 58.50 | 11.10 / 33.55 | 12.00 / 37.84 | 12.80 / 41.90 | 11.00–11.15 / 33.10–34.60 | 29.10 / 45.45 |
+| dropdown-menu-touch | 37.10 / 56.50 | 12.50 / 33.90 | 13.40 / 39.11 | 13.80 / 45.00 | 12.40–12.65 / 33.60–34.85 | 32.55 / 45.70 |
+| calendar | 2.50 / 8.10 | 1.80 / 5.40 | 2.20 / 6.50 | 2.30 / 7.00 | 1.75–1.90 / 5.30–5.55 | 26.70 / 23.40 |
+| calendar-touch | 2.70 / 8.20 | 1.70 / 5.30 | 2.30 / 6.20 | 2.50 / 6.60 | 1.65–1.70 / 5.15–5.35 | 27.80 / 24.60 |
+| select | 19.80 / 28.00 | 5.80 / 18.20 | 6.80 / 20.01 | 7.60 / 21.20 | 5.75–5.85 / 18.05–18.25 | 29.90 / 30.40 |
+| select-touch | 21.40 / 31.80 | 7.00 / 19.60 | 8.01 / 21.30 | 8.50 / 25.80 | 6.85–7.20 / 19.55–19.80 | 31.80 / 31.50 |
+
+### Keep release Wasm compatible with browsers
+
+The [release builder](../tools/docs-build.mjs) already runs Binaryen
+when available. An additional packaging experiment on the combined
+gallery exposed a startup failure with Binaryen 134. The previous
+`-Oz --all-features` produced `33abd45916af`. Chromium 159 rejected its
+compact imports before the first component mounted. A second run serving
+the optimized file directly reproduced the failure. Node 26.15.1 also
+returned false for `WebAssembly.validate` on those bytes. This reproduces
+a local version-specific failure. It does not establish an outage on
+the deployed site.
+
+`8d6055fa` shares `-Oz` between the builder and
+[consumer budgets](../tools/wasm-budget.mjs), preserving the module's
+target features. On the identical `bd3b459ab880` input, all three
+outputs below loaded and passed a Duplicate click, Select typeahead
+and Accordion keyboard focus. Each browser response was checked against
+the expected Wasm hash. Sizes use Node gzip level 9 throughout.
+
+| Pass after dx | Wasm SHA-256 prefix | Raw bytes | Gzip bytes |
+| --- | --- | ---: | ---: |
+| None | `bd3b459ab880` | 10,282,224 | 3,160,420 |
+| Binaryen 117 | `4725a8f9ebab` | 9,049,659 | 3,120,703 |
+| Binaryen 129 | `ee2fbdc6da86` | 9,043,467 | 3,118,956 |
+| Binaryen 134 | `a206b69797cc` | 9,040,054 | 3,117,315 |
+
+The builder with `--require-wasm-opt` and Binaryen 134 rejected the
+old input digest, produced the same `a206b69797cc` output and passed
+all 49 gallery tests. Packing and optimization took 12.76 s. A second
+build reused the verified artifact in 0.08 s. The pass saved 1,242,170
+raw bytes and 43,105 compressed bytes. The comparison is for size and
+compatibility, with no startup timing claim. The three minimal consumers
+were checked in dry-run mode only. The local CLI still warns about
+dx 0.7.12 versus Dioxus 0.7.10. CI derives its CLI version from
+`Cargo.lock`. The local toolchain stayed fixed for the comparisons.
+
+#### Duplicate readiness since the original handoff
+
+A final comparison isolates the cumulative result from the smaller
+increment above. Both sides ran without a second optimizer pass.
+The preserved `30c1ca3d` gallery (`d1a22621669b`) and the final
+`4fd8468c` gallery (`09442299face`) used the same toolchain, feature
+selection and release profile. The local copy of the readiness probe
+selected each revision's provenance reader for the two different
+manifest versions. All 737 original and 738 final inputs matched Git.
+The original release remained untouched. Rebuilding the optimized
+candidate restored the same `7b4c7f0186a4` Wasm hash.
+
+The same two visit orders, profiles, counts and hit criteria apply.
+These are new paired timings of both binaries on the same machine.
+The older 18.70 ms warm figure was recorded in a different session.
+The following differences include earlier waves already pushed to main.
+
+| Motion | First hit median | Warm hit median | Warm p95 | Warm worst | Warm visit median range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced | 50.50 → 38.30 | 20.50 → 13.40 | 23.20 → 14.31 | 26.20 → 15.30 | 19.20–21.80 → 13.10–14.30 |
+| Normal | 48.05 → 39.65 | 17.10 → 13.60 | 19.07 → 14.46 | 23.00 → 17.60 | 16.70–18.40 → 13.30–14.20 |
+
+| Motion and sample | ARIA observer | First frame callback | Second frame callback |
+| --- | ---: | ---: | ---: |
+| Reduced, first | 43.15 → 34.55 | 50.45 → 38.20 | 52.40 → 39.85 |
+| Reduced, warm | 17.90 → 11.60 | 20.40 → 13.30 | 30.00 → 29.95 |
+| Normal, first | 41.35 → 36.45 | 47.90 → 39.55 | 50.20 → 41.50 |
+| Normal, warm | 14.50 → 11.05 | 17.05 → 13.50 | 30.20 → 30.20 |
+
+Both builds hit Duplicate on all 180 opens in the first frame callback
+and completed 30 verified clicks. There were no missed expansions,
+missed hits or unattempted opens. The warm hit median fell about 35%
+with reduced motion and 20% with normal motion. The second callback
+was essentially unchanged. This is a gain in measured hit readiness.
+The probes cannot establish when a display presented the item.
+
+#### Final verification
+
+The first full pass stopped on a Clippy warning about nested conditions.
+`4fd8468c` combined the submenu guards. The final optimized gallery was
+`7b4c7f0186a4`, 9,040,068 bytes or 3,117,314 compressed. The changed
+binary went through the full release suite.
+
+* `just mirror just verify-local` passed in 10m39s with two Cargo jobs.
+  This included 1,436 workspace tests, 14 feature checks, 101 snippet
+  cases, 957 distinct Code tab samples on 195 pages, 58 smoke checks and
+  five Select tests. The existing export test runs separately for Code
+  tabs and the Field doctest is still ignored.
+* With Binaryen 134 on PATH, `just mirror just verify --profile=release`
+  passed all ten stages in 15m20s. There were 151 functional docs tests,
+  43 performance tests, 49 gallery tests, eight hydration tests and 58
+  smoke checks each at root and under the Pages base path. No browser
+  tests were skipped. All 738 inputs matched the final code revision.
+* Hosted CI and Pages passed on the earlier push `8fd41040`. This local
+  run used Chromium, including touch emulation. Physical phones and hosted
+  checks on these newer commits remain untested.
+
 #### Next investigations
 
-**Next runtime target** is the remaining cost of mounting large lists.
-Separate registration scans from option rendering, style and layout before
-changing storage. Test an unnamed Select alongside the named version.
-A bare Shift also did 999 DOM comparisons on the 1,000-item fixture.
-Measure the cost of ignored keys separately. Preserve live order after
-rearrangement, disabled items, focus, labels and native submission.
+**Next runtime target** is the remaining cost of mounting and removing
+large lists. Compare grouped Command and Combobox lists with 100, 500
+and 1,000 items, empty and active search, and both named and unnamed
+Select. Count registry comparisons, filter evaluations and item renders
+separately from style and layout. Both
+[Combobox](../crates/ariadyne-ui/src/ui/combobox.rs) and
+[Command](../crates/ariadyne-ui/src/ui/command.rs) scan for an existing ID
+on registration and retain the other entries on removal. Repeating this
+for every item is quadratic in comparisons. The cost in ms is unknown.
+Both already index filtered visibility and order. A shared registry would
+have to preserve group scoring, equal-score reorder, duplicate values,
+changing IDs, focus, disabled state and Select's live native option order.
 
-Further source review found these candidates for measurement. Their
-impact remains unverified.
+The observer review found different requirements across components.
+[Agent State](../crates/ariadyne-ui/src/ui/agent_state.rs) needs a 40 px
+root margin. Table and Command observe different targets. Replacing
+their constructors with a shared wrapper would still install the
+observers. Measure how often
+[Message Scroller](../crates/ariadyne-ui/src/ui/message_scroller.rs)
+disconnects and observes every child again during streaming. Count the
+hover media listeners across multiple Shape Scene and Sculpture Renderer
+instances before introducing a pool.
 
-* Count registration lookups and filter evaluations in
-  [Combobox](../crates/ariadyne-ui/src/ui/combobox.rs) as list size grows.
-  Check [Command](../crates/ariadyne-ui/src/ui/command.rs) after reordering
-  keyed items without remounting, including equal-score search results.
+The generated icon module contains 1,722 constants. Several sampled names
+were absent from the release Wasm. Source size alone cannot establish the
+transfer cost. Compare a single-icon consumer with one using the complete
+catalog before changing features. Isolate the cost of the large composition,
+activity and milestone templates in similarly small consumers.
+
+Other candidates remain unmeasured.
+
 * Count predicate calls when [DataTable](../crates/ariadyne-ui/src/ui/data_table.rs)
   updates rows with an active filter. Compare the cost of recomputing the
   active filter with the memory cost of retaining per-filter indices.
