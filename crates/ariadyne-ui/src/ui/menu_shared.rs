@@ -610,6 +610,22 @@ pub(crate) fn use_menu_surface_motion(
     })
 }
 
+/// Mount motion before registering the panel for focus and outside-click handling.
+pub(super) fn use_menu_mounts(
+    mut wrapper: Signal<Option<HtmlElement>>,
+    surface_mount: Callback<MountedEvent>,
+    mut register: impl FnMut(Option<HtmlElement>) + 'static,
+) -> (Callback<MountedEvent>, Callback<MountedEvent>) {
+    let on_wrapper = use_callback(move |event: MountedEvent| {
+        wrapper.set(mounted_html_element(&event));
+    });
+    let on_content = use_callback(move |event: MountedEvent| {
+        surface_mount.call(event.clone());
+        register(mounted_html_element(&event));
+    });
+    (on_wrapper, on_content)
+}
+
 /// Fires `on_open` once on each rising edge of `open()` once `content_el()` is mounted.
 pub(crate) fn use_menu_open_focus(
     open: Memo<bool>,

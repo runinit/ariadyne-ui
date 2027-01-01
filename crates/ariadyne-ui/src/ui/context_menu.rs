@@ -39,9 +39,9 @@ use super::{
         key_event_owned_by, menu_overlay_layer_config, mounted_html_element, render_menu_group,
         render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
         render_menu_separator, render_menu_shortcut, roving_index, state_str, sub_preferred_side,
-        toggle_checkbox_state, typeahead_match as shared_typeahead_match, use_menu_open_focus,
-        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
-        use_window_pointerdown_capture,
+        toggle_checkbox_state, typeahead_match as shared_typeahead_match, use_menu_mounts,
+        use_menu_open_focus, use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion,
+        use_menu_uid, use_window_pointerdown_capture,
     },
 };
 use crate::{Controlled, controlled::use_controlled_state};
@@ -711,7 +711,7 @@ fn ContextMenuContentInner(
     let open_signal: ReadSignal<bool> = root.open.into();
     let modal_open = use_memo(move || root.modal && (root.open)());
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     use_modal_pointer_shield(modal_open.into(), portal, content_el.into());
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
@@ -780,17 +780,13 @@ fn ContextMenuContentInner(
         hide_when_detached,
     );
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(ref el) = el {
-            register_menu_content(root.menu_contents, el);
-        }
-        content_el.set(el);
-    });
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(ref el) = el {
+                register_menu_content(root.menu_contents, el);
+            }
+            content_el.set(el);
+        });
 
     use_menu_open_focus(root.open, content_el, move |content| {
         let active = dom::document().and_then(|d| d.active_element());
@@ -1768,7 +1764,7 @@ fn ContextMenuSubContentInner(
     let open_signal: ReadSignal<bool> = sub.open.into();
     let side = sub_preferred_side((root.dir)() == Direction::Rtl);
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     let open_sub_id = use_signal(|| None::<usize>);
     let search = use_signal(String::new);
@@ -1815,18 +1811,14 @@ fn ContextMenuSubContentInner(
         hide_when_detached,
     );
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(ref el) = el {
-            register_menu_content(root.menu_contents, el);
-        }
-        content_el.set(el.clone());
-        sub.content.set(el);
-    });
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(ref el) = el {
+                register_menu_content(root.menu_contents, el);
+            }
+            content_el.set(el.clone());
+            sub.content.set(el);
+        });
 
     use_menu_open_focus(sub.open, content_el, move |content| {
         if *sub.opened_by_keyboard.peek() {

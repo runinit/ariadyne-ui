@@ -38,8 +38,9 @@ use super::{
         item_variant_class, menu_overlay_layer_config, mounted_html_element, render_menu_group,
         render_menu_item_indicator, render_menu_label, render_menu_popper_shell_with_surface,
         render_menu_separator, render_menu_shortcut, render_slot_div, resolve_item_identity,
-        roving_index, state_str, sub_preferred_side, use_menu_open_focus, use_menu_prefixed_id,
-        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
+        roving_index, state_str, sub_preferred_side, use_menu_mounts, use_menu_open_focus,
+        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
+        use_window_pointerdown_capture,
     },
 };
 use crate::{Controlled, controlled::use_controlled_state};
@@ -802,7 +803,7 @@ fn DropdownMenuContentInner(
     let is_open = (root_ctx.open)();
     let open_signal: ReadSignal<bool> = root_ctx.open.into();
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     let highlighted_id = use_signal(|| None::<usize>);
     let text_values = use_signal(Vec::<(usize, HtmlElement, String)>::new);
@@ -866,17 +867,13 @@ fn DropdownMenuContentInner(
     use_modal_pointer_shield(body_pe_active.into(), portal, content_el.into());
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(ref html_el) = el {
-            register_menu_content(root_ctx, 0, html_el.clone());
-        }
-        content_el.set(el);
-    });
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(ref html_el) = el {
+                register_menu_content(root_ctx, 0, html_el.clone());
+            }
+            content_el.set(el);
+        });
 
     use_drop(move || {
         unregister_menu_content(root_ctx, 0);
@@ -1453,7 +1450,7 @@ fn SubContentInner(
     let is_open = (sub_ctx.open)();
     let open_signal: ReadSignal<bool> = sub_ctx.open.into();
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     let highlighted_id = use_signal(|| None::<usize>);
     let text_values = use_signal(Vec::<(usize, HtmlElement, String)>::new);
@@ -1508,18 +1505,14 @@ fn SubContentInner(
         hide_when_detached,
     );
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(ref html_el) = el {
-            register_menu_content(root_ctx, portal_id, html_el.clone());
-        }
-        sub_ctx.content.set(el.clone());
-        content_el.set(el);
-    });
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(ref html_el) = el {
+                register_menu_content(root_ctx, portal_id, html_el.clone());
+            }
+            sub_ctx.content.set(el.clone());
+            content_el.set(el);
+        });
 
     use_drop(move || {
         unregister_menu_content(root_ctx, portal_id);

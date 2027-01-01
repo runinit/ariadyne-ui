@@ -31,12 +31,13 @@ use super::{
         active_item_index, aria_checked_str, checked_state_str, direct_owned_elements,
         focus_menu_item_in_viewport, is_el_disabled, is_key_default_prevented,
         is_mouse_default_prevented, is_self_key_event, item_variant_class,
-        menu_overlay_layer_config, mounted_html_element, next_enabled_index, render_menu_group,
+        menu_overlay_layer_config, next_enabled_index, render_menu_group,
         render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
         render_menu_separator, render_menu_shortcut, render_slot_div, resolve_item_identity,
         state_str, sub_preferred_side, toggle_checkbox_state,
-        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_prefixed_id,
-        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
+        typeahead_match as shared_typeahead_match, use_menu_mounts, use_menu_open_focus,
+        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
+        use_window_pointerdown_capture,
     },
 };
 use crate::{Controlled, controlled::use_controlled_state};
@@ -223,6 +224,15 @@ fn classify_sub_outside_pointer(
         OutsideAction::SwitchTrigger
     } else {
         OutsideAction::CloseAll
+    }
+}
+
+fn register_panel(mut bar: MenubarContext, id: usize, parent: Option<usize>, el: &HtmlElement) {
+    let mut panels = bar.open_panels.write();
+    if let Some(existing) = panels.iter_mut().find(|(panel, _, _)| *panel == id) {
+        existing.2 = el.clone();
+    } else {
+        panels.push((id, parent, el.clone()));
     }
 }
 
@@ -1007,7 +1017,7 @@ fn MenubarContentInner(
     let is_open = (menu_ctx.is_open)();
     let open_signal: ReadSignal<bool> = menu_ctx.is_open.into();
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     let highlighted_id = use_signal(|| None::<usize>);
     let active_sub_id = use_signal(|| None::<usize>);
@@ -1053,22 +1063,13 @@ fn MenubarContentInner(
     );
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(el) = el.as_ref() {
-            let mut panels = bar_ctx.open_panels.write();
-            if let Some(existing) = panels.iter_mut().find(|(id, _, _)| *id == panel_id) {
-                existing.2 = el.clone();
-            } else {
-                panels.push((panel_id, None, el.clone()));
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(el) = el.as_ref() {
+                register_panel(bar_ctx, panel_id, None, el);
             }
-        }
-        content_el.set(el);
-    });
+            content_el.set(el);
+        });
     use_drop(move || {
         let _ = bar_ctx
             .open_panels
@@ -1562,7 +1563,7 @@ fn MenubarSubContentInner(
     let open_signal: ReadSignal<bool> = sub_ctx.open.into();
     let preferred_side = sub_preferred_side((bar_ctx.dir)() == Direction::Rtl);
 
-    let mut wrapper_el = use_signal(|| None::<HtmlElement>);
+    let wrapper_el = use_signal(|| None::<HtmlElement>);
     let mut content_el = use_signal(|| None::<HtmlElement>);
     let highlighted_id = use_signal(|| None::<usize>);
     let active_sub_id = use_signal(|| None::<usize>);
@@ -1608,23 +1609,14 @@ fn MenubarSubContentInner(
     );
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
 
-    let on_wrapper_mount = use_callback(move |event: MountedEvent| {
-        wrapper_el.set(mounted_html_element(&event));
-    });
-    let on_content_mount = use_callback(move |event: MountedEvent| {
-        surface_mount.call(event.clone());
-        let el = mounted_html_element(&event);
-        if let Some(el) = el.as_ref() {
-            let mut panels = bar_ctx.open_panels.write();
-            if let Some(existing) = panels.iter_mut().find(|(id, _, _)| *id == panel_id) {
-                existing.2 = el.clone();
-            } else {
-                panels.push((panel_id, parent_panel_id, el.clone()));
+    let (on_wrapper_mount, on_content_mount) =
+        use_menu_mounts(wrapper_el, surface_mount, move |el| {
+            if let Some(el) = el.as_ref() {
+                register_panel(bar_ctx, panel_id, parent_panel_id, el);
             }
-        }
-        sub_ctx.content_el.set(el.clone());
-        content_el.set(el);
-    });
+            sub_ctx.content_el.set(el.clone());
+            content_el.set(el);
+        });
     use_drop(move || {
         let _ = bar_ctx
             .open_panels
