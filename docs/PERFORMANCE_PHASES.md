@@ -2120,6 +2120,30 @@ Local verification passed:
 Release/Pages builds (`just verify`), hosted CI, release Wasm benchmarks, and
 physical-device checks remain separate unrun verifications.
 
+#### Large-list recalc, cold-load CSS, and internal subcrate split (`8baba9fe..3ea7dba3`)
+
+Three remaining gaps from the `a145ffb8` checkpoint were addressed incrementally on `main` without breaking public APIs, accessibility contracts, or visual parity:
+
+* **Gap 1 — Large-list style recalculation (1,000 items):**
+  * Attribution probes established that stripping 289 unrelated `[data-slot]` rules produced 0% speedup (`829.5 → 854.0 ms` Command, `623.4 → 623.9 ms` Combobox, `721.8 → 723.5 ms` Select), so `[data-slot]` selector rewrites were dropped. `contain: layout style` alone also gave 0% gain.
+  * Landed four targeted changes: removed dead `--cmdk-list-height` `ResizeObserver` (`b71730ba`), skipped settled inherited `--command-results-opacity` writes (`f8b0f649`), short-circuited redundant initial `ShapeMorph` path queries and `d` rewrites (`cf315a68`), and added `content-visibility: auto; contain-intrinsic-block-size: auto <46|44|64>px` in Command, Combobox, and Select (`e24a1690`).
+  * Combined 1,000-item Chromium measurements (both reduced and normal motion, `End` landing on `Item 999`/`Option 999`):
+    * Command: wall `1,540 → 788.9 ms` (−48.8%), `RecalcStyle` `829.5 → 99.5 ms` (−88.0%)
+    * Combobox: wall `1,003.7 → 453.7 ms` (−54.8%), `RecalcStyle` `623.4 → 87.4 ms` (−86.0%)
+    * Select: wall `1,081.5 → 568.1 ms` (−47.5%), `RecalcStyle` `721.8 → 190.1 ms` (−73.7%)
+* **Gap 2 — Cold startup, shared CSS, and minimal-consumer bundle weight:**
+  * Minimal-consumer release DCE probes proved fat LTO already dead-strips unused icons (`primitives-icon` +19.3 KB gz9 vs `icons::ALL` +143.2 KB gz9), so icon feature-splitting was dropped.
+  * Moved `DOCS_CSS` to `#[used] static` with `.with_static_head(true)`, switched `apps/docs` to `features = ["full"]` so host and `embed/index.html` share one static-head `ariadyne-*.css`, and added `--host` ordering in `tools/order_embed_css.py` (`bfa5b7a1`): docs host Wasm stayed flat (`7,204,418 → 7,189,315` raw B, +10 B gz9), cold unique stylesheets dropped `5 → 2` on `/docs/button` and `7 → 3` on embedded routes, and desktop cold CLS fell to `0.0002–0.0009`. Passed `embed_startup.test.mjs`, `embed_layout_shift.test.mjs` (65/65), and `overlay_regressions.test.mjs` (18/18).
+  * Expanded `tools/wasm-budget.mjs` (`primitives-icon`, `organisms-composition`, per-file CSS, `--twiggy`) and added desktop `buffered: true` cold CLS and shared-CSS assertions (`03236a0a`).
+* **Gap 3 — Compile latency (Tier 0 wins + 7 acyclic internal subcrates):**
+  * Tier 0 wins: `test = false` on zero-test gallery binaries (`8baba9fe`), `OnceLock`-cached runtime `full_css()` replacing 6 `include_str!("../../../assets/ariadyne.css")` sites (`96f38913`), moved `FieldControl` doc snippet to `tests/doc_snippets.rs` with `[lib] doctest = false` (`c9d882a2`, unchanged `native-test` `16.750 → 7.966 s`), and `[profile.dev.package."*"] debug = 0` (`0dbe2d0e`).
+  * Extracted seven feature-free internal tier crates behind the unchanged 233-LOC `ariadyne-ui` facade (`bb7763c5`, `81896787`, `b2c163a8`, `c83dfd9b`, `bed12f46`, `bce22113`, `8d71c611`, `2f5d50e9`): `ariadyne-foundation`, `ariadyne-primitives`, `ariadyne-organisms`, `ariadyne-overlays`, `ariadyne-effects`, `ariadyne-charts`, `ariadyne-webgl`. Added `[lib] doc = false` on the 7 internal crates (`3ea7dba3`) so `cargo doc --workspace` documents the complete inlined public API through `ariadyne-ui` once instead of eight times.
+  * Matched post-split edit timings at `3ea7dba3` vs pre-split `1f230cbf` baseline (`just check` ~152 s, `just check-features` ~103 s, combined ~255 s):
+    * Shared `button.rs` body edit: `just check` **111.09 s** (`wasm-clippy` 23.73 s, `native-clippy` 24.15 s, `native-test` 31.81 s, `native-doc` 53.16 s) + `just check-features` **40.28 s** (−60.9%) → **151.36 s** combined (−40.6%).
+    * Leaf-tier `bar_chart.rs` body edit: `just check` **74.89 s** (`wasm-clippy` 10.61 s, `native-clippy` 10.87 s, `native-test` 18.59 s, `native-doc` 43.53 s) + `just check-features` **2.98 s** (−97.1%) → **77.87 s** combined (−69.5%).
+  * Final post-split gates at `3ea7dba3`: `just check`, `just doc`, `just check-features` (14 native + wasm32 feature tiers), `build_provenance.test.mjs` (58/58), `ARIADYNE_WORKSPACE_EXPORT=1 just check-snippets` (957 Code tab samples across 195 pages + 5 snippet tiers), and `just wasm-budget --json` (5 release minimal consumers, pre-`wasm-opt`: `primitives-minimal` 327,266 gz9 Wasm / 67,571 gz9 CSS, `primitives-icon` 342,692 gz9, `core-minimal` 325,407 gz9, `organisms-composition` 551,533 gz9, `primitives-blocks-login` 386,510 gz9).
+  * Unrun checks remaining open: hosted CI, Pages deployment, Playwright Firefox (patched binary not installed locally), and physical Android device run (Samsung Galaxy S24 Ultra detected on wireless ADB; deferred until requested).
+
 ### Verify the changed UI and measure startup
 
 Compare the combined dev stylesheet against release on desktop and mobile,
