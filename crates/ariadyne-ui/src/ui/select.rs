@@ -37,12 +37,13 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, Node};
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{
-    dom::{self, StyleExt},
+    dom::{self, ElementExt, StyleExt},
     timer,
 };
 #[cfg(target_arch = "wasm32")]
@@ -101,9 +102,9 @@ struct SelectContext {
     pointer: Signal<bool>,
     trigger_width: CopyValue<i32>,
     trigger_el: Signal<Option<HtmlElement>>,
-    labels: Signal<Vec<(String, String)>>,
+    labels: Signal<HashMap<String, String>>,
     options: Signal<Vec<OptionMeta>>,
-    items: Signal<Vec<ItemEntry>>,
+    items: Signal<BTreeMap<usize, ItemEntry>>,
     highlighted: Signal<Option<String>>,
     open_edge: Signal<OpenEdge>,
     interacted_outside: Signal<bool>,
@@ -178,11 +179,11 @@ fn menu_adornment(value: ItemAdornmentValue) -> ItemAdornmentValue {
 }
 
 /// Resolves the display label for `value` from registered items, falling back to `value`.
-fn display_value_text(value: &str, labels: &[(String, String)]) -> String {
+fn display_value_text(value: &str, labels: &HashMap<String, String>) -> String {
     labels
-        .iter()
-        .find(|(k, label)| k == value && !label.is_empty())
-        .map(|(_, label)| label.clone())
+        .get(value)
+        .filter(|label| !label.is_empty())
+        .cloned()
         .unwrap_or_else(|| value.to_string())
 }
 
@@ -285,42 +286,96 @@ fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
 }
 
-fn register_label(mut labels: Signal<Vec<(String, String)>>, value: &str, label: &str) {
+fn register_label(mut labels: Signal<HashMap<String, String>>, value: &str, label: &str) {
     let label = label.trim();
-    if label.is_empty() {
+    if label.is_empty() || labels.peek().get(value).is_some_and(|old| old == label) {
         return;
     }
-    let position = {
-        let list = labels.peek();
-        let position = list.iter().position(|(k, _)| k == value);
-        if position.is_some_and(|i| list[i].1 == label) {
-            return;
-        }
-        position
-    };
-    let mut list = labels.write();
-    if let Some(i) = position {
-        list[i].1 = label.to_string();
-    } else {
-        list.push((value.to_string(), label.to_string()));
-    }
+    labels.write().insert(value.to_string(), label.to_string());
 }
 
-fn sync_options_from_items(mut sorted: Vec<ItemEntry>, mut options: Signal<Vec<OptionMeta>>) {
+fn mounted_items(items: &BTreeMap<usize, ItemEntry>) -> Vec<ItemEntry> {
+    let mut seen = HashSet::new();
+    let mut unique = Vec::new();
+    for item in items.values().rev() {
+        if seen.insert(item.value.as_str()) {
+            unique.push(item.clone());
+        }
+    }
+    unique.reverse();
+    unique
+}
+
+fn option_metadata(mut sorted: Vec<ItemEntry>) -> Vec<OptionMeta> {
     if BROWSER {
         sort_items_by_dom_order(&mut sorted);
     }
-    let next: Vec<OptionMeta> = sorted
+    sorted
         .into_iter()
         .map(|i| OptionMeta {
             value: i.value,
             label: i.label,
             disabled: i.disabled,
         })
-        .collect();
+        .collect()
+}
+
+fn sync_options_from_items(sorted: Vec<ItemEntry>, mut options: Signal<Vec<OptionMeta>>) {
+    let next = option_metadata(sorted);
     if *options.peek() != next {
         options.set(next);
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn queue_options_sync(ctx: SelectContext, mut queued: CopyValue<bool>) {
+    let Some(window) = dom::window() else {
+        return;
+    };
+    if queued.replace(true) {
+        return;
+    }
+    let callback = wasm_bindgen::closure::Closure::once_into_js(move || {
+        let Ok(mut pending) = queued.try_write() else {
+            return;
+        };
+        *pending = false;
+        let Ok(items) = ctx.items.try_read() else {
+            return;
+        };
+        if !items.is_empty() {
+            sync_options_from_items(mounted_items(&items), ctx.options);
+        }
+    });
+    window.queue_microtask(callback.unchecked_ref());
+}
+
+#[cfg(target_arch = "wasm32")]
+fn select_items_moved(records: &[web_sys::MutationRecord]) -> bool {
+    for record in records {
+        let nodes = record.removed_nodes();
+        for index in 0..nodes.length() {
+            let Some(node) = nodes.item(index) else {
+                continue;
+            };
+            if !node.is_connected() {
+                continue;
+            }
+            let Some(element) = node.dyn_ref::<web_sys::Element>() else {
+                continue;
+            };
+            if element.is(r#"[data-slot="select-item"]"#)
+                || element
+                    .query_selector(r#"[data-slot="select-item"]"#)
+                    .ok()
+                    .flatten()
+                    .is_some()
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn sort_items_by_dom_order(items: &mut [ItemEntry]) {
@@ -341,8 +396,8 @@ fn sort_items_by_dom_order(items: &mut [ItemEntry]) {
     });
 }
 
-fn sorted_items(items_sig: Signal<Vec<ItemEntry>>) -> Vec<ItemEntry> {
-    let mut list = items_sig.peek().clone();
+fn sorted_items(items_sig: Signal<BTreeMap<usize, ItemEntry>>) -> Vec<ItemEntry> {
+    let mut list = mounted_items(&items_sig.peek());
     if BROWSER {
         sort_items_by_dom_order(&mut list);
     }
@@ -413,7 +468,7 @@ fn focus_initial_select_item(
     if auto_focused.try_read().is_ok_and(|v| *v) || !ctx.open.try_read().is_ok_and(|v| *v) {
         return;
     }
-    let Ok(mut sorted) = ctx.items.try_read().map(|v| v.clone()) else {
+    let Ok(mut sorted) = ctx.items.try_read().map(|v| mounted_items(&v)) else {
         return;
     };
     if sorted.is_empty() {
@@ -574,10 +629,21 @@ fn is_keyboard_interaction_key(event: &KeyboardEvent) -> bool {
 fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
     let key = event.key();
     let current_index = |items: &[ItemEntry]| {
-        ctx.highlighted
-            .peek()
-            .as_deref()
-            .and_then(|val| items.iter().position(|item| item.value == val))
+        let highlighted = ctx.highlighted.peek();
+        let value = highlighted.as_ref()?;
+        let index = items.iter().position(|item| &item.value == value);
+        // The highlighted item may have unmounted before focus moved to a surviving option.
+        #[cfg(target_arch = "wasm32")]
+        if index.is_none() {
+            let active = dom::document()?
+                .active_element()?
+                .dyn_into::<HtmlElement>()
+                .ok()?;
+            return items
+                .iter()
+                .position(|item| item.el.as_ref() == Some(&active));
+        }
+        index
     };
     let commit = || {
         event.prevent_default();
@@ -687,9 +753,15 @@ pub fn Select(
     let pointer = use_signal(|| false);
     let trigger_width = use_hook(|| CopyValue::new(0i32));
     let trigger_el = use_signal(|| None::<HtmlElement>);
-    let labels = use_signal(Vec::<(String, String)>::new);
+    let labels = use_signal(HashMap::<String, String>::new);
     let options = use_signal(Vec::<OptionMeta>::new);
-    let items = use_signal(Vec::<ItemEntry>::new);
+    let items = use_signal(BTreeMap::<usize, ItemEntry>::new);
+    // Cache labels across closes, with the same last-mounted winner as navigation and forms.
+    use_effect(move || {
+        for item in items.read().values() {
+            register_label(labels, &item.value, &item.label);
+        }
+    });
     let highlighted = use_signal(|| None::<String>);
     let open_edge = use_signal(|| OpenEdge::SelectedOrFirst);
     let interacted_outside = use_signal(|| false);
@@ -1336,31 +1408,37 @@ fn SelectContentInner(
     let mut auto_focus_timer = use_hook(|| CopyValue::new(None::<AutoFocusTimerHolder>));
     // Mounted items register one at a time. Sort and publish the final list once per batch.
     #[cfg(target_arch = "wasm32")]
-    let mut options_queued = use_hook(|| CopyValue::new(false));
+    let options_queued = use_hook(|| CopyValue::new(false));
+    #[cfg(target_arch = "wasm32")]
+    let mut order_observer = use_hook(|| CopyValue::new(None::<dom::Mutations>));
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        order_observer.set(None);
+        if !ctx.has_name {
+            return;
+        }
+        let Some(content) = content_el() else {
+            return;
+        };
+        if let Some(observer) = dom::Mutations::new(move |records| {
+            if select_items_moved(&records) {
+                queue_options_sync(ctx, options_queued);
+            }
+        }) {
+            observer.descendant_lists(&content);
+            order_observer.set(Some(observer));
+        }
+    });
     use_effect(move || {
         if !ctx.has_name || ctx.items.read().is_empty() {
             return;
         }
         #[cfg(target_arch = "wasm32")]
-        if let Some(window) = dom::window() {
-            if options_queued.replace(true) {
-                return;
-            }
-            let callback = wasm_bindgen::closure::Closure::once_into_js(move || {
-                // The content may have closed before the microtask runs.
-                let Ok(mut queued) = options_queued.try_write() else {
-                    return;
-                };
-                *queued = false;
-                let items = ctx.items.peek();
-                if !items.is_empty() {
-                    sync_options_from_items(items.clone(), ctx.options);
-                }
-            });
-            window.queue_microtask(callback.unchecked_ref());
+        if dom::window().is_some() {
+            queue_options_sync(ctx, options_queued);
             return;
         }
-        sync_options_from_items((ctx.items)(), ctx.options);
+        sync_options_from_items(mounted_items(&ctx.items.read()), ctx.options);
     });
     // Highlight and focus the selected enabled item (or first/last edge) once mounted items exist.
     use_effect(move || {
@@ -1595,8 +1673,8 @@ pub fn SelectItem(
     let mut text_el = use_signal(|| None::<HtmlElement>);
     let mut suppress_click = use_hook(|| CopyValue::new(false));
 
-    let item_value_for_reg = value.clone();
     use_effect(use_reactive(&text_value, move |explicit_label| {
+        let item_value_for_reg = item_value_sig();
         let disabled_now = disabled();
         let el = item_el();
         if BROWSER && el.is_none() {
@@ -1616,35 +1694,32 @@ pub fn SelectItem(
             })
             .unwrap_or_else(|| item_value_for_reg.clone());
 
-        register_label(ctx.labels, &item_value_for_reg, &label);
-
         let entry = ItemEntry {
-            value: item_value_for_reg.clone(),
+            value: item_value_for_reg,
             label,
             disabled: disabled_now,
             el,
         };
-        let position = {
-            let list = ctx.items.peek();
-            let position = list.iter().position(|i| i.value == item_value_for_reg);
-            if position.is_some_and(|i| list[i] == entry) {
+        let items = ctx.items.peek();
+        if let Some(previous) = items.get(&id) {
+            if previous == &entry {
                 return;
             }
-            position
-        };
-        let mut list = ctx.items.write();
-        if let Some(i) = position {
-            list[i] = entry;
-        } else {
-            list.push(entry);
+            // Keep keyboard navigation anchored to the focused row when its value changes.
+            #[cfg(target_arch = "wasm32")]
+            if previous.value != entry.value
+                && ctx.highlighted.peek().as_ref() == Some(&previous.value)
+                && entry.el.as_ref().is_some_and(|el| el.is(":focus"))
+            {
+                ctx.highlighted.set(Some(entry.value.clone()));
+            }
         }
+        drop(items);
+        ctx.items.write().insert(id, entry);
     }));
 
-    let item_value_for_drop = value.clone();
     use_drop(move || {
-        let _ = ctx.items.try_write().map(|mut list| {
-            list.retain(|i| i.value != item_value_for_drop);
-        });
+        let _ = ctx.items.try_write().map(|mut list| list.remove(&id));
     });
 
     let mount_item = use_callback(move |event: MountedEvent| {
@@ -2035,14 +2110,45 @@ mod tests {
 
     #[test]
     fn display_value_resolves_registered_label_or_falls_back() {
-        let labels = vec![
+        let labels = HashMap::from([
             ("daily".into(), "Daily".into()),
             ("weekly".into(), "Weekly".into()),
             ("empty".into(), "".into()),
-        ];
+        ]);
         assert_eq!(display_value_text("daily", &labels), "Daily");
         assert_eq!(display_value_text("empty", &labels), "empty");
         assert_eq!(display_value_text("missing", &labels), "missing");
+    }
+
+    #[test]
+    fn repeated_values_use_the_last_mounted_entry() {
+        let entry = |value: &str, label: &str, disabled| ItemEntry {
+            value: value.into(),
+            label: label.into(),
+            disabled,
+            el: None,
+        };
+        let items = BTreeMap::from([
+            (1, entry("a", "First", false)),
+            (2, entry("b", "Second", true)),
+            (3, entry("a", "Duplicate", false)),
+        ]);
+        let options = option_metadata(mounted_items(&items));
+        assert_eq!(
+            options,
+            vec![
+                OptionMeta {
+                    value: "b".into(),
+                    label: "Second".into(),
+                    disabled: true
+                },
+                OptionMeta {
+                    value: "a".into(),
+                    label: "Duplicate".into(),
+                    disabled: false
+                },
+            ]
+        );
     }
 
     #[test]

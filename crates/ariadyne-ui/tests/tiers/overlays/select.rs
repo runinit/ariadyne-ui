@@ -6,6 +6,68 @@ use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 #[test]
+fn duplicate_value_label_and_form_option_follow_the_same_mount() {
+    let mut dom = VirtualDom::new(|| {
+        let step = use_signal(|| 0);
+        use_context_provider(|| step);
+        let label = if step() == 0 { "Daily" } else { "Every day" };
+        rsx! {
+            Select { name: "schedule", default_value: "day",
+                SelectTrigger { SelectValue {} }
+                SelectContent { force_mount: true,
+                    SelectItem { value: "day", text_value: label, "First item" }
+                    if step() < 2 {
+                        SelectItem { value: "day", text_value: "Latest", "Second item" }
+                    }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let mut step = dom.in_scope(ScopeId::APP, consume_context::<Signal<i32>>);
+    for (index, label) in [(0, "Latest"), (1, "Latest"), (2, "Every day")] {
+        dom.in_runtime(|| step.set(index));
+        for _ in 0..4 {
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        }
+        let html = dioxus_ssr::render(&dom);
+        assert_eq!(html.matches("<option ").count(), 1, "{html}");
+        assert!(html.contains(&format!(">{label}</option>")), "{html}");
+        assert!(html.contains(&format!(">{label}</span>")), "{html}");
+    }
+}
+
+#[test]
+fn mounted_named_option_updates_its_value_without_text_change() {
+    let mut dom = VirtualDom::new(|| {
+        let value = use_signal(|| "day".to_string());
+        use_context_provider(|| value);
+        rsx! {
+            Select { name: "schedule", default_value: "day",
+                SelectTrigger { SelectValue {} }
+                SelectContent { force_mount: true,
+                    SelectItem { value: value(), text_value: "Daily", "Day option" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let mut value = dom.in_scope(ScopeId::APP, consume_context::<Signal<String>>);
+    for expected in ["day", "daily"] {
+        dom.in_runtime(|| value.set(expected.to_string()));
+        for _ in 0..4 {
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        }
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(&format!("value=\"{expected}\"")), "{html}");
+        assert!(html.contains(">Daily</option>"), "{html}");
+        if expected == "daily" {
+            assert!(!html.contains("<option value=\"day\""), "{html}");
+        }
+    }
+}
+
+#[test]
 fn mounted_item_updates_the_selected_label_without_remounting() {
     let mut dom = VirtualDom::new(|| {
         let label = use_signal(|| "Daily".to_string());
