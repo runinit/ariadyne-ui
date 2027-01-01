@@ -47,7 +47,7 @@ Keep original specimens separate from the generated Cojeev inventory and preserv
 
 ## Parallel track: Live Rust documentation site (`apps/docs`) & GitHub CI / Pages
 
-ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://github.com/luv-jeri/cojeev-ui) documentation (see **D15** and **D16** in [PLAN.md](PLAN.md)), separate from `apps/gallery` so `just parity` stays fast and isolated from site chrome.
+ARIADYNE’s Rust/Dioxus site is adapted from the original [Cojeev UI](https://github.com/luv-jeri/cojeev-ui) documentation (see **D15** and **D16** in [PLAN.md](PLAN.md)), separate from `apps/gallery` so isolated specimen and hydration builds stay fast and free of site chrome.
 
 ### Site architecture & route map
 
@@ -83,7 +83,6 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - Optimize both asset directories with `wasm-opt -Oz` and report both sizes.
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).
-- **Optional parity workflow** (manual / scheduled): clone pinned `upstream/`, run `tools/inventory.py --check`, `tools/icons.mjs --check`, and the Playwright Chromium parity suite.
 - **GitHub Pages activation:** `origin` is configured on GitHub (`runinit/ariadyne-ui`); **Settings → Pages → Source: GitHub Actions** deploys `main`.
 
 ---
@@ -143,4 +142,4 @@ Counts and waves follow `docs/inventory.json`.
 - Full WCAG 2.2 accessibility audit.
 - Wasm size optimization (`wasm-opt -Oz`, Cargo feature flags if needed).
 - Verify all 172 live pages on GitHub Pages.
-- crates.io publishing decision (revisit **D1** once Dioxus 0.8 and `dioxus-primitives` stabilize).
+- crates.io publishing decision (historical **D1** pin resolved in [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md); explicit 9-crate publishing tracked in Phase 11D).

@@ -1,13 +1,13 @@
 # Coding standards
 
-`just check` enforces formatting, lints, tests and generated files. This page covers what it cannot. `src/ui/separator.rs`, `styles/separator.base.css` and `tests/tiers/primitives/separator.rs` (registered in `tests/tier_primitives.rs`) are the worked example.
+`just check` enforces formatting, lints, tests and generated files. This page covers what it cannot. `crates/ariadyne-primitives/src/ui/separator.rs`, `crates/ariadyne-ui/styles/separator.base.css` and `crates/ariadyne-ui/tests/tiers/primitives/separator.rs` (registered in `tests/tier_primitives.rs`) are the worked example.
 
 ## Component API
 
 - **Same names as upstream.** `accordion.tsx` becomes `src/ui/accordion.rs` and exports the same component names. The inventory lists them.
 - **One way to say a thing.** Where upstream has two props for one choice (`variant="v"` and `orientation="vertical"`), keep the clearer one. List dropped or renamed props in the module doc comment.
 - **Variants are enums** with a `#[default]`, named `<Component><Axis>`. Match to upstream's modifier class (`-sm`, `-accent`). Never build a class name from a string.
-- **Forward everything.** Take `#[props(extends = GlobalAttributes, extends = <tag>)] attributes: Vec<Attribute>` and spread `merge(vec![base, attributes])` from `crate::attributes` on the root. It joins `class`, runs both listeners and lets the caller's value win for the rest. Set single CSS properties with `attributes::style`.
+- **Forward everything.** Take `#[props(extends = GlobalAttributes, extends = <tag>)] attributes: Vec<Attribute>`, build base attributes with `crate::attributes::attributes!`, and spread `crate::attributes::merge(vec![base, attributes])` on the root. It joins `class`, runs both listeners and lets the caller's value win for the rest. Set single CSS properties with `attributes::style`.
 - **Identify the state owner.** For APIs that support both modes, use [`Controlled<T>`](../crates/ariadyne-foundation/src/controlled.rs). Omitting the prop selects local state. An explicit `None` for `Controlled<Option<T>>` is a caller-owned value. Document the default, change callback and reset behavior. Check the [consumer contract](PHASE_11.md#component-checklist) when adding or revising a control.
 - **Props that change over time are `ReadSignal<T>`**, so a change does not re-render the parent. Fixed configuration is a plain value.
 - **Every public item has a doc comment** that says what it is for, not what its type is.
@@ -24,10 +24,9 @@
 
 ## CSS
 
-- **Copy the sidecar unchanged.** `cp upstream/registry/cojeev/styles/x.css crates/ariadyne-ui/styles/`. If it must differ, start it with `/* deviates: <reason> */`.
-- **Write the Tailwind classes as `x.base.css`.** `just tw x` prints the CSS behind them. Put shared declarations on `.v-x`, and each variant's on `.v-x.-variant` after it. A later class wins upstream, so its declaration replaces the earlier one.
+- **Author plain CSS split across two layers.** Put base layout, geometry, and variant classes in `crates/ariadyne-ui/styles/<name>.base.css` (emitted into `@layer ariadyne-base`, below host `@layer utilities`), and interactive state, theme, and transition rules in `crates/ariadyne-ui/styles/<name>.css` (emitted into `@layer cojeev-states`, above `@layer utilities`). Register `<name>` in `styles/order.txt` and `TIER_STEMS` in `tools/css.py`.
 - Use the tokens in `styles/tokens.css`. No raw colours, font sizes or weights.
-- **Layer overrides without `!important`:** `<name>.base.css` loads in `@layer utilities`, which comes *before* wrapped primitives' `<name>.css` in `@layer cojeev-states` (for example `checkbox.css`). Override a wrapped primitive's state rule from `<name>.css` (`/* deviates: ... */` with higher selector specificity) rather than adding `!important` in `.base.css`, so unlayered application CSS retains top precedence.
+- **Layer overrides without `!important`:** `<name>.base.css` loads in `@layer ariadyne-base`, which comes *before* host `@layer utilities` and `<name>.css` in `@layer cojeev-states`. Put interactive state overrides in `<name>.css` with normal specificity rather than adding `!important` in `.base.css`, so unlayered application CSS retains top precedence.
 - **Flow layer precedence:** normal declarations in `@layer cojeev-flow` override `@layer cojeev-states` regardless of selector specificity. Prefer existing flow custom properties (`--glide-bg`, `--glide-fg`, `--glide-hover-bg`, `--rail-*`) and preserve persistent selection paint (such as `[data-state="checked"]`) when styling `[data-glide-active]` items.
 - **Morph layer paint handover:** `@layer cojeev-morph` loads after `@layer cojeev-states` and `@layer cojeev-flow`. `morph.rs` sets `data-morph-painted="true"` on hosts whose mounted `svg.v-morph` owns painted fill (honoring `preserves_css_paint` and clearing it during `suspend_morph` / `prepare_repaint`), so `styles/morph.css` clears host `background` and `box-shadow` in one place instead of per-component `:has(> svg.v-morph)` specificity hacks.
 - **D6 overlay foreground inheritance:** top-layer `[popover="manual"]` content keeps its DOM ancestry, so surfaces painted with `--popover` must explicitly set `color: var(--popover-foreground)` (or the surface's matching foreground token) rather than inheriting muted ancestor text colors.
@@ -86,9 +85,9 @@
 
 | What | Where |
 | --- | --- |
-| Pure logic | `#[cfg(test)]` in its module, ported from `upstream/tests/*.test.ts` where one exists |
-| Markup contract: roles, ARIA, state, caller overrides | `tests/tiers/<tier>/<name>.rs` registered in `tests/tier_<tier>.rs` with `use crate::common::*;` (`common::render`). Keep `tests/hook_order.rs`, `tests/event_downcast.rs`, and `tests/doc_snippets.rs` standalone |
-| Look, in both themes | `just parity <name>` |
-| Pointer, keyboard, focus, motion | States in `tools/parity/states.mjs`, compared with upstream; what they cannot cover, by hand in the gallery |
+| Pure logic | `#[cfg(test)]` in its module |
+| Markup contract: roles, ARIA, state, caller overrides | `tests/tiers/<tier>/<name>.rs` registered in `tests/tier_<tier>.rs` with `use crate::common::*;` (`common::render`). Keep `tests/hook_order.rs`, `tests/event_downcast.rs`, `tests/public_api_surface.rs`, and `tests/doc_snippets.rs` standalone |
+| Look & computed styles, in both themes | `just inspect <route> --mode=dark` / `just dev <name>` / `just smoke <selector...>` |
+| Pointer, keyboard, focus, motion, hydration | Focused smoke scenarios in `tools/smoke/scenarios.mjs`, Playwright suites in `tools/perf/test/`, and `just dev <name> --smoke` |
 
 Test behaviour a user or caller would notice. Skip tests of derived traits, constants or the exact full HTML string. When you port an upstream test, keep its expected values; a failing value means the port is wrong. For browser motion regressions, verify CSS transition creation, midpoint interpolation, and final geometry with `getAnimations()` pause/seek rather than frame-count polling, and await observable settlement before checking idle stillness.

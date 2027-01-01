@@ -6,7 +6,7 @@ This guide records intentional breaking Rust/Dioxus API improvements made under 
 
 ### Choose who owns the state
 
-[`Controlled<T>`](../crates/ariadyne-ui/src/controlled.rs) is available from `ariadyne_ui` and its prelude. **Remove explicit `None` props that used to mean uncontrolled.** For example, to start a `Select` at “daily” and let the user change it, set `default_value: "daily"` and omit `value`.
+[`Controlled<T>`](../crates/ariadyne-foundation/src/controlled.rs) is available from `ariadyne_ui` and its prelude. **Remove explicit `None` props that used to mean uncontrolled.** For example, to start a `Select` at “daily” and let the user change it, set `default_value: "daily"` and omit `value`.
 
 | Ownership | What to pass in RSX |
 | --- | --- |
@@ -45,7 +45,7 @@ Pass a boolean, signal or memo directly to interactive controls' `disabled: Read
 
 Supply `name`, `value`, `form` and `required` on `Checkbox` for native submission. `Switch` and `InputOTP` also accept an external `form` ID. Use `onclick` and `onkeydown` on `Checkbox`, `onclick` on `CollapsibleTrigger` and `onmousedown` on `RadioGroupItem`. Call `event.prevent_default()` synchronously to veto the corresponding component action.
 
-The 30 instance-ID hooks migrated in the primitives and organisms pass share the [per-`VirtualDom` sequence](../crates/ariadyne-ui/src/id.rs). Mount the same controls in the same initial order on both sides of hydration. Use explicit IDs for references that must survive a different tree order.
+The 30 instance-ID hooks migrated in the primitives and organisms pass share the [per-`VirtualDom` sequence](../crates/ariadyne-foundation/src/id.rs). Mount the same controls in the same initial order on both sides of hydration. Use explicit IDs for references that must survive a different tree order.
 
 ### Overlays, menus and selection
 
@@ -70,7 +70,7 @@ Rename `PreviewBackgroundPicker::on_change` to `on_value_change`. Pass a signal 
 
 ### Direction, sliders, dates and toasts
 
-- Replace `TextDirection` and component-specific direction enums with `Direction::Ltr` or `Direction::Rtl`. The [`Direction`](../crates/ariadyne-ui/src/ui/direction.rs) component takes `DirectionProps` and defaults to RTL. `DirectionProvider` supplies context without adding a DOM node. On `DropdownMenu`, `ContextMenu`, `Menubar`, `NavigationMenu`, `Select` and `DialogBody`, omit `dir: Option<Direction>` to inherit the nearest provider (LTR outside a provider), or override with `dir: Direction::Rtl`.
+- Replace `TextDirection` and component-specific direction enums with `Direction::Ltr` or `Direction::Rtl`. The [`Direction`](../crates/ariadyne-primitives/src/ui/direction.rs) component takes `DirectionProps` and defaults to RTL. `DirectionProvider` supplies context without adding a DOM node. On `DropdownMenu`, `ContextMenu`, `Menubar`, `NavigationMenu`, `Select` and `DialogBody`, omit `dir: Option<Direction>` to inherit the nearest provider (LTR outside a provider), or override with `dir: Direction::Rtl`.
 - On `Slider`, combine `min`, `max` and `step` into `range: SliderRange::new(0.0, 10.0).with_step(0.5)`. For unit steps, use `range: 0.0..=10.0`. Thumb values use `value: Controlled<Vec<f64>>`.
 - On `Calendar` and `DatePicker`, replace `mode` and the per-mode props with `selection: Controlled<CalendarSelection>`, `default_selection: CalendarSelection` and `on_selection_change: Callback<CalendarSelection>`. The variant retains the mode even when empty. Use `Single(None)`, `Range(None)` or `Multiple(vec![])`, e.g. `default_selection: CalendarSelection::Range(None)` for an initially empty, editable range. Control the displayed month with `month: Controlled<CalendarDate>` on `Calendar` or `DatePickerCalendarProps`.
 - Move date restrictions to `disabled_dates: Vec<DateMatcher>` on `Calendar` or `DatePickerCalendarProps`, e.g. `vec![DateMatcher::DaysOfWeek(vec![0, 6])]` for weekends. Use `disabled: ReadSignal<bool>` on the component to disable the whole control.
@@ -78,10 +78,10 @@ Rename `PreviewBackgroundPicker::on_change` to `on_value_change`. Pass a signal 
 
 ### Forms, hydration and styles
 
-- [`form.rs`](../crates/ariadyne-ui/src/form.rs) associates resettable controls with the nearest form unless an explicit `form` ID is supplied. An unresolved ID has no fallback. After an uncancelled reset, uncontrolled values return to their initial defaults and notify the change callback. Callers reset their own controlled values.
+- [`form.rs`](../crates/ariadyne-foundation/src/form.rs) associates resettable controls with the nearest form unless an explicit `form` ID is supplied. An unresolved ID has no fallback. After an uncancelled reset, uncontrolled values return to their initial defaults and notify the change callback. Callers reset their own controlled values.
 - Set `DatePicker`'s `name` to submit hidden ISO dates (`YYYY-MM-DD`). For `name: "stay"`, single mode submits `stay`, range submits `stay-from` and `stay-to`, and multiple repeats `stay` once per date in selection order. Missing single dates and range endpoints submit empty strings. Disabled or unnamed pickers submit nothing.
-- [`id.rs`](../crates/ariadyne-ui/src/id.rs) allocates stable mount IDs in render order starting at zero per `VirtualDom`. Keep the initial server and client trees in the same order. Avoid relying on generated suffixes across roots.
-- During hydration, [`LoginBlock`](../crates/ariadyne-ui/src/blocks/login.rs) adopts nonempty DOM values for the identifier and its `PasswordField` while their signals are empty. Give each login its own `identifier_id`, `password_id` and `error_summary_id`. Omit a standalone `PasswordField`'s `value: Controlled<String>` to leave the browser in control.
+- [`id.rs`](../crates/ariadyne-foundation/src/id.rs) allocates stable mount IDs in render order starting at zero per `VirtualDom`. Keep the initial server and client trees in the same order. Avoid relying on generated suffixes across roots.
+- During hydration, [`LoginBlock`](../crates/ariadyne-primitives/src/blocks/login.rs) adopts nonempty DOM values for the identifier and its `PasswordField` while their signals are empty. Give each login its own `identifier_id`, `password_id` and `error_summary_id`. Omit a standalone `PasswordField`'s `value: Controlled<String>` to leave the browser in control.
 - For library styles, assign each `styles/order.txt` entry to exactly one `TIER_STEMS` tier in [`tools/css.py`](../tools/css.py). Match the module's Cargo feature. Replace `:dir(rtl)` with `[dir="rtl"]` selectors on the element or ancestor, respecting local `[dir="ltr"]` overrides.
 
 ### Expansion additions and DashboardToolbar
@@ -257,11 +257,14 @@ The new `ariadyne_ui::blocks` module provides reusable workflow presets (`login`
 
 ### D1 Publishing Status
 
-`ariadyne-ui` keeps `publish = false` in [the workspace manifest](../Cargo.toml) while `dioxus-primitives` remains pinned to the `DioxusLabs/components` `v0.7` branch (`rev = "8db95e8d6e024f3181547100ba74724db0793780"`). Crates.io currently hosts only a `0.0.0` placeholder for `dioxus-primitives`, so crates.io publication cannot resolve the runtime primitive dependency yet. Consumers depend on `ariadyne-ui` via Git until Dioxus 0.8 and an official `dioxus-primitives` crates.io release land, at which point D1 and `publish = false` should be revisited.
+Following [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md), `ariadyne-ui` has **zero external Git dependencies**: `dioxus-primitives` has been dropped completely and replaced with internal workspace primitives (`ariadyne-attributes`, `attributes::merge`, `controlled::use_controlled`, and a native `CheckboxState`).
+
+- **`CheckboxState` compatibility:** `ariadyne_ui::ui::CheckboxState` keeps the exact same path, variants (`Checked`, `Indeterminate`, `Unchecked`), `From<CheckboxState> for bool`, and `Not` implementations, plus additive `Default`, `Eq`, and `Hash` derives. Both `primitives` and `overlays` re-export the same nominal type.
+- **Crates.io readiness:** `publish = false` remains set intentionally in [the workspace manifest](../Cargo.toml) pending the explicit Phase 11D release decision (which will publish all **9** workspace crates under [ADR-002](adr/ADR-002-internal-tier-subcrates.md) + [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md) in topological order: `ariadyne-attributes` → `ariadyne-foundation` → tier crates → `ariadyne-ui`). Consumers currently install `ariadyne-ui` via Git.
 
 ### Release Checklist
 
-- [ ] `just check` passes (formatting, native & wasm32 Clippy with `-D warnings`, unit & integration tests, rustdoc, generated CSS/inventory checks)
+- [ ] `just check` passes (formatting, native & wasm32 Clippy with `-D warnings`, unit & integration tests, rustdoc, generated CSS/token checks)
 - [ ] `just check-features` passes across all 7 Cargo feature tiers on native and `wasm32-unknown-unknown`
 - [ ] `just doc` builds with zero warnings across `--all-features`
 - [ ] `cargo test -p ariadyne-ui --test doc_snippets` passes across `primitives`, `core`, `overlays`, `charts`, and `full` (`--all-features`)

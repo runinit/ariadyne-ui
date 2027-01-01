@@ -7,7 +7,7 @@ This is the standing workflow for [Phase 10](PHASE_10.md) and later work. Use fo
 | When | Owner | Evidence |
 | --- | --- | --- |
 | Editing | Implementer | Run `just quick <name>` for the minimum-tier native tests and Wasm check. Use `--no-wasm` for a native-only iteration and record that limitation. Try `just dev <name>` for registered specimens. |
-| Feature ready | Implementer | Run `just smoke <selector...>` on verified inputs. Inspect `--list` first. Exercise affected consumers and batch upstream comparisons with `just parity <names...>`. Give original additions their own fixtures under [D17](PLAN.md#decisions). |
+| Feature ready | Implementer | Run `just smoke <selector...>` on verified inputs. Inspect `--list` first. Exercise affected consumers and add focused fixtures under [D17](PLAN.md#decisions). |
 | Integration | Wave owner | Run `just check` before every commit. Use `just verify-local [selectors...]` on the integrated candidate. Add selectors for affected controls and workflows. |
 | Release candidate | Wave owner and CI | Run `just verify` locally for root smoke, hydration, gallery-backed regressions and Pages-path smoke. Keep both optimized site checks in CI, the Composition menu clipping regression and zero skips. Record tool versions, optimization and bundle sizes. |
 
@@ -222,9 +222,9 @@ The [gallery regressions](../tools/perf/test/phase92_corrections.gallery.mjs) re
 | `core-minimal` | 742,641 | 320,426 | 551,521 | 80,563 |
 | `primitives-blocks-login` | 900,617 | 379,894 | 453,387 | 64,923 |
 
-#### Parity regression check
+#### Parity regression check *(historical — Wave 10D, pre-[ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md))*
 
-The 12-component `just mirror just parity` run took 913,341 ms and exited 1. It covered light and dark modes at 390px and 1280px with one worker and sequential rendering. The first run included two 390px Tabs keyboard timeouts. The [keyboard scenario](../tools/parity/states.mjs) now follows the tablist's orientation, so the stacked rail receives ArrowRight and the vertical rail receives ArrowDown. The 55,779 ms Tabs rerun reached the expected selection in both layouts. The strict comparator still reported the layout and styling differences.
+The 12-component `just mirror just parity` run took 913,341 ms and exited 1. It covered light and dark modes at 390px and 1280px with one worker and sequential rendering. The first run included two 390px Tabs keyboard timeouts. The historical keyboard scenario (`tools/parity/states.mjs`, retired in [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md)) was updated to follow the tablist's orientation, so the stacked rail received ArrowRight and the vertical rail received ArrowDown. The 55,779 ms Tabs rerun reached the expected selection in both layouts. The strict comparator still reported the layout and styling differences.
 
 | Component | Exact matches | Differences |
 | --- | ---: | ---: |

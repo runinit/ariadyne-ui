@@ -4,7 +4,7 @@ A Rust port of [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) for [Dioxus](h
 
 All 172 of 172 components ported (Phases 0–8 done), plus data-driven themes (`ariadyne_ui::theme`), cut/asymmetric surfaces (`ariadyne_ui::surface`), and reusable workflow preset blocks (`ariadyne_ui::blocks`). Explore the **[live documentation site](https://runinit.github.io/ariadyne-ui/)**, or see the [API migration guide](docs/API_MIGRATION.md), [inventory](docs/INVENTORY.md) for component status, [plan](docs/PLAN.md) for architectural decisions, and [roadmap](docs/ROADMAP.md) for site & CI architecture.
 
-> **Distribution status (D1):** `ariadyne-ui` keeps `publish = false` while `dioxus-primitives` is pinned to the `DioxusLabs/components` `v0.7` branch (`rev = 8db95e8d`) because crates.io only hosts a `0.0.0` placeholder for `dioxus-primitives`. Use the Git dependency below until Dioxus 0.8 and a published `dioxus-primitives` release are available.
+> **Distribution status ([ADR-003](docs/adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md)):** `ariadyne-ui` has zero external Git dependencies (`dioxus-primitives` has been dropped completely). The workspace keeps `publish = false` until the Phase 11D crates.io release; use the Git dependency below in the meantime.
 
 ```toml
 [dependencies]
@@ -58,10 +58,9 @@ Set `data-mode="dark"` on the `<html>` element for dark mode, or isolate subtree
 
 ## Develop
 
-You need Rust, [just](https://just.systems), Python 3, and the Dioxus CLI (`dx`) matching the `dioxus` version in `Cargo.lock` (currently 0.7.10). Porting also uses Node.js.
+You need Rust, [just](https://just.systems), Python 3, and the Dioxus CLI (`dx`) matching the `dioxus` version in `Cargo.lock` (currently 0.7.10). Browser tests and CSS coexistence checks also use Node.js.
 
 ```sh
-just upstream        # fetch the pinned React source
 just gallery         # serve every component
 just check           # run before each commit
 just doc             # zero-warning rustdoc across the workspace
@@ -73,4 +72,4 @@ See [docs/DEVELOPER_WORKFLOW.md](docs/DEVELOPER_WORKFLOW.md) and [docs/CODING_ST
 
 ## Licence
 
-MIT, like the original Cojeev UI. Copyright and third-party notices (including Cojeev UI, Rosé Pine, Lucide/Feather, ThreeUI, and Tailwind CSS preflight) are in [LICENSE](LICENSE) and [NOTICES.txt](NOTICES.txt). DM Sans and Bricolage Grotesque keep their SIL Open Font Licences, stored beside the fonts.
+MIT, like the original Cojeev UI. Copyright and third-party notices (including Cojeev UI, Rosé Pine, Lucide/Feather, ThreeUI, Tailwind CSS preflight, and Dioxus Labs `dioxus-attributes`) are in [LICENSE](LICENSE) and [NOTICES.txt](NOTICES.txt). DM Sans and Bricolage Grotesque keep their SIL Open Font Licences, stored beside the fonts.
