@@ -268,6 +268,7 @@ function appFiles(repoRoot, app, features, specimens) {
   const mandatory = ["Cargo.toml", "Cargo.lock", `${shared}/Cargo.toml`, `${pkg}/Cargo.toml`];
   if (app === "docs") {
     mandatory.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
+    walk(repoRoot, "apps/docs-embed/src/examples/phase3_overlays", mandatory);
     if (fs.existsSync(path.join(repoRoot, "apps/docs-embed/src/examples/shape_studio.rs"))) {
       mandatory.push("apps/docs-embed/src/examples/shape_studio.rs");
     }

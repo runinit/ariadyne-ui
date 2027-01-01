@@ -32,7 +32,7 @@ const MIRROR_SCRIPT = path.join(REPO_ROOT, "tools", "mirror.sh");
 
 // Selectors verified against:
 // - apps/docs/src/preview.rs (Picker #studio-*, Stage background popover)
-// - apps/docs-embed/src/examples/phase3_overlays.rs (DropdownMenuDemo)
+// - apps/docs-embed/src/examples/phase3_overlays/dropdown_menu.rs
 // - crates/ariadyne-ui/src/ui/{popover,dropdown_menu,select}.rs
 // - tools/perf/workloads/{p1_assembly,p2_composition,p3_dropdowns}.mjs
 const SELECTORS = {

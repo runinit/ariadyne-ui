@@ -1,8 +1,13 @@
+mod combobox;
+mod command;
+mod context_menu;
+// Preserve the single-line import in the copyable example.
+#[rustfmt::skip]
+mod dropdown_menu;
+mod menubar;
+
 use super::EmbedConfig;
-use ariadyne_ui::{
-    Slot,
-    ui::{Meta, *},
-};
+use ariadyne_ui::ui::{Meta, *};
 use dioxus::prelude::*;
 use std::collections::BTreeMap;
 
@@ -165,11 +170,11 @@ pub(super) fn render(name: &str, config: &EmbedConfig, compact: bool) -> Element
                 }
             }
         }
-        "combobox" => rsx! { ComboboxDemo {} },
-        "command" => rsx! { CommandDemo {} },
-        "context-menu" => rsx! { ContextMenuDemo {} },
-        "dropdown-menu" => rsx! { DropdownMenuDemo {} },
-        "menubar" => rsx! { MenubarDemo {} },
+        "combobox" => rsx! { combobox::Example {} },
+        "command" => rsx! { command::Example {} },
+        "context-menu" => rsx! { context_menu::Example {} },
+        "dropdown-menu" => rsx! { dropdown_menu::Example {} },
+        "menubar" => rsx! { menubar::Example {} },
         "navigation-menu" => {
             rsx! {
                 NavigationMenuDemo {
@@ -427,276 +432,6 @@ fn CalendarDemo(default_selection: CalendarSelection, weeks: bool, compact: bool
                 }
             }
         }
-    }
-}
-
-#[component]
-fn ComboboxDemo() -> Element {
-    let mut selected = use_signal(|| Some("notes".to_owned()));
-    let status = match selected().as_deref() {
-        Some("notes") => "Selected collection: Personal notes",
-        Some("ideas") => "Selected collection: Project ideas",
-        Some("books") => "Selected collection: Reading list",
-        _ => "No collection selected.",
-    };
-    rsx! {
-        Combobox {
-            style: "width:100%",
-            "aria-label": "Choose a collection",
-            placeholder: "Search collections…",
-            value: selected,
-            on_value_change: move |next| selected.set(next),
-            options: vec![
-                ComboboxOption::new("notes", "Personal notes"),
-                ComboboxOption::new("ideas", "Project ideas"),
-                ComboboxOption::new("books", "Reading list"),
-                ComboboxOption::new("archive", "Archive").disabled(true),
-            ],
-        }
-        div { style: "display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2)",
-            Meta { role: "status", "{status}" }
-            Button {
-                variant: ButtonVariant::Ghost,
-                size: ButtonSize::Sm,
-                onclick: move |_| selected.set(None),
-                "Clear selection"
-            }
-        }
-    }
-}
-
-#[component]
-fn CommandDemo() -> Element {
-    let mut open = use_signal(|| false);
-    let mut status = use_signal(|| "Choose an action with the pointer or keyboard.");
-    rsx! {
-        Command { style: "width:min(100%, 32.5rem)",
-            NotebookCommands { on_action: move |next| status.set(next) }
-        }
-        Meta { role: "status", "{status}" }
-        Button {
-            variant: ButtonVariant::Outline,
-            aria_haspopup: "dialog",
-            aria_expanded: if open() { "true" } else { "false" },
-            onclick: move |_| open.set(true),
-            "Find an action"
-        }
-        CommandDialog {
-            open,
-            on_open_change: move |next| open.set(next),
-            NotebookCommands {
-                on_action: move |next| {
-                    status.set(next);
-                    open.set(false);
-                },
-            }
-        }
-    }
-}
-
-#[component]
-fn NotebookCommands(on_action: Callback<&'static str>) -> Element {
-    rsx! {
-        CommandInput { aria_label: "Search commands", placeholder: "Find an action…" }
-        CommandList {
-            CommandEmpty { "No matching action." }
-            CommandGroup { heading: "Notebook",
-                CommandItem {
-                    value: "New note",
-                    on_select: move |_| on_action.call("Created a blank note"),
-                    "New note"
-                }
-                CommandItem {
-                    value: "Reading list",
-                    on_select: move |_| on_action.call("Opened your reading list"),
-                    "Reading list"
-                }
-                CommandItem {
-                    value: "Archive",
-                    on_select: move |_| on_action.call("Showing archived notes"),
-                    "Archive"
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn ContextMenuDemo() -> Element {
-    let mut pinned = use_signal(|| CheckboxState::Unchecked);
-    let mut status = use_signal(|| "Ready");
-    let set_pin = use_callback(move |next: CheckboxState| {
-        pinned.set(next);
-        status.set(if next == CheckboxState::Checked {
-            "Example note pinned"
-        } else {
-            "Example note unpinned"
-        });
-    });
-    rsx! {
-        ContextMenu {
-            ContextMenuTrigger {
-                tabindex: "0",
-                "aria-label": "Example note context menu",
-                style: "box-sizing:border-box;width:100%;display:grid;align-content:center;padding:clamp(16px, 5vw, 40px);min-height:122px;background:var(--v-paper);border-radius:var(--r-card);cursor:context-menu",
-                strong { "Morning note" }
-                span { style: "color:var(--v-text-2)", "Right-click or press Shift+F10 for actions." }
-            }
-            ContextMenuContent {
-                aria_label: "Note actions",
-                ContextMenuLabel { "Note actions" }
-                ContextMenuItem {
-                    text_value: "Duplicate",
-                    on_select: move |_| status.set("A copy of the example note was created"),
-                    "Duplicate"
-                }
-                ContextMenuSeparator {}
-                ContextMenuCheckboxItem {
-                    text_value: "Pin note",
-                    checked: pinned,
-                    on_checked_change: move |next| set_pin.call(next),
-                    "Pin note"
-                }
-            }
-        }
-        Meta { role: "status", "{status}" }
-        Button {
-            variant: ButtonVariant::Outline,
-            size: ButtonSize::Sm,
-            onclick: move |_| set_pin.call(if pinned() == CheckboxState::Checked {
-                CheckboxState::Unchecked
-            } else {
-                CheckboxState::Checked
-            }),
-            if pinned() == CheckboxState::Checked { "Unpin note" } else { "Pin note" }
-        }
-    }
-}
-
-#[component]
-fn DropdownMenuDemo() -> Element {
-    let mut pinned = use_signal(|| CheckboxState::Unchecked);
-    let mut duplicated = use_signal(|| false);
-    let mut sort = use_signal(|| Some("Title".to_string()));
-    let current = sort().unwrap_or_else(|| "Title".to_string());
-    let status = if duplicated() {
-        "Example note duplicated"
-    } else if pinned() == CheckboxState::Checked {
-        "Note pinned"
-    } else {
-        "Note unpinned"
-    };
-    rsx! {
-        DropdownMenu {
-            DropdownMenuTrigger {
-                r#as: move |slot: Slot| rsx! {
-                    Button { variant: ButtonVariant::Secondary, attributes: slot.attributes, {slot.children} }
-                },
-                chevron: true,
-                "Note actions"
-            }
-            DropdownMenuContent {
-                aria_label: "Note actions",
-                DropdownMenuLabel { "Morning note" }
-                DropdownMenuItem {
-                    text_value: "Duplicate",
-                    on_select: move |_| duplicated.set(true),
-                    "Duplicate"
-                }
-                DropdownMenuCheckboxItem {
-                    checked: pinned,
-                    text_value: "Pin note",
-                    on_checked_change: move |next| {
-                        pinned.set(next);
-                        duplicated.set(false);
-                    },
-                    "Pin note"
-                }
-                DropdownMenuSeparator {}
-                DropdownMenuItem { disabled: true, "Share link · unavailable in example" }
-            }
-        }
-        Meta { role: "status", "{status}" }
-        DropdownMenu {
-            DropdownMenuTrigger {
-                r#as: move |slot: Slot| rsx! {
-                    Button { variant: ButtonVariant::Outline, attributes: slot.attributes, {slot.children} }
-                },
-                chevron: true,
-                "Sort notes"
-            }
-            DropdownMenuContent {
-                aria_label: "Sort notes",
-                DropdownMenuRadioGroup {
-                    value: sort,
-                    on_value_change: move |next: Option<String>| {
-                        if let Some(order) = next {
-                            sort.set(Some(order));
-                        }
-                    },
-                    for order in ["Title", "Last edited", "Created", "Word count"] {
-                        DropdownMenuRadioItem {
-                            key: "{order}",
-                            value: order,
-                            text_value: order,
-                            "{order}"
-                        }
-                    }
-                }
-            }
-        }
-        Meta { role: "status", "Sorted by {current}" }
-    }
-}
-
-#[component]
-fn MenubarDemo() -> Element {
-    let mut status = use_signal(|| "Choose a menu action.");
-    let mut compact = use_signal(|| CheckboxState::Unchecked);
-    rsx! {
-        Menubar { aria_label: "Notebook commands", style: "display:flex;width:100%;box-sizing:border-box",
-            MenubarMenu { value: "notebook",
-                MenubarTrigger { "Notebook" }
-                MenubarContent {
-                    MenubarItem {
-                        text_value: "New notebook",
-                        on_select: move |_| status.set("New notebook created in the example"),
-                        "New notebook"
-                    }
-                    MenubarItem {
-                        text_value: "Rename",
-                        on_select: move |_| status.set("Example notebook renamed"),
-                        "Rename"
-                    }
-                    MenubarSeparator {}
-                    MenubarItem {
-                        text_value: "Save",
-                        on_select: move |_| status.set("Saved"),
-                        "Save"
-                    }
-                    MenubarItem {
-                        text_value: "Undo",
-                        on_select: move |_| status.set("Undone"),
-                        "Undo"
-                    }
-                }
-            }
-            MenubarMenu { value: "view",
-                MenubarTrigger { "View" }
-                MenubarContent {
-                    MenubarCheckboxItem {
-                        text_value: "Compact view",
-                        checked: compact,
-                        on_checked_change: move |next| {
-                            compact.set(next);
-                            status.set(if next == CheckboxState::Checked { "Compact view on" } else { "Compact view off" });
-                        },
-                        "Compact view"
-                    }
-                }
-            }
-        }
-        Meta { role: "status", "{status}" }
     }
 }
 
