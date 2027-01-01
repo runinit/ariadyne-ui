@@ -708,7 +708,7 @@ mod tests {
     fn stale_exit_after_reopen_does_not_unmount_the_next_close() {
         let mut dom = VirtualDom::new(|| {
             let open = use_signal(|| true);
-            let visible = use_memo(move || open());
+            let visible = use_memo(move || *open.read());
             let finish = use_overlay_presence(visible, false);
             provide_context((open, finish));
             rsx! {}
