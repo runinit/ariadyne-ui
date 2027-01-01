@@ -18,6 +18,24 @@ use crate::{
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 
+/// Keep a closing surface mounted until its animation finishes. An old exit
+/// must not remove a surface that has since reopened.
+#[cfg(feature = "overlays")]
+pub(super) fn use_overlay_presence(open: Memo<bool>, force_mount: bool) -> Option<Callback<()>> {
+    let mut mounted = use_signal(|| force_mount || *open.peek());
+    use_effect(move || {
+        if (force_mount || open()) && !*mounted.peek() {
+            mounted.set(true);
+        }
+    });
+    let on_exit_complete = use_callback(move |()| {
+        if !force_mount && !*open.peek() {
+            mounted.set(false);
+        }
+    });
+    (force_mount || open() || mounted()).then_some(on_exit_complete)
+}
+
 /// Partial channel overrides for a [`MotionSurface`] pose.
 ///
 /// Unspecified (`None`) channels inherit the selected [`PresencePreset`] or resting state.
@@ -684,6 +702,33 @@ pub fn MotionSurface(
 mod tests {
     use super::*;
     use crate::motion::{Settings, animation::Curve};
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn stale_exit_after_reopen_does_not_unmount_the_next_close() {
+        let mut dom = VirtualDom::new(|| {
+            let open = use_signal(|| true);
+            let visible = use_memo(move || open());
+            let finish = use_overlay_presence(visible, false);
+            provide_context((open, finish));
+            rsx! {}
+        });
+        dom.rebuild_in_place();
+        let controls = consume_context::<(Signal<bool>, Option<Callback<()>>)>;
+        let (mut open, finish) = dom.in_scope(ScopeId::APP, controls);
+        let finish = finish.unwrap();
+        dom.in_runtime(|| {
+            open.set(false);
+            open.set(true);
+            finish.call(());
+            open.set(false);
+        });
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        assert!(dom.in_scope(ScopeId::APP, controls).1.is_some());
+        dom.in_runtime(|| finish.call(()));
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        assert!(dom.in_scope(ScopeId::APP, controls).1.is_none());
+    }
 
     fn active_timing() -> Choreography {
         Choreography::new(&Settings::default(), false)

@@ -288,17 +288,10 @@ pub fn PopoverContent(
     let ctx = use_context::<PopoverContext>();
     let portal_ctx = try_use_context::<PortalContext>();
     let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
-
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(ctx.open)() && !mounted() {
+    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
+    else {
         return rsx! {};
-    }
+    };
 
     rsx! {
         PopoverContentInner {
@@ -313,11 +306,7 @@ pub fn PopoverContent(
             portal,
             hide_when_detached,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete,
             attributes,
             {children}
         }

@@ -1200,17 +1200,10 @@ pub fn SelectContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<SelectContext>();
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
-
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(ctx.open)() && !mounted() {
+    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
+    else {
         return rsx! {};
-    }
+    };
 
     let effective_side_offset = match position {
         SelectPosition::Popper => side_offset,
@@ -1230,11 +1223,7 @@ pub fn SelectContent(
             force_mount,
             onkeydown,
             onpointermove,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete,
             attributes,
             {children}
         }

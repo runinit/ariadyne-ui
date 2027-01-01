@@ -914,17 +914,10 @@ pub fn ComboboxContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<ComboboxContext>();
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
-
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(ctx.open)() && !mounted() {
+    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
+    else {
         return rsx! {};
-    }
+    };
 
     rsx! {
         ComboboxContentInner {
@@ -938,11 +931,7 @@ pub fn ComboboxContent(
             portal,
             hide_when_detached,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete,
             attributes,
             {children}
         }

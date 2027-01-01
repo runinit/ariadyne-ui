@@ -241,28 +241,16 @@ pub fn DialogOverlay(
     let ctx = use_context::<DialogContext>();
     let portal_ctx = try_use_context::<PortalContext>();
     let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let is_open = (ctx.open)();
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
-
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !is_open && !mounted() {
+    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
+    else {
         return rsx! {};
-    }
+    };
 
     rsx! {
         DialogOverlayInner {
             portal: true,
             force_mount,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete,
             on_element: None,
             attributes,
         }
@@ -348,17 +336,10 @@ pub fn DialogContent(
     let ctx = use_context::<DialogContext>();
     let portal_ctx = try_use_context::<PortalContext>();
     let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
-    let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
-
-    use_effect(move || {
-        if (force_mount || (ctx.open)()) && !*mounted.peek() {
-            mounted.set(true);
-        }
-    });
-
-    if !force_mount && !(ctx.open)() && !mounted() {
+    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
+    else {
         return rsx! {};
-    }
+    };
 
     rsx! {
         DialogContentInner {
@@ -367,11 +348,7 @@ pub fn DialogContent(
             appearance,
             force_mount,
             portal,
-            on_exit_complete: move |()| {
-                if !force_mount && !*ctx.open.peek() {
-                    mounted.set(false);
-                }
-            },
+            on_exit_complete,
             attributes,
             {children}
         }
