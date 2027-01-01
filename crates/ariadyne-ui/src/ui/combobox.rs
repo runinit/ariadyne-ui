@@ -19,9 +19,13 @@
 //! - [`ComboboxList`] is an alias for [`ComboboxContent`], matching upstream.
 
 use super::{
-    AnimatedIcon, CommandFilter, CommandFilterEntry, CommandFilterResult, Disk, DiskSize, Icon,
-    IconMotion, InputControl, InputWrapper, ItemAdornmentValue, ScrollAreaList, adorn_menu_item,
-    command_score, filter_command_entries, icons, use_command_results_motion,
+    AnimatedIcon, CommandFilter, CommandFilterResult, Disk, DiskSize, Icon, IconMotion,
+    InputControl, InputWrapper, ItemAdornmentValue, ScrollAreaList, adorn_menu_item,
+    command::{
+        CommandResults, RegisteredGroup, RegisteredItem, Registry, filter_registered_items,
+        use_registration, use_results_motion,
+    },
+    icons,
 };
 use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
@@ -34,7 +38,6 @@ use crate::{
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
-use std::collections::HashMap;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
@@ -82,26 +85,6 @@ impl ComboboxOption {
     }
 }
 
-#[derive(Clone)]
-struct RegisteredItem {
-    id: String,
-    value: String,
-    label: String,
-    keywords: Vec<String>,
-    group_id: Option<String>,
-    disabled: ReadSignal<bool>,
-    force_mount: bool,
-    dom_order: usize,
-    on_select: Callback<String>,
-}
-
-#[derive(Clone)]
-struct RegisteredGroup {
-    id: String,
-    force_mount: bool,
-    dom_order: usize,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 struct SearchState {
     selection_key: String,
@@ -126,14 +109,14 @@ struct ComboboxContext {
     has_options: bool,
     active_value: Signal<String>,
     active_item_id: Memo<Option<String>>,
-    items: Signal<Vec<RegisteredItem>>,
-    groups: Signal<Vec<RegisteredGroup>>,
+    items: Registry<RegisteredItem>,
+    groups: Registry<RegisteredGroup>,
+    results: CopyValue<CommandResults>,
     filtered: Memo<CommandFilterResult>,
     items_ready: Signal<bool>,
     should_filter: bool,
     loop_nav: bool,
     disable_pointer_selection: bool,
-    next_order: CopyValue<usize>,
     root_el: Signal<Option<HtmlElement>>,
     anchor_el: Signal<Option<HtmlElement>>,
     input_el: Signal<Option<HtmlElement>>,
@@ -147,12 +130,6 @@ struct GroupContext {
 }
 
 impl ComboboxContext {
-    fn alloc_order(&mut self) -> usize {
-        let current = *self.next_order.peek();
-        self.next_order.set(current + 1);
-        current
-    }
-
     fn set_query(&mut self, next: String) {
         let key = self.selection_key.peek().clone();
         self.search_state.set(SearchState {
@@ -193,15 +170,9 @@ impl ComboboxContext {
     }
 
     fn enabled_ordered_items(&self) -> Vec<RegisteredItem> {
-        let filtered = self.filtered.peek();
-        let all_items = self.items.peek();
-        let by_id: HashMap<&str, &RegisteredItem> =
-            all_items.iter().map(|i| (i.id.as_str(), i)).collect();
-        filtered
-            .ordered_items
-            .iter()
-            .filter_map(|id| by_id.get(id.as_str()).copied())
-            .filter(|item| !(item.disabled)())
+        self.results
+            .read()
+            .enabled(&self.items.peek(), &self.filtered.peek())
             .cloned()
             .collect()
     }
@@ -230,7 +201,7 @@ impl ComboboxContext {
         if *self.active_value.peek() != value {
             self.active_value.set(value.clone());
         }
-        if scroll && let Some(item) = self.items.peek().iter().find(|i| i.value == value) {
+        if scroll && let Some(item) = self.items.peek().values().find(|i| i.value == value) {
             self.scroll_active_into_view(&item.id);
         }
     }
@@ -315,7 +286,7 @@ impl ComboboxContext {
             let filtered = self.filtered.peek();
             self.items
                 .peek()
-                .iter()
+                .values()
                 .find(|item| {
                     !(item.disabled)()
                         && item.value == current
@@ -517,11 +488,10 @@ pub fn Combobox(
         }
     });
 
-    let items = use_signal(Vec::<RegisteredItem>::new);
-    let groups = use_signal(Vec::<RegisteredGroup>::new);
+    let items: Registry<RegisteredItem> = use_signal(Default::default);
+    let groups: Registry<RegisteredGroup> = use_signal(Default::default);
     let items_ready = use_signal(|| false);
     let mut active_value = use_signal(String::new);
-    let next_order = use_hook(|| CopyValue::new(0usize));
     let mut root_el = use_signal(|| None::<HtmlElement>);
     let reset_host = use_hook(|| ReadSignal::from(root_el));
     let reset_query = use_callback(move |()| {
@@ -540,36 +510,12 @@ pub fn Combobox(
 
     let filtered = use_memo(move || {
         let current_search = query.read();
-        let all_items = items.read();
-        let all_groups = groups.read();
-        let entries: Vec<CommandFilterEntry<'_>> = all_items
-            .iter()
-            .map(|item| CommandFilterEntry {
-                id: &item.id,
-                value: &item.value,
-                keywords: &item.keywords,
-                group_id: item.group_id.as_deref(),
-                dom_order: item.dom_order,
-                force_mount: item.force_mount,
-            })
-            .collect();
-        let group_tuples: Vec<(String, bool, usize)> = all_groups
-            .iter()
-            .map(|g| (g.id.clone(), g.force_mount, g.dom_order))
-            .collect();
-        filter_command_entries(
-            &entries,
-            &group_tuples,
+        filter_registered_items(
+            &items.read(),
+            &groups.read(),
             &current_search,
             should_filter,
-            |val, q, kw| {
-                if let Some(custom) = filter {
-                    custom.call((val.to_string(), q.to_string(), kw.to_vec()))
-                } else {
-                    let kw_refs: Vec<&str> = kw.iter().map(String::as_str).collect();
-                    command_score(val, q, &kw_refs)
-                }
-            },
+            filter,
         )
     });
 
@@ -584,7 +530,7 @@ pub fn Combobox(
         let filtered_now = filtered.read();
         items
             .read()
-            .iter()
+            .values()
             .find(|item| {
                 !(item.disabled)()
                     && item.value == *val
@@ -628,12 +574,12 @@ pub fn Combobox(
         active_item_id,
         items,
         groups,
+        results: CopyValue::new(CommandResults::default()),
         filtered,
         items_ready,
         should_filter,
         loop_nav: r#loop,
         disable_pointer_selection,
-        next_order,
         root_el,
         anchor_el,
         input_el,
@@ -647,8 +593,8 @@ pub fn Combobox(
         let open_now = is_open();
         let cur_query = query();
         let query_changed = prev_query.replace(cur_query.clone()) != cur_query;
-        let filtered_now = filtered();
-        let all_items = items();
+        let filtered_now = filtered.read();
+        let all_items = items.read();
         if !open_now {
             if !active_value.peek().is_empty() {
                 active_value.set(String::new());
@@ -656,27 +602,12 @@ pub fn Combobox(
             return;
         }
         let current = active_value.peek().clone();
-        let current_valid = !current.is_empty()
-            && all_items.iter().any(|item| {
-                !(item.disabled)()
-                    && item.value == current
-                    && filtered_now.visible_items.contains(&item.id)
-            });
-        if !current_valid || query_changed {
-            let by_id: HashMap<&str, &RegisteredItem> =
-                all_items.iter().map(|i| (i.id.as_str(), i)).collect();
-            let first_enabled = filtered_now
-                .ordered_items
-                .iter()
-                .filter_map(|id| by_id.get(id.as_str()).copied())
-                .find(|item| !(item.disabled)());
-            if let Some(first) = first_enabled {
-                if current != first.value {
-                    active_value.set(first.value.clone());
-                }
-            } else if !current.is_empty() {
-                active_value.set(String::new());
-            }
+        if let Some(next) =
+            ctx.results
+                .read()
+                .selection_change(&all_items, &filtered_now, &current, query_changed)
+        {
+            active_value.set(next);
         }
     });
 
@@ -1077,7 +1008,7 @@ fn ComboboxContentInner(
         FlowAppearanceKind::Grow,
         (!force_mount).then_some(on_exit_complete),
     );
-    let results_mount = use_command_results_motion();
+    let results_mount = use_results_motion(ctx.results);
 
     use_overlay_position(
         ctx.anchor_el.into(),
@@ -1236,8 +1167,7 @@ pub fn ComboboxItem(
     let effective_force_mount = force_mount || group_ctx.as_ref().is_some_and(|g| g.force_mount);
 
     let id = crate::id::use_instance_uid();
-    let (auto_item_id, dom_order) =
-        use_hook(|| (format!("cojeev-combobox-item-{id}"), ctx.alloc_order()));
+    let auto_item_id = use_hook(|| format!("cojeev-combobox-item-{id}"));
     let item_id = attr_text(&attributes, "id").unwrap_or(auto_item_id);
 
     let mut dom_text = use_signal(String::new);
@@ -1272,79 +1202,38 @@ pub fn ComboboxItem(
         }
     }
 
-    let reg_id = item_id.clone();
-    let reg_value = resolved_value.clone();
-    let reg_label = resolved_label.clone();
-    let reg_keywords = normalized_keywords.clone();
-    let reg_group_id = group_id.clone();
-    use_effect(use_reactive(
-        (
-            &reg_id,
-            &reg_value,
-            &reg_label,
-            &reg_keywords,
-            &reg_group_id,
-            &disabled,
-            &effective_force_mount,
-            &on_select,
-        ),
-        move |(rid, val, lbl, kw, gid, dis, fm, cb)| {
-            let mut items = ctx.items.write();
-            if let Some(existing) = items.iter_mut().find(|i| i.id == rid) {
-                if existing.value == val
-                    && existing.label == lbl
-                    && existing.keywords == kw
-                    && existing.group_id == gid
-                    && existing.disabled == dis
-                    && existing.force_mount == fm
-                    && existing.dom_order == dom_order
-                    && existing.on_select == cb
-                {
-                    return;
-                }
-                existing.value = val;
-                existing.label = lbl;
-                existing.keywords = kw;
-                existing.group_id = gid;
-                existing.disabled = dis;
-                existing.force_mount = fm;
-                existing.dom_order = dom_order;
-                existing.on_select = cb;
-            } else {
-                items.push(RegisteredItem {
-                    id: rid,
-                    value: val,
-                    label: lbl,
-                    keywords: kw,
-                    group_id: gid,
-                    disabled: dis,
-                    force_mount: fm,
-                    dom_order,
-                    on_select: cb,
-                });
-            }
+    use_registration(
+        ctx.items,
+        id,
+        RegisteredItem {
+            id: item_id.clone(),
+            value: resolved_value.clone(),
+            label: resolved_label.clone(),
+            keywords: normalized_keywords,
+            group_id,
+            disabled,
+            force_mount: effective_force_mount,
+            on_select,
         },
-    ));
-
-    let drop_id = item_id.clone();
-    use_drop(move || {
-        let _ = ctx
-            .items
-            .try_write()
-            .map(|mut items| items.retain(|i| i.id != drop_id));
-    });
+    );
 
     let search_active = ctx.should_filter && !ctx.query.read().is_empty() && (ctx.items_ready)();
-    let filtered = ctx.filtered.read();
-    let visible =
-        effective_force_mount || !search_active || filtered.visible_items.contains(&item_id);
-
-    let is_highlighted = !resolved_value.is_empty() && *ctx.active_value.read() == resolved_value;
-    let is_selected_option = !resolved_value.is_empty() && *ctx.selected.read() == resolved_value;
-    let item_order = search_active
-        .then(|| filtered.item_order.get(&item_id).copied())
-        .flatten();
-    drop(filtered);
+    let (visible, item_order) = if search_active {
+        let filtered = ctx.filtered.read();
+        (
+            effective_force_mount || filtered.visible_items.contains(&item_id),
+            filtered.item_order.get(&item_id).copied(),
+        )
+    } else {
+        (true, None)
+    };
+    let (is_highlighted, is_selected_option) =
+        use_memo(use_reactive(&resolved_value, move |value| {
+            (
+                !value.is_empty() && *ctx.active_value.read() == value,
+                !value.is_empty() && *ctx.selected.read() == value,
+            )
+        }))();
 
     let morph_mount = use_morph(MorphCategory::Nav);
     let read_text_on_mount = value.is_none() || label.is_none();
@@ -1510,13 +1399,12 @@ pub fn ComboboxGroup(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let mut ctx = use_context::<ComboboxContext>();
+    let ctx = use_context::<ComboboxContext>();
     let id = crate::id::use_instance_uid();
-    let (group_id, heading_id, dom_order) = use_hook(|| {
+    let (group_id, heading_id) = use_hook(|| {
         (
             format!("cojeev-combobox-group-{id}"),
             format!("cojeev-combobox-group-{id}-heading"),
-            ctx.alloc_order(),
         )
     });
 
@@ -1526,36 +1414,25 @@ pub fn ComboboxGroup(
         force_mount,
     });
 
-    let reg_id = group_id.clone();
-    use_effect(use_reactive((&force_mount,), move |(force_mount,)| {
-        let mut groups = ctx.groups.write();
-        if let Some(existing) = groups.iter_mut().find(|g| g.id == reg_id) {
-            existing.force_mount = force_mount;
-            existing.dom_order = dom_order;
-        } else {
-            groups.push(RegisteredGroup {
-                id: reg_id.clone(),
-                force_mount,
-                dom_order,
-            });
-        }
-    }));
-
-    let drop_id = group_id.clone();
-    use_drop(move || {
-        let _ = ctx
-            .groups
-            .try_write()
-            .map(|mut groups| groups.retain(|g| g.id != drop_id));
-    });
+    use_registration(
+        ctx.groups,
+        id,
+        RegisteredGroup {
+            id: group_id.clone(),
+            force_mount,
+        },
+    );
 
     let search_active = ctx.should_filter && !ctx.query.read().is_empty() && (ctx.items_ready)();
-    let filtered = ctx.filtered.read();
-    let visible = force_mount || !search_active || filtered.visible_groups.contains(&group_id);
-    let heading_order = search_active
-        .then(|| filtered.group_heading_order.get(&group_id).copied())
-        .flatten();
-    drop(filtered);
+    let (visible, heading_order) = if search_active {
+        let filtered = ctx.filtered.read();
+        (
+            force_mount || filtered.visible_groups.contains(&group_id),
+            filtered.group_heading_order.get(&group_id).copied(),
+        )
+    } else {
+        (true, None)
+    };
     let data_value = value
         .as_deref()
         .or(heading.as_deref())

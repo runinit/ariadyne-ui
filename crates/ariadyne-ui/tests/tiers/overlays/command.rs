@@ -7,6 +7,48 @@ use common::*;
 use dioxus::prelude::*;
 
 #[test]
+fn changing_mounted_item_ids_updates_active_descendants() {
+    let mut dom = VirtualDom::new(|| {
+        let renamed = use_signal(|| false);
+        use_context_provider(|| renamed);
+        let command_id = if renamed() {
+            "command-new"
+        } else {
+            "command-old"
+        };
+        let combo_id = if renamed() { "combo-new" } else { "combo-old" };
+        rsx! {
+            Command { default_value: "Alpha",
+                CommandInput {}
+                CommandList { CommandItem { id: command_id, value: "Alpha", "Alpha" } }
+            }
+            Combobox { default_open: true,
+                ComboboxInput {}
+                ComboboxContent { ComboboxItem { id: combo_id, value: "alpha", label: "Alpha", "Alpha" } }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let mut renamed = dom.in_scope(ScopeId::APP, consume_context::<Signal<bool>>);
+    for (changed, command_id, combo_id) in [
+        (false, "command-old", "combo-old"),
+        (true, "command-new", "combo-new"),
+    ] {
+        dom.in_runtime(|| renamed.set(changed));
+        for _ in 0..4 {
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        }
+        let html = dioxus_ssr::render(&dom);
+        for id in [command_id, combo_id] {
+            assert!(
+                html.contains(&format!("aria-activedescendant=\"{id}\"")),
+                "{html}"
+            );
+        }
+    }
+}
+
+#[test]
 fn command_renders_combobox_listbox_group_and_item_aria() {
     let html = render(|| {
         let disabled = use_signal(|| true);
