@@ -855,13 +855,139 @@ plus 58 smoke checks each at the site root and Pages path. Hosted CI and
 Pages passed for `09309f8a`. Physical phones and hosted checks for the new
 runtime remain unverified.
 
-**Next runtime target** is the largest style pass on opening. In both
-traces, selectors containing `[data-slot` accounted for 70,834 of 88,052
-attempts. Of those, 33,087 were rejected early. Identify which rules the
-browser has to check in full on unrelated descendants. Test a narrow
-selector change against both release builds before changing the stylesheet
-generator. Preserve specificity, opt-in attributes, nested theme scopes
-and reduced motion. Attempt counts alone do not establish a time saving.
+### Share the motion reset and resolve the Command glyph
+
+Compared `e1a995e6` with `d4c909a8` in Chromium 159 on Linux. In a fresh
+browser process the median time from pointerdown to a clickable Duplicate
+item fell **58.05 → 46.20 ms**. Most of that gain came from resolving the
+⌘ in the shortcut on this machine. Reopening a menu has a different cost.
+
+#### Two independent changes
+
+* In `8a570757` the [CSS bundler](../tools/css.py) skips exact copies of
+  the reduced-motion reset from 23 slot families plus the narrower Calendar
+  and Multi Select resets. The upstream sidecars remain intact. The full
+  and primitives bundles already apply these values to every element,
+  `::before` and `::after` through the final accessibility layer. This relies
+  on the published layer order and on loading primitives with higher tiers.
+  A modified declaration keeps the entire rule.
+* [The default text stack](../crates/ariadyne-ui/styles/tokens.css) now
+  falls back to a [local face](../crates/ariadyne-ui/styles/fonts.css)
+  restricted to U+2318 after all previous families. No font file was added.
+  The Linux host already used DejaVu Sans for ⌘. A system that lacks it
+  still uses browser fallback. A host with a different fallback choice can
+  see a different glyph or width. Custom text stacks retain control.
+
+In a separate reduced-motion trace, the largest warm style pass dropped
+from 88,052 to 79,473 selector attempts with the reset change alone.
+Attempts containing `[data-slot` fell from 70,834 to 62,573. Normal motion
+went from 75,519 to 75,463 total. Timings below exclude selector
+tracing. Splitting several unrelated `:is()` lists changed warm medians by at
+most 0.10 ms in trials. Those selectors and the icon markup are unchanged.
+
+Across 20 paired visits with five warm opens each, the reset alone brought
+the reduced-motion warm median from 13.80 to 13.50 ms and p95 from 14.90 to
+14.20 ms. The candidate won 16/20 visit medians. Normal motion was slightly
+slower. The initial ten pairs and a separate 20-pair repeat both moved
+13.50 → 13.60 ms. In the repeat p95 went 14.31 → 14.70 ms and worst went
+14.80 → 17.40 ms. Both builds completed all 300 opens and 50 actions across
+these three comparisons.
+
+The first layout that included ⌘ took 21.67–24.09 ms in six diagnostic
+browser launches. Substituting an ASCII character **only in the probe**
+removed the fallback calls. With the real shortcut and the reset already
+applied, the local face alone cut the fresh-process first hit median from
+57.05 to 45.95 ms, p95 from 58.76 to 49.48 ms and worst from 58.80 to
+51.50 ms. Both builds completed 20/20 opens and 10/10 Duplicate actions.
+All subsequent comparisons use the original shortcut without tracing.
+
+#### Combined release builds
+
+The [readiness probe](../tools/perf/menu-readiness.mjs) ran in light mode
+at 1280×900, alternating builds and reversing the starting build in a
+second run. Fresh-process visits used `--fresh-browser --visits 5 --opens 2`
+with reduced motion. The standard runs shared one process per order, used
+a fresh context per visit and opened the menu six times. Each visit ended
+with a confirmed Duplicate action. Times run from pointerdown to a hit at
+the item's center. Ranges cover visit medians.
+
+| Motion and hit test | Samples per build | Median ms | p95 ms | Worst ms | Visit median range ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh process, first | 10 | 58.05 → 46.20 | 60.06 → 46.57 | 60.10 → 46.70 | 56.10–60.10 → 44.70–46.70 |
+| Fresh process, reopen | 10 | 14.00 → 13.85 | 14.51 → 14.17 | 14.60 → 14.30 | 13.40–14.60 → 13.10–14.30 |
+| Shared process, reduced, first | 20 | 39.80 → 39.15 | 50.53 → 41.24 | 58.70 → 45.80 | 38.00–58.70 → 38.30–45.80 |
+| Shared process, reduced, warm | 100 | 13.90 → 13.40 | 14.81 → 14.21 | 17.40 → 15.00 | 13.60–14.40 → 13.10–14.00 |
+| Shared process, normal, first | 10 | 40.50 → 39.35 | 53.03 → 43.48 | 55.50 → 46.40 | 38.50–55.50 → 38.30–46.40 |
+| Shared process, normal, warm | 50 | 13.45 → 13.60 | 14.16 → 14.61 | 14.40 → 14.80 | 13.20–13.80 → 13.30–13.80 |
+
+Fresh-process first hits improved in both orders, 58.30 → 46.20 and
+57.80 → 46.20 ms. With a shared browser, first-open tails depend on
+which build pays for the first glyph lookup. The warm reduced-motion
+median improved in 18/20 pairs, 13.80 → 13.40 and 14.00 → 13.50 ms.
+Normal motion improved in only 3/10, 13.60 → 13.50 and 13.30 → 13.60 ms.
+The small normal-motion slowdown and overlapping ranges warrant a repeat
+on other machines.
+
+| Median ms from pointerdown | Expanded state | First callback | Second callback |
+| --- | ---: | ---: | ---: |
+| Fresh process, first | 54.45 → 42.85 | 57.95 → 46.15 | 59.90 → 47.85 |
+| Fresh process, reopen | 13.10 → 12.35 | 14.00 → 13.65 | 29.40 → 30.00 |
+| Shared process, reduced, first | 36.65 → 36.05 | 39.75 → 39.05 | 41.40 → 40.70 |
+| Shared process, reduced, warm | 12.70 → 12.00 | 13.85 → 13.35 | 29.90 → 29.80 |
+| Shared process, normal, first | 37.35 → 36.20 | 40.45 → 39.25 | 42.50 → 41.05 |
+| Shared process, normal, warm | 12.00 → 11.80 | 13.40 → 13.50 | 29.95 → 30.10 |
+
+Each build hit 200/200 opens on the first callback and completed 40/40
+Duplicate actions. There were no missed expanded states or unattempted
+opens. The hit test can flush layout. Neither frame callback measures
+display presentation. These times exclude startup and input queue delay.
+
+#### Pinned upstream and verification
+
+The [upstream probe](../tools/perf/upstream-accordion.mjs) recorded 105/105
+opens per build in each profile. Values are ARIADYNE / upstream `81f1bc03`
+in ms from pointerdown to expanded state, with the second callback measured
+from the same pointerdown. No compiler activity was sampled during timings.
+
+| Profile | First median | Warm median | Warm p95 | Warm worst | Warm range | Warm second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 35.70 / 56.10 | 11.40 / 32.80 | 12.70 / 36.43 | 15.20 / 38.50 | 11.25–11.60 / 32.50–33.35 | 29.30 / 44.40 |
+| Emulated touch, 390 px | 38.50 / 56.70 | 12.70 / 33.85 | 14.10 / 36.84 | 14.20 / 38.70 | 12.40–13.00 / 33.50–34.05 | 32.50 / 45.60 |
+
+All 737 gallery inputs matched each corresponding commit across the three
+mirrors. Only generated CSS changed among the build inputs. Release CSS
+fell from 778,846 to 769,623 bytes raw and 111,874 to 111,094 gzip -9.
+Wasm `5fc798b26a7a` → `e61c7af85306` stayed at 10,267,590 raw and
+3,157,316 gzip -9 bytes. Both builds used Rust 1.98.0 and dx 0.7.12 with
+the Dioxus 0.7.10 warning and no separate wasm-opt.
+
+All 18 placement cases matched the pushed build. Light and dark screenshots
+were identical at 1280×900 and 390×340 with touch emulation. The font-only
+comparison matched in all 12 cases across those settings with the default
+stack, a simulated missing local face and a custom monospace stack. No new
+font requests appeared. For the reset alone, computed properties matched
+on 204 elements and their pseudo-elements across nested themes and both
+motion settings in full, primitives plus overlays, and minified CSS.
+Across all eight gallery fixtures containing ⌘, the visible shortcut boxes
+and a screenshot of the first shortcut in each matched the pushed build.
+
+`just mirror just verify-local dropdown-menu` passed in 2m24s with
+1,429 workspace tests, 14 native and Wasm feature checks, 101 tier snippets,
+957 Code tab samples, 58 smoke checks and eight focused checks. The example
+export passed separately. The Field doctest remains ignored.
+`just mirror just verify --profile=release` passed in 5m29s with 150 docs
+functional, 42 docs performance, 40 gallery and eight hydration checks,
+plus 58 smoke checks each at the root and Pages path. CI and Pages passed
+on `e1a995e6`. The new commits are local. Physical phones and other
+platforms' font choices remain unverified.
+
+**Next runtime target** is the normal-motion opening path. A warm-open
+probe counted 96 listener registrations across the eight menu items with
+normal motion and 24 with reduced motion. Two items registered 19 each
+with normal motion. Trace which handlers share a control and how much time
+they take before changing ownership. Check keyboard focus, pointer capture,
+touch, disabled items, replay and cleanup on close. Repeat both visit orders
+and track the warm tail. The counts alone do not establish a bottleneck.
 
 ### Verify the changed UI and measure startup
 
