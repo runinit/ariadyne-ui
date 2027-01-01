@@ -245,7 +245,7 @@ The new `ariadyne_ui::blocks` module provides reusable workflow presets (`login`
 | Earlier API | Replacement | Slice |
 | --- | --- | --- |
 | `ui::appearance_tokens` | `ariadyne_ui::theme` (`ThemeSpec`, `ThemeVariant`, `resolve_theme`, `resolve_variant`) | 2A |
-| `AppearanceSettings`, `PaletteName` | `ThemePreferences`, `ThemeSpec` / `theme_id` (`"paper"`, `"tide"`, `"rose-pine"`, `"rose-pine-moon"`, custom) | 2A |
+| `AppearanceSettings`, `PaletteName` | `ThemePreferences`, `ThemeSpec` / `theme_id` (`"paper"`, `"tide"`, `"grove"`, `"clay"`, `"orchid"`, `"graphite"`, `"rose-pine"`, `"rose-pine-moon"`, custom) | 2A |
 | `ChartRingColor` | `ChartRingRole` (semantic `--chart-*` tokens + `Track`) | 2A |
 | Flat radius-only control styling | `CornerSpec` / `SurfaceStyle` (supports square, soft, round, pill, diagonal/uniform cuts, and asymmetric corners) | 2B |
 | Combined appearance state | Independent `Density`, `MotionPolicy`, and `PresentationPreset` axes via `ThemeScope` | 2B |

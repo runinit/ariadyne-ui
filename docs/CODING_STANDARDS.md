@@ -74,7 +74,7 @@
 
 ## Rust
 
-- No `unwrap` or `expect` outside tests. A missing browser feature degrades to the still state.
+- No `unwrap` or `expect` outside tests. A missing browser feature degrades to the still state. Note that `clippy.toml` (`allow-unwrap-in-tests = true`, `allow-expect-in-tests = true`) exempts `#[test]` functions and `#[cfg(test)]` modules, not non-`#[test]` helper functions in `tests/tiers/**/*.rs`; avoid `.unwrap()`/`.expect()` in integration-test helpers so `just check` passes `-D clippy::unwrap-used`.
 - No `unsafe`.
 - Take `&str` and `&[T]` in helpers. Clone at the boundary, not inside loops.
 - Keep generics out of large components. Each instantiation adds wasm.
