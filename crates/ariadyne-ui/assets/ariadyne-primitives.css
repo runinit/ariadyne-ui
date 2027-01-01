@@ -123,8 +123,8 @@ color-scheme:light;
 --border:var(--v-border);--input:var(--v-beige);--ring:var(--v-brand);
 --destructive-foreground:#fff;
 /* chart roles aligned with Rust ChartRole cycle (Series1..Series5) + semantic & ramps */
---chart-1:var(--v-pink);--chart-2:var(--v-blue);--chart-3:var(--v-olive);--chart-4:var(--v-yellow);--chart-5:var(--v-ink);
---chart-positive:#85955f;--chart-negative:#d7473c;--chart-neutral:#464951;
+--chart-1:#b76e97;--chart-2:#3d91dd;--chart-3:#74964f;--chart-4:#8d6804;--chart-5:#775eba;
+--chart-positive:#016766;--chart-negative:#d7473c;--chart-neutral:#464951;
 --chart-seq-1:#ecf3fb;--chart-seq-2:#d9e6f7;--chart-seq-3:#c4d8f2;--chart-seq-4:#acc9ed;--chart-seq-5:#95bae8;
 --chart-div-neg:#d7473c;--chart-div-mid:#eee9e1;--chart-div-pos:#85955f;
 --sidebar:var(--v-structure);--sidebar-foreground:var(--on-structure);--sidebar-primary:var(--v-pink);
@@ -365,6 +365,7 @@ color-scheme:dark;
 --v-exec-rejected-bg:#302731;
 /* @generated-market-tokens:dark:end */
 --sidebar:var(--v-structure);
+--chart-1:#f791ca;--chart-2:#87c3ff;--chart-3:#a7cc83;--chart-4:#bb9549;--chart-5:#a48cec;
 --chart-positive:#a8bc75;--chart-negative:#d7473c;--chart-neutral:#bdc1c5;
 --chart-seq-1:#353f4c;--chart-seq-2:#4a5a6e;--chart-seq-3:#627894;--chart-seq-4:#7b99be;--chart-seq-5:#95bae8;
 --chart-div-neg:#d7473c;--chart-div-mid:#292f37;--chart-div-pos:#a8bc75;

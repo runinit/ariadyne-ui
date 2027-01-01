@@ -1306,9 +1306,10 @@ mod tests {
         assert_eq!(dark.core_79_css_vars().len(), 79);
         assert_eq!(light.token("--v-scrim"), Some("rgba(19,24,32,.46)"));
         assert_eq!(dark.token("--v-scrim"), Some("rgba(0,0,0,.66)"));
-        assert_eq!(light.token("--chart-1"), Some("#f0a4cc"));
-        assert_eq!(light.token("--chart-2"), Some("#95bae8"));
-        assert!(light.token("--chart-positive").is_some());
+        assert_eq!(light.token("--chart-1"), Some("#b76e97"));
+        assert_eq!(light.token("--chart-2"), Some("#3d91dd"));
+        assert_eq!(light.token("--chart-positive"), Some("#016766"));
+        assert_eq!(light.token("--chart-div-pos"), Some("#85955f"));
         assert!(light.token("--chart-negative").is_some());
         assert!(light.token("--chart-neutral").is_some());
     }

@@ -2,7 +2,10 @@
 
 use crate::common;
 
-use ariadyne_ui::ui::*;
+use ariadyne_ui::{
+    theme::{ThemeMode, ThemeScope, builtin_themes, paper_theme},
+    ui::*,
+};
 use common::{assert_has, assert_lacks, render};
 use dioxus::prelude::*;
 
@@ -390,4 +393,235 @@ fn visible_data_table_preserves_v_table_and_bars_have_img_role() {
             .any(|tag| tag.contains(r#"data-slot="chart-bar""#) && tag.contains(r#"role="img""#))
     );
     assert_lacks(&html, &[r#"class="v-sr""#]);
+}
+
+#[test]
+fn all_eight_theme_scopes_propagate_chart_tokens_and_preserve_non_color_channels() {
+    fn tag_by_id<'a>(html: &'a str, id: &str) -> &'a str {
+        let needle = format!(r#"id="{id}""#);
+        let pos = html.find(&needle).unwrap();
+        let start = html[..pos].rfind('<').unwrap();
+        let end = html[pos..].find('>').unwrap() + pos;
+        &html[start..=end]
+    }
+
+    fn attr<'a>(tag: &'a str, name: &str) -> &'a str {
+        let needle = format!(r#"{name}=""#);
+        let start = tag.find(&needle).unwrap() + needle.len();
+        let end = tag[start..].find('"').unwrap() + start;
+        &tag[start..end]
+    }
+
+    fn token<'a>(style: &'a str, name: &str) -> Option<&'a str> {
+        style.split(';').find_map(|decl| {
+            let (k, v) = decl.split_once(':')?;
+            (k.trim() == name).then_some(v.trim())
+        })
+    }
+
+    let html = render(|| {
+        let make_points = || {
+            vec![
+                ChartPoint::new(
+                    "Q1",
+                    [
+                        ("s1", Some(42.0)),
+                        ("s2", Some(31.0)),
+                        ("s3", Some(27.0)),
+                        ("s4", Some(19.0)),
+                        ("s5", Some(35.0)),
+                    ],
+                ),
+                ChartPoint::new(
+                    "Q2",
+                    [
+                        ("s1", Some(28.0)),
+                        ("s2", Some(44.0)),
+                        ("s3", Some(22.0)),
+                        ("s4", Some(36.0)),
+                        ("s5", Some(29.0)),
+                    ],
+                ),
+                ChartPoint::new(
+                    "Q3",
+                    [
+                        ("s1", Some(39.0)),
+                        ("s2", Some(26.0)),
+                        ("s3", Some(41.0)),
+                        ("s4", Some(24.0)),
+                        ("s5", Some(33.0)),
+                    ],
+                ),
+            ]
+        };
+        let make_series = || {
+            vec![
+                ChartSeries::new("s1", "Alpha").with_role(ChartRole::Series1),
+                ChartSeries::new("s2", "Beta").with_role(ChartRole::Series2),
+                ChartSeries::new("s3", "Gamma").with_role(ChartRole::Series3),
+                ChartSeries::new("s4", "Delta").with_role(ChartRole::Series4),
+                ChartSeries::new("s5", "Epsilon").with_role(ChartRole::Series5),
+            ]
+        };
+        let make_slices = || {
+            vec![
+                ChartSlice::new("Alpha", Some(32.0)).with_role(ChartRole::Series1),
+                ChartSlice::new("Beta", Some(24.0)).with_role(ChartRole::Series2),
+                ChartSlice::new("Gamma", Some(18.0)).with_role(ChartRole::Series3),
+                ChartSlice::new("Delta", Some(14.0)).with_role(ChartRole::Series4),
+                ChartSlice::new("Epsilon", Some(12.0)).with_role(ChartRole::Series5),
+            ]
+        };
+
+        let themes = builtin_themes();
+        rsx! {
+            ThemeScope {
+                id: "scope-outer",
+                theme: Some(paper_theme()),
+                mode: Some(ThemeMode::Light),
+                contrast: Some(60.0),
+                for spec in themes {
+                    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+                        {
+                            let id = format!("scope-{}-{}", spec.id, mode.as_str());
+                            let full = matches!(spec.id.as_str(), "paper" | "clay" | "orchid" | "rose-pine-moon");
+                            rsx! {
+                                ThemeScope {
+                                    key: "{id}",
+                                    id: "{id}",
+                                    theme: Some(spec.clone()),
+                                    mode: Some(mode),
+                                    contrast: Some(60.0),
+                                    BarChart { data: make_points(), series: make_series(), caption: "Bars" }
+                                    PieChart { data: make_slices(), variant: PieChartVariant::Donut, caption: "Donut" }
+                                    if full {
+                                        LineChart { data: make_points(), series: make_series(), caption: "Lines" }
+                                        RadialChart { data: make_slices(), caption: "Radial" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let expectations = [
+        (
+            "scope-paper-light",
+            ["#b76e97", "#3d91dd", "#74964f", "#8d6804", "#775eba"],
+            "#016766",
+        ),
+        (
+            "scope-paper-dark",
+            ["#f791ca", "#87c3ff", "#a7cc83", "#bb9549", "#a48cec"],
+            "#a8bc75",
+        ),
+        (
+            "scope-tide-light",
+            ["#9250a0", "#0a88cc", "#0e8264", "#a88404", "#bc5146"],
+            "#6a9589",
+        ),
+        (
+            "scope-tide-dark",
+            ["#b886c4", "#48b1f8", "#76d7b5", "#e2b842", "#f38275"],
+            "#8bc3b2",
+        ),
+        (
+            "scope-grove-light",
+            ["#b04559", "#01769a", "#579d47", "#926f05", "#8469c7"],
+            "#05685d",
+        ),
+        (
+            "scope-grove-dark",
+            ["#e47384", "#60d0fe", "#99cf8e", "#d8aa32", "#a88eef"],
+            "#b1ca78",
+        ),
+        (
+            "scope-clay-light",
+            ["#b35025", "#497db7", "#3f7c45", "#a38131", "#109d97"],
+            "#016670",
+        ),
+        (
+            "scope-clay-dark",
+            ["#f0875e", "#6a9fdb", "#94d398", "#e7b643", "#52c6c0"],
+            "#b7c281",
+        ),
+        (
+            "scope-orchid-light",
+            ["#8152aa", "#018fa9", "#577832", "#a98738", "#ad4979"],
+            "#85926d",
+        ),
+        (
+            "scope-orchid-dark",
+            ["#ac8ace", "#03d0f3", "#9dcc68", "#c39308", "#f3a1c4"],
+            "#b7c993",
+        ),
+        (
+            "scope-graphite-light",
+            ["#ab4a7e", "#166eb9", "#5e9a61", "#94711f", "#9a80c5"],
+            "#859078",
+        ),
+        (
+            "scope-graphite-dark",
+            ["#f58dc2", "#8fc6ff", "#77b378", "#c49209", "#aa85e4"],
+            "#b4c3a0",
+        ),
+        (
+            "scope-rose-pine-light",
+            ["#ac4259", "#2676a5", "#159d98", "#b57d00", "#9a7ad9"],
+            "#286983",
+        ),
+        (
+            "scope-rose-pine-dark",
+            ["#d7828f", "#58a4d5", "#55cac4", "#daab64", "#c9b2ff"],
+            "#9ccfd8",
+        ),
+        (
+            "scope-rose-pine-moon-light",
+            ["#ac4259", "#2676a5", "#159d98", "#b57d00", "#9a7ad9"],
+            "#286983",
+        ),
+        (
+            "scope-rose-pine-moon-dark",
+            ["#d7828f", "#58a4d5", "#55cac4", "#daab64", "#c9b2ff"],
+            "#9ccfd8",
+        ),
+    ];
+    for (id, expected, pos) in expectations {
+        let style = attr(tag_by_id(&html, id), "style");
+        for (idx, hex) in expected.into_iter().enumerate() {
+            let key = format!("--chart-{}", idx + 1);
+            assert_eq!(token(style, &key), Some(hex), "{id}: {key}");
+        }
+        assert_eq!(
+            token(style, "--chart-positive"),
+            Some(pos),
+            "{id}: --chart-positive"
+        );
+    }
+
+    assert_has(
+        &html,
+        &[
+            "var(--chart-1)",
+            "var(--chart-2)",
+            "var(--chart-3)",
+            "var(--chart-4)",
+            "var(--chart-5)",
+            "Alpha",
+            "Beta",
+            "Gamma",
+            "Delta",
+            "Epsilon",
+            "Show data",
+            r#"data-slot="chart-data-table""#,
+            r#"aria-label="Bars visible data""#,
+            r#"aria-label="Lines visible data""#,
+            r#"aria-label="Donut visible data""#,
+            r#"aria-label="Radial visible data""#,
+        ],
+    );
+    assert_lacks(&html, &[r##"fill="#b76e97""##, r##"fill="#b35025""##]);
 }
