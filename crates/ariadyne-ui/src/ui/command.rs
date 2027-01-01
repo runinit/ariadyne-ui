@@ -711,6 +711,7 @@ fn attr_text(attrs: &[Attribute], name: &str) -> Option<String> {
 struct ResultsMotionGuard {
     node: HtmlElement,
     lane: Rc<LiveLane>,
+    wrote_opacity: Rc<Cell<bool>>,
     observer: MutationObserver,
     _closure: Closure<dyn FnMut(js_sys::Array)>,
 }
@@ -719,7 +720,9 @@ impl Drop for ResultsMotionGuard {
     fn drop(&mut self) {
         self.observer.disconnect();
         self.lane.stop();
-        self.node.style_to("--command-results-opacity", "");
+        if self.wrote_opacity.replace(false) {
+            self.node.style_to("--command-results-opacity", "");
+        }
     }
 }
 
@@ -826,8 +829,17 @@ pub(super) fn use_results_motion(mut results: CopyValue<CommandResults>) -> Moun
             return None;
         }
         let paint_node = node.clone();
+        let wrote_opacity = Rc::new(Cell::new(false));
+        let wrote_for_lane = Rc::clone(&wrote_opacity);
         let lane = Rc::new(LiveLane::new(1.0, move |value| {
-            paint_node.style_to("--command-results-opacity", &value.to_string());
+            if (value - 1.0).abs() <= f64::EPSILON {
+                if wrote_for_lane.replace(false) {
+                    paint_node.style_to("--command-results-opacity", "");
+                }
+            } else {
+                wrote_for_lane.set(true);
+                paint_node.style_to("--command-results-opacity", &value.to_string());
+            }
         }));
         *lane_for_mount.borrow_mut() = Some(Rc::clone(&lane));
 
@@ -864,6 +876,7 @@ pub(super) fn use_results_motion(mut results: CopyValue<CommandResults>) -> Moun
         Some(ResultsMotionGuard {
             node,
             lane,
+            wrote_opacity,
             observer,
             _closure: closure,
         })
