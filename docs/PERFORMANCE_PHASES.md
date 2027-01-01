@@ -978,16 +978,286 @@ export passed separately. The Field doctest remains ignored.
 `just mirror just verify --profile=release` passed in 5m29s with 150 docs
 functional, 42 docs performance, 40 gallery and eight hydration checks,
 plus 58 smoke checks each at the root and Pages path. CI and Pages passed
-on `e1a995e6`. The new commits are local. Physical phones and other
+on `e1a995e6` and the subsequent push `8fd41040`. Physical phones and other
 platforms' font choices remain unverified.
 
-**Next runtime target** is the normal-motion opening path. A warm-open
-probe counted 96 listener registrations across the eight menu items with
-normal motion and 24 with reduced motion. Two items registered 19 each
-with normal motion. Trace which handlers share a control and how much time
-they take before changing ownership. Check keyboard focus, pointer capture,
-touch, disabled items, replay and cleanup on close. Repeat both visit orders
-and track the warm tail. The counts alone do not establish a bottleneck.
+### Keyboard focus, Select registration and icon state
+
+Compared the pushed release `8fd41040` with `803fcd3c`. The combined release
+includes the Select form update and shared keyboard navigation measured
+separately below.
+
+* [Calendar](../crates/ariadyne-ui/src/ui/calendar.rs) borrows the month
+  grid, formats each display month once and reuses the ISO date for the
+  cell key and attribute. Focus search stops at the first eligible focused
+  day. Only the previous and next targets rerender when the tab stop moves.
+  When adjacent months show the same selected date, only the copy in its
+  own month gets the tab stop. The
+  [regression](../crates/ariadyne-ui/tests/tiers/primitives/calendar.rs)
+  reproduced two tab stops for October 1 in a September–October grid.
+* [Select](../crates/ariadyne-ui/src/ui/select.rs) reuses each registration
+  lookup, consumes the existing sorted copy for form options, and borrows
+  the options and labels when displaying them. Typeahead searches in DOM
+  order and stops at the first match. It no longer constructs two extra
+  lists of labels per search. A mounted item's explicit `text_value` now
+  updates the trigger without a remount. The
+  [live-label test](../crates/ariadyne-ui/tests/tiers/overlays/select.rs) showed “Daily” after the label changed to “Every day” before the fix.
+  Registrations still search a vector and keyboard handling still sorts
+  current DOM order so dynamically reordered items remain navigable.
+* [Icon motion](../crates/ariadyne-ui/src/ui/icon/motion.rs) checks a
+  second element for disabled state only when a label has an associated
+  control. A warm opening reduced these selector calls from 17 to 9 on
+  Dropdown Menu, 12 to 6 on rich Select and 9 to 5 on Menubar. The nine
+  animated menu icons still register eight handlers each. Timing from the
+  first to last registration in each group totaled about 0.1 ms per open,
+  near timer resolution. The tracked handlers were removed on close.
+  Shared event ownership would add lifecycle complexity for little
+  demonstrated gain.
+
+A native comparison of the old and new Select matching functions agreed
+on 688,128 queries across disabled masks, cursor positions, repeated keys
+and Unicode labels. With 1,000 synthetic options, the median of seven
+300-search batches for a missing prefix fell from about 52 to 18 µs per
+query. This isolates matching and the old label copies. It excludes Wasm,
+DOM sorting and focus.
+
+#### Matched gallery releases
+
+The baseline and three intermediate releases matched all 737 tracked
+gallery inputs at their respective commits. The combined release matched
+all 738, including the new roving navigation module. Only Rust inputs
+changed. Wasm `e61c7af85306` → `d39aa8f1a66d` went from 10,267,590 to
+10,269,739 raw bytes and from 3,157,316 to 3,158,102 gzip -9. The stylesheet
+was byte-identical. The builds used rustc 1.98.0 and dx 0.7.12 with the
+same Dioxus 0.7.10 warning and no separate wasm-opt.
+
+For each row below the reduced-motion probe alternated builds for five
+visits, then repeated with reversed order. Each build completed 10 first
+and 200 warm actions per row without misses. The range covers per-visit
+warm medians. All times are ms, pushed → local. Keyboard timings run from
+captured keydown to focusin. Every target was checked as the arrows
+alternated between September 10 and 11 or Daily and Weekly.
+
+| Interaction | First median | Warm median | Warm p95 | Warm worst | Warm range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Calendar arrows | 3.10 → 2.30 | 1.60 → 1.35 | 2.10 → 1.805 | 2.50 → 2.30 | 1.50–1.90 → 1.20–1.55 |
+| Select arrows | 1.60 → 1.75 | 0.50 → 0.50 | 0.80 → 0.80 | 0.90 → 1.00 | 0.40–0.50 → 0.45–0.70 |
+| Calendar desktop | 2.80 → 2.55 | 1.80 → 1.80 | 2.20 → 2.20 | 2.40 → 3.10 | 1.70–1.90 → 1.75–1.90 |
+| Calendar touch | 2.95 → 2.70 | 1.70 → 1.70 | 2.10 → 2.20 | 2.70 → 2.70 | 1.60–1.75 → 1.65–1.80 |
+| Select desktop | 21.50 → 21.70 | 6.90 → 7.00 | 7.90 → 7.90 | 8.80 → 8.30 | 6.75–7.15 → 6.85–7.25 |
+| Select touch | 23.05 → 23.60 | 8.20 → 8.10 | 9.40 → 9.30 | 9.90 → 10.30 | 7.90–8.40 → 8.00–8.40 |
+
+Calendar's warm keyboard median fell 16% overall and improved in both
+visit orders. The five-option Select and the pointer and emulated touch
+cases showed no clear gain. The last four rows measure click to selected
+day state for Calendar and pointerdown to expanded state for Select. Warm
+second callback medians from those events, desktop then touch, were
+26.55 → 26.70 and 27.60 → 27.90 for Calendar and
+29.80 → 29.90 and 31.80 → 31.80 for Select.
+
+#### Dropdown Menu readiness
+
+The [readiness probe](../tools/perf/menu-readiness.mjs) alternated both
+visit orders with six opens per visit, 20 visits per build with reduced
+motion and 10 with normal motion. Each build hit Duplicate on the first
+frame callback on 180/180 opens and completed 30/30 actions. There were
+no missed states or unattempted opens. Warm medians increased by 0.10 ms
+with reduced motion and 0.20 ms with normal motion. The visit ranges
+overlap. There is no evidence here for a menu latency improvement.
+
+| Pointerdown to hit, ms | First median | Warm median | Warm p95 | Warm worst | Warm range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced | 39.30 → 39.15 | 13.40 → 13.50 | 14.41 → 14.20 | 15.60 → 15.30 | 12.90–13.90 → 13.10–14.10 |
+| Normal | 39.10 → 39.30 | 13.35 → 13.55 | 14.15 → 14.20 | 14.20 → 14.80 | 12.80–13.70 → 13.00–13.80 |
+
+| Median ms from pointerdown | Expanded state | First callback | Second callback |
+| --- | ---: | ---: | ---: |
+| Reduced, first | 35.80 → 35.80 | 39.25 → 39.10 | 40.95 → 40.70 |
+| Reduced, warm | 12.10 → 12.20 | 13.30 → 13.40 | 29.70 → 29.80 |
+| Normal, first | 36.20 → 36.20 | 39.05 → 39.30 | 40.80 → 41.15 |
+| Normal, warm | 11.90 → 11.90 | 13.30 → 13.50 | 29.80 → 30.10 |
+
+The hit test can flush layout. The frame callbacks do not measure display
+presentation. These probes exclude startup and input queue delay.
+
+#### Pinned upstream
+
+The [upstream probe](../tools/perf/upstream-accordion.mjs) used reduced
+motion, five alternating visits and 21 actions per visit. Both builds
+completed 105/105 in each row. The first five columns of measurements
+use the same state changes as above. The final column is the warm second
+callback from the same event. Values are ARIADYNE / upstream `81f1bc03`
+in ms. No compiler activity was sampled during the comparisons.
+
+| Component and input | First median | Warm median | Warm p95 | Warm worst | Warm range | Second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dropdown Menu, desktop | 36.60 / 56.60 | 11.40 / 33.45 | 12.51 / 37.40 | 13.20 / 38.80 | 11.25–11.50 / 33.10–33.60 | 29.30 / 45.20 |
+| Dropdown Menu, touch | 38.50 / 57.40 | 12.85 / 34.05 | 14.01 / 38.70 | 14.60 / 41.60 | 12.55–12.95 / 33.75–34.50 | 32.50 / 45.80 |
+| Calendar, desktop | 2.60 / 8.10 | 1.90 / 5.40 | 2.20 / 6.50 | 2.70 / 7.10 | 1.80–1.90 / 5.30–5.45 | 26.40 / 23.25 |
+| Calendar, touch | 2.60 / 8.40 | 1.70 / 5.40 | 2.20 / 6.40 | 2.40 / 7.30 | 1.70–1.80 / 5.30–5.65 | 28.00 / 24.80 |
+| Select, desktop | 21.20 / 28.50 | 7.05 / 18.30 | 8.00 / 19.61 | 8.60 / 20.30 | 6.90–7.15 / 18.20–18.40 | 30.05 / 30.60 |
+| Select, touch | 23.40 / 32.20 | 8.30 / 19.80 | 9.40 / 22.20 | 10.10 / 23.40 | 8.10–8.60 / 19.45–20.10 | 31.80 / 31.45 |
+
+Calendar reached the new selected state sooner. Its second callback
+arrived about 3 ms later than upstream on both profiles. The probe does
+not isolate how much of this gap comes from click timing within a frame.
+
+#### Further checks
+
+A diagnostic on the Shelf Navigation Menu opened Collections, moved to
+Resources with the keyboard, resized the viewport nine times and closed
+with Escape. All 25 measured indicator callbacks ran across three trials.
+No pending callback was replaced, and final width and offset matched
+the active trigger. Cancellation counts alone included already-fired
+frames. Keep the existing scheduler.
+
+A separate probe counted 17, 10, 26 and 9 synchronous `contains` checks
+inside document-wide filtered attribute observers on one normal-motion
+open of Dropdown Menu, Menubar, rich Select and Accordion respectively.
+Other observers with the same options would also be counted. They do not establish
+a bottleneck or justify changing the shared observer pool.
+
+All 18 Dropdown Menu placement cases matched the baseline. Light and dark
+open-menu screenshots matched at 1280×900 and 390×340 with touch emulation
+on the smaller viewport. Icon hover, focus, replay, disabled state and
+motion toggling passed. A diagnostic inserted labels before control
+discovery to test disabled changes on both nested and explicitly linked
+inputs. The [gallery tests](../tools/perf/test/releases.gallery.mjs) now
+exercise Calendar navigation past a disabled day and across months, plus
+Select typeahead, disabled options and focus restoration.
+
+### Batch Select form updates
+
+A larger form exposed quadratic work in the first opening of a named
+[Select](../crates/ariadyne-ui/src/ui/select.rs). The registration
+effect sorted and published a growing list of native options after each
+item mounted. At 1,000 items, a diagnostic counted 499,500 calls to
+`compareDocumentPosition` for the hidden field, then 999 for initial focus.
+The same fixture without a field name took just the 999 focus comparisons.
+
+`d527ee92` queues a single microtask to read the latest items for the
+hidden field. It checks that the content still exists, preserves the
+previous options when closed and retains live DOM ordering. A new
+[browser test](../tools/perf/test/overlay_regressions.test.mjs) checks
+all option values and disabled states at first focus and verifies that
+the hidden field changes to Weekly after Enter closes the list.
+
+#### Large-list experiment
+
+These results use an isolated release gallery with a replacement Select
+specimen, separate from the standard releases above. Both used the same
+fixture and build settings. The Wasm served for each visit was checked
+against `2940fe03afe3` for `9857049c` and `93249d7752d3` for `d527ee92`.
+The form field was named `item`, with an automatic trigger label, explicit
+item text, values `v0` through `vN-1`, the first selected and the third
+disabled. Results exclude application startup. The counters ran separately
+from the timings.
+
+| Options | Comparisons to first focus | First median ms | First p95 ms | First worst ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 14 → 8 | 33.25 → 33.75 | 38.19 → 35.79 | 40.80 → 36.60 |
+| 100 | 5,049 → 198 | 100.25 → 85.65 | 101.40 → 90.90 | 101.40 → 94.10 |
+| 1,000 | 500,499 → 1,998 | 1,703.80 → 498.60 | 1,747.14 → 504.87 | 1,750.60 → 507.80 |
+
+| Options | Warm median ms | Warm p95 ms | Warm worst ms | Visit median range ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 15.70 → 15.60 | 16.86 → 16.52 | 17.20 → 17.40 | 14.90–16.70 → 15.20–16.00 |
+| 100 | 36.40 → 37.00 | 45.96 → 47.27 | 46.40 → 47.50 | 35.80–40.90 → 36.20–37.60 |
+| 1,000 | 264.40 → 267.30 | 321.59 → 317.28 | 324.50 → 333.20 | 262.70–278.00 → 262.10–308.60 |
+
+Each size used five paired visits then five with reversed order on a
+1280×900 reduced-motion viewport. Each visit measured pointerdown to
+option focus on the first open and three reopens. All 120 opens per
+build and the following arrows, typeahead and Escape succeeded. Separate
+interaction checks passed after a live reorder and confirmed the selected
+value through `FormData`. No compiler activity was sampled.
+
+The 1,000-item first median fell by 71% and improved in both visit orders.
+Small lists and warm opens showed no reliable improvement. The 1,000-item
+first open still took about half a second. This synthetic case measures
+a long list mounted in full. It does not predict typical five-item latency.
+
+### Share keyboard navigation across Tabs, Radio Group and Toggle Group
+
+`803fcd3c` replaces three implementations of keyboard navigation with a
+[shared search](../crates/ariadyne-ui/src/ui/roving.rs). The controls keep
+their activation and selection rules. The search resolves the direction
+before querying, takes a fresh list in DOM order, verifies the current
+owner and checks candidates until it finds an enabled item in the same
+group. Group entry still considers the active and remembered tab stops.
+The search still queries all matching nodes and can scan to the current
+item. A move near the end of a long group can cost more.
+
+On each default three-item fixture, ArrowRight from the first item reduced
+owner checks from three to two and disabled attribute checks from five or
+six to two. With 100 or 1,000 candidate elements, the same move dropped
+from checking every owner and up to two attributes per item to two owner
+and two attribute checks. All cases used one DOM query.
+
+The browser comparison used `d527ee92` → `803fcd3c`, five paired visits in
+each order, 21 alternating arrows per visit and reduced motion. All 1,260
+focus destinations per build were correct. Times in ms run from keydown
+to focusin. No measurement hooks on DOM methods were active during timings.
+The larger case appends plain matching buttons after the real items and
+moves between the original first two controls. It measures navigation,
+excluding mounting or rendering 1,000 components.
+
+| Component, candidates | First median | Warm median | Warm p95 | Warm worst | Visit median range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tabs, 3 | 1.70 → 1.80 | 0.40 → 0.40 | 0.70 → 0.60 | 0.80 → 0.90 | 0.40–0.45 → 0.40–0.50 |
+| Radio Group, 3 | 2.55 → 2.30 | 1.10 → 1.10 | 1.31 → 1.40 | 1.60 → 1.60 | 1.05–1.15 → 1.00–1.15 |
+| Toggle Group, 3 | 1.55 → 1.60 | 0.50 → 0.50 | 0.70 → 0.80 | 1.30 → 1.10 | 0.45–0.55 → 0.40–0.60 |
+| Tabs, 1,000 | 3.25 → 1.70 | 1.50 → 0.50 | 1.90 → 0.70 | 2.30 → 0.90 | 1.40–1.60 → 0.40–0.50 |
+| Radio Group, 1,000 | 4.70 → 2.50 | 2.30 → 1.10 | 2.90 → 1.40 | 3.10 → 1.90 | 2.25–2.40 → 1.10–1.20 |
+| Toggle Group, 1,000 | 3.80 → 1.65 | 1.70 → 0.50 | 2.30 → 0.90 | 3.30 → 1.10 | 1.55–1.90 → 0.40–0.80 |
+
+All three larger cases improved in both orders. The small controls had
+unchanged warm medians. A native comparison of the old and new selection
+functions agreed on 5,309,280 inputs including every enabled mask through
+ten items, RTL, vertical and horizontal movement, wrapping, Home, End and
+Page keys. The [Tabs test](../tools/perf/test/phase92_corrections.gallery.mjs)
+checks nested owners and reordered controls. Separate browser probes checked
+both cases on Radio Group and Toggle Group, including selection on radio
+movement and focus without selection on toggle movement.
+
+#### Combined verification
+
+On `803fcd3c`, `just mirror just verify-local` passed in 13m13s with
+two Cargo jobs. An earlier run after the Select batching change exited
+143. Its cause was unresolved. The combined rerun passed 1,433 workspace
+tests, 14 feature checks, 101 snippet cases, 957 distinct Code tab samples,
+58 smoke checks and eight focused tests. The workspace ignores the export
+test that runs separately for Code tabs and the Field doctest.
+
+`just mirror just verify --profile=release` passed all ten stages in
+11m43s, including 150 functional docs tests, 43 docs performance tests,
+43 gallery tests, eight hydration tests and 58 smoke checks each at root
+and at the Pages path. The hosted CI and Pages results apply to `8fd41040`.
+These local checks used Chromium, including touch emulation. Physical phones
+remain untested.
+
+#### Next investigations
+
+**Next runtime target** is the remaining cost of mounting large lists.
+Separate registration scans from option rendering, style and layout before
+changing storage. Test an unnamed Select alongside the named version.
+A bare Shift also did 999 DOM comparisons on the 1,000-item fixture.
+Measure the cost of ignored keys separately. Preserve live order after
+rearrangement, disabled items, focus, labels and native submission.
+
+Further source review found these candidates for measurement. Their
+impact remains unverified.
+
+* Count registration lookups and filter evaluations in
+  [Combobox](../crates/ariadyne-ui/src/ui/combobox.rs) as list size grows.
+  Check [Command](../crates/ariadyne-ui/src/ui/command.rs) after reordering
+  keyed items without remounting, including equal-score search results.
+* Count predicate calls when [DataTable](../crates/ariadyne-ui/src/ui/data_table.rs)
+  updates rows with an active filter. Compare the cost of recomputing the
+  active filter with the memory cost of retaining per-filter indices.
+* Measure settled draw calls in [PortalField](../crates/ariadyne-ui/src/ui/portal_field.rs)
+  at zero speed and zero intensity. Verify pointer easing, resize and
+  restart before changing the frame loop.
 
 ### Verify the changed UI and measure startup
 
