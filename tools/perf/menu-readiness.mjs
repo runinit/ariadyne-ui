@@ -11,7 +11,7 @@ import { verifyAppBundle } from "../build-provenance.mjs";
 import { computeDistribution } from "./metrics.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const usage = "node tools/perf/menu-readiness.mjs --baseline DIR --baseline-root ROOT [--candidate DIR --candidate-root ROOT] [--baseline-sha SHA --candidate-sha SHA] [--visits N --opens N --reverse --motion]";
+const usage = "node tools/perf/menu-readiness.mjs --baseline DIR --baseline-root ROOT [--candidate DIR --candidate-root ROOT] [--baseline-sha SHA --candidate-sha SHA] [--visits N --opens N --reverse --motion --fresh-browser]";
 
 function positiveInteger(value, minimum, name) {
   const parsed = Number(value);
@@ -146,7 +146,7 @@ async function main() {
     baseline: { type: "string" }, "baseline-root": { type: "string" }, "baseline-sha": { type: "string" },
     candidate: { type: "string" }, "candidate-root": { type: "string" }, "candidate-sha": { type: "string" },
     visits: { type: "string", default: "10" }, opens: { type: "string", default: "6" },
-    reverse: { type: "boolean" }, motion: { type: "boolean" },
+    reverse: { type: "boolean" }, motion: { type: "boolean" }, "fresh-browser": { type: "boolean", default: false },
   } });
   const visits = positiveInteger(values.visits, 1, "visits");
   const opens = positiveInteger(values.opens, 2, "opens");
@@ -169,10 +169,16 @@ async function main() {
   const servers = {};
   try {
     for (const name of names) servers[name] = await serveDir(sides[name].verified.dir);
-    browser = await launchBrowser();
     for (let index = 0; index < visits; index++) {
       const order = (Boolean(index % 2) !== Boolean(values.reverse)) ? [...names].reverse() : names;
-      for (const name of order) sides[name].visits.push(await visit(browser, servers[name].origin, opens, values.motion));
+      for (const name of order) {
+        // Font fallback caches can survive a new browser context.
+        if (!browser || values["fresh-browser"]) {
+          await browser?.close();
+          browser = await launchBrowser();
+        }
+        sides[name].visits.push(await visit(browser, servers[name].origin, opens, values.motion));
+      }
     }
     for (const name of names) {
       const side = sides[name];
@@ -184,7 +190,8 @@ async function main() {
     const report = {
       metric: "pointerdown to successful center hit test; ARIA mutation and animation callbacks recorded separately, milliseconds",
       limits: "local release gallery; excludes input queue delay, first page load and presentation; hit testing can flush layout",
-      configuration: { visits, opens, reverse: Boolean(values.reverse), reducedMotion: !values.motion, viewport: "1280x900" },
+      configuration: { visits, opens, reverse: Boolean(values.reverse), freshBrowser: values["fresh-browser"],
+        reducedMotion: !values.motion, viewport: "1280x900" },
       environment: { browser: browser.version(), node: process.version, platform: `${os.platform()} ${os.release()} ${os.arch()}`,
         cpu: os.cpus()[0]?.model, logicalCpus: os.availableParallelism(), loadAverage: os.loadavg(), timestamp: new Date().toISOString() },
       sides: Object.fromEntries(names.map((name) => {

@@ -280,6 +280,12 @@ can flush layout. Element discovery, ARIA mutation and callback timestamps
 are separate observations. None measures actual display presentation.
 Use `--motion` for a separate normal-motion run.
 
+By default each visit gets a new browser context in one Chromium process.
+Use `--fresh-browser` on **both** runs to launch a new process for each
+visit to each build. This separates first-use costs such as font fallback
+that can be cached across contexts. The timer still starts at pointerdown,
+and the operating system can retain its own caches.
+
 ### First matched Accordion sample
 
 On `5b37c265` versus upstream `81f1bc03`, both completed 105/105 actions.
