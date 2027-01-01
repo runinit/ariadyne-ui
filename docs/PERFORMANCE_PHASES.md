@@ -1912,6 +1912,53 @@ Other candidates remain unmeasured.
   at zero speed and zero intensity. Verify pointer easing, resize and
   restart before changing the frame loop.
 
+### Shared behavior and build inputs
+
+The simplification pass from `35e410fe` through `6a278081` kept the public APIs.
+
+* Eleven surfaces use [one exit hook](../crates/ariadyne-ui/src/ui/presence.rs).
+  A late callback must leave a reopened panel alone. Alert Dialog shares
+  [portal settings](../crates/ariadyne-ui/src/ui/portal.rs) but coordinates its
+  own backdrop and top layer. Menu panels also have a distinct non-browser exit.
+* Five [live examples](../apps/docs-embed/src/examples/phase3_overlays/)
+  supply their own Code tabs. The exported Rust stayed byte-identical.
+  Both docs builds track that directory, including when dependency data is absent.
+  Examples with configuration substitutions still generate their own snippets.
+* Six root and submenu panels share [mount callbacks](../crates/ariadyne-ui/src/ui/menu_shared.rs).
+  Registration still follows motion setup. Dropdown Menu and Menubar also
+  share the rule that consumes the click following a handled mouse press.
+* Living Shader and Portal Field use [one scheduler implementation](../crates/ariadyne-ui/src/ui/living_shader.rs)
+  with independent clocks and pending frames per canvas. The gallery checks
+  pause, repaint, resume, WebGL context recovery and unmount. This establishes
+  behavior only. No latency or bundle-size improvement was measured.
+
+Local checks passed with 54 dev gallery tests at `6a278081`. After a test-only
+lint fix, `just check` passed at `1a1d8eed` along with 14 focused dev docs
+browser tests. All five shared examples produced their expected status in
+Chromium. The 58 build provenance tests include both cache invalidation paths.
+Release builds, Pages, hosted CI and real phones remain separate checks.
+
+#### Packaging and presentation decisions
+
+Keep the seven generated CSS files available on checkout. The package list
+includes all 243 CSS sources and 1,792,103 bytes of generated CSS. Ordinary
+builds resolve literal [asset paths](../crates/ariadyne-ui/src/styles.rs)
+and six test files include the full bundle at compile time. Packaging alone
+runs too late. Revisit this only with a clean build that can generate the
+assets before compilation and preserve feature selection, stylesheet order
+and [cache invalidation](../tools/build-provenance.mjs).
+
+Keep presentation branches where their interactions differ. Activity Feed
+already shares `EntryContent` across three layouts. Organism Composition
+shares a branch for Side Panel and Dashboard. Its chat composer, timer and
+invitation each own different controls and callbacks. Milestone Path has
+just two SVG path and view box pairs. None warrants a new configuration layer.
+
+A narrower follow-up is the repeated scan for leaving nodes in
+[Activity Feed](../crates/ariadyne-ui/src/ui/activity_feed.rs). Preserve the
+two effect triggers. Test removal, rapid reinsertion, focus and reduced
+motion before sharing the scan.
+
 ### Verify the changed UI and measure startup
 
 Compare the combined dev stylesheet against release on desktop and mobile,
