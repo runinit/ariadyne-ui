@@ -1868,6 +1868,94 @@ Measure the two branches separately and record total time before changing
 the worker limits. Keep CI's separate `--all-features` coverage and measure
 its job on the hosted runner before changing the snippet schedule there.
 
+**Shared Rust recompilation wave.** Measured in isolated `git archive`
+slots of `b2e0a1f0b54c876b776fe1ee614db88c2a6fdd13` (tree
+`d3b2aec173984adbe8f638af7045bbdd407d0e81`, `upstream` `81f1bc03`) on an
+AMD Ryzen 9 8945HS (8C/16T, 30 GiB RAM) with `rustc 1.98.0`,
+`cargo 1.98.0`, `dx 0.7.12` (emitting the Dioxus `0.7.10` version
+warning), `node v26.15.1`, Chromium `159.0.8154.58`,
+`BOARDSTUDIO_SCCACHE_BYPASS=1`, and default `CARGO_BUILD_JOBS`
+(parallel branches capped at half of available CPUs). No code changes
+were landed in this wave after stopping further benchmark runs.
+
+* **Cold setup (Slot A, empty `target/`):** `just check` took 336.61 s
+  uncontended (`native-clippy` 113.26 s, `wasm-clippy` 117.76 s,
+  `native-test` 163.14 s, `native-doc` 57.85 s); `just check-features`
+  took 272.06 s uncontended; `ARIADYNE_WORKSPACE_EXPORT=1 just
+  check-snippets` took 306.14 s (contended); `just smoke --dev desktop
+  mobile reduced-motion select` took 200.90 s (contended). Cold
+  `target/` reached 31.7 GiB (`debug` 23G, `wasm-check` 6.6G,
+  `wasm32-unknown-unknown` 2.2G, `dev-web` 467M). Exact counts: 1,440
+  workspace tests (+2 ignored: exporter and `Field` doctest), 14 feature
+  checks, 101 snippet tests (`16+18+20+22+25`), 957 displayed samples
+  across 195 pages, 58 smoke checks and five Select cases, zero skips.
+* **Unchanged warm hits (uncontended):** `just check` took 23.44 s
+  (`native-clippy` 0.48 s, `wasm-clippy` 0.47 s, `native-test` 20.31 s,
+  `native-doc` 0.25 s); the 12 runnable test binaries totaled 9.62 s,
+  leaving ~10 s around `Doc-tests ariadyne_ui` (`0 passed; 1 ignored`
+  from `crates/ariadyne-ui/src/ui/field.rs:8`). `just check-features`
+  took 1.48 s and `just check-snippets` took 1.26 s. Reversed-order
+  unchanged `just verify-local` baselines took 84.15 s and 83.45 s.
+* **Shared Rust edit (`button.rs` body edit, uncontended Slot A):**
+  Full `just verify-local` finished in **416.55 s (6m57s)** (`user`
+  683.05 s, `sys` 118.39 s, avg 1.92/16 cores = 12.0%, `target/`
+  52.2 GiB; Wasm probe propagation verified in both `docs` and
+  `docs-embed`):
+  * `just check`: `wasm-clippy` 33.22 s alongside `native-clippy`
+    34.91 s → `native-test` 53.71 s (33.58 s build + run) →
+    `native-doc` 30.05 s.
+  * `just check-features`: 7 native and 7 wasm32 tiers ran in parallel
+    (`9.74`, `13.64`, `13.64`, `18.53`, `17.22`, `13.04`, `14.69`,
+    `15.63`, `16.45`, `16.33`, `10.93`, `11.53`, `17.32`, `17.61` s in
+    completion order; combined 206.30 s, ~103 s wall time). The
+    interleaved stdout does not assign the final two durations between
+    native and wasm32 `webgl`.
+  * `ARIADYNE_WORKSPACE_EXPORT=1 just check-snippets`: export 0.36 s;
+    five native `doc_snippets` tiers totaled **83.98 s** (`primitives`
+    10.75 s, `core` 14.29 s, `overlays` 17.08 s, `charts` 17.34 s,
+    `full` 24.52 s), completely hiding the **39.27 s** 957-sample Wasm
+    check — confirming the `e2888252` overlap already eliminated the
+    prior sequential Wasm wait.
+  * `docs-build-dev`: 42.94 s (`docs` 30.81 s + 0.12 s, `docs-embed`
+    11.56 s + 0.12 s, site pack 0.33 s); `smoke` 59.43 s (`docs-smoke`
+    47.66 s + five Select cases).
+* **Rejected experiments (discarded, not landed):**
+  * A 2-lane native/Wasm pipeline script (`tools/verify-local.sh`) cut
+    the `button.rs` `verify-local` run only from 416.55 s to 407.20 s
+    (`contended=true` late in smoke; `smoke` 63.89 s, `user` 625.33 s;
+    reversed run hit 496.93 s under concurrent test load). The native
+    lane dominates Wasm roughly 2:1 and existing stages already overlap
+    Wasm, so the added orchestration complexity did not pay for itself.
+  * Setting `opt-level = 2` on `[profile.dev.build-override]` and
+    `[profile.dev-web.build-override]` (combined with the rejected
+    candidate above) raised cold `just check` CPU time from 1,205.29 s
+    to 2,055.00 s `user` (contended) without improving warm
+    `doc_snippets` (83.98 → 88.70 s) or `docs-build-dev` (42.94 →
+    45.72 s).
+* **Remaining limits & next targets (deferred unverified):**
+  * `cold_inventory.json` recorded 28 distinct `ariadyne-ui`
+    fingerprint directories across `target/` (15 native `debug`, 3
+    native test, 9 `wasm-check`, 1 `dev-web`). Low average CPU
+    utilization (12.0%) stems from Cargo serializing native units
+    behind one `target/` lock, plus fingerprint splits from
+    `dioxus/router` → `syn/fold`, standalone `doc_snippets (full)` vs
+    `--workspace`, and duplicate 91.8k-LOC `organisms` vs `core` clippy
+    passes.
+  * Small low-risk candidates identified by inspection (not yet
+    isolated/verified, intentionally left unlanded):
+    `[profile.dev.package."*"] debug = 0` (~2.1 GiB smaller cold
+    `target/` in the combined Slot B build: 29.6 vs 31.7 GiB),
+    `test = false` on zero-test `apps/gallery` (`gallery` and
+    `ssr_render` binaries), runtime `common::full_css()` for the six
+    `include_str!("../../../assets/ariadyne.css")` tests, and the
+    unchanged-run `Doc-tests ariadyne_ui` overhead (`0 passed;
+    1 ignored`).
+  * **Primary architectural next target:** split monolithic `ariadyne-ui`
+    into feature-free internal subcrates behind the `ariadyne-ui` facade
+    (retaining `styles.rs` and `assets/` in the facade so
+    `manganis::asset!()` paths remain stable) once concurrent UI edits
+    settle.
+
 #### Next investigations
 
 **Next runtime target** is style recalculation on large lists.
