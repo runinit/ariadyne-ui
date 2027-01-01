@@ -41,11 +41,6 @@ struct AlertDialogContext {
     overlay_active: Signal<bool>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 /// Marker provided by `AlertDialogContentInner` so `AlertDialogOverlay` delegates top-layer
 /// mounting to the content owner, guaranteeing the scrim opens strictly below the dialog surface.
 #[derive(Clone, Copy)]
@@ -164,7 +159,7 @@ pub fn AlertDialogPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    super::portal::use_portal::<AlertDialogContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -238,8 +233,7 @@ pub fn AlertDialogContent(
     children: Element,
 ) -> Element {
     let mut ctx = use_context::<AlertDialogContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<AlertDialogContext>(force_mount);
     let mut mounted = use_signal(|| force_mount || *ctx.open.peek());
     let mut exiting = use_signal(|| false);
 

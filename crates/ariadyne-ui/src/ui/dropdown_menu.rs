@@ -32,15 +32,14 @@ use super::{
     icon::icons,
     item_adornment::{ItemAdornmentValue, adorn_menu_item},
     menu_shared::{
-        MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
-        SUB_OPEN_DELAY_MS, TypeaheadOptions, active_item_index, aria_checked_str,
-        checked_state_str, direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
-        item_variant_class, menu_overlay_layer_config, mounted_html_element, render_menu_group,
+        MENU_CONTENT_SELECTOR, MenuNavKey, MenuRadioGroupContext, SUB_OPEN_DELAY_MS,
+        TypeaheadOptions, active_item_index, aria_checked_str, checked_state_str,
+        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key, item_variant_class,
+        menu_overlay_layer_config, mounted_html_element, render_menu_group,
         render_menu_item_indicator, render_menu_label, render_menu_popper_shell_with_surface,
-        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
-        resolve_item_identity, roving_index, state_str, sub_preferred_side, use_menu_open_focus,
-        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
-        use_window_pointerdown_capture,
+        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_item_identity,
+        roving_index, state_str, sub_preferred_side, use_menu_open_focus, use_menu_prefixed_id,
+        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
     },
 };
 use crate::{Controlled, controlled::use_controlled_state};
@@ -68,7 +67,6 @@ const DROPDOWN_ITEM_SELECTOR: &str =
     "[data-part=\"item\"]:not([data-disabled=\"true\"]):not([aria-disabled=\"true\"])";
 
 struct DropdownMenuMarker;
-type PortalContext = MenuPortalContext<DropdownMenuMarker>;
 type RadioGroupContext = MenuRadioGroupContext<DropdownMenuMarker>;
 
 /// Visual tone for [`DropdownMenuItem`].
@@ -747,7 +745,7 @@ pub fn DropdownMenuPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext::new(force_mount));
+    super::portal::use_portal::<RootContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -791,7 +789,7 @@ pub fn DropdownMenuContent(
     children: Element,
 ) -> Element {
     let root_ctx = use_context::<RootContext>();
-    let force_mount = resolve_force_mount::<DropdownMenuMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<RootContext>(force_mount);
     let presence = use_menu_presence(root_ctx.open, force_mount);
 
     if !presence.should_mount {
@@ -1368,7 +1366,7 @@ pub fn DropdownMenuSubContent(
 ) -> Element {
     let mut root_ctx = use_context::<RootContext>();
     let sub_ctx = use_context::<SubContext>();
-    let force_mount = resolve_force_mount::<DropdownMenuMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<RootContext>(force_mount);
     let portal_id = use_menu_uid();
     let resolved_side =
         side.unwrap_or_else(|| sub_preferred_side((root_ctx.dir)() == Direction::Rtl));

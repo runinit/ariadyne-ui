@@ -65,34 +65,6 @@ pub(crate) fn use_menu_open(
     (visible, change)
 }
 
-/// Collision-safe portal context parameterized by a per-component zero-sized marker `M`.
-pub(crate) struct MenuPortalContext<M> {
-    pub(crate) force_mount: bool,
-    _marker: PhantomData<fn() -> M>,
-}
-
-impl<M> MenuPortalContext<M> {
-    pub(crate) const fn new(force_mount: bool) -> Self {
-        Self {
-            force_mount,
-            _marker: PhantomData,
-        }
-    }
-}
-
-impl<M> Clone for MenuPortalContext<M> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<M> Copy for MenuPortalContext<M> {}
-
-pub(crate) fn resolve_force_mount<M: 'static>(prop: Option<bool>) -> bool {
-    let inherited = try_use_context::<MenuPortalContext<M>>().is_some_and(|p| p.force_mount);
-    prop.unwrap_or(inherited)
-}
-
 /// Collision-safe radio-group context parameterized by a per-component zero-sized marker `M`.
 pub(crate) struct MenuRadioGroupContext<M> {
     pub(crate) value: Memo<Option<String>>,

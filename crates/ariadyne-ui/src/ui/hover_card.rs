@@ -84,11 +84,6 @@ struct HoverCardContext {
     on_dismiss: Callback<()>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 #[cfg(target_arch = "wasm32")]
 struct UserSelectGuard {
     body: HtmlElement,
@@ -422,7 +417,7 @@ pub fn HoverCardPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    super::portal::use_portal::<HoverCardContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -479,8 +474,7 @@ pub fn HoverCardContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<HoverCardContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<HoverCardContext>(force_mount);
     let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
     else {
         return rsx! {};

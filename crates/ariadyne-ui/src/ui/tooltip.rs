@@ -374,11 +374,6 @@ struct TooltipContext {
     on_close: Callback<()>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 /// Shares tooltip hover delay and skip-delay state across descendant [`Tooltip`] instances.
 ///
 /// Renders no wrapper element.
@@ -688,7 +683,7 @@ pub fn TooltipPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    super::portal::use_portal::<TooltipContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -734,8 +729,7 @@ pub fn TooltipContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<TooltipContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<TooltipContext>(force_mount);
     let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
     else {
         return rsx! {};

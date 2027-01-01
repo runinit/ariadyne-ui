@@ -46,11 +46,6 @@ struct PopoverContext {
     right_click_outside: Signal<bool>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
 }
@@ -209,7 +204,7 @@ pub fn PopoverPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    super::portal::use_portal::<PopoverContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -286,8 +281,7 @@ pub fn PopoverContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<PopoverContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<PopoverContext>(force_mount);
     let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
     else {
         return rsx! {};

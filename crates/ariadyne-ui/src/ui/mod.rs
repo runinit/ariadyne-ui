@@ -274,6 +274,8 @@ mod pigment_field;
 mod pixel_swap;
 #[cfg(feature = "overlays")]
 mod popover;
+#[cfg(feature = "overlays")]
+mod portal;
 #[cfg(feature = "webgl")]
 mod portal_field;
 #[cfg(feature = "primitives")]

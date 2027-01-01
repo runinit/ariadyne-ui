@@ -72,11 +72,6 @@ struct DialogContext {
     opener_focus: Signal<Option<HtmlElement>>,
 }
 
-#[derive(Clone, Copy)]
-struct PortalContext {
-    force_mount: bool,
-}
-
 fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
 }
@@ -227,7 +222,7 @@ pub fn DialogPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext { force_mount });
+    super::portal::use_portal::<DialogContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -239,8 +234,7 @@ pub fn DialogOverlay(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let ctx = use_context::<DialogContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<DialogContext>(force_mount);
     let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
     else {
         return rsx! {};
@@ -334,8 +328,7 @@ pub fn DialogContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<DialogContext>();
-    let portal_ctx = try_use_context::<PortalContext>();
-    let force_mount = force_mount.unwrap_or_else(|| portal_ctx.is_some_and(|p| p.force_mount));
+    let force_mount = super::portal::use_force_mount::<DialogContext>(force_mount);
     let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
     else {
         return rsx! {};

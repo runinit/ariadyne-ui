@@ -27,14 +27,13 @@ use super::{
     icon::icons,
     item_adornment::{ItemAdornmentValue, adorn_item, adorn_menu_item},
     menu_shared::{
-        MenuPortalContext, MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TypeaheadOptions,
-        active_item_index, aria_checked_str, checked_state_str, direct_owned_elements,
-        focus_menu_item_in_viewport, is_el_disabled, is_key_default_prevented,
-        is_mouse_default_prevented, is_self_key_event, item_variant_class,
-        menu_overlay_layer_config, mounted_html_element, next_enabled_index, render_menu_group,
-        render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
-        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_force_mount,
-        resolve_item_identity, state_str, sub_preferred_side, toggle_checkbox_state,
+        MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TypeaheadOptions, active_item_index,
+        aria_checked_str, checked_state_str, direct_owned_elements, focus_menu_item_in_viewport,
+        is_el_disabled, is_key_default_prevented, is_mouse_default_prevented, is_self_key_event,
+        item_variant_class, menu_overlay_layer_config, mounted_html_element, next_enabled_index,
+        render_menu_group, render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
+        render_menu_separator, render_menu_shortcut, render_slot_div, resolve_item_identity,
+        state_str, sub_preferred_side, toggle_checkbox_state,
         typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_prefixed_id,
         use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
     },
@@ -70,7 +69,6 @@ const ITEM_SELECTOR: &str = r#"[data-slot="menubar-item"],[data-slot="menubar-su
 const TRIGGER_SELECTOR: &str = r#"[data-slot="menubar-trigger"]"#;
 
 struct MenubarMarker;
-type PortalContext = MenuPortalContext<MenubarMarker>;
 type MenubarRadioGroupContext = MenuRadioGroupContext<MenubarMarker>;
 
 /// Visual tone for [`MenubarItem`].
@@ -680,7 +678,7 @@ pub fn MenubarPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext::new(force_mount));
+    super::portal::use_portal::<MenubarContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -997,7 +995,7 @@ pub fn MenubarContent(
     children: Element,
 ) -> Element {
     let menu_ctx = use_context::<MenubarMenuContext>();
-    let force_mount = resolve_force_mount::<MenubarMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<MenubarContext>(force_mount);
     let presence = use_menu_presence(menu_ctx.is_open, force_mount);
 
     if !presence.should_mount {
@@ -1477,7 +1475,7 @@ pub fn MenubarSubContent(
 ) -> Element {
     let mut bar_ctx = use_context::<MenubarContext>();
     let sub_ctx = use_context::<MenubarSubContext>();
-    let force_mount = resolve_force_mount::<MenubarMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<MenubarContext>(force_mount);
     let presence = use_menu_presence(sub_ctx.open, force_mount);
     let portal_id = use_menu_uid();
 

@@ -33,15 +33,15 @@ use super::{
     icon::icons,
     item_adornment::{ItemAdornmentValue, adorn_menu_item},
     menu_shared::{
-        MENU_CONTENT_SELECTOR, MenuNavKey, MenuPortalContext, MenuRadioGroupContext,
-        SUB_OPEN_DELAY_MS, TypeaheadOptions, aria_checked_str, checked_state_str,
-        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
-        is_sub_open_key as shared_sub_open_key, key_event_owned_by, menu_overlay_layer_config,
-        mounted_html_element, render_menu_group, render_menu_item_indicator, render_menu_label,
-        render_menu_popper_shell, render_menu_separator, render_menu_shortcut, resolve_force_mount,
-        roving_index, state_str, sub_preferred_side, toggle_checkbox_state,
-        typeahead_match as shared_typeahead_match, use_menu_open_focus, use_menu_prefixed_id,
-        use_menu_presence, use_menu_surface_motion, use_menu_uid, use_window_pointerdown_capture,
+        MENU_CONTENT_SELECTOR, MenuNavKey, MenuRadioGroupContext, SUB_OPEN_DELAY_MS,
+        TypeaheadOptions, aria_checked_str, checked_state_str, direct_owned_elements,
+        focus_menu_item_in_viewport, is_sub_close_key, is_sub_open_key as shared_sub_open_key,
+        key_event_owned_by, menu_overlay_layer_config, mounted_html_element, render_menu_group,
+        render_menu_item_indicator, render_menu_label, render_menu_popper_shell,
+        render_menu_separator, render_menu_shortcut, roving_index, state_str, sub_preferred_side,
+        toggle_checkbox_state, typeahead_match as shared_typeahead_match, use_menu_open_focus,
+        use_menu_prefixed_id, use_menu_presence, use_menu_surface_motion, use_menu_uid,
+        use_window_pointerdown_capture,
     },
 };
 use crate::{Controlled, controlled::use_controlled_state};
@@ -69,7 +69,6 @@ const MENU_ITEM_SELECTOR: &str =
     "[data-slot^=\"context-menu-\"][data-part=\"item\"]:not([data-disabled=\"true\"])";
 
 struct ContextMenuMarker;
-type PortalContext = MenuPortalContext<ContextMenuMarker>;
 type RadioGroupContext = MenuRadioGroupContext<ContextMenuMarker>;
 
 /// Visual emphasis variant for [`ContextMenuItem`].
@@ -618,7 +617,7 @@ pub fn ContextMenuPortal(
     force_mount: bool,
     children: Element,
 ) -> Element {
-    use_context_provider(|| PortalContext::new(force_mount));
+    super::portal::use_portal::<RootMenuContext>(force_mount);
     rsx! { {children} }
 }
 
@@ -663,7 +662,7 @@ pub fn ContextMenuContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<RootMenuContext>();
-    let force_mount = resolve_force_mount::<ContextMenuMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<RootMenuContext>(force_mount);
     let presence = use_menu_presence(ctx.open, force_mount);
 
     if !presence.should_mount {
@@ -1676,7 +1675,7 @@ pub fn ContextMenuSubContent(
 ) -> Element {
     let mut root = use_context::<RootMenuContext>();
     let sub = use_context::<SubMenuContext>();
-    let force_mount = resolve_force_mount::<ContextMenuMarker>(force_mount);
+    let force_mount = super::portal::use_force_mount::<RootMenuContext>(force_mount);
     let presence = use_menu_presence(sub.open, force_mount);
     let hoist = BROWSER && portal;
 
