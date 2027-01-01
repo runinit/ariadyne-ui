@@ -6,6 +6,32 @@ use ariadyne_ui::ui::*;
 use dioxus::prelude::*;
 
 #[test]
+fn mounted_item_updates_the_selected_label_without_remounting() {
+    let mut dom = VirtualDom::new(|| {
+        let label = use_signal(|| "Daily".to_string());
+        use_context_provider(|| label);
+        rsx! {
+            Select { default_value: "day",
+                SelectTrigger { SelectValue {} }
+                SelectContent { force_mount: true,
+                    SelectItem { value: "day", text_value: label(), "Day option" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let mut label = dom.in_scope(ScopeId::APP, consume_context::<Signal<String>>);
+    for expected in ["Daily", "Every day"] {
+        dom.in_runtime(|| label.set(expected.to_string()));
+        // Flush the item registration effect and then its dependent label.
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(&format!(">{expected}</span>")), "{html}");
+    }
+}
+
+#[test]
 fn closed_trigger_emits_combobox_role_and_placeholder_attrs() {
     let html = common::render(|| {
         rsx! {

@@ -772,7 +772,7 @@ pub fn Select(
         host_el.set(el);
     });
 
-    let registered_options = (ctx.options)();
+    let registered_options = ctx.options.read();
     let selected_val = (ctx.value)();
     let base = attributes!(span {
         class: "v-menuhost",
@@ -803,7 +803,7 @@ pub fn Select(
                 if registered_options.is_empty() && !selected_val.is_empty() {
                     option { value: selected_val.clone(), selected: true, "{selected_val}" }
                 } else {
-                    for opt in registered_options {
+                    for opt in registered_options.iter() {
                         option {
                             value: opt.value.clone(),
                             selected: opt.value == selected_val,
@@ -1085,9 +1085,8 @@ pub fn SelectValue(
     children: Option<Element>,
 ) -> Element {
     let ctx = use_context::<SelectContext>();
-    let current = (ctx.value)();
+    let current = ctx.value.read();
     let show_placeholder = current.is_empty();
-    let labels = (ctx.labels)();
 
     let base = attributes!(span {
         "data-slot": "select-value",
@@ -1103,7 +1102,7 @@ pub fn SelectValue(
             } else if let Some(children) = children {
                 {children}
             } else {
-                {display_value_text(&current, &labels)}
+                {display_value_text(&current, &ctx.labels.read())}
             }
         }
     }
@@ -1600,17 +1599,14 @@ pub fn SelectItem(
     let mut suppress_click = use_hook(|| CopyValue::new(false));
 
     let item_value_for_reg = value.clone();
-    let explicit_label = text_value.clone();
-    use_effect(move || {
+    use_effect(use_reactive(&text_value, move |explicit_label| {
         let disabled_now = disabled();
         let el = item_el();
         if BROWSER && el.is_none() {
             return;
         }
         let label = explicit_label
-            .as_deref()
             .filter(|s| !s.trim().is_empty())
-            .map(str::to_string)
             .or_else(|| {
                 if BROWSER {
                     text_el()
@@ -1645,7 +1641,7 @@ pub fn SelectItem(
         } else {
             list.push(entry);
         }
-    });
+    }));
 
     let item_value_for_drop = value.clone();
     use_drop(move || {
