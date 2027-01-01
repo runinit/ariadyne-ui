@@ -126,7 +126,8 @@ function renderSettingsPrimitivesMain({ embedded, tailwind }) {
 
   return `use ariadyne_ui::prelude::{ThemeMode, ThemeScope};
 use ariadyne_ui::ui::{
-    Button, ButtonType, ButtonVariant, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant,
+    Button, ButtonType, ButtonVariant, Container, ContainerSize, Grid, Inline, Space, Stack, Tabs,
+    TabsContent, TabsList, TabsTrigger, TabsVariant,
 };
 use ariadyne_ui::${rootImport};
 use dioxus::prelude::*;
@@ -205,205 +206,223 @@ fn App() -> Element {
         ${containerOpen}
             main {
                 id: "settings-main",
-                form {
-                    id: "settings-form",
-                    oninput: move |_| input_rev += 1,
-                    onchange: move |_| input_rev += 1,
-                    onsubmit: move |event: FormEvent| {
-                        event.prevent_default();
-                        submit_count += 1;
-                        submitted_form_data.set(format_form_values(&event.values()));
-                    },
-                    section {
-                        id: "section-profile",
-                        h2 { "Profile" }
-                        Tabs {
-                            value: profile_tab,
-                            on_value_change: move |next: String| profile_tab.set(next),
-                            TabsList {
-                                aria_label: "Profile settings",
-                                TabsTrigger { value: "account", "Account" }
-                                TabsTrigger { value: "password", "Password" }
-                            }
-                            TabsContent {
-                                value: "account",
-                                input {
-                                    name: "profile_account",
-                                    r#type: "text",
-                                    placeholder: "Profile account",
-                                    value: profile_account_draft,
-                                    oninput: move |e: FormEvent| profile_account_draft.set(e.value()),
+                Container {
+                    size: ContainerSize::Standard,
+                    Stack {
+                        gap: Space::Lg,
+                        form {
+                            id: "settings-form",
+                            oninput: move |_| input_rev += 1,
+                            onchange: move |_| input_rev += 1,
+                            onsubmit: move |event: FormEvent| {
+                                event.prevent_default();
+                                submit_count += 1;
+                                submitted_form_data.set(format_form_values(&event.values()));
+                            },
+                            Stack {
+                                gap: Space::Base,
+                                Grid {
+                                    min_item_width: "16rem",
+                                    gap: Space::CardGap,
+                                    section {
+                                        id: "section-profile",
+                                        h2 { "Profile" }
+                                        Tabs {
+                                            value: profile_tab,
+                                            on_value_change: move |next: String| profile_tab.set(next),
+                                            TabsList {
+                                                aria_label: "Profile settings",
+                                                TabsTrigger { value: "account", "Account" }
+                                                TabsTrigger { value: "password", "Password" }
+                                            }
+                                            TabsContent {
+                                                value: "account",
+                                                input {
+                                                    name: "profile_account",
+                                                    r#type: "text",
+                                                    placeholder: "Profile account",
+                                                    value: profile_account_draft,
+                                                    oninput: move |e: FormEvent| profile_account_draft.set(e.value()),
+                                                }
+                                            }
+                                            TabsContent {
+                                                value: "password",
+                                                input {
+                                                    name: "profile_password",
+                                                    r#type: "password",
+                                                    placeholder: "Profile password",
+                                                    value: profile_password_draft,
+                                                    oninput: move |e: FormEvent| profile_password_draft.set(e.value()),
+                                                }
+                                            }
+                                        }
+                                    }
+                                    section {
+                                        id: "section-team",
+                                        h2 { "Team" }
+                                        Tabs {
+                                            value: team_tab,
+                                            on_value_change: move |next: String| team_tab.set(next),
+                                            TabsList {
+                                                aria_label: "Team settings",
+                                                TabsTrigger { value: "account", "Account" }
+                                                TabsTrigger { value: "password", "Password" }
+                                            }
+                                            TabsContent {
+                                                value: "account",
+                                                force_mount: true,
+                                                hidden: team_tab() != "account",
+                                                input {
+                                                    name: "team_account",
+                                                    r#type: "text",
+                                                    placeholder: "Team account",
+                                                    value: team_account_draft,
+                                                    oninput: move |e: FormEvent| team_account_draft.set(e.value()),
+                                                }
+                                            }
+                                            TabsContent {
+                                                value: "password",
+                                                force_mount: true,
+                                                hidden: team_tab() != "password",
+                                                input {
+                                                    name: "team_password",
+                                                    r#type: "password",
+                                                    placeholder: "Team password",
+                                                    value: team_password_draft,
+                                                    oninput: move |e: FormEvent| team_password_draft.set(e.value()),
+                                                }
+                                            }
+                                        }
+                                    }
+                                    section {
+                                        id: "section-notebook",
+                                        h2 { "Notebook" }
+                                        Tabs {
+                                            variant: TabsVariant::Notebook,
+                                            value: notebook_tab,
+                                            on_value_change: move |next: String| notebook_tab.set(next),
+                                            TabsList {
+                                                aria_label: "Notebook settings",
+                                                TabsTrigger { value: "notes", "Notes" }
+                                                TabsTrigger { value: "refs", "References" }
+                                            }
+                                            TabsContent {
+                                                value: "notes",
+                                                force_mount: true,
+                                                hidden: notebook_tab() != "notes",
+                                                input {
+                                                    name: "notebook_notes",
+                                                    r#type: "text",
+                                                    placeholder: "Notebook notes",
+                                                    value: notebook_notes_draft,
+                                                    oninput: move |e: FormEvent| notebook_notes_draft.set(e.value()),
+                                                }
+                                            }
+                                            TabsContent {
+                                                value: "refs",
+                                                force_mount: true,
+                                                hidden: notebook_tab() != "refs",
+                                                input {
+                                                    name: "notebook_refs",
+                                                    r#type: "text",
+                                                    placeholder: "Notebook references",
+                                                    value: notebook_refs_draft,
+                                                    oninput: move |e: FormEvent| notebook_refs_draft.set(e.value()),
+                                                }
+                                            }
+                                        }
+                                    }
+                                    section {
+                                        id: "section-rail",
+                                        h2 { "Rail" }
+                                        Tabs {
+                                            variant: TabsVariant::Rail,
+                                            value: rail_tab,
+                                            on_value_change: move |next: String| rail_tab.set(next),
+                                            TabsList {
+                                                aria_label: "Rail settings",
+                                                TabsTrigger { value: "general", "General" }
+                                                TabsTrigger { value: "security", "Security" }
+                                            }
+                                            TabsContent {
+                                                value: "general",
+                                                force_mount: true,
+                                                hidden: rail_tab() != "general",
+                                                input {
+                                                    name: "rail_general",
+                                                    r#type: "text",
+                                                    placeholder: "Rail general",
+                                                    value: rail_general_draft,
+                                                    oninput: move |e: FormEvent| rail_general_draft.set(e.value()),
+                                                }
+                                            }
+                                            TabsContent {
+                                                value: "security",
+                                                force_mount: true,
+                                                hidden: rail_tab() != "security",
+                                                input {
+                                                    name: "rail_security",
+                                                    r#type: "text",
+                                                    placeholder: "Rail security",
+                                                    value: rail_security_draft,
+                                                    oninput: move |e: FormEvent| rail_security_draft.set(e.value()),
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                            TabsContent {
-                                value: "password",
-                                input {
-                                    name: "profile_password",
-                                    r#type: "password",
-                                    placeholder: "Profile password",
-                                    value: profile_password_draft,
-                                    oninput: move |e: FormEvent| profile_password_draft.set(e.value()),
+                                Inline {
+                                    id: "settings-actions",
+                                    gap: Space::Sm,
+                                    Button {
+                                        id: "save-btn",
+                                        r#type: ButtonType::Submit,
+                                        variant: ButtonVariant::Accent,
+                                        "Save"
+                                    }
+                                }
+                                Stack {
+                                    id: "readouts",
+                                    gap: Space::Xs,
+                                    p {
+                                        "Submits: "
+                                        output {
+                                            id: "submit-count",
+                                            "data-submit-count": "{submit_count()}",
+                                            "{submit_count()}"
+                                        }
+                                    }
+                                    pre {
+                                        id: "live-form-data",
+                                        style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
+                                        "{live_form_data()}"
+                                    }
+                                    pre {
+                                        id: "submitted-form-data",
+                                        style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
+                                        "{submitted_form_data()}"
+                                    }
                                 }
                             }
                         }
-                    }
-                    section {
-                        id: "section-team",
-                        h2 { "Team" }
-                        Tabs {
-                            value: team_tab,
-                            on_value_change: move |next: String| team_tab.set(next),
-                            TabsList {
-                                aria_label: "Team settings",
-                                TabsTrigger { value: "account", "Account" }
-                                TabsTrigger { value: "password", "Password" }
-                            }
-                            TabsContent {
-                                value: "account",
-                                force_mount: true,
-                                hidden: team_tab() != "account",
-                                input {
-                                    name: "team_account",
-                                    r#type: "text",
-                                    placeholder: "Team account",
-                                    value: team_account_draft,
-                                    oninput: move |e: FormEvent| team_account_draft.set(e.value()),
+                        ThemeScope {
+                            id: "nested-theme-scope",
+                            mode: Some(scope_mode()),
+                            Inline {
+                                gap: Space::Sm,
+                                Button {
+                                    id: "scope-mode-toggle",
+                                    r#type: ButtonType::Button,
+                                    onclick: move |_| scope_mode.set(scope_mode().toggled()),
+                                    "Toggle scope mode ({scope_mode().as_str()})"
                                 }
-                            }
-                            TabsContent {
-                                value: "password",
-                                force_mount: true,
-                                hidden: team_tab() != "password",
-                                input {
-                                    name: "team_password",
-                                    r#type: "password",
-                                    placeholder: "Team password",
-                                    value: team_password_draft,
-                                    oninput: move |e: FormEvent| team_password_draft.set(e.value()),
+                                p {
+                                    id: "scope-mode-readout",
+                                    "data-mode": scope_mode().as_str(),
+                                    "{scope_mode().as_str()}"
                                 }
                             }
                         }
-                    }
-                    section {
-                        id: "section-notebook",
-                        h2 { "Notebook" }
-                        Tabs {
-                            variant: TabsVariant::Notebook,
-                            value: notebook_tab,
-                            on_value_change: move |next: String| notebook_tab.set(next),
-                            TabsList {
-                                aria_label: "Notebook settings",
-                                TabsTrigger { value: "notes", "Notes" }
-                                TabsTrigger { value: "refs", "References" }
-                            }
-                            TabsContent {
-                                value: "notes",
-                                force_mount: true,
-                                hidden: notebook_tab() != "notes",
-                                input {
-                                    name: "notebook_notes",
-                                    r#type: "text",
-                                    placeholder: "Notebook notes",
-                                    value: notebook_notes_draft,
-                                    oninput: move |e: FormEvent| notebook_notes_draft.set(e.value()),
-                                }
-                            }
-                            TabsContent {
-                                value: "refs",
-                                force_mount: true,
-                                hidden: notebook_tab() != "refs",
-                                input {
-                                    name: "notebook_refs",
-                                    r#type: "text",
-                                    placeholder: "Notebook references",
-                                    value: notebook_refs_draft,
-                                    oninput: move |e: FormEvent| notebook_refs_draft.set(e.value()),
-                                }
-                            }
-                        }
-                    }
-                    section {
-                        id: "section-rail",
-                        h2 { "Rail" }
-                        Tabs {
-                            variant: TabsVariant::Rail,
-                            value: rail_tab,
-                            on_value_change: move |next: String| rail_tab.set(next),
-                            TabsList {
-                                aria_label: "Rail settings",
-                                TabsTrigger { value: "general", "General" }
-                                TabsTrigger { value: "security", "Security" }
-                            }
-                            TabsContent {
-                                value: "general",
-                                force_mount: true,
-                                hidden: rail_tab() != "general",
-                                input {
-                                    name: "rail_general",
-                                    r#type: "text",
-                                    placeholder: "Rail general",
-                                    value: rail_general_draft,
-                                    oninput: move |e: FormEvent| rail_general_draft.set(e.value()),
-                                }
-                            }
-                            TabsContent {
-                                value: "security",
-                                force_mount: true,
-                                hidden: rail_tab() != "security",
-                                input {
-                                    name: "rail_security",
-                                    r#type: "text",
-                                    placeholder: "Rail security",
-                                    value: rail_security_draft,
-                                    oninput: move |e: FormEvent| rail_security_draft.set(e.value()),
-                                }
-                            }
-                        }
-                    }
-                    div {
-                        id: "settings-actions",
-                        Button {
-                            id: "save-btn",
-                            r#type: ButtonType::Submit,
-                            variant: ButtonVariant::Accent,
-                            "Save"
-                        }
-                    }
-                    div {
-                        id: "readouts",
-                        p {
-                            "Submits: "
-                            output {
-                                id: "submit-count",
-                                "data-submit-count": "{submit_count()}",
-                                "{submit_count()}"
-                            }
-                        }
-                        pre {
-                            id: "live-form-data",
-                            style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
-                            "{live_form_data()}"
-                        }
-                        pre {
-                            id: "submitted-form-data",
-                            style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
-                            "{submitted_form_data()}"
-                        }
-                    }
-                }
-                ThemeScope {
-                    id: "nested-theme-scope",
-                    mode: Some(scope_mode()),
-                    Button {
-                        id: "scope-mode-toggle",
-                        r#type: ButtonType::Button,
-                        onclick: move |_| scope_mode.set(scope_mode().toggled()),
-                        "Toggle scope mode ({scope_mode().as_str()})"
-                    }
-                    p {
-                        id: "scope-mode-readout",
-                        "data-mode": scope_mode().as_str(),
-                        "{scope_mode().as_str()}"
                     }
                 }
             }
