@@ -3,7 +3,9 @@
 use crate::{
     code_panel::CodePanel,
     examples,
-    inventory::{ComponentStatus, display_title, find_entry, phase_label},
+    inventory::{
+        ComponentStatus, GIT_REV, display_title, find_entry, github_source_url, phase_label,
+    },
     pages::not_found::NotFound,
     preview::ComponentPreview,
     route::{Route, route_href, route_slot},
@@ -17,7 +19,8 @@ use ariadyne_ui::{
         BreadcrumbSeparator, Button, ButtonSize, ButtonVariant, Card, CardVariant, IconSize,
         LivingLink, LivingLinkDirection, LivingLinkTreatment, ReadingTrail, ReadingTrailItem,
         Separator, ShapeArtwork, ShapeArtworkTone, SignatureShape, Table, TableBody, TableCell,
-        TableContainer, TableHead, TableHeader, TableRow, icons,
+        TableContainer, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger,
+        TabsVariant, icons,
     },
 };
 use dioxus::prelude::*;
@@ -355,9 +358,39 @@ pub(crate) fn Component(name: String) -> Element {
                         code { "attributes::merge" }
                         ", chaining event listeners rather than overwriting them."
                     }
-                    CodePanel {
-                        label: entry.source_file.to_string(),
-                        code: imports_line,
+                    div { class: "docs-install-card",
+                        h3 { "Install & setup" }
+                        div { class: "docs-install-badges",
+                            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm,
+                                {format!("features = [\"{}\"]", entry.feature)}
+                            }
+                            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
+                                "{css_bundle_for_feature(entry.feature)}"
+                            }
+                        }
+                        CodePanel {
+                            label: "Cargo.toml".to_string(),
+                            code: install_toml_snippet(entry.feature),
+                        }
+                        p { class: "docs-install-note",
+                            strong { "Required setup: " }
+                            "Mount "
+                            code { "AriadyneStyles {{}}" }
+                            if let Some(provider) = provider_hint(entry.name) {
+                                " and wrap this component in "
+                                code { "{provider}" }
+                            }
+                            "."
+                        }
+                        p { class: "docs-install-note",
+                            strong { "Assets: " }
+                            "plain CSS + bundled variable fonts (DM Sans & Bricolage Grotesque); zero JS build step."
+                        }
+                    }
+                    SourceExplorer {
+                        key: "{entry.name}",
+                        source_file: entry.source_file.to_string(),
+                        imports_line,
                     }
                     TableContainer {
                         Table { aria_label:"Rust API exports",
@@ -449,6 +482,221 @@ pub(crate) fn Component(name: String) -> Element {
 
             aside { class: "docs-contents",
                 ReadingTrail { items: toc_items, offset: 64.0 }
+            }
+        }
+    }
+}
+
+fn css_bundle_for_feature(feature: &str) -> &'static str {
+    match feature {
+        "primitives" => "ariadyne-primitives.css",
+        "organisms" => "Primitives + ariadyne-organisms.css",
+        "overlays" => "Primitives + ariadyne-overlays.css",
+        "charts" => "Primitives + overlays + ariadyne-charts.css",
+        "effects" => "Primitives + ariadyne-effects.css",
+        "webgl" => "Primitives + overlays + effects + ariadyne-webgl.css",
+        _ => "ariadyne.css",
+    }
+}
+
+fn install_toml_snippet(feature: &str) -> String {
+    if GIT_REV == "main" {
+        format!(
+            "ariadyne-ui = {{ git = \"https://github.com/runinit/ariadyne-ui\", branch = \"main\", default-features = false, features = [\"{feature}\"] }}"
+        )
+    } else {
+        format!(
+            "ariadyne-ui = {{ git = \"https://github.com/runinit/ariadyne-ui\", rev = \"{GIT_REV}\", default-features = false, features = [\"{feature}\"] }}"
+        )
+    }
+}
+
+fn provider_hint(slug: &str) -> Option<&'static str> {
+    match slug {
+        "tooltip" => Some("TooltipProvider"),
+        "toast" => Some("ToastProvider"),
+        "scroll-area" => Some("ScrollbarProvider"),
+        "direction" => Some("DirectionProvider"),
+        "appearance" => Some("ThemeScope"),
+        _ => None,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SourceLoadState {
+    Idle,
+    Loading,
+    Loaded(String),
+    Failed(String),
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn fetch_library_source(url: &str) -> Result<String, String> {
+    let url_json = serde_json::to_string(url).map_err(|err| err.to_string())?;
+    let script = format!(
+        r#"try {{
+            const res = await fetch({url_json});
+            if (!res.ok) {{
+                return {{ ok: false, error: `HTTP ${{res.status}}` }};
+            }}
+            const text = await res.text();
+            const head = text.trimStart().slice(0, 16).toLowerCase();
+            if (head.startsWith("<!doctype") || head.startsWith("<html")) {{
+                return {{ ok: false, error: "Source file not served" }};
+            }}
+            return {{ ok: true, code: text }};
+        }} catch (err) {{
+            return {{ ok: false, error: String(err) }};
+        }}"#
+    );
+    let value = document::eval(&script)
+        .await
+        .map_err(|err| err.to_string())?;
+    if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+        value
+            .get("code")
+            .and_then(serde_json::Value::as_str)
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| "Missing source payload".to_string())
+    } else {
+        let message = value
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Source request failed");
+        Err(message.to_string())
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn request_library_source(
+    fetch_url: &str,
+    mut request_gen: Signal<u64>,
+    mut source_state: Signal<SourceLoadState>,
+) {
+    let should_fetch = source_state
+        .try_read()
+        .is_ok_and(|state| matches!(*state, SourceLoadState::Idle | SourceLoadState::Failed(_)));
+    if !should_fetch {
+        return;
+    }
+    let next_gen = request_gen
+        .try_read()
+        .map(|cur| cur.wrapping_add(1))
+        .unwrap_or(1);
+    let _ = request_gen.try_write().map(|mut cur| *cur = next_gen);
+    let _ = source_state
+        .try_write()
+        .map(|mut state| *state = SourceLoadState::Loading);
+    let url = fetch_url.to_string();
+    spawn(async move {
+        let result = fetch_library_source(&url).await;
+        let is_current = request_gen.try_read().is_ok_and(|cur| *cur == next_gen);
+        if !is_current {
+            return;
+        }
+        let _ = source_state.try_write().map(|mut state| {
+            *state = match result {
+                Ok(code) => SourceLoadState::Loaded(code),
+                Err(err) => SourceLoadState::Failed(err),
+            };
+        });
+    });
+}
+
+#[component]
+fn SourceExplorer(source_file: String, imports_line: String) -> Element {
+    let mut active_tab = use_signal(|| "imports".to_string());
+    let github_url = github_source_url(&source_file);
+    #[cfg(target_arch = "wasm32")]
+    let source_state = use_signal(|| SourceLoadState::Idle);
+    #[cfg(target_arch = "wasm32")]
+    let request_gen = use_signal(|| 0u64);
+    #[cfg(target_arch = "wasm32")]
+    let fetch_url = {
+        let prefix = router().prefix().unwrap_or_default();
+        let trimmed_prefix = prefix.trim_end_matches('/');
+        format!("{trimmed_prefix}/sources/{source_file}")
+    };
+
+    #[cfg(target_arch = "wasm32")]
+    let source_panel = match source_state() {
+        SourceLoadState::Idle => rsx! {
+            p { class: "docs-source-status",
+                "Select Library source to load the implementation from this site, or open it on GitHub."
+            }
+        },
+        SourceLoadState::Loading => rsx! {
+            p { class: "docs-source-status", role: "status",
+                "Loading library source…"
+            }
+        },
+        SourceLoadState::Loaded(code) => rsx! {
+            CodePanel {
+                label: source_file.clone(),
+                code,
+            }
+        },
+        SourceLoadState::Failed(err) => rsx! {
+            div { class: "docs-source-fallback", role: "status",
+                p {
+                    "Unable to load bundled library source ({err}). "
+                    a {
+                        href: "{github_url}",
+                        target: "_blank",
+                        rel: "noopener noreferrer",
+                        "Open {source_file} on GitHub"
+                    }
+                    "."
+                }
+            }
+        },
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let source_panel = rsx! {
+        div { class: "docs-source-fallback",
+            p { "Open in browser or GitHub to inspect library source." }
+        }
+    };
+
+    rsx! {
+        div { class: "docs-source-explorer",
+            div { class: "docs-source-explorer-header",
+                h3 { "Source explorer" }
+                a {
+                    class: "docs-source-github-link",
+                    href: "{github_url}",
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    "View on GitHub"
+                    AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                }
+            }
+            Tabs {
+                value: active_tab,
+                on_value_change: move |next: String| {
+                    #[cfg(target_arch = "wasm32")]
+                    let load_source = next == "source";
+                    active_tab.set(next);
+                    #[cfg(target_arch = "wasm32")]
+                    if load_source {
+                        request_library_source(&fetch_url, request_gen, source_state);
+                    }
+                },
+                variant: TabsVariant::Pills,
+                TabsList { aria_label: "Source view",
+                    TabsTrigger { value: "imports", "Imports" }
+                    TabsTrigger { value: "source", "Library source" }
+                }
+                TabsContent { value: "imports",
+                    CodePanel {
+                        label: source_file,
+                        code: imports_line,
+                    }
+                }
+                TabsContent { value: "source",
+                    {source_panel}
+                }
             }
         }
     }

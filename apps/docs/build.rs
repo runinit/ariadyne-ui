@@ -2,7 +2,11 @@
 //! so `serde_json` and the raw JSON stay completely out of the wasm bundle.
 
 use serde_json::Value;
-use std::{env, fs, path::PathBuf, process};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 fn run() -> Result<(), String> {
     let manifest_dir =
@@ -10,6 +14,9 @@ fn run() -> Result<(), String> {
     let repo_root = PathBuf::from(&manifest_dir).join("../..");
     let inv_path = repo_root.join("docs/inventory.json");
     println!("cargo:rerun-if-changed={}", inv_path.display());
+
+    let git_rev = resolve_git_rev(&repo_root);
+    println!("cargo:rustc-env=ARIADYNE_GIT_REV={git_rev}");
 
     let raw = fs::read_to_string(&inv_path)
         .map_err(|e| format!("failed to read {}: {e}", inv_path.display()))?;
@@ -38,10 +45,10 @@ fn run() -> Result<(), String> {
         };
         let exports = string_slice(val.get("exports"));
         let deps = string_slice(val.get("deps"));
-        let source_file = resolve_ui_source_file(&repo_root, name);
+        let (source_file, feature) = resolve_ui_source_file(&repo_root, name);
 
         out.push_str(&format!(
-            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        origin: EntryOrigin::Ported,\n        module_path: \"ariadyne_ui::ui\",\n        source_file: {source_file:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n    }},\n"
+            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        origin: EntryOrigin::Ported,\n        module_path: \"ariadyne_ui::ui\",\n        source_file: {source_file:?},\n        feature: {feature:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n    }},\n"
         ));
     }
     out.push_str("];\n");
@@ -52,23 +59,53 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
-fn resolve_ui_source_file(repo_root: &std::path::Path, slug: &str) -> String {
+fn resolve_git_rev(repo_root: &Path) -> String {
+    println!("cargo:rerun-if-env-changed=ARIADYNE_GIT_REV");
+    let git_head = repo_root.join(".git/HEAD");
+    if git_head.exists() {
+        println!("cargo:rerun-if-changed={}", git_head.display());
+    }
+
+    if let Ok(raw) = env::var("ARIADYNE_GIT_REV") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+
+    if let Ok(output) = process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo_root)
+        .output()
+        && output.status.success()
+        && let Ok(stdout) = String::from_utf8(output.stdout)
+    {
+        let trimmed = stdout.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+
+    "main".to_string()
+}
+
+fn resolve_ui_source_file(repo_root: &Path, slug: &str) -> (String, &'static str) {
     let stem = slug.replace('-', "_");
-    for crate_dir in [
-        "ariadyne-primitives",
-        "ariadyne-organisms",
-        "ariadyne-overlays",
-        "ariadyne-charts",
-        "ariadyne-effects",
-        "ariadyne-webgl",
-        "ariadyne-ui",
+    for (crate_dir, feature) in [
+        ("ariadyne-primitives", "primitives"),
+        ("ariadyne-organisms", "organisms"),
+        ("ariadyne-overlays", "overlays"),
+        ("ariadyne-charts", "charts"),
+        ("ariadyne-effects", "effects"),
+        ("ariadyne-webgl", "webgl"),
+        ("ariadyne-ui", "primitives"),
     ] {
         let rel = format!("crates/{crate_dir}/src/ui/{stem}.rs");
         if repo_root.join(&rel).exists() {
-            return rel;
+            return (rel, feature);
         }
     }
-    format!("crates/ariadyne-ui/src/ui/{stem}.rs")
+    (format!("crates/ariadyne-ui/src/ui/{stem}.rs"), "primitives")
 }
 
 fn string_slice(value: Option<&Value>) -> String {
