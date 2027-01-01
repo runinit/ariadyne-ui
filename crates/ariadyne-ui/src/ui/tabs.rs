@@ -204,6 +204,8 @@ pub fn Tabs(
         default_value.unwrap_or_default(),
         on_value_change,
     );
+    // Resolve owner changes before item memos read the selection in this render.
+    let _ = selected.read();
     let set_value = use_callback(move |next: String| {
         if *selected.peek() != next {
             set_selected.call(next);
@@ -517,8 +519,14 @@ pub fn TabsTrigger(
     let surface = (list_ctx.surface)();
     let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let is_disabled = disabled();
-    let is_selected = (ctx.value)() == value;
-    let is_tab_stop = !is_disabled && (list_ctx.current_tab_stop)() == Some(item_id);
+    let state = use_memo(use_reactive((&value,), move |(value,)| {
+        (
+            *ctx.value.read() == value,
+            (list_ctx.current_tab_stop)() == Some(item_id),
+        )
+    }));
+    let (is_selected, current) = state();
+    let is_tab_stop = !is_disabled && current;
     let base_id = (ctx.base_id)();
     let trigger_id = make_trigger_id(&base_id, &value);
     let content_id = make_content_id(&base_id, &value);

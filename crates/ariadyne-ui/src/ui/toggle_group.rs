@@ -184,6 +184,12 @@ pub fn ToggleGroup(
     let (multiple, set_multiple) =
         crate::controlled::use_controlled_state(values, default_values, on_values_change);
 
+    // Resolve owner changes before item memos read the selection in this render.
+    match mode {
+        ToggleGroupMode::Single => drop(single.read()),
+        ToggleGroupMode::Multiple => drop(multiple.read()),
+    }
+
     let toggle_value = use_callback(move |(item_value, pressed): (String, bool)| {
         if *disabled.peek() {
             return;
@@ -375,14 +381,15 @@ pub fn ToggleGroupItem(
     let blocked = move || *ctx.disabled.peek() || *disabled.peek();
     let current_mode = (ctx.mode)();
     let is_roving = (ctx.roving_focus)();
-    let is_pressed = match current_mode {
-        ToggleGroupMode::Single => {
-            let cur = (ctx.single)();
-            cur.as_ref() == Some(&value)
-        }
-        ToggleGroupMode::Multiple => (ctx.multiple)().iter().any(|v| v == &value),
-    };
-    let is_tab_stop = is_roving && !is_disabled && (ctx.current_tab_stop)() == Some(item_id);
+    let state = use_memo(use_reactive((&value,), move |(value,)| {
+        let pressed = match (ctx.mode)() {
+            ToggleGroupMode::Single => ctx.single.read().as_ref() == Some(&value),
+            ToggleGroupMode::Multiple => ctx.multiple.read().contains(&value),
+        };
+        (pressed, (ctx.current_tab_stop)() == Some(item_id))
+    }));
+    let (is_pressed, current) = state();
+    let is_tab_stop = is_roving && !is_disabled && current;
 
     let mut counted = use_hook(|| CopyValue::new(false));
     use_effect(move || {

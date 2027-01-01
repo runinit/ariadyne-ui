@@ -190,6 +190,8 @@ pub fn RadioGroup(
     let roving_loop_memo = use_memo(use_reactive(&roving_loop, |l| l));
     let (selected, set_selected, reset) =
         crate::controlled::use_controlled_resettable(value, default_value, on_value_change);
+    // Resolve owner changes before item memos read the selection in this render.
+    let _ = selected.read();
     let select_value = use_callback(move |next: String| {
         if *disabled.peek() {
             return;
@@ -409,9 +411,14 @@ pub fn RadioGroupItem(
     let effective_indicator = indicator.unwrap_or(group_style.indicator);
     let effective_show_indicator = show_indicator.unwrap_or(group_style.show_indicator);
 
-    let item_value = value.clone();
-    let checked = (ctx.selected)().as_deref() == Some(item_value.as_str());
-    let is_tab_stop = !is_disabled && (ctx.current_tab_stop)() == Some(item_id);
+    let state = use_memo(use_reactive((&value,), move |(value,)| {
+        (
+            ctx.selected.read().as_ref() == Some(&value),
+            (ctx.current_tab_stop)() == Some(item_id),
+        )
+    }));
+    let (checked, current) = state();
+    let is_tab_stop = !is_disabled && current;
 
     let mut counted = use_hook(|| CopyValue::new(false));
     use_effect(move || {
