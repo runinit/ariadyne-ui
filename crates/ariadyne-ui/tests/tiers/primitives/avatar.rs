@@ -159,7 +159,7 @@ fn avatar_edit_defaults_label_and_forwards_overrides() {
 
 #[test]
 fn avatar_base_styles_are_scoped_to_data_slot() {
-    let css = include_str!("../../../assets/ariadyne.css");
+    let css = crate::common::full_css();
     assert!(
         css.contains(r#".v-avatar:where([data-slot="avatar"]) {"#),
         "expected scoped Avatar base selector"

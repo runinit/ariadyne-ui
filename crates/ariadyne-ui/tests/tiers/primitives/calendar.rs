@@ -199,7 +199,7 @@ fn caller_class_and_style_override_merge_on_root() {
 
 #[test]
 fn stylesheet_contains_narrow_viewport_calendar_and_date_picker_guards() {
-    let css = include_str!("../../../assets/ariadyne.css");
+    let css = crate::common::full_css();
     assert!(
         css.contains(
             r#"[data-slot="calendar-grid"] td { display:grid; grid-template-columns:minmax(0,1fr);"#

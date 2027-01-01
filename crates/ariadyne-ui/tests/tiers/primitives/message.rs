@@ -150,7 +150,7 @@ fn plain_bubble_class_inside_message_does_not_match_bubble_content_base_rule() {
             r#"<div class="v-bubble" data-part="content" data-slot="bubble-content""#,
         ],
     );
-    let css = include_str!("../../../assets/ariadyne.css");
+    let css = crate::common::full_css();
     assert!(
         css.contains(r#".v-bubble:where([data-slot="bubble-content"]) {"#),
         "expected scoped BubbleContent base selector"

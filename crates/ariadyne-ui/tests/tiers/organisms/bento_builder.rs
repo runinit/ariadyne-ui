@@ -178,7 +178,7 @@ fn scroll_viewport_and_explicit_seam_buttons_render() {
 
 #[test]
 fn stylesheet_contains_curved_seam_safe_padding_and_clamp() {
-    let css = include_str!("../../../assets/ariadyne.css");
+    let css = crate::common::full_css();
     assert!(
         css.contains("padding-block: var(--s-7);"),
         "bento-builder interlock tiles must apply vertical safe padding"
