@@ -1,4 +1,4 @@
-//! Shared organic selector glyph used by [`Checkbox`], [`RadioGroup`] and [`Questionnaire`].
+//! Shared organic selector glyph used by [`Checkbox`](super::Checkbox), [`RadioGroup`](super::RadioGroup) and `Questionnaire`.
 
 use crate::{
     attributes::style,
@@ -182,14 +182,16 @@ impl SelectorIndicator {
 
 /// Whether the selector acts as a checkbox or radio control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SelectorKind {
+#[allow(missing_docs)]
+pub enum SelectorKind {
     Checkbox,
     Radio,
 }
 
-/// Selection state rendered by [`SelectorGlyph`].
+/// Selection state rendered by `SelectorGlyph`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SelectorState {
+#[allow(missing_docs)]
+pub enum SelectorState {
     Unchecked,
     Checked,
     Indeterminate,
@@ -209,7 +211,8 @@ impl SelectorState {
     }
 }
 
-pub(crate) fn selector_styles(tone: SelectorTone, size: SelectorSize) -> [Attribute; 2] {
+#[allow(missing_docs)]
+pub fn selector_styles(tone: SelectorTone, size: SelectorSize) -> [Attribute; 2] {
     [
         style("--selector-accent", tone.var()),
         style("--selector-size", format!("{}px", size.px())),
@@ -223,7 +226,8 @@ struct MarkLanes {
 
 /// Shared silhouette and mark renderer for checkbox and radio controls.
 #[component]
-pub(crate) fn SelectorGlyph(
+#[allow(missing_docs)]
+pub fn SelectorGlyph(
     shape: SelectorShape,
     tone: SelectorTone,
     state: SelectorState,

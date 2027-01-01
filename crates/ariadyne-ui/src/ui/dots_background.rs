@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use super::pattern_background::{PatternBackground, PatternBackgroundVariant};
+use ariadyne_primitives::ui::{PatternBackground, PatternBackgroundVariant};
 
 /// Props for [`DotsBackground`].
 #[derive(Clone, PartialEq, Props)]

@@ -27,6 +27,7 @@ LAYER_DECL = "@layer theme, base, components, utilities, cojeev-states, cojeev-f
 BOOLEAN = re.compile(r"\[(data-(?:disabled|highlighted|open|placeholder|selected|today|unavailable))\]")
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 UI_MOD_RE = re.compile(r'#\[cfg\(feature = "(\w+)"\)\]\s+(?:pub(?:\(\w+\))?\s+)?mod (\w+);')
+TIER_MOD_RE = re.compile(r'^(?:pub(?:\(\w+\))?\s+)?mod (\w+);', re.M)
 # dx's lightningcss pass collapses `backdrop-filter` followed by `-webkit-backdrop-filter`
 # down to only the prefixed property. Putting the prefixed line first preserves both.
 BACKDROP_ORDER = re.compile(
@@ -338,6 +339,17 @@ def load_order():
         mod_name.replace("_", "-"): feature
         for feature, mod_name in UI_MOD_RE.findall(UI_MOD.read_text())
     }
+    for tier in TIER_STEMS:
+        tier_ui_mod = ROOT / "crates" / f"ariadyne-{tier}" / "src" / "ui" / "mod.rs"
+        if tier_ui_mod.exists():
+            for mod_name in TIER_MOD_RE.findall(tier_ui_mod.read_text()):
+                stem = mod_name.replace("_", "-")
+                if stem in mod_tiers and mod_tiers[stem] != tier:
+                    sys.exit(
+                        f"CSS tier / Cargo feature mismatch: {stem} declared in both "
+                        f"{mod_tiers[stem]} and ariadyne-{tier}"
+                    )
+                mod_tiers[stem] = tier
     mismatches = []
     for stem in order:
         if stem in NON_MODULE_STEMS:
@@ -345,9 +357,9 @@ def load_order():
         expected_tier = stem_to_tiers[stem][0]
         actual_feature = mod_tiers.get(stem)
         if actual_feature is None:
-            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, missing from src/ui/mod.rs)")
+            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, missing from ui/mod.rs)")
         elif actual_feature != expected_tier:
-            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, src/ui/mod.rs={actual_feature})")
+            mismatches.append(f"{stem} (TIER_STEMS={expected_tier}, ui/mod.rs={actual_feature})")
     if mismatches:
         sys.exit(f"CSS tier / Cargo feature mismatch: {', '.join(mismatches)}")
 

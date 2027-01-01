@@ -5,12 +5,8 @@
 //! owning `<form>`'s `reset` event so native checked properties match either the controlled value
 //! or the uncontrolled default after an accepted reset.
 
-pub use super::button::ControlRadius;
-pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
-use super::{
-    Label, Progress,
-    selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles},
-};
+use super::{Label, Progress};
+pub use crate::surface::ControlRadius;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -18,6 +14,12 @@ use crate::{
         browser::timer::{self, Timer},
         use_behaviour, use_flow_group, use_morph,
     },
+};
+use ariadyne_primitives::__internal::{
+    SelectorGlyph, SelectorKind, SelectorState, selector_shape_name, selector_styles,
+};
+pub use ariadyne_primitives::__internal::{
+    SelectorIndicator, SelectorShape, SelectorSize, SelectorTone,
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use dioxus_primitives::dioxus_attributes::attributes;
@@ -309,7 +311,7 @@ pub fn QuestionnaireOption(
 
     let mut base = attributes!(label {
         class: "v-quest__opt",
-        "data-selector-shape": shape.name(),
+        "data-selector-shape": selector_shape_name(shape),
         "data-stable-hit": "",
         "data-slot": "questionnaire-option",
         "data-state": if checked { "checked" } else { "unchecked" },

@@ -28,9 +28,7 @@ use super::Direction;
 #[cfg(test)]
 use super::item_adornment::{ItemAdornmentConfig, menu_adornment};
 use super::{
-    animated_icon::{StateChevron, StateChevronDirection},
-    checkbox::CheckboxState,
-    icon::icons,
+    CheckboxState, StateChevron, StateChevronDirection, icons,
     item_adornment::{ItemAdornmentValue, adorn_menu_item},
     menu_shared::{
         MENU_CONTENT_SELECTOR, MenuNavKey, MenuRadioGroupContext, SUB_OPEN_DELAY_MS,

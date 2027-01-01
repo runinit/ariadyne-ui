@@ -15,7 +15,7 @@ categories = ["gui", "wasm", "web-programming"]
 
 [features]
 default = ["full"]
-primitives = []
+primitives = ["dep:ariadyne-primitives"]
 organisms = ["primitives"]
 core = ["primitives", "organisms"]
 overlays = ["primitives"]
@@ -45,6 +45,7 @@ morph-metrics = ["ariadyne-foundation/morph-metrics"]
 
 [dependencies]
 ariadyne-foundation.workspace = true
+ariadyne-primitives = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
 js-sys.workspace = true

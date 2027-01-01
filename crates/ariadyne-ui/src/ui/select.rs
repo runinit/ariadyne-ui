@@ -1104,7 +1104,7 @@ pub fn SelectTrigger(
         "data-placeholder": show_placeholder.then_some("true"),
         "data-slot": "select-trigger",
         "data-stable-hit": "true",
-        "data-appearance": appearance.map(FieldAppearance::name),
+        "data-appearance": appearance.map(ariadyne_primitives::__internal::field_appearance_name),
         "data-motion": (appearance == Some(FieldAppearance::Editorial)).then_some("off"),
         "data-part": "trigger",
         class: "v-select",

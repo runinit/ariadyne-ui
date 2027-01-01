@@ -1,6 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/ariadyne-foundation", "crates/ariadyne-ui", "apps/gallery", "apps/docs", "apps/docs-embed"]
+members = [
+    "crates/ariadyne-foundation",
+    "crates/ariadyne-primitives",
+    "crates/ariadyne-ui",
+    "apps/gallery",
+    "apps/docs",
+    "apps/docs-embed",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +18,7 @@ publish = false
 
 [workspace.dependencies]
 ariadyne-foundation = { path = "crates/ariadyne-foundation" }
+ariadyne-primitives = { path = "crates/ariadyne-primitives" }
 ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }
 # Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.

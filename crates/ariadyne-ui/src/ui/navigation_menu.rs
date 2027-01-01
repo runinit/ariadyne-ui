@@ -40,9 +40,8 @@ use crate::{
         use_flow_group, use_morph, use_overlay_layer,
     },
     ui::{
-        animated_icon::StateChevron,
+        ScrollAreaList, StateChevron,
         item_adornment::{ItemAdornmentValue, adorn_item},
-        scroll_area::ScrollAreaList,
     },
 };
 use dioxus::prelude::*;

@@ -365,7 +365,7 @@ pub fn DatePicker(
         class: "v-menuhost",
         "data-slot": "date-picker",
         "data-selection-mode": mode.as_str(),
-        "data-appearance": appearance.map(FieldAppearance::name),
+        "data-appearance": appearance.map(ariadyne_primitives::__internal::field_appearance_name),
         "data-part": "root",
         "data-datepicker": "",
         onmounted: mount,
@@ -505,7 +505,7 @@ pub fn DatePickerTrigger(
         class: "v-select",
         "data-slot": "date-picker-trigger",
         "data-motion": (appearance == Some(FieldAppearance::Editorial)).then_some("off"),
-        "data-appearance": appearance.map(FieldAppearance::name),
+        "data-appearance": appearance.map(ariadyne_primitives::__internal::field_appearance_name),
         "data-part": "trigger",
         disabled: disabled(),
         onmounted: move |event: MountedEvent| {

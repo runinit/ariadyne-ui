@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use crate::ui::pattern_background::{PatternBackground, PatternBackgroundVariant};
+use ariadyne_primitives::ui::{PatternBackground, PatternBackgroundVariant};
 
 /// Props for [`SproutsBackground`].
 #[derive(Clone, PartialEq, Props)]

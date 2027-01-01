@@ -1,7 +1,7 @@
 //! Decorative inline writing cue. Like the other text effects, `replay_key` is a
 //! numeric generation (`u64`) in place of a string or number.
 
-use super::{living_link::use_local_quiet, reference_text::bounded};
+use super::reference_text::bounded;
 use crate::{
     attributes::merge,
     motion::{
@@ -14,6 +14,7 @@ use crate::{
         use_choreography, use_live_behaviour, use_motion_visibility,
     },
 };
+use ariadyne_primitives::__internal::use_local_quiet;
 use dioxus::prelude::*;
 use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::HtmlElement;

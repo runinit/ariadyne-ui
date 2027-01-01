@@ -1,4 +1,4 @@
-// Generates crates/ariadyne-ui/src/ui/icon/data.rs from upstream's icons. `--check` verifies instead of writing.
+// Generates crates/ariadyne-primitives/src/ui/icon/data.rs from upstream's icons. `--check` verifies instead of writing.
 //
 // Most of what is needed is private to upstream's icon.tsx, so this bundles that file with a few more
 // exports instead of parsing it.
@@ -8,7 +8,7 @@ import { build } from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
 const upstream = path.join(root, "upstream");
-const target = path.join(root, "crates/ariadyne-ui/src/ui/icon/data.rs");
+const target = path.join(root, "crates/ariadyne-primitives/src/ui/icon/data.rs");
 
 const { outputFiles } = await build({
   stdin: {
@@ -85,7 +85,7 @@ pub static ALL: &[IconData] = &[${pack.iconNames.map(constant).join(", ")}];
 
 if (process.argv.includes("--check")) {
   if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== output) {
-    console.error("src/ui/icon/data.rs is stale; run `just icons`");
+    console.error("crates/ariadyne-primitives/src/ui/icon/data.rs is stale; run `just icons`");
     process.exit(1);
   }
 } else {

@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use super::pattern_background::{PatternBackground, PatternBackgroundVariant};
+use ariadyne_primitives::ui::{PatternBackground, PatternBackgroundVariant};
 
 /// Props for [`GridBackground`].
 #[derive(Clone, PartialEq, Props)]

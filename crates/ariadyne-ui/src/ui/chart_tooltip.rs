@@ -16,7 +16,7 @@ use crate::{
     attributes::{merge, style},
     motion::{BROWSER, use_behaviour, use_choreography},
     ui::{
-        card::Card,
+        Card,
         chart_geometry::{ChartRole, PlotPoint, chart_role_var, format_coord, tooltip_position},
     },
 };

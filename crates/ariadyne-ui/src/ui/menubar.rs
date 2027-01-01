@@ -23,8 +23,7 @@
 
 use super::Direction;
 use super::{
-    animated_icon::{StateChevron, StateChevronDirection},
-    icon::icons,
+    StateChevron, StateChevronDirection, icons,
     item_adornment::{ItemAdornmentValue, adorn_item, adorn_menu_item},
     menu_shared::{
         MenuRadioGroupContext, SUB_OPEN_DELAY_MS, TriggerGestureState, TypeaheadOptions,

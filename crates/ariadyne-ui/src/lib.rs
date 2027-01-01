@@ -4,16 +4,18 @@
 //! component from [`ui`], or compose minimal-feature workflow shells from [`blocks`].
 
 pub(crate) use ariadyne_foundation::attributes;
-#[cfg(feature = "primitives")]
-pub mod blocks;
-pub(crate) use ariadyne_foundation::controlled;
-#[cfg(feature = "primitives")]
-pub(crate) use ariadyne_foundation::event_helpers;
-#[cfg(feature = "primitives")]
-pub(crate) use ariadyne_foundation::form;
-#[cfg(feature = "primitives")]
-pub(crate) use ariadyne_foundation::id;
 pub use ariadyne_foundation::{AsChild, Controlled, Slot, motion, position, surface, theme};
+#[cfg(any(
+    feature = "organisms",
+    feature = "overlays",
+    feature = "charts",
+    feature = "effects",
+    feature = "webgl"
+))]
+#[allow(unused_imports)]
+pub(crate) use ariadyne_foundation::{controlled, event_helpers, form, id};
+#[cfg(feature = "primitives")]
+pub use ariadyne_primitives::blocks;
 mod styles;
 pub mod ui;
 
