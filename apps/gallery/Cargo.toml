@@ -16,9 +16,15 @@ dioxus-ssr = { workspace = true, optional = true }
 dioxus-fullstack-core = { version = "=0.7.10", optional = true }
 
 [[bin]]
+name = "gallery"
+path = "src/main.rs"
+test = false
+
+[[bin]]
 name = "ssr_render"
 path = "src/bin/ssr_render.rs"
 required-features = ["ssr-render"]
+test = false
 
 [features]
 default = ["all-specimens"]
