@@ -440,7 +440,11 @@ fn active_filter_predicate_runs_once_per_row_on_ssr() {
     assert_eq!(odd_calls.get(), n);
     assert_has(
         &html,
-        &["row-0", "row-18", "1\u{2013}10 of 10 records \u{00b7} 20 total"],
+        &[
+            "row-0",
+            "row-18",
+            "1\u{2013}10 of 10 records \u{00b7} 20 total",
+        ],
     );
     assert_lacks(&html, &["row-1<", "row-19"]);
 }
@@ -542,6 +546,11 @@ fn reactive_filter_switch_and_data_update_avoid_redundant_predicate_calls() {
     assert_eq!(odd_calls.get(), 3 * n);
     assert_has(
         &html,
-        &["item-100", "item-101", "item-109", "1\u{2013}10 of 10 records"],
+        &[
+            "item-100",
+            "item-101",
+            "item-109",
+            "1\u{2013}10 of 10 records",
+        ],
     );
 }

@@ -241,7 +241,10 @@ fn bursts_group_short_and_cross_offset_timestamps_consistently() {
         );
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);
-        assert!(html.contains(r#"data-burst="true""#), "{first_dt}/{second_dt}: {html}");
+        assert!(
+            html.contains(r#"data-burst="true""#),
+            "{first_dt}/{second_dt}: {html}"
+        );
         assert!(html.contains("2 updates"), "{first_dt}/{second_dt}: {html}");
     }
 }

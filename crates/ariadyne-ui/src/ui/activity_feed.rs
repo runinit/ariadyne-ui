@@ -3229,7 +3229,10 @@ mod tests {
             "2026-10-07T10:42:00+24:00",
             "2026-10-07T10:42:00+05:60",
         ] {
-            assert!(parse_iso_ms(invalid).is_none(), "expected None for {invalid:?}");
+            assert!(
+                parse_iso_ms(invalid).is_none(),
+                "expected None for {invalid:?}"
+            );
         }
     }
 
@@ -3318,13 +3321,10 @@ mod tests {
                     });
                 }
             }
-            let merged = merge_leaving_items(
-                active,
-                &previous,
-                &leaving,
-                &HashMap::new(),
-                |item| live_ids.contains(item.key()),
-            );
+            let merged =
+                merge_leaving_items(active, &previous, &leaving, &HashMap::new(), |item| {
+                    live_ids.contains(item.key())
+                });
             let actual: Vec<(&str, bool)> = merged
                 .iter()
                 .map(|item| match item {

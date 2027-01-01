@@ -462,8 +462,7 @@ impl<T: Clone + PartialEq + 'static> TableCache<T> {
         current_sort: Option<&DataTableSort>,
     ) {
         let inputs_dirty = self.inputs_dirty.swap(false, AtomicOrdering::Relaxed);
-        let inputs_rebound =
-            self.last_data != Some(data) || self.last_filters != Some(filters);
+        let inputs_rebound = self.last_data != Some(data) || self.last_filters != Some(filters);
         let inputs_changed = inputs_dirty || inputs_rebound;
         let mut filtered_changed = false;
 
