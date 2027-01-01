@@ -1,5 +1,7 @@
 # ARIADYNE expansion
 
+Use [Phase 11](PHASE_11.md) for delivery order and acceptance criteria. The [Rust/UI coverage proposal](RUST_UI_COMPARISON.md) lists candidate components, hooks and block layouts.
+
 The first slice helps an administrator find a team, inspect its allocation and change a limit without losing a draft. Open **Resources** on `/workflows` in the docs app. Search for `ops`, open **Platform Ops** and edit the limit. Try another team, a different palette and **Compact ledger**. The editor retains a draft for each team. Reloading restores the layout only. The four teams are sample data. **Apply limit** changes state in this tab.
 
 This work starts at `006f316a`. The [inventory](INVENTORY.md) covers the 172 TSX files under [Cojeev UI at 81f1bc03](https://github.com/luv-jeri/cojeev-ui/tree/81f1bc0331189b3d9729ed63609752332074228c/registry/cojeev/ui). The extensions here stay separate. The base [blocks](../crates/ariadyne-ui/src/blocks/mod.rs) cover login, orders, a form wizard, dashboard and virtual watchlist. The [theme resolver](../crates/ariadyne-ui/src/theme/scope.rs) already handles nested scopes, checked palettes, saved preferences and presentation axes. [Market roles](../crates/ariadyne-ui/src/theme/spec.rs) and [role-specific surfaces](../crates/ariadyne-ui/src/surface.rs) remain intact. All expansion components and three blocks use Dioxus 0.7.10 and need only the `primitives` feature. The three workflows add no network client, animation loop, dependency or global default.
@@ -265,6 +267,8 @@ Bytes above use Python gzip level 9 (`zlib-ng`) for both `e8b3b2e` and this slic
 | Focused suites inside `perf-release` | `bulk_selection.gallery.mjs` `7/7`, `resources.test.mjs` `12/12` (incl. 320px/390px touch targets, zero overflow, and axe), `reference_workflows.test.mjs` `7/7`, `surfaces_priority.test.mjs` `5/5` (compact & touch table density). |
 
 ## Prioritized follow-up
+
+These four priorities cover follow-ups to the shipped expansion batches. Preset import and preview form the first step of the [visual theme studio](PHASE_11.md#4-visual-theme-studio). Use the [eight Phase 11 priorities](PHASE_11.md#expansion-after-the-first-consumer) for the wider catalog and apply the [component checklist](PHASE_11.md#component-checklist) to each new control.
 
 | Priority | Next addition and value | Dependency, risk and acceptance |
 | --- | --- | --- |

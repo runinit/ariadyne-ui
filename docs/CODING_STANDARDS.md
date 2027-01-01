@@ -8,7 +8,7 @@
 - **One way to say a thing.** Where upstream has two props for one choice (`variant="v"` and `orientation="vertical"`), keep the clearer one. List dropped or renamed props in the module doc comment.
 - **Variants are enums** with a `#[default]`, named `<Component><Axis>`. Match to upstream's modifier class (`-sm`, `-accent`). Never build a class name from a string.
 - **Forward everything.** Take `#[props(extends = GlobalAttributes, extends = <tag>)] attributes: Vec<Attribute>` and spread `merge(vec![base, attributes])` from `crate::attributes` on the root. It joins `class`, runs both listeners and lets the caller's value win for the rest. Set single CSS properties with `attributes::style`.
-- **State is controlled or uncontrolled** through `dioxus_primitives::use_controlled`: `value`, `default_value`, `on_value_change`.
+- **Identify the state owner.** For APIs that support both modes, use [`Controlled<T>`](../crates/ariadyne-foundation/src/controlled.rs). Omitting the prop selects local state. An explicit `None` for `Controlled<Option<T>>` is a caller-owned value. Document the default, change callback and reset behavior. Check the [consumer contract](PHASE_11.md#component-checklist) when adding or revising a control.
 - **Props that change over time are `ReadSignal<T>`**, so a change does not re-render the parent. Fixed configuration is a plain value.
 - **Every public item has a doc comment** that says what it is for, not what its type is.
 

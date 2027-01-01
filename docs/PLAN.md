@@ -6,7 +6,7 @@ Rewrite [cojeev-ui](https://github.com/luv-jeri/cojeev-ui) (React 19, Tailwind 4
 
 Live progress is in [INVENTORY.md](INVENTORY.md). The wave-by-wave schedule and live docs site track are in [ROADMAP.md](ROADMAP.md). How to write the code is in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
-The original port is complete. [Phase 9](PHASE_9.md) starts independent development with performance on the published documentation site. The port requirements below remain the visual and behavioural reference for existing components.
+The original port is complete. [Phase 9](PHASE_9.md) began independent development. [Phase 11](PHASE_11.md) starts with installing, composing and upgrading accessible controls in a second application. Its [eight expansion priorities](PHASE_11.md#expansion-after-the-first-consumer) apply the [Rust/UI architecture review](RUST_UI_ARCHITECTURE.md) to developer onboarding, layout primitives, reusable layouts, hooks and application tooling. The port requirements below remain the visual and behavioural reference for existing components.
 
 ## What we are porting
 
@@ -23,9 +23,9 @@ The original port is complete. [Phase 9](PHASE_9.md) starts independent developm
 
 **D1. Dioxus 0.7.10 with a pinned primitives revision.** The [workspace](../Cargo.toml) pins `dioxus-primitives` to `8db95e8` from the `v0.7` line. Review compatibility before a framework upgrade. Resolve the Git dependency and distribution strategy in [Slice 3B](PHASE_9.md#slice-3a--3b--reference-blocks-api-polish-and-release).
 
-**D2. One library crate.** `ariadyne-ui` holds components, motion, icons, styles and fonts. Measure what reaches a minimal consumer and what a split would save in payload or build time before adding crates.
+**D2. One library crate (superseded by [ADR-002](adr/ADR-002-internal-tier-subcrates.md)).** Initially `ariadyne-ui` held components, motion, icons, styles and fonts in a single crate. After measurement, [ADR-002](adr/ADR-002-internal-tier-subcrates.md) extracted seven feature-free internal tier subcrates behind the unchanged `ariadyne-ui` public facade, cutting incremental check and feature-matrix latency while keeping release Wasm LTO parity.
 
-**D3. Plain CSS, no Tailwind.** Upstream splits each component's style between Tailwind classes in the TSX and a CSS sidecar. We copy the sidecar unchanged and rewrite the classes as `<name>.base.css`. This removes the Tailwind build for consumers and the need for a Rust `tailwind-merge`. Upstream's components are drawn on Tailwind's reset, so the bundle carries it as `preflight.css`.
+**D3. Ship plain CSS.** We copy upstream CSS sidecars and translate TSX utility classes into `<name>.base.css`. The bundle includes the compiled Tailwind reset in `preflight.css`. Consumers need no Tailwind build or Rust class merger. Phase 11 adds pure-Rust layout primitives, L1 CSS coexistence, and an opt-in L2 [Tailwind CSS 4](PHASE_11.md#tailwind-css-4) layout-token bridge recipe while explicitly rejecting L3 component restyling (`tw_merge`).
 
 **D4. Deterministic stylesheet order.** Preserve upstream cascade layers and ordering within each layer. The [style loader](../crates/ariadyne-ui/src/styles.rs) uses one combined bundle for `full` and a fixed dependency order for partial feature sets. Component mount order must not determine the cascade. Commit generated bundles inside the crate for `asset!`.
 
@@ -103,6 +103,7 @@ A component's phase follows from its kind, then dependencies are pulled forward 
 | 8 Release | API review, docs site (172/172 live pages), wasm size, accessibility audit | | `apps/docs` full-catalog parity on GitHub Pages, `wasm-opt` / bundle size budget, accessibility audit, and publishing decided |
 | 9 Independent development | [Performance, Foundations & Blocks](PHASE_9.md) | | [All 6 slices shipped on `main`](PHASE_9.md#completed-on-main) (9.2A–F, active motion, themes/scope, surfaces/density/RSX, composition smoothness, `/workflows`, `ariadyne_ui::blocks`, [API_MIGRATION.md](API_MIGRATION.md), `doc_snippets`, external consumer + Wasm budget check). **Done.** |
 | 10 Trading-scale & API 1.0 | [Trading-Scale Performance, Hardening & API 1.0](PHASE_10.md) | | [All six waves shipped on `main`](PHASE_10.md#completed-on-main) (10A `66110bb`, 10B `d55718e`, 10B-2 `cfbeb0d`, 10C `3f6e449`, 10C-2 `e1e1fd6`, 10D `98b838f`). **Done.** |
+| 11 Reusable UI | [Consumer foundations and catalog expansion](PHASE_11.md#delivery-order) | | **Planned.** Verify installation, upgrades, accessible composition, CSS isolation (L1 coexistence), and opt-in Tailwind L2 evaluation (rejecting L3). Ship four pure-Rust layout primitives, exercise the [eight priorities](PHASE_11.md#expansion-after-the-first-consumer) in consuming applications, and record the editor prototype decision. |
 
 See [ROADMAP.md](ROADMAP.md) for the wave-by-wave component schedule and the parallel `apps/docs` M1–M5 + GitHub CI/Pages track.
 
