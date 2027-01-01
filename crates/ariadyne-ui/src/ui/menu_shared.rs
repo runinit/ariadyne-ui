@@ -90,6 +90,43 @@ impl<M> Clone for MenuRadioGroupContext<M> {
 
 impl<M> Copy for MenuRadioGroupContext<M> {}
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct TriggerGestureState {
+    pub(super) handled_pointer_down: bool,
+}
+
+impl TriggerGestureState {
+    pub(super) fn on_pointer_down(
+        &mut self,
+        pointer_type: &str,
+        primary: bool,
+        ctrl: bool,
+        disabled: bool,
+        open: bool,
+    ) -> Option<bool> {
+        if pointer_type != "mouse" {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled || !primary || ctrl {
+            return None;
+        }
+        self.handled_pointer_down = true;
+        Some(!open)
+    }
+
+    pub(super) fn on_click(&mut self, disabled: bool, open: bool) -> Option<bool> {
+        if self.handled_pointer_down {
+            self.handled_pointer_down = false;
+            return None;
+        }
+        if disabled {
+            return None;
+        }
+        Some(!open)
+    }
+}
+
 pub(crate) fn state_str(open: bool) -> &'static str {
     if open { "open" } else { "closed" }
 }
@@ -960,5 +997,88 @@ mod tests {
             ),
             Some(0)
         );
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_touch_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        assert!(state.handled_pointer_down);
+
+        state.handled_pointer_down = false;
+        open = false;
+        assert!(!state.handled_pointer_down);
+
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_open_swallowed_click_escape_then_programmatic_click_opens() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(true)
+        );
+        open = true;
+        assert!(open);
+        state.handled_pointer_down = false;
+        open = false;
+
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert!(open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_mouse_close_trailing_click_does_not_reopen() {
+        let mut state = TriggerGestureState::default();
+        let mut open = true;
+
+        assert_eq!(
+            state.on_pointer_down("mouse", true, false, false, open),
+            Some(false)
+        );
+        open = false;
+        assert!(state.handled_pointer_down);
+
+        assert_eq!(state.on_click(false, open), None);
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
+    }
+
+    #[test]
+    fn trigger_gesture_touch_pointerdown_then_click_opens_once() {
+        let mut state = TriggerGestureState::default();
+        let mut open = false;
+
+        assert_eq!(
+            state.on_pointer_down("touch", true, false, false, open),
+            None
+        );
+        assert!(!state.handled_pointer_down);
+        assert_eq!(state.on_click(false, open), Some(true));
+        open = true;
+        assert_eq!(state.on_click(false, open), Some(false));
+        open = false;
+        assert!(!open);
+        assert!(!state.handled_pointer_down);
     }
 }

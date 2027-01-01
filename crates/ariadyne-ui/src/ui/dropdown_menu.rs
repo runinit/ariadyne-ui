@@ -33,9 +33,9 @@ use super::{
     item_adornment::{ItemAdornmentValue, adorn_menu_item},
     menu_shared::{
         MENU_CONTENT_SELECTOR, MenuNavKey, MenuRadioGroupContext, SUB_OPEN_DELAY_MS,
-        TypeaheadOptions, active_item_index, aria_checked_str, checked_state_str,
-        direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key, item_variant_class,
-        menu_overlay_layer_config, mounted_html_element, render_menu_group,
+        TriggerGestureState, TypeaheadOptions, active_item_index, aria_checked_str,
+        checked_state_str, direct_owned_elements, focus_menu_item_in_viewport, is_sub_close_key,
+        item_variant_class, menu_overlay_layer_config, mounted_html_element, render_menu_group,
         render_menu_item_indicator, render_menu_label, render_menu_popper_shell_with_surface,
         render_menu_separator, render_menu_shortcut, render_slot_div, resolve_item_identity,
         roving_index, state_str, sub_preferred_side, use_menu_open_focus, use_menu_prefixed_id,
@@ -141,43 +141,6 @@ struct SubPortalEntry {
     on_exit_complete: Callback<()>,
     attributes: Vec<Attribute>,
     children: Element,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct TriggerGestureState {
-    handled_pointer_down: bool,
-}
-
-impl TriggerGestureState {
-    fn on_pointer_down(
-        &mut self,
-        pointer_type: &str,
-        primary: bool,
-        ctrl: bool,
-        disabled: bool,
-        open: bool,
-    ) -> Option<bool> {
-        if pointer_type != "mouse" {
-            self.handled_pointer_down = false;
-            return None;
-        }
-        if disabled || !primary || ctrl {
-            return None;
-        }
-        self.handled_pointer_down = true;
-        Some(!open)
-    }
-
-    fn on_click(&mut self, disabled: bool, open: bool) -> Option<bool> {
-        if self.handled_pointer_down {
-            self.handled_pointer_down = false;
-            return None;
-        }
-        if disabled {
-            return None;
-        }
-        Some(!open)
-    }
 }
 
 /// Computes the next enabled item index for vertical menu navigation.
@@ -2159,88 +2122,5 @@ mod tests {
             menu_adornment(Some(ItemAdornmentValue::None)),
             ItemAdornmentValue::None
         ));
-    }
-
-    #[test]
-    fn trigger_gesture_mouse_open_swallowed_click_escape_then_touch_opens_once() {
-        let mut state = TriggerGestureState::default();
-        let mut open = false;
-
-        assert_eq!(
-            state.on_pointer_down("mouse", true, false, false, open),
-            Some(true)
-        );
-        open = true;
-        assert!(open);
-        assert!(state.handled_pointer_down);
-
-        state.handled_pointer_down = false;
-        open = false;
-        assert!(!state.handled_pointer_down);
-
-        assert_eq!(
-            state.on_pointer_down("touch", true, false, false, open),
-            None
-        );
-        assert!(!state.handled_pointer_down);
-        assert_eq!(state.on_click(false, open), Some(true));
-        open = true;
-        assert!(open);
-        assert!(!state.handled_pointer_down);
-    }
-
-    #[test]
-    fn trigger_gesture_mouse_open_swallowed_click_escape_then_programmatic_click_opens() {
-        let mut state = TriggerGestureState::default();
-        let mut open = false;
-
-        assert_eq!(
-            state.on_pointer_down("mouse", true, false, false, open),
-            Some(true)
-        );
-        open = true;
-        assert!(open);
-        state.handled_pointer_down = false;
-        open = false;
-
-        assert_eq!(state.on_click(false, open), Some(true));
-        open = true;
-        assert!(open);
-        assert!(!state.handled_pointer_down);
-    }
-
-    #[test]
-    fn trigger_gesture_mouse_close_trailing_click_does_not_reopen() {
-        let mut state = TriggerGestureState::default();
-        let mut open = true;
-
-        assert_eq!(
-            state.on_pointer_down("mouse", true, false, false, open),
-            Some(false)
-        );
-        open = false;
-        assert!(state.handled_pointer_down);
-
-        assert_eq!(state.on_click(false, open), None);
-        assert!(!open);
-        assert!(!state.handled_pointer_down);
-    }
-
-    #[test]
-    fn trigger_gesture_touch_pointerdown_then_click_opens_once() {
-        let mut state = TriggerGestureState::default();
-        let mut open = false;
-
-        assert_eq!(
-            state.on_pointer_down("touch", true, false, false, open),
-            None
-        );
-        assert!(!state.handled_pointer_down);
-        assert_eq!(state.on_click(false, open), Some(true));
-        open = true;
-        assert_eq!(state.on_click(false, open), Some(false));
-        open = false;
-        assert!(!open);
-        assert!(!state.handled_pointer_down);
     }
 }
