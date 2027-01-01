@@ -26,7 +26,7 @@ use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
-        BROWSER, FlowKind, FlowOptions, MorphCategory,
+        FlowKind, FlowOptions, MorphCategory,
         browser::dom::{self, Listener},
         use_behaviour, use_flow_group, use_morph,
     },
@@ -213,32 +213,8 @@ pub fn Tabs(
         }
     });
     let mounted_panels = use_signal(Vec::<(usize, String)>::new);
-    let mut narrow_rail = use_signal(|| false);
-    let sync_narrow_rail = use_callback(move |next: bool| {
-        if narrow_rail.try_read().is_ok_and(|cur| *cur != next) {
-            let _ = narrow_rail.try_write().map(|mut cur| *cur = next);
-        }
-    });
-    let mut narrow_listener = use_hook(|| CopyValue::new(None::<Listener>));
     // Sync effective orientation with the <=480px stacked horizontal Rail stylesheet rule after mount.
-    use_effect(move || {
-        narrow_listener.set(None);
-        if !BROWSER {
-            return;
-        }
-        let Some(query) = dom::media("(max-width: 480px)") else {
-            return;
-        };
-        sync_narrow_rail.call(query.matches());
-        let listener = dom::listen(&query, "change", move |_: Event| {
-            let matches = dom::media("(max-width: 480px)").is_some_and(|m| m.matches());
-            sync_narrow_rail.call(matches);
-        });
-        narrow_listener.set(Some(listener));
-    });
-    use_drop(move || {
-        let _ = narrow_listener.try_write().map(|mut slot| *slot = None);
-    });
+    let narrow_rail = crate::hooks::use_media_query("(max-width: 480px)");
     let effective_orientation = use_memo(use_reactive(
         (&variant, &orientation),
         move |(variant, orientation)| resolve_tabs_orientation(variant, orientation, narrow_rail()),

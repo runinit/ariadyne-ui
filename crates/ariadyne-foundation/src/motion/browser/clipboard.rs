@@ -11,26 +11,51 @@ pub async fn copy(trigger: &HtmlElement, text: &str) -> bool {
     let Some(document) = trigger.owner_document() else {
         return false;
     };
-    if let Some(view) = document.default_view() {
-        let clipboard = view.navigator().clipboard();
-        // A missing method or a synchronous exception must also take the fallback path.
-        if !clipboard.is_null()
-            && !clipboard.is_undefined()
-            && let Ok(method) = js_sys::Reflect::get(&clipboard, &"writeText".into())
-            && let Some(write) = method.dyn_ref::<js_sys::Function>()
-            && let Ok(value) = write.call1(&clipboard, &text.into())
-            && let Ok(promise) = value.dyn_into::<js_sys::Promise>()
-            && promise.await.is_ok()
-        {
-            return true;
-        }
+    if let Some(view) = document.default_view()
+        && write_text(&view, text).await
+    {
+        return true;
     }
-    copy_with_selection(&document, trigger, text).unwrap_or(false)
+    copy_with_selection(&document, Some(trigger), text).unwrap_or(false)
+}
+
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub async fn copy_text(trigger: Option<&HtmlElement>, text: &str) -> bool {
+    if let Some(el) = trigger {
+        return copy(el, text).await;
+    }
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    if write_text(&window, text).await {
+        return true;
+    }
+    let Some(document) = window.document() else {
+        return false;
+    };
+    copy_with_selection(&document, None, text).unwrap_or(false)
+}
+
+async fn write_text(view: &web_sys::Window, text: &str) -> bool {
+    let clipboard = view.navigator().clipboard();
+    // A missing method or a synchronous exception must also take the fallback path.
+    if !clipboard.is_null()
+        && !clipboard.is_undefined()
+        && let Ok(method) = js_sys::Reflect::get(&clipboard, &"writeText".into())
+        && let Some(write) = method.dyn_ref::<js_sys::Function>()
+        && let Ok(value) = write.call1(&clipboard, &text.into())
+        && let Ok(promise) = value.dyn_into::<js_sys::Promise>()
+        && promise.await.is_ok()
+    {
+        return true;
+    }
+    false
 }
 
 fn copy_with_selection(
     document: &Document,
-    trigger: &HtmlElement,
+    trigger: Option<&HtmlElement>,
     text: &str,
 ) -> Result<bool, JsValue> {
     let active = document
@@ -57,7 +82,7 @@ fn copy_with_selection(
     area.set_attribute("data-copy-fallback", "")?;
     area.style().set_css_text("position:fixed;inset-block-start:0;inset-inline-start:-9999px;width:1px;height:1px;padding:0;border:0;font-size:16px;opacity:0;");
     let Some(parent) = trigger
-        .parent_element()
+        .and_then(|el| el.parent_element())
         .or_else(|| document.body().map(Into::into))
     else {
         return Ok(false);
