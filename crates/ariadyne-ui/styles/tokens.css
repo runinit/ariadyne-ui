@@ -1,4 +1,4 @@
-/* deviates: Align chart roles with Rust, generate Paper core, market and execution defaults, and re-bind aliases on scopes and portaled toasts. */
+/* deviates: Align chart roles with Rust, generate Paper core, market and execution defaults, re-bind aliases on scopes and portaled toasts, and append a local ⌘ fallback. */
 /* Ariadyne tokens: one definition per mode. The runtime theme resolver in src/theme/ ("paper" is
    this default) re-points these at runtime. Contrast notes below are measured against these values. */
 :root{
@@ -128,7 +128,7 @@ color-scheme:light;
 --status-ok:var(--v-olive);--status-warn:var(--v-yellow);--status-danger:var(--v-danger);--status-info:var(--v-blue);--status-pending:var(--v-ink-soft);--status-off:var(--v-text-3);
 /* type */
 --font-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
---font-text:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+--font-text:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif,"Ariadyne Command";
 --font-mono:ui-monospace,"SF Mono",Menlo,monospace;/* terminal only */
 /* type scale — every font-size in the library is one of these steps; nothing sits between them.
    hero and display are headlines, section and title head blocks, lead opens a passage, reading is long-form
