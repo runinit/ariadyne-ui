@@ -56,6 +56,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ariadyne-overlays"
+version = "0.1.0"
+dependencies = [
+ "ariadyne-foundation",
+ "ariadyne-primitives",
+ "dioxus",
+ "dioxus-primitives",
+ "dioxus-ssr",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "ariadyne-primitives"
 version = "0.1.0"
 dependencies = [
@@ -75,6 +90,7 @@ version = "0.1.0"
 dependencies = [
  "ariadyne-foundation",
  "ariadyne-organisms",
+ "ariadyne-overlays",
  "ariadyne-primitives",
  "dioxus",
  "dioxus-primitives",
