@@ -31,6 +31,9 @@ expect_used = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+[profile.dev.package."*"]
+debug = 0
+
 [profile.release]
 opt-level = "z"
 lto = true
