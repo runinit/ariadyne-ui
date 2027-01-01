@@ -1954,10 +1954,26 @@ shares a branch for Side Panel and Dashboard. Its chat composer, timer and
 invitation each own different controls and callbacks. Milestone Path has
 just two SVG path and view box pairs. None warrants a new configuration layer.
 
-A narrower follow-up is the repeated scan for leaving nodes in
-[Activity Feed](../crates/ariadyne-ui/src/ui/activity_feed.rs). Preserve the
-two effect triggers. Test removal, rapid reinsertion, focus and reduced
-motion before sharing the scan.
+#### Activity Feed exit scans
+
+[Activity Feed](../crates/ariadyne-ui/src/ui/activity_feed.rs) now borrows
+the previous row order and both exit maps. Scene sync and the effect that
+runs after exiting nodes mount share one scan. Both triggers remain because
+the DOM can become ready on either pass. Empty exit maps skip the scan.
+
+In Chromium, the Thread gallery ran through mount, Show 2 more, Undo,
+immediate Reset, Undo to completion, Reset, Clear and Reset. With motion on,
+reads of the list's `children` fell from 41 to 36 and calls to
+`HTMLCollection.item` fell from 242 to 210. Reduced motion stayed at 22 and
+136 respectively. Both run orders agreed on totals, focus and row order.
+These are dev-web operation counts under load, with no latency claim.
+
+The verified Wasm builds were `0dbb477ff9a1` (baseline) and `2d3a7a63a3f7`
+(`1a6a0b49`). The [gallery regression](../tools/perf/test/releases.gallery.mjs)
+passed on both. Ledger and Bursts also passed focused candidate checks
+with motion on and off. A simulated hidden document exercised synchronous
+exit completion. For larger feeds, measure the cost of finding insertion
+positions during bulk removal before changing the ordering logic.
 
 ### Verify the changed UI and measure startup
 
