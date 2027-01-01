@@ -87,13 +87,7 @@ check-features:
 
 # Compile-check RSX doc snippets under their declared minimum Cargo feature tiers
 check-snippets:
-    @for tier in primitives core overlays charts; do \
-        echo "=== doc_snippets ($tier) ==="; \
-        cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked || exit 1; \
-    done
-    @echo "=== doc_snippets (full) ==="
-    @cargo test -p ariadyne-ui --test doc_snippets --locked
-    @just check-displayed-snippets
+    @bash tools/check-displayed-snippets.sh --with-tier-snippets
 
 # Type-check Code tab samples for the whole catalog or individual page slugs
 [positional-arguments]

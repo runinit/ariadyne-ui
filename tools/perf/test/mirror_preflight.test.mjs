@@ -388,3 +388,49 @@ test("ensureToolsDeps auto-seeds linked git worktrees from the primary checkout 
   fs.rmSync(path.join(wtNm, "sentinel.txt"));
   assert.equal(fs.readFileSync(path.join(primary, "tools/node_modules/sentinel.txt"), "utf8"), "keep-source-safe");
 });
+
+test("snippet checks share a job budget after export and propagate failures from either branch", (t) => {
+  const root = makeCheckout(t);
+  const script = "tools/check-displayed-snippets.sh";
+  fs.copyFileSync(path.join(realRepoRoot, script), path.join(root, script));
+  for (const file of ["Cargo.toml", "Cargo.lock", "apps/docs-embed/Cargo.toml"]) write(path.join(root, file));
+  makeFakeBin(root, "cargo", `#!/bin/bash
+set -eu
+if [[ "$*" == *tests::displayed::export* ]]; then
+  echo export >> trace
+  [[ "$FAIL" != export ]] || exit 17
+  touch "$SNIPPET_OUTPUT/lib.rs"
+  exit 0
+fi
+echo "$1-start:$CARGO_BUILD_JOBS" >> trace
+if [[ "$PARALLEL" == yes ]]; then
+  for i in {1..200}; do
+    [[ -f check && -f test ]] && break
+    touch "$1"
+    sleep .01
+  done
+  [[ -f check && -f test ]] || exit 18
+fi
+echo "$1-end" >> trace
+[[ "$FAIL" != "$1" ]]
+`);
+  const run = (fail = "", parallel = true) => {
+    for (const file of ["check", "test", "trace"]) fs.rmSync(path.join(root, file), { force: true });
+    const env = { ...process.env, PATH: `${root}:${process.env.PATH}`, FAIL: fail,
+      PARALLEL: parallel ? "yes" : "no", CARGO_BUILD_JOBS: parallel ? "3" : "1" };
+    const invoke = () => execFileSync("bash", [script, "--with-tier-snippets"], { cwd: root, env, stdio: "pipe" });
+    if (fail) assert.throws(invoke);
+    else invoke();
+    return fs.readFileSync(path.join(root, "trace"), "utf8").trim().split("\n");
+  };
+  const events = run();
+  assert.equal(events[0], "export");
+  assert.equal(events.filter(line => line === "test-start:2").length, 5);
+  assert.ok(events.includes("check-start:1"));
+  for (const failure of ["test", "check"]) {
+    const trace = run(failure);
+    assert.ok(trace.includes("check-end") && trace.includes("test-end"));
+  }
+  assert.deepEqual(run("export"), ["export"]);
+  assert.deepEqual(run("", false).slice(-3), ["test-end", "check-start:1", "check-end"]);
+});
