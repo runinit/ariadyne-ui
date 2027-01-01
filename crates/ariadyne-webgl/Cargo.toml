@@ -110,4 +110,5 @@ dioxus-ssr.workspace = true
 workspace = true
 
 [lib]
+doc = false
 doctest = false

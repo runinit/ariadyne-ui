@@ -95,4 +95,5 @@ syn = { version = "2", features = ["full", "visit"] }
 workspace = true
 
 [lib]
+doc = false
 doctest = false
