@@ -31,8 +31,8 @@ use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
     attributes::{merge, style},
     motion::{
-        BROWSER, FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, use_behaviour,
-        use_flow_appearance, use_flow_group, use_morph, use_overlay_layer, use_overlay_position,
+        FlowAppearanceKind, FlowOptions, MorphCategory, OverlayLayerConfig, use_flow_appearance,
+        use_flow_group, use_morph, use_overlay_layer, use_overlay_position,
     },
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
@@ -42,7 +42,10 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 #[cfg(target_arch = "wasm32")]
-use crate::motion::browser::dom::{self, ElementExt, StyleExt};
+use crate::motion::{
+    BROWSER,
+    browser::dom::{self, ElementExt},
+};
 
 const LABEL_SR_ONLY_STYLE: &str = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0";
 const LIST_MAX_HEIGHT: &str =
@@ -1008,31 +1011,6 @@ fn ComboboxContentInner(
         portal,
         hide_when_detached,
     );
-    let sizer_resize = use_behaviour(move |sizer: HtmlElement| {
-        if !BROWSER {
-            return None;
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let sizer_el = sizer.clone();
-            let observer = dom::Resizes::new(move |_| {
-                if let Some(list) = sizer_el
-                    .parent_element()
-                    .and_then(|el| el.dyn_into::<HtmlElement>().ok())
-                {
-                    let h = f64::from(sizer_el.offset_height());
-                    list.style_to("--cmdk-list-height", &format!("{h:.1}px"));
-                }
-            })?;
-            observer.observe(&sizer);
-            Some(observer)
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = sizer;
-            None::<()>
-        }
-    });
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(element_from_mounted(&event));
@@ -1102,7 +1080,6 @@ fn ComboboxContentInner(
                     div { ..list_base,
                         div {
                             "cmdk-list-sizer": "",
-                            onmounted: sizer_resize,
                             {children}
                         }
                     }

@@ -1244,23 +1244,6 @@ pub fn CommandList(
         ..Default::default()
     });
     let results_mount = use_results_motion(ctx.results);
-    let sizer_resize = use_behaviour(move |sizer: HtmlElement| {
-        if !BROWSER {
-            return None;
-        }
-        let sizer_el = sizer.clone();
-        let observer = dom::Resizes::new(move |_| {
-            if let Some(list) = sizer_el
-                .parent_element()
-                .and_then(|el| el.dyn_into::<HtmlElement>().ok())
-            {
-                let h = f64::from(sizer_el.offset_height());
-                list.style_to("--cmdk-list-height", &format!("{h:.1}px"));
-            }
-        })?;
-        observer.observe(&sizer);
-        Some(observer)
-    });
 
     let on_mount = use_callback(move |event: MountedEvent| {
         group_mount.call(event.clone());
@@ -1291,7 +1274,6 @@ pub fn CommandList(
             div { ..merge(vec![base, attributes]),
                 div {
                     "cmdk-list-sizer": "",
-                    onmounted: sizer_resize,
                     {children}
                 }
             }
