@@ -188,10 +188,14 @@ pub fn ShapeMorph(
     let first = use_hook(|| target.peek().clone());
     let shown = use_hook(|| Rc::new(RefCell::new(first.clone())));
     let animate = use_live_behaviour(move |svg| {
+        let to = target.read();
+        if *shown.borrow() == *to {
+            return None;
+        }
         let line = svg.query_selector("path").ok()??;
-        let (shown, from, to) = (shown.clone(), shown.borrow().clone(), target());
+        let (shown, from, to) = (shown.clone(), shown.borrow().clone(), to.clone());
         let choreography = choreography();
-        if choreography.quiet || !stage().enabled || !stage().in_view || from == to {
+        if choreography.quiet || !stage().enabled || !stage().in_view {
             line.attr("d", &to);
             let mut buf = shown.borrow_mut();
             buf.clear();
