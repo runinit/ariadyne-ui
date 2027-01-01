@@ -1805,6 +1805,16 @@ possible, reserve release comparisons for measured candidates and keep
 the stock bundle eligible for reuse. Count experimental builds separately
 from the time spent in either gate.
 
+**Next release experiment.** Both recent runs used two Cargo jobs and
+two Binaryen workers. The limit alone cannot explain the change between
+them. Benchmark a different job count on an idle host before changing
+the default. Independently, the Pages build spent 17.55 s and 19.97 s
+on optimization and packaging for docs and embed. Their optimized Wasm
+hashes matched the root build (`4c6a152135a2` and `71c23e80e473`).
+Check the raw input digest, optimizer binary and flags before reusing an
+optimized result. Keep the separate base-path packaging, output hashes
+and browser checks. The 37.52 s is an upper bound on savings in this run.
+
 #### Next investigations
 
 **Next runtime target** is style recalculation on large lists.
