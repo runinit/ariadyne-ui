@@ -8,6 +8,8 @@ import { isDeepStrictEqual } from "node:util";
 
 export const SCHEMA_VERSION = 2;
 export const VALID_PROFILES = Object.freeze(["dev-web", "release-fast", "release"]);
+// Honor the module's target features. Binaryen 134's --all-features emits compact imports that Chromium rejects.
+export const WASM_OPT_FLAGS = Object.freeze(["-Oz"]);
 const APPS = ["docs", "docs-embed", "gallery", "dev-specimen"];
 // Cargo can write dep-info before it finishes copying the Wasm binary.
 const DEP_INFO_MTIME_SKEW_MS = 10_000;

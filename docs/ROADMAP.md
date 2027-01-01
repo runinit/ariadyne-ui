@@ -74,10 +74,10 @@ ARIADYNE’s Rust/Dioxus site is adapted from the upstream [Cojeev UI](https://g
   - `cargo clippy --workspace --target wasm32-unknown-unknown --locked -- -D warnings`
   - `cargo test --workspace --locked`
   - Hook-order guard (`cargo test -p ariadyne-ui --test hook_order --locked`), event-downcast guard (`cargo test -p ariadyne-ui --test event_downcast --locked`), zero-warning rustdoc (`RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`), and native + wasm32 Clippy for all seven feature tiers.
-  - Build the root site, Pages site and gallery separately. Report both site binaries' raw and gzip -9 bytes before and after `wasm-opt -Oz --all-features`. Run root and Pages smoke and the browser regressions with zero skips.
+  - Build the root site, Pages site and gallery separately. Report both site binaries' raw and gzip -9 bytes before and after `wasm-opt -Oz`. Run root and Pages smoke and the browser regressions with zero skips.
 - **`.github/workflows/pages.yml`** (push to `main` + `workflow_dispatch`):
   - Build the host at the Pages base path (e.g. `/ariadyne-ui`) and the embed at `${BASE_PATH}/embed`. Assemble the site through [the shared builder](../tools/docs-build.mjs). [Sharing the tested artifact with deployment](DEVELOPER_WORKFLOW.md#5-remove-duplicate-ci-and-cache-work) is follow-up work.
-  - Optimize both asset directories with `wasm-opt -Oz --all-features` and report both sizes.
+  - Optimize both asset directories with `wasm-opt -Oz` and report both sizes.
   - Copy `index.html` → `404.html` (SPA fallback for deep links like `/docs/button`) and emit `.nojekyll`.
   - Deploy with `actions/upload-pages-artifact` + `actions/deploy-pages` (OIDC, no PATs).
 - **Optional parity workflow** (manual / scheduled): clone pinned `upstream/`, run `tools/inventory.py --check`, `tools/icons.mjs --check`, and the Playwright Chromium parity suite.

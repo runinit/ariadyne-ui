@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import { readToolchainVersions } from "./build-provenance.mjs";
+import { WASM_OPT_FLAGS, readToolchainVersions } from "./build-provenance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const consumers = [
@@ -115,7 +115,7 @@ function measure(dir, app, env, optimize) {
   app.wasmOptApplied = optimize;
   if (optimize) {
     const optimized = path.join(dir, app.name + ".oz.wasm");
-    run(["wasm-opt", "-Oz", "--all-features", wasm[0], "-o", optimized]);
+    run(["wasm-opt", ...WASM_OPT_FLAGS, wasm[0], "-o", optimized]);
     app.optimizedWasm = sizes([optimized]);
   }
 }

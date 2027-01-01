@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
-  SCHEMA_VERSION, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
+  SCHEMA_VERSION, WASM_OPT_FLAGS, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
   manifestInputs, normalizeBasePath, publicBundleDigest, readToolchainVersions, resolveSourceRoot, usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
@@ -88,7 +88,7 @@ function stageWasm(dir, optimize) {
   const raw = fs.readFileSync(name);
   const gzip9Bytes = measure ? gzip9(raw) : null;
   if (optimize) {
-    run("wasm-opt", ["-Oz", "--all-features", name, "-o", `${name}.oz`]);
+    run("wasm-opt", [...WASM_OPT_FLAGS, name, "-o", `${name}.oz`]);
     fs.renameSync(`${name}.oz`, name);
   }
   const data = optimize ? fs.readFileSync(name) : raw;
