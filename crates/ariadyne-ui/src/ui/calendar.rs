@@ -1005,7 +1005,6 @@ enum FocusPriority {
     Today = 0,
     Selected = 1,
     LastFocused = 2,
-    Focused = 3,
 }
 
 fn is_focusable_day(modifiers: CalendarModifiers) -> bool {
@@ -1027,9 +1026,8 @@ fn calculate_focus_target(
                 if !is_focusable_day(mods) {
                     continue;
                 }
-                if mods.focused && best_priority < FocusPriority::Focused as i32 {
-                    target = Some(day.date);
-                    best_priority = FocusPriority::Focused as i32;
+                if mods.focused {
+                    return Some(day.date);
                 } else if last_focused == Some(day.date)
                     && best_priority < FocusPriority::LastFocused as i32
                 {
@@ -1360,7 +1358,7 @@ pub fn Calendar(
     };
 
     let focus_target = use_memo(move || {
-        let list = months();
+        let list = months.read();
         let focused = focused_day();
         let selection = current.read();
         let matchers = disabled_store.read();
@@ -1441,7 +1439,7 @@ pub fn Calendar(
     base.push(style("--v-calendar-duration", format!("{dur}s")));
     base.push(style("--v-calendar-ease", ease_css));
 
-    let current_months = months();
+    let current_months = months.read();
     let focused = focused_day();
     let matchers = disabled_store.read();
 
@@ -1463,7 +1461,7 @@ pub fn Calendar(
     rsx! {
         div { ..merge(vec![base, attributes]),
             div { class: "v-cal__months",
-                for (display_index, cal_month) in current_months.into_iter().enumerate() {
+                for (display_index, cal_month) in current_months.iter().enumerate() {
                     div {
                         key: "{display_index}",
                         class: "v-cal__month-wrap",
@@ -1490,9 +1488,9 @@ pub fn Calendar(
                                     }
                                 }
                             }
-                            for body_key in [format!("{seq}-{}", cal_month.date.month_id())] {
+                            for month_id in [cal_month.date.month_id()] {
                                 tbody {
-                                    key: "{body_key}",
+                                    key: "{seq}-{month_id}",
                                     class: (!weeks_anim_class.is_empty()).then_some(weeks_anim_class),
                                     "data-animated-weeks": is_animated.then_some("true"),
                                     for week in cal_month.weeks.iter() {
@@ -1506,14 +1504,14 @@ pub fn Calendar(
                                             for day in week.days.iter().copied() {
                                                 {
                                                     let mods = modifiers_for(day, focused, &selection, &matchers, disabled);
-                                                    let cell_key = format!("{}_{}", day.date.to_iso(), day.display_month.month_id());
+                                                    let iso = day.date.to_iso();
                                                     let month_attr = day.outside.then(|| day.date.month_id());
                                                     rsx! {
                                                         td {
-                                                            key: "{cell_key}",
+                                                            key: "{iso}_{month_id}",
                                                             role: "gridcell",
                                                             "aria-selected": mods.selected.then_some("true"),
-                                                            "data-day": day.date.to_iso(),
+                                                            "data-day": iso,
                                                             "data-month": month_attr,
                                                             "data-selected": mods.selected.then_some("true"),
                                                             "data-disabled": mods.disabled.then_some("true"),
@@ -1680,10 +1678,13 @@ pub fn CalendarDayButton(
     let iso = date.to_iso();
     let contour = selection_contour(date.day);
     let resolved_mark = mark.or_else(|| ctx.and_then(|c| c.marks.read().get(&iso).copied()));
-    let is_focus_target = ctx.is_some_and(|c| (c.focus_target)() == Some(date));
+    // Moving the tab stop only needs to rerender the old and new day buttons.
+    let is_focus_target = use_memo(use_reactive(&day, move |day| {
+        !day.outside && ctx.is_some_and(|c| (c.focus_target)() == Some(day.date))
+    }));
 
     let mut btn_el = use_signal(|| None::<HtmlElement>);
-    let focused = modifiers.focused;
+    let focused = modifiers.focused && !day.outside;
     use_effect(use_reactive(&focused, move |is_focused| {
         if is_focused && let Some(el) = btn_el() {
             let _ = el.focus();
@@ -1714,7 +1715,7 @@ pub fn CalendarDayButton(
         "aria-pressed": modifiers.selected.then_some("true"),
         "aria-disabled": (modifiers.focused && modifiers.disabled).then_some("true"),
         disabled: !modifiers.focused && modifiers.disabled,
-        tabindex: if is_focus_target { "0" } else { "-1" },
+        tabindex: if is_focus_target() { "0" } else { "-1" },
         "aria-label": day_button_label(date, modifiers),
         onmounted: move |event: MountedEvent| {
             let el = event
@@ -2007,6 +2008,30 @@ mod tests {
 
     fn d(year: i32, month: u8, day: u8) -> CalendarDate {
         CalendarDate { year, month, day }
+    }
+
+    #[test]
+    fn focus_target_stops_at_first_focusable_focused_day() {
+        use std::cell::Cell;
+
+        let months = build_months(d(2026, 6, 1), 1, 1);
+        let calls = Cell::new(0);
+        let result = calculate_focus_target(
+            &months,
+            |day| {
+                calls.set(calls.get() + 1);
+                CalendarModifiers {
+                    focused: true,
+                    disabled: day.date.day == 1,
+                    hidden: day.date.day == 2,
+                    outside: day.date.day == 3,
+                    ..Default::default()
+                }
+            },
+            Some(d(2026, 6, 1)),
+        );
+        assert_eq!(result, Some(d(2026, 6, 4)));
+        assert_eq!(calls.get(), 4);
     }
 
     #[test]

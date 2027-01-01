@@ -12,6 +12,29 @@ fn d(year: i32, month: u8, day: u8) -> CalendarDate {
 }
 
 #[test]
+fn adjacent_months_share_a_single_tab_stop_for_a_repeated_date() {
+    let html = render(|| {
+        rsx! {
+            Calendar {
+                default_month: d(2026, 9, 1),
+                default_selection: CalendarSelection::from(d(2026, 10, 1)),
+                number_of_months: 2,
+                show_outside_days: true,
+            }
+        }
+    });
+    let copies: Vec<_> = html
+        .split("<button")
+        .filter_map(|part| part.split_once('>'))
+        .map(|(attrs, _)| attrs)
+        .filter(|attrs| attrs.contains(r#"data-date="2026-10-01""#))
+        .collect();
+    assert_eq!(copies.len(), 2);
+    assert_has(copies[0], &[r#"data-outside="true""#, r#"tabindex="-1""#]);
+    assert_has(copies[1], &[r#"tabindex="0""#]);
+}
+
+#[test]
 fn single_calendar_renders_roles_aria_marks_week_numbers_and_disabled() {
     let html = render(|| {
         let mut marks = BTreeMap::new();
