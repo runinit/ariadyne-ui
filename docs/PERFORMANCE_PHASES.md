@@ -751,16 +751,111 @@ The example export ran separately and passed. The Field doctest remained
 ignored. `just mirror just verify --profile=release` took 9m44s with 149
 functional, 42 docs performance, 37 gallery and eight hydration checks,
 plus 58 smoke checks each at the site root and Pages path. Hosted CI and
-Pages passed for `42397931`. The local candidate has no hosted or physical
-phone results.
+Pages passed for `42397931`. The subsequent push included this runtime in
+`09309f8a`.
 
-**Next runtime target** is the transition override in
-[`flush_rebuilds`](../crates/ariadyne-ui/src/motion/browser/morph.rs).
-It disables transitions on each host before reading initial styles, then
-restores them after painting. Measure how often these writes force a style
-pass when a menu opens and whether any can be skipped. Check first paint,
-hover, keyboard focus, live motion changes and settled idle frames before
-keeping a change. Repeat the Duplicate hit test in both motion modes.
+### Skip inactive outlines and quiet icon interactions
+
+Compared `09309f8a` with `a5d657c6`. The default Dropdown Menu requests
+outlines for the panel and eight items. Their categories are disabled by
+default. The [morph engine](../crates/ariadyne-ui/src/motion/browser/morph.rs)
+now keeps the observers but skips queuing these hosts until a setting or
+explicit request makes them eligible. For a queued rebuild, markup matching
+runs before suppressing CSS transitions. Eligible hosts share the computed
+style read for overflow and paint. Scroll containers remain excluded, and
+the engine still samples the final background color with transitions paused.
+
+[AnimatedIcon](../crates/ariadyne-ui/src/ui/animated_icon.rs) now uses its
+existing visibility hook for motion preferences. While disabled it drops
+the interaction listeners, clears pending replay and keeps observing
+visibility. When motion resumes, it checks the control's current focus,
+hover and disabled state. Two [gallery tests](../tools/perf/test/releases.gallery.mjs)
+failed on the baseline and passed on the candidate. A click during reduced
+motion no longer plays later when motion resumes. A `data-morph="none"`
+item no longer temporarily overrides its transitions.
+
+On a warm open, the nine hosts stopped writing and restoring
+`transition-property` (18 writes → 0) and skipped 225 tuning and state
+attribute reads. With reduced motion, listener registrations on menu items
+fell from 96 to 24. Normal motion kept all 96. A separate Chromium trace
+showed the candidate avoided one style pass with 12,926 selector attempts.
+The largest pass still had 88,052 attempts. The timing runs below excluded
+this instrumentation.
+
+The [readiness probe](../tools/perf/menu-readiness.mjs) alternated the
+release builds in Chromium 159 at 1280×900 with the light theme. A second
+run reversed the starting build in each mode. Each fresh context opened
+the menu six times, with five Escape dismissals and a confirmed Duplicate
+action. The times below run from pointerdown to a successful hit test at
+the center of Duplicate. The range covers visit medians. No compiler
+activity was sampled.
+
+| Motion and hit test | Samples per build | Median ms | p95 ms | Worst ms | Visit median range ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced, first | 20 | 36.90 → 33.85 | 42.75 → 36.73 | 53.20 → 48.60 | 35.10–53.20 → 31.40–48.60 |
+| Reduced, warm | 100 | 14.50 → 13.50 | 15.51 → 14.61 | 16.10 → 15.60 | 14.10–14.90 → 13.10–13.90 |
+| Normal, first | 10 | 35.25 → 32.85 | 45.61 → 41.85 | 49.70 → 48.60 | 34.40–49.70 → 32.40–48.60 |
+| Normal, warm | 50 | 13.90 → 13.40 | 14.66 → 14.10 | 15.00 → 14.20 | 13.50–14.00 → 13.20–14.00 |
+
+The warm median improved in 20/20 reduced-motion pairs and 8/10 normal
+pairs. Reduced-motion medians went 14.50 → 13.50 and 14.50 → 13.45 ms in
+reverse. Normal motion went 13.90 → 13.40 and 13.80 → 13.40 ms. The normal
+motion effect is smaller and the visit ranges overlap. Each build hit
+180/180 opens on the first callback and completed 30/30 Duplicate actions.
+There were no missed expanded states, failed actions or unattempted opens.
+
+| Median ms since pointerdown | First expanded state | Warm expanded state | Warm first callback | Warm second callback |
+| --- | ---: | ---: | ---: | ---: |
+| Reduced | 32.30 → 31.20 | 12.55 → 12.30 | 14.40 → 13.40 | 30.10 → 30.00 |
+| Normal | 30.85 → 30.60 | 11.75 → 11.60 | 13.80 → 13.30 | 30.10 → 30.00 |
+
+The hit test can flush layout. The second callback barely changed. Neither
+callback measures screen presentation. These runs measured both code
+changes together and cannot isolate each one's contribution.
+
+All 737 gallery inputs in each mirror matched the corresponding commit.
+Three Rust inputs changed. CSS was byte-identical. Wasm `99f63832a050` →
+`5fc798b26a7a` grew from 10,266,030 to 10,267,590 bytes raw and 3,156,450
+to 3,157,316 gzip -9. Both builds used rustc 1.98.0 and dx 0.7.12 with the
+same Dioxus 0.7.10 version warning and no separate wasm-opt.
+
+All 18 placement comparisons matched. Light and dark screenshots were
+byte-identical at 1280×900 and 390×340 with emulated touch at the smaller
+size. Live category changes kept focus, explicit outlines restored authored
+transition priority and a retuned button sampled the target color during a
+two-second transition. Hover, keyboard replay, local flow settings and
+touch passed. Dropdown Menu and Select had no new animation callbacks
+or observer deliveries during a 750 ms settled interval.
+
+The [pinned upstream probe](../tools/perf/upstream-accordion.mjs) used
+reduced motion and five alternating visits of 21 opens per profile.
+Both sides completed 105/105 opens per profile without sampled compiler
+activity. Values are ms for ARIADYNE / upstream `81f1bc03`, from pointerdown
+to the expanded-state mutation. The range covers visit medians. The last
+column measures the second callback after mutation from the same pointerdown.
+
+| Profile | First median | Warm median | Warm p95 | Warm worst | Warm range | Warm second callback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 32.10 / 47.70 | 11.50 / 28.75 | 12.51 / 32.34 | 13.30 / 39.20 | 11.30–11.60 / 28.55–28.95 | 29.10 / 38.50 |
+| Emulated touch, 390 px | 33.60 / 47.00 | 13.10 / 29.50 | 14.00 / 32.52 | 14.60 / 34.90 | 12.95–13.20 / 29.10–29.75 | 32.60 / 39.00 |
+
+All 28 focused Rust tests passed. `just mirror just verify-local dropdown-menu`
+took 7m35s with 1,429 workspace tests, 14 native and Wasm feature checks,
+101 tier snippets, 957 displayed samples, 58 smoke checks and eight focused
+checks. The example export passed separately. The Field doctest remained
+ignored. `just mirror just verify --profile=release` passed in 9m41s with
+149 functional, 42 docs performance, 39 gallery and eight hydration checks,
+plus 58 smoke checks each at the site root and Pages path. Hosted CI and
+Pages passed for `09309f8a`. Physical phones and hosted checks for the new
+runtime remain unverified.
+
+**Next runtime target** is the largest style pass on opening. In both
+traces, selectors containing `[data-slot` accounted for 70,834 of 88,052
+attempts. Of those, 33,087 were rejected early. Identify which rules the
+browser has to check in full on unrelated descendants. Test a narrow
+selector change against both release builds before changing the stylesheet
+generator. Preserve specificity, opt-in attributes, nested theme scopes
+and reduced motion. Attempt counts alone do not establish a time saving.
 
 ### Verify the changed UI and measure startup
 
