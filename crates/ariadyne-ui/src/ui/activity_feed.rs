@@ -2620,12 +2620,12 @@ pub fn ActivityFeed(
     }
 
     // Track leaving entries & labels across renders when motion is active.
-    let render_items = {
-        let cur_leaving_e = leaving_entries();
-        let cur_leaving_l = leaving_labels();
-        let snap = prev_snapshot.peek().clone();
-        merge_leaving_items(active_items, &snap, &cur_leaving_e, &cur_leaving_l)
-    };
+    let render_items = merge_leaving_items(
+        active_items,
+        &prev_snapshot.peek(),
+        &leaving_entries.read(),
+        &leaving_labels.read(),
+    );
 
     let visible_ids: Vec<String> = visible.iter().map(|e| e.id.clone()).collect();
     let brand_ids: HashSet<String> = visible
@@ -2670,6 +2670,35 @@ pub fn ActivityFeed(
     latest_l.set(cur_label_map);
     latest_brand.set(brand_ids);
     latest_snap.set(next_snapshot);
+
+    // A leaving node can be ready at scene sync or mount on the following render.
+    #[cfg(target_arch = "wasm32")]
+    let start_leaves = move |sc: &scene::Scene| {
+        let Some(list) = list_el.peek().clone() else {
+            return;
+        };
+        let children = list.children();
+        let snap_ref = latest_snap.peek();
+        for (i, item) in snap_ref.iter().enumerate() {
+            let Some(el) = children.item(i as u32) else {
+                continue;
+            };
+            if !el.has_attribute("data-leaving") || el.has_attribute("data-moving") {
+                continue;
+            }
+            let Ok(html) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el) else {
+                continue;
+            };
+            if let Some(id) = html.get_attribute("data-activity-entry")
+                && leaving_entries.peek().contains_key(&id)
+            {
+                sc.leave(html, move || finish_leave_entry.call(id));
+            } else if item.entry_id.is_none() && leaving_labels.peek().contains_key(&item.key) {
+                let key = item.key.clone();
+                sc.leave(html, move || finish_leave_label.call(key));
+            }
+        }
+    };
 
     // Reconcile leaving items & sync scene inside an effect after DOM commit.
     {
@@ -2824,34 +2853,10 @@ pub fn ActivityFeed(
                         layer: resolved_layer,
                     });
 
-                    // Start leaving animations for any leaving DOM nodes not yet animating out.
-                    if live && let Some(list) = list_el.peek().clone() {
-                        let children = list.children();
-                        let snap_ref = latest_snap.peek();
-                        for (i, item) in snap_ref.iter().enumerate() {
-                            let Some(el) = children.item(i as u32) else {
-                                continue;
-                            };
-                            if !el.has_attribute("data-leaving") || el.has_attribute("data-moving")
-                            {
-                                continue;
-                            }
-                            let Ok(html) =
-                                wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el)
-                            else {
-                                continue;
-                            };
-                            if let Some(id) = html.get_attribute("data-activity-entry")
-                                && leaving_entries.peek().contains_key(&id)
-                            {
-                                sc.leave(html, move || finish_leave_entry.call(id));
-                            } else if item.entry_id.is_none()
-                                && leaving_labels.peek().contains_key(&item.key)
-                            {
-                                let key = item.key.clone();
-                                sc.leave(html, move || finish_leave_label.call(key));
-                            }
-                        }
+                    if live
+                        && (!leaving_entries.peek().is_empty() || !leaving_labels.peek().is_empty())
+                    {
+                        start_leaves(sc);
                     }
 
                     // Move focus to the first newly revealed entry after Show more.
@@ -2887,40 +2892,17 @@ pub fn ActivityFeed(
         }));
     }
 
-    // Trigger leave animation on the pass after leaving items mount into the DOM.
+    // Subscribe to both maps, releasing the reads before leave can complete synchronously.
     #[cfg(target_arch = "wasm32")]
     {
-        let scene_ref_l = std::rc::Rc::clone(&scene_ref);
+        let scene_ref = std::rc::Rc::clone(&scene_ref);
         use_effect(move || {
-            let le = leaving_entries();
-            let ll = leaving_labels();
-            if le.is_empty() && ll.is_empty() {
-                return;
-            }
-            if let (Some(list), Some(sc)) = (list_el.peek().clone(), scene_ref_l.borrow().as_ref())
+            let has_entries = !leaving_entries.read().is_empty();
+            let has_labels = !leaving_labels.read().is_empty();
+            if (has_entries || has_labels)
+                && let Some(sc) = scene_ref.borrow().as_ref()
             {
-                let children = list.children();
-                let snap_ref = latest_snap.peek();
-                for (i, item) in snap_ref.iter().enumerate() {
-                    let Some(el) = children.item(i as u32) else {
-                        continue;
-                    };
-                    if !el.has_attribute("data-leaving") || el.has_attribute("data-moving") {
-                        continue;
-                    }
-                    let Ok(html) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el)
-                    else {
-                        continue;
-                    };
-                    if let Some(id) = html.get_attribute("data-activity-entry")
-                        && le.contains_key(&id)
-                    {
-                        sc.leave(html, move || finish_leave_entry.call(id));
-                    } else if item.entry_id.is_none() && ll.contains_key(&item.key) {
-                        let key = item.key.clone();
-                        sc.leave(html, move || finish_leave_label.call(key));
-                    }
-                }
+                start_leaves(sc);
             }
         });
     }
