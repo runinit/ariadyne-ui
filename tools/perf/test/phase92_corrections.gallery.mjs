@@ -17,6 +17,57 @@ describe("Phase 9.2 gallery regressions", () => {
     await galleryServer?.close();
   });
 
+  for (const [name, pause] of [["pigment-field", "#pigment-pause"], ["portal-field", "#pf-pause"]]) {
+    test(`${name} redraws on demand while paused and stops after unmount`, async (t) => {
+      const page = await browser.newPage({ reducedMotion: "no-preference" });
+      t.after(() => page.close());
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.goto(galleryServer.origin);
+      const filter = page.locator("#gallery-filter");
+      await filter.fill(name);
+      await page.locator(`#${name} canvas`).evaluate(canvas => {
+        const prototype = WebGL2RenderingContext.prototype;
+        const draw = prototype.drawArrays;
+        window.fieldDraws = 0;
+        prototype.drawArrays = function (...args) {
+          if (this.canvas === canvas) window.fieldDraws++;
+          return draw.apply(this, args);
+        };
+      });
+      const afterFrames = () => page.evaluate(async () => {
+        for (let i = 0; i < 5; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        return window.fieldDraws;
+      });
+      await page.waitForFunction(() => window.fieldDraws >= 3);
+      await page.locator(pause).click();
+      const paused = await afterFrames();
+      assert.equal(await afterFrames(), paused);
+      await page.getByText("Warm", { exact: true }).click();
+      await page.waitForFunction(count => window.fieldDraws > count, paused);
+      const repainted = await afterFrames();
+      assert.equal(await afterFrames(), repainted);
+      await page.locator(pause).click();
+      await page.waitForFunction(count => window.fieldDraws >= count + 3, repainted);
+      await page.locator(`#${name} canvas`).evaluate(canvas => {
+        window.contextLoss = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+        window.contextLoss.loseContext();
+      });
+      await page.locator(`#${name} [data-renderer="lost"]`).waitFor();
+      const lost = await afterFrames();
+      assert.equal(await afterFrames(), lost);
+      await page.evaluate(() => window.contextLoss.restoreContext());
+      await page.locator(`#${name} [data-renderer="webgl"]`).waitFor();
+      await page.waitForFunction(count => window.fieldDraws >= count + 3, lost);
+
+      await filter.fill("accordion");
+      await page.locator(`#${name} canvas`).waitFor({ state: "detached" });
+      const removed = await page.evaluate(() => window.fieldDraws);
+      assert.equal(await afterFrames(), removed);
+      assert.deepEqual(errors, []);
+    });
+  }
+
   test("Combobox exposes names for default and composed inputs", async (t) => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     t.after(() => page.close());
