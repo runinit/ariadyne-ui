@@ -242,9 +242,9 @@ fn find_edge_enabled(disabled: &[bool], from_end: bool) -> Option<usize> {
     }
 }
 
-/// Matches Radix's `findNextItem` typeahead algorithm over `(label, disabled)` pairs.
+/// Matches Radix's `findNextItem` typeahead algorithm.
 fn find_typeahead_match(
-    items: &[(String, bool)],
+    items: &[ItemEntry],
     search: &str,
     current: Option<usize>,
 ) -> Option<usize> {
@@ -266,36 +266,19 @@ fn find_typeahead_match(
         trimmed.to_lowercase()
     };
 
-    let enabled: Vec<(usize, String)> = items
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, disabled))| !*disabled)
-        .map(|(idx, (label, _))| (idx, label.trim().to_lowercase()))
-        .collect();
-    if enabled.is_empty() {
-        return None;
-    }
-
-    let current_pos = current.and_then(|c| enabled.iter().position(|(idx, _)| *idx == c));
-    let mut start_pos = if normalized_search.chars().count() == 1 {
-        current_pos.map_or(0, |p| (p + 1) % enabled.len())
-    } else {
-        current_pos.unwrap_or(0)
-    };
-
-    // If repeated single char matches current and there are multiple matches, start after current.
-    if is_repeated && let Some(pos) = current_pos {
-        start_pos = (pos + 1) % enabled.len();
-    }
-
-    for offset in 0..enabled.len() {
-        let pos = (start_pos + offset) % enabled.len();
-        let (orig_idx, ref label) = enabled[pos];
-        if label.starts_with(&normalized_search) {
-            return Some(orig_idx);
-        }
-    }
-    None
+    let advance = is_repeated || normalized_search.chars().count() == 1;
+    let start = current
+        .filter(|&i| items.get(i).is_some_and(|item| !item.disabled))
+        .map_or(0, |i| i + usize::from(advance));
+    (start..items.len()).chain(0..start).find(|&i| {
+        let item = &items[i];
+        !item.disabled
+            && item
+                .label
+                .trim()
+                .to_lowercase()
+                .starts_with(&normalized_search)
+    })
 }
 
 fn state_str(open: bool) -> &'static str {
@@ -307,23 +290,23 @@ fn register_label(mut labels: Signal<Vec<(String, String)>>, value: &str, label:
     if label.is_empty() {
         return;
     }
-    let needs_update = match labels.peek().iter().find(|(k, _)| k == value) {
-        Some((_, existing)) => existing != label,
-        None => true,
+    let position = {
+        let list = labels.peek();
+        let position = list.iter().position(|(k, _)| k == value);
+        if position.is_some_and(|i| list[i].1 == label) {
+            return;
+        }
+        position
     };
-    if !needs_update {
-        return;
-    }
     let mut list = labels.write();
-    if let Some((_, existing)) = list.iter_mut().find(|(k, _)| k == value) {
-        *existing = label.to_string();
+    if let Some(i) = position {
+        list[i].1 = label.to_string();
     } else {
         list.push((value.to_string(), label.to_string()));
     }
 }
 
-fn sync_options_from_items(items: &[ItemEntry], mut options: Signal<Vec<OptionMeta>>) {
-    let mut sorted = items.to_vec();
+fn sync_options_from_items(mut sorted: Vec<ItemEntry>, mut options: Signal<Vec<OptionMeta>>) {
     if BROWSER {
         sort_items_by_dom_order(&mut sorted);
     }
@@ -662,11 +645,7 @@ fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
                 && ch.chars().count() == 1 =>
         {
             let search = append_typeahead(ctx, ch);
-            let pairs: Vec<(String, bool)> = items
-                .iter()
-                .map(|i| (i.label.clone(), i.disabled))
-                .collect();
-            if let Some(idx) = find_typeahead_match(&pairs, &search, current_idx) {
+            if let Some(idx) = find_typeahead_match(&items, &search, current_idx) {
                 highlight_and_focus(ctx, &items[idx]);
             }
             true
@@ -1050,13 +1029,9 @@ pub fn SelectTrigger(
             {
                 let search = append_typeahead(ctx, ch);
                 let items = sorted_items(ctx.items);
-                let pairs: Vec<(String, bool)> = items
-                    .iter()
-                    .map(|i| (i.label.clone(), i.disabled))
-                    .collect();
                 let current_val = ctx.value.peek().clone();
                 let current_idx = items.iter().position(|i| i.value == current_val);
-                if let Some(next_idx) = find_typeahead_match(&pairs, &search, current_idx) {
+                if let Some(next_idx) = find_typeahead_match(&items, &search, current_idx) {
                     ctx.set_value.call(items[next_idx].value.clone());
                 }
             }
@@ -1388,7 +1363,7 @@ fn SelectContentInner(
         }
         let items = (ctx.items)();
         if !items.is_empty() {
-            sync_options_from_items(&items, ctx.options);
+            sync_options_from_items(items, ctx.options);
         }
     });
     // Highlight and focus the selected enabled item (or first/last edge) once mounted items exist.
@@ -1632,19 +1607,20 @@ pub fn SelectItem(
         if BROWSER && el.is_none() {
             return;
         }
-        let dom_label = if BROWSER {
-            text_el()
-                .and_then(|el| el.text_content())
-                .map(|t| t.trim().to_string())
-                .unwrap_or_default()
-        } else {
-            String::new()
-        };
         let label = explicit_label
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .map(str::to_string)
-            .or_else(|| (!dom_label.is_empty()).then_some(dom_label))
+            .or_else(|| {
+                if BROWSER {
+                    text_el()
+                        .and_then(|el| el.text_content())
+                        .map(|t| t.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                } else {
+                    None
+                }
+            })
             .unwrap_or_else(|| item_value_for_reg.clone());
 
         register_label(ctx.labels, &item_value_for_reg, &label);
@@ -1655,22 +1631,19 @@ pub fn SelectItem(
             disabled: disabled_now,
             el,
         };
-        let needs_update = match ctx
-            .items
-            .peek()
-            .iter()
-            .find(|i| i.value == item_value_for_reg)
-        {
-            Some(existing) => *existing != entry,
-            None => true,
-        };
-        if needs_update {
-            let mut list = ctx.items.write();
-            if let Some(existing) = list.iter_mut().find(|i| i.value == item_value_for_reg) {
-                *existing = entry;
-            } else {
-                list.push(entry);
+        let position = {
+            let list = ctx.items.peek();
+            let position = list.iter().position(|i| i.value == item_value_for_reg);
+            if position.is_some_and(|i| list[i] == entry) {
+                return;
             }
+            position
+        };
+        let mut list = ctx.items.write();
+        if let Some(i) = position {
+            list[i] = entry;
+        } else {
+            list.push(entry);
         }
     });
 
@@ -2105,13 +2078,23 @@ mod tests {
 
     #[test]
     fn typeahead_matches_prefix_cycles_and_skips_disabled() {
-        let items = vec![
-            ("Alpha".into(), false),
-            ("Apricot".into(), true),
-            ("Avocado".into(), false),
-            ("Banana".into(), false),
-            ("Blueberry".into(), false),
-        ];
+        let items = [
+            ("Alpha", false),
+            ("Apricot", true),
+            ("Avocado", false),
+            ("Banana", false),
+            ("Blueberry", false),
+            (" Éclair ", false),
+        ]
+        .map(|(label, disabled)| ItemEntry {
+            value: String::new(),
+            label: label.to_string(),
+            disabled,
+            el: None,
+        });
+        assert_eq!(find_typeahead_match(&items, "é", Some(5)), Some(5));
+        assert_eq!(find_typeahead_match(&items, "a", Some(1)), Some(0));
+        assert_eq!(find_typeahead_match(&items, "b", Some(4)), Some(3));
         assert_eq!(find_typeahead_match(&items, "b", None), Some(3));
         assert_eq!(find_typeahead_match(&items, "b", Some(3)), Some(4));
         assert_eq!(find_typeahead_match(&items, "bb", Some(3)), Some(4));
