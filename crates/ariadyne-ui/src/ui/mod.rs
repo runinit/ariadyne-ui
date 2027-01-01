@@ -2,12 +2,6 @@
 
 #[cfg(feature = "effects")]
 mod accordion_gallery;
-#[cfg(feature = "organisms")]
-pub mod action_dock;
-#[cfg(feature = "organisms")]
-mod activity_feed;
-#[cfg(feature = "organisms")]
-mod agent_chat;
 #[cfg(feature = "overlays")]
 mod alert_dialog;
 #[cfg(feature = "effects")]
@@ -18,18 +12,10 @@ mod appearance;
 mod area_chart;
 #[cfg(feature = "effects")]
 mod article_headings;
-#[cfg(feature = "organisms")]
-mod assembly_part;
 #[cfg(feature = "charts")]
 mod bar_chart;
-#[cfg(feature = "organisms")]
-mod bento_builder;
-#[cfg(feature = "organisms")]
-mod bento_grid;
 #[cfg(feature = "effects")]
 mod caret_swap;
-#[cfg(feature = "organisms")]
-mod carousel;
 #[cfg(feature = "charts")]
 mod chart;
 #[cfg(feature = "charts")]
@@ -48,18 +34,12 @@ mod click_spark;
 mod combobox;
 #[cfg(feature = "overlays")]
 mod command;
-#[cfg(feature = "organisms")]
-pub mod compact_dashboard;
 #[cfg(feature = "overlays")]
 mod context_menu;
 #[cfg(feature = "webgl")]
 mod contour_field;
 #[cfg(feature = "effects")]
 mod contours_background;
-#[cfg(feature = "organisms")]
-pub mod conversation_panel;
-#[cfg(feature = "organisms")]
-mod data_table;
 #[cfg(feature = "overlays")]
 mod date_picker;
 #[cfg(feature = "effects")]
@@ -93,8 +73,6 @@ mod falling_text;
 mod float_layer;
 #[cfg(feature = "webgl")]
 mod flow_sculpture;
-#[cfg(feature = "organisms")]
-pub mod focus_session;
 #[cfg(feature = "effects")]
 mod folds_background;
 #[cfg(feature = "effects")]
@@ -119,8 +97,6 @@ mod image_trail;
 mod infinite_spiral;
 #[cfg(feature = "webgl")]
 mod ink_sculpture;
-#[cfg(feature = "organisms")]
-pub mod invite_card;
 #[cfg(feature = "overlays")]
 mod item_adornment;
 #[cfg(feature = "charts")]
@@ -139,10 +115,6 @@ mod menu_shared;
 mod menubar;
 #[cfg(feature = "effects")]
 mod meta_balls;
-#[cfg(feature = "organisms")]
-mod milestone_path;
-#[cfg(feature = "organisms")]
-pub(crate) mod milestone_travel;
 #[cfg(feature = "overlays")]
 mod modal_shared;
 #[cfg(feature = "overlays")]
@@ -155,10 +127,6 @@ mod navigation_menu;
 mod option_wheel;
 #[cfg(feature = "effects")]
 mod orbit_images;
-#[cfg(feature = "organisms")]
-mod organism_assembly;
-#[cfg(feature = "organisms")]
-mod organism_composition;
 #[cfg(feature = "webgl")]
 mod particle_sculpture;
 #[cfg(feature = "effects")]
@@ -179,10 +147,6 @@ mod portal;
 mod portal_field;
 #[cfg(feature = "webgl")]
 mod preview;
-#[cfg(feature = "organisms")]
-pub mod profile_card;
-#[cfg(feature = "organisms")]
-mod questionnaire;
 #[cfg(feature = "charts")]
 mod radar_chart;
 #[cfg(feature = "charts")]
@@ -227,8 +191,6 @@ mod strands;
 mod sunwash_background;
 #[cfg(feature = "webgl")]
 pub mod svg_extrude;
-#[cfg(feature = "organisms")]
-mod swapy;
 #[cfg(feature = "effects")]
 mod swarm_cursor;
 #[cfg(feature = "effects")]
@@ -241,8 +203,6 @@ mod text_ribbon;
 mod toast;
 #[cfg(feature = "overlays")]
 mod tooltip;
-#[cfg(feature = "organisms")]
-mod tree;
 #[cfg(feature = "effects")]
 mod typography_vortex;
 #[cfg(feature = "effects")]
@@ -257,8 +217,6 @@ mod weave_background;
 mod word_relay;
 #[cfg(feature = "effects")]
 mod word_stream;
-#[cfg(feature = "organisms")]
-pub mod work_side_panel;
 #[cfg(feature = "effects")]
 mod writing_caret;
 #[cfg(feature = "effects")]
@@ -279,13 +237,6 @@ pub use crate::theme::{
 pub use accordion_gallery::{
     AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, AccordionGalleryProps,
 };
-#[cfg(feature = "organisms")]
-pub use activity_feed::{
-    ActivityActor, ActivityBadge, ActivityEntry, ActivityFeed, ActivityFeedProps,
-    ActivityFeedVariant,
-};
-#[cfg(feature = "organisms")]
-pub use agent_chat::*;
 #[cfg(feature = "overlays")]
 pub use alert_dialog::*;
 #[cfg(feature = "effects")]
@@ -297,28 +248,16 @@ pub use appearance::{
 };
 #[cfg(feature = "charts")]
 pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};
+#[cfg(feature = "organisms")]
+pub use ariadyne_organisms::ui::*;
 #[cfg(feature = "primitives")]
 pub use ariadyne_primitives::ui::*;
 #[cfg(feature = "effects")]
 pub use article_headings::*;
-#[cfg(feature = "organisms")]
-pub use assembly_part::{
-    AssemblyContour, AssemblyPart, AssemblyPartProps, AssemblyPartTone, AssemblyRect,
-};
-#[cfg(feature = "organisms")]
-pub(crate) use assembly_part::{
-    AssemblyGeometryOptions, AssemblyPartId, floating_contour, organism_geometry,
-};
 #[cfg(feature = "charts")]
 pub use bar_chart::{BarChart, BarChartProps, BarChartVariant};
-#[cfg(feature = "organisms")]
-pub use bento_builder::*;
-#[cfg(feature = "organisms")]
-pub use bento_grid::*;
 #[cfg(feature = "effects")]
 pub use caret_swap::*;
-#[cfg(feature = "organisms")]
-pub use carousel::*;
 #[cfg(feature = "charts")]
 pub use chart::{
     Chart, ChartAppearance, ChartAxis, ChartAxisProps, ChartBar, ChartBarProps, ChartBarVariant,
@@ -354,8 +293,6 @@ pub use context_menu::*;
 pub use contour_field::*;
 #[cfg(feature = "effects")]
 pub use contours_background::{ContoursBackground, ContoursBackgroundProps};
-#[cfg(feature = "organisms")]
-pub use data_table::*;
 #[cfg(feature = "overlays")]
 pub use date_picker::*;
 #[cfg(feature = "effects")]
@@ -422,13 +359,6 @@ pub use marquee::*;
 pub use menubar::*;
 #[cfg(feature = "effects")]
 pub use meta_balls::{MetaBalls, MetaBallsProps};
-#[cfg(feature = "organisms")]
-pub use milestone_path::{
-    Milestone, MilestoneAction, MilestoneDuration, MilestonePath, MilestonePathProps,
-    MilestonePresentation, MilestoneState, MilestoneStatusLabels,
-};
-#[cfg(feature = "organisms")]
-pub use milestone_travel::MilestoneTravel;
 #[cfg(feature = "overlays")]
 pub use motion_drawer::*;
 #[cfg(feature = "overlays")]
@@ -439,10 +369,6 @@ pub use navigation_menu::*;
 pub use option_wheel::*;
 #[cfg(feature = "effects")]
 pub use orbit_images::{OrbitImage, OrbitImages, OrbitImagesProps};
-#[cfg(feature = "organisms")]
-pub use organism_assembly::*;
-#[cfg(feature = "organisms")]
-pub use organism_composition::*;
 #[cfg(feature = "webgl")]
 pub use particle_sculpture::*;
 #[cfg(feature = "effects")]
@@ -461,8 +387,6 @@ pub use popover::*;
 pub use portal_field::*;
 #[cfg(feature = "webgl")]
 pub use preview::*;
-#[cfg(feature = "organisms")]
-pub use questionnaire::*;
 #[cfg(feature = "charts")]
 pub use radar_chart::{RadarChart, RadarChartProps, RadarChartVariant};
 #[cfg(feature = "charts")]
@@ -500,8 +424,6 @@ pub use sprouts_background::{SproutsBackground, SproutsBackgroundProps};
 pub use strands::{Strands, StrandsProps};
 #[cfg(feature = "effects")]
 pub use sunwash_background::{SunwashBackground, SunwashBackgroundProps};
-#[cfg(feature = "organisms")]
-pub use swapy::*;
 #[cfg(feature = "effects")]
 pub use swarm_cursor::{SwarmCursor, SwarmCursorProps};
 #[cfg(feature = "effects")]
@@ -517,8 +439,6 @@ pub use text_ribbon::*;
 pub use toast::*;
 #[cfg(feature = "overlays")]
 pub use tooltip::*;
-#[cfg(feature = "organisms")]
-pub use tree::*;
 #[cfg(feature = "effects")]
 pub use typography_vortex::*;
 #[cfg(feature = "effects")]

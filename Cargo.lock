@@ -40,6 +40,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ariadyne-organisms"
+version = "0.1.0"
+dependencies = [
+ "ariadyne-foundation",
+ "ariadyne-primitives",
+ "dioxus",
+ "dioxus-primitives",
+ "dioxus-ssr",
+ "js-sys",
+ "serde_json",
+ "syn 2.0.119",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "ariadyne-primitives"
 version = "0.1.0"
 dependencies = [
@@ -58,6 +74,7 @@ name = "ariadyne-ui"
 version = "0.1.0"
 dependencies = [
  "ariadyne-foundation",
+ "ariadyne-organisms",
  "ariadyne-primitives",
  "dioxus",
  "dioxus-primitives",
