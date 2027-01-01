@@ -19,7 +19,7 @@ primitives = ["dep:ariadyne-primitives"]
 organisms = ["primitives", "dep:ariadyne-organisms"]
 core = ["primitives", "organisms"]
 overlays = ["primitives", "dep:ariadyne-overlays"]
-charts = ["primitives", "overlays"]
+charts = ["primitives", "overlays", "dep:ariadyne-charts"]
 effects = ["primitives", "dep:ariadyne-effects"]
 webgl = [
     "primitives",
@@ -49,6 +49,7 @@ ariadyne-primitives = { workspace = true, optional = true }
 ariadyne-organisms = { workspace = true, optional = true }
 ariadyne-overlays = { workspace = true, optional = true }
 ariadyne-effects = { workspace = true, optional = true }
+ariadyne-charts = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
 js-sys.workspace = true

@@ -6,6 +6,7 @@ members = [
     "crates/ariadyne-organisms",
     "crates/ariadyne-overlays",
     "crates/ariadyne-effects",
+    "crates/ariadyne-charts",
     "crates/ariadyne-ui",
     "apps/gallery",
     "apps/docs",
@@ -25,6 +26,7 @@ ariadyne-primitives = { path = "crates/ariadyne-primitives" }
 ariadyne-organisms = { path = "crates/ariadyne-organisms" }
 ariadyne-overlays = { path = "crates/ariadyne-overlays" }
 ariadyne-effects = { path = "crates/ariadyne-effects" }
+ariadyne-charts = { path = "crates/ariadyne-charts" }
 ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }
 # Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.
