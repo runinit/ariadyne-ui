@@ -342,6 +342,20 @@ mod.check_inline_size_containers(sys.argv[2])`,
   runCheck("@scope (.x) { .v-ok { container-type: inline-size; width: 100%; } }");
 });
 
+test("CSS bundler keeps media order and scope boundaries", () => {
+  execFileSync("python3", ["-B", "-c", `
+from css import BASE_SCOPE, DARK_SCOPE, scope_dark_selectors
+dark = '[data-mode="dark"] .dark {color:white}'
+media = '@media(max-width:480px) { .small {color:blue} }'
+css = scope_dark_selectors('.first {color:red}' + media + '.last {color:green}' + dark)
+assert css.count(BASE_SCOPE) == 1 and css.count(DARK_SCOPE) == 1
+assert css.index(BASE_SCOPE) < css.index('.first') < css.index(media) < css.index('.last') < css.index(DARK_SCOPE)
+mixed = scope_dark_selectors('@media print { .base {} ' + dark + ' html {} }')
+assert mixed.index('@media') < mixed.index(BASE_SCOPE) < mixed.index(DARK_SCOPE) < mixed.index('html')
+assert mixed.endswith('html {} }')
+`], { cwd: path.join(realRepoRoot, "tools") });
+});
+
 test("ensureToolsDeps auto-seeds linked git worktrees from the primary checkout when seedFrom is undefined", (t) => {
   const primary = makeCheckout(t, { withPackages: true });
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-wt-parent-"));

@@ -248,7 +248,7 @@ fn rail_ssr_preserves_orientation_and_stylesheet_stacks_at_480px() {
 
     let css = include_str!("../../../assets/ariadyne.css");
     assert!(
-        css.contains("@media (max-width: 480px) {@scope (:root, [data-slot=\"theme-scope\"], [data-slot=\"toast\"]) {\n.v-tabs-root[data-tabs-appearance=\"rail\"] {\n    grid-template-columns: minmax(0, 1fr);\n    gap: var(--s-4);\n  }"),
+        css.contains("@media (max-width: 480px) {\n  .v-tabs-root[data-tabs-appearance=\"rail\"] {\n    grid-template-columns: minmax(0, 1fr);\n    gap: var(--s-4);\n  }"),
         "tabs stylesheet must stack rail layout to one column at <=480px"
     );
     assert!(

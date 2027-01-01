@@ -135,7 +135,13 @@ def scope_rule_chunks(header, block, commas):
     start = TRIVIA.match(header).end()
     if header.startswith("@", start):
         if GROUP_RULE.match(header, start):
-            return [("raw", header + "{" + scope_block(block[1:-1]) + "}")]
+            nested = scope_chunks(block[1:-1])
+            # Keep media rules in source order when they share a scope with adjacent rules.
+            if nested and header.startswith("@media", start):
+                kind = nested[0][0]
+                if kind != "raw" and all(k == kind or not text.strip() for k, text in nested):
+                    return [(kind, header + "{" + "".join(s for _, s in nested) + "}")]
+            return [("raw", header + "{" + emit_scoped_chunks(nested) + "}")]
         return [("raw", header + block)]
 
     raw_sels, base_sels, dark_sels = [], [], []
@@ -187,8 +193,8 @@ def emit_scoped_chunks(chunks):
     return "".join(output)
 
 
-def scope_block(text):
-    """Wrap normal and dark rules in sibling @scope blocks to equalize proximity."""
+def scope_chunks(text):
+    """Split normal, dark and unscoped rules without changing their order."""
     chunks = []
     start = depth = 0
     commas = []
@@ -212,14 +218,14 @@ def scope_block(text):
                 commas = []
     if start < len(text):
         chunks.append(("raw", text[start:]))
-    return emit_scoped_chunks(chunks)
+    return chunks
 
 
 def scope_dark_selectors(text):
     """Confine dark component rules to their nearest light boundary, including portals."""
     if '[data-mode="dark"]' not in text:
         return text
-    return scope_block(text)
+    return emit_scoped_chunks(scope_chunks(text))
 
 
 def sidecar_css(path):
