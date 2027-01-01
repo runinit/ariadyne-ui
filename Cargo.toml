@@ -79,4 +79,4 @@ lto = "off"
 incremental = true
 codegen-units = 128
 debug = false
-strip = true
+strip = "none"

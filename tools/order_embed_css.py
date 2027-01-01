@@ -108,6 +108,45 @@ def share_fonts(html_path: Path, html: str) -> str:
     return html[:head.start()] + head.group().replace(href, shared, 1) + html[head.end():]
 
 
+def preload_host_fonts(html_path: Path, html: str) -> str:
+    """Preload bundled variable fonts right after the host ariadyne-*.css stylesheet."""
+    head = HEAD_RE.search(html)
+    if not head:
+        return html
+    head_open, head_body, head_close = head.groups()
+    target_span = None
+    assets_prefix = None
+    for match in LINK_RE.finditer(head_body):
+        tag = match.group(0)
+        if not REL_STYLESHEET_RE.search(tag):
+            continue
+        href_match = HREF_RE.search(tag)
+        if not href_match:
+            continue
+        href = href_match.group(1)
+        if ARIADYNE_RE.search(href):
+            target_span = (match.start(), match.end())
+            assets_prefix = href.rsplit("/", 1)[0]
+            break
+    if target_span is None or assets_prefix is None:
+        return html
+    inserts: list[str] = []
+    for font in ("dm-sans-variable.woff2", "bricolage-grotesque-variable.woff2"):
+        if not (html_path.parent / "assets" / font).is_file():
+            continue
+        font_href = f"{assets_prefix}/{font}"
+        if f'href="{font_href}"' in head_body or f"href='{font_href}'" in head_body:
+            continue
+        inserts.append(
+            f'<link rel="preload" as="font" type="font/woff2" href="{font_href}" crossorigin>'
+        )
+    if not inserts:
+        return html
+    _, end = target_span
+    new_head_body = head_body[:end] + "".join(inserts) + head_body[end:]
+    return html[: head.start()] + head_open + new_head_body + head_close + html[head.end() :]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html_path", type=Path, help="Path to generated embed/index.html")
@@ -143,6 +182,9 @@ def main() -> int:
 
     if args.share_fonts:
         ordered_html = share_fonts(args.html_path, ordered_html)
+        changed = ordered_html != html
+    elif args.host and not args.check:
+        ordered_html = preload_host_fonts(args.html_path, ordered_html)
         changed = ordered_html != html
 
     if changed:

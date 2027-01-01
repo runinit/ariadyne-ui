@@ -175,6 +175,17 @@ test("Desktop cold-load CLS stays low and host shares static ariadyne.css with e
                 value: entry.value,
                 startTime: entry.startTime,
                 hadRecentInput: Boolean(entry.hadRecentInput),
+                sources: (entry.sources ?? []).slice(0, 5).map((s) => ({
+                  node: s.node
+                    ? `${s.node.tagName || "#text"}.${String(s.node.className?.baseVal ?? s.node.className ?? "")}#${s.node.id || ""}`
+                    : null,
+                  prev: s.previousRect
+                    ? { x: Math.round(s.previousRect.x), y: Math.round(s.previousRect.y), w: Math.round(s.previousRect.width), h: Math.round(s.previousRect.height) }
+                    : null,
+                  curr: s.currentRect
+                    ? { x: Math.round(s.currentRect.x), y: Math.round(s.currentRect.y), w: Math.round(s.currentRect.width), h: Math.round(s.currentRect.height) }
+                    : null,
+                })),
               });
             }
           }).observe({ type: "layout-shift", buffered: true });
@@ -185,7 +196,10 @@ test("Desktop cold-load CLS stays low and host shares static ariadyne.css with e
       await page.waitForTimeout(300);
       const shifts = await page.evaluate(() => window.__coldShifts ?? []);
       const sessionCls = computeSessionWindowCls(shifts);
-      assert.ok(sessionCls <= 0.05, `desktop /docs/${slug} cold CLS ${sessionCls.toFixed(4)} > 0.05`);
+      assert.ok(
+        sessionCls <= 0.05,
+        `desktop /docs/${slug} cold CLS ${sessionCls.toFixed(4)} > 0.05; shifts=${JSON.stringify(shifts)}`,
+      );
     } finally {
       await ctx.close();
     }
