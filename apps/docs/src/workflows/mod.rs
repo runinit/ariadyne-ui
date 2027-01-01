@@ -30,6 +30,10 @@ enum WorkflowThemeChoice {
     #[default]
     Paper,
     Tide,
+    Grove,
+    Clay,
+    Orchid,
+    Graphite,
     RosePine,
     RosePineMoon,
     AtelierCustom,
@@ -40,6 +44,10 @@ impl WorkflowThemeChoice {
         match self {
             Self::Paper => Some("paper"),
             Self::Tide => Some("tide"),
+            Self::Grove => Some("grove"),
+            Self::Clay => Some("clay"),
+            Self::Orchid => Some("orchid"),
+            Self::Graphite => Some("graphite"),
             Self::RosePine => Some("rose-pine"),
             Self::RosePineMoon => Some("rose-pine-moon"),
             Self::AtelierCustom => None,
@@ -105,6 +113,38 @@ pub(crate) fn Workflows() -> Element {
                             aria_pressed: if theme_choice() == WorkflowThemeChoice::Tide { "true" } else { "false" },
                             onclick: move |_| theme_choice.set(WorkflowThemeChoice::Tide),
                             "Tide"
+                        }
+                        Button {
+                            "data-testid": "wf-theme-grove",
+                            size: ButtonSize::Sm,
+                            variant: if theme_choice() == WorkflowThemeChoice::Grove { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Grove { "true" } else { "false" },
+                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Grove),
+                            "Grove"
+                        }
+                        Button {
+                            "data-testid": "wf-theme-clay",
+                            size: ButtonSize::Sm,
+                            variant: if theme_choice() == WorkflowThemeChoice::Clay { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Clay { "true" } else { "false" },
+                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Clay),
+                            "Clay"
+                        }
+                        Button {
+                            "data-testid": "wf-theme-orchid",
+                            size: ButtonSize::Sm,
+                            variant: if theme_choice() == WorkflowThemeChoice::Orchid { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Orchid { "true" } else { "false" },
+                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Orchid),
+                            "Orchid"
+                        }
+                        Button {
+                            "data-testid": "wf-theme-graphite",
+                            size: ButtonSize::Sm,
+                            variant: if theme_choice() == WorkflowThemeChoice::Graphite { ButtonVariant::Accent } else { ButtonVariant::Outline },
+                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Graphite { "true" } else { "false" },
+                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Graphite),
+                            "Graphite"
                         }
                         Button {
                             "data-testid": "wf-theme-rose-pine",
