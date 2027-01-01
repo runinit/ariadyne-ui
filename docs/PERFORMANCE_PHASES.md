@@ -2,7 +2,8 @@
 
 ## Current release measurements
 
-The latest [large-list measurements](#large-list-registration-and-keyboard-updates)
+The [verification pipeline measurements](#verification-pipeline) cover Pages packaging and local snippet checks.
+The [large-list measurements](#large-list-registration-and-keyboard-updates)
 cover Command, Combobox and Select. See the [remaining work](#next-investigations)
 for follow-ups. The [original handoff comparison](#duplicate-readiness-since-the-original-handoff)
 covers Duplicate. The previous wave measured
@@ -1805,15 +1806,67 @@ possible, reserve release comparisons for measured candidates and keep
 the stock bundle eligible for reuse. Count experimental builds separately
 from the time spent in either gate.
 
-**Next release experiment.** Both recent runs used two Cargo jobs and
-two Binaryen workers. The limit alone cannot explain the change between
-them. Benchmark a different job count on an idle host before changing
-the default. Independently, the Pages build spent 17.55 s and 19.97 s
-on optimization and packaging for docs and embed. Their optimized Wasm
-hashes matched the root build (`4c6a152135a2` and `71c23e80e473`).
-Check the raw input digest, optimizer binary and flags before reusing an
-optimized result. Keep the separate base-path packaging, output hashes
-and browser checks. The 37.52 s is an upper bound on savings in this run.
+#### Verification pipeline
+
+For each docs app, the root and Pages builds produced identical raw Wasm.
+Using the same warm mirror, I built a separate `/pipeline-check` site on
+`b5018525` and again with `3dbaf6f2`. Both runs used two Cargo jobs,
+two Binaryen workers, `wasm-opt -Oz`, gzip level 9 and the release
+profile. The second run started with a newly verified root. These times
+exclude the root build and include the mirror sync.
+
+| Pages work | Before | Reusing verified root Wasm |
+| --- | ---: | ---: |
+| Host and embed build/link | 8.41 s | 8.40 s |
+| Host and embed optimization and packaging | 23.18 s | 1.88 s |
+| Site assembly | 0.27 s | 0.42 s |
+| **Wall time including orchestration** | **33.78 s** | **11.41 s** |
+
+The probe site kept the same public digest (SHA-256 prefix `a4e263d9e0f9`).
+The optimized host and embed kept `4c6a152135a2` and `71c23e80e473`.
+The 22.37 s saving is one paired sample. Other projects were building
+on the host. Use the repeated elimination of two optimizer calls as the
+reproducible result. The earlier 18m24s run included shared Rust changes
+and cannot serve as a baseline for this tooling-only wave.
+
+The builder still runs dx for both base paths. A changed raw input, a
+different optimizer executable even at the same version, an invalid
+root bundle or `--force` requires fresh optimization. In a local replay
+of the CI build step with stand-in tools, both docs jobs on `main` each
+ran dx twice and the optimizer once. A fresh standalone Pages build
+without root artifacts runs both optimizations as before.
+
+The ten-stage release check took 11m16s including mirror sync. It
+reused the prepared root and hydration bundles, rebuilt the gallery and
+took 14.58 s to build Pages with both optimizations reused. Root and
+`/ariadyne-ui` retained the same public digests (`9b33aa949282` and
+`51666e6a9266`). Each passed 58 smoke checks. All 153 functional,
+43 docs performance, 52 gallery and eight hydration tests passed with
+zero skips. Under load the serial docs performance stage alone took
+299.91 s. An unchanged `just verify --profile=release` inside the same
+mirror verified and reused all ten stages in 1.34 s. Local dx 0.7.12
+still warns about Dioxus 0.7.10.
+
+**Local snippet checks.** At `e2888252`, export finished before the
+five native tiers started. The Wasm check finished during the second
+tier. With two Cargo jobs and warm artifacts, the old schedule took
+1.61 s and 1.37 s, with the new schedule taking 1.24 s and 1.32 s
+between those runs. All four runs covered the same 101 tier tests
+and 957 displayed samples across 195 pages. This measures warm
+scheduling only. The 84 s Wasm check in the previous edited build
+is an upper bound on what overlap could have saved there.
+
+The local gate took 2m01s in that mirror. It passed 1,440 workspace
+tests, 14 feature checks, both snippet checks, 58 dev smoke checks and
+five Select cases. The workspace ignores the exporter, which ran
+separately, and the existing Field example. CI and Pages passed for
+`b5018525`. The new pipeline changes have only been tested locally.
+
+**Next pipeline measurement.** Repeat the comparison after equivalent
+shared Rust edits with independent warm targets on an idle machine.
+Measure the two branches separately and record total time before changing
+the worker limits. Keep CI's separate `--all-features` coverage and measure
+its job on the hosted runner before changing the snippet schedule there.
 
 #### Next investigations
 

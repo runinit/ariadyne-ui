@@ -26,8 +26,10 @@ Omit the page names to cover the catalog. The check varies each control individu
 value and deduplicates identical examples per page. It checks full examples as written and wraps RSX
 fragments in a function with the UI and Dioxus prelude imports. Errors name the page and sample number.
 
-Both `just check-snippets` and the CI snippet job run this WebAssembly check after the minimum-feature
-tests. For preview changes, run `just mirror just smoke --dev swapy caret-swap particle-text` before the
+Locally, `just check-snippets` exports the samples first, then splits the available Cargo jobs between
+the WebAssembly check and the native tier tests. It waits for both and fails if either fails.
+Set `CARGO_BUILD_JOBS=1` to run them sequentially. CI runs the tier tests first, then the standalone
+WebAssembly check. For preview changes, run `just mirror just smoke --dev swapy caret-swap particle-text` before the
 full smoke suite. The [shared component audit](visual-comparison/one-offs.md) records the original findings.
 
 `just mirror just wasm-budget --require-wasm-opt --json` builds each consumer separately in a fresh temporary workspace. Cargo keeps intermediate files in `target/wasm-budget` across runs. For a clean comparison, set `CARGO_BUILD_BUILD_DIR` to an empty directory, or use a relative path such as `CARGO_BUILD_BUILD_DIR=./scratch` to keep intermediates inside the temporary workspace. See the [compiler measurements](VERIFICATION_AUDIT.md#consumer-compilation).
@@ -68,6 +70,11 @@ The development host now loads the combined stylesheet in the static head. A Bar
 4. Build the Pages site and run `smoke-pages`. Recheck the artifacts and test definitions before reporting success.
 
 The [docs builder](../tools/docs-build.mjs) still calls `dx build --release` for each base path. It enables `debug-assertions` for `dioxus-cli-config` in both apps and the full gallery, so the gallery can reuse the embed library build. This selects the [Dioxus 0.7.10 browser lookup](https://github.com/DioxusLabs/dioxus/blob/v0.7.10/packages/cli-config/src/lib.rs#L257-L272) for `DIOXUS_ASSET_ROOT`. The builder puts the path in the HTML head and omits the tag at the site root. Cargo can reuse compiled code while Dioxus generates the correct links for each deployment. Release optimization, hydration, minimal consumers and direct `dx` commands retain their existing settings.
+
+For a release under a base path, the builder compares each app's raw Wasm length and SHA-256 with
+its verified root bundle. If they match, it copies the optimized bytes into the new package. The
+toolchain check includes the `wasm-opt` executable digest and the builder digest covers its flags.
+A miss runs the optimizer. Use `--force` to rebuild and optimize both apps from scratch.
 
 [CI](../.github/workflows/ci.yml) compiles `docs` and `docs-embed` on separate runners. Each packages both base paths and uploads its app bundles and Cargo dependency record. The existing `build-docs-root` and `build-docs-pages` jobs each require both producers. Their [assembly step](../.github/actions/assemble-docs/action.yml) uses `--assemble-only --require-wasm-opt` to verify the apps, require matching toolchains and build a fresh site without invoking Rust. Missing or invalid inputs fail the job. The site artifact names, size reports, browser checks and deployment handoff stay the same.
 
