@@ -1,0 +1,39 @@
+[package]
+name = "ariadyne-grid"
+description = "Internal editable data grid crate for ariadyne-ui: dual-axis virtualization, sticky column pinning, cell range selection, sorting, and async-safe inline editing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ariadyne-foundation.workspace = true
+ariadyne-primitives.workspace = true
+dioxus = { workspace = true, features = ["lib"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "Element",
+    "Event",
+    "EventTarget",
+    "FocusEvent",
+    "FocusOptions",
+    "HtmlElement",
+    "HtmlInputElement",
+    "KeyboardEvent",
+    "MouseEvent",
+    "Node",
+    "PointerEvent",
+    "Window",
+] }
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doc = false
+doctest = false

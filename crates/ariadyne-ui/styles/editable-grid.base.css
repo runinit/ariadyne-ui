@@ -1,0 +1,194 @@
+[data-slot="editable-grid"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-2);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-slot="editable-grid-context-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+[data-slot="editable-grid-selection-summary"] {
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v-eg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.v-eg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-sm);
+  padding-inline: var(--s-3);
+  padding-block: var(--s-1);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-control);
+  white-space: nowrap;
+}
+
+[data-slot="editable-grid-error"] {
+  padding-inline: var(--s-3);
+  padding-block: var(--s-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-small);
+  line-height: var(--lh-body);
+}
+
+[data-slot="editable-grid-viewport"] {
+  box-sizing: border-box;
+  position: relative;
+  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--r-card-sm);
+  overflow-anchor: none;
+}
+
+.v-eg-canvas {
+  position: relative;
+  min-width: 100%;
+}
+
+[data-slot="editable-grid-header"] {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: stretch;
+  height: var(--eg-head-h, var(--table-head));
+}
+
+[data-slot="editable-grid-row"] {
+  display: flex;
+  align-items: stretch;
+  height: var(--eg-row-h, 40px);
+}
+
+.v-eg-row-spacer {
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.v-eg-col-spacer {
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+[data-slot="editable-grid-head"],
+[data-slot="editable-grid-cell"] {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  padding-inline: var(--s-3);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+[data-slot="editable-grid-head"] {
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="editable-grid-cell"] {
+  font-size: var(--fs-small);
+  line-height: var(--lh-control);
+}
+
+[data-slot="editable-grid-head"].-num,
+[data-slot="editable-grid-cell"].-num {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="editable-grid-head"][data-pinned="left"],
+[data-slot="editable-grid-head"][data-pinned="right"] {
+  position: sticky;
+  z-index: 40;
+}
+
+[data-slot="editable-grid-cell"][data-pinned="left"],
+[data-slot="editable-grid-cell"][data-pinned="right"] {
+  position: sticky;
+  z-index: 20;
+}
+
+[data-slot="editable-grid-cell"][data-editing="true"] {
+  padding-inline: var(--s-1);
+  overflow: visible;
+  z-index: 25;
+}
+
+.v-eg-head-label,
+.v-eg-cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="editable-grid-sort-btn"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+[data-slot="editable-grid-head"].-num [data-slot="editable-grid-sort-btn"] {
+  justify-content: flex-end;
+}
+
+.v-eg-sort-glyph {
+  flex: 0 0 auto;
+  font-size: var(--fs-caps);
+}
+
+[data-slot="editable-grid-editor"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--eg-row-h, 40px) - var(--s-2));
+  padding-inline: var(--s-2);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-small);
+  line-height: var(--lh-control);
+}
+
+@media (pointer: coarse) {
+  .v-eg-btn,
+  [data-slot="editable-grid-sort-btn"] {
+    min-height: var(--hit-min);
+    min-width: var(--hit-min);
+  }
+}
