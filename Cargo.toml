@@ -79,4 +79,5 @@ lto = "off"
 incremental = true
 codegen-units = 128
 debug = false
+# Keep strip = "none": inherited strip = true deletes __wasm_bindgen_unstable under CI's pinned dx 0.7.10 + LLVM 23.
 strip = "none"

@@ -11,11 +11,12 @@
 - **Identify the state owner.** For APIs that support both modes, use [`Controlled<T>`](../crates/ariadyne-foundation/src/controlled.rs). Omitting the prop selects local state. An explicit `None` for `Controlled<Option<T>>` is a caller-owned value. Document the default, change callback and reset behavior. Check the [consumer contract](PHASE_11.md#component-checklist) when adding or revising a control.
 - **Props that change over time are `ReadSignal<T>`**, so a change does not re-render the parent. Fixed configuration is a plain value.
 - **Every public item has a doc comment** that says what it is for, not what its type is.
+- **Extra handlers on `r#as` components.** Components exposing `r#as: Option<AsChild>` (such as `Button` and `BreadcrumbLink`) do not forward arbitrary DOM event handlers (`onmounted`, `onpointerdown`, `onclick`) on `PropsBuilder`; attach them via `r#as: move |slot: Slot| ...` (without shadowing `Button`'s internal `onmounted`) or on a wrapper element.
 
 ## Markup
 
 - Keep upstream's `data-slot`, `data-part`, `data-state` and class names exactly. The copied CSS selects on them.
-- Boolean `data-*` attributes take a Rust `bool`. Dioxus writes `data-disabled="false"` where React omits it, so the CSS bundle rewrites bare `[data-disabled]` to `[data-disabled="true"]`. If you need another such attribute, add it to `BOOLEAN` in `tools/css.py`.
+- Boolean `data-*` attributes take a Rust `bool`. `dioxus-ssr 0.7.10` serializes them unquoted (`data-disabled=false` / `data-disabled=true`, which HTML5 parses identically for CSS `[data-disabled="true"]`) where React omits false ones, so the CSS bundle rewrites bare `[data-disabled]` to `[data-disabled="true"]`; in SSR tests either assert `data-foo=true` or emit `"true"`/`"false"` strings when quoted output is expected. If you need another such attribute, add it to `BOOLEAN` in `tools/css.py`. In SSR text assertions, note that `askama_escape` escapes `"` as `&#34;` (not `&quot;`).
 - Attributes that must disappear take an `Option`: `aria_orientation: (!decorative).then_some("vertical")`.
 - Check what primitives emit before relying on it. Its `data-state` values and element structure do not always match Radix.
 - Quote SVG `in` attributes (`"in": "SourceGraphic"`, never `_in:`, which Dioxus emits literally). For SVG `<text xml:space="preserve">` measured via `getComputedTextLength()`, set the XML-namespaced attribute with `set_attribute_ns(Some("http://www.w3.org/XML/1998/namespace"), "xml:space", "preserve")` before measurement.
@@ -43,7 +44,7 @@
 - Derive with `use_memo`. An effect that only sets another signal is a memo in disguise.
 - Never hold a `read()` or `write()` guard across an `.await`.
 - Create callbacks with `use_callback`, not inside the render body.
-- In Dioxus 0.7 `rsx!`, do not place `let` bindings directly inside `if` branches (hoist them above `rsx!`). Inside `Fn` closures such as `use_loop`, copy a `CopyValue` handle into a local `let mut slot = val;` before mutating it.
+- In Dioxus 0.7 `rsx!`, do not place `let` bindings directly inside `if` branches (hoist them above `rsx!`). Inside `Fn` closures such as `use_loop`, copy a `CopyValue` handle into a local `let mut slot = val;` before mutating it. Placing `key:` on a non-first sibling inside a `for` loop triggers `-D deprecated`; wrap sibling nodes in `div { key: ..., style: "display:contents" }`.
 - Keep hidden helper spans inside `display: contents` children of flex containers positioned out of flow (`VISUALLY_HIDDEN_STYLE` / `position: absolute`) so they do not shift siblings by the flex `gap`. Write animated viewport `ResizeObserver` dimensions directly to DOM CSS custom properties instead of a reactive `Signal`, and track exiting panels synchronously (`CopyValue` + tick) to avoid destroy-then-remount thrash.
 
 ## Motion and browser code
