@@ -242,6 +242,31 @@ describe("Phase 9.2 gallery regressions", () => {
     });
   }
 
+  test("tabs: arrow navigation follows live order and skips nested tablists", async (t) => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    t.after(() => page.close());
+    await page.goto(`${galleryServer.origin}/?only=tabs`);
+    const list = page.getByRole("tablist", { name: "Default views" });
+    const overview = list.getByRole("tab", { name: "Overview" });
+    const activity = list.getByRole("tab", { name: "Activity" });
+    const settings = list.getByRole("tab", { name: "Settings" });
+    await activity.evaluate(tab => tab.insertAdjacentHTML("beforebegin", `
+      <div><div role="tablist" data-slot="tabs-list">
+        <button role="tab" data-slot="tabs-trigger">Nested</button>
+      </div></div>`));
+    await overview.press("ArrowRight");
+    assert.ok(await activity.evaluate(tab => tab === document.activeElement));
+    assert.equal(await activity.getAttribute("aria-selected"), "true");
+    await list.evaluate(root => {
+      const [, activity, settings] = root.querySelectorAll(':scope > [role="tab"]');
+      activity.before(settings);
+    });
+    await overview.press("ArrowRight");
+    assert.ok(await settings.evaluate(tab => tab === document.activeElement));
+    assert.equal(await settings.getAttribute("aria-selected"), "true");
+    assert.equal(await overview.getAttribute("aria-selected"), "false");
+  });
+
   test("toggle-group: roving focus can be enabled and disabled after mount", async (t) => {
     const page = await browser.newPage();
     t.after(() => page.close());

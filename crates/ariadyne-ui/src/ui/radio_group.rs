@@ -13,6 +13,7 @@
 
 pub use super::button::ControlRadius;
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
+use super::roving::{Axis, Group};
 use super::selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles};
 pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
 use super::{Direction, resolve_direction, use_direction};
@@ -99,95 +100,11 @@ struct RadioGroupContext {
     focusable_count: Signal<usize>,
 }
 
-/// Computes the next enabled radio index for a keyboard navigation event.
-#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-fn next_radio_index(
-    current: usize,
-    enabled: &[bool],
-    key: &str,
-    orientation: Option<RadioGroupOrientation>,
-    dir: Direction,
-    roving_loop: bool,
-) -> Option<usize> {
-    if enabled.is_empty() {
-        return None;
-    }
-    let horizontal_ok = orientation != Some(RadioGroupOrientation::Vertical);
-    let vertical_ok = orientation != Some(RadioGroupOrientation::Horizontal);
-    let rtl = dir == Direction::Rtl;
-    let step: isize = match key {
-        "Home" => return enabled.iter().position(|&is_on| is_on),
-        "End" => return enabled.iter().rposition(|&is_on| is_on),
-        "ArrowDown" if vertical_ok => 1,
-        "ArrowUp" if vertical_ok => -1,
-        "ArrowRight" if horizontal_ok => {
-            if rtl {
-                -1
-            } else {
-                1
-            }
-        }
-        "ArrowLeft" if horizontal_ok => {
-            if rtl {
-                1
-            } else {
-                -1
-            }
-        }
-        _ => return None,
-    };
-    let len = enabled.len() as isize;
-    let mut idx = current as isize + step;
-    for _ in 0..enabled.len() {
-        if idx < 0 || idx >= len {
-            if !roving_loop {
-                return None;
-            }
-            idx = idx.rem_euclid(len);
-        }
-        if enabled[idx as usize] {
-            return Some(idx as usize);
-        }
-        idx += step;
-    }
-    None
-}
-
-fn owned_radios(root: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(list) = root.query_selector_all(r#"[role="radio"]"#) else {
-        return Vec::new();
-    };
-    let mut radios = Vec::with_capacity(list.length() as usize);
-    for idx in 0..list.length() {
-        let Some(node) = list.item(idx) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(r#"[data-slot="radio-group"]"#)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(root)));
-        if owned {
-            radios.push(el);
-        }
-    }
-    radios
-}
-
-fn is_radio_disabled(el: &HtmlElement) -> bool {
-    el.has_attribute("disabled") || el.has_attribute("data-disabled")
-}
-
-fn key_name(key: &Key) -> Option<&'static str> {
-    match key {
-        Key::Home => Some("Home"),
-        Key::End => Some("End"),
-        Key::ArrowUp => Some("ArrowUp"),
-        Key::ArrowDown => Some("ArrowDown"),
-        Key::ArrowLeft => Some("ArrowLeft"),
-        Key::ArrowRight => Some("ArrowRight"),
-        _ => None,
+fn navigation_axis(orientation: Option<RadioGroupOrientation>) -> Axis {
+    match orientation {
+        Some(RadioGroupOrientation::Horizontal) => Axis::Horizontal,
+        Some(RadioGroupOrientation::Vertical) => Axis::Vertical,
+        None => Axis::Both,
     }
 }
 
@@ -347,10 +264,7 @@ pub fn RadioGroup(
             if !is_self || click_focus || *tabbing_back_out.peek() {
                 return;
             }
-            let radios: Vec<HtmlElement> = owned_radios(&focus_root)
-                .into_iter()
-                .filter(|r| !is_radio_disabled(r))
-                .collect();
+            let radios = Group::Radio.enabled(&focus_root);
             let active = radios
                 .iter()
                 .find(|r| r.get_attribute("data-state").as_deref() == Some("checked"));
@@ -617,9 +531,6 @@ pub fn RadioGroupItem(
             if mods.alt() || mods.ctrl() || mods.meta() || mods.shift() {
                 return;
             }
-            let Some(kname) = key_name(&key) else {
-                return;
-            };
             if !BROWSER {
                 return;
             }
@@ -627,28 +538,22 @@ pub fn RadioGroupItem(
             else {
                 return;
             };
-            let radios = owned_radios(&root);
-            let Some(current) = radios.iter().position(|el| el.is_same_node(Some(&self_el))) else {
-                return;
-            };
-            let enabled: Vec<bool> = radios.iter().map(|el| !is_radio_disabled(el)).collect();
-            let Some(next_idx) = next_radio_index(
-                current,
-                &enabled,
-                kname,
-                *ctx.orientation.peek(),
+            let Some(target) = Group::Radio.target(
+                &root,
+                &self_el,
+                &key,
+                navigation_axis(*ctx.orientation.peek()),
                 *ctx.dir.peek(),
                 *ctx.roving_loop.peek(),
             ) else {
                 return;
             };
             event.prevent_default();
-            let target = &radios[next_idx];
             if let Some((next_id, _)) = ctx
                 .item_els
                 .peek()
                 .iter()
-                .find(|(_, el)| el.is_same_node(Some(target)))
+                .find(|(_, el)| el.is_same_node(Some(&target)))
             {
                 ctx.current_tab_stop.set(Some(*next_id));
             }
@@ -778,19 +683,40 @@ mod tests {
     fn arrow_navigation_skips_disabled_and_loops() {
         let enabled = [true, false, true];
         assert_eq!(
-            next_radio_index(0, &enabled, "ArrowDown", None, Direction::Ltr, true),
+            Group::Radio.next_index(
+                0,
+                &enabled,
+                Key::ArrowDown,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             Some(2)
         );
         assert_eq!(
-            next_radio_index(2, &enabled, "ArrowDown", None, Direction::Ltr, true),
+            Group::Radio.next_index(
+                2,
+                &enabled,
+                Key::ArrowDown,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             Some(0)
         );
         assert_eq!(
-            next_radio_index(2, &enabled, "ArrowDown", None, Direction::Ltr, false),
+            Group::Radio.next_index(
+                2,
+                &enabled,
+                Key::ArrowDown,
+                Axis::Both,
+                Direction::Ltr,
+                false
+            ),
             None
         );
         assert_eq!(
-            next_radio_index(0, &enabled, "ArrowUp", None, Direction::Ltr, true),
+            Group::Radio.next_index(0, &enabled, Key::ArrowUp, Axis::Both, Direction::Ltr, true),
             Some(2)
         );
     }
@@ -799,44 +725,44 @@ mod tests {
     fn orientation_and_rtl_govern_arrow_axes() {
         let enabled = [true, true, true];
         assert_eq!(
-            next_radio_index(
+            Group::Radio.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                Some(RadioGroupOrientation::Vertical),
+                Key::ArrowRight,
+                Axis::Vertical,
                 Direction::Ltr,
                 true,
             ),
             None
         );
         assert_eq!(
-            next_radio_index(
+            Group::Radio.next_index(
                 0,
                 &enabled,
-                "ArrowDown",
-                Some(RadioGroupOrientation::Horizontal),
+                Key::ArrowDown,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true,
             ),
             None
         );
         assert_eq!(
-            next_radio_index(
+            Group::Radio.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                Some(RadioGroupOrientation::Horizontal),
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Rtl,
                 true,
             ),
             Some(2)
         );
         assert_eq!(
-            next_radio_index(
+            Group::Radio.next_index(
                 0,
                 &enabled,
-                "ArrowLeft",
-                Some(RadioGroupOrientation::Horizontal),
+                Key::ArrowLeft,
+                Axis::Horizontal,
                 Direction::Rtl,
                 true,
             ),
@@ -845,18 +771,35 @@ mod tests {
     }
 
     #[test]
+    fn page_keys_do_not_move_radio_focus() {
+        for key in [Key::PageUp, Key::PageDown] {
+            assert_eq!(
+                Group::Radio.next_index(0, &[true, true], key, Axis::Both, Direction::Ltr, true),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn home_and_end_pick_extreme_enabled_items() {
         let enabled = [false, true, true, false];
         assert_eq!(
-            next_radio_index(2, &enabled, "Home", None, Direction::Ltr, false),
+            Group::Radio.next_index(2, &enabled, Key::Home, Axis::Both, Direction::Ltr, false),
             Some(1)
         );
         assert_eq!(
-            next_radio_index(1, &enabled, "End", None, Direction::Ltr, false),
+            Group::Radio.next_index(1, &enabled, Key::End, Axis::Both, Direction::Ltr, false),
             Some(2)
         );
         assert_eq!(
-            next_radio_index(0, &[false, false], "Home", None, Direction::Ltr, true),
+            Group::Radio.next_index(
+                0,
+                &[false, false],
+                Key::Home,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             None
         );
     }

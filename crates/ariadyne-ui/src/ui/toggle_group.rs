@@ -16,6 +16,7 @@
 //! selection uses `values` / `default_values` / `on_values_change`.
 
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
+use super::roving::{Axis, Group};
 pub use super::toggle::ToggleVariant;
 use super::{Direction, resolve_direction, use_direction};
 use crate::{
@@ -85,103 +86,17 @@ fn has_seg_class(attributes: &[Attribute]) -> bool {
     })
 }
 
-/// Computes the next focusable item index for a roving-focus keyboard event.
-#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-fn next_item_index(
-    current: usize,
-    enabled: &[bool],
-    key: &str,
-    orientation: Option<ToggleGroupOrientation>,
-    dir: Direction,
-    roving_loop: bool,
-) -> Option<usize> {
-    if enabled.is_empty() {
-        return None;
+fn navigation_axis(orientation: Option<ToggleGroupOrientation>) -> Axis {
+    match orientation {
+        Some(ToggleGroupOrientation::Horizontal) => Axis::Horizontal,
+        Some(ToggleGroupOrientation::Vertical) => Axis::Vertical,
+        None => Axis::Both,
     }
-    let horizontal_ok = orientation != Some(ToggleGroupOrientation::Vertical);
-    let vertical_ok = orientation != Some(ToggleGroupOrientation::Horizontal);
-    let rtl = dir == Direction::Rtl;
-    let step: isize = match key {
-        "Home" | "PageUp" => return enabled.iter().position(|&on| on),
-        "End" | "PageDown" => return enabled.iter().rposition(|&on| on),
-        "ArrowDown" if vertical_ok => 1,
-        "ArrowUp" if vertical_ok => -1,
-        "ArrowRight" if horizontal_ok => {
-            if rtl {
-                -1
-            } else {
-                1
-            }
-        }
-        "ArrowLeft" if horizontal_ok => {
-            if rtl {
-                1
-            } else {
-                -1
-            }
-        }
-        _ => return None,
-    };
-    let len = enabled.len() as isize;
-    let mut idx = current as isize + step;
-    for _ in 0..enabled.len() {
-        if idx < 0 || idx >= len {
-            if !roving_loop {
-                return None;
-            }
-            idx = idx.rem_euclid(len);
-        }
-        if enabled[idx as usize] {
-            return Some(idx as usize);
-        }
-        idx += step;
-    }
-    None
-}
-
-fn owned_items(root: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(list) = root.query_selector_all(r#"[data-slot="toggle-group-item"]"#) else {
-        return Vec::new();
-    };
-    let mut items = Vec::with_capacity(list.length() as usize);
-    for idx in 0..list.length() {
-        let Some(node) = list.item(idx) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(r#"[data-slot="toggle-group"]"#)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(root)));
-        if owned {
-            items.push(el);
-        }
-    }
-    items
-}
-
-fn is_item_disabled(el: &HtmlElement) -> bool {
-    el.has_attribute("disabled") || el.has_attribute("data-disabled")
 }
 
 fn is_item_active(el: &HtmlElement) -> bool {
     el.get_attribute("aria-pressed").as_deref() == Some("true")
         || el.get_attribute("aria-checked").as_deref() == Some("true")
-}
-
-fn key_name(key: &Key) -> Option<&'static str> {
-    match key {
-        Key::Home => Some("Home"),
-        Key::End => Some("End"),
-        Key::PageUp => Some("PageUp"),
-        Key::PageDown => Some("PageDown"),
-        Key::ArrowUp => Some("ArrowUp"),
-        Key::ArrowDown => Some("ArrowDown"),
-        Key::ArrowLeft => Some("ArrowLeft"),
-        Key::ArrowRight => Some("ArrowRight"),
-        _ => None,
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -342,10 +257,7 @@ pub fn ToggleGroup(
             if !*roving_focus_sig.peek() || !is_self || click_focus || *tabbing_back_out.peek() {
                 return;
             }
-            let items: Vec<HtmlElement> = owned_items(&focus_root)
-                .into_iter()
-                .filter(|item| !is_item_disabled(item))
-                .collect();
+            let items = Group::Toggle.enabled(&focus_root);
             let active = items.iter().find(|item| is_item_active(item));
             let tab_stop = current_tab_stop.peek().and_then(|stop| {
                 let els = item_els.peek();
@@ -616,9 +528,6 @@ pub fn ToggleGroupItem(
             if mods.alt() || mods.ctrl() || mods.meta() || mods.shift() {
                 return;
             }
-            let Some(kname) = key_name(&key) else {
-                return;
-            };
             if !BROWSER {
                 return;
             }
@@ -626,28 +535,22 @@ pub fn ToggleGroupItem(
             else {
                 return;
             };
-            let items = owned_items(&root);
-            let Some(current) = items.iter().position(|el| el.is_same_node(Some(&self_el))) else {
-                return;
-            };
-            let enabled: Vec<bool> = items.iter().map(|el| !is_item_disabled(el)).collect();
-            let Some(next_idx) = next_item_index(
-                current,
-                &enabled,
-                kname,
-                *ctx.orientation.peek(),
+            let Some(target) = Group::Toggle.target(
+                &root,
+                &self_el,
+                &key,
+                navigation_axis(*ctx.orientation.peek()),
                 *ctx.dir.peek(),
                 *ctx.roving_loop.peek(),
             ) else {
                 return;
             };
             event.prevent_default();
-            let target = &items[next_idx];
             if let Some((next_id, _)) = ctx
                 .item_els
                 .peek()
                 .iter()
-                .find(|(_, el)| el.is_same_node(Some(target)))
+                .find(|(_, el)| el.is_same_node(Some(&target)))
             {
                 ctx.current_tab_stop.set(Some(*next_id));
             }
@@ -685,79 +588,114 @@ mod tests {
         let enabled = [true, false, true, true];
 
         assert_eq!(
-            next_item_index(0, &enabled, "ArrowRight", None, Direction::Ltr, true),
+            Group::Toggle.next_index(
+                0,
+                &enabled,
+                Key::ArrowRight,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             Some(2)
         );
         assert_eq!(
-            next_item_index(0, &enabled, "ArrowLeft", None, Direction::Ltr, true),
+            Group::Toggle.next_index(
+                0,
+                &enabled,
+                Key::ArrowLeft,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             Some(3)
         );
         assert_eq!(
-            next_item_index(0, &enabled, "ArrowLeft", None, Direction::Ltr, false),
+            Group::Toggle.next_index(
+                0,
+                &enabled,
+                Key::ArrowLeft,
+                Axis::Both,
+                Direction::Ltr,
+                false
+            ),
             None
         );
         assert_eq!(
-            next_item_index(
+            Group::Toggle.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                Some(ToggleGroupOrientation::Horizontal),
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Rtl,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_item_index(
+            Group::Toggle.next_index(
                 0,
                 &enabled,
-                "ArrowDown",
-                Some(ToggleGroupOrientation::Horizontal),
+                Key::ArrowDown,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true
             ),
             None
         );
         assert_eq!(
-            next_item_index(
+            Group::Toggle.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                Some(ToggleGroupOrientation::Vertical),
+                Key::ArrowRight,
+                Axis::Vertical,
                 Direction::Ltr,
                 true
             ),
             None
         );
         assert_eq!(
-            next_item_index(
+            Group::Toggle.next_index(
                 2,
                 &enabled,
-                "ArrowDown",
-                Some(ToggleGroupOrientation::Vertical),
+                Key::ArrowDown,
+                Axis::Vertical,
                 Direction::Ltr,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_item_index(3, &enabled, "Home", None, Direction::Ltr, false),
+            Group::Toggle.next_index(3, &enabled, Key::Home, Axis::Both, Direction::Ltr, false),
             Some(0)
         );
         assert_eq!(
-            next_item_index(3, &enabled, "PageUp", None, Direction::Ltr, false),
+            Group::Toggle.next_index(3, &enabled, Key::PageUp, Axis::Both, Direction::Ltr, false),
             Some(0)
         );
         assert_eq!(
-            next_item_index(0, &enabled, "End", None, Direction::Ltr, false),
+            Group::Toggle.next_index(0, &enabled, Key::End, Axis::Both, Direction::Ltr, false),
             Some(3)
         );
         assert_eq!(
-            next_item_index(0, &enabled, "PageDown", None, Direction::Ltr, false),
+            Group::Toggle.next_index(
+                0,
+                &enabled,
+                Key::PageDown,
+                Axis::Both,
+                Direction::Ltr,
+                false
+            ),
             Some(3)
         );
         assert_eq!(
-            next_item_index(0, &[false, false], "ArrowRight", None, Direction::Ltr, true),
+            Group::Toggle.next_index(
+                0,
+                &[false, false],
+                Key::ArrowRight,
+                Axis::Both,
+                Direction::Ltr,
+                true
+            ),
             None
         );
     }

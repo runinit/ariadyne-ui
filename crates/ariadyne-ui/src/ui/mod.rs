@@ -309,6 +309,8 @@ mod resizable;
 #[cfg(feature = "effects")]
 mod ripple_distortion;
 #[cfg(feature = "primitives")]
+mod roving;
+#[cfg(feature = "primitives")]
 mod scroll_area;
 #[cfg(feature = "effects")]
 mod scroll_expand;

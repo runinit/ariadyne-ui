@@ -13,7 +13,11 @@
 //! prop on every trigger and panel. Upstream Radix's `loop` prop on `TabsList` is named
 //! `roving_loop` to match `dioxus_primitives::tabs` and avoid the Rust keyword.
 
-use super::{Direction, resolve_direction, use_direction};
+use super::{
+    Direction, resolve_direction,
+    roving::{Axis, Group},
+    use_direction,
+};
 use super::{
     event_helpers::{is_key_default_prevented, is_mouse_default_prevented, is_self_key_event},
     presence::{MotionPresence, MotionSurface, PresencePreset},
@@ -154,97 +158,10 @@ fn resolve_tabs_orientation(
     }
 }
 
-/// Computes the next enabled tab index for a keyboard navigation event.
-#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-fn next_tab_index(
-    current: usize,
-    enabled: &[bool],
-    key: &str,
-    orientation: TabsOrientation,
-    dir: Direction,
-    roving_loop: bool,
-) -> Option<usize> {
-    if enabled.is_empty() {
-        return None;
-    }
-    let rtl = dir == Direction::Rtl;
-    let step: isize = match key {
-        "Home" | "PageUp" => return enabled.iter().position(|&on| on),
-        "End" | "PageDown" => return enabled.iter().rposition(|&on| on),
-        "ArrowDown" if orientation == TabsOrientation::Vertical => 1,
-        "ArrowUp" if orientation == TabsOrientation::Vertical => -1,
-        "ArrowRight" if orientation == TabsOrientation::Horizontal => {
-            if rtl {
-                -1
-            } else {
-                1
-            }
-        }
-        "ArrowLeft" if orientation == TabsOrientation::Horizontal => {
-            if rtl {
-                1
-            } else {
-                -1
-            }
-        }
-        _ => return None,
-    };
-    let len = enabled.len() as isize;
-    let mut idx = current as isize + step;
-    for _ in 0..enabled.len() {
-        if idx < 0 || idx >= len {
-            if !roving_loop {
-                return None;
-            }
-            idx = idx.rem_euclid(len);
-        }
-        if enabled[idx as usize] {
-            return Some(idx as usize);
-        }
-        idx += step;
-    }
-    None
-}
-
-fn owned_triggers(list: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(nodes) = list.query_selector_all(r#"[data-slot="tabs-trigger"]"#) else {
-        return Vec::new();
-    };
-    let mut triggers = Vec::with_capacity(nodes.length() as usize);
-    for idx in 0..nodes.length() {
-        let Some(node) = nodes.item(idx) else {
-            continue;
-        };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(r#"[data-slot="tabs-list"]"#)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(list)));
-        if owned {
-            triggers.push(el);
-        }
-    }
-    triggers
-}
-
-fn is_trigger_disabled(el: &HtmlElement) -> bool {
-    el.has_attribute("disabled") || el.has_attribute("data-disabled")
-}
-
-fn key_name(key: &Key) -> Option<&'static str> {
-    match key {
-        Key::Home => Some("Home"),
-        Key::End => Some("End"),
-        Key::PageUp => Some("PageUp"),
-        Key::PageDown => Some("PageDown"),
-        Key::ArrowUp => Some("ArrowUp"),
-        Key::ArrowDown => Some("ArrowDown"),
-        Key::ArrowLeft => Some("ArrowLeft"),
-        Key::ArrowRight => Some("ArrowRight"),
-        _ => None,
+fn navigation_axis(orientation: TabsOrientation) -> Axis {
+    match orientation {
+        TabsOrientation::Horizontal => Axis::Horizontal,
+        TabsOrientation::Vertical => Axis::Vertical,
     }
 }
 
@@ -432,10 +349,7 @@ pub fn TabsList(
             if !is_self || click_focus || *tabbing_back_out.peek() {
                 return;
             }
-            let triggers: Vec<HtmlElement> = owned_triggers(&focus_root)
-                .into_iter()
-                .filter(|t| !is_trigger_disabled(t))
-                .collect();
+            let triggers = Group::Tabs.enabled(&focus_root);
             let active = triggers
                 .iter()
                 .find(|t| t.get_attribute("aria-selected").as_deref() == Some("true"));
@@ -692,9 +606,6 @@ pub fn TabsTrigger(
                 ctx.set_value.call(key_value.clone());
                 return;
             }
-            let Some(name) = key_name(&key) else {
-                return;
-            };
             if event.modifiers().intersects(
                 Modifiers::ALT | Modifiers::CONTROL | Modifiers::META | Modifiers::SHIFT,
             ) {
@@ -705,26 +616,16 @@ pub fn TabsTrigger(
             let (Some(list), Some(self_el)) = (list_guard.as_ref(), self_guard.as_ref()) else {
                 return;
             };
-            let triggers = owned_triggers(list);
-            let Some(current) = triggers
-                .iter()
-                .position(|el| el.is_same_node(Some(self_el)))
-            else {
-                return;
-            };
-            let enabled: Vec<bool> = triggers.iter().map(|el| !is_trigger_disabled(el)).collect();
-            if let Some(target_idx) = next_tab_index(
-                current,
-                &enabled,
-                name,
-                *ctx.orientation.peek(),
+            if let Some(target) = Group::Tabs.target(
+                list,
+                self_el,
+                &key,
+                navigation_axis(*ctx.orientation.peek()),
                 *ctx.dir.peek(),
                 list_ctx.roving_loop,
             ) {
                 event.prevent_default();
-                if let Some(target) = triggers.get(target_idx) {
-                    let _ = target.focus();
-                }
+                let _ = target.focus();
             }
         },
     });
@@ -837,66 +738,66 @@ mod tests {
     fn horizontal_navigation_skips_disabled_and_loops() {
         let enabled = [true, false, true, true];
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                TabsOrientation::Horizontal,
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true
             ),
             Some(2)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 3,
                 &enabled,
-                "ArrowRight",
-                TabsOrientation::Horizontal,
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true
             ),
             Some(0)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 3,
                 &enabled,
-                "ArrowRight",
-                TabsOrientation::Horizontal,
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Ltr,
                 false
             ),
             None
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 0,
                 &enabled,
-                "ArrowLeft",
-                TabsOrientation::Horizontal,
+                Key::ArrowLeft,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 0,
                 &enabled,
-                "ArrowRight",
-                TabsOrientation::Horizontal,
+                Key::ArrowRight,
+                Axis::Horizontal,
                 Direction::Rtl,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 0,
                 &enabled,
-                "ArrowLeft",
-                TabsOrientation::Horizontal,
+                Key::ArrowLeft,
+                Axis::Horizontal,
                 Direction::Rtl,
                 true
             ),
@@ -908,69 +809,62 @@ mod tests {
     fn vertical_navigation_and_home_end_ignore_other_axis() {
         let enabled = [false, true, false, true, false];
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 1,
                 &enabled,
-                "ArrowDown",
-                TabsOrientation::Vertical,
+                Key::ArrowDown,
+                Axis::Vertical,
                 Direction::Ltr,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 1,
                 &enabled,
-                "ArrowUp",
-                TabsOrientation::Vertical,
+                Key::ArrowUp,
+                Axis::Vertical,
                 Direction::Ltr,
                 true
             ),
             Some(3)
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 1,
                 &enabled,
-                "ArrowRight",
-                TabsOrientation::Vertical,
+                Key::ArrowRight,
+                Axis::Vertical,
                 Direction::Ltr,
                 true
             ),
             None
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 1,
                 &enabled,
-                "ArrowDown",
-                TabsOrientation::Horizontal,
+                Key::ArrowDown,
+                Axis::Horizontal,
                 Direction::Ltr,
                 true
             ),
             None
         );
         assert_eq!(
-            next_tab_index(
+            Group::Tabs.next_index(
                 3,
                 &enabled,
-                "Home",
-                TabsOrientation::Horizontal,
+                Key::Home,
+                Axis::Horizontal,
                 Direction::Ltr,
                 false
             ),
             Some(1)
         );
         assert_eq!(
-            next_tab_index(
-                1,
-                &enabled,
-                "End",
-                TabsOrientation::Vertical,
-                Direction::Ltr,
-                false
-            ),
+            Group::Tabs.next_index(1, &enabled, Key::End, Axis::Vertical, Direction::Ltr, false),
             Some(3)
         );
     }
