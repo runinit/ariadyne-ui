@@ -295,6 +295,23 @@ test("static file resolver blocks traversal, malformed encoding, and directory E
   });
 });
 
+test("CSS bundling preserves reduced-motion rules with component-specific behavior", () => {
+  execFileSync("python3", ["-B", "-c", `
+import pathlib, tempfile
+from tools import css
+
+with tempfile.TemporaryDirectory() as tmp:
+    for stem in ("dropdown-menu", "calendar", "multi-select"):
+        path = pathlib.Path(tmp) / (stem + ".css")
+        original = (css.STYLES / path.name).read_text()
+        path.write_text(original)
+        assert css.sidecar_css(path).count("prefers-reduced-motion") == original.count("prefers-reduced-motion") - 1, stem
+        changed = original.replace("animation-duration:", "animation-delay:")
+        path.write_text(changed)
+        assert css.sidecar_css(path) == changed, stem
+`], { cwd: realRepoRoot });
+});
+
 test("check_inline_size_containers inspects rules nested inside @scope", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ariadyne-css-scope-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

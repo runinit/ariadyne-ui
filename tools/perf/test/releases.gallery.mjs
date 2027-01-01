@@ -68,6 +68,33 @@ gallery("border-beam", async (page) => {
   await page.locator('[data-part="beam"]').waitFor({ state: "detached", timeout: 3000 });
 });
 
+gallery("calendar", async (page) => {
+  const calendar = page.locator('[data-slot="calendar"]').first();
+  await calendar.evaluate(el => {
+    const child = document.createElement("span");
+    child.id = "custom-date";
+    el.append(child);
+  });
+  await page.addStyleTag({ content: `
+    @layer cojeev-states {
+      #custom-date, #custom-date::before, #custom-date::after {
+        animation-duration: 2s; animation-iteration-count: 3;
+        transition-duration: 1s; scroll-behavior: smooth;
+      }
+    }
+  ` });
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion });
+    const actual = await page.locator("#custom-date").evaluate(el =>
+      [null, "::before", "::after"].map(pseudo => {
+        const style = getComputedStyle(el, pseudo);
+        return [style.animationDuration, style.animationIterationCount, style.transitionDuration, style.scrollBehavior];
+      }));
+    const expected = reducedMotion === "reduce" ? ["0s", "1", "0s", "auto"] : ["2s", "3", "1s", "smooth"];
+    for (const values of actual) assert.deepEqual(values, expected);
+  }
+}, "Reduced motion covers custom Calendar children and both pseudo-elements");
+
 gallery("code-comparison", async (page) => {
   const buttons = page.getByRole("button", { name: "Changes only" });
   await buttons.first().waitFor();

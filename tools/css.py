@@ -222,8 +222,37 @@ def scope_dark_selectors(text):
     return scope_block(text)
 
 
+def sidecar_css(path):
+    # base.css in full and primitives already resets every element and both pseudos
+    # in the final accessibility layer. Only omit exact copies of the upstream rules.
+    slot = path.stem
+    if slot == "calendar":
+        reset = ('@media(prefers-reduced-motion:reduce) { [data-slot="calendar"] *, '
+                 '[data-slot="calendar"] *::before, [data-slot="calendar"] *::after '
+                 '{ animation-duration:0s; transition-duration:0s; } }')
+    elif slot == "multi-select":
+        reset = ('@media (prefers-reduced-motion:reduce) { .v-multi-select *, .v-multi-select__popover * '
+                 '{ transition-duration:0s; animation-duration:0s; } }')
+    else:
+        reset = f"""@media (prefers-reduced-motion: reduce) {{
+  [data-slot="{slot}"],
+  [data-slot^="{slot}-"],
+  [data-slot="{slot}"]::before,
+  [data-slot="{slot}"]::after,
+  [data-slot^="{slot}-"]::before,
+  [data-slot^="{slot}-"]::after {{
+    animation-duration: 0s;
+    animation-iteration-count: 1;
+    transition-duration: 0s;
+    scroll-behavior: auto;
+  }}
+}}"""
+    return path.read_text().replace(reset + "\n", "")
+
+
 def layer(name, files):
-    body = "".join(f.read_text().rstrip() + "\n" for f in files if f.exists())
+    read = sidecar_css if name == "cojeev-states" else pathlib.Path.read_text
+    body = "".join(read(f).rstrip() + "\n" for f in files if f.exists())
     return f"@layer {name} {{\n{scope_dark_selectors(body)}}}\n"
 
 

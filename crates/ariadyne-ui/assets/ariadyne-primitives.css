@@ -4276,16 +4276,6 @@ div[data-slot="field-group"] {
     opacity: 0;
     transform: translateY(-4px);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="accordion"], [data-slot^="accordion-"], [data-slot="accordion"]::before, [data-slot="accordion"]::after, [data-slot^="accordion-"]::before, [data-slot^="accordion-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Radix's heading keeps native summary geometry without adding a layout box. */
 [data-slot="accordion-item"] > h3 > [data-slot="accordion-trigger"], [data-slot="accordion-item"] > h3 > [data-slot="accordion-trigger"] {
@@ -6459,11 +6449,7 @@ div[data-slot="field-group"] {
   [data-slot="calendar-day"] { width: 100%; max-width: 36px; min-width: 0; height: 38px; font-size: var(--fs-small); }
 }
 
-}
-@media(prefers-reduced-motion:reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="calendar"] *, [data-slot="calendar"] *::before, [data-slot="calendar"] *::after { animation-duration:0s; transition-duration:0s; }
-}
- }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* DayPicker owns retained month snapshots; shared timing keeps both sides finite. */
 .v-cal [data-animated-weeks] { display:grid; grid-column:1 / -1; grid-template-columns:inherit; gap:inherit; align-items:inherit; justify-items:inherit; }
 .v-cal .v-cal__caption-enter { animation:v-cal-caption-in var(--v-calendar-duration) var(--v-calendar-ease) both; }
@@ -7093,18 +7079,7 @@ div[data-slot="field-group"] {
   background: var(--card);
   border-radius: var(--r-md);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="collapsible"], [data-slot^="collapsible-"], [data-slot="collapsible"]::before, [data-slot="collapsible"]::after, [data-slot^="collapsible-"]::before, [data-slot^="collapsible-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="collapsible-content"][data-state="open"] {
   animation: none;
 }
@@ -8093,18 +8068,7 @@ div[data-slot="field-group"] {
 [data-slot="input-otp-slot"] {
   border-color: var(--v-edge);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="input-otp"], [data-slot^="input-otp-"], [data-slot="input-otp"]::before, [data-slot="input-otp"]::after, [data-slot^="input-otp-"]::before, [data-slot^="input-otp-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="input-otp-group"] {
   flex: 0 1 auto;
   min-width: 0;
@@ -9599,17 +9563,7 @@ div[data-slot="field-group"] {
   background: var(--v-beige);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="resizable"], [data-slot^="resizable-"], [data-slot="resizable"]::before, [data-slot="resizable"]::after, [data-slot^="resizable-"]::before, [data-slot^="resizable-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="resizable-panel"] > .v-resizable__pane {
   display: grid;
   /* The panel owns scrolling; its composed content owns spacing. */
@@ -11082,18 +11036,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   .v-switchrow:where([data-slot="switch"], [data-slot^="switch-"]).-card {
   background: var(--v-beige);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="switch"], [data-slot^="switch-"], [data-slot="switch"]::before, [data-slot="switch"]::after, [data-slot^="switch-"]::before, [data-slot^="switch-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
 /* Preserve the source :has(input:disabled:checked) precedence over the dark base. */
 :scope[data-mode="dark"] .v-switch:where([data-slot="switch"])[data-disabled="true"][data-state="checked"] {
   background: color-mix(in oklab, var(--v-pink) 40%, var(--v-disabled-face));
@@ -11829,19 +11772,8 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   .v-tab[data-ink="dark"][aria-pressed="true"] {
   color: var(--v-on-accent);
 }
-}
 
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="tabs"], [data-slot^="tabs-"], [data-slot="tabs"]::before, [data-slot="tabs"]::after, [data-slot^="tabs-"]::before, [data-slot^="tabs-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Retained panels share one position: exit paint never creates another row.
    Explicit forceMount remains entirely under the caller's visibility control. */
 .v-tabs-root > [data-tabs-managed] {
@@ -12631,17 +12563,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   background: var(--v-beige);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="toggle-group"], [data-slot^="toggle-group-"], [data-slot="toggle-group"]::before, [data-slot="toggle-group"]::after, [data-slot^="toggle-group-"]::before, [data-slot^="toggle-group-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Authored circle selection precedence (components-2.css:1359). */
 .v-toggle:where([data-slot="toggle-group"],[data-slot^="toggle-group-"]).-circle:is([aria-pressed="true"],[aria-checked="true"]):not(:disabled):not([data-glide-active]) {
   background: var(--v-ink);

@@ -6618,16 +6618,6 @@ div[data-slot="field-group"] {
     opacity: 0;
     transform: translateY(-4px);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="accordion"], [data-slot^="accordion-"], [data-slot="accordion"]::before, [data-slot="accordion"]::after, [data-slot^="accordion-"]::before, [data-slot^="accordion-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Radix's heading keeps native summary geometry without adding a layout box. */
 [data-slot="accordion-item"] > h3 > [data-slot="accordion-trigger"], [data-slot="accordion-item"] > h3 > [data-slot="accordion-trigger"] {
@@ -7138,16 +7128,6 @@ div[data-slot="field-group"] {
     opacity: 0;
     transform: translateY(10px) scale(0.985);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="alert-dialog"], [data-slot^="alert-dialog-"], [data-slot="alert-dialog"]::before, [data-slot="alert-dialog"]::after, [data-slot^="alert-dialog-"]::before, [data-slot^="alert-dialog-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* A long dialog stays inside the screen; its actions remain reachable. */
 [data-slot="alert-dialog-content"] { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; min-width:0; grid-template-columns:minmax(0,1fr); }
@@ -9280,11 +9260,7 @@ div[data-slot="field-group"] {
   [data-slot="calendar-day"] { width: 100%; max-width: 36px; min-width: 0; height: 38px; font-size: var(--fs-small); }
 }
 
-}
-@media(prefers-reduced-motion:reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="calendar"] *, [data-slot="calendar"] *::before, [data-slot="calendar"] *::after { animation-duration:0s; transition-duration:0s; }
-}
- }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* DayPicker owns retained month snapshots; shared timing keeps both sides finite. */
 .v-cal [data-animated-weeks] { display:grid; grid-column:1 / -1; grid-template-columns:inherit; gap:inherit; align-items:inherit; justify-items:inherit; }
 .v-cal .v-cal__caption-enter { animation:v-cal-caption-in var(--v-calendar-duration) var(--v-calendar-ease) both; }
@@ -10874,18 +10850,7 @@ div[data-slot="field-group"] {
   background: var(--card);
   border-radius: var(--r-md);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="collapsible"], [data-slot^="collapsible-"], [data-slot="collapsible"]::before, [data-slot="collapsible"]::after, [data-slot^="collapsible-"]::before, [data-slot^="collapsible-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="collapsible-content"][data-state="open"] {
   animation: none;
 }
@@ -11316,17 +11281,7 @@ div[data-slot="field-group"] {
   background: var(--v-beige);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="combobox"], [data-slot^="combobox-"], [data-slot="combobox"]::before, [data-slot="combobox"]::after, [data-slot^="combobox-"]::before, [data-slot^="combobox-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="combobox-content"] {
   width: var(--radix-popover-trigger-width);
   max-width: calc(100vw - 24px);
@@ -11613,17 +11568,7 @@ div[data-slot="field-group"] {
   color: var(--v-text);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="command"], [data-slot^="command-"], [data-slot="command"]::before, [data-slot="command"]::after, [data-slot^="command-"]::before, [data-slot^="command-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="command-list"] [cmdk-group], [data-slot="command-list"] [cmdk-group-items] {
   display: contents;
 }
@@ -11742,18 +11687,7 @@ div[data-slot="field-group"] {
 .v-menu:where([data-slot="context-menu"], [data-slot^="context-menu-"]) {
   scrollbar-gutter: stable;
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="context-menu"], [data-slot^="context-menu-"], [data-slot="context-menu"]::before, [data-slot="context-menu"]::after, [data-slot^="context-menu-"]::before, [data-slot^="context-menu-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="context-menu-trigger"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -12124,17 +12058,7 @@ div[data-slot="field-group"] {
   color: var(--v-text);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="date-picker"], [data-slot^="date-picker-"], [data-slot="date-picker"]::before, [data-slot="date-picker"]::after, [data-slot^="date-picker-"]::before, [data-slot^="date-picker-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Disabled paint wins over variant, open, hover, and theme rules. */
 :scope [data-slot="date-picker-trigger"].v-select:disabled { background: var(--v-disabled-face); color: var(--v-disabled-ink); box-shadow: inset 0 0 0 1px var(--v-disabled-edge); }
 
@@ -12231,16 +12155,6 @@ div[data-slot="field-group"] {
     opacity: 0;
     transform: translateY(10px) scale(0.985);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="dialog"], [data-slot^="dialog-"], [data-slot="dialog"]::before, [data-slot="dialog"]::after, [data-slot^="dialog-"]::before, [data-slot^="dialog-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* A long dialog stays inside the screen; its actions remain reachable. */
 [data-slot="dialog-content"] {
@@ -12467,16 +12381,6 @@ div[data-slot="field-group"] {
   from {
     opacity: 0;
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="drawer"], [data-slot^="drawer-"], [data-slot="drawer"]::before, [data-slot="drawer"]::after, [data-slot^="drawer-"]::before, [data-slot^="drawer-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="drawer-content"] { max-height:calc(100dvh - var(--dock-h) - 32px); overflow-y:auto; overscroll-behavior:contain; display:grid; gap:var(--s-4); grid-template-columns:minmax(0,1fr); }
 [data-slot="drawer-description"] { color:var(--v-on-ink); opacity:.85; }
@@ -12566,18 +12470,7 @@ div[data-slot="field-group"] {
 .v-menu:where([data-slot="dropdown-menu"], [data-slot^="dropdown-menu-"]) {
   scrollbar-gutter: stable;
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="dropdown-menu"], [data-slot^="dropdown-menu-"], [data-slot="dropdown-menu"]::before, [data-slot="dropdown-menu"]::after, [data-slot^="dropdown-menu-"]::before, [data-slot^="dropdown-menu-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot^="dropdown-menu-"][data-inset] {
   padding-left: var(--s-8);
 }
@@ -12742,18 +12635,9 @@ div[data-slot="field-group"] {
   [data-slot="field"][data-layout="inline"] > :is([data-slot="field-label"],.v-input,.v-igroup,.v-textarea,[data-slot="field-description"]) { grid-column:auto; grid-row:auto; padding-top:0; }
 }
 
-}
-/* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="hover-card"], [data-slot^="hover-card-"], [data-slot="hover-card"]::before, [data-slot="hover-card"]::after, [data-slot^="hover-card-"]::before, [data-slot^="hover-card-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+/* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
+
 [data-slot="hover-card-content"], [data-slot="hover-card-sub-content"] {
   min-width: min(200px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
@@ -13531,18 +13415,7 @@ div[data-slot="field-group"] {
 [data-slot="input-otp-slot"] {
   border-color: var(--v-edge);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="input-otp"], [data-slot^="input-otp-"], [data-slot="input-otp"]::before, [data-slot="input-otp"]::after, [data-slot^="input-otp-"]::before, [data-slot^="input-otp-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="input-otp-group"] {
   flex: 0 1 auto;
   min-width: 0;
@@ -14223,18 +14096,7 @@ div[data-slot="field-group"] {
 .v-menu:where([data-slot="menubar"], [data-slot^="menubar-"]) {
   scrollbar-gutter: stable;
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="menubar"], [data-slot^="menubar-"], [data-slot="menubar"]::before, [data-slot="menubar"]::after, [data-slot^="menubar-"]::before, [data-slot^="menubar-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot^="menubar-"][data-inset] {
   padding-left: var(--s-8);
 }
@@ -14597,16 +14459,6 @@ div[data-slot="field-group"] {
     opacity: 1;
     transform: scale(1);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="navigation-menu"], [data-slot^="navigation-menu-"], [data-slot="navigation-menu"]::before, [data-slot="navigation-menu"]::after, [data-slot^="navigation-menu-"]::before, [data-slot^="navigation-menu-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="navigation-menu-list"] {
   display: grid;
@@ -15085,19 +14937,9 @@ div[data-slot="field-group"] {
 [dir="rtl"] .v-pager__track > span {
   transform-origin: right;
 }
-}
-
 /* Cojeev authored subparts, state precedence, and irreducible shapes; scoped to this registry item. */
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="popover"], [data-slot^="popover-"], [data-slot="popover"]::before, [data-slot="popover"]::after, [data-slot^="popover-"]::before, [data-slot^="popover-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
 
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+
 [data-slot="popover-content"], [data-slot="popover-sub-content"] {
  min-width:min(200px,calc(100vw - 24px)); max-width:calc(100vw - 24px);
  max-height:min(480px,var(--radix-popover-content-available-height,calc(100dvh - 32px)));
@@ -16618,17 +16460,7 @@ div[data-slot="field-group"] {
   background: var(--v-beige);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="resizable"], [data-slot^="resizable-"], [data-slot="resizable"]::before, [data-slot="resizable"]::after, [data-slot^="resizable-"]::before, [data-slot^="resizable-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="resizable-panel"] > .v-resizable__pane {
   display: grid;
   /* The panel owns scrolling; its composed content owns spacing. */
@@ -17195,17 +17027,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   background: color-mix(in oklab, var(--v-pink) 22%, var(--v-canvas));
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="select"], [data-slot^="select-"], [data-slot="select"]::before, [data-slot="select"]::after, [data-slot^="select-"]::before, [data-slot^="select-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="select-content"] {
   min-width: max(var(--radix-select-trigger-width, 0px), 220px);
   max-height: var(--radix-select-content-available-height);
@@ -17332,16 +17154,6 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   from {
     opacity: 0;
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="sheet"], [data-slot^="sheet-"], [data-slot="sheet"]::before, [data-slot="sheet"]::after, [data-slot^="sheet-"]::before, [data-slot^="sheet-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="sheet-content"] {
   max-height: calc(100dvh - 2 * var(--shell-inset));
@@ -18604,18 +18416,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   .v-switchrow:where([data-slot="switch"], [data-slot^="switch-"]).-card {
   background: var(--v-beige);
 }
-}
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="switch"], [data-slot^="switch-"], [data-slot="switch"]::before, [data-slot="switch"]::after, [data-slot^="switch-"]::before, [data-slot^="switch-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
 /* Preserve the source :has(input:disabled:checked) precedence over the dark base. */
 :scope[data-mode="dark"] .v-switch:where([data-slot="switch"])[data-disabled="true"][data-state="checked"] {
   background: color-mix(in oklab, var(--v-pink) 40%, var(--v-disabled-face));
@@ -19351,19 +19152,8 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   .v-tab[data-ink="dark"][aria-pressed="true"] {
   color: var(--v-on-accent);
 }
-}
 
 
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="tabs"], [data-slot^="tabs-"], [data-slot="tabs"]::before, [data-slot="tabs"]::after, [data-slot^="tabs-"]::before, [data-slot^="tabs-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Retained panels share one position: exit paint never creates another row.
    Explicit forceMount remains entirely under the caller's visibility control. */
 .v-tabs-root > [data-tabs-managed] {
@@ -19760,16 +19550,6 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
     opacity: 0;
     transform: translateY(8px);
   }
-}
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="toast"], [data-slot^="toast-"], [data-slot="toast"]::before, [data-slot="toast"]::after, [data-slot^="toast-"]::before, [data-slot^="toast-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
 }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="toast"][data-state="closed"] {
   animation: v-toast-out var(--t-element) var(--exit) forwards;
@@ -20385,17 +20165,7 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
   background: var(--v-beige);
 }
 }
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="toggle-group"], [data-slot^="toggle-group-"], [data-slot="toggle-group"]::before, [data-slot="toggle-group"]::after, [data-slot^="toggle-group-"]::before, [data-slot^="toggle-group-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Authored circle selection precedence (components-2.css:1359). */
 .v-toggle:where([data-slot="toggle-group"],[data-slot^="toggle-group-"]).-circle:is([aria-pressed="true"],[aria-checked="true"]):not(:disabled):not([data-glide-active]) {
   background: var(--v-ink);
@@ -20849,18 +20619,6 @@ html[data-page-scrollbar="mounted"]::-webkit-scrollbar, html[data-page-scrollbar
 .v-tooltip-example [data-slot="tooltip-trigger"] {
   min-height: 44px;
 }
-}
-
-@media (prefers-reduced-motion: reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-[data-slot="tooltip"], [data-slot^="tooltip-"], [data-slot="tooltip"]::before, [data-slot="tooltip"]::after, [data-slot^="tooltip-"]::before, [data-slot^="tooltip-"]::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
 /* Tree: an index card of ruled branch guides. Folders open along the guide,
    one soft slip travels to the selected row, and every notice is a small
@@ -23229,12 +22987,7 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-multi-select__description, .v-multi-select__hint, .v-multi-select__empty { color:var(--v-text-2); }
 .v-multi-select__error { color:var(--v-danger-ink); }
 .v-multi-select__empty { padding:var(--s-4) var(--s-2); text-align:center; }
-}
 
-@media (prefers-reduced-motion:reduce) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-multi-select *, .v-multi-select__popover * { transition-duration:0s; animation-duration:0s; }
-}
- }@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 .v-multi-select__option > label { display:flex; flex:1; align-items:center; gap:var(--s-3); min-width:0; }
 .v-multi-select__option > label > span:not(.v-item-adornment) { min-width:0; overflow-wrap:anywhere; }
 .v-multi-select__option { min-height:46px; }
