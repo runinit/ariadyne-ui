@@ -95,6 +95,31 @@ gallery("calendar", async (page) => {
   }
 }, "Reduced motion covers custom Calendar children and both pseudo-elements");
 
+gallery("calendar", async (page) => {
+  const grid = page.locator("#cal-main");
+  await grid.locator('[data-date="2026-09-19"]').focus();
+  for (const [key, date] of [["ArrowRight", "2026-09-21"], ["PageDown", "2026-10-21"], ["PageUp", "2026-09-21"]]) {
+    await page.keyboard.press(key);
+    await grid.locator(`[data-date="${date}"][tabindex="0"]:focus`).waitFor();
+    assert.equal(await grid.locator('[data-date][tabindex="0"]').count(), 1);
+  }
+}, "Calendar moves one tab stop past disabled days and across months");
+
+gallery("select", async (page) => {
+  const trigger = page.locator("#sel-main");
+  await trigger.press("ArrowDown");
+  const focused = page.locator('[role="option"]:focus');
+  assert.equal(await focused.innerText(), "Daily");
+  await page.keyboard.press("w");
+  assert.equal(await focused.innerText(), "Weekly");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused.innerText(), "Quarterly");
+  await page.keyboard.press("d");
+  assert.equal(await focused.innerText(), "Daily");
+  await page.keyboard.press("Escape");
+  await page.locator("#sel-main:focus").waitFor();
+}, "Select typeahead follows arrows and skips disabled options");
+
 gallery("code-comparison", async (page) => {
   const buttons = page.getByRole("button", { name: "Changes only" });
   await buttons.first().waitFor();
