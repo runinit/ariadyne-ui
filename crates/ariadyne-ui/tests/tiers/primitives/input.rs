@@ -255,3 +255,49 @@ fn input_keeps_native_attributes_and_only_scoped_fields_need_a_stable_parent() {
     );
     assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }
+
+#[test]
+fn input_controlled_empty_form_attrs_invalid_false_and_dual_ids() {
+    let html = render(|| {
+        rsx! {
+            ThemeScope { surface: Some(SurfaceStyle::cut_diagonal(16.0)),
+                Input {
+                    id: "field-a",
+                    name: "email",
+                    form: "profile",
+                    required: true,
+                    value: "",
+                    default_value: "ignored",
+                    aria_invalid: "false",
+                }
+                Input {
+                    id: "field-b",
+                    name: "email",
+                    default_value: "draft",
+                }
+            }
+        }
+    });
+    let inputs: Vec<&str> = html
+        .split('<')
+        .filter(|tag| tag.starts_with("input "))
+        .collect();
+    assert_eq!(inputs.len(), 2, "{html}");
+    assert_has(
+        inputs[0],
+        &[
+            r#"id="field-a""#,
+            r#"name="email""#,
+            r#"form="profile""#,
+            "required",
+            r#"value="""#,
+            r#"aria-invalid="false""#,
+            r#"data-state="rest""#,
+        ],
+    );
+    assert_lacks(inputs[0], &["ignored", r#"data-state="error""#]);
+    assert_has(
+        inputs[1],
+        &[r#"id="field-b""#, r#"name="email""#, r#"value="draft""#],
+    );
+}

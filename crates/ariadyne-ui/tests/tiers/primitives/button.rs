@@ -219,3 +219,86 @@ fn action_surfaces_follow_the_scope_unclamped_and_allow_local_overrides() {
     assert_eq!(controls.matches("data-local-cut").count(), 1);
     assert_has(controls, &["--v-cut-se:3px"]);
 }
+
+#[test]
+fn button_types_form_attrs_and_blocked_states() {
+    let html = render(|| {
+        rsx! {
+            Button { id: "default-btn", "Default" }
+            Button {
+                id: "submit-btn",
+                r#type: ButtonType::Submit,
+                form: "settings-form",
+                name: "action",
+                value: "save",
+                "Save"
+            }
+            Button { id: "reset-btn", r#type: ButtonType::Reset, "Reset" }
+            Button {
+                id: "loading-submit",
+                r#type: ButtonType::Submit,
+                loading: true,
+                "Saving"
+            }
+            Button {
+                id: "loading-link",
+                loading: true,
+                r#as: |slot: Slot| rsx! { a { href: "/save", ..slot.attributes, {slot.children} } },
+                "Go"
+            }
+            Button {
+                id: "blocked-btn",
+                disabled: true,
+                loading: true,
+                "Blocked"
+            }
+        }
+    });
+    let tags: Vec<&str> = html
+        .split('<')
+        .filter(|tag| tag.starts_with("button ") || tag.starts_with("a "))
+        .collect();
+    assert_eq!(tags.len(), 6, "{html}");
+    assert_has(tags[0], &[r#"id="default-btn""#, r#"type="button""#]);
+    assert_has(
+        tags[1],
+        &[
+            r#"id="submit-btn""#,
+            r#"type="submit""#,
+            r#"form="settings-form""#,
+            r#"name="action""#,
+            r#"value="save""#,
+        ],
+    );
+    assert_has(tags[2], &[r#"id="reset-btn""#, r#"type="reset""#]);
+    assert_has(
+        tags[3],
+        &[
+            r#"id="loading-submit""#,
+            r#"type="submit""#,
+            r#"aria-busy="true""#,
+            r#"aria-disabled="true""#,
+        ],
+    );
+    assert_lacks(tags[3], &[" disabled"]);
+    assert_has(
+        tags[4],
+        &[
+            r#"id="loading-link""#,
+            r#"href="/save""#,
+            r#"aria-busy="true""#,
+            r#"aria-disabled="true""#,
+        ],
+    );
+    assert_lacks(tags[4], &["type=", " disabled"]);
+    assert_has(
+        tags[5],
+        &[
+            r#"id="blocked-btn""#,
+            r#"data-state="disabled""#,
+            r#"aria-busy="true""#,
+            r#"aria-disabled="true""#,
+            " disabled",
+        ],
+    );
+}

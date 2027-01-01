@@ -324,3 +324,158 @@ fn underline_keeps_its_bar_even_when_only_the_list_overrides_the_variant() {
         &["data-surface-cut", "data-surface-role", "surface-face"],
     );
 }
+
+fn attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let needle = format!(r#"{attr}=""#);
+    html.split(&needle)
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn tabs_omit_dangling_aria_controls_and_track_force_mount_panels() {
+    let mut dom = VirtualDom::new(|| {
+        let active = use_signal(|| "files".to_string());
+        use_context_provider(|| active);
+        rsx! {
+            Tabs {
+                value: active(),
+                TabsList {
+                    TabsTrigger { value: "files", "Files" }
+                    TabsTrigger { value: "notes", "Notes" }
+                    TabsTrigger { value: "forced", "Forced" }
+                }
+                TabsContent { value: "files", "Files body" }
+                TabsContent { value: "notes", "Notes body" }
+                TabsContent { value: "forced", force_mount: true, "Forced body" }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+
+    let initial = dioxus_ssr::render(&dom);
+    assert_eq!(
+        attr_values(&initial, "aria-controls"),
+        vec!["cojeev-tabs-0-content-files"],
+        "initial SSR must omit aria-controls for unmounted inactive panels:\n{initial}"
+    );
+
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let mounted = dioxus_ssr::render(&dom);
+    let controls = attr_values(&mounted, "aria-controls");
+    assert_eq!(
+        controls,
+        vec![
+            "cojeev-tabs-0-content-files",
+            "cojeev-tabs-0-content-forced"
+        ],
+        "force-mounted panel should gain aria-controls after mount:\n{mounted}"
+    );
+    for id in controls {
+        assert!(mounted.contains(&format!(r#"id="{id}""#)), "{mounted}");
+    }
+
+    let mut active = dom.in_scope(ScopeId::APP, consume_context::<Signal<String>>);
+    dom.in_runtime(|| active.set("notes".to_string()));
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let switched = dioxus_ssr::render(&dom);
+    let controls = attr_values(&switched, "aria-controls");
+    assert_eq!(
+        controls,
+        vec![
+            "cojeev-tabs-0-content-notes",
+            "cojeev-tabs-0-content-forced"
+        ],
+        "switching tabs must drop unmounted previous panel aria-controls:\n{switched}"
+    );
+    for id in controls {
+        assert!(switched.contains(&format!(r#"id="{id}""#)), "{switched}");
+    }
+}
+
+#[test]
+fn tabs_dual_instances_with_duplicate_values_have_distinct_ids() {
+    let html = render(|| {
+        rsx! {
+            Tabs { default_value: "account",
+                TabsList { "aria-label": "Profile",
+                    TabsTrigger { value: "account", "Account" }
+                    TabsTrigger { value: "password", "Password" }
+                }
+                TabsContent { value: "account", "Profile account" }
+                TabsContent { value: "password", "Profile password" }
+            }
+            Tabs { default_value: "account",
+                TabsList { "aria-label": "Team",
+                    TabsTrigger { value: "account", "Account" }
+                    TabsTrigger { value: "password", "Password" }
+                }
+                TabsContent { value: "account", "Team account" }
+                TabsContent { value: "password", "Team password" }
+            }
+        }
+    });
+
+    let ids = attr_values(&html, "id");
+    let unique: std::collections::HashSet<&str> = ids.iter().copied().collect();
+    assert_eq!(ids.len(), 6, "expected 4 triggers + 2 panels: {html}");
+    assert_eq!(unique.len(), ids.len(), "duplicate id in {html}");
+
+    let controls = attr_values(&html, "aria-controls");
+    assert_eq!(controls.len(), 2, "{html}");
+    assert_ne!(controls[0], controls[1], "{html}");
+    for id in controls {
+        assert!(unique.contains(id), "dangling aria-controls {id}: {html}");
+    }
+    let labelledby = attr_values(&html, "aria-labelledby");
+    assert_eq!(labelledby.len(), 2, "{html}");
+    assert_ne!(labelledby[0], labelledby[1], "{html}");
+    for id in labelledby {
+        assert!(unique.contains(id), "dangling aria-labelledby {id}: {html}");
+    }
+}
+
+#[test]
+fn tabs_controlled_empty_ignores_default_value() {
+    let html = render(|| {
+        rsx! {
+            Tabs { value: "", default_value: "account",
+                TabsList {
+                    TabsTrigger { value: "account", "Account" }
+                }
+                TabsContent { value: "account", "Account body" }
+            }
+        }
+    });
+    assert_lacks(
+        &html,
+        &[
+            r#"data-state="active""#,
+            r#"role="tabpanel""#,
+            "aria-controls=",
+        ],
+    );
+}
+
+#[test]
+fn tabs_force_mount_stylesheet_parity_keeps_exiting_pointer_events_scoped() {
+    let css = crate::common::full_css();
+    assert_has(
+        css,
+        &[
+            r#".v-tabs-root > [data-slot="tabs-content"]"#,
+            r#".v-tabs-root[data-tabs-appearance="notebook"] > [data-slot="tabs-content"]"#,
+            r#".v-tabs-root[data-tabs-appearance="rail"] > [data-slot="tabs-content"]"#,
+            r#".v-tabs-root > [data-tabs-managed][data-motion-exiting="true"]"#,
+        ],
+    );
+    assert!(
+        css.contains(
+            ".v-tabs-root[data-tabs-appearance=\"rail\"] > [data-slot=\"tabs-content\"] {\n    grid-column: 1;\n    grid-row: 2;\n  }"
+        ),
+        "tabs stylesheet must stack force_mount and managed rail panels at <=480px"
+    );
+    assert_lacks(css, &[".v-tabs-root > [data-tabs-managed] {"]);
+}

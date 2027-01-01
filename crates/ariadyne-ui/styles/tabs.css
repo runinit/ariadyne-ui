@@ -1,4 +1,4 @@
-/* deviates: <= 480px stacked horizontal Rail layout with synced horizontal orientation in tabs.rs so small viewports avoid cramped side-by-side rail columns. */
+/* deviates: <= 480px stacked horizontal Rail layout with synced horizontal orientation in tabs.rs so small viewports avoid cramped side-by-side rail columns; structural panel rules target [data-slot="tabs-content"] so force_mount panels match managed notebook/rail layout while exiting pointer-events stay scoped to [data-tabs-managed]. */
 /* Tabs: six paper choices on one trigger contract. The shared flow layer
    moves the selected surface; each variant only names what that surface is:
    an ink lozenge (pills), a beige lens, a ruled-line marker (underline), the
@@ -213,9 +213,10 @@
   }
 }
 
-/* Retained panels share one position: exit paint never creates another row.
-   Explicit forceMount remains entirely under the caller's visibility control. */
-.v-tabs-root > [data-tabs-managed] {
+/* Retained and force-mounted panels share one position: exit paint never
+   creates another row, and explicit forceMount remains under the caller's
+   visibility control. */
+.v-tabs-root > [data-slot="tabs-content"] {
   grid-column: 1;
   grid-row: 2;
   align-self: start;
@@ -282,7 +283,7 @@
     inset 1px 0 0 var(--v-edge), inset -1px 0 0 var(--v-edge),
     inset 0 1px 0 var(--v-edge);
 }
-.v-tabs-root[data-tabs-appearance="notebook"] > [data-tabs-managed] {
+.v-tabs-root[data-tabs-appearance="notebook"] > [data-slot="tabs-content"] {
   border: 1px solid var(--v-edge);
   border-top: 0;
   border-radius: 0 0 var(--r-card) var(--r-card);
@@ -300,7 +301,7 @@
   grid-column: 1;
   grid-row: 1;
 }
-.v-tabs-root[data-tabs-appearance="rail"] > [data-tabs-managed] {
+.v-tabs-root[data-tabs-appearance="rail"] > [data-slot="tabs-content"] {
   grid-column: 2;
   grid-row: 1;
 }
@@ -431,7 +432,7 @@
     grid-column: 1;
     grid-row: 1;
   }
-  .v-tabs-root[data-tabs-appearance="rail"] > [data-tabs-managed] {
+  .v-tabs-root[data-tabs-appearance="rail"] > [data-slot="tabs-content"] {
     grid-column: 1;
     grid-row: 2;
   }

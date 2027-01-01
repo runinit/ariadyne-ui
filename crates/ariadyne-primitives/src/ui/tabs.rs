@@ -117,6 +117,7 @@ struct TabsContext {
     surface: Memo<Option<SurfaceStyle>>,
     value: Memo<String>,
     set_value: Callback<String>,
+    mounted_panels: Signal<Vec<(usize, String)>>,
     orientation: Memo<TabsOrientation>,
     dir: Memo<Direction>,
     activation_mode: TabsActivationMode,
@@ -211,6 +212,7 @@ pub fn Tabs(
             set_selected.call(next);
         }
     });
+    let mounted_panels = use_signal(Vec::<(usize, String)>::new);
     let mut narrow_rail = use_signal(|| false);
     let sync_narrow_rail = use_callback(move |next: bool| {
         if narrow_rail.try_read().is_ok_and(|cur| *cur != next) {
@@ -251,6 +253,7 @@ pub fn Tabs(
         variant: root_variant,
         value: selected,
         set_value,
+        mounted_panels,
         orientation: effective_orientation,
         dir,
         activation_mode,
@@ -520,12 +523,19 @@ pub fn TabsTrigger(
     let has_cut_face = surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let is_disabled = disabled();
     let state = use_memo(use_reactive((&value,), move |(value,)| {
+        let is_selected = *ctx.value.read() == value;
+        let is_mounted = ctx
+            .mounted_panels
+            .read()
+            .iter()
+            .any(|(_, mounted)| *mounted == value);
         (
-            *ctx.value.read() == value,
+            is_selected,
             (list_ctx.current_tab_stop)() == Some(item_id),
+            is_selected || is_mounted,
         )
     }));
-    let (is_selected, current) = state();
+    let (is_selected, current, has_panel) = state();
     let is_tab_stop = !is_disabled && current;
     let base_id = (ctx.base_id)();
     let trigger_id = make_trigger_id(&base_id, &value);
@@ -544,7 +554,7 @@ pub fn TabsTrigger(
         tabindex: if is_tab_stop { 0 } else { -1 },
         disabled: is_disabled,
         aria_selected: if is_selected { "true" } else { "false" },
-        aria_controls: content_id,
+        aria_controls: has_panel.then_some(content_id),
         "data-slot": "tabs-trigger",
         "data-part": "trigger",
         "data-state": state_str(is_selected),
@@ -646,6 +656,34 @@ pub fn TabsTrigger(
     }
 }
 
+#[component]
+fn TabsPanelPresence(value: String) -> Element {
+    let mut ctx = use_context::<TabsContext>();
+    let panel_id = crate::id::use_instance_uid();
+    use_effect(use_reactive((&value,), move |(next,)| {
+        let already_current = ctx
+            .mounted_panels
+            .peek()
+            .iter()
+            .any(|(id, val)| *id == panel_id && *val == next);
+        if !already_current {
+            let mut panels = ctx.mounted_panels.write();
+            if let Some((_, val)) = panels.iter_mut().find(|(id, _)| *id == panel_id) {
+                *val = next;
+            } else {
+                panels.push((panel_id, next));
+            }
+        }
+    }));
+    use_drop(move || {
+        let _ = ctx
+            .mounted_panels
+            .try_write()
+            .map(|mut panels| panels.retain(|(id, _)| *id != panel_id));
+    });
+    rsx! {}
+}
+
 /// Content panel associated with a [`TabsTrigger`] of the same `value`.
 ///
 /// By default, panels are wrapped in [`MotionPresence`] and [`MotionSurface`] with
@@ -688,7 +726,10 @@ pub fn TabsContent(
 
     if force_mount {
         return rsx! {
-            div { ..merged, {children} }
+            div { ..merged,
+                TabsPanelPresence { value }
+                {children}
+            }
         };
     }
 
@@ -699,6 +740,7 @@ pub fn TabsContent(
                 preset: PresencePreset::Fade,
                 r#as: render_panel,
                 attributes: merged,
+                TabsPanelPresence { value }
                 {children}
             }
         }
@@ -899,5 +941,40 @@ mod tests {
             resolve_tabs_orientation(TabsVariant::Underline, TabsOrientation::Vertical, true),
             TabsOrientation::Vertical
         );
+    }
+
+    #[test]
+    fn controlled_parent_declining_value_change_keeps_active_tab() {
+        #[component]
+        fn TabsCapture(out: CopyValue<Option<TabsContext>>) -> Element {
+            let ctx = use_context::<TabsContext>();
+            let mut out = out;
+            use_hook(|| out.set(Some(ctx)));
+            rsx! {}
+        }
+        let mut dom = VirtualDom::new(|| {
+            let mut requests = use_signal(Vec::<String>::new);
+            let out = use_hook(|| CopyValue::new(None::<TabsContext>));
+            use_context_provider(|| (out, requests));
+            let on_change = use_callback(move |next: String| requests.write().push(next));
+            rsx! {
+                Tabs {
+                    value: "account",
+                    default_value: "password",
+                    on_value_change: on_change,
+                    TabsCapture { out }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        type Captured = (CopyValue<Option<TabsContext>>, Signal<Vec<String>>);
+        let (out, requests) = dom.in_scope(ScopeId::APP, consume_context::<Captured>);
+        dom.in_runtime(|| {
+            let ctx = (*out.peek()).unwrap();
+            assert_eq!((ctx.value)(), "account");
+            ctx.set_value.call("password".to_string());
+            assert_eq!((ctx.value)(), "account");
+            assert_eq!(&*requests.peek(), &["password".to_string()]);
+        });
     }
 }

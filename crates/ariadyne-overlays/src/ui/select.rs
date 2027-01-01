@@ -117,6 +117,7 @@ struct SelectContext {
 #[derive(Clone, Copy)]
 struct GroupContext {
     label_id: Memo<String>,
+    label_ids: Signal<Vec<(usize, String)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -1852,11 +1853,16 @@ pub fn SelectGroup(
 ) -> Element {
     let label_id_str = crate::id::use_instance_id("cojeev-select-group");
     let label_id = use_memo(move || label_id_str.clone());
-    use_context_provider(|| GroupContext { label_id });
+    let label_ids = use_signal(Vec::<(usize, String)>::new);
+    use_context_provider(|| GroupContext {
+        label_id,
+        label_ids,
+    });
+    let labelledby = use_memo(move || label_ids.read().last().map(|(_, id)| id.clone()));
 
     let base = attributes!(div {
         role: "group",
-        aria_labelledby: label_id(),
+        aria_labelledby: labelledby(),
         "data-slot": "select-group",
     });
     let merged = merge(vec![base, attributes]);
@@ -1873,8 +1879,48 @@ pub fn SelectLabel(
     children: Element,
 ) -> Element {
     let group = try_use_context::<GroupContext>();
+    let label_uid = crate::id::use_instance_uid();
+    let supplied_id = attributes.iter().rev().find_map(|attr| {
+        if attr.name == "id" {
+            match &attr.value {
+                dioxus::core::AttributeValue::Text(s) => Some(s.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    });
+    let resolved_id = supplied_id.or_else(|| group.map(|g| (g.label_id)()));
+    let effect_id = resolved_id.clone();
+    use_effect(use_reactive((&effect_id,), move |(next,)| {
+        let (Some(mut group), Some(next)) = (group, next) else {
+            return;
+        };
+        let already_current = group
+            .label_ids
+            .peek()
+            .iter()
+            .any(|(uid, id)| *uid == label_uid && *id == next);
+        if !already_current {
+            let mut ids = group.label_ids.write();
+            if let Some((_, id)) = ids.iter_mut().find(|(uid, _)| *uid == label_uid) {
+                *id = next;
+            } else {
+                ids.push((label_uid, next));
+            }
+        }
+    }));
+    use_drop(move || {
+        if let Some(mut group) = group {
+            let _ = group
+                .label_ids
+                .try_write()
+                .map(|mut ids| ids.retain(|(uid, _)| *uid != label_uid));
+        }
+    });
+
     let base = attributes!(div {
-        id: group.map(|g| (g.label_id)()),
+        id: resolved_id,
         class: "v-menu__group",
         "data-slot": "select-label",
         "data-part": "group",
@@ -2298,5 +2344,53 @@ mod tests {
             &Key::Character("s".into()),
             true
         ));
+    }
+
+    #[test]
+    fn controlled_parent_declining_selection_keeps_value_and_open() {
+        #[component]
+        fn Capture(out: CopyValue<Option<SelectContext>>) -> Element {
+            let ctx = use_context::<SelectContext>();
+            let mut out = out;
+            use_hook(|| out.set(Some(ctx)));
+            rsx! {}
+        }
+        let mut dom = VirtualDom::new(|| {
+            let mut value_requests = use_signal(Vec::<Option<String>>::new);
+            let mut open_requests = use_signal(Vec::<bool>::new);
+            let out = use_hook(|| CopyValue::new(None::<SelectContext>));
+            use_context_provider(|| (out, value_requests, open_requests));
+            let on_value_change =
+                use_callback(move |next: Option<String>| value_requests.write().push(next));
+            let on_open_change = use_callback(move |next: bool| open_requests.write().push(next));
+            rsx! {
+                Select {
+                    value: Some("daily".to_string()),
+                    default_value: "weekly",
+                    open: true,
+                    on_value_change,
+                    on_open_change,
+                    Capture { out }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        type Captured = (
+            CopyValue<Option<SelectContext>>,
+            Signal<Vec<Option<String>>>,
+            Signal<Vec<bool>>,
+        );
+        let (out, value_requests, open_requests) =
+            dom.in_scope(ScopeId::APP, consume_context::<Captured>);
+        dom.in_runtime(|| {
+            let ctx = (*out.peek()).unwrap();
+            assert_eq!((ctx.value)(), "daily");
+            assert!((ctx.open)());
+            select_value_and_close(ctx, "weekly".to_string());
+            assert_eq!((ctx.value)(), "daily");
+            assert!((ctx.open)());
+            assert_eq!(&*value_requests.peek(), &[Some("weekly".to_string())]);
+            assert_eq!(&*open_requests.peek(), &[false]);
+        });
     }
 }

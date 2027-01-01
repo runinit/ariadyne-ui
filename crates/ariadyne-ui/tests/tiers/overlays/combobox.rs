@@ -53,13 +53,15 @@ fn combobox_options_closed_renders_contract_attributes() {
             r#"spellcheck="false""#,
             r#"aria-autocomplete="list""#,
             r#"aria-expanded="false""#,
-            r#"aria-controls=""#,
             r#"aria-label="Choose a collection""#,
             r#"placeholder="Search collections…""#,
             r#"value="Personal notes""#,
         ],
     );
-    assert_lacks(&html, &[r#"data-slot="combobox-content""#]);
+    assert_lacks(
+        &html,
+        &[r#"data-slot="combobox-content""#, "aria-controls="],
+    );
 }
 
 #[test]
@@ -360,4 +362,102 @@ fn combobox_links_aria_controls_without_empty_flash() {
             "No matching collections.",
         ],
     );
+}
+
+fn attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let needle = format!(r#"{attr}=""#);
+    html.split(&needle)
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn combobox_force_mount_and_toggle_guard_aria_controls() {
+    let mut dom = VirtualDom::new(|| {
+        let open = use_signal(|| false);
+        use_context_provider(|| open);
+        rsx! {
+            Combobox { open: open(), "aria-label": "Dynamic",
+                ComboboxInput {}
+                ComboboxContent {
+                    ComboboxItem { value: "a", "Alpha" }
+                }
+            }
+            Combobox { "aria-label": "Forced",
+                ComboboxInput {}
+                ComboboxContent { force_mount: true,
+                    ComboboxItem { value: "b", "Beta" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+
+    let closed = dioxus_ssr::render(&dom);
+    let inputs: Vec<&str> = closed
+        .split('<')
+        .filter(|tag| tag.starts_with("input ") && tag.contains(r#"role="combobox""#))
+        .collect();
+    assert_eq!(inputs.len(), 2, "{closed}");
+    assert!(
+        !inputs[0].contains("aria-controls="),
+        "closed unmounted combobox must omit aria-controls: {closed}"
+    );
+    let forced_controls = attr_values(inputs[1], "aria-controls");
+    assert_eq!(forced_controls.len(), 1, "{closed}");
+    assert!(
+        closed.contains(&format!(r#"id="{}""#, forced_controls[0])),
+        "force-mounted combobox aria-controls must resolve: {closed}"
+    );
+
+    let mut open = dom.in_scope(ScopeId::APP, consume_context::<Signal<bool>>);
+    dom.in_runtime(|| open.set(true));
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let opened = dioxus_ssr::render(&dom);
+    let controls = attr_values(&opened, "aria-controls");
+    assert_eq!(controls.len(), 2, "{opened}");
+    for id in controls {
+        assert!(opened.contains(&format!(r#"id="{id}""#)), "{opened}");
+    }
+}
+
+#[test]
+fn combobox_dual_instances_with_duplicate_options_have_distinct_ids() {
+    let html = render(|| {
+        rsx! {
+            for _ in 0..2 {
+                Combobox { default_open: true, label: "Library",
+                    ComboboxInput {}
+                    ComboboxContent {
+                        ComboboxGroup { heading: "Saved",
+                            ComboboxItem { value: "notes", label: "Personal notes", "Personal notes" }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let ids = attr_values(&html, "id");
+    let unique: std::collections::HashSet<&str> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "duplicate id in {html}");
+
+    let controls = attr_values(&html, "aria-controls");
+    assert_eq!(controls.len(), 2, "{html}");
+    assert_ne!(controls[0], controls[1], "{html}");
+    for id in controls {
+        assert!(unique.contains(id), "dangling aria-controls={id}: {html}");
+    }
+
+    let labelledby = attr_values(&html, "aria-labelledby");
+    assert_eq!(labelledby.len(), 4, "{html}");
+    let unique_labels: std::collections::HashSet<&str> = labelledby.iter().copied().collect();
+    assert_eq!(unique_labels.len(), 4, "duplicate aria-labelledby: {html}");
+    for id in labelledby {
+        assert!(unique.contains(id), "dangling aria-labelledby={id}: {html}");
+    }
 }

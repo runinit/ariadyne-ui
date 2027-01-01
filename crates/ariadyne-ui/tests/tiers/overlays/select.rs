@@ -282,3 +282,118 @@ fn selected_item_omits_indicator_by_default() {
     assert!(!html.contains(r#"data-slot="shape-morph""#), "{html}");
     assert!(html.contains(r#"data-slot="item-adornment""#), "{html}");
 }
+
+fn attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let needle = format!(r#"{attr}=""#);
+    html.split(&needle)
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn select_dual_instances_with_duplicate_values_have_distinct_ids() {
+    let mut dom = VirtualDom::new(|| {
+        rsx! {
+            for _ in 0..2 {
+                Select { default_open: true,
+                    SelectTrigger { SelectValue { placeholder: "Choose" } }
+                    SelectContent {
+                        SelectGroup {
+                            SelectLabel { "Schedule" }
+                            SelectItem {
+                                value: "daily",
+                                description: "Every morning.",
+                                "Daily"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+
+    let ids = attr_values(&html, "id");
+    let unique: std::collections::HashSet<&str> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "duplicate id in {html}");
+
+    for attr in ["aria-controls", "aria-labelledby", "aria-describedby"] {
+        let refs = attr_values(&html, attr);
+        assert!(refs.len() >= 2, "missing {attr} refs in {html}");
+        let distinct: std::collections::HashSet<&str> = refs.iter().copied().collect();
+        assert_eq!(distinct.len(), refs.len(), "duplicate {attr} in {html}");
+        for target in refs {
+            assert!(unique.contains(target), "dangling {attr}={target}: {html}");
+        }
+    }
+}
+
+#[test]
+fn select_group_omits_dangling_labelledby_and_tracks_custom_label_id() {
+    let mut dom = VirtualDom::new(|| {
+        rsx! {
+            Select { default_open: true,
+                SelectTrigger { SelectValue { placeholder: "Pick" } }
+                SelectContent {
+                    SelectGroup {
+                        SelectItem { value: "unlabelled", "Unlabelled" }
+                    }
+                    SelectGroup {
+                        SelectLabel { id: "custom-grp-label", "Schedule" }
+                        SelectItem { value: "labelled", "Labelled" }
+                    }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+
+    let groups: Vec<&str> = html
+        .split('<')
+        .filter(|tag| tag.contains(r#"data-slot="select-group""#))
+        .collect();
+    assert_eq!(groups.len(), 2, "{html}");
+    assert!(
+        !groups[0].contains("aria-labelledby="),
+        "group without SelectLabel must omit aria-labelledby: {html}"
+    );
+    assert!(
+        groups[1].contains(r#"aria-labelledby="custom-grp-label""#),
+        "group must follow custom SelectLabel id: {html}"
+    );
+}
+
+#[test]
+fn select_controlled_empty_does_not_fall_back_to_default_value() {
+    let html = common::render(|| {
+        rsx! {
+            Select {
+                name: "plan",
+                value: ariadyne_ui::Controlled::Value(None::<String>),
+                default_value: "pro",
+                SelectTrigger {
+                    SelectValue { placeholder: "Select plan" }
+                }
+                SelectContent {
+                    SelectItem { value: "pro", "Pro" }
+                }
+            }
+        }
+    });
+    common::assert_has(
+        &html,
+        &[
+            r#"data-placeholder="true""#,
+            "Select plan",
+            r#"<option value="" selected disabled"#,
+        ],
+    );
+    common::assert_lacks(&html, &[r#"value="pro""#]);
+}

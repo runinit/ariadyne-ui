@@ -102,6 +102,7 @@ struct ComboboxContext {
     input_name: Memo<(Option<String>, Option<String>)>,
     open: Memo<bool>,
     set_open: Callback<bool>,
+    content_mounts: Signal<usize>,
     disabled: ReadSignal<bool>,
     selected: Memo<String>,
     selection_key: Memo<String>,
@@ -494,6 +495,7 @@ pub fn Combobox(
     let items: Registry<RegisteredItem> = use_signal(Default::default);
     let groups: Registry<RegisteredGroup> = use_signal(Default::default);
     let items_ready = use_signal(|| false);
+    let content_mounts = use_signal(|| 0usize);
     let mut active_value = use_signal(String::new);
     let mut root_el = use_signal(|| None::<HtmlElement>);
     let reset_host = use_hook(|| ReadSignal::from(root_el));
@@ -566,6 +568,7 @@ pub fn Combobox(
         open: is_open,
         disabled,
         set_open,
+        content_mounts,
         selected,
         selection_key,
         set_selected,
@@ -764,6 +767,8 @@ pub fn ComboboxInput(
 ) -> Element {
     let mut ctx = use_context::<ComboboxContext>();
     let is_open = (ctx.open)();
+    let has_list = use_memo(move || (ctx.open)() || *ctx.content_mounts.read() > 0);
+    let controls = has_list().then(|| (ctx.list_id)());
     let active_descendant = (ctx.active_item_id)();
     let has_own_label = attr_text(&attributes, "aria-label").is_some()
         || attr_text(&attributes, "aria-labelledby").is_some();
@@ -847,7 +852,7 @@ pub fn ComboboxInput(
         spellcheck: "false",
         aria_autocomplete: "list",
         aria_expanded: if is_open { "true" } else { "false" },
-        aria_controls: (ctx.list_id)(),
+        aria_controls: controls,
         aria_label: aria_label,
         aria_labelledby: labelledby,
         aria_activedescendant: active_descendant,
@@ -967,13 +972,25 @@ fn ComboboxContentInner(
     let mut content_el = use_signal(|| None::<HtmlElement>);
 
     // Mark items ready after child item effects have had a chance to register on mount, preventing
-    // a frame-0 empty-state flash.
+    // a frame-0 empty-state flash, and expose listbox presence so aria-controls never dangles.
+    let mut content_registered = use_hook(|| CopyValue::new(false));
     use_effect(move || {
+        if !*content_registered.peek() {
+            content_registered.set(true);
+            let next = ctx.content_mounts.peek().saturating_add(1);
+            ctx.content_mounts.set(next);
+        }
         if !*ctx.items_ready.peek() {
             ctx.items_ready.set(true);
         }
     });
     use_drop(move || {
+        if *content_registered.peek() {
+            let _ = ctx
+                .content_mounts
+                .try_write()
+                .map(|mut count| *count = count.saturating_sub(1));
+        }
         let _ = ctx.items_ready.try_write().map(|mut r| *r = false);
     });
 
@@ -1512,5 +1529,51 @@ mod tests {
         assert_eq!(opt.label, "Archive");
         assert!(opt.disabled);
         assert_eq!(opt.adornment, Some(ItemAdornmentValue::None));
+    }
+
+    #[test]
+    fn controlled_parent_declining_selection_keeps_value_and_query() {
+        #[component]
+        fn Capture(out: CopyValue<Option<ComboboxContext>>) -> Element {
+            let ctx = use_context::<ComboboxContext>();
+            let mut out = out;
+            use_hook(|| out.set(Some(ctx)));
+            rsx! {}
+        }
+        let mut dom = VirtualDom::new(|| {
+            let mut requests = use_signal(Vec::<Option<String>>::new);
+            let out = use_hook(|| CopyValue::new(None::<ComboboxContext>));
+            use_context_provider(|| (out, requests));
+            let on_value_change =
+                use_callback(move |next: Option<String>| requests.write().push(next));
+            rsx! {
+                Combobox {
+                    value: Some("notes".to_string()),
+                    open: true,
+                    on_value_change,
+                    options: vec![
+                        ComboboxOption::new("notes", "Personal notes"),
+                        ComboboxOption::new("ideas", "Project ideas"),
+                    ],
+                    Capture { out }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        type Captured = (
+            CopyValue<Option<ComboboxContext>>,
+            Signal<Vec<Option<String>>>,
+        );
+        let (out, requests) = dom.in_scope(ScopeId::APP, consume_context::<Captured>);
+        dom.in_runtime(|| {
+            let mut ctx = (*out.peek()).unwrap();
+            assert_eq!((ctx.selected)(), "notes");
+            assert_eq!((ctx.query)(), "Personal notes");
+            ctx.select("ideas".to_string(), "Project ideas".to_string());
+            assert_eq!((ctx.selected)(), "notes");
+            assert_eq!((ctx.query)(), "Personal notes");
+            assert!((ctx.open)());
+            assert_eq!(&*requests.peek(), &[Some("ideas".to_string())]);
+        });
     }
 }

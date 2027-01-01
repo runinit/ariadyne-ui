@@ -328,3 +328,77 @@ fn closing_keeps_both_surfaces_until_their_exit_callbacks() {
         );
     }
 }
+
+fn attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let needle = format!(r#"{attr}=""#);
+    html.split(&needle)
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn dialog_dual_instances_with_duplicate_copy_have_distinct_ids() {
+    let mut dom = VirtualDom::new(|| {
+        rsx! {
+            for _ in 0..2 {
+                Dialog { default_open: true,
+                    DialogTrigger { "Open" }
+                    DialogContent {
+                        DialogTitle { "Settings" }
+                        DialogDescription { "Manage preferences." }
+                    }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let html = dioxus_ssr::render(&dom);
+
+    let ids = attr_values(&html, "id");
+    let unique: std::collections::HashSet<&str> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "duplicate id in {html}");
+
+    for attr in ["aria-controls", "aria-labelledby", "aria-describedby"] {
+        let refs = attr_values(&html, attr);
+        assert_eq!(refs.len(), 2, "expected 2 {attr} refs in {html}");
+        assert_ne!(refs[0], refs[1], "duplicate {attr} in {html}");
+        for target in refs {
+            assert!(unique.contains(target), "dangling {attr}={target}: {html}");
+        }
+    }
+}
+
+#[test]
+fn dialog_controlled_false_ignores_default_open_and_omits_dangling_describedby() {
+    let closed = render(|| {
+        rsx! {
+            Dialog { open: false, default_open: true,
+                DialogTrigger { "Open" }
+                DialogContent {
+                    DialogTitle { "Hidden" }
+                }
+            }
+        }
+    });
+    assert_has(&closed, &[r#"aria-expanded="false""#]);
+    assert_lacks(&closed, &["aria-controls=", r#"role="dialog""#, "Hidden"]);
+
+    let mut dom = VirtualDom::new(|| {
+        rsx! {
+            Dialog { default_open: true,
+                DialogContent {
+                    DialogTitle { id: "custom-dialog-title", "Edit" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    let opened = dioxus_ssr::render(&dom);
+    assert_has(&opened, &[r#"aria-labelledby="custom-dialog-title""#]);
+    assert_lacks(&opened, &["aria-describedby="]);
+}

@@ -716,4 +716,39 @@ mod tests {
         });
         dom.rebuild_in_place();
     }
+
+    #[test]
+    fn controlled_parent_declining_close_keeps_dialog_open() {
+        #[component]
+        fn Capture(out: CopyValue<Option<DialogContext>>) -> Element {
+            let ctx = use_context::<DialogContext>();
+            let mut out = out;
+            use_hook(|| out.set(Some(ctx)));
+            rsx! {}
+        }
+        let mut dom = VirtualDom::new(|| {
+            let mut requests = use_signal(Vec::<bool>::new);
+            let out = use_hook(|| CopyValue::new(None::<DialogContext>));
+            use_context_provider(|| (out, requests));
+            let on_open_change = use_callback(move |next: bool| requests.write().push(next));
+            rsx! {
+                Dialog {
+                    open: true,
+                    default_open: false,
+                    on_open_change,
+                    Capture { out }
+                }
+            }
+        });
+        dom.rebuild_in_place();
+        type Captured = (CopyValue<Option<DialogContext>>, Signal<Vec<bool>>);
+        let (out, requests) = dom.in_scope(ScopeId::APP, consume_context::<Captured>);
+        dom.in_runtime(|| {
+            let ctx = (*out.peek()).unwrap();
+            assert!((ctx.open)());
+            ctx.set_open.call(false);
+            assert!((ctx.open)());
+            assert_eq!(&*requests.peek(), &[false]);
+        });
+    }
 }
