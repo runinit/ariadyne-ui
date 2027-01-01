@@ -35,6 +35,38 @@ gallery("activity-calendar", async (page) => {
   assert.equal(await page.getByRole("region", { name: "Field notes" }).getAttribute("tabindex"), null);
 });
 
+gallery("activity-feed", async (page) => {
+  await page.getByRole("button", { name: "Show 2 more" }).click();
+  await page.locator('[data-activity-entry="draft"]:focus').waitFor();
+  const brief = page.locator('[data-activity-entry="brief"]');
+  const undo = page.locator("#undo-brief");
+  await undo.click();
+  await brief.waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-leaving]").count(), 0);
+
+  await page.locator("#btn-reset").click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.locator('[data-slot="activity-feed"]:not([data-motion-quiet])').waitFor();
+  const leaving = page.locator('[data-activity-entry="brief"][data-leaving][data-moving][inert][aria-hidden="true"]');
+  await undo.click();
+  await leaving.evaluate(() => document.querySelector("#btn-reset").click());
+  await page.locator('[data-activity-entry="brief"]:not([data-leaving], [data-moving])').waitFor();
+  assert.equal(await brief.count(), 1);
+  await undo.click();
+  await leaving.waitFor({ state: "attached" });
+  await brief.waitFor({ state: "detached" });
+  assert.equal(await page.locator("ol [data-activity-entry]").count(), 4);
+
+  // A new first entry after Clear gives the first day a new group key.
+  await page.locator("#btn-clear").click();
+  await page.getByText("No activity yet").waitFor();
+  await page.locator("#btn-prepend").click();
+  const groups = page.locator(".v-activity-feed__group");
+  await page.locator(".v-activity-feed__group[data-leaving][data-moving]").waitFor({ state: "attached" });
+  await page.locator("[data-leaving]").first().waitFor({ state: "detached" });
+  assert.deepEqual(await groups.allTextContents(), ["8 September", "7 September"]);
+}, "Activity Feed focuses revealed entries, reverses a removal and retires old group labels");
+
 gallery("animated-icon", async (page) => {
   const control = page.locator("#btn-custom");
   const icon = control.locator('[data-slot="animated-icon"]');
