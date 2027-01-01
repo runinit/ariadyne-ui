@@ -8,4 +8,5 @@
 /.agents/
 /.claude/
 /.gemini/
+/docs/adr/AGENTS.md
 
