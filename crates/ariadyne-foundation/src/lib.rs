@@ -15,6 +15,7 @@ pub mod event_helpers;
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub mod form;
+pub mod hooks;
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub mod id;

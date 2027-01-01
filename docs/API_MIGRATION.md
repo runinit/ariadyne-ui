@@ -1,6 +1,14 @@
 # ARIADYNE UI API Migration Guide
 
-This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+This guide records intentional breaking Rust/Dioxus API improvements made under [Decision D17](PLAN.md#decisions) across Phase 9 (Slices 2A, 2B, and 3B) and Phase 10 (Wave 10B-2+), Phase 11 Wave 2 (11E) additive APIs, along with the [D1](PLAN.md#decisions) publishing status and release checklist.
+
+## Phase 11 Wave 2 (11E) API additions
+
+All Phase 11E additions are backward-compatible and require no breaking migrations:
+
+- **Layout primitives (`primitives` feature, `ariadyne_ui::ui` / `prelude`):** Pure-Rust, zero-JS, SSR-safe `Stack`, `Inline`, `Grid`, and `Container` with `Space`, `LayoutAlign` (distinct from `ariadyne_foundation::position::Align`), `LayoutJustify`, `ContainerSize`, `GridStackBelow`, and `clamp_grid_columns`. Supports `r#as: Option<AsChild>` for semantic landmarks, baked-in `min-width: 0`, intrinsic `auto-fit` CSS Grid (`minmax(min(100%, ...), 1fr)`), and `layout.base.css` in `@layer ariadyne-base` (`+534 B` CSS gz9, `±0 B` minimal raw Wasm). Explicit non-goals: no generic `<Box>` and no `sm_*`/`md_*`/`lg_*` prop DSL.
+- **Public utility hooks (zero extra Cargo feature, `ariadyne_ui::hooks` / `prelude`):** `use_media_query` (also refactored into `Tabs`), `use_clipboard` (`ClipboardStatus`, `ClipboardHandle`), and `use_press_hold` (`PressHoldState`, `PressHoldCore`, `PressHoldHandle`), all SSR-safe with drop cleanup and reduced-motion awareness.
+- **Docs, source explorer, recipes & test coverage:** Added `/docs/<slug>` install card and lazy on-demand fetched `sources/` source explorer with stamped-SHA GitHub links (zero `include_str!`), 25 search aliases, task-oriented 23-hook index at `/hooks`, 12 curated docs-only editable RSX responsive block recipes at `/recipes` (Login, Sidenav, Headers, Footers, FAQ, Integrations — not compiled into `ariadyne_ui::blocks`), and closed all 5 missing block tier tests (`196/196` catalog coverage, `0` missing in `tools/api-ledger.mjs`).
 
 ## Phase 10 Wave 10D API migration
 

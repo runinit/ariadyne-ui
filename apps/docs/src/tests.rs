@@ -89,16 +89,16 @@ fn render_route(path: &str) -> String {
 #[test]
 fn inventory_counts_match_all_ported() {
     assert_eq!(ported_count(), 172);
-    assert_eq!(extension_count(), 23);
+    assert_eq!(extension_count(), 24);
     assert_eq!(block_count(), 8);
-    assert_eq!(total_count(), 195);
-    assert_eq!(done_count(), 195);
+    assert_eq!(total_count(), 196);
+    assert_eq!(done_count(), 196);
     assert_eq!(
         all_entries()
             .iter()
             .filter(|entry| entry.status == ComponentStatus::Done)
             .count(),
-        195
+        196
     );
 }
 
@@ -205,8 +205,8 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 75);
-    assert_eq!(registered_count, 195);
+    assert_eq!(inline, 76);
+    assert_eq!(registered_count, 196);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn top_level_routes_render_via_ssr() {
     assert!(landing.contains("widget=shape-playground"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
-    assert!(landing.contains("195"), "landing missing live count");
+    assert!(landing.contains("196"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
     assert!(
@@ -363,7 +363,7 @@ fn top_level_routes_render_via_ssr() {
 
     let catalog = render_route("/docs");
     assert!(
-        catalog.contains("195 / 195 live"),
+        catalog.contains("196 / 196 live"),
         "catalog missing live badge"
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
@@ -744,4 +744,91 @@ fn opening_examples_show_the_documented_composition() {
         let code = examples::example_code(name, &config);
         assert!(code.contains(token), "{name}: {code}");
     }
+}
+
+#[test]
+fn phase_11e_routes_source_explorer_and_search_aliases() {
+    let layout_page = render_route("/docs/layout");
+    for expected in [
+        r#"data-example="layout""#,
+        r#"data-slot="stack""#,
+        "docs-install-card",
+        "docs-source-explorer",
+        "crates/ariadyne-primitives/src/ui/layout.rs",
+    ] {
+        assert!(
+            layout_page.contains(expected),
+            "/docs/layout missing {expected}"
+        );
+    }
+
+    let button_page = render_route("/docs/button");
+    for expected in [
+        "docs-install-card",
+        "docs-source-explorer",
+        "https://github.com/runinit/ariadyne-ui/blob/",
+        "crates/ariadyne-primitives/src/ui/button.rs",
+        r#"features = [&#34;primitives&#34;]"#,
+    ] {
+        assert!(
+            button_page.contains(expected),
+            "/docs/button missing {expected}"
+        );
+    }
+
+    let hooks_page = render_route("/hooks");
+    for expected in [
+        "use_media_query",
+        "use_clipboard",
+        "use_press_hold",
+        "use_scroll_lock",
+    ] {
+        assert!(hooks_page.contains(expected), "/hooks missing {expected}");
+    }
+
+    let recipes_page = render_route("/recipes");
+    for expected in [
+        "Login",
+        "Sidenav",
+        "Headers",
+        "Footers",
+        "FAQ",
+        "Integrations",
+        "docs-recipe-card",
+    ] {
+        assert!(
+            recipes_page.contains(expected),
+            "/recipes missing {expected}"
+        );
+    }
+
+    for (alias, target) in [
+        ("DirectionProvider", "direction"),
+        ("TextareaComposer", "textarea"),
+        ("use_scroll_lock", "dialog"),
+        ("CopyButton", "code-block"),
+        ("RadioGroup", "radio-group"),
+        ("Combobox", "combobox"),
+        ("Stack", "layout"),
+        ("Inline", "layout"),
+        ("Container", "layout"),
+    ] {
+        let hits = search_catalog(alias);
+        assert_eq!(
+            hits.first().map(|h| h.entry.name),
+            Some(target),
+            "alias `{alias}` should rank `{target}` first, got {:?}",
+            hits.iter()
+                .take(3)
+                .map(|h| h.entry.name)
+                .collect::<Vec<_>>()
+        );
+    }
+    assert!(
+        search_catalog("Grid")
+            .iter()
+            .take(3)
+            .any(|h| h.entry.name == "layout"),
+        "alias `Grid` should include `layout` in top 3 hits"
+    );
 }

@@ -2,9 +2,10 @@
 
 use crate::{
     pages::{
-        catalog::Catalog, component::Component, getting_started::GettingStarted, landing::Landing,
-        not_found::NotFound,
+        catalog::Catalog, component::Component, getting_started::GettingStarted, hooks::Hooks,
+        landing::Landing, not_found::NotFound,
     },
+    recipes::Recipes,
     search::DocsSearch,
     shell::DocsLayout,
     workflows::Workflows,
@@ -39,6 +40,16 @@ pub(crate) enum Route {
     #[route("/workflows")]
     #[redirect("/workflows/", || Route::Workflows {})]
     Workflows {},
+
+    /// Curated docs-only responsive block recipes built with layout primitives.
+    #[route("/recipes")]
+    #[redirect("/recipes/", || Route::Recipes {})]
+    Recipes {},
+
+    /// Task-oriented index and interactive demos for public hooks.
+    #[route("/hooks")]
+    #[redirect("/hooks/", || Route::Hooks {})]
+    Hooks {},
 
     /// Documentation shell hosting the full catalog and per-component pages.
     #[layout(DocsLayout)]

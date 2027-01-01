@@ -65,6 +65,8 @@ mod color_field;
 mod color_swatch;
 #[path = "tiers/primitives/color_swatch_picker.rs"]
 mod color_swatch_picker;
+#[path = "tiers/primitives/dashboard.rs"]
+mod dashboard;
 #[path = "tiers/primitives/direction.rs"]
 mod direction;
 #[path = "tiers/primitives/dock.rs"]
@@ -75,6 +77,8 @@ mod dropzone;
 mod empty;
 #[path = "tiers/primitives/field.rs"]
 mod field;
+#[path = "tiers/primitives/form_wizard.rs"]
+mod form_wizard;
 #[path = "tiers/primitives/hero_button.rs"]
 mod hero_button;
 #[path = "tiers/primitives/icon.rs"]
@@ -91,8 +95,12 @@ mod item;
 mod kbd;
 #[path = "tiers/primitives/label.rs"]
 mod label;
+#[path = "tiers/primitives/layout.rs"]
+mod layout;
 #[path = "tiers/primitives/living_link.rs"]
 mod living_link;
+#[path = "tiers/primitives/login.rs"]
+mod login;
 #[path = "tiers/primitives/marker.rs"]
 mod marker;
 #[path = "tiers/primitives/message.rs"]
@@ -105,6 +113,8 @@ mod meter;
 mod native_select;
 #[path = "tiers/primitives/number_input.rs"]
 mod number_input;
+#[path = "tiers/primitives/order.rs"]
+mod order;
 #[path = "tiers/primitives/pagination.rs"]
 mod pagination;
 #[path = "tiers/primitives/pattern_background.rs"]
@@ -165,3 +175,5 @@ mod toggle;
 mod toggle_group;
 #[path = "tiers/primitives/typography.rs"]
 mod typography;
+#[path = "tiers/primitives/virtual_table.rs"]
+mod virtual_table;

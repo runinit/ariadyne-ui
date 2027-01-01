@@ -256,7 +256,7 @@ pub fn Inline(
         class: "v-inline",
         "data-slot": "inline",
         "data-layout-gap": gap.as_str(),
-        "data-wrap": wrap,
+        "data-wrap": if wrap { "true" } else { "false" },
         "data-layout-align": align.map(LayoutAlign::as_str),
         "data-layout-justify": justify.map(LayoutJustify::as_str),
         "data-layout-pad": padding.map(Space::as_str),
@@ -348,7 +348,7 @@ pub fn Container(
         class: "v-container",
         "data-slot": "container",
         "data-size": size.as_str(),
-        "data-padded": padded,
+        "data-padded": if padded { "true" } else { "false" },
     });
     let merged = merge(vec![base, attributes]);
     match r#as {

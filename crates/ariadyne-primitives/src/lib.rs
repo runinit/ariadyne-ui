@@ -2,7 +2,7 @@
 //! icons, shapes, and reusable workflow [`blocks`].
 
 pub(crate) use ariadyne_foundation::{
-    Controlled, attributes, controlled, event_helpers, form, id, motion, surface, theme,
+    Controlled, attributes, controlled, event_helpers, form, hooks, id, motion, surface, theme,
 };
 
 pub mod blocks;

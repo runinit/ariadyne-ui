@@ -2,11 +2,15 @@
 
 use super::Recipe;
 use crate::brand::BrandMark;
-use ariadyne_ui::ui::{
-    Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList,
-    BreadcrumbPage, BreadcrumbSeparator, Button, ButtonGroup, ButtonGroupItem, ButtonSize,
-    ButtonVariant, Card, CardSize, CardVariant, Container, ContainerSize, Icon, IconSize, Inline,
-    Input, InputSize, Label, LabelSize, LayoutAlign, LayoutJustify, Separator, Space, Stack, icons,
+use ariadyne_ui::{
+    Slot,
+    ui::{
+        Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList,
+        BreadcrumbPage, BreadcrumbSeparator, Button, ButtonGroup, ButtonGroupItem, ButtonSize,
+        ButtonVariant, Card, CardSize, CardVariant, Container, ContainerSize, Icon, IconSize,
+        Inline, Input, InputSize, Label, LabelSize, LayoutAlign, LayoutJustify, Separator, Space,
+        Stack, icons,
+    },
 };
 use dioxus::prelude::*;
 
@@ -295,10 +299,16 @@ fn WorkspaceHeaderPreview() -> Element {
                         BreadcrumbList {
                             BreadcrumbItem {
                                 BreadcrumbLink {
-                                    href: "#recipe-headers-workspace",
-                                    onclick: move |e: MouseEvent| {
-                                        e.prevent_default();
-                                        last_action.set("Navigated to Workspaces.".to_string());
+                                    r#as: move |slot: Slot| rsx! {
+                                        a {
+                                            href: "#recipe-headers-workspace",
+                                            onclick: move |e: MouseEvent| {
+                                                e.prevent_default();
+                                                last_action.set("Navigated to Workspaces.".to_string());
+                                            },
+                                            ..slot.attributes,
+                                            {slot.children}
+                                        }
                                     },
                                     "Workspaces"
                                 }

@@ -2,6 +2,7 @@
 
 #[test]
 fn root_and_foundation_exports_remain_accessible() {
+    use ariadyne_ui::hooks::{use_clipboard, use_media_query, use_press_hold};
     use ariadyne_ui::motion::{FlowOptions, MorphCategory, MotionMode, MotionSettings};
     use ariadyne_ui::position::{Align, Padding, Side, Sticky};
     use ariadyne_ui::prelude::*;
@@ -31,6 +32,10 @@ fn root_and_foundation_exports_remain_accessible() {
         resolve_surface
             as fn(Option<SurfaceStyle>, Option<SurfaceStyle>, SurfaceRole) -> Option<SurfaceStyle>,
         std::any::type_name::<Density>(),
+        (|q: &str| use_media_query(q)) as fn(&str) -> dioxus::prelude::ReadSignal<bool>,
+        use_clipboard as fn(Option<u32>) -> ariadyne_ui::hooks::ClipboardHandle,
+        use_press_hold
+            as fn(u32, dioxus::prelude::Callback<()>) -> ariadyne_ui::hooks::PressHoldHandle,
     );
 }
 
@@ -40,8 +45,9 @@ fn primitives_and_blocks_exports_remain_accessible() {
     use ariadyne_ui::blocks::{DashboardShell, LoginBlock, VirtualTableShell};
     use ariadyne_ui::prelude::{CalendarSelection, Direction, NumericText, SliderRange};
     use ariadyne_ui::ui::{
-        Accordion, Button, Calendar, Checkbox, CheckboxState, Field, Icon, Input, ShapeMorph, Tabs,
-        icons,
+        Accordion, Button, Calendar, Checkbox, CheckboxState, Container, ContainerSize, Field,
+        Grid, GridStackBelow, Icon, Inline, Input, LayoutAlign, LayoutJustify, ShapeMorph, Space,
+        Stack, Tabs, icons,
     };
 
     let _ = (
@@ -63,6 +69,15 @@ fn primitives_and_blocks_exports_remain_accessible() {
         DashboardShell as fn(_) -> dioxus::prelude::Element,
         LoginBlock as fn(_) -> dioxus::prelude::Element,
         VirtualTableShell as fn(_) -> dioxus::prelude::Element,
+        Stack as fn(_) -> dioxus::prelude::Element,
+        Inline as fn(_) -> dioxus::prelude::Element,
+        Grid as fn(_) -> dioxus::prelude::Element,
+        Container as fn(_) -> dioxus::prelude::Element,
+        std::any::type_name::<Space>(),
+        std::any::type_name::<LayoutAlign>(),
+        std::any::type_name::<LayoutJustify>(),
+        std::any::type_name::<ContainerSize>(),
+        std::any::type_name::<GridStackBelow>(),
     );
 }
 

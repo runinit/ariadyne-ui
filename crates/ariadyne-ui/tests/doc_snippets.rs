@@ -1284,3 +1284,59 @@ fn field_control_as_child_doc_snippet_compiles_and_renders() {
         ],
     );
 }
+
+#[test]
+fn layout_primitives_and_hooks_doc_snippets_compile_and_render() {
+    use ariadyne_ui::hooks::{
+        ClipboardStatus, PressHoldState, use_clipboard, use_media_query, use_press_hold,
+    };
+    use ariadyne_ui::ui::{
+        Container, ContainerSize, Grid, GridStackBelow, Inline, LayoutAlign, LayoutJustify, Space,
+        Stack,
+    };
+
+    let html = common::render(|| {
+        let narrow = use_media_query("(max-width: 768px)");
+        let clip = use_clipboard(Some(1500));
+        let hold = use_press_hold(900, Callback::new(|()| {}));
+        let status = match (clip.status)() {
+            ClipboardStatus::Idle => "idle",
+            ClipboardStatus::Copying => "copying",
+            ClipboardStatus::Copied => "copied",
+            ClipboardStatus::Error => "error",
+        };
+        let hold_state = match (hold.state)() {
+            PressHoldState::Idle => "idle",
+            PressHoldState::Holding => "holding",
+            PressHoldState::Completed => "completed",
+            PressHoldState::Cancelled => "cancelled",
+        };
+        rsx! {
+            Container { size: ContainerSize::Standard,
+                Stack { gap: Space::CardGap,
+                    Inline { align: LayoutAlign::Center, justify: LayoutJustify::Between,
+                        span { "narrow={narrow()} clip={status} hold={hold_state}" }
+                    }
+                    Grid { columns: Some(2u8), stack_below: Some(GridStackBelow::Md),
+                        div { "A" }
+                        div { "B" }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="container""#,
+            r#"data-size="standard""#,
+            r#"data-slot="stack""#,
+            r#"data-layout-gap="card-gap""#,
+            r#"data-slot="inline""#,
+            r#"data-slot="grid""#,
+            r#"data-grid-mode="fixed""#,
+            r#"data-stack-below="md""#,
+            "narrow=false clip=idle hold=idle",
+        ],
+    );
+}

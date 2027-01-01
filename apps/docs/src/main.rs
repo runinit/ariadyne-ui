@@ -7,6 +7,7 @@ mod inventory;
 mod motion_panel;
 mod pages;
 mod preview;
+mod recipes;
 mod route;
 mod search;
 mod shell;

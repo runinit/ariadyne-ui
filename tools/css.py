@@ -44,7 +44,7 @@ TIER_STEMS = {
         "collapsible", "color-contrast", "color-field", "color-swatch", "color-swatch-picker",
         "control-appearance", "density", "direction", "dock", "dropzone",
         "empty", "field", "hero-button", "icon", "input",
-        "input-group", "input-otp", "item", "kbd", "label",
+        "input-group", "input-otp", "item", "kbd", "label", "layout",
         "living-link", "marker", "message", "message-scroller", "meter",
         "native-select", "number-input", "pagination", "pattern-background", "presence",
         "progress", "radio-group", "rating", "reading-trail", "resizable",

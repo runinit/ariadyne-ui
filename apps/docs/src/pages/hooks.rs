@@ -2,6 +2,7 @@
 
 use crate::brand::{SiteFooter, SiteHeader};
 use ariadyne_ui::{
+    Slot,
     hooks::{ClipboardStatus, PressHoldState, use_clipboard, use_media_query, use_press_hold},
     ui::{
         Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonType, ButtonVariant, Card,
@@ -378,12 +379,11 @@ pub(crate) fn Hooks() -> Element {
                                 }
                                 CardContent { class: "wf-stack",
                                     code { "{SAMPLE_CLIPBOARD_SNIPPET}" }
-                                    div { class: "wf-row",
+                                    div { class: "wf-row", onmounted: clipboard.mount,
                                         Button {
                                             r#type: ButtonType::Button,
                                             variant: ButtonVariant::Accent,
                                             size: ButtonSize::Sm,
-                                            onmounted: clipboard.mount,
                                             onclick: move |_| clipboard.copy.call(SAMPLE_CLIPBOARD_SNIPPET.to_string()),
                                             "Copy snippet"
                                         }
@@ -425,20 +425,27 @@ pub(crate) fn Hooks() -> Element {
                                             r#type: ButtonType::Button,
                                             variant: ButtonVariant::Accent,
                                             size: ButtonSize::Sm,
-                                            onpointerdown: move |_| hold.start.call(()),
-                                            onpointerup: move |_| hold.cancel.call(()),
-                                            onpointerleave: move |_| hold.cancel.call(()),
-                                            onpointercancel: move |_| hold.cancel.call(()),
-                                            onblur: move |_| hold.cancel.call(()),
-                                            onkeydown: move |event: KeyboardEvent| {
-                                                if is_activation_key(&event.key()) {
-                                                    event.prevent_default();
-                                                    hold.start.call(());
-                                                }
-                                            },
-                                            onkeyup: move |event: KeyboardEvent| {
-                                                if is_activation_key(&event.key()) {
-                                                    hold.cancel.call(());
+                                            r#as: move |slot: Slot| rsx! {
+                                                button {
+                                                    r#type: "button",
+                                                    onpointerdown: move |_| hold.start.call(()),
+                                                    onpointerup: move |_| hold.cancel.call(()),
+                                                    onpointerleave: move |_| hold.cancel.call(()),
+                                                    onpointercancel: move |_| hold.cancel.call(()),
+                                                    onblur: move |_| hold.cancel.call(()),
+                                                    onkeydown: move |event: KeyboardEvent| {
+                                                        if is_activation_key(&event.key()) {
+                                                            event.prevent_default();
+                                                            hold.start.call(());
+                                                        }
+                                                    },
+                                                    onkeyup: move |event: KeyboardEvent| {
+                                                        if is_activation_key(&event.key()) {
+                                                            hold.cancel.call(());
+                                                        }
+                                                    },
+                                                    ..slot.attributes,
+                                                    {slot.children}
                                                 }
                                             },
                                             "Hold 900 ms to confirm"
@@ -474,8 +481,9 @@ pub(crate) fn Hooks() -> Element {
                     }
 
                     for group in HOOK_GROUPS {
-                        Separator { key: "{group.id}-sep", decorative: true, class: "docs-section-sep" }
-                        section { key: "{group.id}", aria_labelledby: "{group.id}",
+                        div { key: "{group.id}", style: "display:contents",
+                            Separator { decorative: true, class: "docs-section-sep" }
+                            section { aria_labelledby: "{group.id}",
                             h2 { id: "{group.id}", "{group.title}" }
                             p { "{group.summary}" }
                             TableContainer {
@@ -508,6 +516,7 @@ pub(crate) fn Hooks() -> Element {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

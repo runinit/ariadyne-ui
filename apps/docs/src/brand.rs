@@ -100,6 +100,28 @@ pub(crate) fn SiteHeader() -> Element {
                     "Workflows"
                 }
                 Button {
+                    variant: if matches!(current, Route::Recipes {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::Recipes {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, None),
+                    "Recipes"
+                }
+                Button {
+                    variant: if matches!(current, Route::Hooks {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::Hooks {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, None),
+                    "Hooks"
+                }
+                Button {
                     variant: if matches!(current, Route::GettingStarted {}) {
                         ButtonVariant::Secondary
                     } else {
@@ -169,6 +191,22 @@ pub(crate) fn SiteHeader() -> Element {
                             variant: ButtonVariant::Ghost,
                             full_width: true,
                             r#as: move |slot: Slot| {
+                                route_slot(Route::Recipes {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Recipes"
+                        }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
+                                route_slot(Route::Hooks {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Hooks"
+                        }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
                                 route_slot(Route::GettingStarted {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
                             },
                             "Get started"
@@ -212,6 +250,8 @@ pub(crate) fn SiteFooter(
                 div { class: "story-footer-links",
                     Link { to: Route::Catalog {}, class: "story-link", "Components" }
                     Link { to: Route::Workflows {}, class: "story-link", "Workflows" }
+                    Link { to: Route::Recipes {}, class: "story-link", "Recipes" }
+                    Link { to: Route::Hooks {}, class: "story-link", "Hooks" }
                     Link { to: Route::GettingStarted {}, class: "story-link", "Get started" }
                     LivingLink {
                         href: "https://github.com/runinit/ariadyne-ui",

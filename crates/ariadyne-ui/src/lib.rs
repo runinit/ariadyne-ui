@@ -3,7 +3,7 @@
 //! Render [`AriadyneStyles`] once near the root, import common types from [`prelude`], use any
 //! component from [`ui`], or compose minimal-feature workflow shells from [`blocks`].
 
-pub use ariadyne_foundation::{AsChild, Controlled, Slot, motion, position, surface, theme};
+pub use ariadyne_foundation::{AsChild, Controlled, Slot, hooks, motion, position, surface, theme};
 #[cfg(feature = "primitives")]
 pub use ariadyne_primitives::blocks;
 mod styles;
@@ -15,6 +15,10 @@ pub use styles::{AriadyneRoot, AriadyneStyles};
 pub mod prelude {
     #[cfg(feature = "primitives")]
     pub use crate::blocks;
+    pub use crate::hooks::{
+        ClipboardHandle, ClipboardStatus, PressHoldHandle, PressHoldState, use_clipboard,
+        use_media_query, use_press_hold,
+    };
     pub use crate::position::{Align, Padding, Side, Sticky};
     pub use crate::styles::{AriadyneRoot, AriadyneStyles};
     pub use crate::surface::{
@@ -32,8 +36,9 @@ pub mod prelude {
     pub use crate::ui::ToastLifetime;
     #[cfg(feature = "primitives")]
     pub use crate::ui::{
-        CalendarSelection, ChangeDirection, ChangeIndicator, Direction, NumericAlign, NumericText,
-        NumericTone, SliderRange,
+        CalendarSelection, ChangeDirection, ChangeIndicator, Container, ContainerSize, Direction,
+        Grid, GridStackBelow, Inline, LayoutAlign, LayoutJustify, NumericAlign, NumericText,
+        NumericTone, SliderRange, Space, Stack,
     };
     pub use crate::{AsChild, Controlled, Slot};
 }

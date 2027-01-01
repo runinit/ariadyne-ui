@@ -3217,3 +3217,65 @@ figure.docs-specimen-card {
   padding-top: var(--s-3);
   border-top: 1px solid var(--v-border);
 }
+
+/* ---------- Phase 11E · Install card, source explorer & recipes ---------- */
+.docs-install-card,
+.docs-source-explorer {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-4);
+  margin-block: var(--s-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  background: var(--v-paper);
+}
+.docs-install-badges,
+.docs-source-explorer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.docs-install-badges {
+  justify-content: flex-start;
+}
+.docs-install-note,
+.docs-source-status,
+.docs-source-fallback {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--v-text-2);
+}
+.docs-source-github-link {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  color: var(--v-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.docs-recipes-page {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: var(--s-8) var(--shell-inset) var(--s-16);
+  display: grid;
+  gap: var(--s-6);
+  min-width: 0;
+}
+.docs-recipes-stage {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+  padding: var(--s-5);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card);
+  background: var(--v-canvas);
+}
+.docs-recipe-card {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}

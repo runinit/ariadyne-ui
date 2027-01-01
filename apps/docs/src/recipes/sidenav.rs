@@ -433,6 +433,7 @@ fn RailSidenavPreview() -> Element {
         .copied()
         .filter(|entry| needle.is_empty() || entry.label.to_ascii_lowercase().contains(&needle))
         .collect();
+    let match_count = matches.len();
     let active_label = RAIL_ENTRIES
         .iter()
         .find(|entry| entry.id == active())
@@ -507,7 +508,7 @@ fn RailSidenavPreview() -> Element {
                     CardContent {
                         Stack { gap: Space::Sm,
                             p { style: "font-size:var(--fs-meta);color:var(--v-text-2)",
-                                "Filter matches: {matches.len()} of {RAIL_ENTRIES.len()} destinations."
+                                "Filter matches: {match_count} of {RAIL_ENTRIES.len()} destinations."
                             }
                             p { style: "font-size:var(--fs-meta);color:var(--v-text-2)",
                                 "{account_note}"

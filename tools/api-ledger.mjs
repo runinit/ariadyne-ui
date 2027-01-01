@@ -349,7 +349,7 @@ function scanCrateUiModules() {
 
   // Scan foundation public hooks (respecting #[doc(hidden)] re-exports in mod.rs files).
   const foundationDir = path.join(ROOT, "crates/ariadyne-foundation/src");
-  for (const modName of ["motion", "position", "surface", "theme"]) {
+  for (const modName of ["hooks", "motion", "position", "surface", "theme"]) {
     const modDir = path.join(foundationDir, modName);
     const modFile = path.join(modDir, "mod.rs");
     const singleFile = path.join(foundationDir, `${modName}.rs`);
