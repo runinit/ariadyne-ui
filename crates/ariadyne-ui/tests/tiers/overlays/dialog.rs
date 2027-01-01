@@ -275,3 +275,56 @@ fn dialog_cut_replaces_appearance_morph_without_losing_panel_styles() {
     assert_has(&local, &["--v-control-radius:8px"]);
     assert_lacks(&local, &["data-surface-cut", "surface-face"]);
 }
+
+#[test]
+fn content_override_and_nested_portal_mounts_are_independent() {
+    let html = render(|| {
+        rsx! {
+            Dialog {
+                DialogPortal { force_mount: true,
+                    DialogOverlay { id: "extra-scrim", force_mount: false }
+                    DialogContent {
+                        DialogTitle { "Retained" }
+                        Popover { PopoverContent { "Nested" } }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(&html, &["Retained", r#"data-state="closed""#]);
+    assert_lacks(&html, &["extra-scrim", "Nested"]);
+}
+
+#[test]
+fn closing_keeps_both_surfaces_until_their_exit_callbacks() {
+    let mut dom = VirtualDom::new(|| {
+        let open = use_signal(|| false);
+        use_context_provider(|| open);
+        rsx! {
+            Dialog { open: open(),
+                DialogOverlay {}
+                DialogContent { DialogTitle { "Settings" } }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    let mut open = dom.in_scope(ScopeId::APP, consume_context::<Signal<bool>>);
+    let slots = [
+        r#"data-slot="dialog-overlay""#,
+        r#"data-slot="dialog-content""#,
+    ];
+    assert_lacks(&dioxus_ssr::render(&dom), &slots);
+    for next in [true, false, true] {
+        dom.in_runtime(|| open.set(next));
+        for _ in 0..4 {
+            dom.render_immediate(&mut dioxus::core::NoOpMutations);
+        }
+        let html = dioxus_ssr::render(&dom);
+        assert_has(&html, &slots);
+        let state = if next { "open" } else { "closed" };
+        assert!(
+            html.matches(&format!(r#"data-state="{state}""#)).count() >= 2,
+            "{html}"
+        );
+    }
+}

@@ -227,3 +227,27 @@ fn extract_attr(html: &str, marker: &str, attr: &str) -> String {
     };
     tag[val_start..val_start + rel_quote].to_owned()
 }
+
+#[test]
+fn forced_closed_content_keeps_its_own_scrim() {
+    let html = render(|| {
+        rsx! {
+            AlertDialog {
+                AlertDialogPortal { force_mount: true,
+                    AlertDialogContent {
+                        AlertDialogOverlay {}
+                        AlertDialogTitle { "Archive?" }
+                    }
+                }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="alert-dialog-overlay""#,
+            r#"data-slot="alert-dialog-content""#,
+            r#"data-state="closed""#,
+        ],
+    );
+}
