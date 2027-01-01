@@ -20,12 +20,20 @@ use crate::{
 };
 use dioxus::prelude::*;
 use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
-use std::cmp::Ordering;
+use std::{
+    cmp::Ordering,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering as AtomicOrdering},
+    },
+};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 
 #[cfg(target_arch = "wasm32")]
 const INTERACTIVE_ROW_TARGET: &str = "button,a,input,select,textarea,summary,[role='button'],[role='link'],[role='checkbox'],[role='switch'],[role='radio'],[contenteditable='true'],[data-row-action]";
+
+const ALL_FILTER_ID: &str = "all";
 
 /// Sort direction for a [`DataTable`] column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -159,7 +167,7 @@ impl<T: Clone + PartialEq + 'static> DataTableColumn<T> {
 /// Predicate filter pill definition for [`DataTable`].
 #[derive(Clone, PartialEq)]
 pub struct DataTableFilter<T: Clone + PartialEq + 'static> {
-    /// Stable filter identifier.
+    /// Stable filter identifier (`"all"` is reserved for the built-in All filter; conflicting entries are ignored).
     pub id: String,
     /// Visible filter button text.
     pub label: String,
@@ -343,6 +351,201 @@ pub(crate) fn format_status_text(
     format!("{range} records{suffix}")
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FilterPass {
+    data_len: usize,
+    /// `(source_index_in_filters, matching_count)` for each non-reserved custom filter.
+    counts: Vec<(usize, usize)>,
+    /// Custom filter ID whose matching indices were collected during this pass.
+    cached_id: Option<String>,
+    /// Matching row indices for `cached_id` (empty when `cached_id` is `None`).
+    cached_indices: Vec<usize>,
+}
+
+fn evaluate_filter_pass<T: Clone + PartialEq + 'static>(
+    data: &[T],
+    filters: &[DataTableFilter<T>],
+    active_filter: &str,
+) -> FilterPass {
+    let mut counts = Vec::with_capacity(filters.len());
+    let mut cached_id = None;
+    let mut cached_indices = Vec::new();
+    for (idx, f) in filters.iter().enumerate() {
+        if f.id == ALL_FILTER_ID {
+            continue;
+        }
+        if cached_id.is_none() && active_filter != ALL_FILTER_ID && f.id == active_filter {
+            let mut indices = Vec::new();
+            for (row_idx, row) in data.iter().enumerate() {
+                if f.predicate.call(row.clone()) {
+                    indices.push(row_idx);
+                }
+            }
+            counts.push((idx, indices.len()));
+            cached_id = Some(f.id.clone());
+            cached_indices = indices;
+        } else {
+            let count = data
+                .iter()
+                .filter(|row| f.predicate.call((*row).clone()))
+                .count();
+            counts.push((idx, count));
+        }
+    }
+    FilterPass {
+        data_len: data.len(),
+        counts,
+        cached_id,
+        cached_indices,
+    }
+}
+
+struct TableCache<T: Clone + PartialEq + 'static> {
+    inputs_dirty: Arc<AtomicBool>,
+    inputs_rc: dioxus::core::ReactiveContext,
+    cols_dirty: Arc<AtomicBool>,
+    cols_rc: dioxus::core::ReactiveContext,
+    last_data: Option<ReadSignal<Vec<T>>>,
+    last_filters: Option<ReadSignal<Vec<DataTableFilter<T>>>>,
+    last_columns: Option<ReadSignal<Vec<DataTableColumn<T>>>>,
+    pass: FilterPass,
+    active_id: String,
+    filtered_indices: Vec<usize>,
+    cached_sort: Option<DataTableSort>,
+    sorted_indices: Option<Vec<usize>>,
+}
+
+impl<T: Clone + PartialEq + 'static> TableCache<T> {
+    fn new() -> Self {
+        let scope = dioxus::core::current_scope_id();
+        let inputs_dirty = Arc::new(AtomicBool::new(false));
+        let inputs_flag = Arc::clone(&inputs_dirty);
+        let inputs_rc = dioxus::core::ReactiveContext::new_with_callback(
+            move || inputs_flag.store(true, AtomicOrdering::Relaxed),
+            scope,
+            std::panic::Location::caller(),
+        );
+        let cols_dirty = Arc::new(AtomicBool::new(false));
+        let cols_flag = Arc::clone(&cols_dirty);
+        let cols_rc = dioxus::core::ReactiveContext::new_with_callback(
+            move || cols_flag.store(true, AtomicOrdering::Relaxed),
+            scope,
+            std::panic::Location::caller(),
+        );
+        Self {
+            inputs_dirty,
+            inputs_rc,
+            cols_dirty,
+            cols_rc,
+            last_data: None,
+            last_filters: None,
+            last_columns: None,
+            pass: FilterPass {
+                data_len: 0,
+                counts: Vec::new(),
+                cached_id: None,
+                cached_indices: Vec::new(),
+            },
+            active_id: String::new(),
+            filtered_indices: Vec::new(),
+            cached_sort: None,
+            sorted_indices: None,
+        }
+    }
+
+    fn sync(
+        &mut self,
+        data: ReadSignal<Vec<T>>,
+        filters: ReadSignal<Vec<DataTableFilter<T>>>,
+        columns: ReadSignal<Vec<DataTableColumn<T>>>,
+        active_filter: &str,
+        current_sort: Option<&DataTableSort>,
+    ) {
+        let inputs_dirty = self.inputs_dirty.swap(false, AtomicOrdering::Relaxed);
+        let inputs_rebound =
+            self.last_data != Some(data) || self.last_filters != Some(filters);
+        let inputs_changed = inputs_dirty || inputs_rebound;
+        let mut filtered_changed = false;
+
+        if inputs_changed {
+            self.last_data = Some(data);
+            self.last_filters = Some(filters);
+            self.inputs_rc.reset_and_run_in(|| {
+                let _ = data.read();
+                let _ = filters.read();
+            });
+            let data_vec = data.read();
+            let filters_vec = filters.read();
+            self.pass = evaluate_filter_pass(&data_vec, &filters_vec, active_filter);
+            self.active_id.clear();
+            self.active_id.push_str(active_filter);
+            self.filtered_indices = if active_filter == ALL_FILTER_ID {
+                (0..data_vec.len()).collect()
+            } else if self.pass.cached_id.as_deref() == Some(active_filter) {
+                self.pass.cached_indices.clone()
+            } else {
+                (0..data_vec.len()).collect()
+            };
+            filtered_changed = true;
+        } else if self.active_id != active_filter {
+            self.active_id.clear();
+            self.active_id.push_str(active_filter);
+            self.filtered_indices = if active_filter == ALL_FILTER_ID {
+                (0..self.pass.data_len).collect()
+            } else if self.pass.cached_id.as_deref() == Some(active_filter) {
+                self.pass.cached_indices.clone()
+            } else {
+                let data_vec = data.read();
+                let filters_vec = filters.read();
+                match filters_vec
+                    .iter()
+                    .find(|f| f.id != ALL_FILTER_ID && f.id == active_filter)
+                {
+                    Some(f) => (0..data_vec.len())
+                        .filter(|&idx| f.predicate.call(data_vec[idx].clone()))
+                        .collect(),
+                    None => (0..data_vec.len()).collect(),
+                }
+            };
+            filtered_changed = true;
+        }
+
+        let cols_dirty = self.cols_dirty.swap(false, AtomicOrdering::Relaxed);
+        let cols_rebound = self.last_columns != Some(columns);
+        let cols_changed = cols_dirty || cols_rebound;
+        if cols_changed {
+            self.last_columns = Some(columns);
+            self.cols_rc.reset_and_run_in(|| {
+                let _ = columns.read();
+            });
+        }
+
+        if filtered_changed || cols_changed || self.cached_sort.as_ref() != current_sort {
+            self.cached_sort = current_sort.cloned();
+            let cols_vec = columns.read();
+            self.sorted_indices = current_sort
+                .and_then(|s| {
+                    cols_vec
+                        .iter()
+                        .find(|c| c.id == s.id)
+                        .and_then(|c| c.sort_value.as_ref().map(|sv| (s.direction, *sv)))
+                })
+                .map(|(direction, key_cb)| {
+                    let data_vec = data.read();
+                    sort_indices(&self.filtered_indices, &data_vec, direction, |row| {
+                        key_cb.call(row.clone())
+                    })
+                });
+        }
+    }
+
+    fn display_indices(&self) -> &[usize] {
+        self.sorted_indices
+            .as_deref()
+            .unwrap_or(&self.filtered_indices)
+    }
+}
+
 /// Displays records with client-side filtering, sortable columns, and paginated rows.
 #[component]
 pub fn DataTable<T: Clone + PartialEq + 'static>(
@@ -406,60 +609,23 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
         set_raw_page.call(1);
     });
 
-    let filter_counts_memo = use_memo(move || {
-        let data_vec = data.read();
-        let filters_vec = filters.read();
-        filters_vec
-            .iter()
-            .map(|f| {
-                let count = data_vec
-                    .iter()
-                    .filter(|row| f.predicate.call((*row).clone()))
-                    .count();
-                (f.id.clone(), count)
-            })
-            .collect::<Vec<(String, usize)>>()
-    });
-
-    let filtered_indices_memo = use_memo(move || {
-        let data_vec = data.read();
-        let filters_vec = filters.read();
-        let active_filter = active_filter_sig();
-        match filters_vec.iter().find(|f| f.id == active_filter) {
-            Some(f) => (0..data_vec.len())
-                .filter(|&idx| f.predicate.call(data_vec[idx].clone()))
-                .collect::<Vec<usize>>(),
-            None => (0..data_vec.len()).collect::<Vec<usize>>(),
-        }
-    });
-
-    let sorted_indices_memo = use_memo(move || {
-        let filtered_indices = filtered_indices_memo.read();
-        let current_sort = sort_state();
-        let cols_vec = columns.read();
-        match current_sort.as_ref().and_then(|s| {
-            cols_vec
-                .iter()
-                .find(|c| c.id == s.id)
-                .and_then(|c| c.sort_value.as_ref().map(|sv| (s.direction, *sv)))
-        }) {
-            Some((direction, key_cb)) => {
-                let data_vec = data.read();
-                sort_indices(&filtered_indices, &data_vec, direction, |row| {
-                    key_cb.call(row.clone())
-                })
-            }
-            None => filtered_indices.clone(),
-        }
-    });
+    let mut table_cache = use_hook(|| CopyValue::new(TableCache::<T>::new()));
 
     let data_vec = data.read();
     let cols_vec = columns.read();
     let filters_vec = filters.read();
     let active_filter = active_filter_sig();
     let current_sort = sort_state();
-    let filter_counts = filter_counts_memo.read();
-    let sorted_indices = sorted_indices_memo.read();
+
+    table_cache.write().sync(
+        data,
+        filters,
+        columns,
+        &active_filter,
+        current_sort.as_ref(),
+    );
+    let cache = table_cache.read();
+    let sorted_indices = cache.display_indices();
 
     let size = clamp_page_size(page_size);
     let total_pages = total_pages_for(sorted_indices.len(), size);
@@ -470,7 +636,7 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
     let data_len = data_vec.len();
     let filtered_len = sorted_indices.len();
     let col_count = cols_vec.len();
-    let is_filtered = active_filter != "all";
+    let is_filtered = active_filter != ALL_FILTER_ID;
 
     let range_text = format_range_text(filtered_len, current_page, size);
     let total_suffix = is_filtered.then(|| format!(" \u{00b7} {data_len} total"));
@@ -481,23 +647,21 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
         "data-state": if filtered_len > 0 { "full" } else { "filtered-empty" },
     });
 
-    let all_filter_id = "all".to_string();
-
     rsx! {
         div { ..merge(vec![root_base, attributes]),
-            if !filters_vec.is_empty() {
+            if !cache.pass.counts.is_empty() {
                 DataTableFilters { aria_label: "Filter records",
                     DataTableFilterButton {
-                        pressed: active_filter == "all",
-                        onclick: move |_| set_filter.call(all_filter_id.clone()),
+                        pressed: active_filter == ALL_FILTER_ID,
+                        onclick: move |_| set_filter.call(ALL_FILTER_ID.to_string()),
                         "All "
                         span { "{data_len}" }
                     }
-                    for (idx, f) in filters_vec.iter().enumerate() {
+                    for &(idx, count) in &cache.pass.counts {
                         {
+                            let f = &filters_vec[idx];
                             let fid = f.id.clone();
                             let fid_click = f.id.clone();
-                            let count = filter_counts[idx].1;
                             let label = f.label.clone();
                             let label_node = f.label_node;
                             let is_pressed = active_filter == fid;
@@ -643,7 +807,7 @@ pub fn DataTable<T: Clone + PartialEq + 'static>(
                                             Button {
                                                 variant: ButtonVariant::Secondary,
                                                 size: ButtonSize::Sm,
-                                                onclick: move |_| set_filter.call("all".to_string()),
+                                                onclick: move |_| set_filter.call(ALL_FILTER_ID.to_string()),
                                                 "Clear filters"
                                             }
                                         }
