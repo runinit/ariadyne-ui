@@ -255,6 +255,7 @@ function buildSite(paths, config) {
   const manifest = publish(paths, config, (dir) => {
     fs.cpSync(docs.publicDir, dir, { recursive: true });
     fs.cpSync(embed.publicDir, path.join(dir, "embed"), { recursive: true });
+    run("python3", ["tools/order_embed_css.py", "--host", path.join(dir, "index.html")]);
     run("python3", ["tools/order_embed_css.py", "--share-fonts", path.join(dir, "embed/index.html")]);
     fs.writeFileSync(path.join(dir, ".nojekyll"), "");
     fs.copyFileSync(path.join(dir, "index.html"), path.join(dir, "404.html"));

@@ -25,7 +25,8 @@ use route::Route;
 use search::DocsSearchContext;
 use theme::DocsThemeContext;
 
-const DOCS_CSS: Asset = asset!("/assets/docs.css", AssetOptions::css());
+#[used]
+static DOCS_CSS: Asset = asset!("/assets/docs.css", AssetOptions::css().with_static_head(true));
 
 fn main() {
     // Apply saved or system color scheme before first render to prevent a flash.
@@ -43,7 +44,6 @@ fn App() -> Element {
 
     rsx! {
         AriadyneStyles {}
-        document::Stylesheet { href: DOCS_CSS }
         ariadyne_ui::ui::AppearanceProvider {
             ariadyne_ui::ui::TooltipProvider {
                 ScrollbarProvider { scrollbar_size: 4.0,

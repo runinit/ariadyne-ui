@@ -22,16 +22,21 @@ REL_STYLESHEET_RE = re.compile(r"""\brel\s*=\s*["']stylesheet["']""", re.IGNOREC
 HREF_RE = re.compile(r"""\bhref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 ARIADYNE_RE = re.compile(r"/assets/ariadyne-[^/]+\.css(?:\?|$)")
 EMBED_RE = re.compile(r"/assets/embed-[^/]+\.css(?:\?|$)")
+DOCS_RE = re.compile(r"/assets/docs-[^/]+\.css(?:\?|$)")
 
 
-def order_embed_css(html: str) -> tuple[str, bool]:
+def order_embed_css(
+    html: str,
+    app_re: re.Pattern[str] = EMBED_RE,
+    app_label: str = "embed-*.css",
+) -> tuple[str, bool]:
     head_match = HEAD_RE.search(html)
     if not head_match:
-        raise ValueError("Missing <head> section in embed HTML")
+        raise ValueError("Missing <head> section in HTML")
 
     head_open, head_body, head_close = head_match.groups()
     ariadyne_spans: list[tuple[int, int, str]] = []
-    embed_spans: list[tuple[int, int, str]] = []
+    app_spans: list[tuple[int, int, str]] = []
 
     for match in LINK_RE.finditer(head_body):
         tag = match.group(0)
@@ -43,20 +48,20 @@ def order_embed_css(html: str) -> tuple[str, bool]:
         href = href_match.group(1)
         if ARIADYNE_RE.search(href):
             ariadyne_spans.append((match.start(), match.end(), tag))
-        elif EMBED_RE.search(href):
-            embed_spans.append((match.start(), match.end(), tag))
+        elif app_re.search(href):
+            app_spans.append((match.start(), match.end(), tag))
 
     if len(ariadyne_spans) != 1:
         raise ValueError(
             f"Expected exactly 1 ariadyne-*.css stylesheet link in <head>, found {len(ariadyne_spans)}"
         )
-    if len(embed_spans) != 1:
+    if len(app_spans) != 1:
         raise ValueError(
-            f"Expected exactly 1 embed-*.css stylesheet link in <head>, found {len(embed_spans)}"
+            f"Expected exactly 1 {app_label} stylesheet link in <head>, found {len(app_spans)}"
         )
 
     a_start, a_end, a_tag = ariadyne_spans[0]
-    e_start, e_end, e_tag = embed_spans[0]
+    e_start, e_end, e_tag = app_spans[0]
     if a_start < e_start:
         return html, False
 
@@ -115,16 +120,23 @@ def main() -> int:
         "--share-fonts", action="store_true",
         help="Use the host asset directory for the full stylesheet in an assembled site",
     )
+    parser.add_argument(
+        "--host", action="store_true",
+        help="Order ariadyne-*.css before docs-*.css in the host index.html",
+    )
     args = parser.parse_args()
     if args.check and args.share_fonts:
         parser.error("--check cannot change packaging")
+    if args.host and args.share_fonts:
+        parser.error("--host cannot be combined with --share-fonts")
 
     html = args.html_path.read_text(encoding="utf-8")
-    ordered_html, changed = order_embed_css(html)
+    app_re, app_label = (DOCS_RE, "docs-*.css") if args.host else (EMBED_RE, "embed-*.css")
+    ordered_html, changed = order_embed_css(html, app_re=app_re, app_label=app_label)
 
     if changed and args.check:
         print(
-            f"{args.html_path}: embed-*.css appears before ariadyne-*.css",
+            f"{args.html_path}: {app_label} appears before ariadyne-*.css",
             file=sys.stderr,
         )
         return 1
