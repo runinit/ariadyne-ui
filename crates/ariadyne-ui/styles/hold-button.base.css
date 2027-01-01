@@ -1,0 +1,4 @@
+.v-hold-button-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.v-hold-button { position: relative; overflow: hidden; user-select: none; touch-action: none; }
+.v-hold-button__fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--v-hold-progress, 0%); background: currentColor; opacity: 0.2; pointer-events: none; }
+.v-hold-button__label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-2); }

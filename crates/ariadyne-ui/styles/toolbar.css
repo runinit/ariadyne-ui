@@ -1,0 +1,6 @@
+.v-toolbar[dir="rtl"] { text-align: start; }
+:is(.v-toolbar__button, .v-toolbar__toggle):hover:not(:disabled):not([aria-disabled="true"]) { background: var(--v-beige); }
+.v-toolbar__toggle[aria-pressed="true"] { background: var(--v-ink); color: var(--v-on-ink); }
+:root[data-mode="dark"] .v-toolbar__toggle[aria-pressed="true"] { background: var(--v-pink); color: var(--v-on-accent); }
+:is(.v-toolbar__button, .v-toolbar__toggle):is(:disabled, [aria-disabled="true"]) { background: var(--v-disabled-face); color: var(--v-disabled-ink); cursor: not-allowed; }
+:is(.v-toolbar__button, .v-toolbar__toggle):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
