@@ -417,7 +417,7 @@ function checkSelection(inputs, features, specimens) {
       (inputs.specimens !== undefined && !isDeepStrictEqual(inputs.specimens, selection(inputs.specimens))) ||
       typeof coverage?.depFile !== "string" || !coverage.depFile ||
       ![coverage.tracked, coverage.narrowedFrom, coverage.externalCount].every((n) => Number.isSafeInteger(n) && n >= 0) ||
-      coverage.tracked !== trackedFiles.filter((name) => name.startsWith(sourcePrefix)).length ||
+      coverage.tracked !== trackedFiles.filter((name) => sharedSourceRe.test(name)).length ||
       coverage.tracked > coverage.narrowedFrom ||
       (mode === "dep-info" ? !coverage.tracked || coverage.reason !== null :
         coverage.tracked !== coverage.narrowedFrom || typeof coverage.reason !== "string" || !coverage.reason)) {

@@ -754,3 +754,23 @@ test("a new valid dependency set replaces broad builder coverage without weakeni
     candidate.verify();
   }
 });
+
+test("provenance tracks and verifies source files across internal ariadyne-* subcrates", (t) => {
+  const root = checkout(t);
+  const primBtn = "crates/ariadyne-primitives/src/ui/button.rs";
+  const foundTheme = "crates/ariadyne-foundation/src/theme/resolve.rs";
+  write(path.join(root, primBtn), "pub fn button() {}\n");
+  write(path.join(root, foundTheme), "pub fn resolve() {}\n");
+  const b = fixture(root, { app: "docs" });
+  assert.ok(b.manifest.inputs.trackedFiles.includes(primBtn));
+  assert.ok(b.manifest.inputs.trackedFiles.includes(foundTheme));
+  b.verify();
+  write(path.join(root, primBtn), "pub fn button() { let _ = 1; }\n");
+  assert.throws(() => b.verify(), /Stale/);
+  write(path.join(root, primBtn), "pub fn button() {}\n");
+  b.verify();
+  const tampered = structuredClone(b.manifest);
+  tampered.inputs.depInfoCoverage.tracked -= 1;
+  write(b.manifestPath, JSON.stringify(tampered));
+  assert.throws(() => b.verify(), /Invalid provenance\.json input coverage or tracked files/);
+});
