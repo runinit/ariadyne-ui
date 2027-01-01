@@ -29,3 +29,8 @@
 :root[data-mode="dark"] .v-kbd[data-slot="command-shortcut"] {
   color: var(--v-text);
 }
+
+[data-slot="command-item"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 46px;
+}

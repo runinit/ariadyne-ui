@@ -141,6 +141,11 @@
 :where([data-slot="combobox-content"]) {
   color: var(--popover-foreground);
 }
+
+[data-slot="combobox-item"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 46px;
+}
 .v-cmd[data-slot="command"] {
   background: var(--popover);
   color: var(--popover-foreground);
@@ -175,6 +180,10 @@
 }
 }
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+[data-slot="command-item"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 46px;
+}
 [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"] {
   display: grid;
   gap: 2px;
@@ -489,6 +498,15 @@
 .v-menu__item:where([data-slot="select-item"]) {
   --tw-outline-style: none;
   outline-style: none;
+}
+
+[data-slot="select-item"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
+}
+
+[data-slot="select-item"]:has(.v-select__rich) {
+  contain-intrinsic-block-size: auto 64px;
 }
 
 [data-slot="select-scroll-up"], [data-slot="select-scroll-down"] {

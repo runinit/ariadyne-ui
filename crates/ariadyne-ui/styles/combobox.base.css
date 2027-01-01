@@ -24,3 +24,8 @@
 :where([data-slot="combobox-content"]) {
   color: var(--popover-foreground);
 }
+
+[data-slot="combobox-item"] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 46px;
+}
