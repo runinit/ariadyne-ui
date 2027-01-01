@@ -2,13 +2,12 @@
 
 ## Current release measurements
 
-Start with [the comparison to the handoff](#duplicate-readiness-since-the-original-handoff)
-and [the final checks](#final-verification). The latest wave improved
+The latest [large-list measurements](#large-list-registration-and-keyboard-updates)
+cover Command, Combobox and Select. See the [remaining work](#next-investigations)
+for follow-ups. The [original handoff comparison](#duplicate-readiness-since-the-original-handoff)
+covers Duplicate. The previous wave measured
 [opening Menubar, Select and Combobox](#time-to-a-target-that-passes-hit-testing)
 and [selection in large groups](#isolate-selection-updates-in-tabs-and-choice-groups).
-[Duplicate readiness](#combined-menu-and-release-checks) was flat in this
-wave alone. The [next investigation](#next-investigations) is list registration
-and removal.
 
 ## Integration checkpoint · 2026-12-31
 
@@ -1641,20 +1640,189 @@ binary went through the full release suite.
   run used Chromium, including touch emulation. Physical phones and hosted
   checks on these newer commits remain untested.
 
+### Large-list registration and keyboard updates
+
+The starting revision was `314bf472`. Its hosted CI and Pages runs passed.
+The baseline and candidates used the same local gallery release profile
+and Chromium at 1280 × 900 with reduced motion. The scale fixtures used
+real components in a separate build mirror. They replaced three gallery
+routes during measurement only. Command and Combobox had ten groups of
+keyed rows with one match per ten items. Command started with the query
+already set. Combobox opened unfiltered before receiving an input event.
+Select had one disabled item, with and without a native field name.
+
+#### Where the work went
+
+In a separate instrumented build, 1,000 items required 499,500 comparisons
+to register and 500,500 to remove in each list. Select also compared label
+keys 499,500 times. At 500 items the corresponding counts were 124,750,
+125,250 and 124,750. The filter already visited each item once.
+
+A registry-only experiment (`f6e0abef7121`) reduced median removal from
+133.8 to 128.0 ms for Command and 75.1 to 68.8 ms for Combobox at 1,000
+items. Command mount took 1,957 versus 1,919 ms and Combobox open took
+1,009 versus 1,007 ms. Those two visits per build, in reversed order,
+were enough to justify looking at the render work separately.
+
+[Command](../crates/ariadyne-ui/src/ui/command.rs) and
+[Combobox](../crates/ariadyne-ui/src/ui/combobox.rs) now share registration,
+filtering and selection reconciliation. A mount keeps its numeric key when
+its HTML ID changes. Item and group rendering reads filtered membership
+only during a search. Item highlight and selection now use per-item memos.
+Keyboard navigation uses the ID order already collected for result motion
+unless the filter applied CSS ranks. No extra DOM scan runs on a keypress.
+
+[Select](../crates/ariadyne-ui/src/ui/select.rs) keeps its live DOM sort.
+Its item registry uses the same kind of stable key. Label lookup is indexed
+by value. When values repeat, the last mounted item supplies the label,
+navigation entry and form option. Changing a focused item's value preserves
+the highlight. A named list also observes moves in the content subtree
+and shares its existing queued update with registration changes.
+
+| Instrumented work | Baseline | Candidate |
+| --- | ---: | ---: |
+| Command, initial renders with 1,000 items | 3,000 | 1,001 |
+| Command, initial renders with a query | 4,000 | 3,001 |
+| Combobox, initial renders with 1,000 items | 3,000 | 1,001 |
+| Command or Combobox, renders per ArrowDown at 100 items | 100 | 2 |
+| Named Select, native option visits at 1,000 items | 1,000 | 1,000 |
+
+The candidate also rendered only two items per arrow at 1,000 items.
+Select visited 1,000 labels. Tree lookups still perform key comparisons.
+The counts above cover the linear scans that were removed.
+
+#### Matched list timings
+
+Baseline `723198102283` and candidate `79dd97fa5951` ran four times each per
+case and size, alternating which went first. Each visit created a new page.
+The runner verified the loaded Wasm asset. All 552 scripted actions across
+144 visits reached the expected state without a page error. Compilation
+and instrumentation were off. The largest sampled CPU pressure average
+over ten seconds was 0.03%.
+
+The table shows medians from baseline → candidate. The last column gives
+the minimum and maximum in each build. With four visits, nearest-rank p95
+equals the worst sample, so this run cannot establish tail latency. For
+mount, open and search, the endpoint was the first animation callback
+with the expected number of rows and active item, followed by a geometry
+read that could force layout. Named Select also required the native option
+count. For arrows and removal it was the first mutation observer delivery
+with the changed active item or absent list. The actions were scripted.
+These endpoints measure neither hardware input latency nor presentation.
+
+| Action in ms | 100 items | 500 items | 1,000 items | 1,000-item ranges |
+| --- | ---: | ---: | ---: | ---: |
+| Command mount | 255.4 → 244.7 | 961.5 → 947.3 | 1904.3 → 1892.3 | 1895.5–1907.0 → 1880.5–1939.4 |
+| Command with search | 189.8 → 190.8 | 717.2 → 722.3 | 1359.9 → 1357.3 | 1349.8–1438.6 → 1354.7–1362.8 |
+| Combobox open | 136.3 → 132.8 | 523.7 → 505.3 | 1011.5 → 1001.0 | 1007.6–1015.8 → 995.0–1007.5 |
+| Combobox search | 21.0 → 20.3 | 69.4 → 69.9 | 137.1 → 128.5 | 136.2–139.0 → 128.2–131.3 |
+| Select open | 76.8 → 75.3 | 235.3 → 233.5 | 430.5 → 428.2 | 428.6–436.8 → 424.8–431.3 |
+| Named Select open | 79.1 → 81.8 | 252.8 → 251.4 | 458.1 → 450.5 | 453.6–460.8 → 446.3–452.8 |
+| Command ArrowDown | 4.7 → 3.4 | 11.2 → 7.8 | 20.5 → 12.7 | 20.1–20.7 → 12.3–13.0 |
+| Combobox ArrowDown | 6.3 → 4.2 | 13.4 → 7.9 | 23.8 → 12.8 | 23.4–25.3 → 12.6–13.5 |
+| Command removal | 11.5 → 11.8 | 58.4 → 49.8 | 127.6 → 122.9 | 126.8–130.4 → 122.6–124.0 |
+| Combobox removal | 10.9 → 11.6 | 36.1 → 35.8 | 73.4 → 69.4 | 73.3–75.2 → 68.4–70.6 |
+| Select removal | 7.8 → 8.1 | 16.4 → 15.3 | 28.9 → 26.8 | 28.6–29.2 → 26.2–27.2 |
+| Named Select removal | 8.0 → 8.3 | 16.9 → 16.1 | 30.2 → 27.4 | 29.9–31.1 → 26.8–28.0 |
+
+The clearest change was keyboard navigation. At 1,000 items the first
+observed highlight changed 38% sooner in Command and 46% sooner in
+Combobox. Removal saved 2–5 ms at 1,000 items but was slightly slower at
+100 items. Mount and open changed by about 1% or less at the largest size.
+Command still took close to two seconds to mount the largest list.
+
+Two separate Chromium performance runs per build in opposite order
+measured the mount or open and two extra frame callbacks. At 1,000 rows,
+candidate style recalculation took 1,264–1,339 ms in Command, 642–648 ms
+in Combobox and 255–269 ms in Select. Layout took 80–82, 45 and 18–19 ms
+respectively. These counters can overlap script execution. They cannot
+be added to the table times. Select made 999 DOM order comparisons without
+a name and 1,998 with a name on each build. The new observer did not add
+a third sort on initial open.
+
+#### List verification
+
+Separate browser probes used the same source with two additional dynamic
+fixtures (`1b191aa70065`). On the baseline, changing an item ID left both
+Command and Combobox pointing at the old ID. In the candidate the renamed
+item resolved, a replacement took its place and Enter activated it. After
+a keyed reversal, Home and End went to positions 1 and 100 instead of 10
+and 91. Reordered Select options also updated their native order.
+
+With a focused Select item still mounted and its label unchanged, changing
+its value from `v0` to `v9` updated the native option. ArrowDown and ArrowUp
+returned to the renamed item, Enter submitted `v9` and focus returned to
+the trigger. Removing that item, adding another and focusing the first
+survivor allowed ArrowDown to skip a disabled row. End and Enter submitted
+the appended value. A controlled update then submitted `v1`.
+
+The stock gallery used Binaryen 134. Wasm went from `7b4c7f0186a4`
+to `f71ecad40404`, 9,040,068 to 9,037,849 bytes. Gzip -9 increased by
+4,771 bytes, from 3,117,314 to 3,122,085. This includes the named Select
+specimen. Both builds used dx 0.7.12 with the existing Dioxus 0.7.10
+version warning.
+
+`just mirror just verify-local` passed in 15m02s with 1,440 workspace
+tests, 14 feature checks, 101 snippet cases, 957 Code tab samples on 195
+pages, 58 smoke checks and five Select checks. The Code tab export runs
+separately. The Field doctest remains ignored.
+
+With Binaryen 134, `just mirror just verify --profile=release` passed
+all ten stages. Both paths passed 58 smoke checks each. The run passed
+151 functional docs, 43 docs performance, 52 gallery and eight hydration
+tests without skips. The 738 tracked gallery inputs matched their Git
+blobs for each revision. These are local Chromium results. Hosted checks
+apply to `314bf472`, and physical phones remain untested.
+
+#### Release time by stage
+
+Compare the same ten release stages with the separate local gate left
+out of the total. Build columns include packaging. Browser time sums the
+remaining six stages. Stage times are rounded and exclude a few seconds
+of orchestration.
+
+| Run | Local gate | Full release | Root docs + embed | Gallery | Hydration | Pages | Browser checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Motion reset and glyph | 2m24s | 5m29s | 8 s | <1 s | 2 s | 8 s | 309 s |
+| Earlier Rust changes at `803fcd3c` | 13m13s | 11m43s | 246 s | <1 s | 125 s | 8 s | 321 s |
+| Previous combined wave | 10m39s | 15m20s | 352 s | 114 s | 117 s | 26 s | 309 s |
+| List changes at `7075457d` | 15m02s | 18m24s | 407 s | 131 s | 170 s | 55 s | 339 s |
+
+The 5m29s run spent 3.14 s and 3.47 s on the two docs build/link steps
+and reused a verified gallery. This wave changed shared Rust, so the
+root build recompiled the UI for both docs targets. Build/link took
+186.74 s and 199.98 s, plus 8.79 s and 10.77 s for optimization and
+packaging. The local and release gates ran sequentially after the
+isolated performance experiments. Each experiment also had its own
+build cost. A separate Cargo job was active during the final Pages
+stages. The logs do not isolate the cause of every timing difference.
+
+Against the previous combined run, builds and packaging accounted for
+153 of the extra 184 seconds. Repeating the same release command with
+unchanged inputs verified and reused all ten stages in 3.17 seconds.
+For the next wave, keep functional probes on one shared fixture when
+possible, reserve release comparisons for measured candidates and keep
+the stock bundle eligible for reuse. Count experimental builds separately
+from the time spent in either gate.
+
 #### Next investigations
 
-**Next runtime target** is the remaining cost of mounting and removing
-large lists. Compare grouped Command and Combobox lists with 100, 500
-and 1,000 items, empty and active search, and both named and unnamed
-Select. Count registry comparisons, filter evaluations and item renders
-separately from style and layout. Both
-[Combobox](../crates/ariadyne-ui/src/ui/combobox.rs) and
-[Command](../crates/ariadyne-ui/src/ui/command.rs) scan for an existing ID
-on registration and retain the other entries on removal. Repeating this
-for every item is quadratic in comparisons. The cost in ms is unknown.
-Both already index filtered visibility and order. A shared registry would
-have to preserve group scoring, equal-score reorder, duplicate values,
-changing IDs, focus, disabled state and Select's live native option order.
+**Next runtime target** is style recalculation on large lists.
+In separate selector traces for 100 items Chromium attempted 3,369,293
+matches in Command, 1,524,726 in Combobox and 1,385,484 in named Select.
+These traces enable expensive instrumentation and are useful for counts.
+The reduced-motion selector `[data-flow-owned].v-glide *` accounted for
+6,505 attempts in Command and 3,081 in Combobox. Removing it in a disposable
+stylesheet allowed a custom child in the same cascade layer to retain
+200 ms of transition delay and 300 ms of animation delay. Keep the
+[delay reset](../crates/ariadyne-ui/styles/flow-press.css).
+
+Measure the contribution of the default adornment subtree by comparing
+the same list with its existing explicit `ItemAdornmentValue::None` option.
+Compare built-in labels and custom children as well as normal and reduced
+motion. Use this as an attribution experiment and preserve the public
+defaults. Split initial style calculation from later invalidations before
+choosing which selectors or mount writes to change.
 
 The observer review found different requirements across components.
 [Agent State](../crates/ariadyne-ui/src/ui/agent_state.rs) needs a 40 px
