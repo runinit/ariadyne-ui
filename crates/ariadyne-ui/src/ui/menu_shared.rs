@@ -482,30 +482,22 @@ pub(crate) fn is_el_disabled(el: &HtmlElement) -> bool {
     el.has_attribute("disabled") || el.has_attribute("data-disabled")
 }
 
-pub(crate) fn direct_owned_elements(
-    container: &HtmlElement,
+pub(crate) fn direct_owned_elements<'a>(
+    container: &'a HtmlElement,
     item_selector: &str,
-    owner_selector: &str,
+    owner_selector: &'a str,
     skip_hidden: bool,
-) -> Vec<HtmlElement> {
-    let Ok(list) = container.query_selector_all(item_selector) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(list.length() as usize);
-    for i in 0..list.length() {
-        let Some(node) = list.item(i) else { continue };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
+) -> impl DoubleEndedIterator<Item = HtmlElement> + 'a {
+    let list = container.query_selector_all(item_selector).ok();
+    let len = list.as_ref().map_or(0, |nodes| nodes.length());
+    (0..len).filter_map(move |i| {
+        let el = list.as_ref()?.item(i)?.dyn_into::<HtmlElement>().ok()?;
         if skip_hidden && el.hidden() {
-            continue;
+            return None;
         }
-        let owner = el.closest(owner_selector).ok().flatten();
-        if owner.is_some_and(|o| o.is_same_node(Some(container.as_ref()))) {
-            out.push(el);
-        }
-    }
-    out
+        let owner = el.closest(owner_selector).ok()??;
+        owner.is_same_node(Some(container.as_ref())).then_some(el)
+    })
 }
 
 pub(crate) fn active_item_index(items: &[HtmlElement]) -> Option<usize> {

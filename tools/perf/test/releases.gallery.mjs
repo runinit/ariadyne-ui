@@ -196,6 +196,28 @@ gallery("circuit-board", async (page) => {
   assert.equal(await page.getByRole("group", { name: "Weather readings" }).locator('[data-part="input"]').count(), 3);
 });
 
+gallery("context-menu", async (page) => {
+  await page.locator("#ctx-trigger").press("Shift+F10");
+  const share = page.locator("#ctx-sub-trigger");
+  await share.press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Copy link" }).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#ctx-sub-trigger:focus").waitFor();
+}, "Context Menu focuses the first submenu item and returns to the trigger");
+
+gallery("menubar", async (page) => {
+  const trigger = page.locator("#trigger-file");
+  for (const [key, target] of [
+    [null, "#content-file"], ["ArrowDown", "#item-new"], ["ArrowUp", "#item-delete"],
+  ]) {
+    if (key) await trigger.press(key);
+    else await trigger.click();
+    await page.locator(target + ":focus").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("#trigger-file:focus").waitFor();
+  }
+}, "Menubar puts focus on the panel, first item or last item according to the opening action");
+
 gallery("dropdown-menu", async (page) => {
   await page.locator("#open").click();
   const item = page.locator("#item-duplicate");

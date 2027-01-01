@@ -210,7 +210,7 @@ fn focus_element(el: &HtmlElement) {
     focus_no_scroll(el);
 }
 
-fn enabled_items_in(content: &HtmlElement) -> Vec<HtmlElement> {
+fn enabled_items_in(content: &HtmlElement) -> impl DoubleEndedIterator<Item = HtmlElement> + '_ {
     direct_owned_elements(content, MENU_ITEM_SELECTOR, MENU_CONTENT_SELECTOR, false)
 }
 
@@ -249,7 +249,7 @@ fn handle_typeahead(mut level: MenuLevelContext, content: &HtmlElement, key: &st
         s.push_str(key);
         s
     };
-    let items = enabled_items_in(content);
+    let items: Vec<_> = enabled_items_in(content).collect();
     let values: Vec<String> = items.iter().map(item_text_value).collect();
     let refs: Vec<&str> = values.iter().map(String::as_str).collect();
     let active = dom::document().and_then(|d| d.active_element());
@@ -315,7 +315,7 @@ fn handle_menu_keydown(
     if let Some(nav) = nav_key {
         event.prevent_default();
         event.stop_propagation();
-        let items = enabled_items_in(content);
+        let items: Vec<_> = enabled_items_in(content).collect();
         let active = dom::document().and_then(|d| d.active_element());
         let current = active
             .as_ref()
@@ -1831,8 +1831,8 @@ fn ContextMenuSubContentInner(
 
     use_menu_open_focus(sub.open, content_el, move |content| {
         if *sub.opened_by_keyboard.peek() {
-            if let Some(first) = enabled_items_in(&content).first() {
-                focus_menu_item_in_viewport(first);
+            if let Some(first) = enabled_items_in(&content).next() {
+                focus_menu_item_in_viewport(&first);
             } else {
                 focus_element(&content);
             }

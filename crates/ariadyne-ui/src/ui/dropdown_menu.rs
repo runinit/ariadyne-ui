@@ -206,7 +206,7 @@ pub(crate) fn typeahead_match(
     super::menu_shared::typeahead_match(labels, None, query, current, TypeaheadOptions::RADIX)
 }
 
-fn direct_menu_items(content: &HtmlElement) -> Vec<HtmlElement> {
+fn direct_menu_items(content: &HtmlElement) -> impl DoubleEndedIterator<Item = HtmlElement> + '_ {
     direct_owned_elements(content, DROPDOWN_ITEM_SELECTOR, MENU_CONTENT_SELECTOR, true)
 }
 
@@ -228,7 +228,7 @@ fn focus_menu_item_at(
     menu_ctx: MenuContentContext,
     target: MenuFocusTarget,
 ) {
-    let items = direct_menu_items(content);
+    let items: Vec<_> = direct_menu_items(content).collect();
     if items.is_empty() {
         return;
     }
@@ -929,9 +929,8 @@ fn DropdownMenuContentInner(
     // Focus the first enabled item when opened via keyboard, or the menu container on mouse open.
     use_menu_open_focus(root_ctx.open, content_el, move |content| {
         if *root_ctx.is_using_keyboard.peek() {
-            let items = direct_menu_items(&content);
-            if let Some(first) = items.first() {
-                focus_menu_item_in_viewport(first);
+            if let Some(first) = direct_menu_items(&content).next() {
+                focus_menu_item_in_viewport(&first);
             } else {
                 focus_first_or_self(&content);
             }
@@ -1275,9 +1274,8 @@ pub fn DropdownMenuSubTrigger(
             root_kb.set(true);
             if *sub_ctx.open.peek() {
                 if BROWSER && let Some(content) = sub_ctx.content.peek().as_ref() {
-                    let items = direct_menu_items(content);
-                    if let Some(first) = items.first() {
-                        focus_menu_item_in_viewport(first);
+                    if let Some(first) = direct_menu_items(content).next() {
+                        focus_menu_item_in_viewport(&first);
                     }
                 }
             } else {
@@ -1574,9 +1572,8 @@ fn SubContentInner(
     // Focus the first enabled item when opened via keyboard.
     use_menu_open_focus(sub_ctx.open, content_el, move |content| {
         if *sub_ctx.opened_by_keyboard.peek() {
-            let items = direct_menu_items(&content);
-            if let Some(first) = items.first() {
-                focus_menu_item_in_viewport(first);
+            if let Some(first) = direct_menu_items(&content).next() {
+                focus_menu_item_in_viewport(&first);
             } else {
                 focus_first_or_self(&content);
             }

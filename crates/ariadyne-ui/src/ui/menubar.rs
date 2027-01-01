@@ -265,10 +265,10 @@ impl TriggerGestureState {
 }
 
 fn owned_triggers(root: &HtmlElement) -> Vec<HtmlElement> {
-    direct_owned_elements(root, TRIGGER_SELECTOR, r#"[data-slot="menubar"]"#, false)
+    direct_owned_elements(root, TRIGGER_SELECTOR, r#"[data-slot="menubar"]"#, false).collect()
 }
 
-fn owned_items(panel: &HtmlElement) -> Vec<HtmlElement> {
+fn owned_items(panel: &HtmlElement) -> impl DoubleEndedIterator<Item = HtmlElement> + '_ {
     direct_owned_elements(panel, ITEM_SELECTOR, PANEL_SELECTOR, false)
 }
 
@@ -309,18 +309,14 @@ fn is_in_enabled_menubar_trigger(root: Option<&HtmlElement>, target: &Node) -> b
 }
 
 fn focus_panel_item(panel: &HtmlElement, focus_mode: MenuOpenFocus) {
-    let items = owned_items(panel);
-    let enabled: Vec<HtmlElement> = items.into_iter().filter(|el| !is_el_disabled(el)).collect();
+    let enabled = || owned_items(panel).filter(|el| !is_el_disabled(el));
     let target = match focus_mode {
-        MenuOpenFocus::Container => {
-            focus_no_scroll(panel);
-            return;
-        }
-        MenuOpenFocus::First => enabled.first(),
-        MenuOpenFocus::Last => enabled.last(),
+        MenuOpenFocus::Container => None,
+        MenuOpenFocus::First => enabled().next(),
+        MenuOpenFocus::Last => enabled().next_back(),
     };
     if let Some(el) = target {
-        focus_menu_item_in_viewport(el);
+        focus_menu_item_in_viewport(&el);
     } else {
         focus_no_scroll(panel);
     }
@@ -358,7 +354,7 @@ fn handle_panel_keydown(
         if mods.intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::META) {
             return;
         }
-        let items = owned_items(panel);
+        let items: Vec<_> = owned_items(panel).collect();
         let enabled: Vec<bool> = items.iter().map(|el| !is_el_disabled(el)).collect();
         let current = active_item_index(&items);
         let next = match key {
@@ -426,7 +422,7 @@ fn handle_panel_keydown(
         let mut ta = panel_ctx.typeahead;
         ta.set(buf);
 
-        let items = owned_items(panel);
+        let items: Vec<_> = owned_items(panel).collect();
         let labels: Vec<String> = items
             .iter()
             .map(|el| el.text_content().unwrap_or_default())
