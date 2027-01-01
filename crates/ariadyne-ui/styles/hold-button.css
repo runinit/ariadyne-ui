@@ -1,0 +1,5 @@
+.v-hold-button__fill { transition: width var(--t-micro) linear; }
+.v-hold-button[data-hold-state="holding"] { cursor: progress; }
+.v-hold-button[data-hold-state="completed"] .v-hold-button__fill { width: 100%; }
+.v-hold-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .v-hold-button__fill { transition: none; } }
