@@ -1536,6 +1536,8 @@ fn SubContentInner(
         ..PositionOptions::default()
     });
 
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     use_overlay_position(
         sub_ctx.trigger.into(),
         wrapper_el.into(),
@@ -1545,8 +1547,6 @@ fn SubContentInner(
         portal,
         hide_when_detached,
     );
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));

@@ -1216,16 +1216,6 @@ fn SelectContentInner(
         ..PositionOptions::default()
     });
 
-    use_overlay_position(
-        ctx.trigger_el.into(),
-        wrapper_el.into(),
-        content_el.into(),
-        options,
-        "select",
-        true,
-        hide_when_detached,
-    );
-
     let morph_mount = use_morph(MorphCategory::Surfaces);
     let group_mount = use_flow_group(FlowOptions {
         kind: None,
@@ -1236,6 +1226,16 @@ fn SelectContentInner(
         open_signal,
         FlowAppearanceKind::Grow,
         (!force_mount).then_some(on_exit_complete),
+    );
+
+    use_overlay_position(
+        ctx.trigger_el.into(),
+        wrapper_el.into(),
+        content_el.into(),
+        options,
+        "select",
+        true,
+        hide_when_detached,
     );
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {

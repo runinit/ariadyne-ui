@@ -438,21 +438,28 @@ fn write_popper_vars(wrapper: &HtmlElement, vars: &[(&str, String)]) {
     }
 }
 
-fn bottom_menu_seed(
+fn portal_seed(
     anchor: Rect,
     viewport: Rect,
     options: &PositionOptions,
 ) -> Option<ComputedPosition> {
     let padding = options.collision_padding;
-    let above = anchor.y - viewport.y - padding.top;
-    let below = viewport.y + viewport.height - padding.bottom - anchor.y - anchor.height;
-    // Do not constrain the natural height before a potential flip to a roomier side.
-    if below < above {
+    let top = anchor.y - viewport.y - padding.top;
+    let bottom = viewport.y + viewport.height - padding.bottom - anchor.y - anchor.height;
+    let left = anchor.x - viewport.x - padding.left;
+    let right = viewport.x + viewport.width - padding.right - anchor.x - anchor.width;
+    let (preferred, opposite) = match options.side {
+        Side::Top => (top, bottom),
+        Side::Bottom => (bottom, top),
+        Side::Left => (left, right),
+        Side::Right => (right, left),
+    };
+    // Avoid seeding a constraint when the opposite side has more natural room.
+    if preferred < 0.0 || preferred < opposite {
         return None;
     }
-    // Bottom placement's available space and origin are independent of the menu size.
     let pos = compute_position(anchor, Rect::default(), viewport, 1.0, options);
-    (pos.side == Side::Bottom && !pos.reference_hidden).then_some(pos)
+    (pos.side == options.side && pos.align == options.align && !pos.reference_hidden).then_some(pos)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -603,8 +610,6 @@ pub(crate) fn mount(
     let wrote_prefix_aliases = Rc::new(Cell::new(false));
     // Avoid a second subtree restyle. Always remeasure both boxes after showPopover.
     if config.portal
-        && config.prefix == "dropdown-menu"
-        && config.options.side == Side::Bottom
         && config.options.avoid_collisions
         && !wrapper.is(":popover-open")
         && let OverlayAnchor::Element(el) = &anchor
@@ -613,11 +618,14 @@ pub(crate) fn mount(
         let rect = el.get_bounding_client_rect();
         let anchor = Rect::new(rect.left(), rect.top(), rect.width(), rect.height());
         let viewport = viewport_rect(&ancestors, local_viewport_rect(&window));
-        if let Some(pos) = bottom_menu_seed(anchor, viewport, &config.options) {
+        if let Some(pos) = portal_seed(anchor, viewport, &config.options) {
             write_prefix_aliases(&content, config.prefix);
             wrote_prefix_aliases.set(true);
             write_popper_vars(&wrapper, &popper_vars(&pos));
-            write_origin(&wrapper, &pos);
+            // Top and left origins need the live panel height or width.
+            if matches!(pos.side, Side::Bottom | Side::Right) {
+                write_origin(&wrapper, &pos);
+            }
         }
     }
     if config.portal {
@@ -812,7 +820,7 @@ mod tests {
         };
         let anchor = Rect::new(15.0, 72.25, 123.5, 38.75);
         let menu = Rect::new(0.0, 0.0, 260.0, 310.0);
-        let Some(seed) = bottom_menu_seed(anchor, viewport, &options) else {
+        let Some(seed) = portal_seed(anchor, viewport, &options) else {
             panic!("expected space below the anchor")
         };
         let live = compute_position(anchor, menu, viewport, 2.0, &options);
@@ -821,11 +829,71 @@ mod tests {
         assert_eq!(seed.transform_origin_y, live.transform_origin_y);
 
         let lower = Rect { y: 455.0, ..anchor };
-        assert!(bottom_menu_seed(lower, viewport, &options).is_none());
+        assert!(portal_seed(lower, viewport, &options).is_none());
         assert_eq!(
             compute_position(lower, menu, viewport, 2.0, &options).side,
             Side::Top
         );
+    }
+
+    #[test]
+    fn portal_seed_respects_sides_alignment_and_opposite_room() {
+        use crate::position::Align;
+        let viewport = Rect::new(10.0, 30.0, 600.0, 600.0);
+        let cases = [
+            (Side::Top, Rect::new(270.0, 480.0, 60.0, 40.0)),
+            (Side::Bottom, Rect::new(270.0, 120.0, 60.0, 40.0)),
+            (Side::Left, Rect::new(480.0, 280.0, 60.0, 40.0)),
+            (Side::Right, Rect::new(120.0, 280.0, 60.0, 40.0)),
+        ];
+        let menu = Rect::new(0.0, 0.0, 110.0, 110.0);
+        for (side, anchor) in cases {
+            for align in [Align::Start, Align::Center, Align::End] {
+                for rtl in [false, true] {
+                    let options = PositionOptions {
+                        side,
+                        align,
+                        rtl,
+                        side_offset: 6.0,
+                        align_offset: 3.0,
+                        collision_padding: crate::position::Padding::new(4.0, 12.0, 16.0, 8.0),
+                        ..Default::default()
+                    };
+                    let seed =
+                        portal_seed(anchor, viewport, &options).expect("room on preferred side");
+                    let live = compute_position(anchor, menu, viewport, 2.0, &options);
+                    assert_eq!((seed.side, seed.align), (live.side, live.align));
+                    assert_eq!(
+                        popper_vars(&seed),
+                        popper_vars(&live),
+                        "{side:?} {align:?} rtl={rtl}"
+                    );
+                    if matches!(side, Side::Bottom | Side::Right) {
+                        assert_eq!(
+                            (seed.transform_origin_x, seed.transform_origin_y),
+                            (live.transform_origin_x, live.transform_origin_y)
+                        );
+                    }
+                    let opposite = match side {
+                        Side::Top => Side::Bottom,
+                        Side::Bottom => Side::Top,
+                        Side::Left => Side::Right,
+                        Side::Right => Side::Left,
+                    };
+                    assert!(
+                        portal_seed(
+                            anchor,
+                            viewport,
+                            &PositionOptions {
+                                side: opposite,
+                                ..options
+                            }
+                        )
+                        .is_none()
+                    );
+                }
+            }
+        }
     }
 
     #[test]

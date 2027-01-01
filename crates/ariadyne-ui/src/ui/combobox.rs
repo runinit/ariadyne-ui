@@ -1066,16 +1066,6 @@ fn ComboboxContentInner(
         ..PositionOptions::default()
     });
 
-    use_overlay_position(
-        ctx.anchor_el.into(),
-        wrapper_el.into(),
-        content_el.into(),
-        options,
-        "popover",
-        portal,
-        hide_when_detached,
-    );
-
     let morph_mount = use_morph(MorphCategory::Surfaces);
     let group_mount = use_flow_group(FlowOptions {
         items: Some(".v-menu__item"),
@@ -1088,6 +1078,16 @@ fn ComboboxContentInner(
         (!force_mount).then_some(on_exit_complete),
     );
     let results_mount = use_command_results_motion();
+
+    use_overlay_position(
+        ctx.anchor_el.into(),
+        wrapper_el.into(),
+        content_el.into(),
+        options,
+        "popover",
+        portal,
+        hide_when_detached,
+    );
     let sizer_resize = use_behaviour(move |sizer: HtmlElement| {
         if !BROWSER {
             return None;

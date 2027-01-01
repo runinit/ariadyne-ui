@@ -1082,6 +1082,8 @@ fn MenubarContentInner(
         rtl: (bar_ctx.dir)() == Direction::Rtl,
         ..PositionOptions::default()
     });
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     use_overlay_position(
         menu_ctx.trigger_el.into(),
         wrapper_el.into(),
@@ -1092,8 +1094,6 @@ fn MenubarContentInner(
         hide_when_detached,
     );
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));
@@ -1637,6 +1637,8 @@ fn MenubarSubContentInner(
         rtl: (bar_ctx.dir)() == Direction::Rtl,
         ..PositionOptions::default()
     });
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     use_overlay_position(
         sub_ctx.trigger_el.into(),
         wrapper_el.into(),
@@ -1647,8 +1649,6 @@ fn MenubarSubContentInner(
         hide_when_detached,
     );
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));

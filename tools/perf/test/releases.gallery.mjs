@@ -268,6 +268,34 @@ gallery("dropdown-menu", async (page) => {
   }
 }, "Dropdown Menu accounts for scroll lock before focus and remeasures on a flipped reopen");
 
+gallery("popover", async (page) => {
+  await page.setViewportSize({ width: 660, height: 500 });
+  const trigger = page.locator("#side-top");
+  await trigger.evaluate(el => {
+    Object.assign(el.style, { position: "fixed", left: "310px", top: "400px", width: "150px" });
+    document.addEventListener("beforetoggle", event => {
+      const wrapper = event.target;
+      wrapper.dataset.seed = wrapper.style.getPropertyValue("--radix-popper-anchor-width");
+      Object.assign(el.style, { top: "20px", width: "180px" });
+    }, { once: true, capture: true });
+  });
+  await trigger.click();
+  const panel = page.locator('[data-slot="popover-content"][data-side="bottom"]');
+  await panel.waitFor();
+  const { seed, width, gap } = await panel.evaluate(el => {
+    const wrapper = el.closest("[popover]");
+    const anchor = document.querySelector("#side-top").getBoundingClientRect();
+    return {
+      seed: wrapper.dataset.seed,
+      width: wrapper.style.getPropertyValue("--radix-popper-anchor-width"),
+      gap: el.getBoundingClientRect().top - anchor.bottom,
+    };
+  });
+  assert.equal(seed, "150px");
+  assert.equal(width, "180px");
+  assert.ok(Math.abs(gap - 10) < 1);
+}, "Popover remeasures a moved anchor and flips after preparing top placement");
+
 gallery("popover&fixture=live-position", async (page) => {
   const trigger = page.locator("#open");
   await trigger.waitFor();

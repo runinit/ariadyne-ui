@@ -373,6 +373,13 @@ fn PopoverContentInner(
                 && el.get_attribute("data-state").as_deref() == Some("closed"))
         })
     });
+    let morph_mount = use_morph(MorphCategory::Surfaces);
+    let flow_mount = use_flow_appearance(
+        open_signal,
+        FlowAppearanceKind::Grow,
+        (!force_mount).then_some(on_exit_complete),
+    );
+
     use_overlay_position_with_anchor_attrs(
         anchor_el.into(),
         wrapper_el.into(),
@@ -384,13 +391,6 @@ fn PopoverContentInner(
         write_anchor_attrs.into(),
     );
     use_closing_wrapper_passthrough(open_signal, wrapper_el.into());
-
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
-    );
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         let el = event

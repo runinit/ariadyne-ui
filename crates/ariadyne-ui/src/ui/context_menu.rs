@@ -769,6 +769,8 @@ fn ContextMenuContentInner(
         ..PositionOptions::default()
     });
 
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     use_overlay_position_anchor(
         anchor.into(),
         wrapper_el.into(),
@@ -778,8 +780,6 @@ fn ContextMenuContentInner(
         portal,
         hide_when_detached,
     );
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));
@@ -1804,6 +1804,8 @@ fn ContextMenuSubContentInner(
         ..PositionOptions::default()
     });
 
+    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
+
     use_overlay_position_anchor(
         anchor.into(),
         wrapper_el.into(),
@@ -1813,8 +1815,6 @@ fn ContextMenuSubContentInner(
         portal,
         hide_when_detached,
     );
-
-    let surface_mount = use_menu_surface_motion(open_signal, force_mount, on_exit_complete);
 
     let on_wrapper_mount = use_callback(move |event: MountedEvent| {
         wrapper_el.set(mounted_html_element(&event));

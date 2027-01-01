@@ -566,6 +566,13 @@ fn HoverCardContentInner(
         ..PositionOptions::default()
     });
 
+    let morph_mount = use_morph(MorphCategory::Surfaces);
+    let flow_mount = use_flow_appearance(
+        open_signal,
+        FlowAppearanceKind::Grow,
+        (!force_mount).then_some(on_exit_complete),
+    );
+
     use_overlay_position(
         ctx.trigger.into(),
         wrapper_el.into(),
@@ -574,13 +581,6 @@ fn HoverCardContentInner(
         "hover-card",
         portal,
         hide_when_detached,
-    );
-
-    let morph_mount = use_morph(MorphCategory::Surfaces);
-    let flow_mount = use_flow_appearance(
-        open_signal,
-        FlowAppearanceKind::Grow,
-        (!force_mount).then_some(on_exit_complete),
     );
 
     // Keep body user-select suppressed only while dragging text inside the hover card.
