@@ -198,9 +198,6 @@ pub(crate) fn Component(name: String) -> Element {
                     }
                     div { style: "display:flex;flex-wrap:wrap;gap:var(--s-2)",
                         Badge { variant: BadgeVariant::Default, "Wave {entry.wave}" }
-                        if let Some(prim) = entry.primitive {
-                            Badge { variant: BadgeVariant::OliveSoft, "primitives::{prim}" }
-                        }
                     }
                     if !entry.exports.is_empty() {
                         div {
@@ -370,13 +367,6 @@ pub(crate) fn Component(name: String) -> Element {
                                     TableRow { key:"{sym}", TableCell { code { "{sym}" } } TableCell { "{entry.module_path}" } }
                                 }
                             }
-                        }
-                    }
-                    if let Some(prim) = entry.primitive {
-                        p { style: "font-size:var(--fs-small)",
-                            "Backed by "
-                            code { "dioxus_primitives::{prim}" }
-                            " per D5 (or noted in module docs where Radix DOM parity diverges)."
                         }
                     }
                 }

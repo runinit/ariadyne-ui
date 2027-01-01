@@ -8,12 +8,12 @@
 //! and does not guard `onclick` against disabled state.
 
 use super::ControlRadius;
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_flow_press, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Visual treatment of a [`Toggle`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

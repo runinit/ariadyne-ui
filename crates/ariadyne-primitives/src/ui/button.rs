@@ -2,6 +2,7 @@
 //! kept.
 
 use super::{MotionPresence, MotionSurface, PresencePreset, Spinner};
+use crate::attributes::attributes;
 pub use crate::surface::ControlRadius;
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -9,7 +10,6 @@ use crate::{
     surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Emphasis and meaning of a [`Button`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

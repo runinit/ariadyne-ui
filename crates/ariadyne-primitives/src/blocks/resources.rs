@@ -1,6 +1,7 @@
 //! Search a small collection and inspect a saved allocation. Applications own records and drafts.
 
 use super::{DashboardToolbar, ReviewRow, ReviewSummaryList, focus_element_by_id};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     ui::{
@@ -8,7 +9,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// A searchable label and its stable application key. Keys must be unique within the collection.
 #[derive(Clone, Debug, PartialEq, Eq)]

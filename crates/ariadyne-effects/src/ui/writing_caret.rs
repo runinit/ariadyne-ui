@@ -2,6 +2,7 @@
 //! numeric generation (`u64`) in place of a string or number.
 
 use super::reference_text::bounded;
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -16,7 +17,6 @@ use crate::{
 };
 use ariadyne_primitives::__internal::use_local_quiet;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::HtmlElement;
 
 fn use_guidance_motion() -> (Mount, ReadSignal<Stage>, Memo<bool>) {

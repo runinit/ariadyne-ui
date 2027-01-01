@@ -8,8 +8,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use super::milestone_travel::{MarkShape, mark_path};
 use super::{

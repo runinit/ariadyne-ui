@@ -51,8 +51,6 @@ pub(crate) struct InventoryEntry {
     pub(crate) exports: &'static [&'static str],
     /// Direct component dependencies.
     pub(crate) deps: &'static [&'static str],
-    /// Matching `dioxus-primitives` module, if any.
-    pub(crate) primitive: Option<&'static str>,
 }
 
 include!(concat!(env!("OUT_DIR"), "/inventory_gen.rs"));
@@ -71,7 +69,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ActivityCalendar"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "annotated-text",
@@ -84,7 +81,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["AnnotatedText", "AnnotatedTextVariant"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "applied-filters",
@@ -97,7 +93,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["AppliedFilters", "AppliedFilter"],
         deps: &["button"],
-        primitive: None,
     },
     InventoryEntry {
         name: "border-beam",
@@ -110,7 +105,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["BorderBeam"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "capacity-inspector",
@@ -123,7 +117,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["CapacityInspector", "ReviewRow"],
         deps: &["card", "meter"],
-        primitive: None,
     },
     InventoryEntry {
         name: "change-indicator",
@@ -136,7 +129,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ChangeIndicator", "ChangeDirection"],
         deps: &["typography"],
-        primitive: None,
     },
     InventoryEntry {
         name: "circuit-board",
@@ -149,7 +141,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["CircuitBoard"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "code-comparison",
@@ -162,7 +153,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["CodeComparison"],
         deps: &["button"],
-        primitive: None,
     },
     InventoryEntry {
         name: "color-contrast",
@@ -175,7 +165,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ColorContrast", "ColorContrastLevel"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "color-field",
@@ -188,7 +177,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ColorField"],
         deps: &["color-swatch", "input", "label"],
-        primitive: None,
     },
     InventoryEntry {
         name: "color-swatch",
@@ -201,7 +189,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ColorSwatch"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "color-swatch-picker",
@@ -214,7 +201,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["ColorSwatchPicker", "SwatchOption"],
         deps: &["color-swatch", "radio-group"],
-        primitive: Some("radio_group"),
     },
     InventoryEntry {
         name: "dashboard-block",
@@ -234,7 +220,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
             "IntervalMetric",
         ],
         deps: &["card", "input", "button"],
-        primitive: None,
     },
     InventoryEntry {
         name: "form-wizard",
@@ -255,7 +240,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
             "ReviewRow",
         ],
         deps: &["alert", "button", "progress"],
-        primitive: None,
     },
     InventoryEntry {
         name: "login-block",
@@ -275,7 +259,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
             "validate_login_credentials",
         ],
         deps: &["alert", "button", "card", "input", "label"],
-        primitive: None,
     },
     InventoryEntry {
         name: "meter",
@@ -288,7 +271,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["Meter"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "numeric-text",
@@ -301,7 +283,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["NumericText", "NumericAlign", "NumericTone"],
         deps: &["typography"],
-        primitive: None,
     },
     InventoryEntry {
         name: "order-block",
@@ -323,7 +304,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
             "compute_order_totals",
         ],
         deps: &["button", "card", "input"],
-        primitive: None,
     },
     InventoryEntry {
         name: "rating",
@@ -336,7 +316,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["Rating"],
         deps: &["radio-group"],
-        primitive: Some("radio_group"),
     },
     InventoryEntry {
         name: "records-workspace",
@@ -349,7 +328,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["RecordsWorkspace", "RecordSummary"],
         deps: &["button", "card", "search-highlight"],
-        primitive: None,
     },
     InventoryEntry {
         name: "saved-view-picker",
@@ -362,7 +340,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["SavedViewPicker", "RecordSummary"],
         deps: &["label", "native-select"],
-        primitive: None,
     },
     InventoryEntry {
         name: "search-highlight",
@@ -375,7 +352,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
         status: ComponentStatus::Done,
         exports: &["SearchHighlight", "matches_search"],
         deps: &[],
-        primitive: None,
     },
     InventoryEntry {
         name: "virtual-table",
@@ -396,7 +372,6 @@ pub(crate) const ARIADYNE_EXTENSIONS: &[InventoryEntry] = &[
             "compute_virtual_window",
         ],
         deps: &["numeric-text", "change-indicator"],
-        primitive: None,
     },
 ];
 

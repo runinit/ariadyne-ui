@@ -10,9 +10,9 @@ use super::{
     ScrollAreaVariant, ScrollBar, ScrollOrientation, default_bento_content, export_bento,
     generate_bento, icons, resize_bento_seam, swap_bento_tiles, validate_bento,
 };
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_top_layer};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(not(target_arch = "wasm32"))]
 use web_sys::HtmlElement;
 #[cfg(target_arch = "wasm32")]

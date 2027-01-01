@@ -7,6 +7,7 @@
 use super::{
     Button, ButtonType, ButtonVariant, Icon, IconSize, icons, reference_gallery::gallery_index,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -14,7 +15,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc};
 use web_sys::{FocusOptions, HtmlElement, WheelEvent};
 

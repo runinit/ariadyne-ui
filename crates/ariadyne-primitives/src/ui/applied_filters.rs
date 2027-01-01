@@ -1,12 +1,12 @@
 //! Named criteria that the caller can remove independently of list selection.
 
 use super::{Button, ButtonShape, ButtonSize, ButtonVariant, Icon, IconSize, icons};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{BROWSER, capture_active_element, focusable_descendants, use_live_behaviour},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashSet;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

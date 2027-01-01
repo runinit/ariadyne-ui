@@ -1,11 +1,11 @@
 //! A one-shot border accent for a panel whose content stays mounted.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{Mount, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 // Consume suppressed requests too, so opening a hidden panel never replays stale work.
 pub(super) fn use_trace_replay(

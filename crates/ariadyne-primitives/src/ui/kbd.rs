@@ -3,12 +3,12 @@
 //! Single-choice variant axes (`variant` and `size`) are omitted because upstream defines only
 //! `"default"` with no modifier class. Displaying a shortcut does not install its keyboard handler.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Formats a key or key name as a recognizable keyboard instruction.
 #[component]

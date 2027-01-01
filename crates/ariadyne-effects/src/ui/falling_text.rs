@@ -8,9 +8,9 @@
 #[cfg(any(target_arch = "wasm32", test))]
 use super::reference_text::{FallingBody, bounded, fall_step};
 use super::reference_text::{ReferenceTextSize, use_reference_clock, use_reference_text};
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use {
     crate::motion::browser::dom::{self, StyleExt},

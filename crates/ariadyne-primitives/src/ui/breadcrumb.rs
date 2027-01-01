@@ -1,9 +1,9 @@
 //! Navigation trail showing the current location within a hierarchy.
 
 use super::{Icon, IconButton, icons};
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Visual arrangement for a [`Breadcrumb`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

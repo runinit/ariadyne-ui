@@ -14,6 +14,7 @@ use super::{
     assembly_part::{ORGANISM_CHOICES, OrganismKind as GeometryKind},
     icons,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -22,7 +23,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;

@@ -1,12 +1,12 @@
 //! Exact checked minor-unit money math, draft-preserving price inputs, idempotency submit
 //! guards, and composable order/review layout shells.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     ui::{Card, CardContent, CardDescription, CardHeader, CardTitle},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     error::Error,
     fmt,

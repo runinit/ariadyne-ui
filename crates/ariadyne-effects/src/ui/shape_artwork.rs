@@ -1,13 +1,13 @@
 //! Layered signature silhouettes and their still SVG and Rust/Dioxus RSX exports.
 //! Typed shapes and tones exclude unknown names before rendering.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{use_choreography, use_motion_visibility},
     ui::SignatureShape,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::fmt::Write;
 
 /// Foreground palette token and its standalone fallback.

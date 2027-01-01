@@ -9,12 +9,12 @@ pub use super::number_motion::{
 };
 
 use super::{living_link::use_local_quiet, number_motion::NumberFormatter};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{use_behaviour, use_choreography, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use super::number_motion::{mix_number, number_parts, rolling_target};

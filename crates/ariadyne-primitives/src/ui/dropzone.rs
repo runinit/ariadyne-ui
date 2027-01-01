@@ -10,9 +10,9 @@
 use super::{
     Icon, MotionPresence, MotionSurface, PresencePreset, ShapeMorph, SignatureShape, icons,
 };
+use crate::attributes::attributes;
 use crate::attributes::{Slot, merge};
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Layout density of a [`Dropzone`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

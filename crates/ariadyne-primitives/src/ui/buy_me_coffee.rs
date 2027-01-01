@@ -1,9 +1,9 @@
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::use_motion_visibility,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Accent colour of the cup in [`BuyMeCoffee`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

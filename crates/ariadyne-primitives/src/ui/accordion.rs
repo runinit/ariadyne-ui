@@ -20,12 +20,12 @@ use super::{
     Direction, Icon, event_helpers::is_mouse_default_prevented, icons, resolve_direction,
     use_direction,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{BROWSER, MorphCategory, use_choreography, use_disclosure_height, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

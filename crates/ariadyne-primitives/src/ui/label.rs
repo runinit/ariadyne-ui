@@ -3,9 +3,9 @@
 //! Single-choice variant axes (`variant` on `Label` and `Stats`, `size` on `Stats` and `Stat`) are
 //! omitted. Pass `r#for` on [`Label`] to associate it with a form control.
 
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Text size of a [`Label`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

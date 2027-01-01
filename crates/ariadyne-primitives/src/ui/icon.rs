@@ -3,6 +3,7 @@
 //! the size. The lists of names and descriptions of motions behind upstream's icon explorer are left
 //! out, apart from [`icons::ALL`].
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -11,7 +12,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::any::Any;
 
 /// Every icon, by its [Lucide](https://lucide.dev/icons) name.

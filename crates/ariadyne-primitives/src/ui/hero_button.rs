@@ -2,12 +2,12 @@
 //! kept, matching [`Button`].
 
 use super::{Button, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge},
     motion::use_choreography,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 const ARROW_STEM_STR: &str = "M7 14C15 14 24 14 32 14";
 const ARROW_HEAD_STR: &str = "M24 7C26 9 29 12 32 14C29 16 26 19 24 21";

@@ -1,6 +1,7 @@
 //! Decorative story waypoints. As in WritingCaret, replay_key is a numeric generation.
 
 use super::{Icon, icons, reference_text::bounded};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -14,7 +15,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, collections::HashSet, f64::consts::PI, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

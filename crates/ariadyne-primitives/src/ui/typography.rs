@@ -7,9 +7,9 @@
 //! Meta}` when glob-importing both `ariadyne_ui::ui::*` and `dioxus::prelude::*`. Import them
 //! explicitly (`use ariadyne_ui::ui::{Meta, Title};`) or qualify them as `ui::Title` / `ui::Meta`.
 
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge, style};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Prose container that spaces and styles nested headings, paragraphs, lists, quotes, code, and links.
 #[component]

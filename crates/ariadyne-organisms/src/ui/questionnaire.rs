@@ -6,6 +6,7 @@
 //! or the uncontrolled default after an accepted reset.
 
 use super::{Label, Progress};
+use crate::attributes::attributes;
 pub use crate::surface::ControlRadius;
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -22,7 +23,6 @@ pub use ariadyne_primitives::__internal::{
     SelectorIndicator, SelectorShape, SelectorSize, SelectorTone,
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, HtmlElement, HtmlInputElement};
 

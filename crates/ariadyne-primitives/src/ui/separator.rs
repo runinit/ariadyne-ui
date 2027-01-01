@@ -1,5 +1,5 @@
+use crate::attributes::{attributes, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, merge_attributes};
 
 /// Direction a [`Separator`] runs in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +32,6 @@ pub fn Separator(
         aria_orientation: (!decorative).then_some(aria),
     });
     rsx! {
-        hr { ..merge_attributes(vec![base, attributes]) }
+        hr { ..merge(vec![base, attributes]) }
     }
 }

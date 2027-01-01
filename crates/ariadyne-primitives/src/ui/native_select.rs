@@ -1,10 +1,10 @@
 use super::ControlRadius;
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface treatment shared by form controls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

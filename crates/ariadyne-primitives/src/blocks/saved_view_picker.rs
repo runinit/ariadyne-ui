@@ -1,13 +1,13 @@
 //! Choose an application-owned filter snapshot from a short list.
 
 use super::RecordSummary;
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::use_behaviour,
     ui::{Label, NativeSelect, NativeSelectOption},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashMap;
 
 /// A controlled view chooser. Missing or ambiguous choices display “Custom”.

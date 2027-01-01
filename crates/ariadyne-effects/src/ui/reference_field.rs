@@ -3,8 +3,8 @@
 //! Ported from `upstream/registry/cojeev/lib/reference-field.tsx` and
 //! `upstream/registry/cojeev/lib/reference-field-paint.ts`.
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::{merge, style},

@@ -4,9 +4,9 @@
 //! [`ReferenceTextSize`] from [`super::reference_text`].
 
 use super::reference_text::{ReferenceTextSize, bounded, graphemes, use_reference_text};
+use crate::attributes::attributes;
 use crate::attributes::{merge, style};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use super::reference_text::proximity_weight;

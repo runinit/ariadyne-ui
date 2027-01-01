@@ -9,6 +9,7 @@
 //! and [`AssemblyPartTone`]. Upstream `lib/assembly-geometry.ts` helpers live here as `pub(crate)`
 //! items for reuse by `organism-composition` and `organism-assembly`.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -25,7 +26,6 @@ use crate::{
     ui::SignatureShape,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::RefCell,
     f64::consts::{FRAC_PI_2, TAU},

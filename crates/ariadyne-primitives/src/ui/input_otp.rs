@@ -10,12 +10,12 @@
 //!   `<noscript>` sibling is kept before the container to match upstream's sibling structure.
 //! - `pattern` defaults to [`REGEXP_ONLY_DIGITS`]; pass `""` to accept any characters.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{FlowKind, FlowOptions, MorphCategory, use_flow_group, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Pattern allowing ASCII digits only (`0-9`).
 pub const REGEXP_ONLY_DIGITS: &str = r"^\d+$";

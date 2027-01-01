@@ -9,13 +9,13 @@
 //! - `replayKey?: string | number` is typed as `replay_key: ReadSignal<u64>` to match the sibling
 //!   text-motion components (`falling_text`, `particle_text`, `reference_text`).
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{BROWSER, use_motion_visibility},
     ui::reference_text::graphemes,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]

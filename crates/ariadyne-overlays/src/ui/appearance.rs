@@ -12,6 +12,7 @@ use super::{
     SelectTrigger, SelectValue, Shape, ShapeName, Slider, SliderRange, SliderThumbLabel, Tooltip,
     TooltipContent, TooltipProvider, TooltipTrigger, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge},
     motion::{geometry::js_round, theme_transition::ThemeMode},
@@ -24,7 +25,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 const SWATCH_SHAPES: [ShapeName; 4] = [
     ShapeName::PebbleSoft,

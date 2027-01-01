@@ -4,11 +4,11 @@
 
 use super::{Button, ButtonSize, ButtonVariant, Meta};
 use crate::{
-    attributes::{AsChild, Slot, merge, style},
+    attributes::{AsChild, Slot, attributes, merge, style},
+    controlled::use_controlled,
     motion::{use_behaviour, use_guidance_motion},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,

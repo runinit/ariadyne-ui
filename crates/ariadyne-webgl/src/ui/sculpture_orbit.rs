@@ -3,13 +3,13 @@
 use super::{
     Button, ButtonSize, ButtonVariant, Icon, Label, Meta, Slider, SliderOutput, SliderRange, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     AsChild, Slot,
     attributes::merge,
     motion::{browser::dom, use_behaviour},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, FocusOptions, HtmlElement};
 

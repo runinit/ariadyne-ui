@@ -18,6 +18,7 @@ use super::{
         elapsed_of, elapsed_parts, mark_deco, mark_glyph_y, mark_looks, mark_path,
     },
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge},
     motion::{
@@ -26,7 +27,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, collections::HashSet};
 
 const VERTICAL_PATH: &str = "M18 0 C18 26 21 31 18 50 C15 69 18 75 18 100";

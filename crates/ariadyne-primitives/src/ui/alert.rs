@@ -2,12 +2,12 @@
 //! here.
 
 use super::{Button, ButtonVariant};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Semantic tone of an [`Alert`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

@@ -1,9 +1,9 @@
 //! Single selection from a small palette of opaque colours.
 
 use super::{ColorSwatch, Direction, RadioGroup, RadioGroupItem};
+use crate::attributes::attributes;
 use crate::{Controlled, attributes::merge, theme::Rgb};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashSet;
 
 /// One named choice in a [`ColorSwatchPicker`].

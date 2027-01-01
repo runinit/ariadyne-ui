@@ -1,9 +1,9 @@
 //! Decorative material surfaces. Use the root mounted event in place of a React ref.
 
 use super::{SculptureView, sculpture_core::*, sculpture_renderer};
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::rc::Rc;
 
 /// Procedural scene seen through glass.

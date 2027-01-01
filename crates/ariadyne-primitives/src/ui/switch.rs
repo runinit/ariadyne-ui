@@ -6,6 +6,7 @@
 //! duplicate listeners via `merge_attributes` (decisions D5/D6 and D12).
 
 use super::ControlRadius;
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{EventTarget, KeyboardEventInit};
 

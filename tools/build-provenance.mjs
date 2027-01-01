@@ -16,7 +16,7 @@ const APPS = ["docs", "docs-embed", "gallery", "dev-specimen"];
 const DEP_INFO_MTIME_SKEW_MS = 10_000;
 const shared = "crates/ariadyne-ui";
 const sourcePrefix = `${shared}/src/`;
-const sharedSourceRe = /^crates\/ariadyne-[^/]+\/src\//;
+const sharedSourceRe = /^crates\/ariadyne-(?!attributes\/)[^/]+\/src\//;
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -304,7 +304,12 @@ function appFiles(repoRoot, app, features, specimens) {
   const sources = [];
   const ignore = ["target", ".git", "node_modules"];
   for (const crateDir of crateDirs) {
-    walk(repoRoot, `${crateDir}/src`, sources, ignore);
+    // Host-compiled proc-macro crates may be omitted from wasm32 `.d` dep-info, so always hash them.
+    if (crateDir === "crates/ariadyne-attributes") {
+      walk(repoRoot, `${crateDir}/src`, mandatory, ignore);
+    } else {
+      walk(repoRoot, `${crateDir}/src`, sources, ignore);
+    }
   }
   const dirs = app === "dev-specimen"
     ? [`${shared}/assets`, `${shared}/styles`, `${pkg}/assets`]

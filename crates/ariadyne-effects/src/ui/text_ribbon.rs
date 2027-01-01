@@ -1,6 +1,7 @@
 //! Measured SVG lettering. Use the root mounted event for access to the host.
 
 use super::reference_text::bounded;
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -9,7 +10,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::Cell,
     rc::Rc,

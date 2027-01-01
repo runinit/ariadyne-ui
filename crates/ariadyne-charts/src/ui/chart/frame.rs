@@ -5,8 +5,8 @@ use std::{
     rc::Rc,
 };
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use super::{CHART_TABLE_PAGE_SIZE, ChartContainer, ChartDataTable, table_row_page, use_chart_id};
 use crate::{

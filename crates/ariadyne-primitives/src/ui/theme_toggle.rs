@@ -5,6 +5,7 @@
 //! theme scope.
 
 use super::{Button, ButtonSize, ButtonVariant};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -19,7 +20,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement, SvgElement};
 

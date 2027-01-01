@@ -19,6 +19,7 @@ use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented}
 use super::roving::{Axis, Group};
 pub use super::toggle::ToggleVariant;
 use super::{Direction, resolve_direction, use_direction};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -27,7 +28,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, Node};
 

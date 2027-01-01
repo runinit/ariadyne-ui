@@ -3,12 +3,12 @@
 //! Exports [`PigmentField`] and [`PigmentFieldProps`]. Import
 //! [`FieldTone`](crate::ui::living_shader::FieldTone) from `ariadyne_ui::ui::living_shader`.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     ui::living_shader::{FieldTone, LivingShaderKind, use_living_shader},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// A decorative pigment wash. Give its parent a height and place content beside it.
 #[component]

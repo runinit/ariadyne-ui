@@ -22,6 +22,7 @@ use super::{
     event_helpers::{is_key_default_prevented, is_mouse_default_prevented, is_self_key_event},
     presence::{MotionPresence, MotionSurface, PresencePreset},
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
@@ -35,7 +36,6 @@ use crate::{
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, Node};
 

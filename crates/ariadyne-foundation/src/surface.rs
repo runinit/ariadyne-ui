@@ -4,9 +4,9 @@
 //! Controls keep native rectangular hit bounds and unclipped focus rings while cut or asymmetric
 //! surfaces draw their rigid visual face on a non-interactive child layer.
 
+use crate::attributes::attributes;
 use crate::attributes::style;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::fmt::Write;
 
 /// Uniform corner preset inherited by controls through `--v-control-radius`.

@@ -5,6 +5,7 @@
 //! pass `variant: BubbleContentVariant::Me` together with `class: "-tail"`.
 
 use super::{Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -13,7 +14,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 

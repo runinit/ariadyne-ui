@@ -1,3 +1,4 @@
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -13,7 +14,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, f64::consts::PI, fmt::Write, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::SvgElement;

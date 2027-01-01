@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/ariadyne-attributes",
     "crates/ariadyne-foundation",
     "crates/ariadyne-primitives",
     "crates/ariadyne-organisms",
@@ -22,6 +23,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+ariadyne-attributes = { path = "crates/ariadyne-attributes" }
 ariadyne-foundation = { path = "crates/ariadyne-foundation" }
 ariadyne-primitives = { path = "crates/ariadyne-primitives" }
 ariadyne-organisms = { path = "crates/ariadyne-organisms" }
@@ -31,8 +33,6 @@ ariadyne-charts = { path = "crates/ariadyne-charts" }
 ariadyne-webgl = { path = "crates/ariadyne-webgl" }
 ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }
-# Head of the upstream `v0.7` branch; `main` needs Dioxus 0.8 pre-releases.
-dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", default-features = false }
 dioxus-ssr = "=0.7.10"
 js-sys = "0.3"
 serde_json = "1"

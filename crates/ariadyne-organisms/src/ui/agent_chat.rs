@@ -19,9 +19,9 @@ use super::{
     QuestionnaireOption, QuestionnaireOptionBody, QuestionnaireOptions, QuestionnaireQuestion,
     ScrollAreaType, icons,
 };
+use crate::attributes::attributes;
 use crate::attributes::{Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::dom;

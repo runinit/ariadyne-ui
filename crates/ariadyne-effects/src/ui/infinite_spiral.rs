@@ -3,6 +3,7 @@
 //! Ported from `upstream/registry/cojeev/ui/infinite-spiral.tsx` and
 //! `upstream/registry/cojeev/styles/infinite-spiral.css`.
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, frame};
 #[cfg(target_arch = "wasm32")]
@@ -11,7 +12,6 @@ use crate::{
     attributes::merge, motion::use_motion_visibility, ui::reference_gallery::gallery_index,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]

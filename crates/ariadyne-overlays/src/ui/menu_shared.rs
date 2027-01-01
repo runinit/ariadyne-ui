@@ -8,6 +8,7 @@ use super::{
     AnimatedIcon, CheckboxState, Direction, IconData, IconMotion, ScrollAreaList,
     resolve_direction, use_direction,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -18,7 +19,6 @@ use crate::{
     surface::render_surface_face,
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::marker::PhantomData;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement, Node};

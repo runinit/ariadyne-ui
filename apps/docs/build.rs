@@ -38,14 +38,10 @@ fn run() -> Result<(), String> {
         };
         let exports = string_slice(val.get("exports"));
         let deps = string_slice(val.get("deps"));
-        let primitive = match val.get("primitive").and_then(Value::as_str) {
-            Some(p) => format!("Some({p:?})"),
-            None => "None".to_string(),
-        };
         let source_file = resolve_ui_source_file(&repo_root, name);
 
         out.push_str(&format!(
-            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        origin: EntryOrigin::Ported,\n        module_path: \"ariadyne_ui::ui\",\n        source_file: {source_file:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n        primitive: {primitive},\n    }},\n"
+            "    InventoryEntry {{\n        name: {name:?},\n        category: {category:?},\n        origin: EntryOrigin::Ported,\n        module_path: \"ariadyne_ui::ui\",\n        source_file: {source_file:?},\n        phase: {phase},\n        wave: {wave},\n        status: {status},\n        exports: &[{exports}],\n        deps: &[{deps}],\n    }},\n"
         ));
     }
     out.push_str("];\n");

@@ -4,12 +4,12 @@
 //! [`crate::ui::living_shader::FieldTone`] (not re-exported here to avoid ambiguous glob
 //! re-exports with `pigment_field`).
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     ui::living_shader::{FieldTone, LivingShaderKind, use_living_shader},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Quiet topographic lines on the inherited paper. Decorative, with a still fallback.
 #[component]

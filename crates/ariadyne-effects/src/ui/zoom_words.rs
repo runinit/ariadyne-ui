@@ -6,8 +6,8 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::attributes::merge;
 use crate::ui::reference_text::{

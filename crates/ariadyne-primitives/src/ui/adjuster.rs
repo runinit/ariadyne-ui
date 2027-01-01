@@ -5,6 +5,7 @@ use super::{
     Slider, SliderRange, SliderThumbLabel, Switch, Tabs, TabsContent, TabsList, TabsTrigger,
     TabsVariant, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 fn use_settings() -> Settings {
     let mut snapshot = use_signal(motion::settings);

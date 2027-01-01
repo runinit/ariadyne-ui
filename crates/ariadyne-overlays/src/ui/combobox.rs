@@ -27,6 +27,7 @@ use super::{
     },
     icons,
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
     attributes::{merge, style},
@@ -37,7 +38,6 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 

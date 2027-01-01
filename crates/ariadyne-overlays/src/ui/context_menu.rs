@@ -42,6 +42,7 @@ use super::{
         use_menu_uid, use_window_pointerdown_capture,
     },
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -57,7 +58,6 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::{HtmlElement, Node};
 
 const LONG_PRESS_MS: f64 = 700.0;

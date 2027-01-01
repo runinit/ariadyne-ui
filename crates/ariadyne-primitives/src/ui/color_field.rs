@@ -1,9 +1,9 @@
 //! Hexadecimal color entry with a non-interactive preview.
 
 use super::{ColorSwatch, Input};
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_behaviour, theme::Rgb};
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, HtmlInputElement};
 

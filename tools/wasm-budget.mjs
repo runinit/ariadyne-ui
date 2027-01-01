@@ -42,7 +42,7 @@ function prepare(dir) {
     assert.ok(section, `Missing ${header}`);
     return `${header}\n${section}`;
   });
-  const pins = ["dioxus", "dioxus-primitives"].map((name) => {
+  const pins = ["dioxus"].map((name) => {
     const entry = original.match(new RegExp(`^${name} = \\{.*\\}$`, "m"))?.[0];
     assert.ok(entry && /version = "=|rev = "[0-9a-f]{40}"/.test(entry), `Missing ${name} pin`);
     return entry;

@@ -1,5 +1,6 @@
 //! Sculpted status field that shifts contour and pigment as an agent thinks, works, waits, or finishes.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use crate::motion::{
     BROWSER, animation,
@@ -7,7 +8,6 @@ use crate::motion::{
     shapes, use_choreography,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, frame, lane::LiveLane};

@@ -3,8 +3,8 @@
 //! Ported from `upstream/registry/cojeev/ui/image-masking.tsx` and
 //! `upstream/registry/cojeev/styles/image-masking.css`.
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::merge,

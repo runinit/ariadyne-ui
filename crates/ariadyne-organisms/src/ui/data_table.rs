@@ -15,11 +15,11 @@ use super::{
     TableHeader, TableRow, icons,
 };
 use crate::{
-    attributes::merge,
+    attributes::{attributes, merge},
+    controlled::use_controlled,
     motion::{FlowOptions, use_flow_group},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 use std::{
     cmp::Ordering,
     sync::{

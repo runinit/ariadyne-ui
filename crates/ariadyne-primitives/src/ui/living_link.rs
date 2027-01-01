@@ -1,3 +1,4 @@
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -9,7 +10,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::rc::Rc;
 
 /// Arrow orientation of a [`LivingLink`].

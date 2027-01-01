@@ -1,9 +1,9 @@
 //! A read-only heatmap of consecutive daily counts.
 
 use super::CalendarDate;
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shows Monday-first weeks with numeric counts and shading relative to the busiest day.
 /// Invalid dates and ranges longer than 366 days show an error instead of truncating data.

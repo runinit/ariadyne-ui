@@ -33,7 +33,7 @@ function extractProfiles(rootCargoToml) {
 }
 
 function extractPins(rootCargoToml) {
-  return ["dioxus", "dioxus-primitives"].map((name) => {
+  return ["dioxus"].map((name) => {
     const entry = rootCargoToml.match(new RegExp(`^${name} = \\{.*\\}$`, "m"))?.[0];
     assert.ok(entry && /version = "=|rev = "[0-9a-f]{40}"/.test(entry), `Missing ${name} pin`);
     return entry;

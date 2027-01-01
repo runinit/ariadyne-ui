@@ -149,7 +149,13 @@ crates/ariadyne-ui/styles/preflight.css is the compiled reset of Tailwind CSS:
 MIT License, Copyright (c) Tailwind Labs, Inc. The licence text above applies.
 
 ----------------------------------------------------------------------------
-crates/ariadyne-ui/src/theme/presets.rs includes the pinned Rosé Pine colour
+crates/ariadyne-foundation/src/theme/presets.rs includes the pinned Rosé Pine colour
 palette:
 
 Rosé Pine colour palette (MIT License) — https://rosepinetheme.com/palette
+
+----------------------------------------------------------------------------
+crates/ariadyne-attributes is adapted from dioxus-attributes in
+https://github.com/DioxusLabs/components (MIT OR Apache-2.0):
+
+MIT License — Copyright (c) Dioxus Labs. The licence text above applies.

@@ -3,12 +3,12 @@
 
 use crate::{
     Controlled,
-    attributes::merge,
+    attributes::{attributes, merge},
+    controlled::use_controlled,
     theme::ChartRole,
     ui::{ButtonGroup, ButtonGroupItem, Card, CardTitle, Input},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 
 /// One interval sample shared by chart visualizations and their accessible table alternative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

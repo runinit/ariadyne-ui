@@ -13,6 +13,7 @@ use super::{
     CalendarSelection, ControlRadius, DateMatcher, DateRange, FieldAppearance, Icon, Padding,
     Popover, PopoverContent, PopoverTrigger, ScrollAreaList, Side, Sticky, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     Controlled,
     attributes::{AsChild, merge},
@@ -20,7 +21,6 @@ use crate::{
     motion::{MorphCategory, use_behaviour, use_flow_press, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::BTreeMap;
 
 const DEFAULT_PLACEHOLDER: &str = "Pick a date";

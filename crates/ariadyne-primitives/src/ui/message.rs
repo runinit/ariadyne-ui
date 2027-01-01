@@ -3,9 +3,9 @@
 //! No-op `size="default"` on [`Message`] and no-op `variant="default"` / `size="default"` axes on
 //! [`MessageContent`] and [`MessageDescription`] are omitted.
 
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Sender alignment of a [`Message`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

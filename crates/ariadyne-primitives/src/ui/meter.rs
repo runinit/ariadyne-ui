@@ -1,8 +1,8 @@
 //! A bounded measurement, such as storage usage or quota.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Displays a bounded measurement with a visible label and value.
 ///

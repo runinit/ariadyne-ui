@@ -1,5 +1,6 @@
 //! Outline placeholders for unavailable content, with quiet-safe paint effects and async crossfade.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -12,7 +13,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement};
 

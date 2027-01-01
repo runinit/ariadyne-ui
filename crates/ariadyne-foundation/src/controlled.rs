@@ -83,6 +83,23 @@ impl<U, O: SuperFrom<U, M> + 'static, M> SuperFrom<U, ControlledValueMarker<M>> 
     }
 }
 
+/// Legacy controlled-or-uncontrolled helper for `ReadSignal<Option<T>>` props.
+pub fn use_controlled<T: Clone + PartialEq + 'static>(
+    prop: ReadSignal<Option<T>>,
+    default: T,
+    on_change: Callback<T>,
+) -> (Memo<T>, Callback<T>) {
+    let mut internal_value = use_signal(|| prop.cloned().unwrap_or(default));
+    let value = use_memo(move || prop.cloned().unwrap_or_else(&*internal_value));
+
+    let set_value = use_callback(move |next: T| {
+        internal_value.set(next.clone());
+        on_change.call(next);
+    });
+
+    (value, set_value)
+}
+
 /// Reads the caller's value while controlled. Only local state can be written here.
 pub fn use_controlled_state<T: Clone + PartialEq + 'static>(
     controlled: Controlled<T>,
@@ -268,6 +285,40 @@ mod tests {
             reset.call(());
             assert!(value());
             assert_eq!(&*calls.peek(), &[false, true]);
+        });
+    }
+
+    #[test]
+    fn use_controlled_supports_uncontrolled_and_controlled_option_signals() {
+        let mut dom = VirtualDom::new(|| {
+            let prop = use_signal(|| None::<String>);
+            let mut calls = use_signal(Vec::<String>::new);
+            let on_change = use_callback(move |next: String| calls.write().push(next));
+            let (value, set_value) = use_controlled(prop.into(), "init".to_string(), on_change);
+            provide_context((prop, value, set_value, calls));
+            rsx! {}
+        });
+        dom.rebuild_in_place();
+        type State = (
+            Signal<Option<String>>,
+            Memo<String>,
+            Callback<String>,
+            Signal<Vec<String>>,
+        );
+        let (mut prop, value, set_value, calls) =
+            dom.in_scope(ScopeId::APP, consume_context::<State>);
+        dom.in_runtime(|| {
+            assert_eq!(value(), "init");
+            set_value.call("local".to_string());
+            assert_eq!(value(), "local");
+            prop.set(Some("external".to_string()));
+            assert_eq!(value(), "external");
+            set_value.call("requested".to_string());
+            assert_eq!(value(), "external");
+            assert_eq!(
+                &*calls.peek(),
+                &["local".to_string(), "requested".to_string()]
+            );
         });
     }
 }

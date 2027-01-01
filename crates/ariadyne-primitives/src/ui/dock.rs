@@ -2,13 +2,13 @@
 //!
 //! Changes local application state through callbacks; it never launches native apps.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{BROWSER, browser::dom, use_behaviour, use_choreography},
     ui::{Direction, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;

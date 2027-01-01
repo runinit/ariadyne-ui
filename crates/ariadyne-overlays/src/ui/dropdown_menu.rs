@@ -42,6 +42,7 @@ use super::{
         use_window_pointerdown_capture,
     },
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
@@ -56,7 +57,6 @@ use crate::{
     surface::{SurfaceRole, SurfaceStyle, surface_attributes, use_resolved_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use web_sys::{HtmlElement, Node};
 

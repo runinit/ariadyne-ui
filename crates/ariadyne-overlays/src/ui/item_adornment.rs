@@ -15,9 +15,9 @@
 //!   `adornment_id` directly as props.
 
 use super::{AnimatedIcon, IconData, IconMotion, IconSize, ShapeMorph, SignatureShape, icons};
+use crate::attributes::attributes;
 use crate::attributes::{merge, style};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 const COLORS: &[ItemAdornmentColor] = &[
     ItemAdornmentColor::Pink,

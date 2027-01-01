@@ -1,5 +1,6 @@
 //! Decorative perspective fields. Pass numeric seeds as their decimal strings.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -16,7 +17,6 @@ use crate::{
     ui::reference_text::bounded,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, f64::consts::TAU, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

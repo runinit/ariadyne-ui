@@ -2,10 +2,10 @@
 
 use crate::common;
 
+use ariadyne_attributes::attributes;
 use ariadyne_ui::ui::*;
 use common::*;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[test]
 fn renders_all_parts_roles_and_radio_attributes() {

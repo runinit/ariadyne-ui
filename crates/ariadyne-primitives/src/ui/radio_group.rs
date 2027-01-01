@@ -17,6 +17,7 @@ use super::roving::{Axis, Group};
 use super::selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles};
 pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
 use super::{Direction, resolve_direction, use_direction};
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -26,7 +27,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, FocusEvent as WebFocusEvent, HtmlElement, HtmlInputElement, Node};
 

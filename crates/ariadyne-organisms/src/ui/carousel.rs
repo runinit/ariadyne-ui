@@ -8,6 +8,7 @@ use super::{
     IconButtonVariant, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation,
     event_helpers::is_mouse_default_prevented, icons,
 };
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::BROWSER;
 use crate::{
@@ -15,7 +16,6 @@ use crate::{
     motion::{FlowOptions, use_choreography, use_flow_group},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]

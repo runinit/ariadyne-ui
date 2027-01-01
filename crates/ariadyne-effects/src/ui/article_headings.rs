@@ -2,12 +2,12 @@
 //! As in CaretSwap, replay_key is a numeric counter. The mounted event forwards the root ref.
 
 use super::reference_text::{ReferenceTextSize, bounded, graphemes};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{browser::frame, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::cell::Cell;
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, Node};

@@ -1,8 +1,8 @@
 //! A framed surface that expands with document scroll or controlled progress.
 
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_motion_visibility};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use {

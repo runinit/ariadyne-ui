@@ -9,6 +9,7 @@ use super::icon::{
     IconData, IconEase, IconGlyph, IconSize, IconTone, IconTreatment, icons,
     motion::{self, Frame, Painter, Part, Pose},
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -24,7 +25,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, f64::consts::PI, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, FocusEvent, HtmlElement, KeyboardEvent, PointerEvent};

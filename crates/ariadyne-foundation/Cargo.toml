@@ -11,8 +11,8 @@ publish.workspace = true
 morph-metrics = []
 
 [dependencies]
+ariadyne-attributes.workspace = true
 dioxus = { workspace = true, features = ["lib"] }
-dioxus-primitives.workspace = true
 js-sys.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
@@ -56,6 +56,8 @@ web-sys = { workspace = true, features = [
     "IntersectionObserverInit",
     "KeyboardEvent",
     "KeyboardEventInit",
+    # Work around dioxus-web 0.7.10 calling Window::location() without enabling web-sys/Location when devtools is off.
+    "Location",
     "MediaQueryList",
     "MouseEvent",
     "MutationObserver",

@@ -16,6 +16,7 @@ use super::{
     event_helpers::{is_key_default_prevented, is_pointer_default_prevented},
     icons,
 };
+use crate::attributes::attributes;
 use crate::{
     Controlled,
     attributes::{AsChild, Slot, merge, style},
@@ -25,7 +26,6 @@ use crate::{
     theme::{ThemeScopePresentation, use_theme_scope_presentation},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element as WebElement, HtmlElement};

@@ -1,18 +1,45 @@
 //! Binary and tri-state checkbox control with shared organic selector glyphs.
 //!
-//! Uses `Controlled` and re-exports [`CheckboxState`] so callers share the
-//! primitive's state type, with a native form proxy for named fields.
+//! Uses `Controlled` and exports [`CheckboxState`] with a native form proxy for
+//! named fields.
 
 pub use super::selector::{SelectorIndicator, SelectorShape, SelectorSize, SelectorTone};
 use super::{
     ControlRadius,
     selector::{SelectorGlyph, SelectorKind, SelectorState, selector_styles},
 };
-use crate::attributes::merge;
+use crate::attributes::{attributes, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
+use std::ops::Not;
 
-pub use dioxus_primitives::checkbox::CheckboxState;
+/// The state of a [`Checkbox`] or menu checkbox item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CheckboxState {
+    /// The checkbox is checked.
+    Checked,
+    /// The checkbox is in an indeterminate state, neither checked nor unchecked.
+    Indeterminate,
+    /// The checkbox is unchecked.
+    #[default]
+    Unchecked,
+}
+
+impl From<CheckboxState> for bool {
+    fn from(value: CheckboxState) -> Self {
+        !matches!(value, CheckboxState::Unchecked)
+    }
+}
+
+impl Not for CheckboxState {
+    type Output = Self;
+
+    fn not(self) -> Self::Output {
+        match self {
+            Self::Unchecked => Self::Checked,
+            Self::Checked | Self::Indeterminate => Self::Unchecked,
+        }
+    }
+}
 
 /// Layout composition of a [`Checkbox`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -254,5 +281,16 @@ mod tests {
                 "{html}"
             );
         }
+    }
+
+    #[test]
+    fn checkbox_state_traits_match_contract() {
+        assert_eq!(CheckboxState::default(), CheckboxState::Unchecked);
+        assert!(!bool::from(CheckboxState::Unchecked));
+        assert!(bool::from(CheckboxState::Checked));
+        assert!(bool::from(CheckboxState::Indeterminate));
+        assert_eq!(!CheckboxState::Unchecked, CheckboxState::Checked);
+        assert_eq!(!CheckboxState::Checked, CheckboxState::Unchecked);
+        assert_eq!(!CheckboxState::Indeterminate, CheckboxState::Unchecked);
     }
 }

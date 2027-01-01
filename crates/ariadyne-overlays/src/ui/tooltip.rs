@@ -11,6 +11,7 @@
 //! delay/skip-delay timing, `delayed-open`/`instant-open` states, hoverable grace-area transit,
 //! collision-aware positioning, and top-layer (`popover="manual"`) presentation.
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, timer};
 use crate::{Controlled, controlled::use_controlled_state};
@@ -23,7 +24,6 @@ use crate::{
     position::{Align, Padding, PositionOptions, Rect, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 

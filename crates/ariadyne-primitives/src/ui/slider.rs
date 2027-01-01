@@ -6,6 +6,7 @@
 //! `minStepsBetweenThumbs`, RTL/inversion math, `Home`/`End`/`PageUp`/`PageDown` navigation,
 //! thumb edge-offset transforms, and hidden `<input>` form controls.
 
+use crate::attributes::attributes;
 use crate::{
     Controlled,
     attributes::merge,
@@ -29,7 +30,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,

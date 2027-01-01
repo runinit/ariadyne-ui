@@ -7,9 +7,9 @@ use super::{
     spec::ThemeSpec,
     storage::{ThemePreferences, ThemeStorage, load_browser_preferences},
 };
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::theme_transition::ThemeMode, surface::SurfaceStyle};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Reactive theme state provided by [`ThemeScope`] and `AppearanceProvider`.
 #[derive(Clone, Copy)]

@@ -1,9 +1,9 @@
 //! An original ARIADYNE routing diagram with optional one-shot signal traces.
 
 use super::border_beam::use_trace_replay;
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shows how named sources feed one hub and which destinations receive its signal.
 /// Empty branches are omitted. All labels remain selectable and wrap in place.

@@ -11,6 +11,7 @@
 //! `ScrollArea` integration, collision-aware positioning, and top-layer (`popover="manual"`)
 //! presentation.
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, timer};
 use crate::{Controlled, controlled::use_controlled_state};
@@ -24,7 +25,6 @@ use crate::{
     ui::{ScrollArea, ScrollAreaVariant},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

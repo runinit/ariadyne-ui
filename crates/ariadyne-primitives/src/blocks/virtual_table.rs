@@ -5,6 +5,7 @@
 //! viewport components marked with `data-morph-isolate` so streaming row churn does not
 //! invalidate resting morph hosts elsewhere in the document.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     blocks::order::MoneyCents,
@@ -15,7 +16,6 @@ use crate::{
 #[cfg(target_arch = "wasm32")]
 use crate::{motion::BROWSER, theme::MotionPolicy};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{fmt, ops::Range};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

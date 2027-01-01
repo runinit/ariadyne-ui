@@ -6,6 +6,7 @@
 //! and [`MotionTransition`] overrides on [`MotionSurface`] while preserving reduced-motion and
 //! Motion Off behavior.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
@@ -16,7 +17,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Partial channel overrides for a [`MotionSurface`] pose.
 ///

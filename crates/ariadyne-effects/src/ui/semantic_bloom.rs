@@ -5,12 +5,12 @@
 mod engine;
 mod runtime;
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{BROWSER, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 pub use engine::{
     BloomOptions, BloomParticle, BloomPoint, BloomSimulation, bloom_number, normalize_bloom_options,
 };

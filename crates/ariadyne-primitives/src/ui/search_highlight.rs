@@ -1,8 +1,8 @@
 //! Literal search highlighting for plain text.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 fn next_match(text: &str, query: &str) -> Option<usize> {
     if query.is_empty() {

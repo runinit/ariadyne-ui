@@ -20,12 +20,12 @@
 //! and joins non-empty unique messages with `" "` when `children` is omitted.
 
 use super::{ControlRadius, FieldAppearance, Label};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{FlowOptions, use_flow_group},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Visual validation variant of a [`Field`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

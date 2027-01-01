@@ -1,11 +1,11 @@
 use super::ControlRadius;
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{MorphCategory, use_morph},
     surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Colour and status treatment of a [`Badge`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

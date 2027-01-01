@@ -4,12 +4,12 @@
 //! Pass `class: "v-card"` to [`Empty`] to combine it with the card surface rules from
 //! `card.base.css`; `empty.css` preserves `.v-empty`'s padding.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Semantic tone of an [`EmptyState`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

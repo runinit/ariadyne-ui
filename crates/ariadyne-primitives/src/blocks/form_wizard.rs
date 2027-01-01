@@ -1,6 +1,7 @@
 //! Accessible multi-step form shell, step indicator, jump-to-field error summary, and review
 //! summary list keeping caller drafts above transient step panels.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     surface::SurfaceStyle,
@@ -10,7 +11,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Metadata for a single step in a [`FormWizardShell`] or [`StepIndicator`].
 #[derive(Clone, Debug, PartialEq, Eq)]

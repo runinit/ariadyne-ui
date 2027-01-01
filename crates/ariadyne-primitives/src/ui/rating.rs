@@ -1,9 +1,9 @@
 //! A five-star, single-choice rating.
 
 use super::{Direction, Icon, RadioGroup, RadioGroupItem, icons};
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_behaviour};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::HtmlElement;
 
 /// Selects or displays a rating from one to five stars. Zero means no selection.

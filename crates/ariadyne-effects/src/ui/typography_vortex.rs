@@ -3,9 +3,9 @@
 //! Exports [`TypographyVortex`].
 
 use super::reference_text::{ReferenceTextSize, bounded, use_reference_clock, use_reference_text};
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::geometry::push_fixed};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::Cell, rc::Rc};
 #[cfg(target_arch = "wasm32")]

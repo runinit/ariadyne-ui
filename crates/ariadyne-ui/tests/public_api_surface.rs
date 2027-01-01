@@ -40,15 +40,18 @@ fn primitives_and_blocks_exports_remain_accessible() {
     use ariadyne_ui::blocks::{DashboardShell, LoginBlock, VirtualTableShell};
     use ariadyne_ui::prelude::{CalendarSelection, Direction, NumericText, SliderRange};
     use ariadyne_ui::ui::{
-        Accordion, Button, Calendar, Field, Icon, Input, ShapeMorph, Tabs, icons,
+        Accordion, Button, Calendar, Checkbox, CheckboxState, Field, Icon, Input, ShapeMorph, Tabs,
+        icons,
     };
 
     let _ = (
         std::any::type_name::<CalendarSelection>(),
+        std::any::type_name::<CheckboxState>(),
         std::any::type_name::<Direction>(),
         std::any::type_name::<SliderRange>(),
         icons::CHECK.name(),
         Button as fn(_) -> dioxus::prelude::Element,
+        Checkbox as fn(_) -> dioxus::prelude::Element,
         Input as fn(_) -> dioxus::prelude::Element,
         Accordion as fn(_) -> dioxus::prelude::Element,
         Calendar as fn(_) -> dioxus::prelude::Element,
@@ -95,11 +98,12 @@ fn organisms_exports_and_submodules_remain_accessible() {
 fn overlays_exports_remain_accessible() {
     use ariadyne_ui::prelude::ToastLifetime;
     use ariadyne_ui::ui::{
-        AlertDialog, Combobox, Command, ContextMenu, Dialog, DropdownMenu, HoverCard, Menubar,
-        NavigationMenu, Popover, Select, Sheet, Tooltip,
+        AlertDialog, CheckboxState, Combobox, Command, ContextMenu, Dialog, DropdownMenu,
+        HoverCard, Menubar, NavigationMenu, Popover, Select, Sheet, Tooltip,
     };
 
     let _ = (
+        std::any::type_name::<CheckboxState>(),
         std::any::type_name::<ToastLifetime>(),
         AlertDialog as fn(_) -> dioxus::prelude::Element,
         Combobox as fn(_) -> dioxus::prelude::Element,

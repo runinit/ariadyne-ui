@@ -1,11 +1,11 @@
 //! A labelled sample of an opaque sRGB colour.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     theme::Rgb,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Displays one colour. Pass `aria_hidden: "true"` beside equivalent text.
 #[component]

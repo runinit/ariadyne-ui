@@ -8,12 +8,12 @@ use super::{
     Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, FieldAppearance,
     InputControl, Textarea,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge},
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shared surface grouping an input or textarea with addons, text, and action buttons.
 #[component]

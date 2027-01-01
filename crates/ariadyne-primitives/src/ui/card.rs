@@ -1,6 +1,7 @@
 //! Groups related content, metadata, and actions into a distinct surface.
 
 use super::{Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge, style},
     motion::{MorphCategory, use_depth, use_morph},
@@ -9,7 +10,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface emphasis of a [`Card`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

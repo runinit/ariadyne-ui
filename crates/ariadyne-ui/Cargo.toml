@@ -35,7 +35,6 @@ ariadyne-effects = { workspace = true, optional = true }
 ariadyne-charts = { workspace = true, optional = true }
 ariadyne-webgl = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
-dioxus-primitives.workspace = true
 js-sys.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
@@ -112,6 +111,7 @@ web-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+ariadyne-attributes.workspace = true
 dioxus-ssr.workspace = true
 syn = { version = "2", features = ["full", "visit"] }
 

@@ -1,8 +1,8 @@
 //! Real SVG noise displacement of rendered glyphs ported from
 //! `upstream/registry/cojeev/ui/warp-text.tsx`.
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::attributes::merge;
 use crate::ui::reference_text::{

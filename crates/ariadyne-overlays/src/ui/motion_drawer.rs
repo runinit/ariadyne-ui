@@ -20,6 +20,7 @@ use super::{
     Button, ButtonVariant, Direction, Icon, IconSize, ScrollArea, ScrollAreaVariant, icons,
     resolve_direction, use_direction,
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -37,7 +38,6 @@ use crate::{
     ui::ElementScrollBar,
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,

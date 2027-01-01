@@ -12,9 +12,9 @@ use super::{
         NumberFormatOptions, NumberFormatter, number_input_text, parse_number_input, step_number,
     },
 };
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_behaviour};
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc};
 
 #[cfg(target_arch = "wasm32")]

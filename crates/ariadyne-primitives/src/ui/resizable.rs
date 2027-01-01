@@ -7,6 +7,7 @@
 //! consolidated into [`ResizableOrientation`] via `orientation`.
 
 use super::scroll_area::{ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation};
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -16,7 +17,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{FocusOptions, HtmlElement, PointerEvent};

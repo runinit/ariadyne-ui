@@ -7,13 +7,13 @@
 //! upstream `value.length`, where characters outside the BMP count as 2.
 
 use super::{ControlRadius, ElementScrollBar, FieldAppearance};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::use_behaviour,
     surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use web_sys::HtmlElement;
 
 #[derive(Clone, Copy)]

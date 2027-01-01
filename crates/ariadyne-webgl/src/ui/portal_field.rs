@@ -1,9 +1,9 @@
 //! A theme-colored halo with an SVG still behind caller content.
 
 use super::living_shader::FieldTone;
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::fmt::Write;
 
 /// Renderer state of the portal canvas.

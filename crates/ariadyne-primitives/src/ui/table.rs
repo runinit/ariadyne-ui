@@ -4,6 +4,7 @@
 //! `data-scrollable` (`"more"` or `"end"`) whenever the viewport resizes, mutates, or scrolls.
 
 use super::{Direction, ScrollArea, ScrollAreaVariant, ScrollBar, ScrollOrientation};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{
@@ -13,7 +14,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use js_sys::Array;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};

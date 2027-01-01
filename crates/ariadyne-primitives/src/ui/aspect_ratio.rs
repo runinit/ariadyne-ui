@@ -4,12 +4,12 @@
 //! is not wrapped because it emits two nested wrapper `<div>`s using `padding-bottom` percentages
 //! instead of upstream's single `<div>` with CSS `aspect-ratio: var(--ar, 16/9)` and morph outline.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 const DEFAULT_RATIO: f64 = 16.0 / 9.0;
 

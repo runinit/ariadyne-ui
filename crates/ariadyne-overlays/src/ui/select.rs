@@ -23,6 +23,7 @@ use super::{
     AnimatedIcon, ControlRadius, Direction, FieldAppearance, Icon, IconMotion, IconSize,
     ItemAdornment, ItemAdornmentValue, ScrollAreaList, StateChevron, icons,
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_resettable};
 use crate::{
     attributes::{merge, style},
@@ -36,7 +37,6 @@ use crate::{
     position::{Align, Padding, PositionOptions, Side, Sticky},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, Node};

@@ -4,9 +4,9 @@
 //! [`AttachmentActions`], and [`AttachmentAction`].
 
 use super::{Disk, IconButton};
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Pill container for a file attachment row.
 #[component]

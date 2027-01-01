@@ -7,6 +7,7 @@
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::{
     BROWSER,
@@ -22,7 +23,6 @@ use crate::{
     ui::reference_text::{ReferenceTextSize, use_reference_text},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

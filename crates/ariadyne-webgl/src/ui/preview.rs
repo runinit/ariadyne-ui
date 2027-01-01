@@ -7,9 +7,13 @@ use super::{
     PigmentField, Popover, PopoverContent, PopoverTrigger, Tabs, TabsContent, TabsList,
     TabsTrigger, TabsVariant, Title, icons,
 };
-use crate::{AsChild, attributes::merge, motion::use_choreography};
+use crate::{
+    AsChild,
+    attributes::{attributes, merge},
+    controlled::use_controlled,
+    motion::use_choreography,
+};
 use dioxus::prelude::*;
-use dioxus_primitives::{dioxus_attributes::attributes, use_controlled};
 
 use PreviewBackgroundVariant as Background;
 

@@ -1,8 +1,69 @@
 //! Combining a component's own attributes with its caller's.
 
+pub use ariadyne_attributes::attributes;
 use dioxus::{core::AttributeValue, html::PlatformEventData, prelude::*};
-use dioxus_primitives::merge_attributes;
 use std::fmt::Write as _;
+
+/// K-way merges attribute lists by name and namespace. Later lists win for the same
+/// `(name, namespace)` pair, while `class` text values are concatenated with a single space
+/// and OR-ed volatility.
+fn merge_attributes(mut lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
+    let mut merged = Vec::new();
+    for list in &mut lists {
+        list.sort_by_key(|a| a.name);
+    }
+    let mut iters: Vec<_> = lists
+        .into_iter()
+        .map(|list| list.into_iter().peekable())
+        .collect();
+
+    while let Some(min_name) = iters
+        .iter_mut()
+        .filter_map(|it| it.peek().map(|a| a.name))
+        .min()
+    {
+        let mut by_namespace: Vec<Attribute> = Vec::new();
+
+        for iter in &mut iters {
+            while let Some(attr) = iter.next_if(|a| a.name == min_name) {
+                if let Some(existing) = by_namespace
+                    .iter_mut()
+                    .find(|a| a.namespace == attr.namespace)
+                {
+                    if attr.name == "class" {
+                        let was_volatile = existing.volatile;
+                        *existing = match (&existing.value, &attr.value) {
+                            (AttributeValue::Text(a), AttributeValue::Text(b)) => Attribute {
+                                name: attr.name,
+                                namespace: attr.namespace,
+                                volatile: was_volatile || attr.volatile,
+                                value: AttributeValue::Text(join_class(a, b)),
+                            },
+                            _ => attr,
+                        };
+                    } else {
+                        *existing = attr;
+                    }
+                } else {
+                    by_namespace.push(attr);
+                }
+            }
+        }
+
+        merged.extend(by_namespace);
+    }
+
+    merged
+}
+
+fn join_class(a: &str, b: &str) -> String {
+    let (a, b) = (a.trim(), b.trim());
+    if !a.is_empty() && !b.is_empty() {
+        format!("{a} {b}")
+    } else {
+        format!("{a}{b}")
+    }
+}
 
 /// Later lists win, `class` values are joined, and event handlers all run, the caller's first.
 pub fn merge(mut lists: Vec<Vec<Attribute>>) -> Vec<Attribute> {
@@ -190,5 +251,40 @@ mod tests {
                 "--v-canvas:#faf4ed;--v-text:#111;display:grid;--v-text:#222".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn merge_attributes_overwrites_non_class_and_trims_classes() {
+        let a = vec![
+            Attribute::new("z", "1", None, false),
+            Attribute::new("class", "  foo  ", None, true),
+            Attribute::new("id", "first", None, false),
+        ];
+        let b = vec![
+            Attribute::new("a", "2", None, false),
+            Attribute::new("class", "  bar  ", None, false),
+            Attribute::new("id", "second", None, false),
+        ];
+        let merged = merge_attributes(vec![a, b]);
+        let names: Vec<_> = merged.iter().map(|attr| attr.name).collect();
+        assert_eq!(names, vec!["a", "class", "id", "z"]);
+        let class_attr = merged.iter().find(|attr| attr.name == "class").unwrap();
+        assert_eq!(
+            class_attr.value,
+            AttributeValue::Text("foo bar".to_string())
+        );
+        assert!(class_attr.volatile);
+        let id_attr = merged.iter().find(|attr| attr.name == "id").unwrap();
+        assert_eq!(id_attr.value, AttributeValue::Text("second".to_string()));
+    }
+
+    #[test]
+    fn merge_attributes_handles_empty_class() {
+        let merged = merge_attributes(vec![
+            vec![Attribute::new("class", "", None, false)],
+            vec![Attribute::new("class", "bar", None, false)],
+        ]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].value, AttributeValue::Text("bar".to_string()));
     }
 }

@@ -1,9 +1,9 @@
 //! Staggered SVG tile reveal. Use the root's onmounted listener for the upstream ref.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use crate::ui::reference_effect_geometry::bounded_count;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 fn extent(value: f64, count: usize) -> f64 {
     (value / count as f64 + if value == 0.0 { 0.0 } else { 0.001 }).max(0.0)

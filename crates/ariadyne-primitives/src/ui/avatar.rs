@@ -9,12 +9,12 @@
 //! mounts `<img>` while still loading.
 
 use super::{Button, ButtonType, ButtonVariant};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 use std::{

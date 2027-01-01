@@ -22,6 +22,7 @@ use super::{
     Dialog, DialogContent, DialogDescription, DialogTitle, Icon, ItemAdornmentValue,
     ScrollAreaList, adorn_item, icons,
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
@@ -37,7 +38,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap, HashSet},

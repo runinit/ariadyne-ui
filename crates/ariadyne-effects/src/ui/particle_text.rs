@@ -7,8 +7,8 @@
 //! Note on props: `replay_key` is typed as `ReadSignal<u64>` to match [`use_reference_clock`]
 //! rather than upstream's `number | string`.
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{
     cell::{Cell, RefCell},

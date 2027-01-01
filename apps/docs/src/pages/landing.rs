@@ -168,7 +168,7 @@ pub(crate) fn Landing() -> Element {
                             }
                         }
                         span { class: "launch-hero-meta",
-                            "Rust 2024 · Dioxus 0.7 · dioxus-primitives · MIT"
+                            "Rust 2024 · Dioxus 0.7 · WebAssembly · MIT"
                         }
                         div { class: "launch-whisper",
                             div { class: "launch-companion", aria_hidden: "true",

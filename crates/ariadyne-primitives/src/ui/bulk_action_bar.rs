@@ -4,12 +4,12 @@ use super::{
     Button, ButtonSize, ButtonVariant, Checkbox, CheckboxState, Direction, resolve_direction,
     use_direction,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{BROWSER, capture_active_element, focusable_descendants, use_live_behaviour},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashSet;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

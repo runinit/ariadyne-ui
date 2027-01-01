@@ -16,6 +16,7 @@
 
 pub use super::assembly_part::AssemblyPartFrame;
 use super::assembly_part::{AssemblyPartProps, AssemblyPoseTable, OrganismKind as GeometryKind};
+use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge, style},
     motion::{
@@ -43,7 +44,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,

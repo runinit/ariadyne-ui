@@ -10,6 +10,7 @@
 //! Omit `selection` for local state, or pass a value or signal to control it.
 
 use super::{Icon, IconButton, IconButtonSize, icons};
+use crate::attributes::attributes;
 use crate::{
     Controlled,
     attributes::{merge, style},
@@ -21,7 +22,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{collections::BTreeMap, fmt};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

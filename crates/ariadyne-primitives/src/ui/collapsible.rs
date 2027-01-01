@@ -9,12 +9,12 @@
 //! height animation, and lacks `inert` / `aria-hidden` synchronization on closed descendants.
 
 use super::{Icon, icons};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{BROWSER, use_choreography, use_disclosure_height},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[derive(Clone, Copy)]
 struct CollapsibleContext {

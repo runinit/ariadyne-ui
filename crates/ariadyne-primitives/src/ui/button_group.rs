@@ -10,13 +10,13 @@ use super::{
     Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, IconButton,
     IconButtonSize, IconButtonVariant,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
     surface::{SurfaceRole, SurfaceStyle, surface_attributes, use_resolved_surface},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[derive(Clone, Copy)]
 struct ButtonGroupContext {

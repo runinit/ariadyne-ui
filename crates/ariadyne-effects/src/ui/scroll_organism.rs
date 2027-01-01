@@ -3,6 +3,7 @@
 mod geometry;
 
 use super::{ShapeMorph, SignatureShape};
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, Window};

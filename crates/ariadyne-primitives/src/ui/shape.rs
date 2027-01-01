@@ -1,3 +1,4 @@
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -7,7 +8,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 
 macro_rules! names {

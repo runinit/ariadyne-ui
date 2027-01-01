@@ -2,10 +2,10 @@
 
 use crate::common;
 
+use ariadyne_attributes::attributes;
 use ariadyne_ui::{Controlled, Slot, ui::*};
 use common::*;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 fn d(year: i32, month: u8, day: u8) -> CalendarDate {
     CalendarDate::new(year, month, day).unwrap_or(CalendarDate { year, month, day })

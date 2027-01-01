@@ -1,9 +1,9 @@
 //! Decorative edge animation around an optional foreground surface.
 
 use super::{Shape, ShapeName};
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_ambient_motion};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Composition around the foreground of an [`AmbientBackground`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

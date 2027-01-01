@@ -774,3 +774,20 @@ test("provenance tracks and verifies source files across internal ariadyne-* sub
   write(b.manifestPath, JSON.stringify(tampered));
   assert.throws(() => b.verify(), /Invalid provenance\.json input coverage or tracked files/);
 });
+
+test("provenance always invalidates on host proc-macro ariadyne-attributes edits in dep-info mode", (t) => {
+  const root = checkout(t);
+  const macroLib = "crates/ariadyne-attributes/src/lib.rs";
+  write(path.join(root, "crates/ariadyne-attributes/Cargo.toml"), "[package]\nname = \"ariadyne-attributes\"\n");
+  write(path.join(root, macroLib), "pub fn attributes() {}\n");
+  const dep = "target/wasm32-unknown-unknown/wasm-release/docs.d";
+  write(path.join(root, dep), `docs.wasm: ${shared}/src/lib.rs ${shared}/src/ui/mod.rs ${ui}/button.rs\n`);
+  const b = fixture(root, { app: "docs" });
+  assert.equal(b.manifest.inputs.mode, "dep-info");
+  assert.ok(b.manifest.inputs.trackedFiles.includes(macroLib));
+  b.verify();
+  write(path.join(root, macroLib), "pub fn attributes() { /* edited */ }\n");
+  assert.throws(() => b.verify(), /Stale/);
+  write(path.join(root, macroLib), "pub fn attributes() {}\n");
+  b.verify();
+});

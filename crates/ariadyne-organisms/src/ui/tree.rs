@@ -11,12 +11,12 @@
 //! focus from any hidden descendant to that ancestor's disclosure button.
 
 use super::{Button, ButtonSize, ButtonVariant, Icon, IconSize, icons};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{BROWSER, FlowKind, FlowOptions, use_behaviour, use_choreography, use_flow_group},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},

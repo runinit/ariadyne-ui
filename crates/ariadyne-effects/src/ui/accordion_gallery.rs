@@ -1,9 +1,9 @@
 //! Expandable image panels with a single selected story and wrapping keyboard navigation.
 
 use super::reference_gallery::use_gallery_selection;
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::HashMap;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

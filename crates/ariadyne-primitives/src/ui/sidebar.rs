@@ -10,12 +10,12 @@
 //! reflection (`getSidebarText`).
 
 use super::{Button, ButtonType, ButtonVariant, Icon, icons};
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shared open state provided by [`SidebarProvider`] or [`Sidebar`].
 #[derive(Clone, Copy)]

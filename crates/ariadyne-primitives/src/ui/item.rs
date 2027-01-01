@@ -7,12 +7,12 @@
 //! [`ItemContent`], [`ItemTitle`], and [`ItemDescription`] are omitted.
 
 use super::ControlRadius;
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{FlowOptions, MorphCategory, use_flow_group, use_flow_press, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Visual treatment of an [`Item`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -7,12 +7,12 @@ use super::{
     Button, ButtonShape, ButtonSize, ButtonType, ButtonVariant, ControlRadius, ScrollArea,
     ScrollAreaType,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge},
     motion::{BROWSER, MorphCategory, use_morph},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::Cell, rc::Rc};
 use web_sys::HtmlElement;
 

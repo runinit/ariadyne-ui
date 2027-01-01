@@ -8,12 +8,12 @@ use super::{
     Meta, PatternBackground, PatternBackgroundVariant, ScrollArea, ScrollAreaVariant, ScrollBar,
     ScrollOrientation, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, merge},
     motion::{BROWSER, browser::clipboard, use_behaviour},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Presentation of the source and its header.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

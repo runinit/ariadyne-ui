@@ -18,6 +18,7 @@
 //! Off, hidden tabs, or when the card is offscreen.
 
 use super::{Button, ButtonVariant, Icon, ScrollArea, ScrollAreaType, ScrollAreaVariant, icons};
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::merge,
@@ -37,7 +38,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;

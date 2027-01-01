@@ -1,8 +1,8 @@
 //! Inline emphasis with a pen-like mark on each line of text.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shape drawn around or below the emphasized phrase.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

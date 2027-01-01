@@ -6,6 +6,7 @@
 use super::{
     Button, ButtonVariant, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, icons,
 };
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{
     dom::{self, ElementExt, StyleExt},
@@ -16,7 +17,6 @@ use crate::{
     motion::{BROWSER, use_choreography, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 #[cfg(target_arch = "wasm32")]

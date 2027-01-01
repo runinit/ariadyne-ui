@@ -11,9 +11,9 @@ use super::sculpture_core::{
     create_glyph_mesh, glyph_grid, image_dimensions, normalize_glyph_options, rasterize_sculpture,
     sculpture_characters, sculpture_grid, sculpture_number, sculpture_print, sculpture_print_path,
 };
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_motion_visibility};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::rc::Rc;
 
 #[cfg(target_arch = "wasm32")]

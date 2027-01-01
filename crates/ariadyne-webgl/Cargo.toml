@@ -13,7 +13,6 @@ ariadyne-foundation.workspace = true
 ariadyne-overlays.workspace = true
 ariadyne-primitives.workspace = true
 dioxus = { workspace = true, features = ["lib"] }
-dioxus-primitives.workspace = true
 js-sys.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true

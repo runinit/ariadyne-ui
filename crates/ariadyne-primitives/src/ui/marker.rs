@@ -2,9 +2,9 @@
 //!
 //! Upstream's no-op `size="default"` axis is omitted.
 
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, Slot, merge};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Semantic tone of a [`Marker`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

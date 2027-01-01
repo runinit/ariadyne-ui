@@ -1,9 +1,9 @@
 //! Unified line comparison of plain text.
 
 use super::{Button, ButtonVariant};
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[derive(PartialEq)]
 struct Line {

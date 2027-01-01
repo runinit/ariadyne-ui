@@ -1,8 +1,8 @@
 //! Sets a reading direction for a subtree and shares it with direction-aware primitives.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Reading direction shared with a subtree and direction-aware primitives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

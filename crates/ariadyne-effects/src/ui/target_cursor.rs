@@ -1,9 +1,9 @@
 //! Local bracket cursor that tracks buttons, links, and `[data-cursor-target]` elements on hover
 //! and focus.
 
+use crate::attributes::attributes;
 use crate::{attributes::merge, motion::use_motion_visibility};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Properties for [`TargetCursor`].
 #[derive(Clone, PartialEq, Props)]

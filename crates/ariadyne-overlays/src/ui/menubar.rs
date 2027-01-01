@@ -39,6 +39,7 @@ use super::{
         use_window_pointerdown_capture,
     },
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -55,13 +56,12 @@ use crate::{
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{FocusEvent as WebFocusEvent, HtmlElement, Node};
 
 pub use crate::position::{Align, Padding, Side, Sticky};
-pub use dioxus_primitives::checkbox::CheckboxState;
+pub use ariadyne_primitives::ui::CheckboxState;
 
 const SUB_CLOSE_DELAY_MS: f64 = 120.0;
 const TYPEAHEAD_RESET_MS: f64 = 500.0;

@@ -9,8 +9,8 @@
 
 use std::cmp::Ordering;
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::{merge, style},

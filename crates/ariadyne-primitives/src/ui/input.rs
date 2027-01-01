@@ -7,13 +7,13 @@
 //! `value` never clears native editing state.
 
 use super::{Button, ButtonType, ButtonVariant, ControlRadius, FieldAppearance, Icon, icons};
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     motion::{MorphCategory, use_morph},
     surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_control_surface},
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Surface fill variant of an [`Input`] or [`InputWrapper`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

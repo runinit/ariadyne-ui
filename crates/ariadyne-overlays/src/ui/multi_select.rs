@@ -11,12 +11,12 @@ use super::{
     LabelSize, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, ScrollAreaList,
     StateChevron, icons,
 };
+use crate::attributes::attributes;
 use crate::{
     attributes::{Slot, merge},
     motion::use_behaviour,
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::{HashMap, HashSet};
 use web_sys::HtmlElement;
 

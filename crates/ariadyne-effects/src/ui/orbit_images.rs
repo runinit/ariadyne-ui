@@ -1,8 +1,8 @@
 //! Images orbiting stationary content.
 
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// One image in the orbit.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -24,6 +24,7 @@
 
 use super::Direction;
 use super::event_helpers::{is_key_default_prevented, is_mouse_default_prevented};
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
@@ -45,7 +46,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as WebElement, HtmlElement, Node};

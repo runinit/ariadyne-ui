@@ -21,6 +21,7 @@ use super::{
     ScrollbarVariant, icons,
     modal_shared::{ModalLifecycleConfig, use_modal_lifecycle},
 };
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge, style},
@@ -32,7 +33,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 

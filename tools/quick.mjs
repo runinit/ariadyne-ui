@@ -54,7 +54,7 @@ function targets() {
       const [area, component] = parts;
       const tier = pkg === "ariadyne-ui"
         ? (area === "ui" ? uiFeatures.get(component) : "primitives")
-        : pkg === "ariadyne-foundation"
+        : pkg === "ariadyne-foundation" || pkg === "ariadyne-attributes"
           ? "primitives"
           : pkg.replace(/^ariadyne-/, "");
       if (!tier) continue;

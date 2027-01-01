@@ -1,9 +1,9 @@
 //! Tactile compositions with a static preview. Use onmounted for the root ref.
 
 use super::{SculptureRendererState as State, Shape, ShapeName};
+use crate::attributes::attributes;
 use crate::attributes::merge;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;

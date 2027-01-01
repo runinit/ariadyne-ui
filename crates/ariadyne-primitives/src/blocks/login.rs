@@ -1,6 +1,7 @@
 //! Accessible sign-in form shell, password reveal control, credential redaction, and caller-owned
 //! authentication state management.
 
+use crate::attributes::attributes;
 use crate::{
     Controlled,
     attributes::merge,
@@ -12,7 +13,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::fmt;
 
 /// Default DOM `id` of the identifier input inside [`LoginBlock`].

@@ -6,9 +6,9 @@
 //! inline status error instead of clamping silently.
 
 use super::{Button, ButtonType, ButtonVariant, Icon, IconSize, Input, icons};
+use crate::attributes::attributes;
 use crate::attributes::{AsChild, merge, style};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 

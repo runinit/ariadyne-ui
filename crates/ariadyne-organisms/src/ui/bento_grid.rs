@@ -4,6 +4,7 @@
 //! Internal generation, validation, editing, and path helpers are ported from
 //! `upstream/registry/cojeev/lib/bento-layout.ts` for reuse by `bento-builder`.
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::{
     animation::Transition,
@@ -15,7 +16,6 @@ use crate::{
     motion::{BROWSER, use_motion_visibility},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
 use std::{collections::HashSet, fmt::Write};

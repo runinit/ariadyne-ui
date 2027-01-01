@@ -1,11 +1,11 @@
 //! Text contrast feedback for opaque sRGB pairs.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     theme::{Rgb, WCAG_TEXT_MIN},
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 /// Shows the contrast ratio and which [WCAG AA text thresholds] the pair meets.
 ///

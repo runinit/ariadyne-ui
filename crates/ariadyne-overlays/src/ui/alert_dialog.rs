@@ -12,6 +12,7 @@
 //! scroll lock, flow appearance transitions, or browser top layer (`popover="manual"`).
 
 use super::{Button, ButtonVariant};
+use crate::attributes::attributes;
 use crate::{Controlled, controlled::use_controlled_state};
 use crate::{
     attributes::{AsChild, Slot, merge},
@@ -22,7 +23,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 

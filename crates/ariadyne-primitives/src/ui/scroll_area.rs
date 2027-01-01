@@ -14,6 +14,7 @@ use super::scroll_thumb::{
     scroll_thumb_path, scroll_velocity,
 };
 use super::{Direction, resolve_direction, use_direction};
+use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
     motion::{
@@ -30,7 +31,6 @@ use crate::{
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},

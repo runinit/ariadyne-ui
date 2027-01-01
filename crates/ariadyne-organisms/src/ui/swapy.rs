@@ -3,6 +3,7 @@
 //! Exports [`Swapy`], [`SwapyItem`], and [`SwapyVariant`], plus `pub(crate)` swap reconciliation
 //! helpers ported from `upstream/registry/cojeev/lib/reference-layouts.ts`.
 
+use crate::attributes::attributes;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::{
     animation::Transition,
@@ -13,7 +14,6 @@ use crate::motion::{
 };
 use crate::{attributes::merge, motion::use_motion_visibility};
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 use std::collections::{HashMap, HashSet};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;

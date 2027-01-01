@@ -1,8 +1,8 @@
 //! Curved wave-wipe scene transition from upstream `wave-wipe.tsx`.
 //! The root forwards caller attributes, including `onmounted` in place of React's ref.
 
+use crate::attributes::attributes;
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 use crate::{
     attributes::merge,

@@ -1,6 +1,7 @@
 //! Float a wrapper or use `r#as` with a [Slot] for the native child (`asChild`).
 //! The mounted event exposes the host in place of a React ref.
 
+use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
@@ -9,7 +10,6 @@ use crate::{
     },
 };
 use dioxus::prelude::*;
-use dioxus_primitives::dioxus_attributes::attributes;
 
 fn bounded(value: f64, low: f64, high: f64, fallback: f64) -> f64 {
     if value.is_finite() {
