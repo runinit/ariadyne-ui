@@ -282,8 +282,7 @@ pub fn PopoverContent(
 ) -> Element {
     let ctx = use_context::<PopoverContext>();
     let force_mount = super::portal::use_force_mount::<PopoverContext>(force_mount);
-    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
-    else {
+    let Some(on_exit_complete) = super::portal::use_overlay_presence(ctx.open, force_mount) else {
         return rsx! {};
     };
 

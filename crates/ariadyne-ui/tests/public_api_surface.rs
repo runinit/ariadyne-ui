@@ -1,0 +1,164 @@
+//! Characterization test pinning the public crate root, prelude, module, and tier re-export paths.
+
+#[test]
+fn root_and_foundation_exports_remain_accessible() {
+    use ariadyne_ui::motion::{FlowOptions, MorphCategory, MotionMode, MotionSettings};
+    use ariadyne_ui::position::{Align, Padding, Side, Sticky};
+    use ariadyne_ui::prelude::*;
+    use ariadyne_ui::surface::{SurfaceRole, SurfaceStyle, resolve_surface};
+    use ariadyne_ui::theme::{ThemeId, ThemeMode, ThemeSpec};
+    use ariadyne_ui::{AriadyneStyles, AsChild, Controlled, Slot};
+
+    let _ = (
+        std::any::type_name::<AsChild>(),
+        std::any::type_name::<Slot>(),
+        std::any::type_name::<Controlled<bool>>(),
+        std::any::type_name::<FlowOptions>(),
+        std::any::type_name::<MorphCategory>(),
+        std::any::type_name::<MotionMode>(),
+        std::any::type_name::<MotionSettings>(),
+        std::any::type_name::<Align>(),
+        std::any::type_name::<Padding>(),
+        std::any::type_name::<Side>(),
+        std::any::type_name::<Sticky>(),
+        std::any::type_name::<SurfaceRole>(),
+        std::any::type_name::<SurfaceStyle>(),
+        std::any::type_name::<ThemeId>(),
+        std::any::type_name::<ThemeMode>(),
+        std::any::type_name::<ThemeSpec>(),
+        AriadyneStyles as fn() -> dioxus::prelude::Element,
+        resolve_surface
+            as fn(Option<SurfaceStyle>, Option<SurfaceStyle>, SurfaceRole) -> Option<SurfaceStyle>,
+        std::any::type_name::<Density>(),
+    );
+}
+
+#[cfg(feature = "primitives")]
+#[test]
+fn primitives_and_blocks_exports_remain_accessible() {
+    use ariadyne_ui::blocks::{DashboardShell, LoginBlock, VirtualTableShell};
+    use ariadyne_ui::prelude::{CalendarSelection, Direction, NumericText, SliderRange};
+    use ariadyne_ui::ui::{
+        Accordion, Button, Calendar, Field, Icon, Input, ShapeMorph, Tabs, icons,
+    };
+
+    let _ = (
+        std::any::type_name::<CalendarSelection>(),
+        std::any::type_name::<Direction>(),
+        std::any::type_name::<SliderRange>(),
+        icons::CHECK.name(),
+        Button as fn(_) -> dioxus::prelude::Element,
+        Input as fn(_) -> dioxus::prelude::Element,
+        Accordion as fn(_) -> dioxus::prelude::Element,
+        Calendar as fn(_) -> dioxus::prelude::Element,
+        Field as fn(_) -> dioxus::prelude::Element,
+        Icon as fn(_) -> dioxus::prelude::Element,
+        ShapeMorph as fn(_) -> dioxus::prelude::Element,
+        Tabs as fn(_) -> dioxus::prelude::Element,
+        NumericText as fn(_) -> dioxus::prelude::Element,
+        DashboardShell as fn(_) -> dioxus::prelude::Element,
+        LoginBlock as fn(_) -> dioxus::prelude::Element,
+        VirtualTableShell as fn(_) -> dioxus::prelude::Element,
+    );
+}
+
+#[cfg(feature = "organisms")]
+#[test]
+#[allow(deprecated, reason = "pinning deprecated public alias")]
+fn organisms_exports_and_submodules_remain_accessible() {
+    use ariadyne_ui::ui::{
+        ActivityFeed, DataTable, MilestonePath, OrganismAssembly, OrganismComposition, Tree,
+        action_dock, compact_dashboard, conversation_panel, focus_session, invite_card,
+        profile_card, work_side_panel,
+    };
+
+    let _ = (
+        ActivityFeed as fn(_) -> dioxus::prelude::Element,
+        DataTable::<String> as fn(_) -> dioxus::prelude::Element,
+        MilestonePath as fn(_) -> dioxus::prelude::Element,
+        OrganismAssembly as fn(_) -> dioxus::prelude::Element,
+        OrganismComposition as fn(_) -> dioxus::prelude::Element,
+        Tree as fn(_) -> dioxus::prelude::Element,
+        action_dock::ActionDock as fn(_) -> dioxus::prelude::Element,
+        compact_dashboard::CompactDashboard as fn(_) -> dioxus::prelude::Element,
+        conversation_panel::ConversationPanel as fn(_) -> dioxus::prelude::Element,
+        focus_session::FocusSession as fn(_) -> dioxus::prelude::Element,
+        invite_card::InviteCard as fn(_) -> dioxus::prelude::Element,
+        profile_card::ProfileCard as fn(_) -> dioxus::prelude::Element,
+        work_side_panel::WorkSidePanel as fn(_) -> dioxus::prelude::Element,
+    );
+}
+
+#[cfg(feature = "overlays")]
+#[test]
+fn overlays_exports_remain_accessible() {
+    use ariadyne_ui::prelude::ToastLifetime;
+    use ariadyne_ui::ui::{
+        AlertDialog, Combobox, Command, ContextMenu, Dialog, DropdownMenu, HoverCard, Menubar,
+        NavigationMenu, Popover, Select, Sheet, Tooltip,
+    };
+
+    let _ = (
+        std::any::type_name::<ToastLifetime>(),
+        AlertDialog as fn(_) -> dioxus::prelude::Element,
+        Combobox as fn(_) -> dioxus::prelude::Element,
+        Command as fn(_) -> dioxus::prelude::Element,
+        ContextMenu as fn(_) -> dioxus::prelude::Element,
+        Dialog as fn(_) -> dioxus::prelude::Element,
+        DropdownMenu as fn(_) -> dioxus::prelude::Element,
+        HoverCard as fn(_) -> dioxus::prelude::Element,
+        Menubar as fn(_) -> dioxus::prelude::Element,
+        NavigationMenu as fn(_) -> dioxus::prelude::Element,
+        Popover as fn(_) -> dioxus::prelude::Element,
+        Select as fn(_) -> dioxus::prelude::Element,
+        Sheet as fn(_) -> dioxus::prelude::Element,
+        Tooltip as fn(_) -> dioxus::prelude::Element,
+    );
+}
+
+#[cfg(feature = "charts")]
+#[test]
+fn charts_exports_remain_accessible() {
+    use ariadyne_ui::ui::{AreaChart, BarChart, LineChart, PieChart, RadarChart, RadialChart};
+
+    let _ = (
+        AreaChart as fn(_) -> dioxus::prelude::Element,
+        BarChart as fn(_) -> dioxus::prelude::Element,
+        LineChart as fn(_) -> dioxus::prelude::Element,
+        PieChart as fn(_) -> dioxus::prelude::Element,
+        RadarChart as fn(_) -> dioxus::prelude::Element,
+        RadialChart as fn(_) -> dioxus::prelude::Element,
+    );
+}
+
+#[cfg(feature = "effects")]
+#[test]
+fn effects_exports_and_submodules_remain_accessible() {
+    use ariadyne_ui::ui::{
+        AmbientBackground, ClickSpark, Marquee, ParticleText, TextReveal, living_shader,
+        reference_gallery,
+    };
+
+    let _ = (
+        AmbientBackground as fn(_) -> dioxus::prelude::Element,
+        ClickSpark as fn(_) -> dioxus::prelude::Element,
+        Marquee as fn(_) -> dioxus::prelude::Element,
+        ParticleText as fn(_) -> dioxus::prelude::Element,
+        TextReveal as fn(_) -> dioxus::prelude::Element,
+        std::any::type_name::<living_shader::ShaderMotion>(),
+        std::any::type_name::<reference_gallery::TransitionKind>(),
+    );
+}
+
+#[cfg(feature = "webgl")]
+#[test]
+fn webgl_exports_and_submodules_remain_accessible() {
+    use ariadyne_ui::ui::{PortalField, ShapeScene, sculpture_core, svg_extrude};
+
+    let _ = (
+        PortalField as fn(_) -> dioxus::prelude::Element,
+        ShapeScene as fn(_) -> dioxus::prelude::Element,
+        sculpture_core::SCULPTURE_MAX_VERTICES,
+        std::any::type_name::<svg_extrude::ExtrudedMesh>(),
+    );
+}

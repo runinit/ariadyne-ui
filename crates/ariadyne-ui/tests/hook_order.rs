@@ -238,17 +238,37 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn all_ui_components_call_hooks_unconditionally() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crates_dir = manifest_dir.parent().unwrap_or(manifest_dir);
     let mut files = Vec::new();
-    for rel in ["src/ui", "src/blocks"] {
-        let dir = manifest_dir.join(rel);
-        if dir.exists() {
-            collect_rs_files(&dir, &mut files);
+    let Ok(entries) = fs::read_dir(crates_dir) else {
+        panic!("failed to read crates directory {}", crates_dir.display());
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            panic!("failed to read directory entry in {}", crates_dir.display());
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("ariadyne-") {
+            continue;
+        }
+        for rel in ["src/ui", "src/blocks"] {
+            let dir = path.join(rel);
+            if dir.exists() {
+                collect_rs_files(&dir, &mut files);
+            }
         }
     }
     files.sort();
     assert!(
-        !files.is_empty(),
-        "expected component source files under src/ui and src/blocks"
+        files.len() >= 200,
+        "expected >= 200 component source files across crates/ariadyne-*/src/{{ui,blocks}}, found {}",
+        files.len()
     );
 
     let mut failures = Vec::new();

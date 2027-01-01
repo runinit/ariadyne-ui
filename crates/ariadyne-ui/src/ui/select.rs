@@ -1200,8 +1200,7 @@ pub fn SelectContent(
     children: Element,
 ) -> Element {
     let ctx = use_context::<SelectContext>();
-    let Some(on_exit_complete) = super::presence::use_overlay_presence(ctx.open, force_mount)
-    else {
+    let Some(on_exit_complete) = super::portal::use_overlay_presence(ctx.open, force_mount) else {
         return rsx! {};
     };
 

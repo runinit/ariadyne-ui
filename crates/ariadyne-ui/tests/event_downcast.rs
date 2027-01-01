@@ -847,11 +847,37 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn no_typed_event_downcasts_to_web_sys_event() {
-    let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crates_dir = manifest_dir.parent().unwrap_or(manifest_dir);
     let mut files = Vec::new();
-    collect_rs_files(&src_dir, &mut files);
+    let Ok(entries) = fs::read_dir(crates_dir) else {
+        panic!("failed to read crates directory {}", crates_dir.display());
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            panic!("failed to read directory entry in {}", crates_dir.display());
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("ariadyne-") {
+            continue;
+        }
+        let src_dir = path.join("src");
+        if src_dir.exists() {
+            collect_rs_files(&src_dir, &mut files);
+        }
+    }
     files.sort();
-    assert!(!files.is_empty(), "expected source files under src/");
+    assert!(
+        files.len() >= 250,
+        "expected >= 250 source files across crates/ariadyne-*/src, found {}",
+        files.len()
+    );
 
     let mut failures = Vec::new();
     for path in files {

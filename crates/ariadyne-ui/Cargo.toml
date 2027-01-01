@@ -146,6 +146,9 @@ name = "hook_order"
 required-features = ["primitives"]
 
 [[test]]
+name = "public_api_surface"
+
+[[test]]
 name = "tier_primitives"
 required-features = ["primitives"]
 

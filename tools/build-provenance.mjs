@@ -16,6 +16,7 @@ const APPS = ["docs", "docs-embed", "gallery", "dev-specimen"];
 const DEP_INFO_MTIME_SKEW_MS = 10_000;
 const shared = "crates/ariadyne-ui";
 const sourcePrefix = `${shared}/src/`;
+const sharedSourceRe = /^crates\/ariadyne-[^/]+\/src\//;
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -263,9 +264,28 @@ function enabledStyles(root, features) {
   };
 }
 
+function sharedCrateDirs(repoRoot) {
+  const cratesDir = path.join(repoRoot, "crates");
+  if (!fs.existsSync(cratesDir)) return [shared];
+  const dirs = fs.readdirSync(cratesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("ariadyne-"))
+    .map((entry) => `crates/${entry.name}`)
+    .sort();
+  return dirs.length ? dirs : [shared];
+}
+
 function appFiles(repoRoot, app, features, specimens) {
   const pkg = app === "dev-specimen" ? "apps/gallery" : `apps/${app}`;
-  const mandatory = ["Cargo.toml", "Cargo.lock", `${shared}/Cargo.toml`, `${pkg}/Cargo.toml`];
+  const crateDirs = sharedCrateDirs(repoRoot);
+  const mandatory = ["Cargo.toml", "Cargo.lock", `${pkg}/Cargo.toml`];
+  for (const crateDir of crateDirs) {
+    if (fs.existsSync(path.join(repoRoot, crateDir, "Cargo.toml"))) {
+      mandatory.push(`${crateDir}/Cargo.toml`);
+    }
+    if (fs.existsSync(path.join(repoRoot, crateDir, "build.rs"))) {
+      mandatory.push(`${crateDir}/build.rs`);
+    }
+  }
   if (app === "docs") {
     mandatory.push("docs/inventory.json", "apps/docs-embed/src/config.rs", "apps/docs-embed/src/routing.rs");
     walk(repoRoot, "apps/docs-embed/src/examples/phase3_overlays", mandatory);
@@ -273,7 +293,7 @@ function appFiles(repoRoot, app, features, specimens) {
       mandatory.push("apps/docs-embed/src/examples/shape_studio.rs");
     }
   }
-  for (const name of [`${shared}/build.rs`, `${pkg}/Dioxus.toml`, `${pkg}/build.rs`]) {
+  for (const name of [`${pkg}/Dioxus.toml`, `${pkg}/build.rs`]) {
     if (fs.existsSync(path.join(repoRoot, name))) mandatory.push(name);
   }
   if (app === "dev-specimen" && specimens?.includes("hydration")) {
@@ -283,7 +303,9 @@ function appFiles(repoRoot, app, features, specimens) {
   }
   const sources = [];
   const ignore = ["target", ".git", "node_modules"];
-  walk(repoRoot, `${shared}/src`, sources, ignore);
+  for (const crateDir of crateDirs) {
+    walk(repoRoot, `${crateDir}/src`, sources, ignore);
+  }
   const dirs = app === "dev-specimen"
     ? [`${shared}/assets`, `${shared}/styles`, `${pkg}/assets`]
     : [`${shared}/assets`, `${shared}/styles`, `${pkg}/src`, `${pkg}/assets`];
@@ -312,7 +334,7 @@ export function computeAppInputDigest(repoRoot, app, {
     depInfoPath ?? `target/wasm32-unknown-unknown/${cargoProfile}/${depName}.d`));
   let dep = saved ?? parseDepInfo(depFile, repoRoot, env, minMtimeMs);
   const tracked = saved?.trackedFiles ?? dep.files ?? [];
-  const subset = tracked.filter((name) => name.startsWith(sourcePrefix));
+  const subset = tracked.filter((name) => sharedSourceRe.test(name));
   const broad = new Set(sources);
   const entrypoints = [`${sourcePrefix}lib.rs`, `${sourcePrefix}ui/mod.rs`];
   if (dep.mode === "dep-info" && (!subset.length || subset.some((name) => !broad.has(name)) ||
