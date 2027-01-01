@@ -182,7 +182,7 @@ export function parseDepInfo(depFilePath, repoRoot, env = process.env, minMtimeM
       const name = real(resolved);
       if (inside(root, name)) {
         const rel = path.relative(root, name);
-        if (rel.startsWith("target/")) continue; // Generated OUT_DIR inputs are covered by their source and build.rs.
+        if (rel.startsWith("target/") || rel === ".git" || rel.startsWith(".git/")) continue; // Generated OUT_DIR inputs and git repo metadata (e.g. symbolic vs detached HEAD) are not workspace source files.
         if (!fs.statSync(name, { throwIfNoEntry: false })?.isFile()) throw new Error("missing dependency");
         files.add(rel);
       } else if (!inside(root, resolved) && external.some((dir) => inside(dir, name))) {
@@ -203,7 +203,8 @@ export function computeDigestFromFiles(repoRoot, names) {
   const root = fs.realpathSync(repoRoot);
   const files = [...new Set(names)].sort().map((relPath) => {
     const name = path.resolve(root, relPath);
-    if (!inside(root, name) || path.relative(root, name) !== relPath || relPath.startsWith("target/") ||
+    if (!inside(root, name) || path.relative(root, name) !== relPath ||
+        relPath.startsWith("target/") || relPath === ".git" || relPath.startsWith(".git/") ||
         fs.realpathSync(name) !== name) throw new Error(`Invalid tracked file: ${relPath}`);
     const data = fs.readFileSync(name);
     const fileHash = sha256(data);

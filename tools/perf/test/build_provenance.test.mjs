@@ -789,3 +789,26 @@ test("provenance always invalidates on host proc-macro ariadyne-attributes edits
   write(path.join(root, macroLib), "pub fn attributes() {}\n");
   b.verify();
 });
+
+test("dep-info ignores git metadata so branch and detached-HEAD checkouts match", (t) => {
+  const { root, dir } = depCheckout(t);
+  const head = path.join(root, ".git/HEAD");
+  write(head, "ref: refs/heads/main\n");
+  fs.appendFileSync(path.join(dir, "docs.d"), `docs.wasm: ${head}\n`);
+  const parsed = parseDepInfo(path.join(dir, "docs.d"), root, {});
+  assert.equal(parsed.mode, "dep-info");
+  assert.equal(parsed.files.includes(".git/HEAD"), false);
+  const site = fixture(root);
+  assert.equal(site.manifest.inputs.apps.docs.mode, "dep-info");
+  assert.equal(site.manifest.inputs.apps.docs.trackedFiles.includes(".git/HEAD"), false);
+  site.verify();
+  // Simulate Pages workflow_run detached-HEAD checkout at the same commit.
+  write(head, "f7566307c0bc0a346a97576da5c5ac36eb3a1769\n");
+  site.verify({ checkWorktree: false });
+  // Also ensure .git paths cannot be injected via tampered manifests.
+  const tampered = structuredClone(site.manifest);
+  tampered.inputs.apps.docs.trackedFiles = [".git/HEAD", ...tampered.inputs.apps.docs.trackedFiles];
+  tampered.inputs.apps.docs.fileCount += 1;
+  write(site.manifestPath, JSON.stringify(tampered));
+  assert.throws(() => site.verify({ checkWorktree: false }), /Invalid tracked file/);
+});
