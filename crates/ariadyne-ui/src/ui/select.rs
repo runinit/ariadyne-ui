@@ -1355,15 +1355,33 @@ fn SelectContentInner(
     // SelectItems have registered into ctx.items (bottom-up mount effects finish in the same turn).
     let mut auto_focused = use_hook(|| CopyValue::new(false));
     let mut auto_focus_timer = use_hook(|| CopyValue::new(None::<AutoFocusTimerHolder>));
-    // Synchronize the hidden form select's options only when this Select participates in a form.
+    // Mounted items register one at a time. Sort and publish the final list once per batch.
+    #[cfg(target_arch = "wasm32")]
+    let mut options_queued = use_hook(|| CopyValue::new(false));
     use_effect(move || {
-        if !ctx.has_name {
+        if !ctx.has_name || ctx.items.read().is_empty() {
             return;
         }
-        let items = (ctx.items)();
-        if !items.is_empty() {
-            sync_options_from_items(items, ctx.options);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(window) = dom::window() {
+            if options_queued.replace(true) {
+                return;
+            }
+            let callback = wasm_bindgen::closure::Closure::once_into_js(move || {
+                // The content may have closed before the microtask runs.
+                let Ok(mut queued) = options_queued.try_write() else {
+                    return;
+                };
+                *queued = false;
+                let items = ctx.items.peek();
+                if !items.is_empty() {
+                    sync_options_from_items(items.clone(), ctx.options);
+                }
+            });
+            window.queue_microtask(callback.unchecked_ref());
+            return;
         }
+        sync_options_from_items((ctx.items)(), ctx.options);
     });
     // Highlight and focus the selected enabled item (or first/last edge) once mounted items exist.
     use_effect(move || {

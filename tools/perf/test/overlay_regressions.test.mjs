@@ -581,6 +581,33 @@ describe("Phase 9.2B-1 overlay regressions", () => {
     }, left, { timeout: 4000 });
   });
 
+  test("Select populates the form before option focus and preserves the submitted value on close", async (t) => {
+    if (requireOrSkipBundle(t, docsBundle)) return;
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    try {
+      await page.goto(`${server.origin}/embed/?name=select`);
+      const trigger = page.locator("#embed-rhythm-select");
+      const field = page.locator('select[name="rhythm"]');
+      await field.evaluate(select => {
+        document.addEventListener("focusin", function capture(event) {
+          if (!event.target.matches('[role="option"]')) return;
+          document.removeEventListener("focusin", capture);
+          window.optionsAtFocus = Array.from(select.options, o => [o.value, o.disabled]);
+        });
+      });
+      await trigger.press("ArrowDown");
+      await page.locator('[role="option"]:focus').waitFor();
+      assert.deepEqual(await page.evaluate(() => window.optionsAtFocus),
+        [["Daily", false], ["Weekly", false], ["Monthly", true], ["Off", false]]);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.locator("#embed-rhythm-select:focus").waitFor();
+      assert.equal(await field.inputValue(), "Weekly");
+    } finally {
+      await page.close();
+    }
+  });
+
   test("Select tracks a partially clipped trigger after transform and layout movement", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
