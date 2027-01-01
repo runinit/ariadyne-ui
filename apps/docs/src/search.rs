@@ -23,6 +23,35 @@ const STARTER_SLUGS: &[&str] = &[
     "sidebar",
 ];
 
+/// Explicit synonym and hook aliases mapping search phrases to catalog slugs.
+const SEARCH_ALIASES: &[(&str, &str)] = &[
+    ("DirectionProvider", "direction"),
+    ("Direction Provider", "direction"),
+    ("rtl", "direction"),
+    ("TextareaComposer", "textarea"),
+    ("Input Prompt", "textarea"),
+    ("prompt", "textarea"),
+    ("use_scroll_lock", "dialog"),
+    ("Lock Body Scroll", "dialog"),
+    ("scroll lock", "dialog"),
+    ("CopyButton", "code-block"),
+    ("Copy Clipboard", "code-block"),
+    ("use_clipboard", "code-block"),
+    ("RadioGroup", "radio-group"),
+    ("Radio Button", "radio-group"),
+    ("radio buttons", "radio-group"),
+    ("Combobox", "combobox"),
+    ("autocomplete", "combobox"),
+    ("Stack", "layout"),
+    ("Inline", "layout"),
+    ("Grid", "layout"),
+    ("Container", "layout"),
+    ("layout primitives", "layout"),
+    ("use_media_query", "tabs"),
+    ("media query", "tabs"),
+    ("breakpoint", "tabs"),
+];
+
 /// A ranked search hit returned by [`search_catalog`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SearchResult {
@@ -104,12 +133,27 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
             .exports
             .iter()
             .any(|export| normalize(export).contains(&wanted));
+        let mut exact_alias = false;
+        let mut partial_alias = false;
+        for &(alias, slug) in SEARCH_ALIASES {
+            if slug != entry.name {
+                continue;
+            }
+            let norm_alias = normalize(alias);
+            if norm_alias == wanted {
+                exact_alias = true;
+                break;
+            }
+            if norm_alias.starts_with(&wanted) || norm_alias.contains(&wanted) {
+                partial_alias = true;
+            }
+        }
 
         let tier = if norm_slug == wanted || norm_title == wanted {
             0
-        } else if norm_slug.starts_with(&wanted) || norm_title.starts_with(&wanted) {
+        } else if exact_alias || norm_slug.starts_with(&wanted) || norm_title.starts_with(&wanted) {
             1
-        } else if norm_slug.contains(&wanted) || norm_title.contains(&wanted) {
+        } else if partial_alias || norm_slug.contains(&wanted) || norm_title.contains(&wanted) {
             2
         } else if export_hit {
             3

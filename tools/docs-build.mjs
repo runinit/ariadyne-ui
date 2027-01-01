@@ -232,6 +232,36 @@ function buildApp(app, config) {
   return { ...paths, reused: false, manifest };
 }
 
+function copyRsTree(repoRoot, sourceDir, destRoot) {
+  if (!fs.existsSync(sourceDir)) return;
+  const entries = fs.readdirSync(sourceDir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const full = path.join(sourceDir, entry.name);
+    if (entry.isDirectory()) {
+      copyRsTree(repoRoot, full, destRoot);
+    } else if (entry.isFile() && entry.name.endsWith(".rs")) {
+      const relPosixPath = path.relative(repoRoot, full).split(path.sep).join("/");
+      const dest = path.join(destRoot, "sources", relPosixPath);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(full, dest);
+    }
+  }
+}
+
+function copyLibrarySources(repoRoot, destRoot) {
+  const cratesDir = path.join(repoRoot, "crates");
+  if (!fs.existsSync(cratesDir)) return;
+  const entries = fs.readdirSync(cratesDir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("ariadyne-")) continue;
+    for (const sub of ["ui", "blocks"]) {
+      copyRsTree(repoRoot, path.join(cratesDir, entry.name, "src", sub), destRoot);
+    }
+  }
+}
+
 function buildSite(paths, config) {
   const cached = !assembleOnly && reuse(paths, config);
   if (cached) {
@@ -255,6 +285,7 @@ function buildSite(paths, config) {
   const manifest = publish(paths, config, (dir) => {
     fs.cpSync(docs.publicDir, dir, { recursive: true });
     fs.cpSync(embed.publicDir, path.join(dir, "embed"), { recursive: true });
+    copyLibrarySources(repoRoot, dir);
     run("python3", ["tools/order_embed_css.py", "--host", path.join(dir, "index.html")]);
     run("python3", ["tools/order_embed_css.py", "--share-fonts", path.join(dir, "embed/index.html")]);
     fs.writeFileSync(path.join(dir, ".nojekyll"), "");
