@@ -1,17 +1,9 @@
 //! Components, one module per upstream `registry/cojeev/ui` file.
 
-#[cfg(feature = "effects")]
-mod accordion_gallery;
-#[cfg(feature = "effects")]
-mod ambient_background;
 #[cfg(feature = "charts")]
 mod area_chart;
-#[cfg(feature = "effects")]
-mod article_headings;
 #[cfg(feature = "charts")]
 mod bar_chart;
-#[cfg(feature = "effects")]
-mod caret_swap;
 #[cfg(feature = "charts")]
 mod chart;
 #[cfg(feature = "charts")]
@@ -24,22 +16,10 @@ mod chart_geometry;
 mod chart_mark_motion;
 #[cfg(feature = "charts")]
 mod chart_tooltip;
-#[cfg(feature = "effects")]
-mod click_spark;
 #[cfg(feature = "webgl")]
 mod contour_field;
-#[cfg(feature = "effects")]
-mod contours_background;
-#[cfg(feature = "effects")]
-mod depth_background;
-#[cfg(feature = "effects")]
-mod dither_dissolve;
 #[cfg(feature = "webgl")]
 mod dither_sculpture;
-#[cfg(feature = "effects")]
-mod dots_background;
-#[cfg(feature = "effects")]
-mod elastic_mesh;
 #[cfg(any(
     feature = "organisms",
     feature = "overlays",
@@ -49,60 +29,24 @@ mod elastic_mesh;
 ))]
 #[allow(unused_imports)]
 pub(crate) use crate::event_helpers;
-#[cfg(feature = "effects")]
-mod falling_text;
-#[cfg(feature = "effects")]
-mod float_layer;
 #[cfg(feature = "webgl")]
 mod flow_sculpture;
-#[cfg(feature = "effects")]
-mod folds_background;
-#[cfg(feature = "effects")]
-mod ghost_cursor;
 #[cfg(feature = "webgl")]
 mod glass_sculpture;
 #[cfg(feature = "webgl")]
 mod glyph_sculpture;
-#[cfg(feature = "effects")]
-mod grain_dissolve;
-#[cfg(feature = "effects")]
-mod grid_background;
-#[cfg(feature = "effects")]
-mod guided_pointer;
-#[cfg(feature = "effects")]
-mod image_masking;
-#[cfg(feature = "effects")]
-mod image_trail;
-#[cfg(feature = "effects")]
-mod infinite_spiral;
 #[cfg(feature = "webgl")]
 mod ink_sculpture;
 #[cfg(feature = "charts")]
 mod line_chart;
 #[cfg(feature = "webgl")]
 pub mod living_shader;
-#[cfg(feature = "effects")]
-mod magic_rings;
-#[cfg(feature = "effects")]
-mod marquee;
-#[cfg(feature = "effects")]
-mod meta_balls;
-#[cfg(feature = "effects")]
-mod option_wheel;
-#[cfg(feature = "effects")]
-mod orbit_images;
 #[cfg(feature = "webgl")]
 mod particle_sculpture;
-#[cfg(feature = "effects")]
-mod particle_text;
-#[cfg(feature = "effects")]
-mod pebbles_background;
 #[cfg(feature = "charts")]
 mod pie_chart;
 #[cfg(feature = "webgl")]
 mod pigment_field;
-#[cfg(feature = "effects")]
-mod pixel_swap;
 #[cfg(feature = "webgl")]
 mod portal_field;
 #[cfg(feature = "webgl")]
@@ -111,68 +55,16 @@ mod preview;
 mod radar_chart;
 #[cfg(feature = "charts")]
 mod radial_chart;
-#[cfg(feature = "effects")]
-pub(crate) mod reference_effect_geometry;
-#[cfg(feature = "effects")]
-pub(crate) mod reference_field;
-#[cfg(feature = "effects")]
-pub mod reference_gallery;
-#[cfg(feature = "effects")]
-pub(crate) mod reference_text;
-#[cfg(feature = "effects")]
-mod ripple_distortion;
-#[cfg(feature = "effects")]
-mod scroll_expand;
-#[cfg(feature = "effects")]
-mod scroll_organism;
-#[cfg(feature = "effects")]
-mod scroll_reveal;
 #[cfg(feature = "webgl")]
 pub mod sculpture_core;
 #[cfg(feature = "webgl")]
 mod sculpture_orbit;
 #[cfg(feature = "webgl")]
 mod sculpture_renderer;
-#[cfg(feature = "effects")]
-mod semantic_bloom;
-#[cfg(feature = "effects")]
-mod shape_artwork;
 #[cfg(feature = "webgl")]
 mod shape_scene;
-#[cfg(feature = "effects")]
-mod sprouts_background;
-#[cfg(feature = "effects")]
-mod strands;
-#[cfg(feature = "effects")]
-mod sunwash_background;
 #[cfg(feature = "webgl")]
 pub mod svg_extrude;
-#[cfg(feature = "effects")]
-mod swarm_cursor;
-#[cfg(feature = "effects")]
-mod target_cursor;
-#[cfg(feature = "effects")]
-mod text_reveal;
-#[cfg(feature = "effects")]
-mod text_ribbon;
-#[cfg(feature = "effects")]
-mod typography_vortex;
-#[cfg(feature = "effects")]
-mod variable_proximity;
-#[cfg(feature = "effects")]
-mod warp_text;
-#[cfg(feature = "effects")]
-mod wave_wipe;
-#[cfg(feature = "effects")]
-mod weave_background;
-#[cfg(feature = "effects")]
-mod word_relay;
-#[cfg(feature = "effects")]
-mod word_stream;
-#[cfg(feature = "effects")]
-mod writing_caret;
-#[cfg(feature = "effects")]
-mod zoom_words;
 
 pub use crate::surface::{
     ContentClearance, ControlRadius, Corner, CornerSpec, PhysicalCorners, PhysicalCuts,
@@ -185,26 +77,18 @@ pub use crate::theme::{
     ThemeVariant, builtin_themes, find_theme, paper_theme, resolve_theme, resolve_variant,
     rose_pine_moon_theme, rose_pine_theme, use_theme, use_theme_scope_presentation,
 };
-#[cfg(feature = "effects")]
-pub use accordion_gallery::{
-    AccordionGallery, AccordionGalleryItem, AccordionGalleryOrientation, AccordionGalleryProps,
-};
-#[cfg(feature = "effects")]
-pub use ambient_background::{AmbientBackground, AmbientBackgroundProps, AmbientBackgroundVariant};
 #[cfg(feature = "charts")]
 pub use area_chart::{AreaChart, AreaChartProps, AreaChartVariant};
+#[cfg(feature = "effects")]
+pub use ariadyne_effects::ui::*;
 #[cfg(feature = "organisms")]
 pub use ariadyne_organisms::ui::*;
 #[cfg(feature = "overlays")]
 pub use ariadyne_overlays::ui::*;
 #[cfg(feature = "primitives")]
 pub use ariadyne_primitives::ui::*;
-#[cfg(feature = "effects")]
-pub use article_headings::*;
 #[cfg(feature = "charts")]
 pub use bar_chart::{BarChart, BarChartProps, BarChartVariant};
-#[cfg(feature = "effects")]
-pub use caret_swap::*;
 #[cfg(feature = "charts")]
 pub use chart::{
     Chart, ChartAppearance, ChartAxis, ChartAxisProps, ChartBar, ChartBarProps, ChartBarVariant,
@@ -228,78 +112,28 @@ pub use chart_tooltip::{
     ChartTooltip, ChartTooltipBounds, ChartTooltipData, ChartTooltipItem, ChartTooltipPresentation,
     ChartTooltipProps,
 };
-#[cfg(feature = "effects")]
-pub use click_spark::{ClickSpark, ClickSparkProps};
 #[cfg(feature = "webgl")]
 pub use contour_field::*;
-#[cfg(feature = "effects")]
-pub use contours_background::{ContoursBackground, ContoursBackgroundProps};
-#[cfg(feature = "effects")]
-pub use depth_background::*;
-#[cfg(feature = "effects")]
-pub use dither_dissolve::{DitherDissolve, DitherDissolveProps};
 #[cfg(feature = "webgl")]
 pub use dither_sculpture::*;
-#[cfg(feature = "effects")]
-pub use dots_background::{DotsBackground, DotsBackgroundProps};
-#[cfg(feature = "effects")]
-pub use elastic_mesh::{ElasticMesh, ElasticMeshProps};
-#[cfg(feature = "effects")]
-pub use falling_text::*;
-#[cfg(feature = "effects")]
-pub use float_layer::*;
 #[cfg(feature = "webgl")]
 pub use flow_sculpture::*;
-#[cfg(feature = "effects")]
-pub use folds_background::{FoldsBackground, FoldsBackgroundProps};
-#[cfg(feature = "effects")]
-pub use ghost_cursor::{GhostCursor, GhostCursorProps};
 #[cfg(feature = "webgl")]
 pub use glass_sculpture::*;
 #[cfg(feature = "webgl")]
 pub use glyph_sculpture::*;
-#[cfg(feature = "effects")]
-pub use grain_dissolve::{GrainDissolve, GrainDissolveProps};
-#[cfg(feature = "effects")]
-pub use grid_background::{GridBackground, GridBackgroundProps};
-#[cfg(feature = "effects")]
-pub use guided_pointer::*;
-#[cfg(feature = "effects")]
-pub use image_masking::{ImageMasking, ImageMaskingFit, ImageMaskingMethod, ImageMaskingProps};
-#[cfg(feature = "effects")]
-pub use image_trail::{ImageTrail, ImageTrailProps};
-#[cfg(feature = "effects")]
-pub use infinite_spiral::{
-    InfiniteSpiral, InfiniteSpiralDirection, InfiniteSpiralItem, InfiniteSpiralProps,
-};
 #[cfg(feature = "webgl")]
 pub use ink_sculpture::*;
 #[cfg(feature = "charts")]
 pub use line_chart::{LineChart, LineChartProps, LineChartVariant};
 #[cfg(feature = "webgl")]
 pub use living_shader::FieldTone;
-#[cfg(feature = "effects")]
-pub use magic_rings::{MagicRings, MagicRingsProps};
-#[cfg(feature = "effects")]
-pub use marquee::*;
-#[cfg(feature = "effects")]
-pub use meta_balls::{MetaBalls, MetaBallsProps};
-#[cfg(feature = "effects")]
-pub use option_wheel::*;
-#[cfg(feature = "effects")]
-pub use orbit_images::{OrbitImage, OrbitImages, OrbitImagesProps};
 #[cfg(feature = "webgl")]
 pub use particle_sculpture::*;
-#[cfg(feature = "effects")]
-pub use particle_text::*;
-#[cfg(feature = "effects")]
-pub use pebbles_background::{PebblesBackground, PebblesBackgroundProps};
 #[cfg(feature = "charts")]
 pub use pie_chart::{PieChart, PieChartProps, PieChartVariant};
 #[cfg(feature = "webgl")]
 pub use pigment_field::*;
-#[cfg(feature = "effects")]
-pub use pixel_swap::{PixelSwap, PixelSwapProps};
 #[cfg(feature = "webgl")]
 pub use portal_field::*;
 #[cfg(feature = "webgl")]
@@ -308,64 +142,7 @@ pub use preview::*;
 pub use radar_chart::{RadarChart, RadarChartProps, RadarChartVariant};
 #[cfg(feature = "charts")]
 pub use radial_chart::{RadialChart, RadialChartProps, RadialChartVariant};
-#[cfg(feature = "effects")]
-pub use reference_field::ReferenceFieldTone;
-#[cfg(feature = "effects")]
-pub use reference_text::{ReferenceTextSize, ReferenceTextTone};
-#[cfg(feature = "effects")]
-pub use ripple_distortion::{RippleDistortion, RippleDistortionProps};
-#[cfg(feature = "effects")]
-pub use scroll_expand::{ScrollExpand, ScrollExpandProps};
-#[cfg(feature = "effects")]
-pub use scroll_organism::{ScrollOrganism, ScrollOrganismProps};
-#[cfg(feature = "effects")]
-pub use scroll_reveal::*;
 #[cfg(feature = "webgl")]
 pub use sculpture_orbit::*;
-#[cfg(feature = "effects")]
-pub use semantic_bloom::{
-    BloomOptions, BloomParticle, BloomPoint, BloomSimulation, SemanticBloom, SemanticBloomControls,
-    SemanticBloomProps, SemanticBloomTone, bloom_number, normalize_bloom_options,
-};
-#[cfg(feature = "effects")]
-pub use shape_artwork::*;
 #[cfg(feature = "webgl")]
 pub use shape_scene::*;
-#[cfg(feature = "effects")]
-pub use sprouts_background::{SproutsBackground, SproutsBackgroundProps};
-#[cfg(feature = "effects")]
-pub use strands::{Strands, StrandsProps};
-#[cfg(feature = "effects")]
-pub use sunwash_background::{SunwashBackground, SunwashBackgroundProps};
-#[cfg(feature = "effects")]
-pub use swarm_cursor::{SwarmCursor, SwarmCursorProps};
-#[cfg(feature = "effects")]
-pub use target_cursor::{TargetCursor, TargetCursorProps};
-#[cfg(feature = "effects")]
-pub use text_reveal::{
-    MeasuredGrapheme, TEXT_LINE_LIMIT, TextLine, TextReveal, TextRevealAs, TextRevealDirection,
-    TextRevealProps, TextRevealSplit, TextRevealVariant, group_text_lines,
-};
-#[cfg(feature = "effects")]
-pub use text_ribbon::*;
-#[cfg(feature = "effects")]
-pub use typography_vortex::*;
-#[cfg(feature = "effects")]
-pub use variable_proximity::*;
-#[cfg(feature = "effects")]
-pub use warp_text::{WarpText, WarpTextProps};
-#[cfg(feature = "effects")]
-pub use wave_wipe::{WaveWipe, WaveWipeProps};
-#[cfg(feature = "effects")]
-pub use weave_background::{WeaveBackground, WeaveBackgroundProps};
-#[cfg(feature = "effects")]
-pub use word_relay::{
-    RelayOrder, RelayTiming, WordRelay, WordRelayDirection, WordRelayProps, WordRelaySplit,
-    WordRelayTone, relay_index, relay_rank, relay_timing,
-};
-#[cfg(feature = "effects")]
-pub use word_stream::{WordStream, WordStreamProps};
-#[cfg(feature = "effects")]
-pub use writing_caret::*;
-#[cfg(feature = "effects")]
-pub use zoom_words::*;

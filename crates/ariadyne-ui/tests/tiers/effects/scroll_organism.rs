@@ -2,7 +2,7 @@
 
 use crate::common;
 
-#[path = "../../../src/ui/scroll_organism/geometry.rs"]
+#[path = "../../../../ariadyne-effects/src/ui/scroll_organism/geometry.rs"]
 mod geometry;
 
 use ariadyne_ui::ui::{ScrollOrganism, SignatureShape};
