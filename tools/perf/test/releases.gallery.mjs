@@ -2,6 +2,25 @@
 import assert from "node:assert/strict";
 import { gallery } from "./gallery-fixture.mjs";
 
+gallery("accordion", async (page) => {
+  const first = page.locator('#acc-default-one [data-slot="accordion-trigger"]');
+  const second = page.locator('#acc-default-two [data-slot="accordion-trigger"]');
+  await second.evaluate(el => {
+    el.dataset.disabled = "false";
+    const nested = document.createElement("div");
+    nested.dataset.slot = "accordion";
+    nested.innerHTML = '<button data-slot="accordion-trigger">Nested</button>';
+    el.closest("#acc-default-two").before(nested);
+  });
+  await first.press("ArrowDown");
+  assert.equal(await second.evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await first.evaluate(el => el === document.activeElement), true);
+  await second.evaluate(el => el.dataset.disabled = "true");
+  await page.keyboard.press("End");
+  assert.equal(await first.evaluate(el => el === document.activeElement), true);
+}, "Accordion skips nested and disabled triggers and honors data-disabled=false");
+
 gallery("activity-calendar", async (page) => {
   await page.setViewportSize({ width: 320, height: 844 });
   const archive = page.getByRole("region", { name: "Archive updates" });
@@ -119,6 +138,44 @@ gallery("select", async (page) => {
   await page.keyboard.press("Escape");
   await page.locator("#sel-main:focus").waitFor();
 }, "Select typeahead follows arrows and skips disabled options");
+
+gallery("select", async (page) => {
+  const trigger = page.locator("#sel-main");
+  const focused = page.locator('[role="option"]:focus');
+  await trigger.press("ArrowDown");
+  assert.equal(await focused.innerText(), "Daily");
+  await page.evaluate(() => {
+    const compare = Node.prototype.compareDocumentPosition;
+    window.optionComparisons = 0;
+    Node.prototype.compareDocumentPosition = function (other) {
+      if (this.getAttribute?.("role") === "option") window.optionComparisons++;
+      return compare.call(this, other);
+    };
+  });
+  await page.keyboard.press("Shift");
+  await page.keyboard.press("Control+x");
+  assert.equal(await focused.innerText(), "Daily");
+  assert.equal(await page.evaluate(() => window.optionComparisons), 0);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused.innerText(), "Weekly");
+  await page.keyboard.press("Control+Space");
+  await page.locator("#sel-main:focus").waitFor();
+  assert.match(await trigger.innerText(), /Weekly/);
+}, "Select skips option sorting on ignored keys and still accepts modified Space");
+
+gallery("toggle-group", async (page) => {
+  const bold = page.locator("#fmt-bold");
+  const italic = page.locator("#fmt-italic");
+  await bold.press("ArrowRight");
+  assert.equal(await italic.evaluate(el => el === document.activeElement), true);
+  assert.equal(await italic.getAttribute("aria-pressed"), "false");
+  await page.keyboard.press("Enter");
+  await page.locator("#fmt-italic[aria-pressed=true]").waitFor();
+  assert.equal(await bold.getAttribute("aria-pressed"), "true");
+  await bold.click();
+  await page.locator("#fmt-bold[aria-pressed=false]").waitFor();
+  assert.equal(await italic.getAttribute("aria-pressed"), "true");
+}, "Multiple toggles keep independent selections as focus moves");
 
 gallery("code-comparison", async (page) => {
   const buttons = page.getByRole("button", { name: "Changes only" });
