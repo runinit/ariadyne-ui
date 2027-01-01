@@ -155,8 +155,7 @@ fn charts_exports_remain_accessible() {
 #[test]
 fn effects_exports_and_submodules_remain_accessible() {
     use ariadyne_ui::ui::{
-        AmbientBackground, ClickSpark, Marquee, ParticleText, TextReveal, living_shader,
-        reference_gallery,
+        AmbientBackground, ClickSpark, Marquee, ParticleText, TextReveal, reference_gallery,
     };
 
     let _ = (
@@ -165,7 +164,6 @@ fn effects_exports_and_submodules_remain_accessible() {
         Marquee as fn(_) -> dioxus::prelude::Element,
         ParticleText as fn(_) -> dioxus::prelude::Element,
         TextReveal as fn(_) -> dioxus::prelude::Element,
-        std::any::type_name::<living_shader::ShaderMotion>(),
         std::any::type_name::<reference_gallery::TransitionKind>(),
     );
 }
@@ -173,11 +171,12 @@ fn effects_exports_and_submodules_remain_accessible() {
 #[cfg(feature = "webgl")]
 #[test]
 fn webgl_exports_and_submodules_remain_accessible() {
-    use ariadyne_ui::ui::{PortalField, ShapeScene, sculpture_core, svg_extrude};
+    use ariadyne_ui::ui::{PortalField, ShapeScene, living_shader, sculpture_core, svg_extrude};
 
     let _ = (
         PortalField as fn(_) -> dioxus::prelude::Element,
         ShapeScene as fn(_) -> dioxus::prelude::Element,
+        std::any::type_name::<living_shader::ShaderMotion>(),
         sculpture_core::SCULPTURE_MAX_VERTICES,
         std::any::type_name::<svg_extrude::ExtrudedMesh>(),
     );

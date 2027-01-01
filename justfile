@@ -23,12 +23,12 @@ check-features:
     # primitives-only test binaries are not re-clipped seven times across native tiers.
     declare -A native_targets=(
         [primitives]="--lib --tests"
-        [organisms]="--lib --test tier_organisms"
-        [core]="--lib --test doc_snippets"
-        [overlays]="--lib --test tier_overlays --test doc_snippets"
-        [charts]="--lib --test tier_charts --test doc_snippets"
-        [effects]="--lib --test tier_effects"
-        [webgl]="--lib --test tier_webgl"
+        [organisms]="--lib --test tier_organisms --test public_api_surface"
+        [core]="--lib --test doc_snippets --test public_api_surface"
+        [overlays]="--lib --test tier_overlays --test doc_snippets --test public_api_surface"
+        [charts]="--lib --test tier_charts --test doc_snippets --test public_api_surface"
+        [effects]="--lib --test tier_effects --test public_api_surface"
+        [webgl]="--lib --test tier_webgl --test public_api_surface"
     )
     # Cap each concurrent branch to half of available CPUs (respecting explicit overrides).
     export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}"

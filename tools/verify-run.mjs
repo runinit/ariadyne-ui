@@ -13,12 +13,13 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const schemaVersion = 1;
 const hydrationTest = "tools/perf/test/ssr_hydration.test.mjs";
+const standaloneTests = new Set([hydrationTest, "tools/perf/test/consumer_11a.test.mjs"]);
 const stages = ["build-root", "smoke-root", "test-docs", "perf-docs", "build-gallery", "perf-release",
   "build-hydration", "smoke-hydration", "build-pages", "smoke-pages"];
 
 // Only independent functional tests share the browser slot. New measurements run alone.
 const functional = new Set(["analyze_metrics.test.mjs", "bench_check.test.mjs", "build_provenance.test.mjs",
-  "mirror_preflight.test.mjs", "verify_resume.test.mjs", "menu_readiness.test.mjs",
+  "css_isolation.test.mjs", "mirror_preflight.test.mjs", "verify_resume.test.mjs", "menu_readiness.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
   "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs",
   "showcase_parity.test.mjs", "systematic_parity.test.mjs"]);
@@ -27,7 +28,7 @@ function releaseSuites(repoRoot) {
   const suites = { "test-docs": [], "perf-docs": [], "perf-release": [] };
   for (const file of fs.readdirSync(path.join(repoRoot, "tools/perf/test")).sort()) {
     const name = `tools/perf/test/${file}`;
-    if (name === hydrationTest) continue;
+    if (standaloneTests.has(name)) continue;
     if (file.endsWith(".gallery.mjs")) {
       suites["perf-release"].push(name);
     } else if (file.endsWith(".test.mjs")) {

@@ -52,6 +52,7 @@ function setup(t) {
     ...["docs", "docs-embed", "gallery", "dev-specimen"].map((app) => `apps/${app}/Cargo.toml`),
     "tools/package-lock.json", "tools/order_embed_css.py", "tools/dev-specimen.mjs", "tools/build-provenance.mjs",
     "tools/verify-run.mjs", "tools/docs-build.mjs", "tools/perf/test/ssr_hydration.test.mjs",
+    "tools/perf/test/consumer_11a.test.mjs",
     "tools/perf/test/resources.test.mjs", "tools/perf/test/phase92_corrections.test.mjs",
     "tools/perf/test/systematic_parity.test.mjs",
     "tools/perf/test/g.gallery.mjs", "tools/perf/test/embed_layout_shift.test.mjs", "tools/smoke/helpers.mjs",
