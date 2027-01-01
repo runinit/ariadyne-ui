@@ -198,12 +198,103 @@ pub fn use_living_shader(
 /// WebGL resources shared by fields and scenes.
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod gl {
-    use crate::motion::browser::dom;
-    use wasm_bindgen::{JsCast, JsValue};
+    use crate::motion::browser::{dom, priority};
+    use std::{
+        cell::{Cell, OnceCell},
+        rc::Rc,
+    };
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
     use web_sys::{
         CanvasRenderingContext2d, HtmlCanvasElement, WebGl2RenderingContext as Gl,
         WebGlContextAttributes, WebGlPowerPreference, WebGlProgram, WebGlShader, WebglLoseContext,
     };
+
+    /// Per-canvas scheduling and animation clock, shared by the two field renderers.
+    #[derive(Default)]
+    pub(crate) struct FieldFrames {
+        pending: Cell<Option<i32>>,
+        callback: OnceCell<Closure<dyn FnMut(f64)>>,
+        previous: Cell<f64>,
+        elapsed: Cell<f64>,
+        disposed: Cell<bool>,
+        unavailable: Cell<bool>,
+    }
+
+    impl FieldFrames {
+        fn can_draw(&self, visible: bool) -> bool {
+            !self.disposed.get()
+                && !self.unavailable.get()
+                && visible
+                && !priority::decorative_yielded()
+                && !dom::hidden()
+        }
+
+        pub fn request<T: 'static>(&self, field: &Rc<T>, visible: bool, draw: fn(&Rc<T>, f64)) {
+            if self.pending.get().is_some() || !self.can_draw(visible) {
+                return;
+            }
+            let callback = self.callback.get_or_init(|| {
+                let weak = Rc::downgrade(field);
+                Closure::new(move |time: f64| {
+                    if let Some(field) = weak.upgrade() {
+                        draw(&field, time);
+                    }
+                })
+            });
+            self.pending.set(dom::window().and_then(|window| {
+                window
+                    .request_animation_frame(callback.as_ref().unchecked_ref())
+                    .ok()
+            }));
+        }
+
+        // Visibility and foreground priority can change after a request was queued.
+        pub fn begin(&self, visible: bool) -> bool {
+            self.pending.set(None);
+            let ready = self.can_draw(visible);
+            if !ready {
+                self.reset_clock();
+            }
+            ready
+        }
+
+        pub fn advance(&self, time: f64, moving: bool, speed: f64) -> f32 {
+            let previous = self.previous.replace(time);
+            if moving && previous != 0.0 {
+                let delta = ((time - previous) / 1000.0).clamp(0.0, 0.05);
+                self.elapsed.set(self.elapsed.get() + delta * speed);
+            }
+            self.elapsed.get() as f32
+        }
+
+        pub fn reset_clock(&self) {
+            self.previous.set(0.0);
+        }
+
+        pub fn cancel(&self) {
+            if let Some(id) = self.pending.take()
+                && let Some(window) = dom::window()
+            {
+                let _ = window.cancel_animation_frame(id);
+            }
+            self.reset_clock();
+        }
+
+        // Both failed initialization and context loss wait for a restored context.
+        pub fn suspend(&self) {
+            self.unavailable.set(true);
+            self.cancel();
+        }
+
+        pub fn restore(&self) {
+            self.unavailable.set(false);
+        }
+
+        pub fn dispose(&self) {
+            self.disposed.set(true);
+            self.cancel();
+        }
+    }
 
     /// Acquire a usable low-power WebGL2 context.
     pub fn create_context(
@@ -370,10 +461,10 @@ mod browser {
         use_behaviour, use_motion_visibility,
     };
     use std::{
-        cell::{Cell, OnceCell, RefCell},
+        cell::{Cell, RefCell},
         rc::Rc,
     };
-    use wasm_bindgen::{JsCast, closure::Closure};
+    use wasm_bindgen::JsCast;
     use web_sys::{
         Event, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext as Gl, WebGlBuffer,
         WebGlProgram, WebGlShader, WebGlUniformLocation,
@@ -527,53 +618,15 @@ void main() {
         options: Cell<LivingShaderOptions>,
         probe: Option<gl::ColorProbe>,
         program: RefCell<Option<Program>>,
-        disposed: Cell<bool>,
-        lost: Cell<bool>,
-        failed: Cell<bool>,
         theme_dirty: Cell<bool>,
         size_dirty: Cell<bool>,
-        previous: Cell<f64>,
-        elapsed: Cell<f64>,
-        frame: Cell<Option<i32>>,
-        callback: OnceCell<Closure<dyn FnMut(f64)>>,
+        frames: gl::FieldFrames,
     }
 
     impl Field {
-        fn cancel(&self) {
-            if let Some(id) = self.frame.take()
-                && let Some(window) = dom::window()
-            {
-                let _ = window.cancel_animation_frame(id);
-            }
-            self.previous.set(0.0);
-        }
-
-        fn can_draw(&self) -> bool {
-            !self.disposed.get()
-                && !self.lost.get()
-                && !self.failed.get()
-                && self.options.get().visible
-                && !priority::decorative_yielded()
-                && !dom::hidden()
-        }
-
         fn request(self: &Rc<Self>) {
-            if self.frame.get().is_some() || !self.can_draw() {
-                return;
-            }
-            let callback = self.callback.get_or_init(|| {
-                let weak = Rc::downgrade(self);
-                Closure::new(move |time: f64| {
-                    if let Some(field) = weak.upgrade() {
-                        field.draw(time);
-                    }
-                })
-            });
-            self.frame.set(dom::window().and_then(|window| {
-                window
-                    .request_animation_frame(callback.as_ref().unchecked_ref())
-                    .ok()
-            }));
+            self.frames
+                .request(self, self.options.get().visible, Self::draw);
         }
 
         fn resize(self: &Rc<Self>) {
@@ -587,9 +640,7 @@ void main() {
         }
 
         fn draw(self: &Rc<Self>, time: f64) {
-            self.frame.set(None);
-            if !self.can_draw() {
-                self.previous.set(0.0);
+            if !self.frames.begin(self.options.get().visible) {
                 return;
             }
             let mut slot = self.program.borrow_mut();
@@ -601,8 +652,7 @@ void main() {
             }
             let Some(program) = slot.as_ref() else {
                 drop(slot);
-                self.cancel();
-                self.failed.set(true);
+                self.frames.suspend();
                 (self.on_status)(LivingShaderStatus::Fallback);
                 return;
             };
@@ -624,12 +674,8 @@ void main() {
             if self.theme_dirty.take() {
                 program.repaint(&self.host, self.probe.as_ref(), options.tone);
             }
-            let previous = self.previous.replace(time);
-            if options.moving && previous != 0.0 {
-                let delta = ((time - previous) / 1000.0).clamp(0.0, 0.05);
-                self.elapsed.set(self.elapsed.get() + delta * options.speed);
-            }
-            gl.uniform1f(program.time.as_ref(), self.elapsed.get() as f32);
+            let elapsed = self.frames.advance(time, options.moving, options.speed);
+            gl.uniform1f(program.time.as_ref(), elapsed);
             gl.uniform1f(program.intensity.as_ref(), options.intensity as f32);
             gl.uniform1f(
                 program.kind.as_ref(),
@@ -646,7 +692,7 @@ void main() {
             if options.moving && options.speed > 0.0 && options.intensity > 0.0 {
                 self.request();
             } else {
-                self.previous.set(0.0);
+                self.frames.reset_clock();
             }
         }
     }
@@ -672,7 +718,7 @@ void main() {
                 field.theme_dirty.set(true);
             }
             if !options.visible || !options.moving {
-                field.cancel();
+                field.frames.cancel();
             }
             if old != options || field.theme_dirty.get() || field.size_dirty.get() {
                 field.request();
@@ -683,8 +729,7 @@ void main() {
     impl Drop for LivingShaderHandle {
         fn drop(&mut self) {
             // `Program::drop` retires the WebGL2 context only once the canvas is detached.
-            self.field.disposed.set(true);
-            self.field.cancel();
+            self.field.frames.dispose();
             self.field.program.take();
         }
     }
@@ -710,29 +755,21 @@ void main() {
             }),
             probe: gl::ColorProbe::new(),
             program: RefCell::default(),
-            disposed: Cell::new(false),
-            lost: Cell::new(false),
-            failed: Cell::new(false),
             theme_dirty: Cell::new(true),
             size_dirty: Cell::new(true),
-            previous: Cell::new(0.0),
-            elapsed: Cell::new(0.0),
-            frame: Cell::new(None),
-            callback: OnceCell::new(),
+            frames: gl::FieldFrames::default(),
         });
         let lost = field.clone();
         let restored = field.clone();
         let mut listeners = vec![
             dom::listen_active(&field.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
-                lost.lost.set(true);
-                lost.cancel();
+                lost.frames.suspend();
                 lost.program.take();
                 (lost.on_status)(LivingShaderStatus::Lost);
             }),
             dom::listen(&field.canvas, "webglcontextrestored", move |_: Event| {
-                restored.lost.set(false);
-                restored.failed.set(false);
+                restored.frames.restore();
                 restored.theme_dirty.set(true);
                 restored.resize();
             }),
@@ -743,7 +780,7 @@ void main() {
                 &document,
                 "visibilitychange",
                 move |_: Event| {
-                    field.cancel();
+                    field.frames.cancel();
                     field.request();
                 },
             ));
@@ -763,7 +800,7 @@ void main() {
         let theme = dom::ThemeObserver::new(&field.host, move || theme_field.appearance());
         let resume_field = field.clone();
         let resume = priority::on_decorative_resume(move || {
-            resume_field.previous.set(0.0);
+            resume_field.frames.reset_clock();
             resume_field.request();
         });
         LivingShaderHandle {

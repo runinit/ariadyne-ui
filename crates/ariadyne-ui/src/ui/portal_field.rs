@@ -180,11 +180,8 @@ mod browser {
         },
         use_behaviour, use_motion_visibility,
     };
-    use std::{
-        cell::{Cell, OnceCell},
-        rc::Rc,
-    };
-    use wasm_bindgen::{JsCast, closure::Closure};
+    use std::{cell::Cell, rc::Rc};
+    use wasm_bindgen::JsCast;
     use web_sys::{
         Event, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext as Gl, WebGlBuffer,
         WebGlProgram, WebGlShader, WebGlUniformLocation,
@@ -318,54 +315,16 @@ void main(){
         options: Cell<Options>,
         probe: Option<gl::ColorProbe>,
         program: Cell<Option<Program>>,
-        disposed: Cell<bool>,
-        lost: Cell<bool>,
-        failed: Cell<bool>,
         dirty: Cell<bool>,
         target: Cell<[f64; 2]>,
         pointer: Cell<[f64; 2]>,
-        previous: Cell<f64>,
-        elapsed: Cell<f64>,
-        frame: Cell<Option<i32>>,
-        callback: OnceCell<Closure<dyn FnMut(f64)>>,
+        frames: gl::FieldFrames,
     }
 
     impl Field {
-        fn cancel(&self) {
-            if let Some(id) = self.frame.take()
-                && let Some(window) = dom::window()
-            {
-                let _ = window.cancel_animation_frame(id);
-            }
-            self.previous.set(0.0);
-        }
-
-        fn can_draw(&self) -> bool {
-            !self.disposed.get()
-                && !self.lost.get()
-                && !self.failed.get()
-                && self.options.get().visible
-                && !priority::decorative_yielded()
-                && !dom::hidden()
-        }
-
         fn request(self: &Rc<Self>) {
-            if self.frame.get().is_some() || !self.can_draw() {
-                return;
-            }
-            let callback = self.callback.get_or_init(|| {
-                let weak = Rc::downgrade(self);
-                Closure::new(move |time: f64| {
-                    if let Some(field) = weak.upgrade() {
-                        field.draw(time);
-                    }
-                })
-            });
-            self.frame.set(dom::window().and_then(|window| {
-                window
-                    .request_animation_frame(callback.as_ref().unchecked_ref())
-                    .ok()
-            }));
+            self.frames
+                .request(self, self.options.get().visible, Self::draw);
         }
 
         fn repaint(self: &Rc<Self>) {
@@ -374,16 +333,13 @@ void main(){
         }
 
         fn draw(self: &Rc<Self>, time: f64) {
-            self.frame.set(None);
-            if !self.can_draw() {
-                self.previous.set(0.0);
+            if !self.frames.begin(self.options.get().visible) {
                 return;
             }
             let slot = self.program.take();
             let first = slot.is_none();
             let Some(program) = slot.or_else(|| Program::new(&self.canvas)) else {
-                self.cancel();
-                self.failed.set(true);
+                self.frames.suspend();
                 (self.on_status)(PortalStatus::Fallback);
                 return;
             };
@@ -404,20 +360,16 @@ void main(){
 
                 program.repaint(&self.host, self.probe.as_ref(), options.tone);
             }
-            let previous = self.previous.replace(time);
             let params = options.params;
+            let elapsed = self.frames.advance(time, options.moving, params.speed);
             let mut pointer = self.pointer.get();
             if options.moving {
-                if previous != 0.0 {
-                    let delta = ((time - previous) / 1000.0).clamp(0.0, 0.05);
-                    self.elapsed.set(self.elapsed.get() + delta * params.speed);
-                }
                 for (value, target) in pointer.iter_mut().zip(self.target.get()) {
                     *value += (target - *value) * 0.08;
                 }
                 self.pointer.set(pointer);
             }
-            gl.uniform1f(program.time.as_ref(), self.elapsed.get() as f32);
+            gl.uniform1f(program.time.as_ref(), elapsed);
             gl.uniform1f(program.intensity.as_ref(), params.intensity as f32);
             gl.uniform1f(program.distortion.as_ref(), params.distortion as f32);
             gl.uniform2f(
@@ -433,7 +385,7 @@ void main(){
             if options.moving {
                 self.request();
             } else {
-                self.previous.set(0.0);
+                self.frames.reset_clock();
             }
         }
     }
@@ -453,7 +405,7 @@ void main(){
             if field.options.replace(options).tone != options.tone {
                 field.dirty.set(true);
             }
-            field.cancel();
+            field.frames.cancel();
             field.request();
         }
 
@@ -486,8 +438,7 @@ void main(){
     impl Drop for Handle {
         fn drop(&mut self) {
             // `Program::drop` retires the WebGL2 context only once the canvas is detached.
-            self.field.disposed.set(true);
-            self.field.cancel();
+            self.field.frames.dispose();
             self.field.program.take();
         }
     }
@@ -510,30 +461,22 @@ void main(){
             }),
             probe: gl::ColorProbe::new(),
             program: Cell::default(),
-            disposed: Cell::new(false),
-            lost: Cell::new(false),
-            failed: Cell::new(false),
             dirty: Cell::new(true),
             pointer: Cell::new([0.5; 2]),
             target: Cell::new([0.5; 2]),
-            previous: Cell::new(0.0),
-            elapsed: Cell::new(0.0),
-            frame: Cell::new(None),
-            callback: OnceCell::new(),
+            frames: gl::FieldFrames::default(),
         });
         let lost = field.clone();
         let restored = field.clone();
         let mut listeners = vec![
             dom::listen_active(&field.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
-                lost.lost.set(true);
-                lost.cancel();
+                lost.frames.suspend();
                 lost.program.take();
                 (lost.on_status)(PortalStatus::Lost);
             }),
             dom::listen(&field.canvas, "webglcontextrestored", move |_: Event| {
-                restored.lost.set(false);
-                restored.failed.set(false);
+                restored.frames.restore();
                 restored.repaint();
             }),
         ];
@@ -543,7 +486,7 @@ void main(){
                 &document,
                 "visibilitychange",
                 move |_: Event| {
-                    field.cancel();
+                    field.frames.cancel();
                     field.request();
                 },
             ));
@@ -557,7 +500,7 @@ void main(){
         let theme = dom::ThemeObserver::new(&field.host, move || theme_field.repaint());
         let resume_field = field.clone();
         let resume = priority::on_decorative_resume(move || {
-            resume_field.previous.set(0.0);
+            resume_field.frames.reset_clock();
             resume_field.request();
         });
         Handle {
