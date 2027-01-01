@@ -1273,10 +1273,11 @@ pub fn DropdownMenuSubTrigger(
             let mut root_kb = root_ctx.is_using_keyboard;
             root_kb.set(true);
             if *sub_ctx.open.peek() {
-                if BROWSER && let Some(content) = sub_ctx.content.peek().as_ref() {
-                    if let Some(first) = direct_menu_items(content).next() {
-                        focus_menu_item_in_viewport(&first);
-                    }
+                if BROWSER
+                    && let Some(content) = sub_ctx.content.peek().as_ref()
+                    && let Some(first) = direct_menu_items(content).next()
+                {
+                    focus_menu_item_in_viewport(&first);
                 }
             } else {
                 sub_ctx.set_open.call(true);
