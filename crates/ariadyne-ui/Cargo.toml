@@ -21,25 +21,7 @@ core = ["primitives", "organisms"]
 overlays = ["primitives", "dep:ariadyne-overlays"]
 charts = ["primitives", "overlays", "dep:ariadyne-charts"]
 effects = ["primitives", "dep:ariadyne-effects"]
-webgl = [
-    "primitives",
-    "overlays",
-    "effects",
-    "web-sys/ImageBitmap",
-    "web-sys/WebGl2RenderingContext",
-    "web-sys/WebGlBuffer",
-    "web-sys/WebGlContextAttributes",
-    "web-sys/WebGlFramebuffer",
-    "web-sys/WebGlPowerPreference",
-    "web-sys/WebGlProgram",
-    "web-sys/WebGlRenderbuffer",
-    "web-sys/WebGlRenderingContext",
-    "web-sys/WebGlShader",
-    "web-sys/WebGlTexture",
-    "web-sys/WebGlUniformLocation",
-    "web-sys/WebGlVertexArrayObject",
-    "web-sys/WebglLoseContext",
-]
+webgl = ["primitives", "overlays", "effects", "dep:ariadyne-webgl"]
 full = ["core", "overlays", "charts", "effects", "webgl"]
 morph-metrics = ["ariadyne-foundation/morph-metrics"]
 
@@ -50,6 +32,7 @@ ariadyne-organisms = { workspace = true, optional = true }
 ariadyne-overlays = { workspace = true, optional = true }
 ariadyne-effects = { workspace = true, optional = true }
 ariadyne-charts = { workspace = true, optional = true }
+ariadyne-webgl = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
 dioxus-primitives.workspace = true
 js-sys.workspace = true

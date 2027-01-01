@@ -1,0 +1,113 @@
+[package]
+name = "ariadyne-webgl"
+description = "Internal WebGL tier crate for ariadyne-ui: shaders, sculptures, SVG extrusion, orbit controls, and 3D shape scenes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ariadyne-effects.workspace = true
+ariadyne-foundation.workspace = true
+ariadyne-overlays.workspace = true
+ariadyne-primitives.workspace = true
+dioxus = { workspace = true, features = ["lib"] }
+dioxus-primitives.workspace = true
+js-sys.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "AddEventListenerOptions",
+    "Blob",
+    "CanvasRenderingContext2d",
+    "Clipboard",
+    "ClipboardEvent",
+    "CompositionEvent",
+    "CssStyleDeclaration",
+    "DataTransfer",
+    "Document",
+    "DomRect",
+    "DomRectList",
+    "DomRectReadOnly",
+    "DomStringMap",
+    "DomTokenList",
+    "DragEvent",
+    "Element",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FocusEvent",
+    "FocusOptions",
+    "FontFaceSet",
+    "HtmlCanvasElement",
+    "HtmlCollection",
+    "HtmlDocument",
+    "HtmlElement",
+    "HtmlFormElement",
+    "HtmlHeadElement",
+    "HtmlImageElement",
+    "HtmlInputElement",
+    "HtmlLabelElement",
+    "HtmlTextAreaElement",
+    "ImageBitmap",
+    "ImageData",
+    "IntersectionObserver",
+    "IntersectionObserverEntry",
+    "IntersectionObserverInit",
+    "KeyboardEvent",
+    "KeyboardEventInit",
+    "MediaQueryList",
+    "MouseEvent",
+    "MutationObserver",
+    "MutationObserverInit",
+    "MutationRecord",
+    "Navigator",
+    "Node",
+    "NodeList",
+    "Performance",
+    "PointerEvent",
+    "Range",
+    "ResizeObserver",
+    "ResizeObserverEntry",
+    "ScrollBehavior",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
+    "ScrollToOptions",
+    "Selection",
+    "Storage",
+    "StorageEvent",
+    "SvgElement",
+    "SvgGeometryElement",
+    "SvgPathElement",
+    "SvgPoint",
+    "SvgTextContentElement",
+    "TextMetrics",
+    "VisibilityState",
+    "VisualViewport",
+    "WebGl2RenderingContext",
+    "WebGlBuffer",
+    "WebGlContextAttributes",
+    "WebGlFramebuffer",
+    "WebGlPowerPreference",
+    "WebGlProgram",
+    "WebGlRenderbuffer",
+    "WebGlRenderingContext",
+    "WebGlShader",
+    "WebGlTexture",
+    "WebGlUniformLocation",
+    "WebGlVertexArrayObject",
+    "WebglLoseContext",
+    "WheelEvent",
+    "Window",
+] }
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

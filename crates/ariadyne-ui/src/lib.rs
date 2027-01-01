@@ -3,17 +3,7 @@
 //! Render [`AriadyneStyles`] once near the root, import common types from [`prelude`], use any
 //! component from [`ui`], or compose minimal-feature workflow shells from [`blocks`].
 
-pub(crate) use ariadyne_foundation::attributes;
 pub use ariadyne_foundation::{AsChild, Controlled, Slot, motion, position, surface, theme};
-#[cfg(any(
-    feature = "organisms",
-    feature = "overlays",
-    feature = "charts",
-    feature = "effects",
-    feature = "webgl"
-))]
-#[allow(unused_imports)]
-pub(crate) use ariadyne_foundation::{controlled, event_helpers, form, id};
 #[cfg(feature = "primitives")]
 pub use ariadyne_primitives::blocks;
 mod styles;
@@ -23,8 +13,6 @@ pub use styles::AriadyneStyles;
 
 /// Common crate-level types, theme helpers, block module, and stylesheet component for quick imports.
 pub mod prelude {
-    pub use crate::Controlled;
-    pub use crate::attributes::{AsChild, Slot};
     #[cfg(feature = "primitives")]
     pub use crate::blocks;
     pub use crate::position::{Align, Padding, Side, Sticky};
@@ -47,4 +35,5 @@ pub mod prelude {
         CalendarSelection, ChangeDirection, ChangeIndicator, Direction, NumericAlign, NumericText,
         NumericTone, SliderRange,
     };
+    pub use crate::{AsChild, Controlled, Slot};
 }

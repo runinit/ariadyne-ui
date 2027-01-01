@@ -125,12 +125,30 @@ dependencies = [
  "ariadyne-organisms",
  "ariadyne-overlays",
  "ariadyne-primitives",
+ "ariadyne-webgl",
  "dioxus",
  "dioxus-primitives",
  "dioxus-ssr",
  "js-sys",
  "serde_json",
  "syn 2.0.119",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "ariadyne-webgl"
+version = "0.1.0"
+dependencies = [
+ "ariadyne-effects",
+ "ariadyne-foundation",
+ "ariadyne-overlays",
+ "ariadyne-primitives",
+ "dioxus",
+ "dioxus-primitives",
+ "dioxus-ssr",
+ "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "web-sys",
 ]
