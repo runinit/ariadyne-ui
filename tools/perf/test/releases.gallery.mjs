@@ -124,6 +124,50 @@ gallery("calendar", async (page) => {
   }
 }, "Calendar moves one tab stop past disabled days and across months");
 
+gallery("command", async (page) => {
+  const input = page.locator('#cmd-main [data-slot="command-input"]');
+  await page.locator("#cmd-delete").evaluate((deletion) => {
+    document.querySelector("#cmd-new-note").before(document.querySelector("#cmd-reading-list"));
+    document.querySelector("#cmd-settings").before(deletion);
+  });
+  await input.press("Home");
+  await page.locator('#cmd-reading-list[aria-selected="true"]').waitFor();
+  await input.press("End");
+  await page.locator('#cmd-settings[aria-selected="true"]').waitFor();
+  assert.equal(await page.locator("#cmd-archive").getAttribute("aria-disabled"), "true");
+}, "Command Home and End follow reordered enabled items");
+
+gallery("combobox", async (page) => {
+  const input = page.locator('#combo-main [data-slot="combobox-input"]');
+  await input.click();
+  const option = '[data-slot="combobox-item"]';
+  await page.locator(`${option}[data-value="archive"]`).evaluate((archive) => {
+    archive.before(archive.parentElement.querySelector('[data-value="notes"]'));
+  });
+  await input.press("Home");
+  await page.locator(`${option}[data-value="ideas"][aria-selected="true"]`).waitFor();
+  await input.press("End");
+  await page.locator(`${option}[data-value="notes"][aria-selected="true"]`).waitFor();
+  assert.equal(await page.locator("#combo-status").innerText(), "Selected collection: none");
+}, "Combobox Home and End follow reordered enabled items");
+
+gallery("select", async (page) => {
+  await page.locator("#sel-main").press("ArrowDown");
+  const options = page.locator('select[name="rhythm"] option');
+  await options.nth(4).waitFor({ state: "attached" });
+  await page.locator('[role="option"]:focus').evaluate((daily) => {
+    daily.before(daily.nextElementSibling);
+  });
+  await page.locator('select[name="rhythm"] option[value="weekly"]:first-child').waitFor({ state: "attached" });
+  assert.deepEqual(await options.evaluateAll(nodes => nodes.map(node => node.value)),
+    ["weekly", "daily", "monthly", "quarterly", "off"]);
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator('[role="option"]:focus').innerText(), "Weekly");
+  await page.keyboard.press("Enter");
+  await page.locator("#sel-main:focus").waitFor();
+  assert.equal(await page.locator('select[name="rhythm"]').inputValue(), "weekly");
+}, "Select mirrors a live group reorder into the named form field");
+
 gallery("select", async (page) => {
   const trigger = page.locator("#sel-main");
   await trigger.press("ArrowDown");

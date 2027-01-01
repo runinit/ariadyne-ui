@@ -27,6 +27,7 @@ pub fn Specimen() -> Element {
                     style: "display:grid;gap:6px;min-width:190px",
                     Label { r#for: "sel-main", "Review rhythm" }
                     Select {
+                        name: "rhythm",
                         value: rhythm,
                         on_value_change: move |next| rhythm.set(next),
                         SelectTrigger {
