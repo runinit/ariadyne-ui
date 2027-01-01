@@ -21,7 +21,7 @@ const functional = new Set(["analyze_metrics.test.mjs", "bench_check.test.mjs", 
   "mirror_preflight.test.mjs", "verify_resume.test.mjs", "menu_readiness.test.mjs",
   "reference_workflows.test.mjs", "feedback.test.mjs", "resources.test.mjs", "releases.test.mjs",
   "phase92_corrections.test.mjs", "surfaces_density.test.mjs", "theme_scope_hydration.test.mjs",
-  "showcase_parity.test.mjs", "systematic_parity.test.mjs", "upstream-accordion.test.mjs"]);
+  "showcase_parity.test.mjs", "systematic_parity.test.mjs"]);
 
 function releaseSuites(repoRoot) {
   const suites = { "test-docs": [], "perf-docs": [], "perf-release": [] };

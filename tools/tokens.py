@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate or verify the default Paper token blocks in crates/ariadyne-ui/styles/tokens.css.
 
-Mirrors `resolve_theme(&paper_theme(), mode, 60.0)` from `crates/ariadyne-ui/src/theme/`
+Mirrors `resolve_theme(&paper_theme(), mode, 60.0)` from `crates/ariadyne-foundation/src/theme/`
 using JS half-up rounding (`math.floor(v + 0.5)`) and 18-step contrast bisection.
 
 Only the light and dark @generated-tokens and @generated-market-tokens blocks are touched.

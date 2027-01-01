@@ -1,7 +1,7 @@
-//! Interactive specimen browser for every ported component.
+//! Interactive specimen browser for components and isolated browser regression suites.
 //!
-//! `/?only=button&mode=dark` shows one specimen and nothing else; `just parity` compares that page
-//! with upstream.
+//! `/?only=button&mode=dark` renders a single specimen in isolation for `just dev`,
+//! gallery browser suites, and SSR hydration checks.
 
 #[cfg(feature = "c2-fixture")]
 mod c2_fixture;

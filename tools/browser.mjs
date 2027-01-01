@@ -1,6 +1,5 @@
-// Shared Chromium launcher and static file server for ad-hoc browser checks.
-// Loads playwright-core from tools/node_modules and uses system chromium,
-// matching tools/parity/run.mjs.
+// Shared Chromium launcher and static file server for browser checks and regression suites.
+// Loads playwright-core from tools/node_modules and uses system Chromium.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";

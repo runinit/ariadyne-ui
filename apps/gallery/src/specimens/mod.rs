@@ -1,5 +1,4 @@
-//! One specimen per component, named after its upstream file. `tools/parity/specimens` holds the
-//! same specimens written against upstream; change both together.
+//! Component specimens mounted by the gallery app and isolated `just dev` targets.
 
 use dioxus::prelude::*;
 

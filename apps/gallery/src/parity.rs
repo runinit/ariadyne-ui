@@ -1,4 +1,4 @@
-//! What `just parity` needs from the page: its query string and its theme.
+//! Gallery query string and standalone page theme/direction helpers (`?only=...&mode=...`).
 
 /// A value from the page's query string.
 pub fn query(name: &str) -> Option<String> {

@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Bundle crates/ariadyne-ui/styles into assets/ariadyne.css. `--check` verifies instead of writing.
+"""Bundle crates/ariadyne-ui/styles into assets/ariadyne*.css. `--check` verifies instead of writing.
 
 For each component in order.txt:
-    <name>.base.css  its upstream Tailwind classes, written as plain CSS
-    <name>.css       the upstream sidecar, byte for byte
+    <name>.base.css  base layout/variant rules emitted in `@layer ariadyne-base`
+    <name>.css       state, interaction, and theme rules emitted in `@layer cojeev-states`
 
-A sidecar that has to differ starts with `/* deviates: <reason> */`.
-
-React omits a false data attribute and Dioxus writes data-disabled="false", so the bundle
-narrows bare boolean selectors: [data-disabled] becomes [data-disabled="true"].
+Dioxus writes `data-disabled="false"` for false Rust booleans, so the bundle narrows bare
+boolean selectors: `[data-disabled]` becomes `[data-disabled="true"]`.
 """
 
 import pathlib
@@ -21,7 +19,6 @@ STYLES = CRATE / "styles"
 ASSETS = CRATE / "assets"
 BUNDLE = ASSETS / "ariadyne.css"
 UI_MOD = CRATE / "src" / "ui" / "mod.rs"
-UPSTREAM = ROOT / "upstream" / "registry" / "cojeev" / "styles"
 FOUNDATION = ("fonts", "tokens", "preflight", "base", "flow-press", "morph")
 LAYER_DECL = "@layer theme, base, components, ariadyne-base, utilities, cojeev-states, cojeev-flow, cojeev-morph, cojeev-accessibility;\n"
 BOOLEAN = re.compile(r"\[(data-(?:disabled|highlighted|open|placeholder|selected|today|unavailable))\]")
@@ -632,26 +629,10 @@ def bundle_tiers(order):
     return outputs
 
 
-def edited_sidecars():
-    if not UPSTREAM.is_dir():
-        return []
-    ours = (f for f in STYLES.glob("*.css") if not f.name.endswith(".base.css"))
-    return [
-        f.name
-        for f in sorted(ours)
-        if not f.read_text().startswith("/* deviates:")
-        and (UPSTREAM / f.name).exists()
-        and f.read_bytes() != (UPSTREAM / f.name).read_bytes()
-    ]
-
-
 def main():
     order = load_order()
     outputs = {BUNDLE: bundle_full(order), **bundle_tiers(order)}
-    edited = edited_sidecars()
     if "--check" not in sys.argv:
-        if edited:
-            sys.exit(f"differs from upstream without a `/* deviates: */` line: {', '.join(edited)}")
         for path, text in outputs.items():
             path.write_text(text)
         return
@@ -660,8 +641,6 @@ def main():
         if not path.exists() or path.read_text() != text:
             rel = path.relative_to(CRATE)
             problems.append(f"{rel} is stale; run `just css`")
-    if edited:
-        problems.append(f"differs from upstream without a `/* deviates: */` line: {', '.join(edited)}")
     sys.exit("\n".join(problems) or 0)
 
 

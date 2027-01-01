@@ -324,9 +324,6 @@ else
     if [[ -L "$MIRROR/tools/node_modules" ]]; then
       rm -f "$MIRROR/tools/node_modules"
     fi
-    if [[ -d "$ROOT/upstream" && ! -e "$MIRROR/upstream" && ! -L "$MIRROR/upstream" ]]; then
-      ln -s "$ROOT/upstream" "$MIRROR/upstream"
-    fi
     mirror_cache sync
   fi
   flock -s 9
