@@ -583,12 +583,12 @@ const STATE: [&str; 7] = [
     "data-flow",
 ];
 
-/// The input a label is for, or the control itself.
+/// Only labels need a second disabled check on their associated control.
 fn associated(control: &Element) -> Option<Element> {
-    match control.dyn_ref::<HtmlLabelElement>() {
-        Some(label) => label.control().map(Into::into),
-        None => Some(control.clone()),
-    }
+    control
+        .dyn_ref::<HtmlLabelElement>()?
+        .control()
+        .map(Into::into)
 }
 
 /// Whether the control and what it stands for are enabled, and nothing around it forbids motion.
