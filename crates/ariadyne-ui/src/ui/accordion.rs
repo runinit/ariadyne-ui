@@ -14,6 +14,8 @@
 //! `default_value`, and `on_value_change`; multiple mode uses `values`, `default_values`, and
 //! `on_values_change`.
 
+#[cfg(any(target_arch = "wasm32", test))]
+use super::roving::{Axis, Group};
 use super::{
     Direction, Icon, event_helpers::is_mouse_default_prevented, icons, resolve_direction,
     use_direction,
@@ -137,91 +139,14 @@ fn next_multi_values(current: &[String], item: &str) -> Vec<String> {
     }
 }
 
-#[cfg(any(target_arch = "wasm32", test))]
-fn accordion_key_target(
-    current: usize,
-    count: usize,
-    key: &str,
-    orientation: AccordionOrientation,
-    rtl: bool,
-) -> Option<usize> {
-    if count == 0 {
-        return None;
-    }
-    let next = match key {
-        "Home" => 0,
-        "End" => count - 1,
-        "ArrowDown" if orientation == AccordionOrientation::Vertical => (current + 1) % count,
-        "ArrowUp" if orientation == AccordionOrientation::Vertical => (current + count - 1) % count,
-        "ArrowRight" if orientation == AccordionOrientation::Horizontal => {
-            if rtl {
-                (current + count - 1) % count
-            } else {
-                (current + 1) % count
-            }
-        }
-        "ArrowLeft" if orientation == AccordionOrientation::Horizontal => {
-            if rtl {
-                (current + 1) % count
-            } else {
-                (current + count - 1) % count
-            }
-        }
-        _ => return None,
-    };
-    Some(next)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn is_trigger_disabled(el: &HtmlElement) -> bool {
-    el.has_attribute("disabled")
-        || el
-            .get_attribute("data-disabled")
-            .is_some_and(|value| value != "false")
-}
-
-#[cfg(target_arch = "wasm32")]
-fn owned_enabled_triggers(root: &HtmlElement) -> Vec<HtmlElement> {
-    let Ok(nodes) = root.query_selector_all(r#"[data-slot="accordion-trigger"]"#) else {
-        return Vec::new();
-    };
-    let mut triggers = Vec::with_capacity(nodes.length() as usize);
-    for idx in 0..nodes.length() {
-        let Some(node) = nodes.item(idx) else {
-            continue;
-        };
-        let Ok(el) = node.dyn_into::<HtmlElement>() else {
-            continue;
-        };
-        let owned = el
-            .closest(r#"[data-slot="accordion"]"#)
-            .ok()
-            .flatten()
-            .is_some_and(|owner| owner.is_same_node(Some(root)));
-        if owned && !is_trigger_disabled(&el) {
-            triggers.push(el);
-        }
-    }
-    triggers
-}
-
 #[cfg(target_arch = "wasm32")]
 fn handle_roving_key(
     event: &KeyboardEvent,
     root: Option<&HtmlElement>,
     orientation: AccordionOrientation,
-    rtl: bool,
+    direction: Direction,
 ) {
     let Some(root) = root else { return };
-    let key = match event.key() {
-        Key::Home => "Home",
-        Key::End => "End",
-        Key::ArrowDown => "ArrowDown",
-        Key::ArrowUp => "ArrowUp",
-        Key::ArrowLeft => "ArrowLeft",
-        Key::ArrowRight => "ArrowRight",
-        _ => return,
-    };
     let data = event.data();
     let Some(web_ev) = data.downcast::<web_sys::KeyboardEvent>() else {
         return;
@@ -232,18 +157,15 @@ fn handle_roving_key(
     else {
         return;
     };
-    let triggers = owned_enabled_triggers(root);
-    let Some(current) = triggers
-        .iter()
-        .position(|el| el.is_same_node(Some(&target)))
-    else {
-        return;
+    let axis = match orientation {
+        AccordionOrientation::Horizontal => Axis::Horizontal,
+        AccordionOrientation::Vertical => Axis::Vertical,
     };
-    let Some(next) = accordion_key_target(current, triggers.len(), key, orientation, rtl) else {
-        return;
-    };
-    event.prevent_default();
-    let _ = triggers[next].focus();
+    if let Some(next) = Group::Accordion.target(root, &target, &event.key(), axis, direction, true)
+    {
+        event.prevent_default();
+        let _ = next.focus();
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -251,7 +173,7 @@ fn handle_roving_key(
     _event: &KeyboardEvent,
     _root: Option<&HtmlElement>,
     _orientation: AccordionOrientation,
-    _rtl: bool,
+    _direction: Direction,
 ) {
 }
 
@@ -348,12 +270,7 @@ pub fn Accordion(
             return;
         }
         let el = root_el.peek().clone();
-        handle_roving_key(
-            &event,
-            el.as_ref(),
-            *orientation.peek(),
-            *direction.peek() == Direction::Rtl,
-        );
+        handle_roving_key(&event, el.as_ref(), *orientation.peek(), *direction.peek());
     });
 
     let quiet = timing().quiet;
@@ -753,44 +670,23 @@ mod tests {
 
     #[test]
     fn keyboard_navigation_wraps_and_respects_axis_and_rtl() {
+        use Axis::{Horizontal, Vertical};
+        use Direction::{Ltr, Rtl};
+        let next =
+            |i, key, axis, dir| Group::Accordion.next_index(i, &[true; 3], key, axis, dir, true);
+        assert_eq!(next(0, Key::ArrowDown, Vertical, Ltr), Some(1));
+        assert_eq!(next(2, Key::ArrowDown, Vertical, Ltr), Some(0));
+        assert_eq!(next(0, Key::ArrowUp, Vertical, Ltr), Some(2));
+        assert_eq!(next(0, Key::ArrowRight, Vertical, Ltr), None);
+        assert_eq!(next(0, Key::ArrowRight, Horizontal, Ltr), Some(1));
+        assert_eq!(next(0, Key::ArrowRight, Horizontal, Rtl), Some(2));
+        assert_eq!(next(0, Key::ArrowLeft, Horizontal, Rtl), Some(1));
+        assert_eq!(next(1, Key::Home, Vertical, Ltr), Some(0));
+        assert_eq!(next(1, Key::End, Vertical, Ltr), Some(2));
+        assert_eq!(next(1, Key::PageUp, Vertical, Ltr), None);
+        assert_eq!(next(1, Key::PageDown, Vertical, Ltr), None);
         assert_eq!(
-            accordion_key_target(0, 3, "ArrowDown", AccordionOrientation::Vertical, false),
-            Some(1)
-        );
-        assert_eq!(
-            accordion_key_target(2, 3, "ArrowDown", AccordionOrientation::Vertical, false),
-            Some(0)
-        );
-        assert_eq!(
-            accordion_key_target(0, 3, "ArrowUp", AccordionOrientation::Vertical, false),
-            Some(2)
-        );
-        assert_eq!(
-            accordion_key_target(0, 3, "ArrowRight", AccordionOrientation::Vertical, false),
-            None
-        );
-        assert_eq!(
-            accordion_key_target(0, 3, "ArrowRight", AccordionOrientation::Horizontal, false),
-            Some(1)
-        );
-        assert_eq!(
-            accordion_key_target(0, 3, "ArrowRight", AccordionOrientation::Horizontal, true),
-            Some(2)
-        );
-        assert_eq!(
-            accordion_key_target(0, 3, "ArrowLeft", AccordionOrientation::Horizontal, true),
-            Some(1)
-        );
-        assert_eq!(
-            accordion_key_target(1, 3, "Home", AccordionOrientation::Vertical, false),
-            Some(0)
-        );
-        assert_eq!(
-            accordion_key_target(1, 3, "End", AccordionOrientation::Vertical, false),
-            Some(2)
-        );
-        assert_eq!(
-            accordion_key_target(0, 0, "Home", AccordionOrientation::Vertical, false),
+            Group::Accordion.next_index(0, &[], Key::Home, Vertical, Ltr, true),
             None
         );
     }

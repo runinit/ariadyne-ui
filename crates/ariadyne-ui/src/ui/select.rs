@@ -573,69 +573,47 @@ fn is_keyboard_interaction_key(event: &KeyboardEvent) -> bool {
 
 fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
     let key = event.key();
-    let items = sorted_items(ctx.items);
-    let disabled: Vec<bool> = items.iter().map(|i| i.disabled).collect();
-    let current_hl = ctx.highlighted.peek().clone();
-    let current_idx = current_hl
-        .as_deref()
-        .and_then(|val| items.iter().position(|i| i.value == val));
+    let current_index = |items: &[ItemEntry]| {
+        ctx.highlighted
+            .peek()
+            .as_deref()
+            .and_then(|val| items.iter().position(|item| item.value == val))
+    };
+    let commit = || {
+        event.prevent_default();
+        event.stop_propagation();
+        let items = sorted_items(ctx.items);
+        if let Some(idx) = current_index(&items)
+            && !items[idx].disabled
+        {
+            select_value_and_close(ctx, items[idx].value.clone());
+        }
+    };
 
     match key {
-        Key::ArrowDown => {
+        Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End => {
             event.prevent_default();
             event.stop_propagation();
             clear_typeahead(ctx);
-            if let Some(idx) = find_next_enabled(&disabled, current_idx, 1, false) {
-                highlight_and_focus(ctx, &items[idx]);
-            }
-            true
-        }
-        Key::ArrowUp => {
-            event.prevent_default();
-            event.stop_propagation();
-            clear_typeahead(ctx);
-            if let Some(idx) = find_next_enabled(&disabled, current_idx, -1, false) {
-                highlight_and_focus(ctx, &items[idx]);
-            }
-            true
-        }
-        Key::Home => {
-            event.prevent_default();
-            event.stop_propagation();
-            clear_typeahead(ctx);
-            if let Some(idx) = find_edge_enabled(&disabled, false) {
-                highlight_and_focus(ctx, &items[idx]);
-            }
-            true
-        }
-        Key::End => {
-            event.prevent_default();
-            event.stop_propagation();
-            clear_typeahead(ctx);
-            if let Some(idx) = find_edge_enabled(&disabled, true) {
+            let items = sorted_items(ctx.items);
+            let disabled: Vec<bool> = items.iter().map(|i| i.disabled).collect();
+            let next = match key {
+                Key::ArrowDown => find_next_enabled(&disabled, current_index(&items), 1, false),
+                Key::ArrowUp => find_next_enabled(&disabled, current_index(&items), -1, false),
+                _ => find_edge_enabled(&disabled, key == Key::End),
+            };
+            if let Some(idx) = next {
                 highlight_and_focus(ctx, &items[idx]);
             }
             true
         }
         Key::Enter => {
-            event.prevent_default();
-            event.stop_propagation();
             clear_typeahead(ctx);
-            if let Some(idx) = current_idx
-                && !items[idx].disabled
-            {
-                select_value_and_close(ctx, items[idx].value.clone());
-            }
+            commit();
             true
         }
         Key::Character(ref ch) if ch == " " && ctx.typeahead_buffer.peek().is_empty() => {
-            event.prevent_default();
-            event.stop_propagation();
-            if let Some(idx) = current_idx
-                && !items[idx].disabled
-            {
-                select_value_and_close(ctx, items[idx].value.clone());
-            }
+            commit();
             true
         }
         Key::Character(ref ch)
@@ -644,8 +622,9 @@ fn handle_open_key(ctx: SelectContext, event: &KeyboardEvent) -> bool {
                 && !event.modifiers().alt()
                 && ch.chars().count() == 1 =>
         {
+            let items = sorted_items(ctx.items);
             let search = append_typeahead(ctx, ch);
-            if let Some(idx) = find_typeahead_match(&items, &search, current_idx) {
+            if let Some(idx) = find_typeahead_match(&items, &search, current_index(&items)) {
                 highlight_and_focus(ctx, &items[idx]);
             }
             true
