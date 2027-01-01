@@ -419,3 +419,41 @@ gallery("popover&fixture=live-position", async (page) => {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement === document.querySelector("#open"));
 }, "changing an open Popover's side and offset preserves focus and the top layer");
+
+gallery("data-table", async (page) => {
+  const table = page.locator("#data-table-demo");
+  await table.waitFor();
+  const allBtn = table.getByRole("button", { name: "All 6" });
+  const readyBtn = table.getByRole("button", { name: "Ready 3" });
+  const emptyBtn = table.getByRole("button", { name: "Empty 0" });
+  const rows = table.locator("tbody tr[data-row-id]");
+  const status = table.locator('[role="status"].v-meta');
+
+  assert.equal(await allBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(await rows.count(), 3);
+  assert.equal(await status.innerText(), "1\u20133 of 6 records");
+  assert.equal(await table.locator('[data-slot="pagination"]').getAttribute("data-pages"), "2");
+
+  await readyBtn.click();
+  assert.equal(await readyBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(await allBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(await rows.count(), 3);
+  assert.equal(await status.innerText(), "1\u20133 of 3 records \u00b7 6 total");
+
+  await emptyBtn.click();
+  await table.locator('[data-slot="data-table-empty"]').waitFor();
+  assert.equal(await status.innerText(), "0 records \u00b7 6 total");
+
+  await table.getByRole("button", { name: "Clear filters" }).click();
+  assert.equal(await allBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(await rows.count(), 3);
+  assert.equal(await status.innerText(), "1\u20133 of 6 records");
+
+  const row01 = table.locator('tbody tr[data-row-id="01"]');
+  await row01.getByRole("button", { name: "Pin Morning notes" }).click();
+  assert.equal(await page.locator("#dt-pinned").innerText(), "Pinned: 1");
+  assert.equal(await page.locator("#dt-selected").innerText(), "Selected: none");
+
+  await row01.locator("td").first().click();
+  assert.equal(await page.locator("#dt-selected").innerText(), "Selected: Morning notes");
+}, "DataTable filters, recovers via Clear filters, and separates row clicks from Pin actions");
