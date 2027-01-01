@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2027-01-01
-**Touches:** `crates/ariadyne-ui/src/theme/presets.rs`, `crates/ariadyne-ui/src/theme/resolve.rs`, `crates/ariadyne-ui/styles/tokens.css`, `crates/ariadyne-ui/tests/tiers/primitives/theme_tokens_drift.rs`, `apps/docs/src/workflows/mod.rs`
+**Touches:** `crates/ariadyne-foundation/src/theme/presets.rs`, `crates/ariadyne-foundation/src/theme/resolve.rs`, `crates/ariadyne-ui/styles/tokens.css`, `crates/ariadyne-ui/tests/tiers/primitives/theme_tokens_drift.rs`, `apps/docs/src/workflows/mod.rs`
 
 ## Context
 

@@ -9,7 +9,7 @@
 //! `TransitionEvent`, `VisibleEvent`, or `WheelEvent` (or their `Event<*Data>` forms)
 //! always returns `None`.
 //!
-//! This guard scans every `.rs` file under `crates/ariadyne-ui/src/`, including
+//! This guard scans every `.rs` file under `crates/ariadyne-*/src/`, including
 //! closures nested inside macro token streams such as `rsx!` and `attributes!`.
 
 use std::collections::HashMap;
