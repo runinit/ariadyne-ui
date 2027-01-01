@@ -17,8 +17,16 @@ const consumers = [
     render: 'Button { "Save" } Input { placeholder: "Name" }',
   },
   {
+    name: "primitives-icon", feature: "primitives", imports: "ui::{Button, Icon, icons}",
+    render: 'Button { Icon { icon: icons::CHECK } "Save" }',
+  },
+  {
     name: "core-minimal", feature: "core", imports: "ui::{Button, Table, TableBody, TableRow, TableCell}",
     render: 'Button { "Save" } Table { TableBody { TableRow { TableCell { "Row" } } } }',
+  },
+  {
+    name: "organisms-composition", feature: "core", imports: "ui::OrganismComposition",
+    render: "OrganismComposition {}",
   },
   {
     name: "primitives-blocks-login", feature: "primitives", imports: "blocks::{LoginAuthState, LoginBlock, LoginCredentials}",
@@ -89,16 +97,19 @@ fn main() {
 
 function sizes(files) {
   let bytes = 0, gzip9Bytes = 0;
+  const breakdown = [];
   for (const file of files) {
     const data = fs.readFileSync(file);
     assert.ok(data.length, `Empty output: ${file}`);
+    const gz = gzipSync(data, { level: 9 }).length;
     bytes += data.length;
-    gzip9Bytes += gzipSync(data, { level: 9 }).length;
+    gzip9Bytes += gz;
+    breakdown.push({ file: path.basename(file), bytes: data.length, gzip9Bytes: gz });
   }
-  return { bytes, gzip9Bytes };
+  return { bytes, gzip9Bytes, files: breakdown };
 }
 
-function measure(dir, app, env, optimize) {
+function measure(dir, app, env, optimize, runTwiggy) {
   const run = ([cmd, ...args]) => execFileSync(cmd, args, { cwd: dir, env, stdio: ["ignore", 2, 2] });
   run(app.command);
   const output = path.join(dir, "target/dx", app.name);
@@ -117,6 +128,9 @@ function measure(dir, app, env, optimize) {
     const optimized = path.join(dir, app.name + ".oz.wasm");
     run(["wasm-opt", ...WASM_OPT_FLAGS, wasm[0], "-o", optimized]);
     app.optimizedWasm = sizes([optimized]);
+  }
+  if (runTwiggy) {
+    app.twiggyTop = execFileSync("twiggy", ["top", "-n", "20", wasm[0]], { cwd: dir, env, encoding: "utf8" });
   }
 }
 
@@ -140,7 +154,7 @@ function main() {
   const bool = { type: "boolean" };
   const { values } = parseArgs({ options: {
     profile: { type: "string", default: "release" }, "no-wasm-opt": bool, "require-wasm-opt": bool,
-    json: bool, "dry-run": bool, "keep-temp": bool,
+    json: bool, "dry-run": bool, "keep-temp": bool, twiggy: bool,
   } });
   const { profile } = values;
   if (!["release", "release-fast"].includes(profile)) throw new TypeError("Expected release or release-fast");
@@ -168,7 +182,7 @@ function main() {
       report.toolchain = { ...readToolchainVersions(env, !values["no-wasm-opt"]), node: process.version };
       const optimize = Boolean(report.toolchain.wasmOpt);
       if (!optimize && values["require-wasm-opt"]) throw new Error("Required wasm-opt not found");
-      for (const app of apps) measure(dir, app, env, optimize);
+      for (const app of apps) measure(dir, app, env, optimize, Boolean(values.twiggy));
     }
     if (values.json) console.log(JSON.stringify(report, null, 2));
     else markdown(report);

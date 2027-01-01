@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { launchBrowser, serveDir } from "../../browser.mjs";
 import { requireOrSkipBundle, resolveDocsBundle } from "../bundle_provenance.mjs";
@@ -124,6 +126,68 @@ test("Gallery height reservation: mobile post-scroll layout shifts and clipping 
       } finally {
         await ctx.close();
       }
+    }
+  }
+});
+
+test("Desktop cold-load CLS stays low and host shares static ariadyne.css with embed", async (t) => {
+  const bundle = resolveDocsBundle();
+  if (requireOrSkipBundle(t, bundle)) return;
+
+  const extractLinks = (html) => {
+    const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+    const links = [];
+    for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {
+      if (!/\brel\s*=\s*["']stylesheet["']/i.test(tag)) continue;
+      const href = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1];
+      if (href) links.push(href);
+    }
+    return links;
+  };
+
+  const hostLinks = extractLinks(fs.readFileSync(path.join(bundle.dir, "index.html"), "utf8"));
+  const embedLinks = extractLinks(fs.readFileSync(path.join(bundle.dir, "embed", "index.html"), "utf8"));
+  const hostAriadyne = hostLinks.findIndex((h) => /\/assets\/ariadyne-[^/]+\.css(?:\?|$)/.test(h));
+  const hostDocs = hostLinks.findIndex((h) => /\/assets\/docs-[^/]+\.css(?:\?|$)/.test(h));
+  assert.ok(
+    hostAriadyne >= 0 && hostDocs > hostAriadyne,
+    `Expected ariadyne-*.css before docs-*.css in host <head>: ${JSON.stringify(hostLinks)}`,
+  );
+  const hostFile = hostLinks[hostAriadyne].split("/").pop();
+  const embedFile = embedLinks.find((h) => /\/assets\/ariadyne-[^/]+\.css(?:\?|$)/.test(h))?.split("/").pop();
+  assert.equal(hostFile, embedFile, "Host and embed should share the identical ariadyne-*.css asset");
+
+  const docsServer = await serveDir(bundle.dir);
+  t.after(() => docsServer.close());
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+
+  for (const [slug, expectEmbed] of [["button", false], ["organism-composition", true]]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    try {
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        window.__coldShifts = [];
+        try {
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              window.__coldShifts.push({
+                value: entry.value,
+                startTime: entry.startTime,
+                hadRecentInput: Boolean(entry.hadRecentInput),
+              });
+            }
+          }).observe({ type: "layout-shift", buffered: true });
+        } catch {}
+      });
+      await page.goto(`${docsServer.origin}/docs/${slug}`, { waitUntil: "domcontentloaded" });
+      await waitForDocsReady(page, { expectMainEmbed: expectEmbed, expectedReadyEmbeds: expectEmbed ? 1 : 0 });
+      await page.waitForTimeout(300);
+      const shifts = await page.evaluate(() => window.__coldShifts ?? []);
+      const sessionCls = computeSessionWindowCls(shifts);
+      assert.ok(sessionCls <= 0.05, `desktop /docs/${slug} cold CLS ${sessionCls.toFixed(4)} > 0.05`);
+    } finally {
+      await ctx.close();
     }
   }
 });
