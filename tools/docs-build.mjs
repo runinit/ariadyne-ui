@@ -1,6 +1,5 @@
 // Build one app or assemble a site from independently verified host and embed caches.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +7,8 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
   SCHEMA_VERSION, WASM_OPT_FLAGS, assetRootMeta, bundlePaths, computeAppInputDigest, computeSiteInputDigests,
-  manifestInputs, normalizeBasePath, publicBundleDigest, readToolchainVersions, resolveSourceRoot, usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
+  manifestInputs, normalizeBasePath, publicBundleDigest, readToolchainVersions, resolveSourceRoot, sha256,
+  usesRuntimeAssetRoot, verifyAppBundle, verifySiteBundle,
 } from "./build-provenance.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -80,22 +80,43 @@ function buildDx({ app, basePath, features, specimens }) {
   return path.join(output, candidates[0], "web/public");
 }
 
-function stageWasm(dir, optimize) {
+function rootWasm(app, config, rawSha256, rawBytes) {
+  if (!basePath || (app !== "docs" && app !== "docs-embed")) return null;
+  const root = bundlePaths(repoRoot, {
+    kind: "app", app, profile, basePath: app === "docs-embed" ? "/embed" : "",
+  });
+  // The verified builder digest covers the flags. dx still generates the base-specific assets.
+  const wasm = reuse(root, config)?.wasm;
+  if (wasm?.rawSha256 !== rawSha256 || wasm.rawBytes !== rawBytes) return null;
+  const data = fs.readFileSync(path.join(root.publicDir, wasm.path));
+  return sha256(data) === wasm.sha256 ? data : null;
+}
+
+function stageWasm(dir, app, config) {
+  const optimize = config.wasmOptApplied;
   const assets = path.join(dir, "assets");
   const files = fs.readdirSync(assets, { recursive: true }).filter((name) => /\.wasm$/i.test(name));
   if (files.length !== 1) throw new Error(`Expected exactly 1 wasm under ${assets}, found ${files.length}`);
   const name = path.join(assets, files[0]);
   const raw = fs.readFileSync(name);
-  const gzip9Bytes = measure ? gzip9(raw) : null;
+  const rawSha256 = sha256(raw);
+  let data = raw;
   if (optimize) {
-    run("wasm-opt", [...WASM_OPT_FLAGS, name, "-o", `${name}.oz`]);
-    fs.renameSync(`${name}.oz`, name);
+    const cached = rootWasm(app, config, rawSha256, raw.length);
+    if (cached) {
+      data = cached;
+      fs.writeFileSync(name, data);
+      log(`${app}: reused verified root optimization for identical raw Wasm`);
+    } else {
+      run("wasm-opt", [...WASM_OPT_FLAGS, name, "-o", `${name}.oz`]);
+      fs.renameSync(`${name}.oz`, name);
+      data = fs.readFileSync(name);
+    }
   }
-  const data = optimize ? fs.readFileSync(name) : raw;
   return {
     path: path.relative(dir, name).split(path.sep).join("/"),
-    bytes: data.length, sha256: createHash("sha256").update(data).digest("hex"),
-    rawBytes: raw.length, gzip9Bytes,
+    bytes: data.length, sha256: optimize ? sha256(data) : rawSha256,
+    rawBytes: raw.length, rawSha256, gzip9Bytes: measure ? gzip9(raw) : null,
     ozBytes: optimize ? data.length : null, ozGzip9Bytes: optimize ? gzip9(data) : null,
   };
 }
@@ -205,7 +226,7 @@ function buildApp(app, config) {
       const html = fs.readFileSync(index, "utf8");
       fs.writeFileSync(index, html.replace("</head>", () => assetRootMeta(paths.basePath) + "</head>"));
     }
-    return { inputs, wasm: stageWasm(dir, config.wasmOptApplied) };
+    return { inputs, wasm: stageWasm(dir, app, config) };
   });
   log(`${app}: rebuilt ${profile} (${paths.baseSlug}) — build/link ${buildTime}s, wasm-opt/pack ${elapsed(packStart)}s, ${describe(manifest.wasm)}`);
   return { ...paths, reused: false, manifest };

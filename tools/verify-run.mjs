@@ -137,8 +137,8 @@ export function runVerify({
   if (stateFile.split(path.sep).includes("public")) throw new TypeError("Verification state cannot be public");
   basePath = normalizeBasePath(basePath);
   const worktree = resolveSourceRoot(repoRoot, env);
-  const { rustc, dx, wasmOpt = null, node = process.version } = toolchain ?? readToolchainVersions(env);
-  toolchain = { rustc, dx, wasmOpt, node };
+  const { rustc, dx, wasmOpt = null, wasmOptSha256, node = process.version } = toolchain ?? readToolchainVersions(env);
+  toolchain = { rustc, dx, wasmOpt, node, ...(wasmOptSha256 && { wasmOptSha256 }) };
   const bundles = {
     root: bundlePaths(repoRoot, { profile }),
     pages: bundlePaths(repoRoot, { profile, basePath }),

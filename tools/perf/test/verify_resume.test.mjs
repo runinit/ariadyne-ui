@@ -163,7 +163,7 @@ test("profile, features and each tool version participate in fingerprints", (t) 
   assert.deepEqual(run(), all);
   options.features = ["primitives"];
   assert.deepEqual(run(), all);
-  for (const key of ["dx", "rustc", "node", "wasmOpt"]) {
+  for (const key of ["dx", "rustc", "node", "wasmOpt", "wasmOptSha256"]) {
     options.toolchain[key] = key + " 2";
     assert.deepEqual(run(), all);
     assert.deepEqual(run(), []);

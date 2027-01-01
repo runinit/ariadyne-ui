@@ -42,7 +42,11 @@ runs:
         CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
       run: |
         flags=(--app="$APP" --profile=release --json)
-        if [[ "$GITHUB_REF" == refs/heads/main || "$CACHE_HIT" != true ]]; then flags+=(--force); fi
+        # Start fresh on main and cache misses. Pages can use the root built in this job.
+        if [[ "$GITHUB_REF" == refs/heads/main || "$CACHE_HIT" != true ]]; then
+          bundles="target/bundles/apps/$APP/release"
+          if [[ -d "$bundles" ]]; then mv "$bundles" "$(mktemp -d)"; fi
+        fi
         if [[ "$APP" == gallery ]]; then
           node tools/docs-build.mjs "${flags[@]}"
         else

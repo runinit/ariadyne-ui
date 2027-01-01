@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { resolveExecutableOnPath } from "./browser.mjs";
 
 export const SCHEMA_VERSION = 2;
 export const VALID_PROFILES = Object.freeze(["dev-web", "release-fast", "release"]);
@@ -16,7 +17,7 @@ const DEP_INFO_MTIME_SKEW_MS = 10_000;
 const shared = "crates/ariadyne-ui";
 const sourcePrefix = `${shared}/src/`;
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
-const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 export function normalizeBasePath(raw = "") {
   const value = raw.trim().replace(/\/+$/, "");
@@ -373,7 +374,11 @@ export function readToolchainVersions(env = process.env, probeWasmOpt = true) {
       throw error;
     }
   }
-  return { rustc: version("rustc"), dx: version("dx"), wasmOpt: probeWasmOpt ? version("wasm-opt") : null };
+  const wasmOpt = probeWasmOpt ? version("wasm-opt") : null;
+  return {
+    rustc: version("rustc"), dx: version("dx"), wasmOpt,
+    ...(wasmOpt && { wasmOptSha256: sha256(fs.readFileSync(resolveExecutableOnPath("wasm-opt", { PATH }))) }),
+  };
 }
 
 export function locateManifestPath(publicDir) {
@@ -460,8 +465,9 @@ function readBundle(publicDir, kind, {
     throw new Error(`Cross-worktree bundle mismatch: ${worktree.sourceRoot} in ${manifestPath}`);
   }
   if (expectedToolchain && (toolchain.rustc !== expectedToolchain.rustc || toolchain.dx !== expectedToolchain.dx ||
-      (wasmOptApplied && expectedToolchain.wasmOpt !== toolchain.wasmOpt))) {
-    throw new Error(`Bundle rustc/dx toolchain mismatch: ${manifestPath}`);
+      (wasmOptApplied && (expectedToolchain.wasmOpt !== toolchain.wasmOpt ||
+        expectedToolchain.wasmOptSha256 !== toolchain.wasmOptSha256)))) {
+    throw new Error(`Bundle toolchain mismatch: ${manifestPath}`);
   }
   const keys = kind === "site"
     ? ["docs", "docsFileCount", "docsEmbed", "docsEmbedFileCount", "orderEmbedCssSha256", "site"]

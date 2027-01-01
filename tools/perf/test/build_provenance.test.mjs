@@ -113,7 +113,7 @@ test("profiles, sites and apps have isolated directories and private sibling man
 
 test("CI assembly requires two verified, matching optimized apps even with a cached site", (t) => {
   const root = checkout(t);
-  for (const script of ["docs-build.mjs", "build-provenance.mjs"]) {
+  for (const script of ["docs-build.mjs", "build-provenance.mjs", "browser.mjs"]) {
     fs.copyFileSync(new URL(`../../${script}`, import.meta.url), path.join(root, "tools", script));
   }
   write(path.join(root, "tools/order_embed_css.py"), "# No CSS in this fixture");
@@ -137,6 +137,67 @@ test("CI assembly requires two verified, matching optimized apps even with a cac
   assert.throws(assemble, /toolchain mismatch/);
   fs.unlinkSync(host.manifestPath);
   assert.throws(assemble, /Missing or malformed provenance/);
+});
+
+test("Pages optimization reuses only verified matching raw Wasm and optimizer", (t) => {
+  const root = checkout(t);
+  for (const script of ["docs-build.mjs", "build-provenance.mjs", "browser.mjs"]) {
+    fs.copyFileSync(new URL(`../../${script}`, import.meta.url), path.join(root, "tools", script));
+  }
+  const bin = path.join(root, "bin");
+  const command = (name, source) => {
+    const file = path.join(bin, name);
+    write(file, `#!/usr/bin/env node\n${source}`);
+    fs.chmodSync(file, 0o755);
+  };
+  command("rustc", `console.log("rustc fixture")`);
+  command("dx", `
+    const fs = require("fs"), path = require("path");
+    if (process.argv.includes("--version")) { console.log("dx fixture"); process.exit(); }
+    const app = process.argv[process.argv.indexOf("--package") + 1];
+    const dir = path.join("target/dx", app, "release/web/public");
+    fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), "<head></head>");
+    fs.writeFileSync(path.join(dir, "assets/app.wasm"), process.env.FIXTURE_RAW || "raw-a");
+  `);
+  const optimizer = (suffix = "") => command("wasm-opt", `
+    const fs = require("fs");
+    if (process.argv.includes("--version")) { console.log("wasm-opt fixture"); process.exit(); }
+    fs.appendFileSync(process.env.FIXTURE_COUNT, "x");
+    fs.writeFileSync(process.argv[process.argv.indexOf("-o") + 1], Buffer.concat([fs.readFileSync(process.argv[3]), Buffer.from("-optimized") ]));
+    // ${suffix}
+  `);
+  optimizer();
+  const countPath = path.join(root, "count");
+  const env = { PATH: `${bin}:${process.env.PATH}`, FIXTURE_COUNT: countPath };
+  const build = (app, basePath, extra = [], raw = "raw-a") => {
+    execFileSync(process.execPath, ["tools/docs-build.mjs", "--app", app, "--require-wasm-opt", "--base-path", basePath, ...extra], {
+      cwd: root, env: { ...env, FIXTURE_RAW: raw }, stdio: "pipe",
+    });
+    const paths = bundlePaths(root, { kind: "app", app, profile: "release", basePath: app === "docs-embed" ? `${basePath}/embed` : basePath });
+    return { paths, manifest: JSON.parse(fs.readFileSync(paths.manifestPath)) };
+  };
+  const count = () => fs.existsSync(countPath) ? fs.readFileSync(countPath, "utf8").length : 0;
+  for (const app of ["docs", "docs-embed"]) {
+    const rootApp = build(app, "");
+    const initial = count();
+    const pages = build(app, "/pages");
+    assert.equal(count(), initial, `${app} should reuse optimization`);
+    assert.equal(pages.manifest.wasm.sha256, rootApp.manifest.wasm.sha256);
+    assert.match(fs.readFileSync(path.join(pages.paths.publicDir, "index.html"), "utf8"), /DIOXUS_ASSET_ROOT/);
+    build(app, "/changed", [], "raw-b");
+    assert.equal(count(), initial + 1, "same-size changed raw input must optimize");
+    fs.writeFileSync(path.join(rootApp.paths.publicDir, rootApp.manifest.wasm.path), "corrupt");
+    build(app, "/corrupt");
+    assert.equal(count(), initial + 2, "corrupt source must optimize");
+    build(app, "", ["--force"]);
+    const beforeForce = count();
+    build(app, "/force", ["--force"]);
+    assert.equal(count(), beforeForce + 1, "force must optimize");
+    optimizer(app);
+    build(app, "/binary-change");
+    assert.equal(count(), beforeForce + 2, "changed optimizer binary must optimize");
+  }
 });
 
 test("input lists are POSIX sorted, content-addressed, and exclude tests and build products", (t) => {
