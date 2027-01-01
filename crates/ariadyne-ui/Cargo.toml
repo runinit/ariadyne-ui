@@ -128,6 +128,9 @@ syn = { version = "2", features = ["full", "visit"] }
 [lints]
 workspace = true
 
+[lib]
+doctest = false
+
 # Feature-gated integration tests (keeps `cargo test --no-default-features --features <tier>` fast and green).
 
 [[test]]

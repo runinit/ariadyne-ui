@@ -5,7 +5,7 @@
 //! `id`, `aria-invalid`, `aria-describedby`, and `data-part="input"` directly onto the native
 //! control:
 //!
-//! ```ignore
+//! ```text
 //! Field { control_id: "email",
 //!     FieldLabel { "Email" }
 //!     FieldControl {

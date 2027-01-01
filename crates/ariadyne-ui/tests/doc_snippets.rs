@@ -1255,3 +1255,32 @@ fn records_and_table_share_bulk_selection_under_primitives() {
         ],
     );
 }
+
+#[test]
+fn field_control_as_child_doc_snippet_compiles_and_renders() {
+    use ariadyne_ui::prelude::Slot;
+    use ariadyne_ui::ui::{Field, FieldControl, FieldDescription, FieldLabel};
+
+    let html = common::render(|| {
+        rsx! {
+            Field { control_id: "email",
+                FieldLabel { "Email" }
+                FieldControl {
+                    r#as: |slot: Slot| rsx! { input { r#type: "email", ..slot.attributes } },
+                }
+                FieldDescription { "We will send receipts here." }
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"for="email""#,
+            r#"id="email""#,
+            r#"type="email""#,
+            r#"data-part="input""#,
+            r#"data-slot="field-description""#,
+            "We will send receipts here.",
+        ],
+    );
+}
