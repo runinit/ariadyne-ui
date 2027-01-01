@@ -361,7 +361,9 @@ fn tabs_omit_dangling_aria_controls_and_track_force_mount_panels() {
         "initial SSR must omit aria-controls for unmounted inactive panels:\n{initial}"
     );
 
-    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    for _ in 0..4 {
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    }
     let mounted = dioxus_ssr::render(&dom);
     let controls = attr_values(&mounted, "aria-controls");
     assert_eq!(
@@ -378,8 +380,9 @@ fn tabs_omit_dangling_aria_controls_and_track_force_mount_panels() {
 
     let mut active = dom.in_scope(ScopeId::APP, consume_context::<Signal<String>>);
     dom.in_runtime(|| active.set("notes".to_string()));
-    dom.render_immediate(&mut dioxus::core::NoOpMutations);
-    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    for _ in 0..4 {
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    }
     let switched = dioxus_ssr::render(&dom);
     let controls = attr_values(&switched, "aria-controls");
     assert_eq!(

@@ -240,8 +240,9 @@ function parseFacadeReexports() {
   }
   const rootExports = parsePublicReexports(libSrc);
   const uiExports = parsePublicReexports(uiModSrc);
+  const stylesSrc = readText(path.join(UI_CRATE, "src/styles.rs"));
   const hasEmbeddedRoot =
-    /AriadyneRoot/.test(libSrc) && /feature\s*=\s*"embedded-styles"/.test(libSrc);
+    /AriadyneRoot/.test(libSrc) && /feature\s*=\s*"embedded-styles"/.test(stylesSrc);
   return { tierFeatures, rootExports, uiExports, hasEmbeddedRoot };
 }
 

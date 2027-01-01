@@ -392,7 +392,7 @@ fn select_controlled_empty_does_not_fall_back_to_default_value() {
         &[
             r#"data-placeholder="true""#,
             "Select plan",
-            r#"<option value="" selected disabled"#,
+            r#"<option value="" selected=true disabled=true"#,
         ],
     );
     common::assert_lacks(&html, &[r#"value="pro""#]);

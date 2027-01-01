@@ -353,8 +353,9 @@ fn dialog_dual_instances_with_duplicate_copy_have_distinct_ids() {
         }
     });
     dom.rebuild_in_place();
-    dom.render_immediate(&mut dioxus::core::NoOpMutations);
-    dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    for _ in 0..4 {
+        dom.render_immediate(&mut dioxus::core::NoOpMutations);
+    }
     let html = dioxus_ssr::render(&dom);
 
     let ids = attr_values(&html, "id");

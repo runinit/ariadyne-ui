@@ -71,14 +71,18 @@ function formatAriadyneDep(source, features) {
 
 function tailwindInputCss(mode, mainRsPath) {
   const posixSource = mainRsPath.split(path.sep).join("/");
+  const twPkgPosix = path
+    .join(ROOT, "tools/node_modules/tailwindcss")
+    .split(path.sep)
+    .join("/");
   if (mode === "prefixed") {
-    return `@layer theme, utilities;
-@import "tailwindcss/theme.css" layer(theme) prefix(tw);
-@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+    return `@layer theme, base, components, ariadyne-base, utilities, cojeev-states, cojeev-flow, cojeev-morph, cojeev-accessibility;
+@import "${twPkgPosix}/theme.css" layer(theme) prefix(tw);
+@import "${twPkgPosix}/utilities.css" layer(utilities) prefix(tw) source(none);
 @source "${posixSource}";
 `;
   }
-  return `@import "tailwindcss";
+  return `@import "${twPkgPosix}/index.css";
 @source "${posixSource}";
 
 :root {
@@ -375,8 +379,16 @@ fn App() -> Element {
                                 "{submit_count()}"
                             }
                         }
-                        pre { id: "live-form-data", "{live_form_data()}" }
-                        pre { id: "submitted-form-data", "{submitted_form_data()}" }
+                        pre {
+                            id: "live-form-data",
+                            style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
+                            "{live_form_data()}"
+                        }
+                        pre {
+                            id: "submitted-form-data",
+                            style: "white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%",
+                            "{submitted_form_data()}"
+                        }
                     }
                 }
                 ThemeScope {
