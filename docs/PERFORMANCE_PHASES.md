@@ -2063,6 +2063,63 @@ with motion on and off. A simulated hidden document exercised synchronous
 exit completion. For larger feeds, measure the cost of finding insertion
 positions during bulk removal before changing the ordering logic.
 
+#### DataTable filtering and Activity Feed audit fixes
+
+Five findings from the simplification and audit pass landed locally (`96a7c822`,
+`3cee6eac`, `8508fdcb`, `d947139c`), keeping public APIs unchanged:
+
+* **DataTable reserved `"all"` filter ID** (`96a7c822`): custom filters with
+  `id == "all"` are excluded from evaluation, counts and pills; the built-in
+  All pill explicitly bypasses predicates and stays the only pressed button.
+  If every supplied filter collides with `"all"`, the filter bar is omitted.
+* **DataTable single-pass active filter & synchronous cache** (`96a7c822`):
+  `evaluate_filter_pass` captures matching indices for the first active custom
+  filter during counting while keeping inactive filters count-only. Replacing
+  the three `use_memo` hooks with a synchronous `TableCache` backed by
+  `ReactiveContext::new_with_callback` dirty flags also eliminated a Dioxus
+  0.7.10 `Memo` double-recompute triggered on `data` updates (where an async
+  `spawn_isomorphic` recompute ran after a synchronous `read()`). Verified by
+  SSR and reactive `VirtualDom` predicate-call assertions (`10` calls per
+  filter on mount, `0` inactive calls on filter switch, `10` active calls on
+  a 10-row `data` update, `0` extra calls when switching to `"all"`).
+* **Activity Feed unified ISO-8601 parser** (`3cee6eac`): removed the
+  `js_sys::Date::parse` branch on `wasm32` so SSR and browser share
+  `parse_iso_ms` (`YYYY-MM-DD` or
+  `YYYY-MM-DD[T|t| ]HH:MM[:SS[.fff]][Z|z|±HH[:MM]|±HHMM]`, omitted offset
+  treated as UTC). Added ASCII-digit and internal-whitespace checks so `+05`
+  and cross-offset `+05`/`Z` timestamps group identically while malformed
+  offsets are rejected.
+* **Activity Feed batched exit merges** (`3cee6eac`): `merge_leaving_items`
+  now groups consecutive departing items and splices each run before its next
+  surviving neighbor, reusing `cur_entry_map`/`cur_label_map` via `is_active`
+  and removing `find_insert_pos`. Isolated native helper timings recorded in
+  `target/activity-review/evidence.txt` dropped 512-entry middle-half removal
+  from ~31.8–33.8 ms to ~26–29 µs (and tail/all similarly) while preserving
+  exact ordering across 20,000 mixed cases.
+* **Activity Feed deduplicated snapshots** (`3cee6eac`): replaced the
+  three-field `SnapshotItem` struct (which duplicated row IDs) with
+  `enum SnapshotItem { GroupLabel(String), Row(String) }` and empty-initialized
+  `latest_*` hooks before replacing them on render.
+
+Local verification passed:
+
+* `just check` (generated files, `cargo fmt --check`, native and `wasm32`
+  Clippy `-D warnings`, `cargo doc -D warnings`, **1,450 passed, 0 failed,
+  2 ignored** across 14 test suites/doctests).
+* Focused `organisms` unit/markup tests, `hook_order`, and native/`wasm32`
+  Clippy on both `96a7c822` and `3cee6eac`.
+* Fresh `dev-web` gallery build (`4b77507b3f79`, `32,894,987` raw bytes,
+  `wasmOptApplied: false`, built in 84.29 s at `CARGO_BUILD_JOBS=1`): 2/2
+  targeted [releases.gallery.mjs](../tools/perf/test/releases.gallery.mjs)
+  Chromium checks (`Activity Feed` and the new `DataTable` test covering
+  filters, `Clear filters` recovery, and `Pin` vs row click separation) plus
+  Thread, Ledger and Bursts probes (`"2 updates"`, toggle, clear, prepend,
+  reset) with both `reducedMotion: "reduce"` and `"no-preference"` and zero
+  console/page errors.
+
+Release/Pages builds (`just verify`), hosted CI, release Wasm benchmarks, and
+physical-device checks remain separate unrun verifications.
+
 ### Verify the changed UI and measure startup
 
 Compare the combined dev stylesheet against release on desktop and mobile,
