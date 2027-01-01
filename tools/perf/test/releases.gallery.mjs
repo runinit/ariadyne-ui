@@ -218,6 +218,15 @@ gallery("dropdown-menu", async (page) => {
   assert.deepEqual(await item.evaluate(el => [
     el.style.transitionProperty, el.style.getPropertyPriority("transition-property"),
   ]), ["color", "important"]);
+  await item.evaluate(el => delete el.dataset.morph);
+  await outline.waitFor({ state: "detached" });
+  await item.evaluate(el => {
+    el.dataset.sw = "3";
+    el.dataset.morph = "stroke";
+  });
+  await outline.locator('path[data-morph-body][stroke-width="3"]').waitFor({ state: "attached" });
+  await item.evaluate(el => el.dataset.morph = "fill");
+  await outline.locator("path[data-morph-body]:not([stroke])").waitFor({ state: "attached" });
   await item.evaluate(el => {
     el.style.overflowY = "auto";
     el.dataset.morph = "stroke";

@@ -1001,7 +1001,8 @@ pub(crate) struct Host {
 
 #[derive(Default)]
 struct Guards {
-    _attributes: Option<Mutations>,
+    attributes: Option<Mutations>,
+    full_watch: Option<bool>,
 }
 
 /// Lets an element morph for as long as the host is kept.
@@ -1051,17 +1052,29 @@ impl Host {
             }
             host.sync();
         });
-        if let Some(attributes) = &attributes {
-            let names: Vec<_> = ["class", "style", "data-morph"]
-                .into_iter()
-                .chain(TUNING)
-                .chain(STATE)
-                .collect();
-            attributes.attributes(&self.el, &names);
+        self.guards.borrow_mut().attributes = attributes;
+        self.update_watch();
+    }
+
+    // Dormant hosts still need to see an explicit opt-in, including in a shadow tree.
+    fn update_watch(&self) -> bool {
+        let full = !self.inactive();
+        let mut guards = self.guards.borrow_mut();
+        if guards.full_watch.replace(full) != Some(full)
+            && let Some(attributes) = &guards.attributes
+        {
+            if full {
+                let names: Vec<_> = ["class", "style", "data-morph"]
+                    .into_iter()
+                    .chain(TUNING)
+                    .chain(STATE)
+                    .collect();
+                attributes.attributes(&self.el, &names);
+            } else {
+                attributes.attributes(&self.el, &["data-morph"]);
+            }
         }
-        self.guards.replace(Guards {
-            _attributes: attributes,
-        });
+        full
     }
 
     /// Excludes state and paint so a changed selection can repaint the existing outline.
@@ -1105,7 +1118,7 @@ impl Host {
     /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
     /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
-        if self.inactive() {
+        if !self.update_watch() {
             return;
         }
         self.relevant_style.replace(relevant_style_text(&self.el));
@@ -1155,6 +1168,7 @@ impl Host {
         let parts = self.structural_inputs(&corner);
         self.structural_sig.replace(format!("{parts:?}"));
         self.signature.replace(signature(&self.el, parts));
+        self.update_watch();
     }
 
     fn detach_for_attach(&self) {
