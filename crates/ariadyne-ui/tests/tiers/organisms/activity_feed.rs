@@ -197,3 +197,51 @@ fn empty_state_caller_attributes_and_overrides_work() {
         "{custom_empty}"
     );
 }
+
+#[test]
+fn bursts_group_short_and_cross_offset_timestamps_consistently() {
+    for (first_dt, second_dt) in [
+        ("2026-10-07T10:00:00+05", "2026-10-07T10:10:00+05"),
+        ("2026-10-07T10:00:00+05", "2026-10-07T05:10:00Z"),
+    ] {
+        let mut dom = VirtualDom::new_with_props(
+            |(first_dt, second_dt): (&'static str, &'static str)| {
+                let entries = vec![
+                    ActivityEntry {
+                        id: "e1".into(),
+                        title: "First update".into(),
+                        description: None,
+                        actor: Some(ActivityActor::new("Mira Shah")),
+                        timestamp: Some("10:00".into()),
+                        date_time: Some(first_dt.into()),
+                        group: Some("Today".into()),
+                        badge: None,
+                        content: None,
+                    },
+                    ActivityEntry {
+                        id: "e2".into(),
+                        title: "Second update".into(),
+                        description: None,
+                        actor: Some(ActivityActor::new("Mira Shah")),
+                        timestamp: Some("10:10".into()),
+                        date_time: Some(second_dt.into()),
+                        group: Some("Today".into()),
+                        badge: None,
+                        content: None,
+                    },
+                ];
+                rsx! {
+                    ActivityFeed {
+                        variant: ActivityFeedVariant::Bursts,
+                        entries,
+                    }
+                }
+            },
+            (first_dt, second_dt),
+        );
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains(r#"data-burst="true""#), "{first_dt}/{second_dt}: {html}");
+        assert!(html.contains("2 updates"), "{first_dt}/{second_dt}: {html}");
+    }
+}

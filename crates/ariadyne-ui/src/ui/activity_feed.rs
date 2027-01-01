@@ -106,7 +106,9 @@ pub struct ActivityEntry {
     pub actor: Option<ActivityActor>,
     /// Optional human-readable timestamp label.
     pub timestamp: Option<String>,
-    /// Optional machine-readable ISO-8601 timestamp matching `timestamp`.
+    /// Optional machine-readable ISO-8601 timestamp matching `timestamp`
+    /// (`YYYY-MM-DD` or `YYYY-MM-DD[T|t| ]HH:MM[:SS[.fff]][Z|z|±HH[:MM]|±HHMM]`;
+    /// omitted offsets are treated as UTC on both server and browser).
     pub date_time: Option<String>,
     /// Optional visible group heading shown where a consecutive group begins.
     pub group: Option<String>,
@@ -140,32 +142,26 @@ fn actor_of(entry: &ActivityEntry) -> &str {
 }
 
 fn time_of(entry: &ActivityEntry) -> Option<f64> {
-    parse_timestamp_ms(entry.date_time.as_deref()?)
+    parse_iso_ms(entry.date_time.as_deref()?)
 }
 
-/// Parses an ISO-8601 / RFC-3339 timestamp string to Unix epoch milliseconds.
-#[cfg(target_arch = "wasm32")]
-fn parse_timestamp_ms(input: &str) -> Option<f64> {
-    let ms = js_sys::Date::parse(input);
-    ms.is_finite().then_some(ms)
+fn parse_ascii_digits(s: &str) -> Option<i64> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
 }
 
-/// Pure ISO-8601 / RFC-3339 timestamp parser for SSR and native unit tests.
-#[cfg(not(target_arch = "wasm32"))]
-fn parse_timestamp_ms(input: &str) -> Option<f64> {
-    parse_iso_ms(input)
-}
-
-#[cfg(any(not(target_arch = "wasm32"), test))]
+/// Pure ISO-8601 / RFC-3339 timestamp parser shared across SSR and WebAssembly.
 fn parse_iso_ms(input: &str) -> Option<f64> {
     let s = input.trim();
     let bytes = s.as_bytes();
     if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
     }
-    let year: i64 = s.get(0..4)?.parse().ok()?;
-    let month: u32 = s.get(5..7)?.parse().ok()?;
-    let day: u32 = s.get(8..10)?.parse().ok()?;
+    let year = parse_ascii_digits(s.get(0..4)?)?;
+    let month = u32::try_from(parse_ascii_digits(s.get(5..7)?)?).ok()?;
+    let day = u32::try_from(parse_ascii_digits(s.get(8..10)?)?).ok()?;
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
@@ -181,8 +177,8 @@ fn parse_iso_ms(input: &str) -> Option<f64> {
     if rest.len() < 5 || rest.as_bytes()[2] != b':' {
         return None;
     }
-    let hour: i64 = rest.get(0..2)?.parse().ok()?;
-    let minute: i64 = rest.get(3..5)?.parse().ok()?;
+    let hour = parse_ascii_digits(rest.get(0..2)?)?;
+    let minute = parse_ascii_digits(rest.get(3..5)?)?;
     if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) {
         return None;
     }
@@ -190,7 +186,7 @@ fn parse_iso_ms(input: &str) -> Option<f64> {
     let mut second: i64 = 0;
     let mut millis: f64 = 0.0;
     if rest.as_bytes().get(idx) == Some(&b':') {
-        second = rest.get(idx + 1..idx + 3)?.parse().ok()?;
+        second = parse_ascii_digits(rest.get(idx + 1..idx + 3)?)?;
         if !(0..=60).contains(&second) {
             return None;
         }
@@ -214,7 +210,7 @@ fn parse_iso_ms(input: &str) -> Option<f64> {
             millis = value;
         }
     }
-    let tz_str = rest.get(idx..)?.trim();
+    let tz_str = rest.get(idx..)?;
     let offset_ms: i64 = if tz_str.is_empty() || tz_str == "Z" || tz_str == "z" {
         0
     } else {
@@ -224,15 +220,18 @@ fn parse_iso_ms(input: &str) -> Option<f64> {
             _ => return None,
         };
         let tz = tz_str.get(1..)?;
-        let (th, tm) = if let Some((h, m)) = tz.split_once(':') {
-            (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?)
+        let (th, tm) = if tz.len() == 5 && tz.as_bytes()[2] == b':' {
+            (
+                parse_ascii_digits(tz.get(0..2)?)?,
+                parse_ascii_digits(tz.get(3..5)?)?,
+            )
         } else if tz.len() == 4 {
             (
-                tz.get(0..2)?.parse::<i64>().ok()?,
-                tz.get(2..4)?.parse::<i64>().ok()?,
+                parse_ascii_digits(tz.get(0..2)?)?,
+                parse_ascii_digits(tz.get(2..4)?)?,
             )
         } else if tz.len() == 2 {
-            (tz.parse::<i64>().ok()?, 0)
+            (parse_ascii_digits(tz)?, 0)
         } else {
             return None;
         };
@@ -245,7 +244,6 @@ fn parse_iso_ms(input: &str) -> Option<f64> {
     Some(local_ms - offset_ms as f64)
 }
 
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
     let is_leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let max_day = match month {
@@ -445,71 +443,70 @@ enum RenderItem {
     },
 }
 
-#[derive(Clone, Debug)]
-struct SnapshotItem {
-    key: String,
-    label: Option<String>,
-    entry_id: Option<String>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SnapshotItem {
+    GroupLabel(String),
+    Row(String),
+}
+
+impl SnapshotItem {
+    fn key(&self) -> &str {
+        match self {
+            Self::GroupLabel(key) | Self::Row(key) => key,
+        }
+    }
 }
 
 /// Inserts entries that are currently animating out back into the display order near their prior position.
 fn merge_leaving_items(
-    active: Vec<RenderItem>,
+    mut active: Vec<RenderItem>,
     prev_snapshot: &[SnapshotItem],
     leaving_entries: &HashMap<String, (ActivityEntry, Place)>,
     leaving_labels: &HashMap<String, String>,
+    is_active: impl Fn(&SnapshotItem) -> bool,
 ) -> Vec<RenderItem> {
     if leaving_entries.is_empty() && leaving_labels.is_empty() {
         return active;
     }
-    let mut out = active;
-    for (idx, prev) in prev_snapshot.iter().enumerate() {
-        if let Some(entry_id) = &prev.entry_id {
-            if let Some((entry, place)) = leaving_entries.get(entry_id)
-                && !out
-                    .iter()
-                    .any(|it| matches!(it, RenderItem::Row { key, .. } if key == entry_id))
+    // Each run of exits shares its next surviving neighbor, even after a reorder.
+    let mut pending = Vec::new();
+    for prev in prev_snapshot {
+        if is_active(prev) {
+            if !pending.is_empty()
+                && let Some(idx) = active.iter().position(|item| match item {
+                    RenderItem::GroupLabel { key, .. } | RenderItem::Row { key, .. } => {
+                        key == prev.key()
+                    }
+                })
             {
-                let insert_at = find_insert_pos(&out, prev_snapshot, idx);
-                out.insert(
-                    insert_at,
-                    RenderItem::Row {
-                        key: entry_id.clone(),
-                        entry: Box::new(entry.clone()),
-                        place: *place,
-                        leaving: true,
-                    },
-                );
+                active.splice(idx..idx, pending.drain(..));
             }
-        } else if let Some(_label) = &prev.label
-            && let Some(label) = leaving_labels.get(&prev.key)
-            && !out
-                .iter()
-                .any(|it| matches!(it, RenderItem::GroupLabel { key, .. } if key == &prev.key))
-        {
-            let insert_at = find_insert_pos(&out, prev_snapshot, idx);
-            out.insert(
-                insert_at,
-                RenderItem::GroupLabel {
-                    key: prev.key.clone(),
-                    label: label.clone(),
-                    leaving: true,
-                },
-            );
+        } else {
+            match prev {
+                SnapshotItem::Row(id) => {
+                    if let Some((entry, place)) = leaving_entries.get(id) {
+                        pending.push(RenderItem::Row {
+                            key: id.clone(),
+                            entry: Box::new(entry.clone()),
+                            place: *place,
+                            leaving: true,
+                        });
+                    }
+                }
+                SnapshotItem::GroupLabel(key) => {
+                    if let Some(label) = leaving_labels.get(key) {
+                        pending.push(RenderItem::GroupLabel {
+                            key: key.clone(),
+                            label: label.clone(),
+                            leaving: true,
+                        });
+                    }
+                }
+            }
         }
     }
-    out
-}
-
-fn find_insert_pos(out: &[RenderItem], prev_snapshot: &[SnapshotItem], idx: usize) -> usize {
-    for next in &prev_snapshot[idx + 1..] {
-        if let Some(pos) = out.iter().position(|it| match it {
-            RenderItem::GroupLabel { key, .. } | RenderItem::Row { key, .. } => key == &next.key,
-        }) {
-            return pos;
-        }
-    }
-    out.len()
+    active.extend(pending);
+    active
 }
 
 /* ---------- browser scene: heights, thread spine, seed bloom, wash, bursts ---------- */
@@ -2625,6 +2622,10 @@ pub fn ActivityFeed(
         &prev_snapshot.peek(),
         &leaving_entries.read(),
         &leaving_labels.read(),
+        |prev| match prev {
+            SnapshotItem::Row(id) => cur_entry_map.contains_key(id),
+            SnapshotItem::GroupLabel(key) => cur_label_map.contains_key(key),
+        },
     );
 
     let visible_ids: Vec<String> = visible.iter().map(|e| e.id.clone()).collect();
@@ -2637,16 +2638,8 @@ pub fn ActivityFeed(
     let next_snapshot: Vec<SnapshotItem> = render_items
         .iter()
         .map(|it| match it {
-            RenderItem::GroupLabel { key, label, .. } => SnapshotItem {
-                key: key.clone(),
-                label: Some(label.clone()),
-                entry_id: None,
-            },
-            RenderItem::Row { key, .. } => SnapshotItem {
-                key: key.clone(),
-                label: None,
-                entry_id: Some(key.clone()),
-            },
+            RenderItem::GroupLabel { key, .. } => SnapshotItem::GroupLabel(key.clone()),
+            RenderItem::Row { key, .. } => SnapshotItem::Row(key.clone()),
         })
         .collect();
 
@@ -2662,10 +2655,10 @@ pub fn ActivityFeed(
     });
 
     // Latest render snapshots stored without triggering extra reactive clones.
-    let mut latest_e = use_hook(|| CopyValue::new(cur_entry_map.clone()));
-    let mut latest_l = use_hook(|| CopyValue::new(cur_label_map.clone()));
-    let mut latest_brand = use_hook(|| CopyValue::new(brand_ids.clone()));
-    let mut latest_snap = use_hook(|| CopyValue::new(next_snapshot.clone()));
+    let mut latest_e = use_hook(|| CopyValue::new(HashMap::new()));
+    let mut latest_l = use_hook(|| CopyValue::new(HashMap::new()));
+    let mut latest_brand = use_hook(|| CopyValue::new(HashSet::new()));
+    let mut latest_snap = use_hook(|| CopyValue::new(Vec::new()));
     latest_e.set(cur_entry_map);
     latest_l.set(cur_label_map);
     latest_brand.set(brand_ids);
@@ -2693,8 +2686,10 @@ pub fn ActivityFeed(
                 && leaving_entries.peek().contains_key(&id)
             {
                 sc.leave(html, move || finish_leave_entry.call(id));
-            } else if item.entry_id.is_none() && leaving_labels.peek().contains_key(&item.key) {
-                let key = item.key.clone();
+            } else if let SnapshotItem::GroupLabel(key) = item
+                && leaving_labels.peek().contains_key(key)
+            {
+                let key = key.clone();
                 sc.leave(html, move || finish_leave_label.call(key));
             }
         }
@@ -2767,8 +2762,8 @@ pub fn ActivityFeed(
                     let children = list.children();
                     let snap_ref = latest_snap.peek();
                     for (i, item) in snap_ref.iter().enumerate() {
-                        if item.entry_id.is_none()
-                            && revived_labels.contains(&item.key)
+                        if let SnapshotItem::GroupLabel(key) = item
+                            && revived_labels.contains(key)
                             && let Some(el) = children.item(i as u32)
                             && let Ok(html) =
                                 wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el)
@@ -3205,12 +3200,145 @@ mod tests {
 
         let utc = parse_iso_ms("2026-10-07T05:12:00Z").unwrap();
         assert_eq!(a, utc);
+        assert_eq!(parse_iso_ms("2026-10-07T05:12:00z"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-10-07T05:12:00"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-10-07T10:12:00+05"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-10-07T10:12:00+0500"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-10-07T10:12:00+05:00"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-10-07T00:42:00-04:30"), Some(utc));
+        assert_eq!(parse_iso_ms("1970-01-01"), Some(0.0));
+        assert!(parse_iso_ms("2024-02-29T12:00:00Z").is_some());
 
         let with_ms = parse_iso_ms("2026-10-07T05:12:00.250Z").unwrap();
         assert_eq!(with_ms - utc, 250.0);
 
-        assert!(parse_iso_ms("not-a-date").is_none());
-        assert!(parse_iso_ms("2026-02-30T10:00:00Z").is_none());
+        let plus_five = entry("p1", Some("Mira"), Some("2026-10-07T10:00:00+05"), None);
+        let zulu = entry("p2", Some("Mira"), Some("2026-10-07T05:10:00Z"), None);
+        assert!(joins(ActivityFeedVariant::Bursts, &plus_five, &zulu));
+
+        for invalid in [
+            "not-a-date",
+            "2026-02-30T10:00:00Z",
+            "2026-02-29T10:00:00Z",
+            "1900-02-29T10:00:00Z",
+            "2026-10-07T10:42:00+5:00",
+            "2026-10-07T10:42:00+05:0",
+            "2026-10-07T+1:00:00Z",
+            "2026-10-07T10:42:00   Z",
+            "2026-10-07T10:42:00.Z",
+            "2026-10-07T10:42:00+24:00",
+            "2026-10-07T10:42:00+05:60",
+        ] {
+            assert!(parse_iso_ms(invalid).is_none(), "expected None for {invalid:?}");
+        }
+    }
+
+    #[test]
+    fn exits_precede_the_next_survivor_after_reordering_and_reinsertion() {
+        let place = Place {
+            first: true,
+            last: true,
+            day_end: false,
+            size: 1,
+        };
+        let row = |id: &str| RenderItem::Row {
+            key: id.into(),
+            entry: Box::new(ActivityEntry::new(id, id)),
+            place,
+            leaving: false,
+        };
+        let previous = ["a", "group", "b", "gone", "c", "d", "tail"].map(|id| {
+            if id == "group" {
+                SnapshotItem::GroupLabel(id.into())
+            } else {
+                SnapshotItem::Row(id.into())
+            }
+        });
+        let leaving =
+            ["a", "b", "c", "tail"].map(|id| (id.to_owned(), (ActivityEntry::new(id, id), place)));
+        let merged = merge_leaving_items(
+            vec![row("new"), row("d"), row("c")],
+            &previous,
+            &HashMap::from(leaving),
+            &HashMap::from([("group".into(), "Today".into())]),
+            |item| matches!(item.key(), "new" | "d" | "c"),
+        );
+        let order: Vec<_> = merged
+            .iter()
+            .map(|item| match item {
+                RenderItem::Row { key, leaving, .. } => (key.as_str(), *leaving),
+                RenderItem::GroupLabel { label, leaving, .. } => (label.as_str(), *leaving),
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("new", false),
+                ("d", false),
+                ("a", true),
+                ("Today", true),
+                ("b", true),
+                ("c", false),
+                ("tail", true)
+            ]
+        );
+    }
+
+    #[test]
+    fn merge_leaving_items_preserves_order_for_bulk_removal_patterns() {
+        let place = Place {
+            first: true,
+            last: true,
+            day_end: false,
+            size: 1,
+        };
+        let ids: Vec<String> = (0..12).map(|i| format!("r{i}")).collect();
+        let previous: Vec<SnapshotItem> = ids.iter().cloned().map(SnapshotItem::Row).collect();
+        for mode in ["mid", "tail", "all", "alternate"] {
+            let is_leaving = |i: usize| match mode {
+                "mid" => (3..9).contains(&i),
+                "tail" => i >= 6,
+                "all" => true,
+                "alternate" => i % 2 == 1,
+                _ => false,
+            };
+            let mut active = Vec::new();
+            let mut leaving = HashMap::new();
+            let mut live_ids = HashSet::new();
+            for (i, id) in ids.iter().enumerate() {
+                if is_leaving(i) {
+                    leaving.insert(id.clone(), (ActivityEntry::new(id, id), place));
+                } else {
+                    live_ids.insert(id.clone());
+                    active.push(RenderItem::Row {
+                        key: id.clone(),
+                        entry: Box::new(ActivityEntry::new(id, id)),
+                        place,
+                        leaving: false,
+                    });
+                }
+            }
+            let merged = merge_leaving_items(
+                active,
+                &previous,
+                &leaving,
+                &HashMap::new(),
+                |item| live_ids.contains(item.key()),
+            );
+            let actual: Vec<(&str, bool)> = merged
+                .iter()
+                .map(|item| match item {
+                    RenderItem::Row { key, leaving, .. } => (key.as_str(), *leaving),
+                    RenderItem::GroupLabel { key, leaving, .. } => (key.as_str(), *leaving),
+                })
+                .collect();
+            let expected: Vec<(&str, bool)> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), is_leaving(i)))
+                .collect();
+            assert_eq!(actual, expected, "mode={mode}");
+        }
     }
 
     #[test]
