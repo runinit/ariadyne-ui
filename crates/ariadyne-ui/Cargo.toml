@@ -23,6 +23,7 @@ charts = ["primitives", "overlays", "dep:ariadyne-charts"]
 effects = ["primitives", "dep:ariadyne-effects"]
 webgl = ["primitives", "overlays", "effects", "dep:ariadyne-webgl"]
 full = ["core", "overlays", "charts", "effects", "webgl"]
+embedded-styles = []
 morph-metrics = ["ariadyne-foundation/morph-metrics"]
 
 [dependencies]

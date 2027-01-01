@@ -7,7 +7,7 @@ fn root_and_foundation_exports_remain_accessible() {
     use ariadyne_ui::prelude::*;
     use ariadyne_ui::surface::{SurfaceRole, SurfaceStyle, resolve_surface};
     use ariadyne_ui::theme::{ThemeId, ThemeMode, ThemeSpec};
-    use ariadyne_ui::{AriadyneStyles, AsChild, Controlled, Slot};
+    use ariadyne_ui::{AriadyneRoot, AriadyneStyles, AsChild, Controlled, Slot};
 
     let _ = (
         std::any::type_name::<AsChild>(),
@@ -26,6 +26,7 @@ fn root_and_foundation_exports_remain_accessible() {
         std::any::type_name::<ThemeId>(),
         std::any::type_name::<ThemeMode>(),
         std::any::type_name::<ThemeSpec>(),
+        AriadyneRoot as fn(_) -> dioxus::prelude::Element,
         AriadyneStyles as fn() -> dioxus::prelude::Element,
         resolve_surface
             as fn(Option<SurfaceStyle>, Option<SurfaceStyle>, SurfaceRole) -> Option<SurfaceStyle>,

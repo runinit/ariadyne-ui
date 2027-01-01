@@ -4,9 +4,14 @@ use dioxus::prelude::*;
 // Under the default `full` feature, a single combined bundle is emitted (100% parity-identical
 // single `<link>`). Under partial feature sets,
 // only the stylesheets for enabled Cargo features are bundled and linked.
-#[cfg(feature = "full")]
+#[cfg(all(feature = "full", not(feature = "embedded-styles")))]
 const BUNDLE: Asset = asset!(
     "/assets/ariadyne.css",
+    AssetOptions::css().with_static_head(true)
+);
+#[cfg(all(feature = "full", feature = "embedded-styles"))]
+const BUNDLE: Asset = asset!(
+    "/assets/ariadyne-embedded.css",
     AssetOptions::css().with_static_head(true)
 );
 
@@ -14,9 +19,22 @@ const BUNDLE: Asset = asset!(
 // first paint. Higher tier bundles (`organisms` -> `overlays` -> `charts` -> `effects` -> `webgl`)
 // are mounted exclusively by `AriadyneStyles` in strict dependency order (avoiding alphabetical
 // static-head ordering).
-#[cfg(all(not(feature = "full"), feature = "primitives"))]
+#[cfg(all(
+    not(feature = "full"),
+    feature = "primitives",
+    not(feature = "embedded-styles")
+))]
 const PRIMITIVES_BUNDLE: Asset = asset!(
     "/assets/ariadyne-primitives.css",
+    AssetOptions::css().with_static_head(true)
+);
+#[cfg(all(
+    not(feature = "full"),
+    feature = "primitives",
+    feature = "embedded-styles"
+))]
+const PRIMITIVES_BUNDLE: Asset = asset!(
+    "/assets/ariadyne-primitives-embedded.css",
     AssetOptions::css().with_static_head(true)
 );
 #[cfg(all(not(feature = "full"), feature = "organisms"))]
@@ -63,6 +81,29 @@ fn has_static_head_link(_asset: &Asset) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         false
+    }
+}
+
+/// Scoped root container for embedding Ariadyne UI inside a host application without mutating
+/// document-level styles or `:root` custom properties.
+///
+/// Renders `<div data-ariadyne-root="">` and forwards extra HTML attributes and event handlers.
+/// Pair with the opt-in `embedded-styles` Cargo feature so tokens and base resets remain scoped
+/// to `[data-ariadyne-root]`, `[data-slot="theme-scope"]`, and `[data-slot="toast"]`.
+#[component]
+pub fn AriadyneRoot(
+    /// Additional attributes and event handlers forwarded to the root `<div>`.
+    #[props(extends = GlobalAttributes, extends = div)]
+    attributes: Vec<Attribute>,
+    /// Embedded subtree rendered inside the scoped root container.
+    children: Element,
+) -> Element {
+    let base = vec![Attribute::new("data-ariadyne-root", "", None, false)];
+    let merged = ariadyne_foundation::attributes::merge(vec![base, attributes]);
+    rsx! {
+        div { ..merged,
+            {children}
+        }
     }
 }
 

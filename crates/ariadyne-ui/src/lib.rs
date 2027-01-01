@@ -9,14 +9,14 @@ pub use ariadyne_primitives::blocks;
 mod styles;
 pub mod ui;
 
-pub use styles::AriadyneStyles;
+pub use styles::{AriadyneRoot, AriadyneStyles};
 
 /// Common crate-level types, theme helpers, block module, and stylesheet component for quick imports.
 pub mod prelude {
     #[cfg(feature = "primitives")]
     pub use crate::blocks;
     pub use crate::position::{Align, Padding, Side, Sticky};
-    pub use crate::styles::AriadyneStyles;
+    pub use crate::styles::{AriadyneRoot, AriadyneStyles};
     pub use crate::surface::{
         ContentClearance, ControlRadius, Corner, CornerSpec, PhysicalCorners, PhysicalCuts,
         SurfaceRole, SurfaceStyle, SurfaceTreatment, resolve_surface,
