@@ -385,11 +385,7 @@ fn Background(value: String) -> Element {
         }
         _ => return rsx! {},
     };
-    let opacity = if variant == Pattern::Dots {
-        0.26
-    } else {
-        0.20
-    };
+    let opacity = if variant == Pattern::Dots { 0.26 } else { 0.20 };
     rsx! {
         PatternBackground { variant, opacity }
     }
