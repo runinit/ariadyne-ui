@@ -22,7 +22,10 @@ use ariadyne_foundation::{
     motion::{browser::dom, use_behaviour},
     theme::{Density, use_theme},
 };
-use ariadyne_primitives::blocks::{density_row_height_px, scroll_top_for_row};
+use ariadyne_primitives::{
+    blocks::{density_row_height_px, scroll_top_for_row},
+    ui::{AnimatedIcon, Button, ButtonSize, ButtonType, ButtonVariant, IconSize, icons},
+};
 use dioxus::prelude::*;
 use std::{cmp::Ordering, collections::HashMap, rc::Rc};
 use wasm_bindgen::JsCast;
@@ -1303,20 +1306,38 @@ fn GridContextBar(
                 "{selection_summary}"
             }
             div { class: "v-eg-controls",
-                button {
-                    r#type: "button",
+                Button {
+                    r#type: ButtonType::Button,
+                    size: ButtonSize::Sm,
+                    variant: if extend_active {
+                        ButtonVariant::Default
+                    } else {
+                        ButtonVariant::Outline
+                    },
                     class: "v-eg-btn",
                     "data-slot": "editable-grid-extend-toggle",
                     aria_pressed: bool_attr(extend_active),
                     onclick: move |_| on_extend_toggle.call(()),
+                    AnimatedIcon {
+                        icon: icons::EXPAND,
+                        size: IconSize::Sm,
+                        "aria-hidden": "true",
+                    }
                     "Extend selection"
                 }
-                button {
-                    r#type: "button",
+                Button {
+                    r#type: ButtonType::Button,
+                    size: ButtonSize::Sm,
+                    variant: ButtonVariant::Outline,
                     class: "v-eg-btn",
                     "data-slot": "editable-grid-edit-trigger",
                     disabled: !can_edit_target,
                     onclick: move |_| on_edit_click.call(()),
+                    AnimatedIcon {
+                        icon: icons::PENCIL,
+                        size: IconSize::Sm,
+                        "aria-hidden": "true",
+                    }
                     "Edit cell"
                 }
                 {contextual_actions.iter().map(|action| {
@@ -1324,9 +1345,11 @@ fn GridContextBar(
                     let action_id_attr = action.id.clone();
                     let label = action.label.clone();
                     rsx! {
-                        button {
+                        Button {
                             key: "{action_id_attr}",
-                            r#type: "button",
+                            r#type: ButtonType::Button,
+                            size: ButtonSize::Sm,
+                            variant: ButtonVariant::Outline,
                             class: "v-eg-btn",
                             "data-slot": "editable-grid-action",
                             "data-action-id": "{action_id_attr}",
@@ -1392,10 +1415,10 @@ fn GridHeader(
                         );
                         let col_index = visual_index.saturating_add(1);
                         let col_id_sort = col_id.clone();
-                        let sort_glyph = match *aria_sort {
-                            Some("ascending") => "\u{25b2}",
-                            Some("descending") => "\u{25bc}",
-                            _ => "\u{2195}",
+                        let sort_icon = match *aria_sort {
+                            Some("ascending") => icons::ARROW_UP,
+                            Some("descending") => icons::ARROW_DOWN,
+                            _ => icons::ARROW_UP_DOWN,
                         };
                         rsx! {
                             div {
@@ -1410,6 +1433,7 @@ fn GridHeader(
                                 "data-pin-edge": *pin_edge,
                                 style: "{cell_style}",
                                 if *sortable {
+                                    // convention: raw-button-ok (virtualized columnheader sort trigger)
                                     button {
                                         r#type: "button",
                                         class: "v-eg-sort-btn",
@@ -1421,7 +1445,11 @@ fn GridHeader(
                                         span {
                                             class: "v-eg-sort-glyph",
                                             aria_hidden: "true",
-                                            "{sort_glyph}"
+                                            AnimatedIcon {
+                                                icon: sort_icon,
+                                                size: IconSize::Sm,
+                                                "aria-hidden": "true",
+                                            }
                                         }
                                     }
                                 } else {
