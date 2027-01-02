@@ -1,9 +1,13 @@
 //! SSR and pure-logic integration tests for the opt-in `workflow-editor` tier.
 
 use crate::common::render;
-use ariadyne_ui::ui::{
-    ConnectionError, NodeKind, SnapshotError, WORKFLOW_SNAPSHOT_VERSION, WorkflowEditor,
-    WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
+use ariadyne_ui::{
+    prelude::{SurfaceStyle, ThemeScope},
+    ui::{
+        ConnectionError, NodeBackgroundShape, NodeKind, NodeStyle, PatternBackgroundVariant,
+        SnapshotError, WORKFLOW_SNAPSHOT_VERSION, WorkflowEditor, WorkflowGraph, WorkflowHistory,
+        decode_snapshot, encode_snapshot,
+    },
 };
 use dioxus::prelude::*;
 
@@ -31,6 +35,16 @@ fn workflow_editor_renders_slots_aria_quoted_attrs_and_forwards_attrs() {
             r#"data-slot="workflow-editor-node""#,
             r#"data-slot="workflow-editor-edge""#,
             r#"data-slot="workflow-editor-port""#,
+            r#"data-slot="toolbar""#,
+            r#"data-slot="native-select""#,
+            r#"data-slot="pattern-background""#,
+            r#"data-slot="copy-button""#,
+            "v-node v-workflow__node",
+            "v-node__port v-workflow__port",
+            r#"data-node-style="merged-corner""#,
+            r#"data-show-shape-token="true""#,
+            r#"data-bg-shape="theme""#,
+            r#"data-morph="none""#,
             r#"data-testid="wf-ed-test-root""#,
             "host-extra",
             r#"role="status""#,
@@ -51,25 +65,49 @@ fn two_workflow_editor_instances_generate_distinct_control_ids() {
             WorkflowEditor { "data-testid": "wf-b" }
         }
     });
-    assert_contains_all(
-        &html,
-        &[
-            r#"data-testid="wf-a""#,
-            r#"data-testid="wf-b""#,
-            r#"id="wf-ed-0-label""#,
-            r#"id="wf-ed-1-label""#,
-            r#"id="wf-ed-0-desc""#,
-            r#"id="wf-ed-1-desc""#,
-            r#"id="wf-ed-0-connect-source""#,
-            r#"id="wf-ed-1-connect-source""#,
-            r#"id="wf-ed-0-connect-target""#,
-            r#"id="wf-ed-1-connect-target""#,
-            r#"id="wf-ed-0-snapshot""#,
-            r#"id="wf-ed-1-snapshot""#,
-        ],
+    assert_contains_all(&html, &[r#"data-testid="wf-a""#, r#"data-testid="wf-b""#]);
+    for suffix in [
+        "label",
+        "desc",
+        "connect-source",
+        "connect-target",
+        "snapshot",
+    ] {
+        let needle_suffix = format!("-{suffix}\"");
+        let ids: Vec<&str> = html
+            .match_indices(r#" id="wf-ed-"#)
+            .filter_map(|(idx, _)| {
+                let rest = &html[idx + 5..];
+                let end = rest.find('"')?;
+                let id = &rest[..end + 1];
+                id.ends_with(&needle_suffix).then_some(&id[..end])
+            })
+            .collect();
+        assert_eq!(
+            ids.len(),
+            2,
+            "expected 2 distinct wf-ed-*-{suffix} ids, got {ids:?}"
+        );
+        assert_ne!(
+            ids[0], ids[1],
+            "expected distinct wf-ed-*-{suffix} ids across instances"
+        );
+    }
+    let piece_ids: Vec<&str> = html
+        .match_indices(r#" id="wf-ed-"#)
+        .filter_map(|(idx, _)| {
+            let rest = &html[idx + 5..];
+            let end = rest.find('"')?;
+            let id = &rest[..end];
+            id.ends_with("-node-1-piece").then_some(id)
+        })
+        .collect();
+    assert_eq!(
+        piece_ids.len(),
+        2,
+        "expected 2 distinct SVG piece defs ids, got {piece_ids:?}"
     );
-    assert_eq!(html.matches(r#"id="wf-ed-0-label""#).count(), 1);
-    assert_eq!(html.matches(r#"id="wf-ed-1-label""#).count(), 1);
+    assert_ne!(piece_ids[0], piece_ids[1]);
 }
 
 #[test]
@@ -91,7 +129,7 @@ fn workflow_editor_embedded_props_hide_header_and_snapshot_panel() {
         ],
     );
     for omitted in [
-        "wf-ed-header",
+        "v-workflow__header",
         r#"data-testid="wf-ed-metrics""#,
         r#"data-testid="wf-ed-snapshot-json""#,
         r#"data-testid="wf-ed-snapshot-export""#,
@@ -150,4 +188,176 @@ fn workflow_editor_facade_model_codec_and_history_round_trip() {
         decode_snapshot(r#"{"version": 99}"#),
         Err(SnapshotError::UnsupportedVersion(Some(99)))
     ));
+}
+
+fn render_editor(
+    initial_node_style: NodeStyle,
+    initial_show_shape_token: bool,
+    initial_background_shape: NodeBackgroundShape,
+    initial_canvas_pattern: PatternBackgroundVariant,
+) -> String {
+    #[derive(Clone, PartialEq, Props)]
+    struct HarnessProps {
+        style: NodeStyle,
+        show_token: bool,
+        bg: NodeBackgroundShape,
+        pattern: PatternBackgroundVariant,
+    }
+    #[component]
+    fn Harness(props: HarnessProps) -> Element {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: props.style,
+                initial_show_shape_token: props.show_token,
+                initial_background_shape: props.bg,
+                initial_canvas_pattern: props.pattern,
+            }
+        }
+    }
+    let mut dom = VirtualDom::new_with_props(
+        Harness,
+        HarnessProps {
+            style: initial_node_style,
+            show_token: initial_show_shape_token,
+            bg: initial_background_shape,
+            pattern: initial_canvas_pattern,
+        },
+    );
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
+}
+
+#[test]
+fn node_styles_token_toggle_and_background_shape_render_distinct_shells() {
+    let merged = render(|| rsx! { WorkflowEditor {} });
+    assert_contains_all(
+        &merged,
+        &[
+            r#"data-testid="wf-ed-node-style""#,
+            r#"data-testid="wf-ed-toggle-shape-token""#,
+            r#"data-testid="wf-ed-bg-shape""#,
+            r#"data-testid="wf-ed-canvas-pattern""#,
+            r#"data-node-style="merged-corner""#,
+            r#"data-show-shape-token="true""#,
+            r#"data-bg-shape="theme""#,
+            "v-node__shell",
+            "v-node__inlay",
+            r#"data-morph="none""#,
+        ],
+    );
+
+    let tokens = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::ShapeToken,
+            }
+        }
+    });
+    assert_contains_all(
+        &tokens,
+        &[
+            r#"data-node-style="shape-token""#,
+            "v-node__token-svg",
+            "v-node__caption",
+            r#"data-morph="none""#,
+        ],
+    );
+
+    let medallion = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::Medallion,
+            }
+        }
+    });
+    assert_contains_all(
+        &medallion,
+        &[
+            r#"data-node-style="medallion""#,
+            "v-node__medallion",
+            r#"data-morph="both""#,
+        ],
+    );
+
+    let atelier = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::Atelier,
+            }
+        }
+    });
+    assert_contains_all(
+        &atelier,
+        &[
+            r#"data-node-style="atelier""#,
+            "v-node__atelier-stock",
+            "v-node__wax-seal",
+            r#"data-morph="none""#,
+        ],
+    );
+
+    for style in NodeStyle::ALL {
+        let no_token = render_editor(
+            style,
+            false,
+            NodeBackgroundShape::Theme,
+            PatternBackgroundVariant::Dots,
+        );
+        assert_contains_all(
+            &no_token,
+            &[r#"data-show-shape-token="false""#, "v-node__inline-badge"],
+        );
+        for omitted in [
+            "v-node__inlay",
+            "v-node__token-svg",
+            "v-node__medallion",
+            "v-node__wax-seal",
+        ] {
+            assert!(
+                !no_token.contains(omitted),
+                "style {style:?} with token disabled must omit `{omitted}`"
+            );
+        }
+    }
+
+    let cut_inherited = render(|| {
+        rsx! {
+            ThemeScope {
+                surface: Some(SurfaceStyle::cut(10.0)),
+                WorkflowEditor {
+                    initial_node_style: NodeStyle::Medallion,
+                }
+            }
+        }
+    });
+    assert_contains_all(
+        &cut_inherited,
+        &[
+            r#"data-bg-shape="theme""#,
+            r#"data-surface-corners="cut""#,
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
+        ],
+    );
+
+    for (bg, expected_corner) in [
+        (
+            NodeBackgroundShape::Round,
+            r#"data-surface-corners="round""#,
+        ),
+        (NodeBackgroundShape::Soft, r#"data-surface-corners="soft""#),
+        (
+            NodeBackgroundShape::Square,
+            r#"data-surface-corners="square""#,
+        ),
+        (NodeBackgroundShape::Cut, r#"data-surface-corners="cut""#),
+    ] {
+        let html = render_editor(
+            NodeStyle::MergedCorner,
+            true,
+            bg,
+            PatternBackgroundVariant::None,
+        );
+        assert_contains_all(&html, &[expected_corner, r#"data-canvas-pattern="none""#]);
+    }
 }

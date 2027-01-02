@@ -936,3 +936,94 @@ fn phase_11f_wave2_routes_and_search_aliases() {
         );
     }
 }
+
+#[test]
+fn docs_layout_wraps_all_routes_except_landing_with_grouped_nav_and_width_modes() {
+    let landing = render_route("/");
+    assert!(landing.contains("story-page launch-home"));
+    assert!(landing.contains(r#"class="story-header""#));
+    assert!(landing.contains(r#"class="story-footer""#));
+    assert!(!landing.contains(r#"id="docs-navigation""#));
+
+    for (route, expected_width) in [
+        ("/getting-started", "reading"),
+        ("/hooks", "reading"),
+        ("/docs", "reading"),
+        ("/docs/button", "reading"),
+        ("/workflows", "wide"),
+        ("/workflow-editor", "wide"),
+        ("/theme-studio", "wide"),
+        ("/recipes", "wide"),
+    ] {
+        let html = render_route(route);
+        assert!(
+            html.contains(r#"id="docs-navigation""#)
+                && html.contains(r#"data-slot="sidebar""#)
+                && html.contains(r#"data-slot="sidebar-group-label""#)
+                && html.contains(r#"id="docs-main""#),
+            "{route} must render inside DocsLayout with grouped sidebar"
+        );
+        assert!(
+            !html.contains(r#"class="story-header""#) && !html.contains(r#"class="story-footer""#),
+            "{route} must not render redundant SiteHeader/SiteFooter"
+        );
+        assert!(
+            html.contains(&format!(r#"data-docs-width="{expected_width}""#)),
+            "{route} expected data-docs-width=\"{expected_width}\""
+        );
+        for group_label in ["Guide", "Studios &#38; Workspaces", "Library"] {
+            assert!(
+                html.contains(group_label),
+                "{route} missing sidebar group label `{group_label}` (snippet: {:?})",
+                html.find("Studios")
+                    .map(|i| &html[i..html.len().min(i + 40)])
+            );
+        }
+    }
+
+    let studio = render_route("/theme-studio");
+    for slot in [
+        r#"data-slot="slider""#,
+        r#"data-slot="tabs""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="select-trigger""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+        r#"data-slot="breadcrumb""#,
+    ] {
+        assert!(studio.contains(slot), "/theme-studio missing {slot}");
+    }
+
+    let workflows = render_route("/workflows");
+    for slot in [
+        r#"data-slot="toolbar""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+        r#"data-testid="wf-active-scope-readout""#,
+    ] {
+        assert!(workflows.contains(slot), "/workflows missing {slot}");
+    }
+
+    let recipes = render_route("/recipes");
+    for slot in [
+        r#"data-slot="toolbar""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+    ] {
+        assert!(recipes.contains(slot), "/recipes missing {slot}");
+    }
+
+    for route in ["/hooks", "/getting-started"] {
+        let html = render_route(route);
+        for slot in [
+            r#"data-slot="reading-trail""#,
+            r#"data-slot="pattern-background""#,
+            r#"data-slot="shape-artwork""#,
+            r#"data-slot="breadcrumb""#,
+        ] {
+            assert!(html.contains(slot), "{route} missing {slot}");
+        }
+    }
+}

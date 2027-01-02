@@ -705,7 +705,7 @@ fn SourceExplorer(source_file: String, imports_line: String) -> Element {
 }
 
 #[component]
-fn DocsIntroArtwork(
+pub(crate) fn DocsIntroArtwork(
     seed: String,
     #[props(default = ShapeArtworkTone::Pink)] tone: ShapeArtworkTone,
 ) -> Element {

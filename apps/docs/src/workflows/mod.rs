@@ -10,17 +10,22 @@ mod resources;
 mod watchlist;
 
 use crate::{
-    brand::{SiteFooter, SiteHeader},
     examples::workflow_custom_theme,
+    pages::component::DocsIntroArtwork,
+    route::{Route, route_slot},
 };
 use ariadyne_ui::{
     Slot,
     motion::BROWSER,
     theme::{Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeMode, ThemeScope, use_theme},
     ui::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Dialog, DialogClose,
-        DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-        SurfaceStyle, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant,
+        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonGroup, ButtonGroupItem,
+        ButtonSize, ButtonVariant, Card, CardSize, CardVariant, Dialog, DialogClose, DialogContent,
+        DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, Display,
+        IconSize, PatternBackground, PatternBackgroundVariant, ShapeArtworkTone, SurfaceStyle,
+        Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant, Toolbar, ToolbarGroup,
+        ToolbarSeparator, ToolbarToggle, icons,
     },
 };
 use dioxus::prelude::*;
@@ -41,6 +46,35 @@ enum WorkflowThemeChoice {
 }
 
 impl WorkflowThemeChoice {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Paper => "paper",
+            Self::Tide => "tide",
+            Self::Grove => "grove",
+            Self::Clay => "clay",
+            Self::Orchid => "orchid",
+            Self::Graphite => "graphite",
+            Self::RosePine => "rose-pine",
+            Self::RosePineMoon => "rose-pine-moon",
+            Self::AtelierCustom => "atelier-custom",
+        }
+    }
+
+    fn from_str(raw: &str) -> Option<Self> {
+        match raw {
+            "paper" => Some(Self::Paper),
+            "tide" => Some(Self::Tide),
+            "grove" => Some(Self::Grove),
+            "clay" => Some(Self::Clay),
+            "orchid" => Some(Self::Orchid),
+            "graphite" => Some(Self::Graphite),
+            "rose-pine" => Some(Self::RosePine),
+            "rose-pine-moon" => Some(Self::RosePineMoon),
+            "atelier-custom" => Some(Self::AtelierCustom),
+            _ => None,
+        }
+    }
+
     fn theme_id(self) -> Option<&'static str> {
         match self {
             Self::Paper => Some("paper"),
@@ -84,200 +118,158 @@ pub(crate) fn Workflows() -> Element {
     let scope_surface = use_memo(move || scope_cut().then(|| SurfaceStyle::cut_diagonal(8.0)));
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "workflows-main", class: "wf-page",
-                header { class: "wf-hero",
-                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "8 interactive workflows" }
-                    h1 { class: "wf-title", "Reference workflows" }
-                    p { class: "wf-subtitle",
-                        "Try eight workflows with live theme, density, motion and surface controls. Switch settings while editing to see how drafts and selections persist."
+        div { class: "wf-page",
+            header { class: "docs-intro docs-intro--compact",
+                Breadcrumb {
+                    BreadcrumbList {
+                        BreadcrumbItem {
+                            BreadcrumbLink {
+                                r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                                "Home"
+                            }
+                        }
+                        BreadcrumbSeparator {}
+                        BreadcrumbItem { BreadcrumbPage { "Workflows" } }
+                    }
+                }
+                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "8 interactive workflows" }
+                Display { "Reference workflows" }
+                p {
+                    "Try eight workflows with live theme, density, motion and surface controls. Switch settings while editing to see how drafts and selections persist."
+                }
+                DocsIntroArtwork { seed: "workflows".to_string(), tone: ShapeArtworkTone::Blue }
+            }
+
+            Card {
+                variant: CardVariant::Panel,
+                size: CardSize::Sm,
+                class: "wf-pres-card",
+                "data-testid": "wf-presentation-bar",
+                aria_label: "Live presentation controls",
+                div { class: "wf-pres-row",
+                    span { class: "wf-pres-label", "Theme" }
+                    ButtonGroup {
+                        class: "wf-pres-theme-group",
+                        aria_label: "Theme",
+                        value: Some(theme_choice().as_str().to_string()),
+                        on_value_change: move |next: Option<String>| {
+                            if let Some(val) = next
+                                && let Some(choice) = WorkflowThemeChoice::from_str(&val)
+                            {
+                                theme_choice.set(choice);
+                            }
+                        },
+                        ButtonGroupItem { value: "paper", "data-testid": "wf-theme-paper", "Paper" }
+                        ButtonGroupItem { value: "tide", "data-testid": "wf-theme-tide", "Tide" }
+                        ButtonGroupItem { value: "grove", "data-testid": "wf-theme-grove", "Grove" }
+                        ButtonGroupItem { value: "clay", "data-testid": "wf-theme-clay", "Clay" }
+                        ButtonGroupItem { value: "orchid", "data-testid": "wf-theme-orchid", "Orchid" }
+                        ButtonGroupItem { value: "graphite", "data-testid": "wf-theme-graphite", "Graphite" }
+                        ButtonGroupItem { value: "rose-pine", "data-testid": "wf-theme-rose-pine", "Rosé Pine" }
+                        ButtonGroupItem { value: "rose-pine-moon", "data-testid": "wf-theme-rose-pine-moon", "Rosé Pine Moon" }
+                        ButtonGroupItem { value: "atelier-custom", "data-testid": "wf-theme-custom", "Atelier (custom)" }
                     }
                 }
 
-                section {
-                    class: "wf-pres-bar",
-                    "data-testid": "wf-presentation-bar",
-                    aria_label: "Live presentation controls",
-                    div { class: "wf-pres-group", role: "group", aria_label: "Theme",
-                        span { class: "wf-pres-label", "Theme" }
-                        Button {
-                            "data-testid": "wf-theme-paper",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Paper { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Paper { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Paper),
-                            "Paper"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-tide",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Tide { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Tide { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Tide),
-                            "Tide"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-grove",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Grove { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Grove { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Grove),
-                            "Grove"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-clay",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Clay { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Clay { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Clay),
-                            "Clay"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-orchid",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Orchid { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Orchid { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Orchid),
-                            "Orchid"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-graphite",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::Graphite { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::Graphite { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::Graphite),
-                            "Graphite"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-rose-pine",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::RosePine { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::RosePine { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::RosePine),
-                            "Rosé Pine"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-rose-pine-moon",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::RosePineMoon { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::RosePineMoon { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::RosePineMoon),
-                            "Rosé Pine Moon"
-                        }
-                        Button {
-                            "data-testid": "wf-theme-custom",
-                            size: ButtonSize::Sm,
-                            variant: if theme_choice() == WorkflowThemeChoice::AtelierCustom { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if theme_choice() == WorkflowThemeChoice::AtelierCustom { "true" } else { "false" },
-                            onclick: move |_| theme_choice.set(WorkflowThemeChoice::AtelierCustom),
-                            "Atelier (custom)"
+                Toolbar {
+                    class: "wf-pres-toolbar",
+                    aria_label: "Mode, density, motion, and surface",
+                    ToolbarGroup { aria_label: "Mode",
+                        ButtonGroup {
+                            aria_label: "Mode",
+                            value: Some(mode_choice().as_str().to_string()),
+                            on_value_change: move |next: Option<String>| {
+                                if let Some(val) = next {
+                                    mode_choice.set(if val == "dark" {
+                                        ThemeMode::Dark
+                                    } else {
+                                        ThemeMode::Light
+                                    });
+                                }
+                            },
+                            ButtonGroupItem { value: "light", "data-testid": "wf-mode-light",
+                                AnimatedIcon { icon: icons::SUN, size: IconSize::Sm }
+                                "Light"
+                            }
+                            ButtonGroupItem { value: "dark", "data-testid": "wf-mode-dark",
+                                AnimatedIcon { icon: icons::MOON, size: IconSize::Sm }
+                                "Dark"
+                            }
                         }
                     }
-
-                    div { class: "wf-pres-group", role: "group", aria_label: "Mode",
-                        span { class: "wf-pres-label", "Mode" }
-                        Button {
-                            "data-testid": "wf-mode-light",
-                            size: ButtonSize::Sm,
-                            variant: if mode_choice() == ThemeMode::Light { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if mode_choice() == ThemeMode::Light { "true" } else { "false" },
-                            onclick: move |_| mode_choice.set(ThemeMode::Light),
-                            "Light"
-                        }
-                        Button {
-                            "data-testid": "wf-mode-dark",
-                            size: ButtonSize::Sm,
-                            variant: if mode_choice() == ThemeMode::Dark { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if mode_choice() == ThemeMode::Dark { "true" } else { "false" },
-                            onclick: move |_| mode_choice.set(ThemeMode::Dark),
-                            "Dark"
+                    ToolbarSeparator {}
+                    ToolbarGroup { aria_label: "Density",
+                        ButtonGroup {
+                            aria_label: "Density",
+                            value: Some(density_choice().as_str().to_string()),
+                            on_value_change: move |next: Option<String>| {
+                                if let Some(val) = next {
+                                    density_choice.set(if val == "compact" {
+                                        Density::Compact
+                                    } else {
+                                        Density::Standard
+                                    });
+                                }
+                            },
+                            ButtonGroupItem { value: "standard", "data-testid": "wf-density-standard", "Standard" }
+                            ButtonGroupItem { value: "compact", "data-testid": "wf-density-compact", "Compact" }
                         }
                     }
-
-                    div { class: "wf-pres-group", role: "group", aria_label: "Density",
-                        span { class: "wf-pres-label", "Density" }
-                        Button {
-                            "data-testid": "wf-density-standard",
-                            size: ButtonSize::Sm,
-                            variant: if density_choice() == Density::Standard { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if density_choice() == Density::Standard { "true" } else { "false" },
-                            onclick: move |_| density_choice.set(Density::Standard),
-                            "Standard"
-                        }
-                        Button {
-                            "data-testid": "wf-density-compact",
-                            size: ButtonSize::Sm,
-                            variant: if density_choice() == Density::Compact { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if density_choice() == Density::Compact { "true" } else { "false" },
-                            onclick: move |_| density_choice.set(Density::Compact),
-                            "Compact"
-                        }
-                    }
-
-                    div { class: "wf-pres-group", role: "group", aria_label: "Motion policy",
-                        span { class: "wf-pres-label", "Motion" }
-                        Button {
-                            "data-testid": "wf-motion-inherit",
-                            size: ButtonSize::Sm,
-                            variant: if motion_choice() == MotionPolicy::Inherit { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if motion_choice() == MotionPolicy::Inherit { "true" } else { "false" },
-                            onclick: move |_| motion_choice.set(MotionPolicy::Inherit),
-                            "Inherit"
-                        }
-                        Button {
-                            "data-testid": "wf-motion-subtle",
-                            size: ButtonSize::Sm,
-                            variant: if motion_choice() == MotionPolicy::Subtle { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if motion_choice() == MotionPolicy::Subtle { "true" } else { "false" },
-                            onclick: move |_| motion_choice.set(MotionPolicy::Subtle),
-                            "Subtle"
-                        }
-                        Button {
-                            "data-testid": "wf-motion-reduced",
-                            size: ButtonSize::Sm,
-                            variant: if motion_choice() == MotionPolicy::Reduced { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                            aria_pressed: if motion_choice() == MotionPolicy::Reduced { "true" } else { "false" },
-                            onclick: move |_| motion_choice.set(MotionPolicy::Reduced),
-                            "Reduced"
+                    ToolbarSeparator {}
+                    ToolbarGroup { aria_label: "Motion policy",
+                        ButtonGroup {
+                            aria_label: "Motion policy",
+                            value: Some(motion_choice().as_str().to_string()),
+                            on_value_change: move |next: Option<String>| {
+                                if let Some(val) = next {
+                                    motion_choice.set(match val.as_str() {
+                                        "subtle" => MotionPolicy::Subtle,
+                                        "reduced" => MotionPolicy::Reduced,
+                                        _ => MotionPolicy::Inherit,
+                                    });
+                                }
+                            },
+                            ButtonGroupItem { value: "inherit", "data-testid": "wf-motion-inherit", "Inherit" }
+                            ButtonGroupItem { value: "subtle", "data-testid": "wf-motion-subtle", "Subtle" }
+                            ButtonGroupItem { value: "reduced", "data-testid": "wf-motion-reduced", "Reduced" }
                         }
                     }
-
-                    div { class: "wf-pres-group", role: "group", aria_label: "Surface treatment",
-                        span { class: "wf-pres-label", "Surface" }
-                        Button {
+                    ToolbarSeparator {}
+                    ToolbarGroup { aria_label: "Surface treatment",
+                        ToolbarToggle {
                             "data-testid": "wf-surface-cut-toggle",
-                            size: ButtonSize::Sm,
-                            variant: if cut_primary() { ButtonVariant::Secondary } else { ButtonVariant::Outline },
-                            aria_pressed: if cut_primary() { "true" } else { "false" },
-                            onclick: move |_| cut_primary.toggle(),
+                            pressed: cut_primary,
+                            on_pressed_change: move |next: bool| cut_primary.set(next),
                             "Cut primary CTA"
                         }
-                        Button {
+                        ToolbarToggle {
                             "data-testid": "wf-surface-scope-cut",
-                            size: ButtonSize::Sm,
-                            variant: if scope_cut() { ButtonVariant::Secondary } else { ButtonVariant::Outline },
-                            aria_pressed: if scope_cut() { "true" } else { "false" },
-                            onclick: move |_| scope_cut.toggle(),
+                            pressed: scope_cut,
+                            on_pressed_change: move |next: bool| scope_cut.set(next),
                             "Scope cut (8px)"
                         }
                     }
                 }
-
-                ThemeScope {
-                    "data-testid": "wf-theme-scope",
-                    class: "wf-scope-stage",
-                    theme: scope_theme,
-                    theme_id: scope_theme_id,
-                    mode: scope_mode,
-                    density: scope_density,
-                    motion: scope_motion,
-                    surface: scope_surface,
-                    extra_themes,
-                    WorkflowWorkspace { active_tab, cut_primary }
-                }
             }
-            SiteFooter { compact: true }
+
+            ThemeScope {
+                "data-testid": "wf-theme-scope",
+                class: "wf-scope-stage",
+                theme: scope_theme,
+                theme_id: scope_theme_id,
+                mode: scope_mode,
+                density: scope_density,
+                motion: scope_motion,
+                surface: scope_surface,
+                extra_themes,
+                PatternBackground {
+                    variant: PatternBackgroundVariant::Dots,
+                    spacing: 24.0,
+                    opacity: 0.12,
+                    class: "docs-stage-pattern",
+                }
+                WorkflowWorkspace { active_tab, cut_primary }
+            }
         }
     }
 }
@@ -318,13 +310,13 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
     let current = active_tab();
 
     rsx! {
-        div { class: "wf-scope-readout", "data-testid": "wf-active-scope-readout", role: "status", aria_live: "polite",
-            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "theme: {active_theme_id}" }
-            Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "variant: {active_variant_id}" }
-            Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "mode: {active_mode}" }
-            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "density: {active_density}" }
-            Badge { variant: BadgeVariant::YellowSoft, size: BadgeSize::Sm, "motion: {active_motion}" }
-            Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "{active_surface}" }
+        Toolbar { class: "wf-scope-header", aria_label: "Active presentation scope",
+            div { class: "wf-scope-readout", "data-testid": "wf-active-scope-readout", role: "status", aria_live: "polite",
+                Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "{active_theme_id}" }
+                span { class: "wf-scope-summary",
+                    "variant: {active_variant_id} · mode: {active_mode} · density: {active_density} · motion: {active_motion} · {active_surface}"
+                }
+            }
             Dialog {
                 DialogTrigger {
                     r#as: move |slot: Slot| rsx! {
@@ -333,6 +325,7 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                             variant: ButtonVariant::Outline,
                             size: ButtonSize::Sm,
                             attributes: slot.attributes,
+                            AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm }
                             {slot.children}
                         }
                     },
@@ -380,41 +373,49 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                 TabsTrigger {
                     "data-testid": "wf-tab-dashboard",
                     value: "dashboard".to_string(),
+                    AnimatedIcon { icon: icons::ACTIVITY, size: IconSize::Sm }
                     "Standard dashboard"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-order",
                     value: "order".to_string(),
+                    AnimatedIcon { icon: icons::SHOPPING_CART, size: IconSize::Sm }
                     "Order"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-login",
                     value: "login".to_string(),
+                    AnimatedIcon { icon: icons::LOG_IN, size: IconSize::Sm }
                     "Login"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-multi-step",
                     value: "multi-step".to_string(),
+                    AnimatedIcon { icon: icons::LIST_CHECKS, size: IconSize::Sm }
                     "Multi-step form"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-watchlist",
                     value: "watchlist".to_string(),
+                    AnimatedIcon { icon: icons::TRENDING_UP, size: IconSize::Sm }
                     "Watchlist (10k)"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-resources",
                     value: "resources",
+                    AnimatedIcon { icon: icons::SERVER, size: IconSize::Sm }
                     "Resources"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-feedback",
                     value: "feedback",
+                    AnimatedIcon { icon: icons::MESSAGE_SQUARE, size: IconSize::Sm }
                     "Feedback"
                 }
                 TabsTrigger {
                     "data-testid": "wf-tab-releases",
                     value: "releases",
+                    AnimatedIcon { icon: icons::ROCKET, size: IconSize::Sm }
                     "Releases"
                 }
             }

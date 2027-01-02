@@ -1,10 +1,10 @@
 //! Getting started guide for Rust & Dioxus consumers.
 
 use crate::{
-    brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
     inventory::{done_count, total_count},
     motion_panel::DocsMotionPanel,
+    pages::component::DocsIntroArtwork,
     route::{Route, route_slot},
     theme::ThemeControl,
 };
@@ -16,8 +16,10 @@ use ariadyne_ui::{
     },
     ui::{
         Alert, AlertBody, AlertDescription, AlertPresentation, AlertTitle, AlertVariant,
-        AnimatedIcon, Badge, BadgeVariant, Button, ButtonVariant, Card, CardSize, CardVariant,
-        IconSize, Separator, Stat, StatVariant, Stats, icons,
+        AnimatedIcon, Badge, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonVariant, Card, CardSize,
+        CardVariant, IconSize, PatternBackground, PatternBackgroundVariant, ReadingTrail,
+        ReadingTrailItem, Separator, ShapeArtworkTone, Stat, StatVariant, Stats, icons,
     },
 };
 use dioxus::prelude::*;
@@ -142,11 +144,55 @@ pub(crate) fn GettingStarted() -> Element {
     let total = total_count();
     let custom_theme = use_hook(custom_preview_theme);
 
+    let toc_items = vec![
+        ReadingTrailItem {
+            id: "prepare-your-project".to_string(),
+            label: rsx! { "01 / Install" },
+            description: None,
+        },
+        ReadingTrailItem {
+            id: "mount-styles".to_string(),
+            label: rsx! { "02 / Styles" },
+            description: None,
+        },
+        ReadingTrailItem {
+            id: "first-component".to_string(),
+            label: rsx! { "03 / First component" },
+            description: None,
+        },
+        ReadingTrailItem {
+            id: "dark-mode".to_string(),
+            label: rsx! { "04 / Dark mode" },
+            description: None,
+        },
+        ReadingTrailItem {
+            id: "serve-and-build".to_string(),
+            label: rsx! { "05 / Build & deploy" },
+            description: None,
+        },
+        ReadingTrailItem {
+            id: "motion".to_string(),
+            label: rsx! { "06 / Motion" },
+            description: None,
+        },
+    ];
+
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                header {
+        div { class: "docs-page-grid",
+            article { class: "docs-article launch-guide",
+                header { class: "docs-intro",
+                    Breadcrumb {
+                        BreadcrumbList {
+                            BreadcrumbItem {
+                                BreadcrumbLink {
+                                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                                    "Home"
+                                }
+                            }
+                            BreadcrumbSeparator {}
+                            BreadcrumbItem { BreadcrumbPage { "Getting started" } }
+                        }
+                    }
                     Badge { variant: BadgeVariant::PinkSoft, "A small beginning" }
                     ariadyne_ui::ui::Display { "Make something yours." }
                     p {
@@ -170,6 +216,7 @@ pub(crate) fn GettingStarted() -> Element {
                             strong { "0 deps" }
                         }
                     }
+                    DocsIntroArtwork { seed: "getting-started".to_string(), tone: ShapeArtworkTone::Pink }
                 }
                 div { class: "launch-prose",
                     Separator { decorative: true, class: "docs-section-sep" }
@@ -223,23 +270,27 @@ pub(crate) fn GettingStarted() -> Element {
                             code { "attributes::merge" }
                             "."
                         }
-                        Card { variant: CardVariant::Cream, class: "launch-first-preview",
-                            Button {
-                                variant: ButtonVariant::Accent,
-                                onclick: move |_| presses += 1,
-                                if presses() == 0 {
-                                    "A little more alive"
-                                } else {
-                                    "Pressed {presses} times"
+                        div { class: "docs-demo-mat",
+                            PatternBackground { variant: PatternBackgroundVariant::Dots, spacing: 24.0, opacity: 0.12 }
+                            Card { variant: CardVariant::Default, class: "launch-first-preview",
+                                Button {
+                                    variant: ButtonVariant::Accent,
+                                    onclick: move |_| presses += 1,
+                                    AnimatedIcon { icon: icons::SPARKLES, size: IconSize::Sm }
+                                    if presses() == 0 {
+                                        "A little more alive"
+                                    } else {
+                                        "Pressed {presses} times"
+                                    }
                                 }
-                            }
-                            Button {
-                                variant: ButtonVariant::Outline,
-                                r#as: move |slot: Slot| {
-                                    route_slot(Route::Component { name: "button".into() }, slot, None)
-                                },
-                                "Button docs"
-                                AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                Button {
+                                    variant: ButtonVariant::Outline,
+                                    r#as: move |slot: Slot| {
+                                        route_slot(Route::Component { name: "button".into() }, slot, None)
+                                    },
+                                    "Button docs"
+                                    AnimatedIcon { icon: icons::ARROW_UP_RIGHT, size: IconSize::Sm }
+                                }
                             }
                         }
                         CodePanel { label: "src/save_action.rs", code: FIRST_BUTTON }
@@ -362,7 +413,9 @@ pub(crate) fn GettingStarted() -> Element {
                     }
                 }
             }
-            SiteFooter {}
+            aside { class: "docs-contents",
+                ReadingTrail { items: toc_items, offset: 64.0 }
+            }
         }
     }
 }

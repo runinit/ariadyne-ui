@@ -1,14 +1,20 @@
 //! Task-oriented public hooks index with live interactive demos.
 
-use crate::brand::{SiteFooter, SiteHeader};
+use crate::{
+    pages::component::DocsIntroArtwork,
+    route::{Route, route_slot},
+};
 use ariadyne_ui::{
     Slot,
     hooks::{ClipboardStatus, PressHoldState, use_clipboard, use_media_query, use_press_hold},
     ui::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonType, ButtonVariant, Card,
-        CardContent, CardDescription, CardHeader, CardTitle, CardVariant, Display, Progress,
-        ProgressSize, Separator, Stat, StatVariant, Stats, Table, TableBody, TableCell,
-        TableContainer, TableHead, TableHeader, TableRow,
+        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonSize, ButtonType,
+        ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardTitle, CardVariant,
+        CopyButton, Display, IconSize, PatternBackground, PatternBackgroundVariant, Progress,
+        ProgressSize, ReadingTrail, ReadingTrailItem, Separator, ShapeArtworkTone, Stat,
+        StatVariant, Stats, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader,
+        TableRow, icons,
     },
 };
 use dioxus::prelude::*;
@@ -301,11 +307,35 @@ pub(crate) fn Hooks() -> Element {
     let hook_count = total_hooks();
     let group_count = HOOK_GROUPS.len();
 
+    let mut toc_items = vec![ReadingTrailItem {
+        id: "hooks-playground".to_string(),
+        label: rsx! { "Playground" },
+        description: None,
+    }];
+    for group in HOOK_GROUPS {
+        toc_items.push(ReadingTrailItem {
+            id: group.id.to_string(),
+            label: rsx! { "{group.title}" },
+            description: None,
+        });
+    }
+
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                header {
+        div { class: "docs-page-grid",
+            article { class: "docs-article launch-guide",
+                header { class: "docs-intro",
+                    Breadcrumb {
+                        BreadcrumbList {
+                            BreadcrumbItem {
+                                BreadcrumbLink {
+                                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                                    "Home"
+                                }
+                            }
+                            BreadcrumbSeparator {}
+                            BreadcrumbItem { BreadcrumbPage { "Hooks" } }
+                        }
+                    }
                     Badge { variant: BadgeVariant::PinkSoft, "Public hooks reference" }
                     Display { "Reactive primitives for browsers and SSR." }
                     p {
@@ -329,6 +359,7 @@ pub(crate) fn Hooks() -> Element {
                             strong { "Respected" }
                         }
                     }
+                    DocsIntroArtwork { seed: "hooks".to_string(), tone: ShapeArtworkTone::Olive }
                 }
 
                 div { class: "launch-prose",
@@ -338,141 +369,156 @@ pub(crate) fn Hooks() -> Element {
                         p {
                             "Exercise the three foundation utility hooks directly in the browser. Outside wasm32, each hook renders its safe resting state."
                         }
-                        div { class: "wf-stack",
-                            Card { variant: CardVariant::Cream, class: "wf-card",
-                                CardHeader {
-                                    div {
-                                        CardTitle { "use_media_query" }
-                                        CardDescription { "Tracks (max-width: 768px) after hydration and drops its listener when the query changes or unmounts." }
+                        div { class: "docs-demo-mat",
+                            PatternBackground { variant: PatternBackgroundVariant::Dots, spacing: 24.0, opacity: 0.12 }
+                            div { class: "wf-stack",
+                                Card { variant: CardVariant::Default, class: "wf-card",
+                                    CardHeader {
+                                        div {
+                                            div { class: "docs-card-kicker",
+                                                AnimatedIcon { icon: icons::MONITOR, size: IconSize::Sm }
+                                                CardTitle { "use_media_query" }
+                                            }
+                                            CardDescription { "Tracks (max-width: 768px) after hydration and drops its listener when the query changes or unmounts." }
+                                        }
+                                        Badge {
+                                            variant: if narrow_viewport() { BadgeVariant::OliveSoft } else { BadgeVariant::Default },
+                                            size: BadgeSize::Sm,
+                                            if narrow_viewport() { "Matches" } else { "Does not match" }
+                                        }
                                     }
-                                    Badge {
-                                        variant: if narrow_viewport() { BadgeVariant::OliveSoft } else { BadgeVariant::Default },
-                                        size: BadgeSize::Sm,
-                                        if narrow_viewport() { "Matches" } else { "Does not match" }
-                                    }
-                                }
-                                CardContent {
-                                    div { class: "wf-row", role: "status", aria_live: "polite",
-                                        code { "(max-width: 768px)" }
-                                        span { class: "wf-status-line",
-                                            if narrow_viewport() {
-                                                "Viewport is currently 768 px wide or narrower."
-                                            } else {
-                                                "Viewport is currently wider than 768 px (SSR defaults to false)."
+                                    CardContent {
+                                        div { class: "wf-row", role: "status", aria_live: "polite",
+                                            code { "(max-width: 768px)" }
+                                            span { class: "wf-status-line",
+                                                if narrow_viewport() {
+                                                    "Viewport is currently 768 px wide or narrower."
+                                                } else {
+                                                    "Viewport is currently wider than 768 px (SSR defaults to false)."
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Card { variant: CardVariant::Cream, class: "wf-card",
-                                CardHeader {
-                                    div {
-                                        CardTitle { "use_clipboard" }
-                                        CardDescription { "Writes via navigator.clipboard.writeText with a hidden-textarea fallback and auto-resets after 2 000 ms." }
+                                Card { variant: CardVariant::Default, class: "wf-card",
+                                    CardHeader {
+                                        div {
+                                            div { class: "docs-card-kicker",
+                                                AnimatedIcon { icon: icons::CLIPBOARD, size: IconSize::Sm }
+                                                CardTitle { "use_clipboard" }
+                                            }
+                                            CardDescription { "Writes via navigator.clipboard.writeText with a hidden-textarea fallback and auto-resets after 2 000 ms." }
+                                        }
+                                        Badge {
+                                            variant: clipboard_badge_variant(clip_status),
+                                            size: BadgeSize::Sm,
+                                            "{clipboard_status_label(clip_status)}"
+                                        }
                                     }
-                                    Badge {
-                                        variant: clipboard_badge_variant(clip_status),
-                                        size: BadgeSize::Sm,
-                                        "{clipboard_status_label(clip_status)}"
+                                    CardContent { class: "wf-stack",
+                                        code { "{SAMPLE_CLIPBOARD_SNIPPET}" }
+                                        div { class: "wf-row", onmounted: clipboard.mount,
+                                            Button {
+                                                r#type: ButtonType::Button,
+                                                variant: ButtonVariant::Accent,
+                                                size: ButtonSize::Sm,
+                                                onclick: move |_| clipboard.copy.call(SAMPLE_CLIPBOARD_SNIPPET.to_string()),
+                                                AnimatedIcon { icon: icons::COPY, size: IconSize::Sm }
+                                                "Copy snippet"
+                                            }
+                                            CopyButton {
+                                                code: SAMPLE_CLIPBOARD_SNIPPET.to_string(),
+                                                variant: ButtonVariant::Secondary,
+                                                size: ButtonSize::Sm,
+                                            }
+                                            Button {
+                                                r#type: ButtonType::Button,
+                                                variant: ButtonVariant::Outline,
+                                                size: ButtonSize::Sm,
+                                                onclick: move |_| clipboard.reset.call(()),
+                                                "Reset status"
+                                            }
+                                            span { class: "wf-status-line", role: "status", aria_live: "polite",
+                                                "Status: {clipboard_status_label(clip_status)}"
+                                            }
+                                        }
                                     }
                                 }
-                                CardContent { class: "wf-stack",
-                                    code { "{SAMPLE_CLIPBOARD_SNIPPET}" }
-                                    div { class: "wf-row", onmounted: clipboard.mount,
-                                        Button {
-                                            r#type: ButtonType::Button,
-                                            variant: ButtonVariant::Accent,
-                                            size: ButtonSize::Sm,
-                                            onclick: move |_| clipboard.copy.call(SAMPLE_CLIPBOARD_SNIPPET.to_string()),
-                                            "Copy snippet"
-                                        }
-                                        Button {
-                                            r#type: ButtonType::Button,
-                                            variant: ButtonVariant::Outline,
-                                            size: ButtonSize::Sm,
-                                            onclick: move |_| clipboard.reset.call(()),
-                                            "Reset status"
-                                        }
-                                        span { class: "wf-status-line", role: "status", aria_live: "polite",
-                                            "Status: {clipboard_status_label(clip_status)}"
-                                        }
-                                    }
-                                }
-                            }
 
-                            Card { variant: CardVariant::Cream, class: "wf-card",
-                                CardHeader {
-                                    div {
-                                        CardTitle { "use_press_hold" }
-                                        CardDescription { "Hold for 900 ms with pointer, Space, or Enter. Under reduced motion, progress jumps to 100% upon completion." }
+                                Card { variant: CardVariant::Default, class: "wf-card",
+                                    CardHeader {
+                                        div {
+                                            div { class: "docs-card-kicker",
+                                                AnimatedIcon { icon: icons::HAND, size: IconSize::Sm }
+                                                CardTitle { "use_press_hold" }
+                                            }
+                                            CardDescription { "Hold for 900 ms with pointer, Space, or Enter. Under reduced motion, progress jumps to 100% upon completion." }
+                                        }
+                                        Badge {
+                                            variant: hold_badge_variant(hold_state),
+                                            size: BadgeSize::Sm,
+                                            "{hold_state_label(hold_state)}"
+                                        }
                                     }
-                                    Badge {
-                                        variant: hold_badge_variant(hold_state),
-                                        size: BadgeSize::Sm,
-                                        "{hold_state_label(hold_state)}"
-                                    }
-                                }
-                                CardContent { class: "wf-stack",
-                                    Progress {
-                                        value: Some(hold_progress_pct),
-                                        max: 100.0,
-                                        size: ProgressSize::Sm,
-                                        aria_label: "Press and hold confirmation progress",
-                                    }
-                                    div { class: "wf-row",
-                                        Button {
-                                            r#type: ButtonType::Button,
-                                            variant: ButtonVariant::Accent,
-                                            size: ButtonSize::Sm,
-                                            r#as: move |slot: Slot| rsx! {
-                                                button {
-                                                    r#type: "button",
-                                                    onpointerdown: move |_| hold.start.call(()),
-                                                    onpointerup: move |_| hold.cancel.call(()),
-                                                    onpointerleave: move |_| hold.cancel.call(()),
-                                                    onpointercancel: move |_| hold.cancel.call(()),
-                                                    onblur: move |_| hold.cancel.call(()),
-                                                    onkeydown: move |event: KeyboardEvent| {
-                                                        if is_activation_key(&event.key()) {
-                                                            event.prevent_default();
-                                                            hold.start.call(());
-                                                        }
-                                                    },
-                                                    onkeyup: move |event: KeyboardEvent| {
-                                                        if is_activation_key(&event.key()) {
-                                                            hold.cancel.call(());
-                                                        }
-                                                    },
-                                                    ..slot.attributes,
-                                                    {slot.children}
+                                    CardContent { class: "wf-stack",
+                                        Progress {
+                                            value: Some(hold_progress_pct),
+                                            max: 100.0,
+                                            size: ProgressSize::Sm,
+                                            aria_label: "Press and hold confirmation progress",
+                                        }
+                                        div { class: "wf-row",
+                                            div {
+                                                class: "docs-hold-target",
+                                                onpointerdown: move |_| hold.start.call(()),
+                                                onpointerup: move |_| hold.cancel.call(()),
+                                                onpointerleave: move |_| hold.cancel.call(()),
+                                                onpointercancel: move |_| hold.cancel.call(()),
+                                                onfocusout: move |_| hold.cancel.call(()),
+                                                onkeydown: move |event: KeyboardEvent| {
+                                                    if is_activation_key(&event.key()) {
+                                                        event.prevent_default();
+                                                        hold.start.call(());
+                                                    }
+                                                },
+                                                onkeyup: move |event: KeyboardEvent| {
+                                                    if is_activation_key(&event.key()) {
+                                                        hold.cancel.call(());
+                                                    }
+                                                },
+                                                Button {
+                                                    r#type: ButtonType::Button,
+                                                    variant: ButtonVariant::Accent,
+                                                    size: ButtonSize::Sm,
+                                                    AnimatedIcon { icon: icons::HAND, size: IconSize::Sm }
+                                                    "Hold 900 ms to confirm"
                                                 }
-                                            },
-                                            "Hold 900 ms to confirm"
+                                            }
+                                            Button {
+                                                r#type: ButtonType::Button,
+                                                variant: ButtonVariant::Secondary,
+                                                size: ButtonSize::Sm,
+                                                onclick: move |_| {
+                                                    completed_count += 1;
+                                                    last_method.set("Instant confirmation");
+                                                },
+                                                "Confirm without holding"
+                                            }
+                                            Button {
+                                                r#type: ButtonType::Button,
+                                                variant: ButtonVariant::Ghost,
+                                                size: ButtonSize::Sm,
+                                                onclick: move |_| hold.reset.call(()),
+                                                "Reset hold"
+                                            }
                                         }
-                                        Button {
-                                            r#type: ButtonType::Button,
-                                            variant: ButtonVariant::Secondary,
-                                            size: ButtonSize::Sm,
-                                            onclick: move |_| {
-                                                completed_count += 1;
-                                                last_method.set("Instant confirmation");
-                                            },
-                                            "Confirm without holding"
-                                        }
-                                        Button {
-                                            r#type: ButtonType::Button,
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::Sm,
-                                            onclick: move |_| hold.reset.call(()),
-                                            "Reset hold"
-                                        }
-                                    }
-                                    div { class: "wf-status-line", role: "status", aria_live: "polite",
-                                        if hold_state == PressHoldState::Cancelled {
-                                            "Cancelled before 900 ms — hold again or use Confirm without holding."
-                                        } else {
-                                            "State: {hold_state_label(hold_state)} · Progress: {hold_pct_label}% · Completions: {completions} · Last method: {method}"
+                                        div { class: "wf-status-line", role: "status", aria_live: "polite",
+                                            if hold_state == PressHoldState::Cancelled {
+                                                "Cancelled before 900 ms — hold again or use Confirm without holding."
+                                            } else {
+                                                "State: {hold_state_label(hold_state)} · Progress: {hold_pct_label}% · Completions: {completions} · Last method: {method}"
+                                            }
                                         }
                                     }
                                 }
@@ -521,7 +567,9 @@ pub(crate) fn Hooks() -> Element {
                     }
                 }
             }
-            SiteFooter { compact: true }
+            aside { class: "docs-contents",
+                ReadingTrail { items: toc_items, offset: 64.0 }
+            }
         }
     }
 }

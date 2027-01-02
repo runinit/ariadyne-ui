@@ -1,229 +1,651 @@
-/* Opt-in visual workflow editor theme, colors, states, and responsive rules (`@layer cojeev-states`). */
+/* Opt-in Ariadyne Living Graph colors, organic pigment washes, motion, and responsive rules (`@layer cojeev-states`). */
 
-.wf-ed-title {
+.v-workflow__title {
   color: var(--v-text);
 }
 
-.wf-ed-subtitle {
+.v-workflow__subtitle,
+.v-workflow__field-label,
+.v-workflow__empty,
+.v-workflow__shortcuts {
   color: var(--v-text-2);
 }
 
-.wf-ed-controls {
-  border: var(--bw-hair) solid var(--v-border);
-  background: var(--v-paper);
+.v-workflow__palette-emblem[data-node-kind="trigger"] {
+  background: var(--v-pink-soft);
+  color: color-mix(in oklab, var(--v-pink-deep) 68%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-pink-deep) 48%, transparent);
 }
 
-.wf-ed-group-label,
-.wf-ed-field-label {
-  color: var(--v-text-2);
+.v-workflow__palette-emblem[data-node-kind="transform"] {
+  background: var(--v-blue-soft);
+  color: color-mix(in oklab, var(--v-blue-deep) 68%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-blue-deep) 48%, transparent);
 }
 
-.wf-ed-live-status {
+.v-workflow__palette-emblem[data-node-kind="condition"] {
+  background: var(--v-yellow-soft);
+  color: color-mix(in oklab, var(--v-yellow-deep) 56%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-yellow-deep) 50%, transparent);
+}
+
+.v-workflow__palette-emblem[data-node-kind="action"] {
+  background: var(--v-olive-soft);
+  color: color-mix(in oklab, var(--v-olive-deep) 62%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-olive-deep) 48%, transparent);
+}
+
+.v-workflow__palette-emblem[data-node-kind="notify"] {
+  background: var(--v-pink-soft);
+  color: var(--v-brand);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-brand) 42%, transparent);
+}
+
+.v-workflow__status {
   border: var(--bw-hair) solid var(--v-border);
   background: var(--v-beige-2);
   color: var(--v-text-2);
 }
 
-.wf-ed-canvas {
+.v-workflow__canvas {
   border: var(--bw-hair) solid var(--v-border);
   background-color: var(--v-canvas);
-  background-image: radial-gradient(var(--v-border) 1px, transparent 1px);
-  background-size: var(--s-6) var(--s-6);
 }
 
-.wf-ed-canvas:focus-visible {
-  outline: 2px solid var(--v-brand);
+.v-workflow__canvas:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-.wf-ed-edge {
+/* Layered silky pigment splines + midpoint directional arrows */
+.v-workflow__edge-group {
+  --wf-wire: var(--v-edge);
+  --wf-deep: var(--v-border);
+  --wf-halo: color-mix(in oklab, var(--v-edge) 22%, transparent);
+}
+
+.v-workflow__edge-group[data-port-type="trigger-event"] {
+  --wf-wire: var(--v-pink);
+  --wf-deep: var(--v-pink-deep);
+  --wf-halo: color-mix(in oklab, var(--v-pink) 30%, transparent);
+}
+
+.v-workflow__edge-group[data-port-type="data-record"] {
+  --wf-wire: var(--v-blue);
+  --wf-deep: var(--v-blue-deep);
+  --wf-halo: color-mix(in oklab, var(--v-blue) 30%, transparent);
+}
+
+.v-workflow__edge-group[data-port-type="decision-branch"] {
+  --wf-wire: var(--v-yellow);
+  --wf-deep: var(--v-yellow-deep);
+  --wf-halo: color-mix(in oklab, var(--v-yellow) 32%, transparent);
+}
+
+.v-workflow__edge-group[data-port-type="action-result"] {
+  --wf-wire: var(--v-olive);
+  --wf-deep: var(--v-olive-deep);
+  --wf-halo: color-mix(in oklab, var(--v-olive) 30%, transparent);
+}
+
+.v-workflow__edge-halo {
   fill: none;
-  stroke: var(--v-edge);
-  stroke-width: 2;
+  stroke: var(--wf-halo);
+  stroke-width: 11;
   stroke-linecap: round;
-  transition: stroke var(--t-micro) var(--enter);
 }
 
-.wf-ed-edge.is-selected {
-  stroke: var(--v-brand);
-  stroke-width: 3;
+.v-workflow__edge-cord {
+  fill: none;
+  stroke: var(--wf-deep);
+  stroke-width: 4;
+  stroke-linecap: round;
 }
 
-.wf-ed-node {
-  border: var(--bw-hair) solid var(--v-border);
-  background: var(--v-paper);
-  color: var(--v-text);
-  box-shadow: var(--shadow-lift);
+.v-workflow__edge {
+  fill: none;
+  stroke: var(--wf-wire);
+  stroke-width: 2.5;
+  stroke-linecap: round;
   transition:
-    border-color var(--t-micro) var(--enter),
-    box-shadow var(--t-micro) var(--enter);
+    stroke var(--t-micro) var(--enter),
+    stroke-width var(--t-micro) var(--enter);
 }
 
-.wf-ed-node.is-selected {
-  border-width: var(--bw-featured);
-  border-color: var(--sel-edge);
-  background: var(--v-paper);
-  box-shadow: var(--shadow-float);
-  z-index: calc(var(--z-base) + 2);
+.v-workflow__edge.is-selected {
+  stroke: var(--v-brand);
+  stroke-width: 3.5;
 }
 
-.wf-ed-node[data-node-kind="trigger"] .wf-ed-node-header {
-  background: var(--v-blue-soft);
+.v-workflow__edge-group[data-selected="true"] .v-workflow__edge-halo {
+  stroke: color-mix(in oklab, var(--v-brand) 36%, transparent);
+  stroke-width: 14;
 }
 
-.wf-ed-node[data-node-kind="transform"] .wf-ed-node-header {
-  background: var(--v-yellow-soft);
+.v-workflow__edge-flow {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 5 26;
+  opacity: 0.78;
+  animation: v-workflow-pulse 2.2s linear infinite;
 }
 
-.wf-ed-node[data-node-kind="condition"] .wf-ed-node-header {
-  background: var(--v-pink-soft);
+.v-workflow__edge-arrow {
+  fill: none;
+  stroke: color-mix(in oklab, var(--wf-deep) 48%, var(--v-text));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.wf-ed-node[data-node-kind="action"] .wf-ed-node-header {
-  background: var(--v-olive-soft);
+.v-workflow__edge-cap {
+  fill: var(--wf-wire);
+  stroke: var(--v-paper);
+  stroke-width: 1.5;
 }
 
-.wf-ed-node[data-node-kind="notify"] .wf-ed-node-header {
-  background: var(--v-beige);
+@keyframes v-workflow-pulse {
+  from {
+    stroke-dashoffset: 62;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
-.wf-ed-node-header {
-  border-bottom: var(--bw-hair) solid var(--v-border);
+/* Shared Living Graph node palettes */
+.v-node {
+  --wf-pigment: var(--v-pink);
+  --wf-pigment-deep: var(--v-pink-deep);
+  --wf-pigment-soft: var(--v-pink-soft);
+  --wf-rim: var(--v-border);
+  --wf-rim-w: 2.7px;
+  --wf-rim-ink: #26282d;
+  --wf-shade: color-mix(in oklab, var(--v-ink) 11%, transparent);
+  --mfill: var(--v-paper);
+  --mstroke: var(--wf-rim);
+  color: var(--v-text);
   cursor: grab;
+  transition:
+    transform var(--t-micro) var(--enter),
+    filter var(--t-micro) var(--enter),
+    border-color var(--t-micro) var(--enter);
 }
 
-.wf-ed-node-header:active {
+.v-node[data-node-kind="trigger"] {
+  --wf-pigment: var(--v-pink);
+  --wf-pigment-deep: var(--v-pink-deep);
+  --wf-pigment-soft: var(--v-pink-soft);
+}
+
+.v-node[data-node-kind="transform"] {
+  --wf-pigment: var(--v-blue);
+  --wf-pigment-deep: var(--v-blue-deep);
+  --wf-pigment-soft: var(--v-blue-soft);
+}
+
+.v-node[data-node-kind="condition"] {
+  --wf-pigment: var(--v-yellow);
+  --wf-pigment-deep: var(--v-yellow-deep);
+  --wf-pigment-soft: var(--v-yellow-soft);
+}
+
+.v-node[data-node-kind="action"] {
+  --wf-pigment: var(--v-olive);
+  --wf-pigment-deep: var(--v-olive-deep);
+  --wf-pigment-soft: var(--v-olive-soft);
+}
+
+.v-node[data-node-kind="notify"] {
+  --wf-pigment: var(--v-pink);
+  --wf-pigment-deep: var(--v-brand);
+  --wf-pigment-soft: var(--v-pink-soft);
+}
+
+.v-node.is-dragging {
   cursor: grabbing;
+  transform: scale(1.025);
+  z-index: calc(var(--z-base) + 4);
 }
 
-.wf-ed-node-select {
+.v-node:is(:hover, :focus-within, .is-selected, .is-dragging) {
+  --wf-rim: var(--sel-edge);
+  --mstroke: var(--sel-edge);
+}
+
+.v-node.is-selected {
+  z-index: calc(var(--z-base) + 3);
+}
+
+.v-node:focus-visible,
+.v-node.is-merged .v-node__select:focus-visible,
+.v-node.is-atelier .v-node__select:focus-visible,
+.v-node.is-token-node .v-node__select:focus-visible {
+  outline: none;
+}
+
+/* Merged Corner & Atelier bespoke SVG shells (no rectangular border or outline!) */
+.v-node.is-merged,
+.v-node.is-atelier,
+.v-node.is-token-node {
+  background: transparent;
+  border: 0;
+}
+
+.v-node__union-edge {
+  color: var(--wf-rim);
+  filter: drop-shadow(0 5px 7px var(--wf-shade));
+  transition: color var(--t-micro) var(--enter), filter var(--t-micro) var(--enter);
+}
+
+.v-node.is-merged:is(:hover, :focus-within, .is-selected) .v-node__union-edge {
+  filter: drop-shadow(0 8px 12px color-mix(in oklab, var(--wf-pigment) 26%, var(--wf-shade)));
+}
+
+.v-node.is-merged:focus-within {
+  --wf-rim-w: 4.2px;
+}
+
+.v-node.is-merged.is-dragging .v-node__union-edge {
+  filter: drop-shadow(0 14px 20px var(--wf-shade));
+}
+
+.v-node__atelier-stock {
+  filter: drop-shadow(0 5px 5px color-mix(in oklab, var(--v-ink) 8%, transparent));
+  transition: filter var(--t-micro) var(--enter);
+}
+
+.v-node.is-atelier:is(:hover, :focus-within, .is-selected) .v-node__atelier-stock {
+  filter: drop-shadow(0 9px 14px color-mix(in oklab, var(--wf-pigment) 24%, var(--wf-shade)));
+}
+
+.v-node__atelier-echo {
+  fill: var(--wf-pigment);
+  stroke: var(--wf-pigment-deep);
+  stroke-width: 1.25;
+}
+
+.v-node__atelier-face {
+  fill: var(--v-paper);
+  stroke: var(--wf-rim);
+  stroke-width: 1.15;
+}
+
+.v-node__atelier-wash {
+  opacity: 0.62;
+  stroke: var(--wf-pigment);
+  stroke-opacity: 0.36;
+  stroke-width: 0.75;
+}
+
+.v-node__wax-seal {
+  filter: drop-shadow(0 2px 2px color-mix(in oklab, var(--v-ink) 16%, transparent));
+}
+
+/* Medallion & Token-off capsule cards */
+.v-node.is-medallion {
+  border: var(--bw-hair) solid var(--wf-rim);
+  background: var(--v-paper);
+  filter: drop-shadow(0 6px 12px var(--wf-shade));
+}
+
+.v-node.is-medallion[data-surface-cut="true"] {
+  --v-surface-bg: var(--v-paper);
+  --v-surface-edge: var(--wf-rim);
+  background: transparent;
+  border-color: transparent;
+}
+
+.v-node.is-medallion.is-selected:not([data-surface-cut="true"]) {
+  border-color: var(--sel-edge);
+  filter: drop-shadow(0 10px 20px color-mix(in oklab, var(--wf-pigment) 34%, transparent));
+}
+
+.v-node.is-medallion[data-morph="none"]:not([data-surface-cut="true"]).is-selected {
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
+}
+
+.v-node__medallion {
+  filter: drop-shadow(1px 4px 4px color-mix(in oklab, var(--v-ink) 18%, transparent));
+}
+
+/* Direction A: Sculpted Shape Token + Floating Caption */
+.v-node__token-echo {
+  transform-origin: 50px 50px;
+  transform: translate(4px, 6px) scale(1.05);
+  fill: none;
+  stroke: var(--wf-pigment-deep);
+  stroke-width: 1.15;
+  opacity: 0.72;
+  transition: transform 0.35s var(--enter), stroke var(--t-micro) var(--enter), opacity var(--t-micro) var(--enter);
+}
+
+.v-node.is-token-node:is(:hover, :focus-within, .is-selected) .v-node__token-echo {
+  opacity: 1;
+  stroke: var(--sel-edge);
+  animation: v-workflow-float 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes v-workflow-float {
+  from {
+    transform: translate(4px, 5px) scale(1.08);
+  }
+  to {
+    transform: translate(4px, 5px) scale(1.16);
+  }
+}
+
+.v-node__token-sculpture {
+  filter: drop-shadow(0 6px 5px color-mix(in oklab, var(--v-ink) 18%, transparent));
+}
+
+.v-node__caption {
+  --v-surface-bg: var(--v-paper);
+  --v-surface-edge: var(--wf-rim);
+  background: var(--v-paper);
+  border: var(--bw-hair) solid var(--wf-rim);
+  box-shadow: 0 3px 0 color-mix(in oklab, var(--v-border) 32%, transparent), 0 8px 16px color-mix(in oklab, var(--v-ink) 8%, transparent);
+}
+
+.v-node__caption[data-surface-cut="true"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 5px 8px var(--wf-shade));
+}
+
+.v-node__caption::before {
+  background: color-mix(in oklab, var(--wf-rim) 70%, transparent);
+}
+
+.v-node__caption-chip {
+  --wf-chip-bg: var(--v-beige-2);
+  --wf-chip-stroke: transparent;
+  background: var(--wf-chip-bg);
+  color: var(--v-text);
+  box-shadow: inset 0 0 0 1px var(--wf-chip-stroke);
+  transition: opacity var(--t-micro) var(--enter), box-shadow var(--t-micro) var(--enter);
+}
+
+.v-node__caption-chip[data-port-type="trigger-event"] {
+  --wf-chip-bg: var(--v-pink-soft);
+}
+.v-node__caption-chip[data-port-type="data-record"] {
+  --wf-chip-bg: var(--v-blue-soft);
+}
+.v-node__caption-chip[data-port-type="decision-branch"] {
+  --wf-chip-bg: var(--v-yellow-soft);
+}
+.v-node__caption-chip[data-port-type="action-result"] {
+  --wf-chip-bg: var(--v-olive-soft);
+}
+
+.v-node__caption-chip:hover,
+.v-node__caption-chip.is-pending,
+.v-node__caption-chip.is-compatible {
+  --wf-chip-stroke: var(--sel-edge);
+}
+
+.v-node__caption-chip.is-incompatible {
+  opacity: 0.34;
+}
+
+/* Crisp dark ink inside light pastel ceramic enamel in BOTH Light and Dark Paper modes */
+.v-node__token-icon {
+  color: #26282d;
+}
+
+.v-node__inline-badge {
+  background: var(--wf-pigment-soft);
+  color: color-mix(in oklab, var(--wf-pigment-deep) 68%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--wf-pigment-deep) 48%, transparent);
+}
+
+.v-node__select {
   background: transparent;
   color: var(--v-text);
   cursor: inherit;
 }
 
-.wf-ed-node-select:focus-visible {
-  outline: 2px solid var(--v-brand);
+.v-node.is-medallion .v-node__select:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
-.wf-ed-node-kind {
+.v-node__index {
+  color: var(--v-brand);
+}
+
+.v-node__kind {
   color: var(--v-text-2);
 }
 
-.wf-ed-node-label {
+.v-node__label {
   color: var(--v-text);
 }
 
-.wf-ed-port {
+.v-workflow__palette-shape,
+.v-node__port-shape {
+  --c: currentColor;
+}
+
+/* Magnetic ports */
+.v-node__port {
+  --wf-port-fill: var(--v-paper);
+  --wf-port-soft: var(--v-beige-2);
+  --wf-port-stroke: var(--v-edge);
+  --mstroke: transparent;
   background: transparent;
-  color: var(--v-text-2);
-  cursor: pointer;
-}
-
-.wf-ed-port:hover {
-  background: var(--v-beige-2);
   color: var(--v-text);
+  cursor: pointer;
+  transition:
+    opacity var(--t-micro) var(--enter),
+    background-color var(--t-micro) var(--enter),
+    transform var(--t-micro) var(--enter);
 }
 
-.wf-ed-port.is-pending {
+.v-node__port[data-port-type="trigger-event"] {
+  --wf-port-fill: var(--v-pink);
+  --wf-port-soft: var(--v-pink-soft);
+  --wf-port-stroke: var(--v-pink-deep);
+}
+
+.v-node__port[data-port-type="data-record"] {
+  --wf-port-fill: var(--v-blue);
+  --wf-port-soft: var(--v-blue-soft);
+  --wf-port-stroke: var(--v-blue-deep);
+}
+
+.v-node__port[data-port-type="decision-branch"] {
+  --wf-port-fill: var(--v-yellow);
+  --wf-port-soft: var(--v-yellow-soft);
+  --wf-port-stroke: var(--v-yellow-deep);
+}
+
+.v-node__port[data-port-type="action-result"] {
+  --wf-port-fill: var(--v-olive);
+  --wf-port-soft: var(--v-olive-soft);
+  --wf-port-stroke: var(--v-olive-deep);
+}
+
+.v-node__port:not(.is-orbit):hover {
+  --mstroke: var(--wf-port-stroke);
+  background: var(--wf-port-soft);
+}
+
+.v-node__port.is-pending:not(.is-orbit) {
+  --mstroke: var(--sel-edge);
   background: var(--sel-bg);
   color: var(--sel-ink);
 }
 
-.wf-ed-port:focus-visible {
-  outline: 2px solid var(--v-brand);
+.v-node__port.is-compatible:not(.is-orbit) {
+  --mstroke: var(--wf-port-stroke);
+  background: var(--wf-port-soft);
+  box-shadow: inset 0 0 0 1.5px var(--wf-port-stroke);
+}
+
+.v-node__port.is-compatible .v-node__port-socket {
+  transform: translateY(-50%) scale(1.24);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--wf-port-fill) 42%, transparent);
+  animation: v-workflow-magnet 1.35s ease-in-out infinite alternate;
+}
+
+.v-node__port.is-orbit.is-compatible .v-node__port-socket {
+  transform: scale(1.28);
+}
+
+.v-node__port.is-incompatible {
+  opacity: 0.32;
+}
+
+.v-node__port:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
-.wf-ed-port-dot {
-  border: var(--bw-featured) solid var(--v-edge);
-  background: var(--v-paper);
+.v-node__port-socket {
+  border: 2.5px solid var(--wf-port-stroke);
+  background: var(--wf-port-fill);
+  color: #26282d;
+  box-shadow: 0 0 0 2px var(--v-paper);
+  transition: transform var(--t-micro) var(--enter), box-shadow var(--t-micro) var(--enter);
 }
 
-.wf-ed-port[data-port-type="trigger-event"] .wf-ed-port-dot {
-  border-color: var(--v-blue-deep);
-  background: var(--v-blue-soft);
+.v-node__port-socket.is-orbit {
+  border-color: var(--wf-rim-ink);
+  box-shadow: 0 0 0 2px var(--v-paper);
 }
 
-.wf-ed-port[data-port-type="data-record"] .wf-ed-port-dot {
-  border-color: var(--v-yellow-deep);
-  background: var(--v-yellow-soft);
+@keyframes v-workflow-magnet {
+  from {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--wf-port-fill) 32%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--wf-port-fill) 52%, transparent);
+  }
 }
 
-.wf-ed-port[data-port-type="decision-branch"] .wf-ed-port-dot {
-  border-color: var(--v-pink-deep);
-  background: var(--v-pink-soft);
-}
-
-.wf-ed-port[data-port-type="action-result"] .wf-ed-port-dot {
-  border-color: var(--v-olive-deep);
-  background: var(--v-olive-soft);
-}
-
-.wf-ed-node-meta {
-  border-top: var(--bw-hair) solid var(--v-border);
+.v-node__meta {
   color: var(--v-text-3);
 }
 
-.wf-ed-select {
+.v-workflow__panel {
   border: var(--bw-hair) solid var(--v-border);
-  background: var(--v-paper);
-  color: var(--v-text);
 }
 
-.wf-ed-select:focus-visible {
-  outline: 2px solid var(--v-brand);
-  outline-offset: 2px;
+.v-workflow__edge-dot[data-port-type="trigger-event"] {
+  background: var(--v-pink-deep);
+}
+.v-workflow__edge-dot[data-port-type="data-record"] {
+  background: var(--v-blue-deep);
+}
+.v-workflow__edge-dot[data-port-type="decision-branch"] {
+  background: var(--v-yellow-deep);
+}
+.v-workflow__edge-dot[data-port-type="action-result"] {
+  background: var(--v-olive-deep);
 }
 
-.wf-ed-edge-btn {
-  border: var(--bw-hair) solid var(--v-border);
-  background: var(--v-paper);
-  color: var(--v-text);
-  cursor: pointer;
-}
-
-.wf-ed-edge-btn:hover {
+.v-workflow__snapshot-preview-trigger {
   background: var(--v-beige-2);
+  color: var(--v-text);
 }
 
-.wf-ed-edge-btn.is-selected {
-  border-color: var(--sel-edge);
-  background: var(--sel-bg);
-  color: var(--sel-ink);
+.v-workflow__snapshot-preview-trigger:hover {
+  background: var(--v-beige);
 }
 
-.wf-ed-edge-btn:focus-visible {
-  outline: 2px solid var(--v-brand);
+.v-workflow__snapshot-preview-trigger:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-.wf-ed-empty,
-.wf-ed-shortcuts {
-  color: var(--v-text-2);
+/* Dark Paper pigment rim & ceramic enamel glow */
+:root[data-mode="dark"] .v-node {
+  --wf-rim: color-mix(in oklab, var(--v-border) 72%, var(--v-text-2));
+  --wf-shade: color-mix(in oklab, var(--ink-fixed) 52%, transparent);
 }
 
-@media (max-width: 960px) {
-  .wf-ed-workspace {
+:root[data-mode="dark"] .v-node__inlay,
+:root[data-mode="dark"] .v-node__medallion,
+:root[data-mode="dark"] .v-node__wax-seal,
+:root[data-mode="dark"] .v-node__token-sculpture {
+  filter: drop-shadow(0 2px 8px color-mix(in oklab, var(--wf-pigment) 34%, transparent));
+}
+
+:root[data-mode="dark"] .v-workflow__edge-cap {
+  stroke: var(--v-canvas);
+}
+
+:root[data-mode="dark"] .v-node__atelier-wash {
+  opacity: 0.45;
+  stroke-opacity: 0.28;
+}
+
+/* Quiet / reduced motion / hidden tab pauses */
+.v-workflow__canvas[data-motion-quiet="true"] .v-workflow__edge-flow,
+[data-motion="off"] .v-workflow__edge-flow,
+[data-flow="off"] .v-workflow__edge-flow,
+:root.-doc-hidden .v-workflow__edge-flow,
+.v-workflow__canvas[data-motion-quiet="true"] .v-node__token-echo,
+[data-motion="off"] .v-node__token-echo,
+[data-flow="off"] .v-node__token-echo,
+.v-workflow__canvas[data-motion-quiet="true"] .v-node__port-socket,
+[data-motion="off"] .v-node__port-socket,
+[data-flow="off"] .v-node__port-socket {
+  animation: none;
+}
+
+.v-workflow__canvas[data-motion-quiet="true"] .v-workflow__edge-flow,
+[data-motion="off"] .v-workflow__edge-flow,
+[data-flow="off"] .v-workflow__edge-flow,
+:root.-doc-hidden .v-workflow__edge-flow {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-workflow__edge,
+  .v-node,
+  .v-node__union-edge,
+  .v-node__atelier-stock,
+  .v-node__token-echo,
+  .v-node__port,
+  .v-node__port-socket,
+  .v-node__caption-chip {
+    transition: none;
+  }
+
+  .v-workflow__edge-flow,
+  .v-node__token-echo,
+  .v-node__port-socket {
+    animation: none;
+  }
+
+  .v-workflow__edge-flow {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .v-workflow__workspace {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .wf-ed-controls {
-    padding: var(--s-3);
+  .v-workflow__toolbar {
+    padding: var(--s-2);
   }
 }
 
 @media (pointer: coarse) {
-  .wf-ed-node-header {
+  .v-node__header {
     min-height: var(--hit-min);
-    height: auto;
   }
 
-  .wf-ed-node-select,
-  .wf-ed-port,
-  .wf-ed-edge-btn,
-  .wf-ed-select {
+  .v-node__select,
+  .v-node__port:not(.is-orbit) {
     min-height: var(--hit-min);
   }
 }

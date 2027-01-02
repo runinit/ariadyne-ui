@@ -10,16 +10,20 @@ mod login;
 mod sidenav;
 
 use crate::{
-    brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
+    pages::component::DocsIntroArtwork,
+    route::{Route, route_slot},
 };
 use ariadyne_ui::{
+    Slot,
     theme::{Density, ThemeMode, ThemeScope, use_theme},
     ui::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonGroup, ButtonGroupItem, ButtonSize,
-        ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardSize, CardTitle,
-        CardVariant, Container, ContainerSize, Icon, IconSize, Inline, LayoutAlign, LayoutJustify,
-        Separator, Space, Stack, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant, icons,
+        AnimatedIcon, Badge, BadgeSize, BadgeVariant, Breadcrumb, BreadcrumbItem, BreadcrumbLink,
+        BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, ButtonGroup, ButtonGroupItem, Card,
+        CardContent, CardDescription, CardHeader, CardSize, CardTitle, CardVariant, Display,
+        IconSize, Inline, LayoutAlign, LayoutJustify, PatternBackground, PatternBackgroundVariant,
+        Separator, ShapeArtworkTone, Space, Stack, Tabs, TabsContent, TabsList, TabsTrigger,
+        TabsVariant, Toolbar, ToolbarGroup, ToolbarSeparator, icons,
     },
 };
 use dioxus::prelude::*;
@@ -98,169 +102,188 @@ pub(crate) fn Recipes() -> Element {
     };
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "recipes-main", class: "docs-recipes-page",
-                Container { size: ContainerSize::Wide, padded: true,
-                    Stack { gap: Space::Lg,
-                        header {
-                            Stack { gap: Space::Sm,
-                                Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
-                                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                                        "{total_count} docs-only recipes"
-                                    }
-                                    Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
-                                        "Not in ariadyne_ui::blocks"
-                                    }
-                                }
-                                h1 { style: "margin:0;font-size:var(--fs-display)", "Responsive block recipes" }
-                                p { style: "margin:0;max-width:68ch;color:var(--v-text-2)",
-                                    "Curated, editable RSX recipes composed with Stack, Inline, Grid, and Container alongside core primitives. Copy and adapt them directly into your app; they are docs-only and not compiled into ariadyne_ui::blocks."
+        div { class: "docs-recipes-page",
+            Stack { gap: Space::Lg,
+                header { class: "docs-intro docs-intro--compact",
+                    Breadcrumb {
+                        BreadcrumbList {
+                            BreadcrumbItem {
+                                BreadcrumbLink {
+                                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                                    "Home"
                                 }
                             }
+                            BreadcrumbSeparator {}
+                            BreadcrumbItem { BreadcrumbPage { "Recipes" } }
                         }
+                    }
+                    Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
+                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
+                            "{total_count} docs-only recipes"
+                        }
+                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
+                            "Not in ariadyne_ui::blocks"
+                        }
+                    }
+                    Display { "Responsive block recipes" }
+                    p {
+                        "Curated, editable RSX recipes composed with Stack, Inline, Grid, and Container alongside core primitives. Copy and adapt them directly into your app; they are docs-only and not compiled into ariadyne_ui::blocks."
+                    }
+                    DocsIntroArtwork { seed: "recipes".to_string(), tone: ShapeArtworkTone::Yellow }
+                }
 
-                        Card { size: CardSize::Sm, variant: CardVariant::Cream,
-                            Stack { gap: Space::Md,
-                                Inline {
-                                    justify: Some(LayoutJustify::Between),
-                                    align: Some(LayoutAlign::Center),
-                                    gap: Space::Md,
-                                    wrap: true,
-                                    ButtonGroup {
-                                        aria_label: "Filter recipes by family",
-                                        value: selected_family,
-                                        on_value_change: move |next: Option<String>| {
-                                            if let Some(val) = next {
-                                                selected_family.set(Some(val));
-                                            }
-                                        },
-                                        for (value, label) in FAMILIES {
-                                            ButtonGroupItem { key: "{value}", value: "{value}", "{label}" }
-                                        }
+                Card { size: CardSize::Sm, variant: CardVariant::Panel, class: "docs-recipes-filters",
+                    Stack { gap: Space::Md,
+                        Inline {
+                            justify: Some(LayoutJustify::Between),
+                            align: Some(LayoutAlign::Center),
+                            gap: Space::Md,
+                            wrap: true,
+                            ButtonGroup {
+                                aria_label: "Filter recipes by family",
+                                value: selected_family,
+                                on_value_change: move |next: Option<String>| {
+                                    if let Some(val) = next {
+                                        selected_family.set(Some(val));
                                     }
-                                    Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm,
-                                        "{visible.len()} shown"
-                                    }
+                                },
+                                for (value, label) in FAMILIES {
+                                    ButtonGroupItem { key: "{value}", value: "{value}", "{label}" }
                                 }
-                                Separator { decorative: true }
-                                Inline {
-                                    justify: Some(LayoutJustify::Between),
-                                    align: Some(LayoutAlign::Center),
-                                    gap: Space::Md,
-                                    wrap: true,
-                                    role: "group",
-                                    aria_label: "Live recipe presentation controls",
-                                    Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: true, role: "group", aria_label: "Color mode",
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if mode_choice() == ThemeMode::Light { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if mode_choice() == ThemeMode::Light { "true" } else { "false" },
-                                            onclick: move |_| mode_choice.set(ThemeMode::Light),
-                                            Icon { icon: icons::SUN, size: IconSize::Sm }
-                                            "Light"
+                            }
+                            Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm,
+                                "{visible.len()} shown"
+                            }
+                        }
+                        Separator { decorative: true }
+                        Toolbar {
+                            class: "docs-recipes-toolbar",
+                            aria_label: "Live recipe presentation controls",
+                            ToolbarGroup { aria_label: "Color mode",
+                                ButtonGroup {
+                                    aria_label: "Color mode",
+                                    value: Some(mode_choice().as_str().to_string()),
+                                    on_value_change: move |next: Option<String>| {
+                                        if let Some(val) = next {
+                                            mode_choice.set(if val == "dark" {
+                                                ThemeMode::Dark
+                                            } else {
+                                                ThemeMode::Light
+                                            });
                                         }
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if mode_choice() == ThemeMode::Dark { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if mode_choice() == ThemeMode::Dark { "true" } else { "false" },
-                                            onclick: move |_| mode_choice.set(ThemeMode::Dark),
-                                            Icon { icon: icons::MOON, size: IconSize::Sm }
-                                            "Dark"
-                                        }
+                                    },
+                                    ButtonGroupItem { value: "light",
+                                        AnimatedIcon { icon: icons::SUN, size: IconSize::Sm }
+                                        "Light"
                                     }
-                                    Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: true, role: "group", aria_label: "Layout density",
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if density_choice() == Density::Standard { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if density_choice() == Density::Standard { "true" } else { "false" },
-                                            onclick: move |_| density_choice.set(Density::Standard),
-                                            Icon { icon: icons::LAYOUT_LIST, size: IconSize::Sm }
-                                            "Standard"
-                                        }
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if density_choice() == Density::Compact { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if density_choice() == Density::Compact { "true" } else { "false" },
-                                            onclick: move |_| density_choice.set(Density::Compact),
-                                            "Compact"
-                                        }
-                                    }
-                                    Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: true, role: "group", aria_label: "Preview width",
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if !mobile_viewport() { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if !mobile_viewport() { "true" } else { "false" },
-                                            onclick: move |_| mobile_viewport.set(false),
-                                            Icon { icon: icons::MONITOR, size: IconSize::Sm }
-                                            "Full"
-                                        }
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: if mobile_viewport() { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                            aria_pressed: if mobile_viewport() { "true" } else { "false" },
-                                            onclick: move |_| mobile_viewport.set(true),
-                                            Icon { icon: icons::SMARTPHONE, size: IconSize::Sm }
-                                            "390px"
-                                        }
+                                    ButtonGroupItem { value: "dark",
+                                        AnimatedIcon { icon: icons::MOON, size: IconSize::Sm }
+                                        "Dark"
                                     }
                                 }
                             }
+                            ToolbarSeparator {}
+                            ToolbarGroup { aria_label: "Layout density",
+                                ButtonGroup {
+                                    aria_label: "Layout density",
+                                    value: Some(density_choice().as_str().to_string()),
+                                    on_value_change: move |next: Option<String>| {
+                                        if let Some(val) = next {
+                                            density_choice.set(if val == "compact" {
+                                                Density::Compact
+                                            } else {
+                                                Density::Standard
+                                            });
+                                        }
+                                    },
+                                    ButtonGroupItem { value: "standard",
+                                        AnimatedIcon { icon: icons::LAYOUT_LIST, size: IconSize::Sm }
+                                        "Standard"
+                                    }
+                                    ButtonGroupItem { value: "compact", "Compact" }
+                                }
+                            }
+                            ToolbarSeparator {}
+                            ToolbarGroup { aria_label: "Preview width",
+                                ButtonGroup {
+                                    aria_label: "Preview width",
+                                    value: Some(if mobile_viewport() { "mobile" } else { "full" }.to_string()),
+                                    on_value_change: move |next: Option<String>| {
+                                        if let Some(val) = next {
+                                            mobile_viewport.set(val == "mobile");
+                                        }
+                                    },
+                                    ButtonGroupItem { value: "full",
+                                        AnimatedIcon { icon: icons::MONITOR, size: IconSize::Sm }
+                                        "Full"
+                                    }
+                                    ButtonGroupItem { value: "mobile",
+                                        AnimatedIcon { icon: icons::SMARTPHONE, size: IconSize::Sm }
+                                        "390px"
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
 
-                        ThemeScope {
-                            class: "docs-recipes-stage",
-                            mode: scope_mode,
-                            density: scope_density,
-                            div {
-                                class: "docs-preview-viewport",
-                                "data-viewport": viewport_attr,
-                                style: "{viewport_style}",
-                                Stack { gap: Space::Lg,
-                                    for recipe in visible {
-                                        Card {
-                                            key: "{recipe.id}",
-                                            variant: CardVariant::Panel,
-                                            class: "docs-recipe-card",
-                                            CardHeader {
-                                                Stack { gap: Space::Xs, style: "width:100%",
-                                                    Inline {
-                                                        justify: Some(LayoutJustify::Between),
-                                                        align: Some(LayoutAlign::Center),
-                                                        gap: Space::Sm,
-                                                        wrap: true,
-                                                        CardTitle { "{recipe.title}" }
-                                                        Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm,
-                                                            "{recipe.family}"
-                                                        }
-                                                    }
-                                                    CardDescription { "{recipe.summary}" }
+                ThemeScope {
+                    class: "docs-recipes-stage",
+                    mode: scope_mode,
+                    density: scope_density,
+                    PatternBackground {
+                        variant: PatternBackgroundVariant::Grid,
+                        spacing: 28.0,
+                        opacity: 0.10,
+                        class: "docs-stage-pattern",
+                    }
+                    div {
+                        class: "docs-preview-viewport",
+                        "data-viewport": viewport_attr,
+                        style: "{viewport_style}",
+                        Stack { gap: Space::Lg,
+                            for recipe in visible {
+                                Card {
+                                    key: "{recipe.id}",
+                                    variant: CardVariant::Default,
+                                    class: "docs-recipe-card",
+                                    CardHeader {
+                                        Stack { gap: Space::Xs, style: "width:100%",
+                                            Inline {
+                                                justify: Some(LayoutJustify::Between),
+                                                align: Some(LayoutAlign::Center),
+                                                gap: Space::Sm,
+                                                wrap: true,
+                                                CardTitle { "{recipe.title}" }
+                                                Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm,
+                                                    "{recipe.family}"
                                                 }
                                             }
-                                            CardContent {
-                                                Tabs {
-                                                    default_value: "preview",
-                                                    variant: TabsVariant::Pills,
-                                                    Stack { gap: Space::Md,
-                                                        TabsList { aria_label: "{recipe.title} mode",
-                                                            TabsTrigger { value: "preview",
-                                                                Icon { icon: icons::EYE, size: IconSize::Sm }
-                                                                "Preview"
-                                                            }
-                                                            TabsTrigger { value: "rsx",
-                                                                Icon { icon: icons::CODE, size: IconSize::Sm }
-                                                                "RSX"
-                                                            }
-                                                        }
-                                                        TabsContent { value: "preview",
-                                                            {render_recipe(recipe)}
-                                                        }
-                                                        TabsContent { value: "rsx",
-                                                            CodePanel {
-                                                                label: format!("{}.rs", recipe.id),
-                                                                code: recipe.code.to_string(),
-                                                            }
-                                                        }
+                                            CardDescription { "{recipe.summary}" }
+                                        }
+                                    }
+                                    CardContent {
+                                        Tabs {
+                                            default_value: "preview",
+                                            variant: TabsVariant::Pills,
+                                            Stack { gap: Space::Md,
+                                                TabsList { aria_label: "{recipe.title} mode",
+                                                    TabsTrigger { value: "preview",
+                                                        AnimatedIcon { icon: icons::EYE, size: IconSize::Sm }
+                                                        "Preview"
+                                                    }
+                                                    TabsTrigger { value: "rsx",
+                                                        AnimatedIcon { icon: icons::CODE, size: IconSize::Sm }
+                                                        "RSX"
+                                                    }
+                                                }
+                                                TabsContent { value: "preview",
+                                                    {render_recipe(recipe)}
+                                                }
+                                                TabsContent { value: "rsx",
+                                                    CodePanel {
+                                                        label: format!("{}.rs", recipe.id),
+                                                        code: recipe.code.to_string(),
                                                     }
                                                 }
                                             }
@@ -272,7 +295,6 @@ pub(crate) fn Recipes() -> Element {
                     }
                 }
             }
-            SiteFooter { compact: true }
         }
     }
 }

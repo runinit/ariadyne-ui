@@ -2,8 +2,9 @@
 //! deterministic CSS export, and strict portable JSON round-tripping.
 
 use crate::{
-    brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
+    pages::component::DocsIntroArtwork,
+    route::{Route, route_slot},
 };
 use ariadyne_ui::{
     Controlled, Slot,
@@ -14,15 +15,19 @@ use ariadyne_ui::{
         builtin_themes, export_theme_css, find_theme, paper_theme, resolve_theme, use_theme,
     },
     ui::{
-        Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize,
-        BadgeVariant, BarChart, BarChartVariant, Button, ButtonSize, ButtonType, ButtonVariant,
-        Card, CardContent, CardDescription, CardHeader, CardSize, CardTitle, CardVariant,
-        ChartAppearance, ChartPoint, ChartRole, ChartSeries, ColorContrast, ColorField,
-        ColorSwatch, ColorSwatchPicker, Container, ContainerSize, Dialog, DialogBody, DialogClose,
-        DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPortal, DialogTitle,
-        DialogTrigger, Grid, GridStackBelow, Inline, Input, InputSize, LayoutAlign, LayoutJustify,
-        Separator, Space, Stack, SwatchOption, Table, TableBody, TableCell, TableContainer,
-        TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant,
+        Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, AnimatedIcon, Badge,
+        BadgeSize, BadgeVariant, BarChart, BarChartVariant, Breadcrumb, BreadcrumbItem,
+        BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, ButtonGroup,
+        ButtonGroupItem, ButtonSize, ButtonType, ButtonVariant, Card, CardContent, CardDescription,
+        CardHeader, CardSize, CardTitle, CardVariant, ChartAppearance, ChartPoint, ChartRole,
+        ChartSeries, ColorContrast, ColorField, ColorSwatch, ColorSwatchPicker, CopyButton, Dialog,
+        DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
+        DialogPortal, DialogTitle, DialogTrigger, Display, Grid, GridStackBelow, IconSize, Inline,
+        Input, InputSize, LayoutAlign, LayoutJustify, PatternBackground, PatternBackgroundVariant,
+        Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Separator, ShapeArtworkTone,
+        Slider, SliderOutput, SliderRange, SliderRow, SliderThumbLabel, SliderWrapper, Space,
+        Stack, SwatchOption, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader,
+        TableRow, Tabs, TabsContent, TabsList, TabsTrigger, TabsVariant, Textarea, icons,
     },
 };
 use dioxus::prelude::*;
@@ -388,29 +393,42 @@ pub(crate) fn ThemeStudio() -> Element {
         .to_json()
     });
     let contrast_display = current_contrast.round() as i32;
+    let base_theme_val = (drafts.base_theme_id)();
+    let base_theme_label = BASE_THEME_CHOICES
+        .iter()
+        .find_map(|(id, label)| (*id == base_theme_val.as_str()).then_some(*label))
+        .unwrap_or("Paper");
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                Container { size: ContainerSize::Wide, padded: true,
-                    Stack { gap: Space::Lg,
-                        header {
-                            Stack { gap: Space::Sm,
-                                Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
-                                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                                        "Visual Theme Studio"
-                                    }
-                                    Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
-                                        "Portable JSON v{PORTABLE_THEME_VERSION}"
-                                    }
-                                }
-                                h1 { style: "margin:0;font-size:var(--fs-display)", "Theme Studio" }
-                                p { style: "margin:0;max-width:68ch;color:var(--v-text-2)",
-                                    "Customize built-in palettes, presentation density, motion policy, and surface geometry with live WCAG 2.2 contrast diagnostics, deterministic CSS export, and strict portable JSON import/export."
+        div { class: "docs-studio-page",
+            Stack { gap: Space::Lg,
+                header { class: "docs-intro docs-intro--compact",
+                    Breadcrumb {
+                        BreadcrumbList {
+                            BreadcrumbItem {
+                                BreadcrumbLink {
+                                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
+                                    "Home"
                                 }
                             }
+                            BreadcrumbSeparator {}
+                            BreadcrumbItem { BreadcrumbPage { "Theme Studio" } }
                         }
+                    }
+                    Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
+                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
+                            "Visual Theme Studio"
+                        }
+                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
+                            "Portable JSON v{PORTABLE_THEME_VERSION}"
+                        }
+                    }
+                    Display { "Theme Studio" }
+                    p {
+                        "Customize built-in palettes, presentation density, motion policy, and surface geometry with live WCAG 2.2 contrast diagnostics, deterministic CSS export, and strict portable JSON import/export."
+                    }
+                    DocsIntroArtwork { seed: "theme-studio".to_string(), tone: ShapeArtworkTone::Pink }
+                }
 
                         if let Some(err) = (drafts.edit_error)() {
                             Alert { variant: AlertVariant::Danger,
@@ -423,34 +441,37 @@ pub(crate) fn ThemeStudio() -> Element {
 
                         Grid { columns: Some(2), stack_below: Some(GridStackBelow::Lg), gap: Space::Lg, align: Some(LayoutAlign::Start),
                             // Controls column
-                            Card { variant: CardVariant::Cream, size: CardSize::Sm,
-                                CardHeader {
-                                    CardTitle { "Palette & presentation" }
-                                    CardDescription { "Incomplete hex drafts stay in the field without altering the active theme." }
+                            Card { variant: CardVariant::Panel, size: CardSize::Sm, class: "docs-studio-controls-card",
+                                CardHeader { class: "docs-studio-card-head",
+                                    Stack { gap: Space::Xs, style: "width:100%",
+                                        CardTitle { "Palette & presentation" }
+                                        CardDescription { "Incomplete hex drafts stay in the field without altering the active theme." }
+                                    }
                                 }
                                 CardContent {
                                     Stack { gap: Space::Md,
                                         // Base theme selector
                                         Stack { gap: Space::Xs,
-                                            span { style: "font-weight:var(--fw-medium);font-size:var(--fs-sm)", "Base theme" }
-                                            Inline { gap: Space::Xs, wrap: true, role: "group", aria_label: "Base theme",
-                                                for (id, label) in BASE_THEME_CHOICES {
-                                                    Button {
-                                                        key: "{id}",
-                                                        r#type: ButtonType::Button,
-                                                        size: ButtonSize::Sm,
-                                                        variant: if (drafts.base_theme_id)() == *id { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                        aria_pressed: if (drafts.base_theme_id)() == *id { "true" } else { "false" },
-                                                        onclick: move |_| {
-                                                            let spec = lookup_builtin(id);
-                                                            drafts.base_theme_id.set((*id).to_string());
-                                                            drafts.sync_from_spec(&spec);
-                                                            drafts.active_spec.set(spec);
-                                                            drafts.edit_error.set(None);
-                                                            json_error.set(None);
-                                                            json_notice.set(None);
-                                                        },
-                                                        "{label}"
+                                            label { r#for: "studio-base-theme", class: "docs-studio-label", "Base theme" }
+                                            Select {
+                                                value: Controlled::Value(Some(base_theme_val.clone())),
+                                                on_value_change: move |next: Option<String>| {
+                                                    if let Some(id) = next {
+                                                        let spec = lookup_builtin(&id);
+                                                        drafts.base_theme_id.set(id);
+                                                        drafts.sync_from_spec(&spec);
+                                                        drafts.active_spec.set(spec);
+                                                        drafts.edit_error.set(None);
+                                                        json_error.set(None);
+                                                        json_notice.set(None);
+                                                    }
+                                                },
+                                                SelectTrigger { id: "studio-base-theme", aria_label: "Base theme",
+                                                    SelectValue { placeholder: "Choose theme", "{base_theme_label}" }
+                                                }
+                                                SelectContent {
+                                                    for (id, label) in BASE_THEME_CHOICES {
+                                                        SelectItem { key: "{id}", value: (*id).to_string(), "{label}" }
                                                     }
                                                 }
                                             }
@@ -459,7 +480,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                         // Metadata
                                         Grid { min_item_width: "12rem", gap: Space::Sm,
                                             Stack { gap: Space::Xs,
-                                                label { r#for: "studio-theme-id", style: "font-size:var(--fs-sm)", "Theme ID" }
+                                                label { r#for: "studio-theme-id", class: "docs-studio-label", "Theme ID" }
                                                 Input {
                                                     id: "studio-theme-id",
                                                     size: InputSize::Sm,
@@ -477,7 +498,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                                 }
                                             }
                                             Stack { gap: Space::Xs,
-                                                label { r#for: "studio-theme-name", style: "font-size:var(--fs-sm)", "Display name" }
+                                                label { r#for: "studio-theme-name", class: "docs-studio-label", "Display name" }
                                                 Input {
                                                     id: "studio-theme-name",
                                                     size: InputSize::Sm,
@@ -496,134 +517,129 @@ pub(crate) fn ThemeStudio() -> Element {
                                         Separator { decorative: true }
 
                                         // Mode & contrast
-                                        Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Md, wrap: true,
+                                        Stack { gap: Space::Md,
                                             Stack { gap: Space::Xs,
-                                                span { style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)", "Mode" }
-                                                Inline { gap: Space::Xs, role: "group", aria_label: "Preview mode",
-                                                    Button {
-                                                        r#type: ButtonType::Button,
-                                                        size: ButtonSize::Sm,
-                                                        variant: if current_mode == ThemeMode::Light { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                        aria_pressed: if current_mode == ThemeMode::Light { "true" } else { "false" },
-                                                        onclick: move |_| drafts.mode.set(ThemeMode::Light),
+                                                span { class: "docs-studio-label", "Mode" }
+                                                ButtonGroup {
+                                                    aria_label: "Preview mode",
+                                                    value: Some(current_mode.as_str().to_string()),
+                                                    on_value_change: move |next: Option<String>| {
+                                                        if let Some(val) = next {
+                                                            drafts.mode.set(if val == "dark" {
+                                                                ThemeMode::Dark
+                                                            } else {
+                                                                ThemeMode::Light
+                                                            });
+                                                        }
+                                                    },
+                                                    ButtonGroupItem { value: "light",
+                                                        AnimatedIcon { icon: icons::SUN, size: IconSize::Sm }
                                                         "Light"
                                                     }
-                                                    Button {
-                                                        r#type: ButtonType::Button,
-                                                        size: ButtonSize::Sm,
-                                                        variant: if current_mode == ThemeMode::Dark { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                        aria_pressed: if current_mode == ThemeMode::Dark { "true" } else { "false" },
-                                                        onclick: move |_| drafts.mode.set(ThemeMode::Dark),
+                                                    ButtonGroupItem { value: "dark",
+                                                        AnimatedIcon { icon: icons::MOON, size: IconSize::Sm }
                                                         "Dark"
                                                     }
                                                 }
                                             }
-                                            Stack { gap: Space::Xs,
-                                                label { r#for: "studio-contrast-range", style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)",
-                                                    "Contrast: {contrast_display}"
+                                            SliderWrapper {
+                                                SliderRow {
+                                                    span { class: "docs-studio-label", "Contrast target" }
+                                                    SliderOutput { "{contrast_display}" }
                                                 }
-                                                Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: false,
-                                                    Button {
-                                                        r#type: ButtonType::Button,
-                                                        size: ButtonSize::Sm,
-                                                        variant: ButtonVariant::Outline,
-                                                        aria_label: "Decrease contrast by 5",
-                                                        onclick: move |_| drafts.update_contrast(*drafts.contrast.peek() - 5.0),
-                                                        "-5"
-                                                    }
-                                                    input {
-                                                        r#type: "range",
-                                                        id: "studio-contrast-range",
-                                                        min: "0",
-                                                        max: "100",
-                                                        step: "5",
-                                                        value: "{contrast_display}",
-                                                        aria_label: "Contrast target",
-                                                        oninput: move |event: FormEvent| {
-                                                            if let Ok(parsed) = event.value().parse::<f64>()
-                                                                && parsed.is_finite()
-                                                            {
-                                                                drafts.update_contrast(parsed);
-                                                            }
-                                                        },
-                                                    }
-                                                    Button {
-                                                        r#type: ButtonType::Button,
-                                                        size: ButtonSize::Sm,
-                                                        variant: ButtonVariant::Outline,
-                                                        aria_label: "Increase contrast by 5",
-                                                        onclick: move |_| drafts.update_contrast(*drafts.contrast.peek() + 5.0),
-                                                        "+5"
-                                                    }
+                                                Slider {
+                                                    id: "studio-contrast-range",
+                                                    value: Controlled::Value(vec![current_contrast]),
+                                                    range: SliderRange::new(0.0, 100.0).with_step(5.0),
+                                                    thumb_label: Some(SliderThumbLabel::text("Contrast target")),
+                                                    on_value_change: move |values: Vec<f64>| {
+                                                        if let Some(&first) = values.first()
+                                                            && first.is_finite()
+                                                        {
+                                                            drafts.update_contrast(first);
+                                                        }
+                                                    },
                                                 }
                                             }
                                         }
 
                                         // Density & motion
-                                        Grid { min_item_width: "12rem", gap: Space::Sm,
+                                        Stack { gap: Space::Md,
                                             Stack { gap: Space::Xs,
-                                                span { style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)", "Density" }
-                                                Inline { gap: Space::Xs, wrap: true, role: "group", aria_label: "Density",
-                                                    for d in Density::ALL {
-                                                        Button {
-                                                            key: "{d.as_str()}",
-                                                            r#type: ButtonType::Button,
-                                                            size: ButtonSize::Sm,
-                                                            variant: if current_density == *d { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                            aria_pressed: if current_density == *d { "true" } else { "false" },
-                                                            onclick: move |_| drafts.density.set(*d),
-                                                            "{d.as_str()}"
+                                                span { class: "docs-studio-label", "Density" }
+                                                ButtonGroup {
+                                                    aria_label: "Density",
+                                                    value: Some(current_density.as_str().to_string()),
+                                                    on_value_change: move |next: Option<String>| {
+                                                        if let Some(val) = next
+                                                            && let Some(&found) = Density::ALL.iter().find(|d| d.as_str() == val.as_str())
+                                                        {
+                                                            drafts.density.set(found);
                                                         }
+                                                    },
+                                                    for d in Density::ALL {
+                                                        ButtonGroupItem { key: "{d.as_str()}", value: d.as_str(), "{d.as_str()}" }
                                                     }
                                                 }
                                             }
                                             Stack { gap: Space::Xs,
-                                                span { style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)", "Motion policy" }
-                                                Inline { gap: Space::Xs, wrap: true, role: "group", aria_label: "Motion policy",
-                                                    for m in MotionPolicy::ALL {
-                                                        Button {
-                                                            key: "{m.as_str()}",
-                                                            r#type: ButtonType::Button,
-                                                            size: ButtonSize::Sm,
-                                                            variant: if current_motion == *m { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                            aria_pressed: if current_motion == *m { "true" } else { "false" },
-                                                            onclick: move |_| drafts.motion.set(*m),
-                                                            "{m.as_str()}"
+                                                span { class: "docs-studio-label", "Motion policy" }
+                                                ButtonGroup {
+                                                    aria_label: "Motion policy",
+                                                    value: Some(current_motion.as_str().to_string()),
+                                                    on_value_change: move |next: Option<String>| {
+                                                        if let Some(val) = next
+                                                            && let Some(&found) = MotionPolicy::ALL.iter().find(|m| m.as_str() == val.as_str())
+                                                        {
+                                                            drafts.motion.set(found);
                                                         }
+                                                    },
+                                                    for m in MotionPolicy::ALL {
+                                                        ButtonGroupItem { key: "{m.as_str()}", value: m.as_str(), "{m.as_str()}" }
                                                     }
                                                 }
                                             }
                                         }
 
                                         // Surface radius & treatment
-                                        Grid { min_item_width: "12rem", gap: Space::Sm,
+                                        Stack { gap: Space::Md,
                                             Stack { gap: Space::Xs,
-                                                span { style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)", "Surface radius" }
-                                                Inline { gap: Space::Xs, wrap: true, role: "group", aria_label: "Surface radius",
+                                                span { class: "docs-studio-label", "Surface radius" }
+                                                ButtonGroup {
+                                                    aria_label: "Surface radius",
+                                                    value: current_radius.map(|r| radius_label(Some(r)).to_string()),
+                                                    on_value_change: move |next: Option<String>| {
+                                                        if let Some(val) = next
+                                                            && let Some((choice, _)) = RADIUS_CHOICES.iter().find(|(c, _)| radius_label(Some(*c)) == val.as_str())
+                                                        {
+                                                            drafts.radius.set(Some(*choice));
+                                                        }
+                                                    },
                                                     for (choice, label) in RADIUS_CHOICES {
-                                                        Button {
+                                                        ButtonGroupItem {
                                                             key: "{label}",
-                                                            r#type: ButtonType::Button,
-                                                            size: ButtonSize::Sm,
-                                                            variant: if current_radius == Some(*choice) { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                            aria_pressed: if current_radius == Some(*choice) { "true" } else { "false" },
-                                                            onclick: move |_| drafts.radius.set(Some(*choice)),
+                                                            value: radius_label(Some(*choice)),
                                                             "{label}"
                                                         }
                                                     }
                                                 }
                                             }
                                             Stack { gap: Space::Xs,
-                                                span { style: "font-size:var(--fs-sm);font-weight:var(--fw-medium)", "Surface treatment" }
-                                                Inline { gap: Space::Xs, wrap: true, role: "group", aria_label: "Surface treatment",
+                                                span { class: "docs-studio-label", "Surface treatment" }
+                                                ButtonGroup {
+                                                    aria_label: "Surface treatment",
+                                                    value: current_treatment.map(|t| treatment_label(Some(t)).to_string()),
+                                                    on_value_change: move |next: Option<String>| {
+                                                        if let Some(val) = next
+                                                            && let Some((choice, _)) = TREATMENT_CHOICES.iter().find(|(c, _)| treatment_label(Some(*c)) == val.as_str())
+                                                        {
+                                                            drafts.treatment.set(Some(*choice));
+                                                        }
+                                                    },
                                                     for (choice, label) in TREATMENT_CHOICES {
-                                                        Button {
+                                                        ButtonGroupItem {
                                                             key: "{label}",
-                                                            r#type: ButtonType::Button,
-                                                            size: ButtonSize::Sm,
-                                                            variant: if current_treatment == Some(*choice) { ButtonVariant::Accent } else { ButtonVariant::Outline },
-                                                            aria_pressed: if current_treatment == Some(*choice) { "true" } else { "false" },
-                                                            onclick: move |_| drafts.treatment.set(Some(*choice)),
+                                                            value: treatment_label(Some(*choice)),
                                                             "{label}"
                                                         }
                                                     }
@@ -723,7 +739,13 @@ pub(crate) fn ThemeStudio() -> Element {
                                 mode: scope_mode,
                                 contrast: scope_contrast,
                                 preset: scope_preset,
-                                style: "border-radius:var(--r-lg, 16px);background:var(--v-canvas);color:var(--v-text);border:1px solid var(--v-border);padding:var(--s-4)",
+                                class: "docs-studio-preview-mat",
+                                PatternBackground {
+                                    variant: PatternBackgroundVariant::Dots,
+                                    spacing: 22.0,
+                                    opacity: 0.14,
+                                    class: "docs-stage-pattern",
+                                }
                                 Stack { gap: Space::Md,
                                     Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm, wrap: true,
                                         span { style: "font-weight:var(--fw-semibold)", "Live ThemeScope preview" }
@@ -739,9 +761,11 @@ pub(crate) fn ThemeStudio() -> Element {
                                     }
 
                                     Card { variant: CardVariant::Default, size: CardSize::Sm,
-                                        CardHeader {
-                                            CardTitle { "{current_spec.name}" }
-                                            CardDescription { "Buttons, inputs, badges, charts, and portaled dialogs inherit this scope." }
+                                        CardHeader { class: "docs-studio-card-head",
+                                            Stack { gap: Space::Xs, style: "width:100%",
+                                                CardTitle { "{current_spec.name}" }
+                                                CardDescription { "Buttons, inputs, badges, charts, and portaled dialogs inherit this scope." }
+                                            }
                                         }
                                         CardContent {
                                             Stack { gap: Space::Md,
@@ -834,9 +858,18 @@ pub(crate) fn ThemeStudio() -> Element {
                             value: active_tab,
                             on_value_change: move |next: String| active_tab.set(next),
                             TabsList {
-                                TabsTrigger { value: "diagnostics", "Diagnostics" }
-                                TabsTrigger { value: "css", "Generated CSS" }
-                                TabsTrigger { value: "json", "Portable JSON" }
+                                TabsTrigger { value: "diagnostics",
+                                    AnimatedIcon { icon: icons::ACTIVITY, size: IconSize::Sm }
+                                    "Diagnostics"
+                                }
+                                TabsTrigger { value: "css",
+                                    AnimatedIcon { icon: icons::CODE, size: IconSize::Sm }
+                                    "Generated CSS"
+                                }
+                                TabsTrigger { value: "json",
+                                    AnimatedIcon { icon: icons::CLIPBOARD, size: IconSize::Sm }
+                                    "Portable JSON"
+                                }
                             }
 
                             TabsContent { value: "diagnostics",
@@ -939,9 +972,11 @@ pub(crate) fn ThemeStudio() -> Element {
                                 Stack { gap: Space::Md,
                                     CodePanel { label: "theme.json".to_string(), code: json_export() }
                                     Card { variant: CardVariant::Cream, size: CardSize::Sm,
-                                        CardHeader {
-                                            CardTitle { "Import portable JSON" }
-                                            CardDescription { "Invalid markup, unsupported versions, bad colours, or failing contrast are rejected without changing the active theme or clearing your draft." }
+                                        CardHeader { class: "docs-studio-card-head",
+                                            Stack { gap: Space::Xs, style: "width:100%",
+                                                CardTitle { "Import portable JSON" }
+                                                CardDescription { "Invalid markup, unsupported versions, bad colours, or failing contrast are rejected without changing the active theme or clearing your draft." }
+                                            }
                                         }
                                         CardContent {
                                             Stack { gap: Space::Sm,
@@ -961,14 +996,13 @@ pub(crate) fn ThemeStudio() -> Element {
                                                         }
                                                     }
                                                 }
-                                                textarea {
+                                                Textarea {
                                                     id: "studio-json-input",
-                                                    class: "v-input",
+                                                    class: "docs-studio-json-textarea",
                                                     rows: "12",
-                                                    spellcheck: "false",
+                                                    "spellcheck": "false",
                                                     aria_label: "Portable theme JSON editor",
-                                                    style: "width:100%;min-height:14rem;font-family:var(--font-mono, monospace);padding:var(--s-3);resize:vertical",
-                                                    value: "{json_draft}",
+                                                    value: json_draft,
                                                     oninput: move |event: FormEvent| {
                                                         json_draft.set(event.value());
                                                     },
@@ -1021,6 +1055,12 @@ pub(crate) fn ThemeStudio() -> Element {
                                                         },
                                                         "Load current JSON into editor"
                                                     }
+                                                    CopyButton {
+                                                        code: json_export.clone(),
+                                                        variant: ButtonVariant::Outline,
+                                                        size: ButtonSize::Sm,
+                                                        "Copy JSON"
+                                                    }
                                                 }
                                             }
                                         }
@@ -1029,9 +1069,6 @@ pub(crate) fn ThemeStudio() -> Element {
                             }
                         }
                     }
-                }
-            }
-            SiteFooter { compact: true }
         }
     }
 }

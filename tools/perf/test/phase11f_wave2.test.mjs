@@ -947,7 +947,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       assert.notEqual(xAfterKeys, x0, "ArrowRight did not move node data-x");
       assert.notEqual(yAfterKeys, y0, "Shift+ArrowDown did not move node data-y");
 
-      await page.locator(`[data-testid="wf-ed-node-${moveNode.id}"] .wf-ed-node-header`).scrollIntoViewIfNeeded();
+      await page.locator(`[data-testid="wf-ed-node-${moveNode.id}"] .v-node__header`).scrollIntoViewIfNeeded();
       await waitRafs(page, 2);
       const dragPt = await findSafeNodeDragPoint(page, moveNode.id);
       assert.ok(dragPt, `could not compute safe drag point for node ${moveNode.id}`);
@@ -1073,7 +1073,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       assert.ok(incidentEdgeIds.length >= 1, "expected connected node to have >= 1 incident edge");
 
       const beforeDelete = await readWfMetrics(page);
-      await page.locator(`[data-testid="wf-ed-node-${targetNodeId}"] .wf-ed-node-select`).click();
+      await page.locator(`[data-testid="wf-ed-node-${targetNodeId}"] .v-node__select`).click();
       await page.waitForFunction(
         (id) =>
           document

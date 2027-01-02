@@ -2297,6 +2297,7 @@ impl Live {
         self.corner_fresh.set(false);
         self.body(host, |body| {
             body.bounds = initial.bounds;
+            (body.w, body.h) = (0.0, 0.0);
             self.apply_resize(
                 host,
                 body,
