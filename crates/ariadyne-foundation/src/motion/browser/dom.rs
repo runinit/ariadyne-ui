@@ -1,12 +1,16 @@
 //! Small owned wrappers over listeners, observers and element styles.
 
 use js_sys::Array;
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    rc::Rc,
+};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, convert::FromWasmAbi};
 use web_sys::{
-    AddEventListenerOptions, Document, Element, EventTarget, HtmlElement, IntersectionObserver,
-    IntersectionObserverEntry, IntersectionObserverInit, MediaQueryList, MutationObserver,
-    MutationObserverInit, MutationRecord, PointerEvent, ResizeObserver, ResizeObserverEntry,
-    Window,
+    AddEventListenerOptions, CssStyleDeclaration, Document, Element, EventTarget, HtmlElement,
+    IntersectionObserver, IntersectionObserverEntry, IntersectionObserverInit, MediaQueryList,
+    MutationObserver, MutationObserverInit, MutationRecord, PointerEvent, ResizeObserver,
+    ResizeObserverEntry, Window,
 };
 
 #[doc(hidden)]
@@ -158,6 +162,26 @@ impl Drop for Listener {
     }
 }
 
+/// Returns whether two `class` attribute values contain the same class tokens once `ignored`
+/// names are excluded.
+pub(super) fn same_class_set_except(
+    old: Option<&str>,
+    new: Option<&str>,
+    ignored: &[&str],
+) -> bool {
+    fn classes<'a>(text: Option<&'a str>, ignored: &[&str]) -> Vec<&'a str> {
+        let mut set: Vec<&'a str> = text
+            .unwrap_or_default()
+            .split_ascii_whitespace()
+            .filter(|class| !ignored.contains(class))
+            .collect();
+        set.sort_unstable();
+        set.dedup();
+        set
+    }
+    classes(old, ignored) == classes(new, ignored)
+}
+
 const THEME_ANCESTOR_ATTRS: &[&str] = &[
     "class",
     "data-mode",
@@ -165,10 +189,11 @@ const THEME_ANCESTOR_ATTRS: &[&str] = &[
     "data-palette",
     "data-contrast",
 ];
+const DOC_HIDDEN_IGNORED: &[&str] = &["-doc-hidden"];
 
-type ThemeCallback = std::rc::Rc<dyn Fn()>;
+type ThemeCallback = Rc<dyn Fn()>;
 
-type ThemeAlive = std::rc::Rc<std::cell::Cell<bool>>;
+type ThemeAlive = Rc<Cell<bool>>;
 
 struct ThemeEntry {
     id: u64,
@@ -190,27 +215,147 @@ struct ThemePool {
     _subtree_observer: Option<Mutations>,
     style_observer: Option<Mutations>,
     _event: Option<Listener>,
-    entries: std::rc::Rc<std::cell::RefCell<Vec<ThemeEntry>>>,
+    entries: Rc<RefCell<Vec<ThemeEntry>>>,
+    pending_all: Cell<bool>,
+    pending_ids: RefCell<Vec<u64>>,
+    notify_pending: Cell<bool>,
+    sync_pending: Cell<bool>,
 }
 
 thread_local! {
-    static THEME_POOL: std::cell::RefCell<Option<ThemePool>> = const { std::cell::RefCell::new(None) };
+    static THEME_POOL: RefCell<Option<ThemePool>> = const { RefCell::new(None) };
+    static THEME_NOTIFY_CLOSURE: OnceCell<Closure<dyn FnMut(JsValue)>> = const { OnceCell::new() };
+    static THEME_SYNC_CLOSURE: OnceCell<Closure<dyn FnMut(JsValue)>> = const { OnceCell::new() };
+}
+
+fn schedule_theme_notify() {
+    THEME_NOTIFY_CLOSURE.with(|cell| {
+        let cb = cell.get_or_init(|| Closure::new(|_: JsValue| flush_theme_notify()));
+        let _ = js_sys::Promise::resolve(&JsValue::UNDEFINED).then(cb);
+    });
+}
+
+fn flush_theme_notify() {
+    let callbacks = THEME_POOL.with(|pool| {
+        let Ok(slot) = pool.try_borrow() else {
+            return Vec::new();
+        };
+        let Some(state) = slot.as_ref() else {
+            return Vec::new();
+        };
+        state.notify_pending.set(false);
+        let all = state.pending_all.replace(false);
+        let ids = std::mem::take(&mut *state.pending_ids.borrow_mut());
+        if !all && ids.is_empty() {
+            return Vec::new();
+        }
+        let Ok(list) = state.entries.try_borrow() else {
+            return Vec::new();
+        };
+        list.iter()
+            .filter(|entry| all || ids.contains(&entry.id))
+            .map(|entry| (Rc::clone(&entry.alive), Rc::clone(&entry.callback)))
+            .collect()
+    });
+    dispatch_theme(callbacks);
+}
+
+fn schedule_theme_style_sync() {
+    THEME_SYNC_CLOSURE.with(|cell| {
+        let cb = cell.get_or_init(|| Closure::new(|_: JsValue| flush_theme_style_sync()));
+        let _ = js_sys::Promise::resolve(&JsValue::UNDEFINED).then(cb);
+    });
+}
+
+fn flush_theme_style_sync() {
+    THEME_POOL.with(|pool| {
+        let Ok(slot) = pool.try_borrow() else {
+            return;
+        };
+        let Some(state) = slot.as_ref() else {
+            return;
+        };
+        state.sync_pending.set(false);
+        let Ok(entries) = state.entries.try_borrow() else {
+            return;
+        };
+        if !entries.is_empty() {
+            state.sync_style_targets(&entries);
+        }
+    });
+}
+
+fn enqueue_theme_ids(ids: impl IntoIterator<Item = u64>) {
+    let should_schedule = THEME_POOL.with(|pool| {
+        let Ok(slot) = pool.try_borrow() else {
+            return false;
+        };
+        let Some(state) = slot.as_ref() else {
+            return false;
+        };
+        let mut added = false;
+        if !state.pending_all.get() {
+            let mut pending = state.pending_ids.borrow_mut();
+            for id in ids {
+                if !pending.contains(&id) {
+                    pending.push(id);
+                    added = true;
+                }
+            }
+        }
+        (added || state.pending_all.get()) && !state.notify_pending.replace(true)
+    });
+    if should_schedule {
+        schedule_theme_notify();
+    }
+}
+
+fn enqueue_theme_all() {
+    let should_schedule = THEME_POOL.with(|pool| {
+        let Ok(slot) = pool.try_borrow() else {
+            return false;
+        };
+        let Some(state) = slot.as_ref() else {
+            return false;
+        };
+        state.pending_all.set(true);
+        !state.notify_pending.replace(true)
+    });
+    if should_schedule {
+        schedule_theme_notify();
+    }
 }
 
 impl ThemePool {
     fn new() -> Self {
         let doc_root = root();
-        let entries: std::rc::Rc<std::cell::RefCell<Vec<ThemeEntry>>> = std::rc::Rc::default();
+        let entries: Rc<RefCell<Vec<ThemeEntry>>> = Rc::default();
 
         let subtree_observer = doc_root.as_ref().and_then(|doc_root| {
-            let entries_cb = std::rc::Rc::clone(&entries);
+            let entries_cb = Rc::clone(&entries);
+            let doc_root_cb = doc_root.clone();
             let observer = Mutations::new(move |records| {
                 let mut changed: Vec<Element> = Vec::new();
+                let list = entries_cb.borrow();
                 for record in records {
                     let Some(node) = record.target().and_then(|t| t.dyn_into::<Element>().ok())
                     else {
                         continue;
                     };
+                    let is_doc_root = doc_root_cb.is_same_node(Some(&node));
+                    if is_doc_root
+                        && record.attribute_name().as_deref() == Some("class")
+                        && same_class_set_except(
+                            record.old_value().as_deref(),
+                            node.get_attribute("class").as_deref(),
+                            DOC_HIDDEN_IGNORED,
+                        )
+                    {
+                        continue;
+                    }
+                    if node.child_element_count() == 0 && !list.iter().any(|e| e.host == node) {
+                        continue;
+                    }
                     if !changed.contains(&node) {
                         changed.push(node);
                     }
@@ -218,30 +363,26 @@ impl ThemePool {
                 if changed.is_empty() {
                     return;
                 }
-                let callbacks = {
-                    let list = entries_cb.borrow();
-                    list.iter()
-                        .filter(|entry| {
-                            changed
-                                .iter()
-                                .any(|t| *t == entry.host || t.contains(Some(&entry.host)))
-                        })
-                        .map(|entry| {
-                            (
-                                std::rc::Rc::clone(&entry.alive),
-                                std::rc::Rc::clone(&entry.callback),
-                            )
-                        })
-                        .collect()
-                };
-                dispatch_theme(callbacks);
+                let ids: Vec<u64> = list
+                    .iter()
+                    .filter(|entry| {
+                        changed
+                            .iter()
+                            .any(|t| *t == entry.host || t.contains(Some(&entry.host)))
+                    })
+                    .map(|entry| entry.id)
+                    .collect();
+                drop(list);
+                if !ids.is_empty() {
+                    enqueue_theme_ids(ids);
+                }
             })?;
             observer.subtree_attributes(doc_root, THEME_ANCESTOR_ATTRS);
             Some(observer)
         });
 
         let style_observer = Mutations::new({
-            let entries_cb = std::rc::Rc::clone(&entries);
+            let entries_cb = Rc::clone(&entries);
             let doc_root_cb = doc_root.clone();
             move |records| {
                 let mut root_style_changed = false;
@@ -270,7 +411,7 @@ impl ThemePool {
                 if !root_style_changed && changed_hosts.is_empty() {
                     return;
                 }
-                let callbacks = {
+                let ids: Vec<u64> = {
                     let list = entries_cb.borrow();
                     list.iter()
                         .filter(|entry| {
@@ -281,15 +422,12 @@ impl ThemePool {
                                 });
                             hit_root || changed_hosts.contains(&entry.host)
                         })
-                        .map(|entry| {
-                            (
-                                std::rc::Rc::clone(&entry.alive),
-                                std::rc::Rc::clone(&entry.callback),
-                            )
-                        })
+                        .map(|entry| entry.id)
                         .collect()
                 };
-                dispatch_theme(callbacks);
+                if !ids.is_empty() {
+                    enqueue_theme_ids(ids);
+                }
             }
         });
         if let (Some(observer), Some(doc_root)) = (&style_observer, &doc_root) {
@@ -297,20 +435,8 @@ impl ThemePool {
         }
 
         let event = window().map(|win| {
-            let entries_cb = std::rc::Rc::clone(&entries);
             listen::<web_sys::Event>(&win, "cojeev:appearancechange", move |_| {
-                let callbacks = {
-                    let list = entries_cb.borrow();
-                    list.iter()
-                        .map(|entry| {
-                            (
-                                std::rc::Rc::clone(&entry.alive),
-                                std::rc::Rc::clone(&entry.callback),
-                            )
-                        })
-                        .collect()
-                };
-                dispatch_theme(callbacks);
+                enqueue_theme_all();
             })
         });
 
@@ -320,6 +446,10 @@ impl ThemePool {
             style_observer,
             _event: event,
             entries,
+            pending_all: Cell::new(false),
+            pending_ids: RefCell::new(Vec::new()),
+            notify_pending: Cell::new(false),
+            sync_pending: Cell::new(false),
         }
     }
 
@@ -364,7 +494,8 @@ impl ThemePool {
 /// `cojeev:appearancechange`.
 ///
 /// Shares one document-level observer pool and one window listener across all active subscribers,
-/// tearing them down automatically when the last subscriber drops.
+/// coalescing notifications per microtask tick and tearing down automatically when the last
+/// subscriber drops.
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub struct ThemeObserver {
@@ -376,8 +507,8 @@ pub struct ThemeObserver {
 impl ThemeObserver {
     pub fn new(host: &Element, f: impl Fn() + 'static) -> Self {
         let id = next_watch_id();
-        let alive = std::rc::Rc::new(std::cell::Cell::new(true));
-        let callback: ThemeCallback = std::rc::Rc::new(f);
+        let alive = Rc::new(Cell::new(true));
+        let callback: ThemeCallback = Rc::new(f);
         THEME_POOL.with(|pool| {
             let mut slot = pool.borrow_mut();
             let state = slot.get_or_insert_with(ThemePool::new);
@@ -389,7 +520,7 @@ impl ThemeObserver {
             state.entries.borrow_mut().push(ThemeEntry {
                 id,
                 host: host.clone(),
-                alive: std::rc::Rc::clone(&alive),
+                alive: Rc::clone(&alive),
                 callback,
             });
             if !already_watched {
@@ -407,6 +538,7 @@ impl ThemeObserver {
 impl Drop for ThemeObserver {
     fn drop(&mut self) {
         self.alive.set(false);
+        let mut schedule_sync = false;
         let _ = THEME_POOL.try_with(|pool| {
             let Ok(mut slot) = pool.try_borrow_mut() else {
                 return;
@@ -420,8 +552,8 @@ impl Drop for ThemeObserver {
                 };
                 entries.retain(|entry| entry.id != self.id);
                 let host_still_watched = entries.iter().any(|entry| entry.host == self.host);
-                if !entries.is_empty() && !host_still_watched {
-                    state.sync_style_targets(&entries);
+                if !entries.is_empty() && !host_still_watched && !state.sync_pending.replace(true) {
+                    schedule_sync = true;
                 }
                 entries.is_empty()
             };
@@ -429,6 +561,9 @@ impl Drop for ThemeObserver {
                 *slot = None;
             }
         });
+        if schedule_sync {
+            schedule_theme_style_sync();
+        }
     }
 }
 
@@ -443,9 +578,148 @@ pub fn media(query: &str) -> Option<MediaQueryList> {
 #[allow(missing_docs)]
 pub const REDUCED: &str = "(prefers-reduced-motion: reduce)";
 
+#[derive(Default)]
+struct SharedEventHub {
+    subscribers: Vec<(u64, Rc<dyn Fn()>)>,
+    listener: Option<Listener>,
+}
+
 thread_local! {
     // The query stays live when the OS preference changes.
     static REDUCED_QUERY: Option<MediaQueryList> = media(REDUCED);
+    static REDUCED_HUB: RefCell<SharedEventHub> = const {
+        RefCell::new(SharedEventHub {
+            subscribers: Vec::new(),
+            listener: None,
+        })
+    };
+    static VISIBILITY_CHANGE_HUB: RefCell<SharedEventHub> = const {
+        RefCell::new(SharedEventHub {
+            subscribers: Vec::new(),
+            listener: None,
+        })
+    };
+}
+
+fn sync_doc_hidden() {
+    if let Some(root) = root() {
+        let is_hidden = hidden();
+        let list = root.class_list();
+        if list.contains("-doc-hidden") != is_hidden {
+            let _ = list.toggle_with_force("-doc-hidden", is_hidden);
+        }
+    }
+}
+
+fn notify_hub(hub: &'static std::thread::LocalKey<RefCell<SharedEventHub>>) {
+    let callbacks: Vec<Rc<dyn Fn()>> = hub.with(|state| {
+        state
+            .borrow()
+            .subscribers
+            .iter()
+            .map(|(_, cb)| Rc::clone(cb))
+            .collect()
+    });
+    for cb in callbacks {
+        cb();
+    }
+}
+
+/// Guard returned by [`on_visibility_change`]; removes its subscription when dropped and tears
+/// down the shared document `visibilitychange` listener once empty.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct VisibilityChangeGuard(u64);
+
+impl Drop for VisibilityChangeGuard {
+    fn drop(&mut self) {
+        if self.0 == 0 {
+            return;
+        }
+        let _ = VISIBILITY_CHANGE_HUB.try_with(|hub| {
+            if let Ok(mut hub) = hub.try_borrow_mut() {
+                hub.subscribers.retain(|(id, _)| *id != self.0);
+                if hub.subscribers.is_empty() {
+                    hub.listener.take();
+                }
+            }
+        });
+    }
+}
+
+/// Subscribes `f` to the single shared document `visibilitychange` listener, which also maintains
+/// the `-doc-hidden` class on `<html>`.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn on_visibility_change(f: impl Fn() + 'static) -> VisibilityChangeGuard {
+    let cb: Rc<dyn Fn()> = Rc::new(f);
+    let (id, attached_first) = VISIBILITY_CHANGE_HUB.with(|hub| {
+        let mut hub = hub.borrow_mut();
+        let mut attached_first = false;
+        if hub.listener.is_none() {
+            let Some(doc) = document() else {
+                return (0, false);
+            };
+            hub.listener = Some(listen(
+                &doc,
+                "visibilitychange",
+                move |_: web_sys::Event| {
+                    sync_doc_hidden();
+                    notify_hub(&VISIBILITY_CHANGE_HUB);
+                },
+            ));
+            attached_first = true;
+        }
+        let id = next_watch_id();
+        hub.subscribers.push((id, cb));
+        (id, attached_first)
+    });
+    if attached_first {
+        sync_doc_hidden();
+    }
+    VisibilityChangeGuard(id)
+}
+
+/// Guard returned by [`on_reduced_shared`]; removes its subscription when dropped and tears down
+/// the shared reduced-motion listener once empty.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct ReducedGuard(u64);
+
+impl Drop for ReducedGuard {
+    fn drop(&mut self) {
+        if self.0 == 0 {
+            return;
+        }
+        let _ = REDUCED_HUB.try_with(|hub| {
+            if let Ok(mut hub) = hub.try_borrow_mut() {
+                hub.subscribers.retain(|(id, _)| *id != self.0);
+                if hub.subscribers.is_empty() {
+                    hub.listener.take();
+                }
+            }
+        });
+    }
+}
+
+/// Subscribes `f` to the single shared `(prefers-reduced-motion: reduce)` change listener.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn on_reduced_shared(f: impl Fn() + 'static) -> ReducedGuard {
+    let cb: Rc<dyn Fn()> = Rc::new(f);
+    let id = REDUCED_HUB.with(|hub| {
+        let mut hub = hub.borrow_mut();
+        if hub.listener.is_none() {
+            let Some(listener) = on_reduced(move |_| notify_hub(&REDUCED_HUB)) else {
+                return 0;
+            };
+            hub.listener = Some(listener);
+        }
+        let id = next_watch_id();
+        hub.subscribers.push((id, cb));
+        id
+    });
+    ReducedGuard(id)
 }
 
 #[doc(hidden)]
@@ -564,12 +838,150 @@ impl Drop for Mutations {
     }
 }
 
+type ContentResizeCallback = Rc<RefCell<Box<dyn FnMut(Vec<(f64, f64)>)>>>;
+type BorderResizeCallback = Rc<RefCell<Box<dyn FnMut(Vec<(Element, f64, f64)>)>>>;
+
+struct ResizeSubscriber<F> {
+    id: u64,
+    targets: Vec<Element>,
+    callback: F,
+}
+
+struct ResizePoolEntry<F> {
+    observer: ResizeObserver,
+    _closure: Closure<dyn FnMut(Array)>,
+    subscribers: Rc<RefCell<Vec<ResizeSubscriber<F>>>>,
+}
+
+impl<F> Drop for ResizePoolEntry<F> {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ResizeKind {
+    Content,
+    Border,
+}
+
+thread_local! {
+    static CONTENT_RESIZE_POOL: RefCell<Option<ResizePoolEntry<ContentResizeCallback>>> =
+        const { RefCell::new(None) };
+    static BORDER_RESIZE_POOL: RefCell<Option<ResizePoolEntry<BorderResizeCallback>>> =
+        const { RefCell::new(None) };
+}
+
+fn pool_observe<F: 'static>(
+    pool: &'static std::thread::LocalKey<RefCell<Option<ResizePoolEntry<F>>>>,
+    id: u64,
+    target: &Element,
+) {
+    let observer = pool.with(|slot| {
+        let Ok(slot) = slot.try_borrow() else {
+            return None;
+        };
+        let entry = slot.as_ref()?;
+        let Ok(mut subs) = entry.subscribers.try_borrow_mut() else {
+            return None;
+        };
+        let already_observed = subs
+            .iter()
+            .any(|sub| sub.targets.iter().any(|el| el == target));
+        if let Some(sub) = subs.iter_mut().find(|sub| sub.id == id)
+            && !sub.targets.iter().any(|el| el == target)
+        {
+            sub.targets.push(target.clone());
+        }
+        (!already_observed).then(|| entry.observer.clone())
+    });
+    if let Some(observer) = observer {
+        observer.observe(target);
+    }
+}
+
+fn pool_unobserve<F: 'static>(
+    pool: &'static std::thread::LocalKey<RefCell<Option<ResizePoolEntry<F>>>>,
+    id: u64,
+    target: &Element,
+) {
+    let observer = pool.with(|slot| {
+        let Ok(slot) = slot.try_borrow() else {
+            return None;
+        };
+        let entry = slot.as_ref()?;
+        let Ok(mut subs) = entry.subscribers.try_borrow_mut() else {
+            return None;
+        };
+        if let Some(sub) = subs.iter_mut().find(|sub| sub.id == id) {
+            sub.targets.retain(|el| el != target);
+        }
+        let still_observed = subs
+            .iter()
+            .any(|sub| sub.targets.iter().any(|el| el == target));
+        (!still_observed).then(|| entry.observer.clone())
+    });
+    if let Some(observer) = observer {
+        observer.unobserve(target);
+    }
+}
+
+fn pool_remove<F: 'static>(
+    pool: &'static std::thread::LocalKey<RefCell<Option<ResizePoolEntry<F>>>>,
+    id: u64,
+) {
+    let mut to_unobserve: Option<(ResizeObserver, Vec<Element>)> = None;
+    let _ = pool.try_with(|slot| {
+        let Ok(mut slot) = slot.try_borrow_mut() else {
+            return;
+        };
+        let Some(entry) = slot.as_ref() else {
+            return;
+        };
+        let empty = {
+            let Ok(mut subs) = entry.subscribers.try_borrow_mut() else {
+                return;
+            };
+            let removed_targets = subs
+                .iter()
+                .position(|sub| sub.id == id)
+                .map(|pos| subs.swap_remove(pos).targets)
+                .unwrap_or_default();
+            if !subs.is_empty() && !removed_targets.is_empty() {
+                let unobserve: Vec<Element> = removed_targets
+                    .into_iter()
+                    .filter(|target| {
+                        !subs
+                            .iter()
+                            .any(|sub| sub.targets.iter().any(|el| el == target))
+                    })
+                    .collect();
+                if !unobserve.is_empty() {
+                    to_unobserve = Some((entry.observer.clone(), unobserve));
+                }
+            }
+            subs.is_empty()
+        };
+        if empty {
+            *slot = None;
+        }
+    });
+    if let Some((observer, targets)) = to_unobserve {
+        for target in targets {
+            observer.unobserve(&target);
+        }
+    }
+}
+
 /// Reports size changes of its targets until dropped.
+///
+/// Shares one content-box `ResizeObserver` and one border-box `ResizeObserver` across all active
+/// subscribers, ref-counting targets and tearing down each pooled observer when empty.
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub struct Resizes {
-    observer: ResizeObserver,
-    _closure: Closure<dyn FnMut(Array)>,
+    id: u64,
+    kind: ResizeKind,
 }
 
 fn border_box_size(entry: &ResizeObserverEntry) -> (f64, f64) {
@@ -591,75 +1003,186 @@ fn border_box_size(entry: &ResizeObserverEntry) -> (f64, f64) {
 
 impl Resizes {
     /// `f` gets each target's content width and height.
-    pub fn new(mut f: impl FnMut(Vec<(f64, f64)>) + 'static) -> Option<Self> {
-        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
-            let sizes = entries
-                .iter()
-                .filter_map(|e| e.dyn_into::<web_sys::ResizeObserverEntry>().ok());
-            f(sizes
-                .map(|e| (e.content_rect().width(), e.content_rect().height()))
-                .collect());
+    pub fn new(f: impl FnMut(Vec<(f64, f64)>) + 'static) -> Option<Self> {
+        let id = next_watch_id();
+        let callback: ContentResizeCallback = Rc::new(RefCell::new(Box::new(f)));
+        let ok = CONTENT_RESIZE_POOL.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.is_none() {
+                let subscribers: Rc<RefCell<Vec<ResizeSubscriber<ContentResizeCallback>>>> =
+                    Rc::default();
+                let subs_cb = Rc::clone(&subscribers);
+                let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+                    let parsed: Vec<(Element, f64, f64)> = entries
+                        .iter()
+                        .filter_map(|e| e.dyn_into::<ResizeObserverEntry>().ok())
+                        .map(|e| {
+                            let rect = e.content_rect();
+                            (e.target(), rect.width(), rect.height())
+                        })
+                        .collect();
+                    if parsed.is_empty() {
+                        return;
+                    }
+                    let dispatch: Vec<(ContentResizeCallback, Vec<(f64, f64)>)> = {
+                        let Ok(subs) = subs_cb.try_borrow() else {
+                            return;
+                        };
+                        subs.iter()
+                            .filter_map(|sub| {
+                                let matching: Vec<(f64, f64)> = parsed
+                                    .iter()
+                                    .filter(|(el, _, _)| sub.targets.iter().any(|t| t == el))
+                                    .map(|(_, w, h)| (*w, *h))
+                                    .collect();
+                                (!matching.is_empty()).then(|| (Rc::clone(&sub.callback), matching))
+                            })
+                            .collect()
+                    };
+                    for (cb, sizes) in dispatch {
+                        if let Ok(mut f) = cb.try_borrow_mut() {
+                            f(sizes);
+                        }
+                    }
+                });
+                let Ok(observer) = ResizeObserver::new(closure.as_ref().unchecked_ref()) else {
+                    return false;
+                };
+                *slot = Some(ResizePoolEntry {
+                    observer,
+                    _closure: closure,
+                    subscribers,
+                });
+            }
+            let Some(entry) = slot.as_ref() else {
+                return false;
+            };
+            entry.subscribers.borrow_mut().push(ResizeSubscriber {
+                id,
+                targets: Vec::new(),
+                callback,
+            });
+            true
         });
-        let observer = ResizeObserver::new(closure.as_ref().unchecked_ref()).ok()?;
-        Some(Self {
-            observer,
-            _closure: closure,
+        ok.then_some(Self {
+            id,
+            kind: ResizeKind::Content,
         })
     }
 
     /// `f` gets each target, its untransformed border-box width and its height.
-    pub fn tracked(mut f: impl FnMut(Vec<(Element, f64, f64)>) + 'static) -> Option<Self> {
-        let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
-            let sizes = entries
-                .iter()
-                .filter_map(|e| e.dyn_into::<web_sys::ResizeObserverEntry>().ok())
-                .map(|e| {
-                    let (width, height) = border_box_size(&e);
-                    (e.target(), width, height)
-                })
-                .collect();
-            f(sizes);
+    pub fn tracked(f: impl FnMut(Vec<(Element, f64, f64)>) + 'static) -> Option<Self> {
+        let id = next_watch_id();
+        let callback: BorderResizeCallback = Rc::new(RefCell::new(Box::new(f)));
+        let ok = BORDER_RESIZE_POOL.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.is_none() {
+                let subscribers: Rc<RefCell<Vec<ResizeSubscriber<BorderResizeCallback>>>> =
+                    Rc::default();
+                let subs_cb = Rc::clone(&subscribers);
+                let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+                    let parsed: Vec<(Element, f64, f64)> = entries
+                        .iter()
+                        .filter_map(|e| e.dyn_into::<ResizeObserverEntry>().ok())
+                        .map(|e| {
+                            let (width, height) = border_box_size(&e);
+                            (e.target(), width, height)
+                        })
+                        .collect();
+                    if parsed.is_empty() {
+                        return;
+                    }
+                    type BorderDispatch = Vec<(BorderResizeCallback, Vec<(Element, f64, f64)>)>;
+                    let dispatch: BorderDispatch = {
+                        let Ok(subs) = subs_cb.try_borrow() else {
+                            return;
+                        };
+                        subs.iter()
+                            .filter_map(|sub| {
+                                let matching: Vec<(Element, f64, f64)> = parsed
+                                    .iter()
+                                    .filter(|(el, _, _)| sub.targets.iter().any(|t| t == el))
+                                    .cloned()
+                                    .collect();
+                                (!matching.is_empty()).then(|| (Rc::clone(&sub.callback), matching))
+                            })
+                            .collect()
+                    };
+                    for (cb, sizes) in dispatch {
+                        if let Ok(mut f) = cb.try_borrow_mut() {
+                            f(sizes);
+                        }
+                    }
+                });
+                let Ok(observer) = ResizeObserver::new(closure.as_ref().unchecked_ref()) else {
+                    return false;
+                };
+                *slot = Some(ResizePoolEntry {
+                    observer,
+                    _closure: closure,
+                    subscribers,
+                });
+            }
+            let Some(entry) = slot.as_ref() else {
+                return false;
+            };
+            entry.subscribers.borrow_mut().push(ResizeSubscriber {
+                id,
+                targets: Vec::new(),
+                callback,
+            });
+            true
         });
-        let observer = ResizeObserver::new(closure.as_ref().unchecked_ref()).ok()?;
-        Some(Self {
-            observer,
-            _closure: closure,
+        ok.then_some(Self {
+            id,
+            kind: ResizeKind::Border,
         })
     }
 
     pub fn observe(&self, target: &Element) {
-        self.observer.observe(target);
+        match self.kind {
+            ResizeKind::Content => pool_observe(&CONTENT_RESIZE_POOL, self.id, target),
+            ResizeKind::Border => pool_observe(&BORDER_RESIZE_POOL, self.id, target),
+        }
     }
 
     pub fn unobserve(&self, target: &Element) {
-        self.observer.unobserve(target);
+        match self.kind {
+            ResizeKind::Content => pool_unobserve(&CONTENT_RESIZE_POOL, self.id, target),
+            ResizeKind::Border => pool_unobserve(&BORDER_RESIZE_POOL, self.id, target),
+        }
     }
 }
 
 impl Drop for Resizes {
     fn drop(&mut self) {
-        self.observer.disconnect();
+        match self.kind {
+            ResizeKind::Content => pool_remove(&CONTENT_RESIZE_POOL, self.id),
+            ResizeKind::Border => pool_remove(&BORDER_RESIZE_POOL, self.id),
+        }
     }
 }
 
 /// Reports whether an element is on screen until dropped.
 ///
-/// Shares one `IntersectionObserver` per threshold across all active elements so pages with many
-/// cards or icons do not allocate hundreds of independent browser observers.
+/// Shares one `IntersectionObserver` per `(threshold, root_margin)` across all active elements so
+/// pages with many cards or icons do not allocate hundreds of independent browser observers.
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub struct Visibility {
-    threshold_bits: u64,
+    key: (u64, &'static str),
     id: u64,
     target: Element,
 }
 
-type VisibilityCallback = std::rc::Rc<std::cell::RefCell<Box<dyn FnMut(bool)>>>;
+type VisibilityCallback = Rc<RefCell<Box<dyn FnMut(bool)>>>;
+
+type VisibilityTarget = (u64, Element, VisibilityCallback);
 
 struct VisibilityPoolEntry {
     observer: IntersectionObserver,
     _closure: Closure<dyn FnMut(Array)>,
-    targets: std::rc::Rc<std::cell::RefCell<Vec<(u64, Element, VisibilityCallback)>>>,
+    targets: Rc<RefCell<Vec<VisibilityTarget>>>,
 }
 
 impl Drop for VisibilityPoolEntry {
@@ -669,11 +1192,10 @@ impl Drop for VisibilityPoolEntry {
 }
 
 thread_local! {
-    static NEXT_WATCH_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
-    static VISIBILITY_POOL: std::cell::RefCell<Vec<(u64, VisibilityPoolEntry)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-    static ANCESTOR_POOL: std::cell::RefCell<Vec<(&'static [&'static str], AncestorPoolEntry)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static NEXT_WATCH_ID: Cell<u64> = const { Cell::new(1) };
+    static VISIBILITY_POOL: RefCell<Vec<((u64, &'static str), VisibilityPoolEntry)>> =
+        const { RefCell::new(Vec::new()) };
+    static ANCESTOR_POOL: RefCell<Option<AncestorPool>> = const { RefCell::new(None) };
 }
 
 fn next_watch_id() -> u64 {
@@ -687,21 +1209,27 @@ fn next_watch_id() -> u64 {
 impl Visibility {
     /// `threshold` is the share of the element that must show.
     pub fn new(target: &Element, threshold: f64, f: impl FnMut(bool) + 'static) -> Option<Self> {
-        let threshold_bits = threshold.to_bits();
+        Self::with_margin(target, threshold, "", f)
+    }
+
+    /// Like [`Self::new`], pooling observers by `(threshold, root_margin)`.
+    pub fn with_margin(
+        target: &Element,
+        threshold: f64,
+        root_margin: &'static str,
+        f: impl FnMut(bool) + 'static,
+    ) -> Option<Self> {
+        let key = (threshold.to_bits(), root_margin);
         let id = next_watch_id();
-        let cb: VisibilityCallback = std::rc::Rc::new(std::cell::RefCell::new(Box::new(f)));
+        let cb: VisibilityCallback = Rc::new(RefCell::new(Box::new(f)));
 
         let ok = VISIBILITY_POOL.with(|pool| {
             let mut pool = pool.borrow_mut();
-            let entry = if let Some((_, existing)) =
-                pool.iter_mut().find(|(bits, _)| *bits == threshold_bits)
-            {
+            let entry = if let Some((_, existing)) = pool.iter_mut().find(|(k, _)| *k == key) {
                 existing
             } else {
-                let targets: std::rc::Rc<
-                    std::cell::RefCell<Vec<(u64, Element, VisibilityCallback)>>,
-                > = std::rc::Rc::default();
-                let targets_cb = std::rc::Rc::clone(&targets);
+                let targets: Rc<RefCell<Vec<VisibilityTarget>>> = Rc::default();
+                let targets_cb = Rc::clone(&targets);
                 let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
                     // Keep the latest intersecting state per target element in this batch.
                     let mut updates: Vec<(Element, bool)> = Vec::new();
@@ -725,7 +1253,7 @@ impl Visibility {
                             .flat_map(|(el, intersecting)| {
                                 list.iter()
                                     .filter(move |(_, watched, _)| *watched == el)
-                                    .map(move |(_, _, cb)| (std::rc::Rc::clone(cb), intersecting))
+                                    .map(move |(_, _, cb)| (Rc::clone(cb), intersecting))
                             })
                             .collect()
                     };
@@ -737,6 +1265,9 @@ impl Visibility {
                 });
                 let options = IntersectionObserverInit::new();
                 options.set_threshold(&JsValue::from_f64(threshold));
+                if !root_margin.is_empty() {
+                    options.set_root_margin(root_margin);
+                }
                 let Ok(observer) = IntersectionObserver::new_with_options(
                     closure.as_ref().unchecked_ref(),
                     &options,
@@ -744,7 +1275,7 @@ impl Visibility {
                     return false;
                 };
                 pool.push((
-                    threshold_bits,
+                    key,
                     VisibilityPoolEntry {
                         observer,
                         _closure: closure,
@@ -769,7 +1300,7 @@ impl Visibility {
         });
 
         ok.then(|| Self {
-            threshold_bits,
+            key,
             id,
             target: target.clone(),
         })
@@ -782,15 +1313,14 @@ impl Drop for Visibility {
             let Ok(mut pool) = pool.try_borrow_mut() else {
                 return;
             };
-            let Some(pos) = pool
-                .iter()
-                .position(|(bits, _)| *bits == self.threshold_bits)
-            else {
+            let Some(pos) = pool.iter().position(|(k, _)| *k == self.key) else {
                 return;
             };
             let empty = {
                 let entry = &pool[pos].1;
-                let mut targets = entry.targets.borrow_mut();
+                let Ok(mut targets) = entry.targets.try_borrow_mut() else {
+                    return;
+                };
                 targets.retain(|(id, _, _)| *id != self.id);
                 let still_observed = targets
                     .iter()
@@ -807,16 +1337,25 @@ impl Drop for Visibility {
     }
 }
 
-type AncestorCallback = std::rc::Rc<std::cell::RefCell<Box<dyn FnMut()>>>;
-type AncestorEntry = (u64, Element, Option<Element>, AncestorCallback);
+type AncestorCallback = Rc<RefCell<Box<dyn FnMut()>>>;
 
-struct AncestorPoolEntry {
-    _observer: Mutations,
-    entries: std::rc::Rc<std::cell::RefCell<Vec<AncestorEntry>>>,
+struct AncestorEntry {
+    id: u64,
+    target: Element,
+    associated: Option<Element>,
+    attrs: &'static [&'static str],
+    callback: AncestorCallback,
+}
+
+struct AncestorPool {
+    doc_root: HtmlElement,
+    observer: Mutations,
+    union_attrs: Vec<&'static str>,
+    entries: Rc<RefCell<Vec<AncestorEntry>>>,
 }
 
 /// Watches a set of attributes on `target`, its ancestors, and an optional associated element via
-/// one shared document-level `MutationObserver` per attribute set.
+/// one shared document-level `MutationObserver` across all active attribute subsets.
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub struct AncestorWatch {
@@ -833,26 +1372,29 @@ impl AncestorWatch {
     ) -> Option<Self> {
         let doc_root = root()?;
         let id = next_watch_id();
-        let cb: AncestorCallback = std::rc::Rc::new(std::cell::RefCell::new(Box::new(f)));
+        let callback: AncestorCallback = Rc::new(RefCell::new(Box::new(f)));
         let associated = associated.filter(|a| *a != *target);
 
-        let ok = ANCESTOR_POOL.with(|pool| {
-            let mut pool = pool.borrow_mut();
-            let entry = if let Some((_, existing)) = pool.iter_mut().find(|(a, _)| *a == attrs) {
-                existing
-            } else {
-                let entries: std::rc::Rc<std::cell::RefCell<Vec<AncestorEntry>>> =
-                    std::rc::Rc::default();
-                let entries_cb = std::rc::Rc::clone(&entries);
+        let ok = ANCESTOR_POOL.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.is_none() {
+                let entries: Rc<RefCell<Vec<AncestorEntry>>> = Rc::default();
+                let entries_cb = Rc::clone(&entries);
                 let Some(observer) = Mutations::new(move |records| {
-                    let mut changed: Vec<Element> = Vec::new();
+                    let mut changed: Vec<(Element, String)> = Vec::new();
                     for record in records {
+                        let Some(attr) = record.attribute_name() else {
+                            continue;
+                        };
                         let Some(node) = record.target().and_then(|t| t.dyn_into::<Element>().ok())
                         else {
                             continue;
                         };
-                        if !changed.contains(&node) {
-                            changed.push(node);
+                        if !changed
+                            .iter()
+                            .any(|(seen_el, seen_attr)| *seen_el == node && *seen_attr == attr)
+                        {
+                            changed.push((node, attr));
                         }
                     }
                     if changed.is_empty() {
@@ -861,16 +1403,18 @@ impl AncestorWatch {
                     let callbacks: Vec<AncestorCallback> = {
                         let list = entries_cb.borrow();
                         list.iter()
-                            .filter(|(_, el, assoc, _)| {
-                                changed.iter().any(|t| {
-                                    *t == *el
-                                        || t.contains(Some(el))
-                                        || assoc
-                                            .as_ref()
-                                            .is_some_and(|a| *t == *a || t.contains(Some(a)))
+                            .filter(|entry| {
+                                changed.iter().any(|(t, attr)| {
+                                    entry.attrs.contains(&attr.as_str())
+                                        && (*t == entry.target
+                                            || t.contains(Some(&entry.target))
+                                            || entry
+                                                .associated
+                                                .as_ref()
+                                                .is_some_and(|a| *t == *a || t.contains(Some(a))))
                                 })
                             })
-                            .map(|(_, _, _, cb)| std::rc::Rc::clone(cb))
+                            .map(|entry| Rc::clone(&entry.callback))
                             .collect()
                     };
                     for cb in callbacks {
@@ -881,23 +1425,34 @@ impl AncestorWatch {
                 }) else {
                     return false;
                 };
-                observer.subtree_attributes(&doc_root, attrs);
-                pool.push((
-                    attrs,
-                    AncestorPoolEntry {
-                        _observer: observer,
-                        entries,
-                    },
-                ));
-                let Some((_, created)) = pool.last_mut() else {
-                    return false;
-                };
-                created
+                *slot = Some(AncestorPool {
+                    doc_root,
+                    observer,
+                    union_attrs: Vec::new(),
+                    entries,
+                });
+            }
+            let Some(pool) = slot.as_mut() else {
+                return false;
             };
-            entry
-                .entries
-                .borrow_mut()
-                .push((id, target.clone(), associated, cb));
+            let mut union_changed = false;
+            for &attr in attrs {
+                if !pool.union_attrs.contains(&attr) {
+                    pool.union_attrs.push(attr);
+                    union_changed = true;
+                }
+            }
+            if union_changed {
+                pool.observer
+                    .subtree_attributes(&pool.doc_root, &pool.union_attrs);
+            }
+            pool.entries.borrow_mut().push(AncestorEntry {
+                id,
+                target: target.clone(),
+                associated,
+                attrs,
+                callback,
+            });
             true
         });
 
@@ -907,22 +1462,109 @@ impl AncestorWatch {
 
 impl Drop for AncestorWatch {
     fn drop(&mut self) {
-        let _ = ANCESTOR_POOL.try_with(|pool| {
-            let Ok(mut pool) = pool.try_borrow_mut() else {
+        let _ = ANCESTOR_POOL.try_with(|slot| {
+            let Ok(mut slot) = slot.try_borrow_mut() else {
                 return;
             };
-            let Some(pos) = pool.iter().position(|(a, _)| *a == self.attrs) else {
+            let Some(pool) = slot.as_mut() else {
                 return;
             };
             let empty = {
-                let mut entries = pool[pos].1.entries.borrow_mut();
-                entries.retain(|(id, _, _, _)| *id != self.id);
+                let Ok(mut entries) = pool.entries.try_borrow_mut() else {
+                    return;
+                };
+                entries.retain(|entry| entry.id != self.id);
+                if !entries.is_empty() {
+                    let dropped_attr = self
+                        .attrs
+                        .iter()
+                        .any(|attr| !entries.iter().any(|entry| entry.attrs.contains(attr)));
+                    if dropped_attr {
+                        pool.union_attrs.clear();
+                        for entry in entries.iter() {
+                            for &attr in entry.attrs {
+                                if !pool.union_attrs.contains(&attr) {
+                                    pool.union_attrs.push(attr);
+                                }
+                            }
+                        }
+                        if !pool.union_attrs.is_empty() {
+                            pool.observer
+                                .subtree_attributes(&pool.doc_root, &pool.union_attrs);
+                        }
+                    }
+                }
                 entries.is_empty()
             };
             if empty {
-                pool.remove(pos);
+                *slot = None;
             }
         });
+    }
+}
+
+/// Calls `getComputedStyle(el)` once so callers can batch multiple property reads.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn computed_style(el: &Element) -> Option<CssStyleDeclaration> {
+    window()?.get_computed_style(el).ok().flatten()
+}
+
+/// Caches inline style values in Rust so hot animation loops avoid `get_property_value` roundtrips.
+#[derive(Default)]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct CachedStyle {
+    entries: Vec<(&'static str, String)>,
+}
+
+impl CachedStyle {
+    pub const fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
+    }
+
+    /// Returns `true` if `prop` is already cached with `value`.
+    pub fn matches(&self, prop: &'static str, value: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|(k, cached)| *k == prop && cached == value)
+    }
+
+    /// Sets `prop` on `style` (or removes it when `value` is empty) only if it differs from the
+    /// cached value. Returns `true` when a DOM write occurred.
+    pub fn set(&mut self, style: &CssStyleDeclaration, prop: &'static str, value: &str) -> bool {
+        if let Some((_, cached)) = self.entries.iter_mut().find(|(k, _)| *k == prop) {
+            if cached == value {
+                return false;
+            }
+            cached.clear();
+            cached.push_str(value);
+        } else {
+            self.entries.push((prop, value.to_owned()));
+        }
+        let _ = if value.is_empty() {
+            style.remove_property(prop).map(|_| ())
+        } else {
+            style.set_property(prop, value)
+        };
+        true
+    }
+
+    /// Convenience wrapper calling [`Self::set`] on `el.style()`.
+    pub fn set_el(&mut self, el: &HtmlElement, prop: &'static str, value: &str) -> bool {
+        self.set(&el.style(), prop, value)
+    }
+
+    /// Convenience wrapper calling [`Self::set`] on `el.style()`.
+    pub fn set_svg(&mut self, el: &web_sys::SvgElement, prop: &'static str, value: &str) -> bool {
+        self.set(&el.style(), prop, value)
+    }
+
+    /// Clears all cached property values (call after external inline-style mutations).
+    pub fn clear(&mut self) {
+        self.entries.clear();
     }
 }
 
@@ -1100,4 +1742,33 @@ pub fn on_fonts_ready_guard(waiter: impl FnOnce() + 'static) -> FontsReadyGuard 
         }
     });
     FontsReadyGuard(alive)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_class_set_except;
+
+    #[test]
+    fn same_class_set_except_ignores_only_listed_tokens() {
+        assert!(same_class_set_except(
+            Some("theme-light"),
+            Some("theme-light -doc-hidden"),
+            &["-doc-hidden"]
+        ));
+        assert!(same_class_set_except(
+            None,
+            Some("-doc-hidden"),
+            &["-doc-hidden"]
+        ));
+        assert!(same_class_set_except(
+            Some("a b v-morph-host"),
+            Some("b a -doc-hidden v-morph-rel"),
+            &["v-morph-host", "v-morph-live", "v-morph-rel", "-doc-hidden"]
+        ));
+        assert!(!same_class_set_except(
+            Some("theme-light"),
+            Some("theme-dark -doc-hidden"),
+            &["-doc-hidden"]
+        ));
+    }
 }

@@ -125,6 +125,12 @@ fn filter_requested_morph<'a>(
     requested.filter(|mode| Some(*mode) != auto_mode)
 }
 
+/// Returns `true` when an ancestor's `data-morph="none"` suppresses implicit morphing without
+/// overriding an explicit child opt-in (`fill`, `stroke`, or `both`).
+fn suppressed_by_ancestor(explicit_mode: Option<&str>, ancestor_morph_none: bool) -> bool {
+    explicit_mode.is_none() && ancestor_morph_none
+}
+
 /// Match markup before touching styles. The style read phase excludes scroll containers.
 #[doc(hidden)]
 #[allow(missing_docs)]
@@ -161,6 +167,9 @@ pub fn candidate(
     let explicit_mode = ["fill", "stroke", "both"]
         .into_iter()
         .find(|m| requested == Some(*m));
+    if suppressed_by_ancestor(explicit_mode, el.within(r#"[data-morph="none"]"#).is_some()) {
+        return None;
+    }
     let (selector, fallback) = members(category);
     if explicit_mode.is_none()
         && (settings.mode == MotionMode::Off || !settings.category(category) || !el.is(selector))
@@ -251,5 +260,14 @@ mod tests {
         );
         assert_eq!(filter_requested_morph(Some("both"), None), Some("both"));
         assert_eq!(filter_requested_morph(None, Some("both")), None);
+    }
+
+    #[test]
+    fn ancestor_morph_none_suppresses_implicit_but_allows_explicit_opt_in() {
+        assert!(suppressed_by_ancestor(None, true));
+        assert!(!suppressed_by_ancestor(None, false));
+        assert!(!suppressed_by_ancestor(Some("fill"), true));
+        assert!(!suppressed_by_ancestor(Some("stroke"), true));
+        assert!(!suppressed_by_ancestor(Some("both"), true));
     }
 }

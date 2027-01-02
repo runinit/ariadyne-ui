@@ -2,7 +2,7 @@
 //! `useFlowAppearance` in upstream `motion/flow.ts` and `motion/use-flow.ts`.
 
 use super::{
-    dom::{self, ElementExt, Listener, Mutations, StyleExt},
+    dom::{self, ElementExt, Mutations, StyleExt},
     flow::{self, Shared},
     lane::LiveLane,
     store::{self, Subscription},
@@ -203,7 +203,14 @@ impl PresenceInner {
             })
             .unwrap_or((0.0, 0.0, 0.0, 0.0));
         let side_start = self.el.get_attribute("data-side").as_deref() == Some("start");
-        let rtl = self.el.computed("direction") == "rtl";
+        let style = dom::computed_style(self.el.as_ref());
+        let prop = |name: &str| {
+            style
+                .as_ref()
+                .and_then(|s| s.get_property_value(name).ok())
+                .unwrap_or_default()
+        };
+        let rtl = prop("direction") == "rtl";
         let travel = slide_travel(
             crate::position::Rect::new(rect.left(), rect.top(), rect.width(), rect.height()),
             crate::position::Rect::new(vp_left, vp_top, vp_width, vp_height),
@@ -211,8 +218,8 @@ impl PresenceInner {
             side_start,
             rtl,
         );
-        let base_translate = split_translate(&self.el.computed("translate"));
-        let base_opacity = self.el.computed("opacity").parse::<f64>().unwrap_or(1.0);
+        let base_translate = split_translate(&prop("translate"));
+        let base_opacity = prop("opacity").parse::<f64>().unwrap_or(1.0);
         *self.slide_metrics.borrow_mut() = SlideMetrics {
             travel,
             base_translate,
@@ -342,8 +349,8 @@ pub struct FlowPresence {
     _shared: Shared,
     _state_observer: Option<Mutations>,
     _quiet_observer: Option<Mutations>,
-    _reduced: Option<Listener>,
-    _visibility: Option<Listener>,
+    _reduced: dom::ReducedGuard,
+    _visibility: dom::VisibilityChangeGuard,
     _settings: Subscription,
 }
 
@@ -512,12 +519,12 @@ pub fn mount(
 
     let reduced = {
         let quiet = quiet.clone();
-        dom::on_reduced(move |_| quiet())
+        dom::on_reduced_shared(move || quiet())
     };
-    let visibility = dom::document().map(|doc| {
+    let visibility = {
         let quiet = quiet.clone();
-        dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| quiet())
-    });
+        dom::on_visibility_change(move || quiet())
+    };
     let settings = store::subscribe({
         let quiet = quiet.clone();
         move || quiet()

@@ -62,7 +62,14 @@ struct Environment {
     users: Cell<usize>,
     trigger: Cell<Option<(f64, f64, f64)>>,
     followers: RefCell<Vec<Weak<dyn Follower>>>,
-    guards: RefCell<Option<(Vec<Listener>, Subscription)>>,
+    guards: RefCell<Option<PageGuards>>,
+}
+
+struct PageGuards {
+    _listeners: Vec<Listener>,
+    _reduced: dom::ReducedGuard,
+    _visibility: dom::VisibilityChangeGuard,
+    _settings: Subscription,
 }
 
 thread_local! {
@@ -129,8 +136,8 @@ impl Drop for Shared {
     }
 }
 
-fn watch_page() -> Option<(Vec<Listener>, Subscription)> {
-    let (window, document) = (dom::window()?, dom::document()?);
+fn watch_page() -> Option<PageGuards> {
+    let window = dom::window()?;
     let resolve = || followers().iter().for_each(|follower| follower.resolve());
     let refresh = move || {
         store::apply(&store::settings());
@@ -139,7 +146,7 @@ fn watch_page() -> Option<(Vec<Listener>, Subscription)> {
     let press = |(x, y): (f64, f64)| {
         ENVIRONMENT.with(|environment| environment.trigger.set(Some((x, y, dom::now()))))
     };
-    let mut listeners = vec![
+    let listeners = vec![
         dom::capture(&window, "pointerdown", move |e: PointerEvent| {
             press(dom::position(&e))
         }),
@@ -157,10 +164,15 @@ fn watch_page() -> Option<(Vec<Listener>, Subscription)> {
             }
         }),
         dom::listen(&window, "resize", |_: Event| replace(None)),
-        dom::listen(&document, "visibilitychange", move |_: Event| resolve()),
     ];
-    listeners.extend(dom::on_reduced(move |_| refresh()));
-    Some((listeners, store::subscribe(refresh)))
+    let _visibility = dom::on_visibility_change(resolve);
+    let _reduced = dom::on_reduced_shared(refresh);
+    Some(PageGuards {
+        _listeners: listeners,
+        _reduced,
+        _visibility,
+        _settings: store::subscribe(refresh),
+    })
 }
 
 /// A short give on release or change. Dropping it puts the element back.

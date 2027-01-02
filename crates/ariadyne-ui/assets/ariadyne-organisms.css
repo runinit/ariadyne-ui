@@ -197,8 +197,26 @@
 }
 }
 @layer cojeev-states {
+
+@keyframes v-questionnaire-tick {
+  0% {
+    transform: scale(0.8);
+    border-radius: 54% 46% 50% 50%/46% 50% 50% 54%;
+  }
+  55% {
+    transform: scale(1.14, 0.94);
+    border-radius: 50% 50% 46% 54%/54% 50% 46% 50%;
+  }
+  80% {
+    transform: scale(0.98, 1.04);
+  }
+  100% {
+    transform: scale(1);
+    border-radius: 46% 54% 50% 50%/50% 46% 54% 50%;
+  }
+}
 @scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-swapy {width:100%;min-width:0}.v-swapy__instructions, .v-swapy__status {margin:0 0 var(--s-4);color:var(--v-text-2);font-size:var(--fs-small);line-height:1.5}.v-swapy__status {margin:var(--s-4) 0 0;min-height:20px}.v-swapy__grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4);list-style:none;margin:0;padding:0}.v-swapy__item {position:relative;min-width:0;display:grid;align-content:start;gap:var(--s-4);background:var(--v-paper);color:var(--v-text);border:1px solid var(--v-edge);border-radius:var(--r-card);padding:var(--s-5);box-shadow:0 3px 0 var(--v-beige)}.v-swapy__item[data-dragged=true] {opacity:.55;outline:2px dashed var(--v-brand);pointer-events:none}.v-swapy__item[data-drop-target=true] {outline:3px solid var(--v-brand);outline-offset:2px;background:var(--v-pink-soft)}.v-swapy__header {display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}.v-swapy__header strong {font:var(--fs-title)/1.1 var(--font-display);overflow-wrap:anywhere}.v-swapy__handle {touch-action:none;cursor:grab;user-select:none}.v-swapy__handle:active {cursor:grabbing}.v-swapy__content {min-width:0;font-size:var(--fs-control);line-height:1.5}.v-swapy__controls {display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:auto}.v-swapy__controls span {font-size:var(--fs-meta);color:var(--v-text-2)}.v-swapy button {display:grid;place-items:center;min-width:44px;height:44px;border:1px solid var(--v-edge);border-radius:50%;background:var(--v-beige);color:var(--v-ink);font-size:var(--fs-title)}.v-swapy button:disabled {opacity:.35;cursor:default}.v-swapy button:focus-visible {outline:2px solid var(--v-brand);outline-offset:3px}.v-swapy[data-variant=list] .v-swapy__grid {grid-template-columns:1fr}@media(max-width:480px){.v-swapy__grid {grid-template-columns:1fr}}
+.v-swapy{width:100%;min-width:0}.v-swapy__instructions,.v-swapy__status{margin:0 0 var(--s-4);color:var(--v-text-2);font-size:var(--fs-small);line-height:1.5}.v-swapy__status{margin:var(--s-4) 0 0;min-height:20px}.v-swapy__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4);list-style:none;margin:0;padding:0}.v-swapy__item{position:relative;min-width:0;display:grid;align-content:start;gap:var(--s-4);background:var(--v-paper);color:var(--v-text);border:1px solid var(--v-edge);border-radius:var(--r-card);padding:var(--s-5);box-shadow:0 3px 0 var(--v-beige)}.v-swapy__item[data-dragged=true]{opacity:.55;outline:2px dashed var(--v-brand);pointer-events:none}.v-swapy__item[data-drop-target=true]{outline:3px solid var(--v-brand);outline-offset:2px;background:var(--v-pink-soft)}.v-swapy__header{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}.v-swapy__header strong{font:var(--fs-title)/1.1 var(--font-display);overflow-wrap:anywhere}.v-swapy__handle{touch-action:none;cursor:grab;user-select:none}.v-swapy__handle:active{cursor:grabbing}.v-swapy__content{min-width:0;font-size:var(--fs-control);line-height:1.5}.v-swapy__controls{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:auto}.v-swapy__controls span{font-size:var(--fs-meta);color:var(--v-text-2)}.v-swapy button{display:grid;place-items:center;min-width:44px;height:44px;border:1px solid var(--v-edge);border-radius:50%;background:var(--v-beige);color:var(--v-ink);font-size:var(--fs-title)}.v-swapy button:disabled{opacity:.35;cursor:default}.v-swapy button:focus-visible{outline:2px solid var(--v-brand);outline-offset:3px}.v-swapy[data-variant=list] .v-swapy__grid{grid-template-columns:1fr}@media(max-width:480px){.v-swapy__grid{grid-template-columns:1fr}}
 /* deviates: WCAG 2.2 AA >= 4.5:1 contrast on pastel bento tiles (upstream opacity 0.65/0.60 yields 3.57-4.34:1); curved-seam safe padding (15.75cqi / var(--bento-columns) + 8px) clears the cubic Bezier excursion (0.75 * 0.21) + half stroke */
 .v-bento {
   position: relative;
@@ -295,7 +313,8 @@
     flex-direction: column;
     gap: var(--s-3);
   }
-  .v-bento__tile, .v-bento[data-variant="interlock"] > .v-bento__tile {
+  .v-bento__tile,
+  .v-bento[data-variant="interlock"] > .v-bento__tile {
     min-height: 150px;
     padding: var(--s-6);
     background: var(--bento-fill);
@@ -319,7 +338,9 @@
   gap: var(--s-5);
   color: var(--v-text);
 }
-.v-bento-builder__heading, .v-bento-builder__toolbar, .v-bento-builder__footer {
+.v-bento-builder__heading,
+.v-bento-builder__toolbar,
+.v-bento-builder__footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -432,17 +453,13 @@
   padding-block: var(--s-7);
   padding-inline: max(var(--s-6), calc(15.75cqi / var(--bento-columns) + 8px));
 }
-}
-
-@container (max-height: 120px) {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-bento-builder__board
+@container (max-height: 120px) {
+  .v-bento-builder__board
     .v-bento[data-variant="interlock"]
     .v-bento__label {
     -webkit-line-clamp: 2;
   }
 }
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 .v-bento-builder__board .v-bento__label {
   font-size: clamp(12px, min(12cqi, 18cqb), 27px);
   display: -webkit-box;
@@ -464,7 +481,8 @@
   touch-action: none;
   box-shadow: 0 2px 5px #0001;
 }
-.v-bento-builder__seam[data-side="top"], .v-bento-builder__seam[data-side="bottom"] {
+.v-bento-builder__seam[data-side="top"],
+.v-bento-builder__seam[data-side="bottom"] {
   width: 44px;
   height: 44px;
   cursor: ns-resize;
@@ -555,7 +573,8 @@
   min-width: 180px;
   min-height: 3em;
 }
-.v-bento-builder input, .v-bento-builder select {
+.v-bento-builder input,
+.v-bento-builder select {
   width: 100%;
   min-width: 0;
 }
@@ -726,11 +745,6 @@
 .v-carousel__nav {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  .v-carousel__dot-mark {
-    transition: none;
-  }
 }
 
 .v-carousel-example {
@@ -1009,31 +1023,12 @@
   background: var(--v-ink);
   color: var(--v-on-ink);
 }
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"] [data-slot="data-table-filters"] [data-glide-active] {
-  color: var(--v-on-accent);
-}
-}
-@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="data-table-empty"] .v-state__word {
   font-weight: var(--fw-semibold);
   display: flex;
   align-items: center;
   gap: var(--s-2);
 }
-[data-slot="data-table-empty"] .v-state__why {
-  color: var(--muted-foreground);
-  font-size: var(--fs-control);
-  max-width: 44ch;
-}
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"] [data-slot="data-table-empty"] .v-state__why {
-  color: var(--v-text-2);
-}
-}
-@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="questionnaire-progress"] b {
   color: var(--v-text);
 }
@@ -1111,40 +1106,6 @@
   color: var(--v-disabled-ink);
   cursor: not-allowed;
 }
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"] [data-slot="questionnaire-option"] {
-  background: var(--v-beige);
-}
-:scope[data-mode="dark"] [data-slot="questionnaire-option"] input {
-  border-color: var(--v-text-2);
-  background: var(--v-beige-2);
-}
-:scope[data-mode="dark"] [data-slot="questionnaire-option"] input:checked {
-  background:
-    radial-gradient(circle, var(--ink-fixed) 0 4px, transparent 4.6px),
-    var(--v-pink);
-  border-color: var(--v-pink);
-}
-}
-
-@keyframes v-questionnaire-tick {
-  0% {
-    transform: scale(0.8);
-    border-radius: 54% 46% 50% 50%/46% 50% 50% 54%;
-  }
-  55% {
-    transform: scale(1.14, 0.94);
-    border-radius: 50% 50% 46% 54%/54% 50% 46% 50%;
-  }
-  80% {
-    transform: scale(0.98, 1.04);
-  }
-  100% {
-    transform: scale(1);
-    border-radius: 46% 54% 50% 50%/50% 46% 54% 50%;
-  }
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 [data-slot="questionnaire-weekday"] {
   transition:
     background var(--t-micro),
@@ -1155,14 +1116,6 @@
   opacity: 0;
   inset: 0;
   margin: 0;
-}
-[data-slot="questionnaire-weekday"]:hover {
-  background: color-mix(in oklab, var(--card) 90%, var(--v-ink));
-  color: var(--v-text);
-}
-[data-slot="questionnaire-weekday"]:has(input:checked) {
-  background: var(--v-pink);
-  color: var(--v-on-accent);
 }
 [data-slot="questionnaire-weekday"]:has(input:focus-visible) {
   outline: 2px solid var(--ring);
@@ -1175,31 +1128,12 @@
     aspect-ratio: 1;
   }
 }
-}
-@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
-:scope[data-mode="dark"] [data-slot="questionnaire-weekday"] {
-  background: var(--v-beige);
-}
-}
-@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
 /* The native input remains the focus/form owner; the same organic selector used
    by RadioGroup paints its checked state without replacing native behaviour. */
 [data-slot="questionnaire-option"] {
   position: relative;
   border-radius: var(--r-card-sm);
   grid-template-columns: 36px minmax(0, 1fr) var(--selector-size, 28px);
-}
-[data-slot="questionnaire-option"] [data-slot="questionnaire-option-input"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  border: 0;
-  white-space: nowrap;
 }
 [data-slot="questionnaire-selector"] {
   order: 3;
@@ -1213,27 +1147,13 @@
 [data-slot="questionnaire-option"]:not(:has(.v-disk)) {
   grid-template-columns: minmax(0, 1fr) var(--selector-size, 28px);
 }
-[data-slot="questionnaire-option"]:has(input:disabled) {
-  background: var(--v-disabled-face);
-}
-
-/* The shared Button body engine owns the moving selector contour. The original
-   SVG is the immediate SSR/Off/reduced fallback; the mark stays above either. */
-[data-slot="selector-glyph"]:has(
-    [data-slot="selector-surface-host"] > svg.v-morph
-  )
-  [data-slot="selector-surface"] {
-  opacity: 0;
-}
 [data-slot="selector-drawing"] {
   position: relative;
   pointer-events: none;
 }
-
 [data-slot="questionnaire-question"] > legend {
   margin-bottom: var(--s-3);
 }
-
 /* New questionnaire compositions are opt-in; AgentChat keeps the legacy layout. */
 .v-questionnaire-example {
   width: 100%;
@@ -1262,15 +1182,6 @@
   font: var(--fw-medium) clamp(22px, 3vw, 28px) / 1.2 var(--font-display);
   margin: 0;
 }
-.v-questionnaire-example__tab {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 56px;
-  background: var(--v-yellow);
-  color: var(--v-on-accent);
-  border-radius: var(--r-sm) var(--r-sm) var(--r-panel) var(--r-sm);
-}
 .v-quest[data-presentation] .v-quest__progress {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);
@@ -1285,21 +1196,6 @@
   display: grid;
   gap: var(--s-6);
   min-width: 0;
-}
-.v-quest[data-presentation] [data-slot="questionnaire-question"] {
-  --questionnaire-flow-face: color-mix(
-    in oklab,
-    var(--v-pink) 18%,
-    var(--v-canvas)
-  );
-  --questionnaire-flow-base: transparent;
-  position: relative;
-  min-width: 0;
-  margin: 0;
-  padding: var(--s-2) var(--s-5) var(--s-5);
-  border: 1px solid var(--v-border);
-  border-radius: min(var(--v-control-radius, 24px), 24px);
-  background: var(--v-canvas);
 }
 .v-quest[data-presentation] [data-slot="questionnaire-question"][hidden] {
   display: none;
@@ -1323,28 +1219,11 @@
   outline-offset: 4px;
   border-radius: var(--r-xs);
 }
-.v-questionnaire-example__number {
-  display: inline-grid;
-  place-items: center;
-  vertical-align: middle;
-  width: 36px;
-  height: 42px;
-  border-radius: var(--r-sm) var(--r-sm) var(--r-card-sm) var(--r-sm);
-  background: var(--v-pink);
-  color: var(--v-on-accent);
-  font-size: var(--fs-reading);
-  font-variant-numeric: tabular-nums;
-}
 .v-questionnaire-example__heading {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--s-3);
-}
-.v-quest[data-presentation]
-  [data-slot="questionnaire-question"]:nth-child(2)
-  .v-questionnaire-example__number {
-  background: var(--v-blue);
 }
 .v-quest[data-presentation] [data-slot="questionnaire-question"]:nth-child(2) {
   --questionnaire-flow-face: color-mix(
@@ -1362,40 +1241,6 @@
 .v-quest[data-presentation] .v-quest__opts {
   gap: var(--s-2);
 }
-.v-quest[data-presentation] [data-slot="questionnaire-option"] {
-  min-height: 76px;
-  padding: var(--s-4) var(--s-4);
-  gap: var(--s-3);
-  grid-template-columns: minmax(0, 1fr) var(--selector-size, 28px);
-  border-radius: min(var(--v-control-radius, 16px), 16px);
-  box-shadow: inset 0 0 0 1px var(--v-border);
-  background: transparent;
-  transition: background var(--t-element);
-}
-.v-quest[data-presentation]
-  [data-slot="questionnaire-option"]:has(input:checked) {
-  background: color-mix(in oklab, var(--v-pink) 18%, var(--v-canvas));
-  color: var(--v-text);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--v-pink) 60%, var(--v-edge));
-}
-.v-quest[data-presentation]
-  [data-slot="questionnaire-question"]:nth-child(2)
-  [data-slot="questionnaire-option"]:has(input:checked) {
-  background: color-mix(in oklab, var(--v-blue) 18%, var(--v-canvas));
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--v-blue) 60%, var(--v-edge));
-}
-.v-quest[data-presentation]
-  [data-slot="questionnaire-option"]:has(input:disabled) {
-  background: var(--v-disabled-face);
-  color: var(--v-disabled-ink);
-}
-.v-quest[data-presentation]
-  [data-slot="questionnaire-option"]:has(input:disabled)
-  small {
-  color: inherit;
-}
 .v-questionnaire-example__footer {
   display: flex;
   align-items: center;
@@ -1407,18 +1252,6 @@
 }
 .v-questionnaire-example__footer > .v-btn:last-child {
   margin-inline-start: auto;
-}
-.v-questionnaire-example__result {
-  margin: 0;
-  padding-top: var(--s-4);
-  border-top: 1px dashed var(--v-border);
-  font-size: var(--fs-small);
-  line-height: 1.6;
-  color: var(--v-text-2);
-}
-.v-quest[data-presentation="journey"] .v-questionnaire-example__questions {
-  border-inline-start: 1px solid var(--v-border);
-  padding-inline-start: var(--s-5);
 }
 .v-quest[data-presentation="journey"] [data-slot="questionnaire-question"] {
   padding-top: var(--s-4);
@@ -1465,461 +1298,6 @@
   .v-quest[data-presentation="journey"] .v-questionnaire-example__questions {
     padding-inline-start: var(--s-3);
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .v-quest[data-presentation] [data-slot="questionnaire-option"] {
-    transition: none;
-  }
-}
-/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
-/* Tree: an index card of ruled branch guides. Folders open along the guide,
-   one soft slip travels to the selected row, and every notice is a small
-   inset strip on the same paper. The shared flow layer owns the slip; the
-   rules below only supply its paint and the quiet fallback. */
-.v-tree:where([data-slot="tree"]) {
-  --tree-guide: var(--v-border);
-  --tree-tile: 28px;
-  --tree-reach: 22px;
-  --tree-elbow: 20px;
-  --tree-slip: var(--v-pink-soft);
-  --tree-slip-edge: color-mix(in oklab, var(--v-pink) 54%, var(--v-border));
-  --glide-bg: var(--tree-slip);
-  --glide-fg: var(--v-text);
-  --glide-ring: inset 0 0 0 1px var(--tree-slip-edge);
-  --glide-hover-bg: color-mix(in oklab, var(--v-ink) 6%, transparent);
-  color: var(--v-text);
-  font-size: var(--fs-small);
-  line-height: 1.35;
-}
-
-.v-tree:where([data-slot="tree"]), .v-tree:where([data-slot="tree"]) [data-slot="tree-branch"] {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-item"] {
-  position: relative;
-  min-width: 0;
-}
-
-/* One row, one surface: chevron tile, name and trailing actions share it. */
-.v-tree:where([data-slot="tree"]) [data-slot="tree-row"] {
-  display: grid;
-  grid-template-columns: var(--tree-tile) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  min-height: 36px;
-  padding: 2px var(--s-2) 2px 2px;
-  border-radius: var(--r-md);
-  color: var(--v-text);
-  transition:
-    background var(--t-micro),
-    box-shadow var(--t-micro),
-    color var(--t-micro);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-row"]:not([data-selected="true"]):not(
-    [data-disabled="true"]
-  ):hover {
-  background: var(--glide-hover-bg);
-}
-}
-
-
-/* The pointer preview layer paints hover while the flow group owns the row. */
-:root:not([data-flow-hover="off"])
-  .v-tree[data-flow-owned].v-glide:not([data-flow-hover="off"])
-  [data-slot="tree-row"]:not([data-selected="true"]):not(
-    [data-disabled="true"]
-  ):hover {
-  background: transparent;
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-tree:where([data-slot="tree"]) [data-slot="tree-row"][data-selected="true"] {
-  background: var(--tree-slip);
-  box-shadow: var(--glide-ring);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-row"][data-disabled="true"] {
-  color: var(--v-disabled-ink);
-  background: var(--v-disabled-face);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--v-disabled-edge) 55%, transparent);
-}
-
-.v-tree:where([data-slot="tree"])
-  :is([data-slot="tree-expand"], [data-slot="tree-expand-spacer"]) {
-  inline-size: var(--tree-tile);
-  block-size: var(--tree-tile);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"] {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: var(--r-sm);
-  color: var(--v-text-2);
-  background: transparent;
-  transition:
-    background var(--t-micro),
-    color var(--t-micro);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-expand"]:where(:not(:disabled)):where(
-    :hover,
-    :focus-visible
-  ) {
-  color: var(--v-text);
-  background: color-mix(in oklab, var(--v-ink) 8%, transparent);
-}
-
-.v-tree:where([data-slot="tree"])
-  :is([data-slot="tree-expand"], [data-slot="tree-select"]):disabled {
-  color: var(--v-disabled-ink);
-  cursor: not-allowed;
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"]:disabled {
-  background: transparent;
-}
-
-/* The chevron turns toward the branch it opens; the folder glyph opens with it. */
-.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"] .v-icon {
-  transition: transform var(--t-element) var(--enter);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-expand"][aria-expanded="true"]
-  .v-icon {
-  transform: rotate(90deg);
-}
-
-/* Direction is read from the tree itself, so a right-to-left container inside
-   a left-to-right document (a Radix root, for example) still mirrors the arrow. */
-.v-tree:where([data-slot="tree"])[dir="rtl"]
-  [data-slot="tree-expand"][aria-expanded="false"]
-  .v-icon, [dir="rtl"]
-  .v-tree:where([data-slot="tree"]):not([dir="ltr"])
-  [data-slot="tree-expand"][aria-expanded="false"]
-  .v-icon {
-  transform: rotate(180deg);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-select"] {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  min-height: 32px;
-  padding: 0 var(--s-2) 0 2px;
-  border-radius: var(--r-sm);
-  color: inherit;
-  text-align: start;
-  background: transparent;
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-icon"] {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 20px;
-  block-size: 20px;
-  color: var(--v-text-2);
-  transition: color var(--t-micro);
-}
-
-/* Containers read in ink, leaves in secondary ink; selection lifts both. */
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-item"][data-kind="folder"]
-  > [data-slot="tree-row"]
-  [data-slot="tree-icon"], .v-tree:where([data-slot="tree"])
-  [data-slot="tree-row"][data-selected="true"]
-  [data-slot="tree-icon"], .v-tree:where([data-slot="tree"])
-  [data-slot="tree-row"][data-glide-active]
-  [data-slot="tree-icon"] {
-  color: currentColor;
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-row"][data-disabled="true"]
-  [data-slot="tree-icon"] {
-  color: var(--v-disabled-ink);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-label"] {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-small);
-  line-height: 1.35;
-  font-weight: var(--fw-medium);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-trailing"] {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  min-width: 0;
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-trailing"] button {
-  display: grid;
-  place-items: center;
-  min-inline-size: 32px;
-  min-block-size: 32px;
-  padding: 0 var(--s-2);
-  border-radius: var(--r-sm);
-  color: var(--v-text-2);
-  background: transparent;
-}
-
-.v-tree:where([data-slot="tree"])
-  :is(
-    [data-slot="tree-expand"],
-    [data-slot="tree-select"],
-    [data-slot="tree-trailing"] button
-  ):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
-/* Branch guides: each child draws its own elbow, and every child except the
-   last continues the ruled line down to its sibling. The line therefore stops
-   at the last child instead of running past the branch. */
-.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"] {
-  position: relative;
-  margin-inline-start: calc(var(--tree-tile) / 2 + 2px);
-  padding-inline-start: var(--tree-reach);
-  transition: opacity var(--t-element) var(--enter);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"][hidden] {
-  display: none;
-}
-}
-
-
-@starting-style {@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"]:not([hidden]) {
-    opacity: 0;
-  }
-}
-
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-branch"]
-  > :is([data-slot="tree-item"], [data-slot="tree-notice"])::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: calc(-1 * var(--tree-reach));
-  inline-size: calc(var(--tree-reach) - 6px);
-  block-size: var(--tree-elbow);
-  border-inline-start: 1px solid var(--tree-guide);
-  border-block-end: 1px solid var(--tree-guide);
-  border-end-start-radius: var(--r-sm);
-  pointer-events: none;
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-branch"]
-  > :is([data-slot="tree-item"], [data-slot="tree-notice"]):not(
-    :last-child
-  )::after {
-  content: "";
-  position: absolute;
-  inset-block-start: var(--tree-elbow);
-  inset-block-end: 0;
-  inset-inline-start: calc(-1 * var(--tree-reach));
-  border-inline-start: 1px solid var(--tree-guide);
-  pointer-events: none;
-}
-
-/* Notices are inset strips on the same paper: quiet for empty, busy for
-   loading, paired danger paint for errors, and a plain mark for truncation. */
-.v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  min-height: 40px;
-  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
-  border-radius: var(--r-md);
-  color: var(--v-text-2);
-  font-size: var(--fs-meta);
-  line-height: 1.4;
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-notice-icon"] {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 20px;
-  block-size: 20px;
-  color: var(--v-text-3);
-}
-
-.v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] > span:not([data-slot]) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-notice"][data-status="loading"] {
-  background: color-mix(in oklab, var(--v-ink) 4%, transparent);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-notice"][data-status="error"] {
-  color: var(--status-danger-ink);
-  background: var(--status-danger-bg);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-notice"][data-status="error"]
-  [data-slot="tree-notice-icon"] {
-  color: currentColor;
-}
-
-/* Retry is the shared outline Button in the notice's own ink; its living
-   edge and press pulse come from the shared morph and flow runtimes. */
-.v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn {
-  flex: none;
-  margin-inline-start: auto;
-  min-height: 32px;
-  padding-inline: var(--s-3);
-  color: inherit;
-  box-shadow: inset 0 0 0 1px currentColor;
-  font-size: var(--fs-meta);
-}
-
-.v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn:hover {
-  background: color-mix(in oklab, currentColor 10%, transparent);
-}
-
-.v-tree:where([data-slot="tree"])
-  [data-slot="tree-notice"][data-status="loading"]
-  [data-slot="tree-notice-icon"]
-  .v-icon {
-  animation: v-tree-loading 0.9s linear infinite;
-}
-}
-
-
-@keyframes v-tree-loading {
-  to {
-    transform: rotate(1turn);
-  }
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *, .v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *::before, .v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *::after {
-  animation-duration: 0s;
-  animation-iteration-count: 1;
-  transition-duration: 0s;
-}
-
-.v-tree[data-motion-quiet="true"] [data-slot="tree-row"], .v-tree[data-motion-quiet="true"] [data-slot="tree-expand"] .v-icon, .v-tree[data-motion-quiet="true"]
-  [data-slot="tree-notice"][data-status="loading"]
-  .v-icon {
-  animation-duration: 0s;
-  animation-iteration-count: 1;
-  transition-duration: 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .v-tree:where([data-slot="tree"]) *, .v-tree:where([data-slot="tree"]) *::before, .v-tree:where([data-slot="tree"]) *::after {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }
-
-  .v-tree [data-slot="tree-row"], .v-tree [data-slot="tree-expand"] .v-icon, .v-tree [data-slot="tree-notice"][data-status="loading"] .v-icon {
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-  }
-}
-
-@media (max-width: 480px) {
-  .v-tree:where([data-slot="tree"]) {
-    --tree-reach: 18px;
-  }
-
-  .v-tree:where([data-slot="tree"]) [data-slot="tree-row"] {
-    grid-template-columns: var(--tree-tile) minmax(0, 1fr) min-content;
-  }
-
-  .v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    padding-block: var(--s-2);
-  }
-
-  .v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn {
-    margin-inline-start: var(--s-7);
-  }
-}
-
-/* Documentation specimen: a bounded card, not a second Tree implementation. */
-.v-tree-example {
-  display: grid;
-  gap: var(--s-4);
-  width: 100%;
-  max-width: 640px;
-  min-width: 0;
-  margin-inline: auto;
-  color: var(--v-text);
-}
-
-.v-tree-example > header {
-  display: grid;
-  gap: var(--s-1);
-  padding-inline: var(--s-1);
-}
-
-.v-tree-example > header > span {
-  color: var(--v-accent-ink);
-  font-size: var(--fs-caps);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.v-tree-example h3 {
-  margin: 0;
-  font: var(--fw-medium) var(--fs-title)/1.15 var(--font-display);
-  letter-spacing: -0.01em;
-}
-
-.v-tree-example > header p, .v-tree-example__status {
-  margin: 0;
-  color: var(--v-text-2);
-  font-size: var(--fs-meta);
-  line-height: 1.55;
-}
-
-.v-tree-example__card {
-  min-width: 0;
-  padding: var(--s-2);
-  border: 1px solid var(--v-border);
-  border-radius: var(--r-card-sm);
-  background: var(--v-paper);
-}
-
-.v-tree-example__status {
-  min-height: 1.55em;
-  padding-inline: var(--s-1);
-}
-
-.v-tree-example[data-compact="true"] {
-  max-width: 520px;
-  margin-inline: 0;
 }
 .v-milestone-path__title {
   transition: color var(--t-element);
@@ -1975,7 +1353,8 @@
   block-size: 36px;
 }
 /* The travel layer paints this marker and connection while a beat plays. */
-.v-milestone-path__marker[data-travel-owned], .v-milestone-path__connection[data-travel-owned] {
+.v-milestone-path__marker[data-travel-owned],
+.v-milestone-path__connection[data-travel-owned] {
   visibility: hidden;
 }
 /* At rest the shared contour body is the halo: same paint, scaled from the
@@ -2077,13 +1456,11 @@
   transform-origin: center;
   animation: v-milestone-breathe var(--breath) ease-in-out infinite;
 }
-}
-
 @keyframes v-milestone-breathe {
   50% {
     transform: scale(1.015);
   }
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+}
 .v-milestone-path__connection {
   position: absolute;
   pointer-events: none;
@@ -2159,11 +1536,6 @@
 }
 .v-milestone-path__glyph[data-glyph="bang"] .v-milestone-path__bang {
   opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .v-milestone-path__shape[data-breathe] {
-    animation: none;
-  }
 }
 .v-milestone-path[data-motion-quiet] .v-milestone-path__shape {
   animation: none;
@@ -2486,7 +1858,8 @@
   min-width: 0;
 }
 /* Rows and labels carry no padding of their own, so each can close to nothing. */
-.v-activity-feed__entry, .v-activity-feed__group {
+.v-activity-feed__entry,
+.v-activity-feed__group {
   position: relative;
   min-width: 0;
 }
@@ -2666,14 +2039,12 @@
     transform var(--t-element) var(--enter);
   animation: v-activity-dot var(--breath) ease-in-out infinite;
 }
-}
-
 @keyframes v-activity-dot {
   50% {
     opacity: 0.4;
     transform: scale(0.7);
   }
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+}
 .v-activity-feed__meta :is(time, span) {
   overflow-wrap: anywhere;
 }
@@ -2717,14 +2088,12 @@
   opacity: 0.2;
   animation: v-activity-halo var(--breath) ease-in-out infinite;
 }
-}
-
 @keyframes v-activity-halo {
   50% {
     opacity: 0.36;
     transform: scale(1.1);
   }
-}@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+}
 /* Paint only, never a hit target: the spine and the blooming seed. */
 .v-activity-feed__thread {
   position: absolute;
@@ -2977,15 +2346,10 @@ summary.v-activity-feed__card-head:focus-visible {
 }
 
 /* Quiet and reduced motion: instant, nothing loops. */
-.v-activity-feed[data-motion-quiet] *, .v-activity-feed[data-motion-quiet] *::before {
+.v-activity-feed[data-motion-quiet] *,
+.v-activity-feed[data-motion-quiet] *::before {
   animation: none;
   transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .v-activity-feed *, .v-activity-feed *::before {
-    animation: none;
-    transition: none;
-  }
 }
 @media (max-width: 480px) {
   .v-activity-feed[data-variant="thread"] .v-activity-feed__inner {
@@ -3154,8 +2518,605 @@ summary.v-activity-feed__card-head:focus-visible {
 @media (max-height: 560px) {
   [data-slot="agent-chat"] { min-height: 360px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .v-agent-chat__thread[data-slot] { scroll-behavior: auto; }
+.v-organism-assembly {width:100%;min-width:0;container-type:inline-size;}
+.v-organism-assembly__toolbar {display:flex;justify-content:center;align-items:center;gap:var(--s-3);}
+.v-organism-assembly__choices {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px;padding:var(--s-1);border-radius:var(--r-pill);background:var(--card);min-width:0;}
+.v-organism-assembly__choices.v-glide {--glide-bg:var(--v-pink);--glide-fg:var(--v-on-accent);}
+.v-organism-assembly__choices.v-glide > [data-assembly-choice] {--mfill:transparent;background:transparent;box-shadow:none;}
+.v-organism-assembly__choices.v-glide > [data-assembly-choice] > .v-morph [data-morph-body] {fill:transparent;}
+.v-organism-assembly__transport {display:flex;justify-content:center;}
+@container(max-width:340px){.v-organism-assembly__toolbar{gap:var(--s-2)}.v-organism-assembly__choices{gap:0;padding:2px}.v-organism-assembly__choices .v-btn{padding-inline:var(--s-3)}}
+
+@container(max-width:480px){.v-organism-assembly__choices:has(>button:nth-of-type(5)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-card-sm)}.v-organism-assembly__toolbar{align-items:center}}
+}
+@scope (:root[data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
+:scope[data-mode="dark"] [data-slot="data-table-filters"] [data-glide-active] {
+  color: var(--v-on-accent);
+}
+:scope[data-mode="dark"] [data-slot="data-table-empty"] .v-state__why {
+  color: var(--v-text-2);
+}
+:scope[data-mode="dark"] [data-slot="questionnaire-option"] {
+  background: var(--v-beige);
+}
+:scope[data-mode="dark"] [data-slot="questionnaire-option"] input {
+  border-color: var(--v-text-2);
+  background: var(--v-beige-2);
+}
+:scope[data-mode="dark"] [data-slot="questionnaire-option"] input:checked {
+  background:
+    radial-gradient(circle, var(--ink-fixed) 0 4px, transparent 4.6px),
+    var(--v-pink);
+  border-color: var(--v-pink);
+}
+:scope[data-mode="dark"] [data-slot="questionnaire-weekday"] {
+  background: var(--v-beige);
+}
+}
+@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
+[data-slot="data-table-empty"] .v-state__why {
+  color: var(--muted-foreground);
+  font-size: var(--fs-control);
+  max-width: 44ch;
+}
+[data-slot="questionnaire-weekday"]:hover {
+  background: color-mix(in oklab, var(--card) 90%, var(--v-ink));
+  color: var(--v-text);
+}
+[data-slot="questionnaire-weekday"]:has(input:checked) {
+  background: var(--v-pink);
+  color: var(--v-on-accent);
+}
+[data-slot="questionnaire-option"] [data-slot="questionnaire-option-input"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+[data-slot="questionnaire-option"]:has(input:disabled) {
+  background: var(--v-disabled-face);
+}
+/* The shared Button body engine owns the moving selector contour. The original
+   SVG is the immediate SSR/Off/reduced fallback; the mark stays above either. */
+[data-slot="selector-glyph"]:has(
+    [data-slot="selector-surface-host"] > svg.v-morph
+  )
+  [data-slot="selector-surface"] {
+  opacity: 0;
+}
+.v-questionnaire-example__tab {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 56px;
+  background: var(--v-yellow);
+  color: var(--v-on-accent);
+  border-radius: var(--r-sm) var(--r-sm) var(--r-panel) var(--r-sm);
+}
+.v-quest[data-presentation] [data-slot="questionnaire-question"] {
+  --questionnaire-flow-face: color-mix(
+    in oklab,
+    var(--v-pink) 18%,
+    var(--v-canvas)
+  );
+  --questionnaire-flow-base: transparent;
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-2) var(--s-5) var(--s-5);
+  border: 1px solid var(--v-border);
+  border-radius: min(var(--v-control-radius, 24px), 24px);
+  background: var(--v-canvas);
+}
+.v-questionnaire-example__number {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 36px;
+  height: 42px;
+  border-radius: var(--r-sm) var(--r-sm) var(--r-card-sm) var(--r-sm);
+  background: var(--v-pink);
+  color: var(--v-on-accent);
+  font-size: var(--fs-reading);
+  font-variant-numeric: tabular-nums;
+}
+.v-quest[data-presentation]
+  [data-slot="questionnaire-question"]:nth-child(2)
+  .v-questionnaire-example__number {
+  background: var(--v-blue);
+}
+.v-quest[data-presentation] [data-slot="questionnaire-option"] {
+  min-height: 76px;
+  padding: var(--s-4) var(--s-4);
+  gap: var(--s-3);
+  grid-template-columns: minmax(0, 1fr) var(--selector-size, 28px);
+  border-radius: min(var(--v-control-radius, 16px), 16px);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+  background: transparent;
+  transition: background var(--t-element);
+}
+.v-quest[data-presentation]
+  [data-slot="questionnaire-option"]:has(input:checked) {
+  background: color-mix(in oklab, var(--v-pink) 18%, var(--v-canvas));
+  color: var(--v-text);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--v-pink) 60%, var(--v-edge));
+}
+.v-quest[data-presentation]
+  [data-slot="questionnaire-question"]:nth-child(2)
+  [data-slot="questionnaire-option"]:has(input:checked) {
+  background: color-mix(in oklab, var(--v-blue) 18%, var(--v-canvas));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--v-blue) 60%, var(--v-edge));
+}
+.v-quest[data-presentation]
+  [data-slot="questionnaire-option"]:has(input:disabled) {
+  background: var(--v-disabled-face);
+  color: var(--v-disabled-ink);
+}
+.v-quest[data-presentation]
+  [data-slot="questionnaire-option"]:has(input:disabled)
+  small {
+  color: inherit;
+}
+.v-questionnaire-example__result {
+  margin: 0;
+  padding-top: var(--s-4);
+  border-top: 1px dashed var(--v-border);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  color: var(--v-text-2);
+}
+.v-quest[data-presentation="journey"] .v-questionnaire-example__questions {
+  border-inline-start: 1px solid var(--v-border);
+  padding-inline-start: var(--s-5);
+}
+}
+/* deviates: avoid dx lightningcss rewriting :dir(rtl) to :lang(...) without lang. */
+/* Tree: an index card of ruled branch guides. Folders open along the guide,
+   one soft slip travels to the selected row, and every notice is a small
+   inset strip on the same paper. The shared flow layer owns the slip; the
+   rules below only supply its paint and the quiet fallback. */
+.v-tree:where([data-slot="tree"]) {
+  --tree-guide: var(--v-border);
+  --tree-tile: 28px;
+  --tree-reach: 22px;
+  --tree-elbow: 20px;
+  --tree-slip: var(--v-pink-soft);
+  --tree-slip-edge: color-mix(in oklab, var(--v-pink) 54%, var(--v-border));
+  --glide-bg: var(--tree-slip);
+  --glide-fg: var(--v-text);
+  --glide-ring: inset 0 0 0 1px var(--tree-slip-edge);
+  --glide-hover-bg: color-mix(in oklab, var(--v-ink) 6%, transparent);
+  color: var(--v-text);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+
+.v-tree:where([data-slot="tree"]),
+.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"] {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-item"] {
+  position: relative;
+  min-width: 0;
+}
+
+/* One row, one surface: chevron tile, name and trailing actions share it. */
+.v-tree:where([data-slot="tree"]) [data-slot="tree-row"] {
+  display: grid;
+  grid-template-columns: var(--tree-tile) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 36px;
+  padding: 2px var(--s-2) 2px 2px;
+  border-radius: var(--r-md);
+  color: var(--v-text);
+  transition:
+    background var(--t-micro),
+    box-shadow var(--t-micro),
+    color var(--t-micro);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-row"]:not([data-selected="true"]):not(
+    [data-disabled="true"]
+  ):hover {
+  background: var(--glide-hover-bg);
+}
+
+/* The pointer preview layer paints hover while the flow group owns the row. */
+:root:not([data-flow-hover="off"])
+  .v-tree[data-flow-owned].v-glide:not([data-flow-hover="off"])
+  [data-slot="tree-row"]:not([data-selected="true"]):not(
+    [data-disabled="true"]
+  ):hover {
+  background: transparent;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-row"][data-selected="true"] {
+  background: var(--tree-slip);
+  box-shadow: var(--glide-ring);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-row"][data-disabled="true"] {
+  color: var(--v-disabled-ink);
+  background: var(--v-disabled-face);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--v-disabled-edge) 55%, transparent);
+}
+
+.v-tree:where([data-slot="tree"])
+  :is([data-slot="tree-expand"], [data-slot="tree-expand-spacer"]) {
+  inline-size: var(--tree-tile);
+  block-size: var(--tree-tile);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"] {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--r-sm);
+  color: var(--v-text-2);
+  background: transparent;
+  transition:
+    background var(--t-micro),
+    color var(--t-micro);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-expand"]:where(:not(:disabled)):where(
+    :hover,
+    :focus-visible
+  ) {
+  color: var(--v-text);
+  background: color-mix(in oklab, var(--v-ink) 8%, transparent);
+}
+
+.v-tree:where([data-slot="tree"])
+  :is([data-slot="tree-expand"], [data-slot="tree-select"]):disabled {
+  color: var(--v-disabled-ink);
+  cursor: not-allowed;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"]:disabled {
+  background: transparent;
+}
+
+/* The chevron turns toward the branch it opens; the folder glyph opens with it. */
+.v-tree:where([data-slot="tree"]) [data-slot="tree-expand"] .v-icon {
+  transition: transform var(--t-element) var(--enter);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-expand"][aria-expanded="true"]
+  .v-icon {
+  transform: rotate(90deg);
+}
+
+/* Direction is read from the tree itself, so a right-to-left container inside
+   a left-to-right document (a Radix root, for example) still mirrors the arrow. */
+.v-tree:where([data-slot="tree"])[dir="rtl"]
+  [data-slot="tree-expand"][aria-expanded="false"]
+  .v-icon,
+[dir="rtl"]
+  .v-tree:where([data-slot="tree"]):not([dir="ltr"])
+  [data-slot="tree-expand"][aria-expanded="false"]
+  .v-icon {
+  transform: rotate(180deg);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-select"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--s-2) 0 2px;
+  border-radius: var(--r-sm);
+  color: inherit;
+  text-align: start;
+  background: transparent;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-icon"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--v-text-2);
+  transition: color var(--t-micro);
+}
+
+/* Containers read in ink, leaves in secondary ink; selection lifts both. */
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-item"][data-kind="folder"]
+  > [data-slot="tree-row"]
+  [data-slot="tree-icon"],
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-row"][data-selected="true"]
+  [data-slot="tree-icon"],
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-row"][data-glide-active]
+  [data-slot="tree-icon"] {
+  color: currentColor;
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-row"][data-disabled="true"]
+  [data-slot="tree-icon"] {
+  color: var(--v-disabled-ink);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-label"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  line-height: 1.35;
+  font-weight: var(--fw-medium);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-trailing"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-trailing"] button {
+  display: grid;
+  place-items: center;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--v-text-2);
+  background: transparent;
+}
+
+.v-tree:where([data-slot="tree"])
+  :is(
+    [data-slot="tree-expand"],
+    [data-slot="tree-select"],
+    [data-slot="tree-trailing"] button
+  ):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Branch guides: each child draws its own elbow, and every child except the
+   last continues the ruled line down to its sibling. The line therefore stops
+   at the last child instead of running past the branch. */
+.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"] {
+  position: relative;
+  margin-inline-start: calc(var(--tree-tile) / 2 + 2px);
+  padding-inline-start: var(--tree-reach);
+  transition: opacity var(--t-element) var(--enter);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-branch"][hidden] {
+  display: none;
+}
+
+@starting-style {
+  .v-tree:where([data-slot="tree"]) [data-slot="tree-branch"]:not([hidden]) {
+    opacity: 0;
+  }
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-branch"]
+  > :is([data-slot="tree-item"], [data-slot="tree-notice"])::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(-1 * var(--tree-reach));
+  inline-size: calc(var(--tree-reach) - 6px);
+  block-size: var(--tree-elbow);
+  border-inline-start: 1px solid var(--tree-guide);
+  border-block-end: 1px solid var(--tree-guide);
+  border-end-start-radius: var(--r-sm);
+  pointer-events: none;
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-branch"]
+  > :is([data-slot="tree-item"], [data-slot="tree-notice"]):not(
+    :last-child
+  )::after {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--tree-elbow);
+  inset-block-end: 0;
+  inset-inline-start: calc(-1 * var(--tree-reach));
+  border-inline-start: 1px solid var(--tree-guide);
+  pointer-events: none;
+}
+
+/* Notices are inset strips on the same paper: quiet for empty, busy for
+   loading, paired danger paint for errors, and a plain mark for truncation. */
+.v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 40px;
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+  border-radius: var(--r-md);
+  color: var(--v-text-2);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-notice-icon"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--v-text-3);
+}
+
+.v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] > span:not([data-slot]) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-notice"][data-status="loading"] {
+  background: color-mix(in oklab, var(--v-ink) 4%, transparent);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-notice"][data-status="error"] {
+  color: var(--status-danger-ink);
+  background: var(--status-danger-bg);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-notice"][data-status="error"]
+  [data-slot="tree-notice-icon"] {
+  color: currentColor;
+}
+
+/* Retry is the shared outline Button in the notice's own ink; its living
+   edge and press pulse come from the shared morph and flow runtimes. */
+.v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn {
+  flex: none;
+  margin-inline-start: auto;
+  min-height: 32px;
+  padding-inline: var(--s-3);
+  color: inherit;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-size: var(--fs-meta);
+}
+
+.v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn:hover {
+  background: color-mix(in oklab, currentColor 10%, transparent);
+}
+
+.v-tree:where([data-slot="tree"])
+  [data-slot="tree-notice"][data-status="loading"]
+  [data-slot="tree-notice-icon"]
+  .v-icon {
+  animation: v-tree-loading 0.9s linear infinite;
+}
+
+@keyframes v-tree-loading {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *,
+.v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *::before,
+.v-tree:where([data-slot="tree"])[data-motion-quiet="true"] *::after {
+  animation-duration: 0s;
+  animation-iteration-count: 1;
+  transition-duration: 0s;
+}
+
+.v-tree[data-motion-quiet="true"] [data-slot="tree-row"],
+.v-tree[data-motion-quiet="true"] [data-slot="tree-expand"] .v-icon,
+.v-tree[data-motion-quiet="true"]
+  [data-slot="tree-notice"][data-status="loading"]
+  .v-icon {
+  animation-duration: 0s;
+  animation-iteration-count: 1;
+  transition-duration: 0s;
+}
+
+
+@media (max-width: 480px) {
+  .v-tree:where([data-slot="tree"]) {
+    --tree-reach: 18px;
+  }
+
+  .v-tree:where([data-slot="tree"]) [data-slot="tree-row"] {
+    grid-template-columns: var(--tree-tile) minmax(0, 1fr) min-content;
+  }
+
+  .v-tree:where([data-slot="tree"]) [data-slot="tree-notice"] {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding-block: var(--s-2);
+  }
+
+  .v-tree[data-slot] [data-slot="tree-notice"] .v-tree__retry.v-btn {
+    margin-inline-start: var(--s-7);
+  }
+}
+
+/* Documentation specimen: a bounded card, not a second Tree implementation. */
+.v-tree-example {
+  display: grid;
+  gap: var(--s-4);
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  margin-inline: auto;
+  color: var(--v-text);
+}
+
+.v-tree-example > header {
+  display: grid;
+  gap: var(--s-1);
+  padding-inline: var(--s-1);
+}
+
+.v-tree-example > header > span {
+  color: var(--v-accent-ink);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.v-tree-example h3 {
+  margin: 0;
+  font: var(--fw-medium) var(--fs-title)/1.15 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.v-tree-example > header p,
+.v-tree-example__status {
+  margin: 0;
+  color: var(--v-text-2);
+  font-size: var(--fs-meta);
+  line-height: 1.55;
+}
+
+.v-tree-example__card {
+  min-width: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--v-border);
+  border-radius: var(--r-card-sm);
+  background: var(--v-paper);
+}
+
+.v-tree-example__status {
+  min-height: 1.55em;
+  padding-inline: var(--s-1);
+}
+
+.v-tree-example[data-compact="true"] {
+  max-width: 520px;
+  margin-inline: 0;
 }
 /* Travel owns only geometry. Native component paint and interaction resume at rest. */
 .v-assembly-part[data-assembly-part] {position:absolute;margin:0;min-width:0;min-height:0;box-sizing:border-box;transform-origin:center;isolation:isolate;}
@@ -3163,11 +3124,10 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-assembly-part[data-assembly-tone="blue"] {--assembly-tone:var(--v-blue);}
 .v-assembly-part[data-assembly-tone="olive"] {--assembly-tone:var(--v-olive);}
 .v-assembly-part[data-assembly-tone="yellow"] {--assembly-tone:var(--v-yellow);}
-:scope .v-assembly-part[data-assembly-part][data-assembly-released="false"]:not([data-assembly-paint-probe]) {--c:var(--assembly-paint-bg,var(--assembly-tone));background:var(--assembly-paint-bg,var(--assembly-tone));color:var(--assembly-paint-ink,var(--v-on-accent));box-shadow:none;border:0;}
+:root .v-assembly-part[data-assembly-part][data-assembly-released="false"]:not([data-assembly-paint-probe]) {--c:var(--assembly-paint-bg,var(--assembly-tone));background:var(--assembly-paint-bg,var(--assembly-tone));color:var(--assembly-paint-ink,var(--v-on-accent));box-shadow:none;border:0;}
 .v-assembly-part > .v-assembly-content {opacity:var(--assembly-content-opacity,1);transition:none;}
 .v-assembly-part[data-assembly-revealing="false"] > .v-assembly-content {opacity:0;}
 .v-assembly-part[data-assembly-released="true"] > .v-assembly-content {opacity:1;}
-@media(prefers-reduced-motion:reduce){.v-assembly-part > .v-assembly-content {transition:none;}}
 [data-flow="off"] .v-assembly-part > .v-assembly-content {transition:none;}
 .v-organism {position:relative;width:100%;min-width:0;max-width:680px;margin-inline:auto;isolation:isolate;color:var(--v-text);}
 .v-organism [data-assembly-part] {z-index:2;}
@@ -3209,7 +3169,8 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-organism__progress [data-slot="progress"] {min-height:0;height:12px;}
 .v-organism__dock-caption {text-align:center;color:var(--v-text-2);}
 .v-organism[data-kind="dock"] .v-organism__surface {border-radius:var(--r-pill);}
-.v-organism[data-kind="side-panel"] .v-organism__identity [data-slot="card-title"], .v-organism[data-kind="dashboard"] .v-organism__identity [data-slot="card-title"] {font-size:var(--fs-title);}
+.v-organism[data-kind="side-panel"] .v-organism__identity [data-slot="card-title"],
+.v-organism[data-kind="dashboard"] .v-organism__identity [data-slot="card-title"] {font-size:var(--fs-title);}
 
 /* A small project board: paper, a quiet index, and one coloured mark per task. */
 .v-organism:is([data-kind="side-panel"],[data-kind="dashboard"]) .v-organism__surface {border-radius:var(--r-sheet);background:var(--v-paper);}
@@ -3266,7 +3227,7 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-organism__thread .v-scroller[data-slot] {border:0;box-shadow:none;background:transparent;padding:var(--s-2) var(--s-3) var(--s-3) 0;border-radius:0;}
 .v-organism__thread .v-scroller__content {display:grid;align-content:start;gap:var(--s-4);}
 .v-organism__conversation[data-slot="bubble"] {--bubble-surface:var(--v-paper);display:grid;gap:var(--s-4);padding:0 0 0 var(--s-2);background:transparent;border-radius:0;}
-:scope .v-organism[data-kind="chat"] .v-organism__thread .v-organism__message[data-slot] {padding-left:0;}
+:root .v-organism[data-kind="chat"] .v-organism__thread .v-organism__message[data-slot] {padding-left:0;}
 .v-organism__thread [data-slot="scroll-area-scrollbar"] .v-scroll__contour {width:5px;left:50%;translate:-50% 0;}
 .v-organism__thread [data-slot="scroll-area-thumb"] {color:color-mix(in oklab,var(--v-text-2) 48%,var(--v-paper));}
 .v-organism__thread [data-slot="scroll-area-scrollbar"]:is(:hover,[data-dragging="true"]) [data-slot="scroll-area-thumb"] {color:var(--v-text-2);}
@@ -3275,9 +3236,9 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-organism__message.-me {max-width:88%;}
 .v-organism__message .v-organism__bubble {max-width:100%;padding:var(--s-3) var(--s-4);font-size:var(--fs-meta);line-height:1.65;background:var(--v-beige);border-radius:var(--r-card) var(--r-card) var(--r-card) var(--r-xs);}
 .v-organism__message .v-organism__bubble.-me {background:var(--v-blue);color:var(--v-on-accent);border-radius:var(--r-card) var(--r-card) var(--r-xs) var(--r-card);}
-:scope .v-organism[data-kind="chat"] .v-organism__bubble[data-slot] {--mfill:color-mix(in oklab,var(--v-paper) 72%,var(--v-blue));background:var(--mfill);color:var(--v-text);border-radius:var(--r-card);border:0;box-shadow:none;}
-:scope .v-organism[data-kind="chat"] .v-organism__bubble[data-slot].-me {--mfill:var(--v-blue);color:var(--v-on-accent);border-radius:var(--r-card) var(--r-card) var(--r-xs) var(--r-card);}
-:scope .v-organism[data-kind="chat"] .v-organism__bubble[data-slot]:has(>svg.v-morph) {background:transparent;box-shadow:none;}
+:root .v-organism[data-kind="chat"] .v-organism__bubble[data-slot] {--mfill:color-mix(in oklab,var(--v-paper) 72%,var(--v-blue));background:var(--mfill);color:var(--v-text);border-radius:var(--r-card);border:0;box-shadow:none;}
+:root .v-organism[data-kind="chat"] .v-organism__bubble[data-slot].-me {--mfill:var(--v-blue);color:var(--v-on-accent);border-radius:var(--r-card) var(--r-card) var(--r-xs) var(--r-card);}
+:root .v-organism[data-kind="chat"] .v-organism__bubble[data-slot]:has(>svg.v-morph) {background:transparent;box-shadow:none;}
 .v-organism__conversation .v-organism__bubble.-tail::before {background:var(--mfill);}
 .v-organism[data-kind="chat"] .v-organism__composer[data-slot] {background:var(--v-beige);box-shadow:none;border:0;border-radius:var(--r-panel);}
 .v-organism[data-kind="chat"] .v-organism__composer [data-slot="input-group-input"] {font-size:var(--fs-meta);padding-inline:var(--s-4);}
@@ -3316,23 +3277,5 @@ summary.v-activity-feed__card-head:focus-visible {
 .v-organism__avatar-stack [data-slot="avatar"]:first-child {margin-left:0;}
 .v-organism__participants > .v-meta {font-size:var(--fs-caps);color:var(--v-text-2);}
 .v-organism__invite-status {font-size:var(--fs-caps);line-height:1.5;color:var(--v-text-2);}
-.v-organism[data-kind="invite"] [data-assembly-part="primary"], .v-organism[data-kind="invite"] [data-assembly-part="secondary"] {font-size:var(--fs-caps);padding-inline:var(--s-3);}
-.v-organism-assembly {width:100%;min-width:0;container-type:inline-size;}
-.v-organism-assembly__toolbar {display:flex;justify-content:center;align-items:center;gap:var(--s-3);}
-.v-organism-assembly__choices {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px;padding:var(--s-1);border-radius:var(--r-pill);background:var(--card);min-width:0;}
-.v-organism-assembly__choices.v-glide {--glide-bg:var(--v-pink);--glide-fg:var(--v-on-accent);}
-.v-organism-assembly__choices.v-glide > [data-assembly-choice] {--mfill:transparent;background:transparent;box-shadow:none;}
-.v-organism-assembly__choices.v-glide > [data-assembly-choice] > .v-morph [data-morph-body] {fill:transparent;}
-.v-organism-assembly__transport {display:flex;justify-content:center;}
-}
-
-@container(max-width:340px){@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-organism-assembly__toolbar {gap:var(--s-2)}.v-organism-assembly__choices {gap:0;padding:2px}.v-organism-assembly__choices .v-btn {padding-inline:var(--s-3)}
-}
-}
-
-@container(max-width:480px){@scope (:root, [data-slot="theme-scope"], [data-slot="toast"]) {
-.v-organism-assembly__choices:has(>button:nth-of-type(5)) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-card-sm)}.v-organism-assembly__toolbar {align-items:center}
-}
-}
+.v-organism[data-kind="invite"] [data-assembly-part="primary"],.v-organism[data-kind="invite"] [data-assembly-part="secondary"] {font-size:var(--fs-caps);padding-inline:var(--s-3);}
 }

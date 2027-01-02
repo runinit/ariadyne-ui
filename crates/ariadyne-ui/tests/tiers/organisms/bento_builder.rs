@@ -191,7 +191,7 @@ fn stylesheet_contains_curved_seam_safe_padding_and_clamp() {
     );
     assert!(
         css.contains(
-            "@container (max-height: 120px) {@scope (:root, [data-slot=\"theme-scope\"], [data-slot=\"toast\"]) {\n.v-bento-builder__board\n    .v-bento[data-variant=\"interlock\"]\n    .v-bento__label {\n    -webkit-line-clamp: 2;\n  }\n}\n\n}"
+            "@container (max-height: 120px) {\n  .v-bento-builder__board\n    .v-bento[data-variant=\"interlock\"]\n    .v-bento__label {\n    -webkit-line-clamp: 2;\n  }\n}"
         ),
         "bento-builder interlock labels must clamp to 2 lines in short tile containers"
     );

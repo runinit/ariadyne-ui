@@ -431,16 +431,25 @@ fn write_prefix_aliases(content: &HtmlElement, prefix: &str) {
     );
 }
 
-fn write_origin(wrapper: &HtmlElement, pos: &ComputedPosition) {
-    wrapper.style_to(
+fn write_origin(
+    style: &web_sys::CssStyleDeclaration,
+    cache: &mut dom::CachedStyle,
+    pos: &ComputedPosition,
+) {
+    cache.set(
+        style,
         "--radix-popper-transform-origin",
         &format!("{} {}", pos.transform_origin_x, pos.transform_origin_y),
     );
 }
 
-fn write_popper_vars(wrapper: &HtmlElement, vars: &[(&str, String)]) {
+fn write_popper_vars(
+    style: &web_sys::CssStyleDeclaration,
+    cache: &mut dom::CachedStyle,
+    vars: &[(&'static str, String)],
+) {
     for (name, value) in vars {
-        wrapper.style_to(name, value);
+        cache.set(style, name, value);
     }
 }
 
@@ -473,6 +482,7 @@ fn measure_and_apply(
     anchor: &OverlayAnchor,
     wrapper: &HtmlElement,
     content: &HtmlElement,
+    wrapper_cache: &RefCell<dom::CachedStyle>,
     config: PositionConfig,
     rtl: bool,
     z_index: &str,
@@ -503,16 +513,18 @@ fn measure_and_apply(
     let floating_rect = Rect::new(0.0, 0.0, measured.width(), measured.height());
     let mut pos = compute_position(anchor_rect, floating_rect, viewport, ratio, &options);
     let next_vars = popper_vars(&pos);
-    let vars_changed = next_vars
+    let wrapper_style = wrapper.style();
+    let mut cache = wrapper_cache.borrow_mut();
+    let vars_changed = !next_vars
         .iter()
-        .any(|(name, value)| wrapper.inline(name) != *value);
+        .all(|(name, value)| cache.matches(name, value));
 
     // Write phase: batch alias and popper variable writes.
     if !wrote_prefix_aliases.replace(true) {
         write_prefix_aliases(content, config.prefix);
     }
     if vars_changed {
-        write_popper_vars(wrapper, &next_vars);
+        write_popper_vars(&wrapper_style, &mut cache, &next_vars);
     }
 
     let popover_uses_anchor_width = config.prefix == "popover"
@@ -550,7 +562,7 @@ fn measure_and_apply(
             pos = compute_position(anchor_rect, rect, viewport, ratio, &options);
             let vars = popper_vars(&pos);
             if vars != last_vars {
-                write_popper_vars(wrapper, &vars);
+                write_popper_vars(&wrapper_style, &mut cache, &vars);
                 last_vars = vars;
             }
             prev_constrained.set(
@@ -562,21 +574,26 @@ fn measure_and_apply(
         }
     }
 
-    wrapper.style_to("transform", &format!("translate({}px, {}px)", pos.x, pos.y));
+    cache.set(
+        &wrapper_style,
+        "transform",
+        &format!("translate({}px, {}px)", pos.x, pos.y),
+    );
     if ratio >= 1.5 {
-        wrapper.style_to("will-change", "transform");
+        cache.set(&wrapper_style, "will-change", "transform");
     } else {
-        wrapper.style_to("will-change", "");
+        cache.set(&wrapper_style, "will-change", "");
     }
-    wrapper.style_to("z-index", z_index);
-    write_origin(wrapper, &pos);
+    cache.set(&wrapper_style, "z-index", z_index);
+    write_origin(&wrapper_style, &mut cache, &pos);
     if config.hide_when_detached && pos.reference_hidden {
-        wrapper.style_to("visibility", "hidden");
-        wrapper.style_to("pointer-events", "none");
+        cache.set(&wrapper_style, "visibility", "hidden");
+        cache.set(&wrapper_style, "pointer-events", "none");
     } else {
-        wrapper.style_to("visibility", "");
-        wrapper.style_to("pointer-events", "");
+        cache.set(&wrapper_style, "visibility", "");
+        cache.set(&wrapper_style, "pointer-events", "");
     }
+    drop(cache);
 
     if config.write_anchor_attrs
         && let OverlayAnchor::Element(el) = anchor
@@ -606,10 +623,15 @@ pub fn mount(
     config: PositionConfig,
 ) -> PositionGuard {
     // Write static wrapper box properties while the wrapper is still display: none.
-    wrapper.style_to("position", "fixed");
-    wrapper.style_to("left", "0px");
-    wrapper.style_to("top", "0px");
-    wrapper.style_to("min-width", "max-content");
+    let wrapper_cache = Rc::new(RefCell::new(dom::CachedStyle::new()));
+    {
+        let wrapper_style = wrapper.style();
+        let mut cache = wrapper_cache.borrow_mut();
+        cache.set(&wrapper_style, "position", "fixed");
+        cache.set(&wrapper_style, "left", "0px");
+        cache.set(&wrapper_style, "top", "0px");
+        cache.set(&wrapper_style, "min-width", "max-content");
+    }
     let ancestors = Rc::new(
         dom::window()
             .map(|window| same_origin_ancestors(&window))
@@ -629,10 +651,12 @@ pub fn mount(
         if let Some(pos) = portal_seed(anchor, viewport, &config.options) {
             write_prefix_aliases(&content, config.prefix);
             wrote_prefix_aliases.set(true);
-            write_popper_vars(&wrapper, &popper_vars(&pos));
+            let wrapper_style = wrapper.style();
+            let mut cache = wrapper_cache.borrow_mut();
+            write_popper_vars(&wrapper_style, &mut cache, &popper_vars(&pos));
             // Top and left origins need the live panel height or width.
             if matches!(pos.side, Side::Bottom | Side::Right) {
-                write_origin(&wrapper, &pos);
+                write_origin(&wrapper_style, &mut cache, &pos);
             }
         }
     }
@@ -684,6 +708,7 @@ pub fn mount(
                 &anchor,
                 &wrapper,
                 &content,
+                &wrapper_cache,
                 config,
                 rtl,
                 &z_index,

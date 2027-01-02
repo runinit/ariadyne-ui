@@ -2,6 +2,7 @@
 
 use super::{
     dom::{self, Listener, StyleExt},
+    frame,
     lane::LiveLane,
 };
 use crate::motion::{animation::Transition, choreography::spring};
@@ -51,6 +52,12 @@ struct State {
     enabled: Cell<bool>,
     quiet: Cell<bool>,
     painted: Cell<bool>,
+    dirty: Cell<bool>,
+    pending_paint: Cell<bool>,
+    once_handle: RefCell<Option<frame::OnceHandle>>,
+    pending_pointer: Cell<Option<(f64, f64)>>,
+    pointer_handle: RefCell<Option<frame::OnceHandle>>,
+    style_cache: RefCell<dom::CachedStyle>,
     lanes: RefCell<Option<Rc<Lanes>>>,
 }
 
@@ -62,9 +69,28 @@ struct Lanes {
 
 fn paint(state: &State) {
     state.painted.set(true);
+    let style = state.el.style();
+    let mut cache = state.style_cache.borrow_mut();
     for (name, value) in paint_values(state.x.get(), state.y.get(), state.lift.get()) {
-        state.el.style_to(name, &value);
+        cache.set(&style, name, &value);
     }
+}
+
+fn schedule_paint(state: &Rc<State>) {
+    state.dirty.set(true);
+    if state.pending_paint.replace(true) {
+        return;
+    }
+    let weak = Rc::downgrade(state);
+    let handle = frame::once(move |_| {
+        if let Some(state) = weak.upgrade() {
+            state.pending_paint.set(false);
+            if state.dirty.replace(false) {
+                paint(&state);
+            }
+        }
+    });
+    state.once_handle.replace(Some(handle));
 }
 
 fn ensure_lanes(state: &Rc<State>) -> Rc<Lanes> {
@@ -76,21 +102,21 @@ fn ensure_lanes(state: &Rc<State>) -> Rc<Lanes> {
             let state = state.clone();
             move |value| {
                 state.x.set(value);
-                paint(&state);
+                schedule_paint(&state);
             }
         }),
         y: LiveLane::new(0.0, {
             let state = state.clone();
             move |value| {
                 state.y.set(value);
-                paint(&state);
+                schedule_paint(&state);
             }
         }),
         lift: LiveLane::new(0.0, {
             let state = state.clone();
             move |value| {
                 state.lift.set(value);
-                paint(&state);
+                schedule_paint(&state);
             }
         }),
     });
@@ -123,13 +149,14 @@ impl Depth {
     pub fn sync(&self, enabled: bool, quiet: bool) {
         self.state.enabled.set(enabled);
         self.state.quiet.set(quiet);
-        if (!enabled || quiet)
-            && let Some(lanes) = self.state.lanes.borrow().as_ref()
-        {
-            lanes.x.jump(0.0);
-            lanes.y.jump(0.0);
-            lanes.lift.jump(0.0);
-            paint(&self.state);
+        if !enabled || quiet {
+            self.state.pending_pointer.set(None);
+            self.state.pointer_handle.borrow_mut().take();
+            if let Some(lanes) = self.state.lanes.borrow().as_ref() {
+                lanes.x.jump(0.0);
+                lanes.y.jump(0.0);
+                lanes.lift.jump(0.0);
+            }
         }
     }
 }
@@ -148,6 +175,8 @@ const DEPTH_VARS: [&str; 9] = [
 
 impl Drop for Depth {
     fn drop(&mut self) {
+        self.state.once_handle.borrow_mut().take();
+        self.state.pointer_handle.borrow_mut().take();
         self.state.lanes.take();
         if self.state.painted.get() {
             for name in DEPTH_VARS {
@@ -158,6 +187,8 @@ impl Drop for Depth {
 }
 
 fn reset(state: &State) {
+    state.pending_pointer.set(None);
+    state.pointer_handle.borrow_mut().take();
     let Some(lanes) = state.lanes.borrow().clone() else {
         return;
     };
@@ -186,6 +217,12 @@ pub fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
         enabled: Cell::new(enabled),
         quiet: Cell::new(quiet),
         painted: Cell::new(false),
+        dirty: Cell::new(false),
+        pending_paint: Cell::new(false),
+        once_handle: RefCell::new(None),
+        pending_pointer: Cell::new(None),
+        pointer_handle: RefCell::new(None),
+        style_cache: RefCell::new(dom::CachedStyle::new()),
         lanes: RefCell::new(None),
     });
 
@@ -196,18 +233,33 @@ pub fn mount(el: HtmlElement, enabled: bool, quiet: bool) -> Depth {
                 if !state.enabled.get() || state.quiet.get() || event.pointer_type() == "touch" {
                     return;
                 }
-                let lanes = ensure_lanes(&state);
-                let rect = state.el.get_bounding_client_rect();
-                let (client_x, client_y) = dom::position(&event);
-                lanes.x.follow(
-                    normalize_pointer(client_x, rect.left(), rect.width()),
-                    gentle(),
-                );
-                lanes.y.follow(
-                    normalize_pointer(client_y, rect.top(), rect.height()),
-                    gentle(),
-                );
-                lanes.lift.follow(1.0, responsive());
+                state.pending_pointer.set(Some(dom::position(&event)));
+                if state.pointer_handle.borrow().is_some() {
+                    return;
+                }
+                let weak = Rc::downgrade(&state);
+                let handle = frame::once(move |_| {
+                    let Some(state) = weak.upgrade() else { return };
+                    state.pointer_handle.borrow_mut().take();
+                    if !state.enabled.get() || state.quiet.get() {
+                        return;
+                    }
+                    let Some((client_x, client_y)) = state.pending_pointer.take() else {
+                        return;
+                    };
+                    let lanes = ensure_lanes(&state);
+                    let rect = state.el.get_bounding_client_rect();
+                    lanes.x.follow(
+                        normalize_pointer(client_x, rect.left(), rect.width()),
+                        gentle(),
+                    );
+                    lanes.y.follow(
+                        normalize_pointer(client_y, rect.top(), rect.height()),
+                        gentle(),
+                    );
+                    lanes.lift.follow(1.0, responsive());
+                });
+                state.pointer_handle.replace(Some(handle));
             }
         }),
         dom::listen(&el, "pointerleave", {

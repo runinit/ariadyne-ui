@@ -2,9 +2,7 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--r-pill);
-  background-size: 200% 100%;
   background: var(--v-skel-face);
-  animation: v-shimmer 1.4s linear infinite;
   box-shadow: none;
 }
 .v-skel.-pill {

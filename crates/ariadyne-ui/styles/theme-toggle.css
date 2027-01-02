@@ -22,4 +22,7 @@
 :root[data-theme-reveal]::view-transition-new(root) { mix-blend-mode:normal; opacity:1; mask-image:var(--v-theme-glyph-mask,none); mask-size:100% 100%; }
 :root[data-theme-reveal]::view-transition-old(root) { animation:none; z-index:1; }
 :root[data-theme-reveal]::view-transition-new(root) { animation:v-theme-retain 8s linear; clip-path:var(--v-theme-clip); z-index:2; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-reveal]::view-transition-new(root) { animation: none; }
+}
 @keyframes v-theme-retain { from { opacity:1; } to { opacity:1; } }

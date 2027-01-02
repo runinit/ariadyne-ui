@@ -13,10 +13,26 @@ use web_sys::HtmlElement;
 
 const PRESS_HOLD_TICK_MS: f64 = 32.0;
 
-fn write_if_changed<T: PartialEq + 'static>(mut signal: Signal<T>, next: T) {
-    if signal.try_read().is_ok_and(|cur| *cur != next) {
-        let _ = signal.try_write().map(|mut cur| *cur = next);
+/// Writes `next` into `signal` only when it differs from the current value, returning `true` if
+/// the signal was updated.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn try_set_if_changed<T: PartialEq + 'static>(mut signal: Signal<T>, next: T) -> bool {
+    if signal.try_read().is_ok_and(|cur| *cur != next)
+        && let Ok(mut cur) = signal.try_write()
+    {
+        *cur = next;
+        return true;
     }
+    false
+}
+
+/// Writes `next` into `signal` only when it differs from the current value, returning `true` if
+/// the signal was updated.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn set_if_changed<T: PartialEq + 'static>(signal: Signal<T>, next: T) -> bool {
+    try_set_if_changed(signal, next)
 }
 
 /// Tracks whether a CSS media query matches, returning `false` outside a browser.
@@ -56,7 +72,7 @@ pub fn use_media_query(query: impl Into<String>) -> ReadSignal<bool> {
         let q_for_cb = q.clone();
         let attached = dom::listen(&mql, "change", move |_: web_sys::Event| {
             let next = dom::media(&q_for_cb).is_some_and(|m| m.matches());
-            write_if_changed(matches, next);
+            set_if_changed(matches, next);
         });
         listener.set(Some(attached));
     });
@@ -125,7 +141,7 @@ pub fn use_clipboard(reset_after_ms: Option<u32>) -> ClipboardHandle {
             *current = current.wrapping_add(1);
         }
         let _ = reset_timer.try_write().map(|mut slot| *slot = None);
-        write_if_changed(status, ClipboardStatus::Idle);
+        set_if_changed(status, ClipboardStatus::Idle);
     });
 
     let copy = use_callback(move |text: String| {
@@ -138,10 +154,10 @@ pub fn use_clipboard(reset_after_ms: Option<u32>) -> ClipboardHandle {
 
         let _ = reset_timer.try_write().map(|mut slot| *slot = None);
         if !BROWSER {
-            write_if_changed(status, ClipboardStatus::Error);
+            set_if_changed(status, ClipboardStatus::Error);
             return;
         }
-        write_if_changed(status, ClipboardStatus::Copying);
+        set_if_changed(status, ClipboardStatus::Copying);
         let el = trigger.try_read().ok().and_then(|slot| slot.clone());
         let delay_ms = reset_delay.try_read().ok().and_then(|slot| *slot);
         spawn(async move {
@@ -150,11 +166,11 @@ pub fn use_clipboard(reset_after_ms: Option<u32>) -> ClipboardHandle {
                 return;
             }
             if ok {
-                write_if_changed(status, ClipboardStatus::Copied);
+                set_if_changed(status, ClipboardStatus::Copied);
                 if let Some(ms) = delay_ms {
                     let pending = timer::after(f64::from(ms), move || {
                         if generation.try_read().is_ok_and(|g| *g == token) {
-                            write_if_changed(status, ClipboardStatus::Idle);
+                            set_if_changed(status, ClipboardStatus::Idle);
                         }
                     });
                     let _ = reset_timer
@@ -162,7 +178,7 @@ pub fn use_clipboard(reset_after_ms: Option<u32>) -> ClipboardHandle {
                         .map(|mut slot| *slot = Some(pending));
                 }
             } else {
-                write_if_changed(status, ClipboardStatus::Error);
+                set_if_changed(status, ClipboardStatus::Error);
             }
         });
     });
@@ -338,7 +354,7 @@ fn schedule_press_tick(
             _ => (false, 0.0),
         };
         if holding {
-            write_if_changed(progress, pct);
+            set_if_changed(progress, pct);
             schedule_press_tick(token, generation, core, progress, tick_timer);
         }
     });
@@ -390,8 +406,8 @@ pub fn use_press_hold(duration_ms: u32, on_complete: Callback<()>) -> PressHoldH
 
         let _ = complete_timer.try_write().map(|mut slot| *slot = None);
         let _ = tick_timer.try_write().map(|mut slot| *slot = None);
-        write_if_changed(state, PressHoldState::Holding);
-        write_if_changed(progress, 0.0);
+        set_if_changed(state, PressHoldState::Holding);
+        set_if_changed(progress, 0.0);
 
         if !BROWSER {
             return;
@@ -409,8 +425,8 @@ pub fn use_press_hold(duration_ms: u32, on_complete: Callback<()>) -> PressHoldH
                 .ok()
                 .is_some_and(|mut c| c.tick(target_now));
             if completed {
-                write_if_changed(state, PressHoldState::Completed);
-                write_if_changed(progress, 1.0);
+                set_if_changed(state, PressHoldState::Completed);
+                set_if_changed(progress, 1.0);
                 on_complete.call(());
             }
         });
@@ -433,8 +449,8 @@ pub fn use_press_hold(duration_ms: u32, on_complete: Callback<()>) -> PressHoldH
         }
         let _ = complete_timer.try_write().map(|mut slot| *slot = None);
         let _ = tick_timer.try_write().map(|mut slot| *slot = None);
-        write_if_changed(state, PressHoldState::Cancelled);
-        write_if_changed(progress, 0.0);
+        set_if_changed(state, PressHoldState::Cancelled);
+        set_if_changed(progress, 0.0);
     });
 
     let reset = use_callback(move |()| {
@@ -444,8 +460,8 @@ pub fn use_press_hold(duration_ms: u32, on_complete: Callback<()>) -> PressHoldH
         let _ = complete_timer.try_write().map(|mut slot| *slot = None);
         let _ = tick_timer.try_write().map(|mut slot| *slot = None);
         let _ = core.try_write().map(|mut c| c.reset());
-        write_if_changed(state, PressHoldState::Idle);
-        write_if_changed(progress, 0.0);
+        set_if_changed(state, PressHoldState::Idle);
+        set_if_changed(progress, 0.0);
     });
 
     use_drop(move || {

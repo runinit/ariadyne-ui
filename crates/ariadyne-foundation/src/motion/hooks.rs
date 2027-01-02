@@ -692,10 +692,10 @@ pub fn use_top_layer(el: ReadSignal<Option<HtmlElement>>, active: ReadSignal<boo
 
 struct PreferencesHub {
     next_id: u64,
-    subscribers: Vec<(u64, Callback)>,
+    subscribers: Vec<(u64, std::rc::Rc<dyn Fn()>)>,
     guards: Option<(
-        Option<dom::Listener>,
-        Option<dom::Listener>,
+        dom::VisibilityChangeGuard,
+        dom::ReducedGuard,
         store::Subscription,
     )>,
 }
@@ -711,14 +711,22 @@ thread_local! {
 }
 
 fn notify_preferences() {
-    let callbacks: Vec<Callback> =
-        PREFERENCES_HUB.with(|hub| hub.borrow().subscribers.iter().map(|(_, cb)| *cb).collect());
+    let callbacks: Vec<std::rc::Rc<dyn Fn()>> = PREFERENCES_HUB.with(|hub| {
+        hub.borrow()
+            .subscribers
+            .iter()
+            .map(|(_, cb)| std::rc::Rc::clone(cb))
+            .collect()
+    });
     for cb in callbacks {
-        cb.call(());
+        cb();
     }
 }
 
-struct PreferencesGuard(u64);
+/// Guard returned by [`on_page_preferences`]; unsubscribes when dropped.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct PreferencesGuard(u64);
 
 impl Drop for PreferencesGuard {
     fn drop(&mut self) {
@@ -733,35 +741,33 @@ impl Drop for PreferencesGuard {
     }
 }
 
-/// Runs `update` whenever the settings, the system's reduced motion or the tab's visibility change.
-///
-/// Shares one `visibilitychange` listener, one reduced-motion media listener, and one motion-store
-/// subscription across all components.
-fn use_preferences(update: Callback) {
-    use_hook(|| {
-        CopyValue::new(BROWSER.then(|| {
-            let id = PREFERENCES_HUB.with(|hub| {
-                let mut hub = hub.borrow_mut();
-                let id = hub.next_id;
-                hub.next_id = id.wrapping_add(1).max(1);
-                if hub.guards.is_none() {
-                    let hidden = dom::document().map(|d| {
-                        dom::listen(&d, "visibilitychange", move |_: web_sys::Event| {
-                            notify_preferences()
-                        })
-                    });
-                    hub.guards = Some((
-                        hidden,
-                        dom::on_reduced(move |_| notify_preferences()),
-                        store::subscribe(notify_preferences),
-                    ));
-                }
-                hub.subscribers.push((id, update));
-                id
-            });
-            PreferencesGuard(id)
-        }))
+/// Runs `update` whenever motion settings, reduced motion, or tab visibility change, sharing one
+/// `visibilitychange` subscription, one reduced-motion subscription, and one motion-store
+/// subscription across all subscribers.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn on_page_preferences(update: impl Fn() + 'static) -> PreferencesGuard {
+    let cb: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(update);
+    let id = PREFERENCES_HUB.with(|hub| {
+        let mut hub = hub.borrow_mut();
+        let id = hub.next_id;
+        hub.next_id = id.wrapping_add(1).max(1);
+        if hub.guards.is_none() {
+            hub.guards = Some((
+                dom::on_visibility_change(notify_preferences),
+                dom::on_reduced_shared(notify_preferences),
+                store::subscribe(notify_preferences),
+            ));
+        }
+        hub.subscribers.push((id, cb));
+        id
     });
+    PreferencesGuard(id)
+}
+
+/// Runs `update` whenever the settings, the system's reduced motion or the tab's visibility change.
+fn use_preferences(update: Callback) {
+    use_hook(|| CopyValue::new(BROWSER.then(|| on_page_preferences(move || update.call(())))));
 }
 
 fn choreography() -> Choreography {

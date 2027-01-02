@@ -1,8 +1,6 @@
 /* deviates: animate sidebar rail width and inline padding during collapse/expand (respecting flow-off and reduced motion), restrict mini header span hiding to direct brand children so Button/AnimatedIcon spans inside SidebarTrigger stay visible, and paint appearance-scoped sidebar active/hover surfaces on the travelling flow layers instead of double-painting static item backgrounds. */
 [data-slot="sidebar"] {
-  transition:
-    width var(--t-element) var(--enter),
-    padding-inline var(--t-element) var(--enter);
+  transition: width var(--t-element) var(--enter);
 }
 [data-flow="off"] [data-slot="sidebar"] {
   transition: none;
@@ -43,6 +41,9 @@
   border-radius: 50%;
   background: var(--sidebar-primary);
   animation: v-sidebar-breathe var(--breath) ease-in-out infinite;
+}
+:root.-doc-hidden [data-slot="sidebar-menu-button"][aria-current="page"]::after {
+  animation-play-state: paused;
 }
 [data-slot="sidebar"].-mini
   :is(.v-nav__label, .v-nav__group, .v-brand > span:not(.v-collapse)) {

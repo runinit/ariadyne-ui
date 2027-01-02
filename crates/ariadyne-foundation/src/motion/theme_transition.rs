@@ -3,7 +3,7 @@
 use super::{
     animation::Transition,
     browser::{
-        dom::{self, ElementExt, Listener, StyleExt},
+        dom::{self, ElementExt, StyleExt},
         lane::LiveLane,
         store, timer,
     },
@@ -348,18 +348,27 @@ fn paint_glyph(
         .query_selector("svg.v-morph [data-morph-body]")
         .ok()
         .flatten();
-    let paint = face
-        .as_ref()
-        .map(|el| el.computed("fill"))
-        .unwrap_or_else(|| toggle.computed("background-color"));
-    let face_opacity = face
-        .as_ref()
-        .and_then(|el| el.computed("opacity").trim().parse::<f64>().ok());
+    // Read all computed styles before mutating inline custom properties on `canvas`.
+    let (paint, face_opacity) = if let Some(face) = face.as_ref() {
+        let style = dom::computed_style(face);
+        let prop = |name: &str| {
+            style
+                .as_ref()
+                .and_then(|s| s.get_property_value(name).ok())
+                .unwrap_or_default()
+        };
+        (prop("fill"), prop("opacity").trim().parse::<f64>().ok())
+    } else {
+        (toggle.computed("background-color"), None)
+    };
     if !is_opaque_paint(&paint, face_opacity) {
         canvas.style_to("--v-theme-glyph", "");
         canvas.style_to("--v-theme-glyph-mask", "");
         return;
     }
+    let glyph_color = dom::computed_style(glyph)
+        .and_then(|s| s.get_property_value("color").ok())
+        .unwrap_or_default();
     canvas.style_to(
         "--v-theme-glyph-mask",
         &svg_data_url(&mask_svg(width, height, glyph_tile)),
@@ -371,7 +380,7 @@ fn paint_glyph(
         return;
     };
     copy.attr("xmlns", "http://www.w3.org/2000/svg");
-    copy.style_to("color", &glyph.computed("color"));
+    copy.style_to("color", &glyph_color);
     copy.attr("width", &glyph_box.width().to_string());
     copy.attr("height", &glyph_box.height().to_string());
     copy.attr("x", &(glyph_box.x() - glyph_tile.x).to_string());
@@ -718,7 +727,6 @@ pub fn apply_theme(
             canvas.attr("data-theme-progress", &progress);
         }
     });
-    lane.jump(0.0);
     state.borrow_mut().lane = Some(lane);
 
     ACTIVE.with_borrow_mut(|active| {
@@ -745,28 +753,23 @@ pub fn apply_theme(
     });
     handles.push(Box::new(sub));
 
-    if let Some(media) = dom::media(dom::REDUCED) {
+    {
         let state = state.clone();
         let doc = doc.clone();
-        let listener: Listener = dom::listen(&media, "change", move |_: web_sys::Event| {
+        handles.push(Box::new(dom::on_reduced_shared(move || {
             if is_quiet(&doc, quiet) {
                 finish_reveal(&state);
             }
-        });
-        handles.push(Box::new(listener));
+        })));
     }
     {
         let state = state.clone();
         let doc_check = doc.clone();
-        handles.push(Box::new(dom::listen(
-            &doc,
-            "visibilitychange",
-            move |_: web_sys::Event| {
-                if is_quiet(&doc_check, quiet) {
-                    finish_reveal(&state);
-                }
-            },
-        )));
+        handles.push(Box::new(dom::on_visibility_change(move || {
+            if is_quiet(&doc_check, quiet) {
+                finish_reveal(&state);
+            }
+        })));
     }
     {
         let state = state.clone();

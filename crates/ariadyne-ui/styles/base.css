@@ -30,11 +30,13 @@
   :focus-visible { outline:2px solid var(--ring); outline-offset:2px; border-radius:var(--r-sm); }
   ::selection { background:var(--v-pink); color:var(--ink-fixed); }
 }
-/* Disabled controls remain hit-testable so their unavailable cursor is visible.
-   Their native primitive or event guard still owns activation prevention. */
-:is(button,input,select,textarea,[role],[data-slot]):is(:disabled,[aria-disabled="true"],[data-disabled]:not([data-disabled="false"])),
-label:has(input:disabled) { cursor:not-allowed; }
-:is([aria-disabled="true"],[data-disabled]:not([data-disabled="false"]),label:has(input:disabled)) :where(span,svg,path) { cursor:inherit; }
+@layer cojeev-states {
+  /* Disabled controls remain hit-testable so their unavailable cursor is visible.
+     Their native primitive or event guard still owns activation prevention. */
+  :is(button,input,select,textarea,[role],[data-slot]):is(:disabled,[aria-disabled="true"],[data-disabled]:not([data-disabled="false"])),
+  label:has(input:disabled) { cursor:not-allowed; }
+  :is([aria-disabled="true"],[data-disabled]:not([data-disabled="false"]),label:has(input:disabled)) :where(span,svg,path) { cursor:inherit; }
+}
 @layer components {
   .v-body-2 { font-size:var(--fs-body); line-height:1.5; color:var(--muted-foreground); }
   .v-meta { font-size:var(--fs-meta); line-height:1.3; color:var(--muted-foreground); }
@@ -47,4 +49,5 @@ label:has(input:disabled) { cursor:not-allowed; }
   @media (prefers-reduced-motion:reduce) {
     *,*::before,*::after { animation-duration:0s; animation-iteration-count:1; transition-duration:0s; scroll-behavior:auto; }
   }
+  :root.-doc-hidden *, :root.-doc-hidden *::before, :root.-doc-hidden *::after { animation-play-state: paused !important; }
 }

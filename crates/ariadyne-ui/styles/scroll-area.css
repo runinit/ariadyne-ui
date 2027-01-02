@@ -5,20 +5,20 @@ html[data-scrollbar-policy="cojeev"] {
   --cojeev-scrollbar-size: 4px;
   --cojeev-scrollbar-color: var(--v-text-2);
 }
-:where(html[data-scrollbar-policy="cojeev"],html[data-scrollbar-policy="cojeev"] *) {
+:where(html[data-scrollbar-policy="cojeev"], html[data-scrollbar-policy="cojeev"] :is(body, pre, textarea, [data-slot="scroll-area-viewport"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="command-list"], [data-slot="combobox-content"], [data-slot="table-container"], .v-scroll, .v-scroller, .v-menu, .v-listbox, .v-table-wrap)) {
   scrollbar-width: thin;
   scrollbar-color: var(--cojeev-scrollbar-color,var(--v-text-2)) transparent;
 }
-:where(html[data-scrollbar-policy="cojeev"],html[data-scrollbar-policy="cojeev"] *)::-webkit-scrollbar {
+:where(html[data-scrollbar-policy="cojeev"], html[data-scrollbar-policy="cojeev"] :is(body, pre, textarea, [data-slot="scroll-area-viewport"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="command-list"], [data-slot="combobox-content"], [data-slot="table-container"], .v-scroll, .v-scroller, .v-menu, .v-listbox, .v-table-wrap))::-webkit-scrollbar {
   width: var(--cojeev-scrollbar-size,6px);
   height: var(--cojeev-scrollbar-size,6px);
 }
-:where(html[data-scrollbar-policy="cojeev"],html[data-scrollbar-policy="cojeev"] *)::-webkit-scrollbar-track { background:transparent; }
-:where(html[data-scrollbar-policy="cojeev"],html[data-scrollbar-policy="cojeev"] *)::-webkit-scrollbar-thumb {
+:where(html[data-scrollbar-policy="cojeev"], html[data-scrollbar-policy="cojeev"] :is(body, pre, textarea, [data-slot="scroll-area-viewport"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="command-list"], [data-slot="combobox-content"], [data-slot="table-container"], .v-scroll, .v-scroller, .v-menu, .v-listbox, .v-table-wrap))::-webkit-scrollbar-track { background:transparent; }
+:where(html[data-scrollbar-policy="cojeev"], html[data-scrollbar-policy="cojeev"] :is(body, pre, textarea, [data-slot="scroll-area-viewport"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="command-list"], [data-slot="combobox-content"], [data-slot="table-container"], .v-scroll, .v-scroller, .v-menu, .v-listbox, .v-table-wrap))::-webkit-scrollbar-thumb {
   border-radius:var(--r-pill);
   background:var(--cojeev-scrollbar-color,var(--v-text-2));
 }
-:where(html[data-scrollbar-policy="cojeev"],html[data-scrollbar-policy="cojeev"] *)::-webkit-scrollbar-thumb:hover {
+:where(html[data-scrollbar-policy="cojeev"], html[data-scrollbar-policy="cojeev"] :is(body, pre, textarea, [data-slot="scroll-area-viewport"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="command-list"], [data-slot="combobox-content"], [data-slot="table-container"], .v-scroll, .v-scroller, .v-menu, .v-listbox, .v-table-wrap))::-webkit-scrollbar-thumb:hover {
   background:color-mix(in oklab,var(--cojeev-scrollbar-color,var(--v-text-2)) 76%,var(--v-brand));
 }
 

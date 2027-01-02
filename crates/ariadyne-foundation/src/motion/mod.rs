@@ -35,8 +35,8 @@ pub use browser::priority::{
 };
 #[doc(hidden)]
 pub use hooks::{
-    BROWSER, Channels, Surface, use_behaviour, use_choreography, use_disclosure_height,
-    use_live_behaviour, use_loop, use_motion_visibility,
+    BROWSER, Channels, PreferencesGuard, Surface, on_page_preferences, use_behaviour,
+    use_choreography, use_disclosure_height, use_live_behaviour, use_loop, use_motion_visibility,
 };
 pub use hooks::{
     Depth, FlowAppearanceKind, FlowKind, FlowOptions, Mount, OverlayAnchor, OverlayLayerConfig,

@@ -77,10 +77,14 @@ pub fn mount(
     let original_hidden = content.get_attribute("aria-hidden");
     let original_inert = content.has_attribute("inert");
 
+    let style_cache = Rc::new(RefCell::new(dom::CachedStyle::new()));
     let lane = {
         let el = content.clone();
+        let style_cache = style_cache.clone();
         Rc::new(LiveLane::new(0.0, move |height| {
-            el.style_to("height", &format!("{}px", height.max(0.0)));
+            style_cache
+                .borrow_mut()
+                .set_el(&el, "height", &format!("{}px", height.max(0.0)));
         }))
     };
 
@@ -97,41 +101,11 @@ pub fn mount(
         let observed = observed.clone();
         let last_motion = last_motion.clone();
         let original_hidden = original_hidden.clone();
+        let style_cache = style_cache.clone();
         Rc::new(move |animate: bool| {
             let open = content.dataset().get("state").as_deref() == Some("open");
-            if !open || original_inert {
-                let _ = content.set_attribute("inert", "");
-            } else {
-                let _ = content.remove_attribute("inert");
-            }
-            if !open {
-                let _ = content.set_attribute("aria-hidden", "true");
-            } else {
-                match &original_hidden {
-                    None => {
-                        let _ = content.remove_attribute("aria-hidden");
-                    }
-                    Some(value) => {
-                        let _ = content.set_attribute("aria-hidden", value);
-                    }
-                }
-            }
-            let exit_retain = if quiet.get() {
-                "0s".to_string()
-            } else {
-                format!("{}s", duration::EXIT + EXIT_RETAIN_BUFFER)
-            };
-            content.style_to("--disclosure-exit-duration", &exit_retain);
-
-            // Natural height follows content changes without forcing layout on a quiet open.
-            if open && quiet.get() {
-                lane.stop();
-                last_motion.set(None);
-                content.style_to("height", "auto");
-                return;
-            }
-
-            let target = if open {
+            // Read phase before any attribute or style writes on `content`.
+            let target = if open && !quiet.get() {
                 observed
                     .borrow()
                     .as_ref()
@@ -140,6 +114,49 @@ pub fn mount(
             } else {
                 0.0
             };
+
+            // Write phase.
+            if !open || original_inert {
+                if !content.has_attribute("inert") {
+                    let _ = content.set_attribute("inert", "");
+                }
+            } else if content.has_attribute("inert") {
+                let _ = content.remove_attribute("inert");
+            }
+            if !open {
+                if content.get_attribute("aria-hidden").as_deref() != Some("true") {
+                    let _ = content.set_attribute("aria-hidden", "true");
+                }
+            } else {
+                match &original_hidden {
+                    None => {
+                        if content.has_attribute("aria-hidden") {
+                            let _ = content.remove_attribute("aria-hidden");
+                        }
+                    }
+                    Some(value) => {
+                        if content.get_attribute("aria-hidden").as_deref() != Some(value.as_str()) {
+                            let _ = content.set_attribute("aria-hidden", value);
+                        }
+                    }
+                }
+            }
+            let exit_retain = if quiet.get() {
+                "0s".to_string()
+            } else {
+                format!("{}s", duration::EXIT + EXIT_RETAIN_BUFFER)
+            };
+            style_cache
+                .borrow_mut()
+                .set_el(&content, "--disclosure-exit-duration", &exit_retain);
+
+            // Natural height follows content changes without forcing layout on a quiet open.
+            if open && quiet.get() {
+                lane.stop();
+                last_motion.set(None);
+                style_cache.borrow_mut().set_el(&content, "height", "auto");
+                return;
+            }
 
             if !animate || quiet.get() {
                 last_motion.set(Some((open, target)));

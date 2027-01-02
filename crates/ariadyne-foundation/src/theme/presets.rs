@@ -784,18 +784,28 @@ pub fn rose_pine_moon_theme() -> ThemeSpec {
     }
 }
 
+/// Returns a cached static slice of all built-in themes in display order.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn builtin_themes_slice() -> &'static [ThemeSpec] {
+    static BUILTINS: std::sync::OnceLock<Vec<ThemeSpec>> = std::sync::OnceLock::new();
+    BUILTINS.get_or_init(|| {
+        vec![
+            paper_theme(),
+            tide_theme(),
+            grove_theme(),
+            clay_theme(),
+            orchid_theme(),
+            graphite_theme(),
+            rose_pine_theme(),
+            rose_pine_moon_theme(),
+        ]
+    })
+}
+
 /// Returns all built-in themes in display order (6 Cojeev palettes + Rosé Pine + Rosé Pine Moon).
 pub fn builtin_themes() -> Vec<ThemeSpec> {
-    vec![
-        paper_theme(),
-        tide_theme(),
-        grove_theme(),
-        clay_theme(),
-        orchid_theme(),
-        graphite_theme(),
-        rose_pine_theme(),
-        rose_pine_moon_theme(),
-    ]
+    builtin_themes_slice().to_vec()
 }
 
 /// Finds a theme in `themes` by its exact theme id.

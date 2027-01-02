@@ -75,7 +75,7 @@
   border-radius: var(--r-pill);
   background: var(--v-edge);
   opacity: 0.6;
-  transition: all var(--t-micro) var(--enter);
+  transition: background-color var(--t-micro) var(--enter), opacity var(--t-micro) var(--enter), transform var(--t-micro) var(--enter);
 }
 .v-resizable__handle:where(
     [data-slot="resizable"],

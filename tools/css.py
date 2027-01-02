@@ -106,7 +106,9 @@ EMBEDDED_DARK_SCOPE = (
 )
 DARK_PREFIX = re.compile(r'(:root)?\[data-mode="dark"\](?=[\s>+~]|$)')
 GLOBAL_ROOT_SELECTOR = re.compile(r'(?<![-\w])html(?![-\w])|::view-transition')
-SCOPE_ROOT_PREFIX = re.compile(r':root(?=(?:\[(?:data-mode|data-flow="off")\])?[\s>+~])')
+SCOPE_ROOT_PREFIX = re.compile(
+    r':root(?=(?:\[(?:data-mode|data-flow="off")\]|\.-doc-hidden)?[\s>+~])'
+)
 EMBEDDED_SCOPE_ROOT_PREFIX = re.compile(
     r':root(?=(?:\[(?:data-mode(?:="[^"]*")?|data-flow(?:="[^"]*")?|data-flow-hover(?:="[^"]*")?)\]'
     r'|:not\(\[data-flow-hover="off"\]\)'
@@ -119,6 +121,28 @@ EMBEDDED_HTML_POLICY = re.compile(r'(?<![-\w])html(?=\[data-scrollbar-policy="co
 EMBEDDED_BARE_ROOT = re.compile(r'^:root$')
 EMBEDDED_HEADER_TOKEN = re.compile(r'/\*.*?\*/|:root(?![-\w])', re.S)
 GROUP_RULE = re.compile(r"@(?:media|supports|container|layer|starting-style)\b", re.I)
+LIFTABLE_GROUP_RULE = re.compile(r"@(?:media|supports|container|starting-style)\b", re.I)
+DECLARATIVE_ATRULE = re.compile(r"@(?:keyframes|property|font-face)\b", re.I)
+POST_DARK_SEL = re.compile(
+    r':scope|\[data-mode|:disabled|\[aria-disabled|\[aria-invalid|svg\.v-morph|\[data-surface-cut'
+)
+DECL_PROP = re.compile(r"(?:^|[;{\s])([a-zA-Z-]+|--[a-zA-Z0-9-]+)\s*:")
+SHORTHAND_PREFIXES = (
+    "background", "border", "outline", "padding", "margin", "inset", "font",
+    "transition", "animation", "overflow", "text-decoration", "flex", "grid",
+    "gap", "scroll", "mask", "-webkit-mask",
+)
+RM_HEADER = re.compile(r"@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)$", re.I)
+PURE_REDUCED_MOTION_DECLS = {
+    "animation-duration": frozenset({"0s", "0ms", "0"}),
+    "animation-iteration-count": frozenset({"1"}),
+    "transition-duration": frozenset({"0s", "0ms", "0"}),
+    "scroll-behavior": frozenset({"auto"}),
+    "animation": frozenset({"none"}),
+    "transition": frozenset({"none"}),
+}
+EMBEDDED_IS_BODY = re.compile(r":is\(\s*body\s*,\s*")
+LAYER_OR_ROOT_RE = re.compile(r"@layer\b|:root(?![-\w])", re.I)
 CONTAINER_CHECK_GROUP_RULE = re.compile(
     r"@(?:media|supports|container|layer|starting-style|scope)\b", re.I
 )
@@ -154,18 +178,46 @@ def css_delimiters(text):
             yield match.start(), token
 
 
+def root_prop(prop):
+    if prop.endswith("radius"):
+        return prop
+    for prefix in SHORTHAND_PREFIXES:
+        if prop == prefix or prop.startswith(prefix + "-"):
+            return prefix
+    return prop
+
+
+def chunk_header_and_props(chunk_text):
+    idx = TRIVIA.match(chunk_text).end()
+    for pos, tok in css_delimiters(chunk_text[idx:]):
+        if tok == "{":
+            header = chunk_text[idx:idx + pos].strip()
+            body = CSS_COMMENT.sub("", chunk_text[idx + pos:])
+            props = {
+                m[1].lower()
+                for m in DECL_PROP.finditer(body)
+                if m[1].lower() not in ("http", "https", "data")
+            }
+            return header, props
+    return "", set()
+
+
 def scope_rule_chunks(header, block, commas, embedded=False):
     start = TRIVIA.match(header).end()
     if header.startswith("@", start):
+        if DECLARATIVE_ATRULE.match(header, start):
+            return [("atrule", header + block)]
         if GROUP_RULE.match(header, start):
             nested = scope_chunks(block[1:-1], embedded=embedded)
-            if embedded and not any(k != "raw" or s.strip() for k, s in nested):
+            if embedded and not any(k not in ("raw", "atrule") or s.strip() for k, s in nested):
                 return []
-            # Keep media rules in source order when they share a scope with adjacent rules.
-            if nested and header.startswith("@media", start):
-                kind = nested[0][0]
-                if kind != "raw" and all(k == kind or not text.strip() for k, text in nested):
-                    return [(kind, header + "{" + "".join(s for _, s in nested) + "}")]
+            # Keep liftable group rules in source order when they share a scope with adjacent rules.
+            if nested and LIFTABLE_GROUP_RULE.match(header, start):
+                non_empty = [(k, s) for k, s in nested if s.strip()]
+                if non_empty:
+                    kind = non_empty[0][0]
+                    if kind in ("base", "dark") and all(k == kind for k, _ in non_empty):
+                        return [(kind, header + "{" + "".join(s for _, s in nested) + "}")]
             return [("raw", header + "{" + emit_scoped_chunks(nested, embedded=embedded) + "}")]
         return [("raw", header + block)]
 
@@ -186,7 +238,8 @@ def scope_rule_chunks(header, block, commas, embedded=False):
         elif embedded and EMBEDDED_BARE_ROOT.match(sel_body):
             raw_sels.append(selector[:sel_start] + EMBEDDED_ROOT_WHERE)
         elif embedded and EMBEDDED_HTML_POLICY.search(sel_body):
-            base_sels.append(EMBEDDED_HTML_POLICY.sub(":scope", selector))
+            rewritten = EMBEDDED_HTML_POLICY.sub(":scope", selector)
+            base_sels.append(EMBEDDED_IS_BODY.sub(":is(", rewritten))
         elif GLOBAL_ROOT_SELECTOR.search(selector):
             if embedded:
                 sys.exit(f"unscoped global selector in embedded CSS: {sel_body}")
@@ -223,7 +276,7 @@ def emit_scoped_chunks(chunks, embedded=False):
             merged.append((kind, body))
     output = []
     for kind, body in merged:
-        if kind == "raw":
+        if kind in ("raw", "atrule"):
             output.append(body)
         elif kind == "base":
             output.append(f"{base_scope} {{\n{body.strip()}\n}}\n")
@@ -269,38 +322,166 @@ def scope_dark_selectors(text, embedded=False):
     return emit_scoped_chunks(scope_chunks(text, embedded=embedded), embedded=embedded)
 
 
+def is_pure_reduced_motion_block(body):
+    clean = CSS_COMMENT.sub("", body)
+    start = depth = opening = 0
+    saw_rule = saw_decl = False
+    for pos, tok in css_delimiters(clean):
+        if tok == "{":
+            if depth == 0:
+                opening = pos
+            depth += 1
+        elif tok == "}":
+            depth -= 1
+            if depth == 0:
+                sel = clean[start:opening].strip()
+                # View-transition pseudo-elements live outside base.css's universal reset.
+                if not sel or sel.startswith("@") or "::view-transition" in sel.lower():
+                    return False
+                inner = clean[opening + 1:pos].strip()
+                if not inner:
+                    return False
+                for decl in inner.split(";"):
+                    decl = decl.strip()
+                    if not decl:
+                        continue
+                    if ":" not in decl:
+                        return False
+                    prop, val = decl.split(":", 1)
+                    prop = prop.strip().lower()
+                    val = val.strip().lower()
+                    if prop not in PURE_REDUCED_MOTION_DECLS or val not in PURE_REDUCED_MOTION_DECLS[prop]:
+                        return False
+                    saw_decl = True
+                saw_rule = True
+                start = pos + 1
+        elif depth == 0 and tok == ";":
+            return False
+    return saw_rule and saw_decl and not clean[start:].strip()
+
+
 def sidecar_css(path):
     # base.css in full and primitives already resets every element and both pseudos
-    # in the final accessibility layer. Only omit exact copies of the upstream rules.
-    slot = path.stem
-    if slot == "calendar":
-        reset = ('@media(prefers-reduced-motion:reduce) { [data-slot="calendar"] *, '
-                 '[data-slot="calendar"] *::before, [data-slot="calendar"] *::after '
-                 '{ animation-duration:0s; transition-duration:0s; } }')
-    elif slot == "multi-select":
-        reset = ('@media (prefers-reduced-motion:reduce) { .v-multi-select *, .v-multi-select__popover * '
-                 '{ transition-duration:0s; animation-duration:0s; } }')
-    else:
-        reset = f"""@media (prefers-reduced-motion: reduce) {{
-  [data-slot="{slot}"],
-  [data-slot^="{slot}-"],
-  [data-slot="{slot}"]::before,
-  [data-slot="{slot}"]::after,
-  [data-slot^="{slot}-"]::before,
-  [data-slot^="{slot}-"]::after {{
-    animation-duration: 0s;
-    animation-iteration-count: 1;
-    transition-duration: 0s;
-    scroll-behavior: auto;
-  }}
-}}"""
-    return path.read_text().replace(reset + "\n", "")
+    # in the final accessibility layer. Omit blocks made solely of pure reset declarations.
+    text = path.read_text()
+    out = []
+    start = depth = opening = keep_from = 0
+    for pos, tok in css_delimiters(text):
+        if tok == "{":
+            if depth == 0:
+                opening = pos
+            depth += 1
+        elif tok == "}":
+            depth -= 1
+            if depth == 0:
+                header = text[start:opening]
+                hstart = TRIVIA.match(header).end()
+                hdr = WHITESPACE.sub(" ", header[hstart:].strip())
+                if RM_HEADER.match(hdr) and is_pure_reduced_motion_block(text[opening + 1:pos]):
+                    out.append(text[keep_from:start + hstart])
+                    end = pos + 1
+                    if end < len(text) and text[end] == "\n":
+                        end += 1
+                    keep_from = end
+                start = pos + 1
+        elif depth == 0 and tok == ";":
+            start = pos + 1
+    out.append(text[keep_from:])
+    return "".join(out)
 
 
 def layer(name, files, embedded=False):
     read = sidecar_css if name == "cojeev-states" else pathlib.Path.read_text
-    body = "".join(read(f).rstrip() + "\n" for f in files if f.exists())
-    return f"@layer {name} {{\n{scope_dark_selectors(body, embedded=embedded)}}}\n"
+    base_scope = EMBEDDED_BASE_SCOPE if embedded else BASE_SCOPE
+    dark_scope = EMBEDDED_DARK_SCOPE if embedded else DARK_SCOPE
+
+    parsed = []
+    layer_has_scope_base = embedded
+    for f in files:
+        if not f.exists():
+            continue
+        text = read(f).rstrip() + "\n"
+        if not embedded and '[data-mode="dark"]' not in text:
+            parsed.append(("plain", text))
+            continue
+        chunks = scope_chunks(text, embedded=embedded)
+        has_bare_dark_scope = any(
+            k == "dark" and re.search(r':scope(?!\[data-mode="dark"\])', chunk_header_and_props(b)[0])
+            for k, b in chunks
+        )
+        seen_dark = False
+        seen_dark_roots = set()
+        has_base_post = False
+        classified = []
+        for k, b in chunks:
+            if not b.strip():
+                continue
+            if k == "dark":
+                seen_dark = True
+                seen_dark_roots |= {root_prop(p) for p in chunk_header_and_props(b)[1]}
+                classified.append(("dark", b))
+            elif k == "base" and seen_dark:
+                hdr, props = chunk_header_and_props(b)
+                prop_roots = {root_prop(p) for p in props}
+                if (
+                    POST_DARK_SEL.search(hdr)
+                    or (hdr.startswith("@") and POST_DARK_SEL.search(b))
+                    or (prop_roots & seen_dark_roots)
+                ):
+                    has_base_post = True
+                    classified.append(("base_post", b))
+                else:
+                    classified.append(("base", b))
+            else:
+                classified.append((k, b))
+        file_has_scope_base = (
+            embedded
+            or has_base_post
+            or has_bare_dark_scope
+            or any(k == "base" and ":scope" in b for k, b in classified)
+        )
+        if file_has_scope_base:
+            layer_has_scope_base = True
+        parsed.append(("scoped", classified, file_has_scope_base))
+
+    atrules, pre_raw, base, dark, base_post, post_raw = [], [], [], [], [], []
+    for entry in parsed:
+        if entry[0] == "plain":
+            text = entry[1]
+            clean = CSS_COMMENT.sub("", text)
+            if LAYER_OR_ROOT_RE.search(clean):
+                post_raw.append(text)
+            elif layer_has_scope_base:
+                base.append(text)
+            else:
+                pre_raw.append(text)
+            continue
+        _, classified, file_has_scope_base = entry
+        for k, b in classified:
+            if k == "atrule":
+                atrules.append(b)
+            elif k == "raw":
+                post_raw.append(b)
+            elif k == "dark":
+                dark.append(b)
+            elif k == "base_post":
+                base_post.append(b)
+            elif k == "base":
+                if file_has_scope_base:
+                    base.append(b)
+                else:
+                    pre_raw.append(b)
+
+    out = [s.rstrip() + "\n" for s in atrules]
+    out.extend(s.rstrip() + "\n" for s in pre_raw)
+    if base:
+        out.append(f"{base_scope} {{\n" + "\n".join(s.strip() for s in base) + "\n}\n")
+    if dark:
+        out.append(f"{dark_scope} {{\n" + "\n".join(s.strip() for s in dark) + "\n}\n")
+    if base_post:
+        out.append(f"{base_scope} {{\n" + "\n".join(s.strip() for s in base_post) + "\n}\n")
+    out.extend(s.rstrip() + "\n" for s in post_raw)
+    return f"@layer {name} {{\n{''.join(out)}}}\n"
 
 
 def embedded_tokens_css():
@@ -445,6 +626,7 @@ def embedded_base_css():
     @media (prefers-reduced-motion: reduce) {{
       {slot}, {slot}::before, {slot}::after {{ animation-duration: 0s; animation-iteration-count: 1; transition-duration: 0s; scroll-behavior: auto; }}
     }}
+    :scope.-doc-hidden {slot}, :scope.-doc-hidden {slot}::before, :scope.-doc-hidden {slot}::after {{ animation-play-state: paused !important; }}
   }}
 }}
 """

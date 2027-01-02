@@ -1,9 +1,12 @@
 //! An element that arrives and leaves. Each channel has its own custom property, so the element's
 //! own transform stays free for others.
 
-use super::{dom::StyleExt, lane::LiveLane};
+use super::{dom, lane::LiveLane};
 use crate::motion::{animation::Transition, choreography::Choreography};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use web_sys::HtmlElement;
 
 /// Where a surface is. The default is shown and still.
@@ -45,15 +48,19 @@ impl Channels {
     }
 }
 
-fn write(el: &HtmlElement, channel: usize, value: f64) {
+fn write(cache: &mut dom::CachedStyle, el: &HtmlElement, channel: usize, value: f64) {
     match channel {
-        0 => el.style_to("opacity", &value.to_string()),
-        1 => el.style_to("--presence-x", &format!("{value}px")),
-        2 => el.style_to("--presence-y", &format!("{value}px")),
-        3 => el.style_to("--presence-scale", &value.to_string()),
-        4 => el.style_to("--presence-blur", &format!("{value}px")),
-        _ => el.style_to("clip-path", &format!("inset(0% 0% {value}% 0% round 16px)")),
-    }
+        0 => cache.set_el(el, "opacity", &value.to_string()),
+        1 => cache.set_el(el, "--presence-x", &format!("{value}px")),
+        2 => cache.set_el(el, "--presence-y", &format!("{value}px")),
+        3 => cache.set_el(el, "--presence-scale", &value.to_string()),
+        4 => cache.set_el(el, "--presence-blur", &format!("{value}px")),
+        _ => cache.set_el(
+            el,
+            "clip-path",
+            &format!("inset(0% 0% {value}% 0% round 16px)"),
+        ),
+    };
 }
 
 /// The animated state of one surface.
@@ -95,15 +102,18 @@ impl Surface {
                 distances[i]
             }
         });
+        let style_cache = Rc::new(RefCell::new(dom::CachedStyle::new()));
         let lanes = std::array::from_fn(|i| {
             let value = from.values()[i];
             let uses_optional =
                 distances[i] != 0.0 || (rest_values[i] - shown_values[i]).abs() > 0.0;
             // Blur and clipping are only written by surfaces that use them.
             (i < 4 || uses_optional).then(|| {
-                write(el, i, value);
-                let (el, unit) = (el.clone(), units[i]);
-                LiveLane::new(value / unit, move |value| write(&el, i, value * unit))
+                write(&mut style_cache.borrow_mut(), el, i, value);
+                let (el, unit, cache) = (el.clone(), units[i], Rc::clone(&style_cache));
+                LiveLane::new(value / unit, move |value| {
+                    write(&mut cache.borrow_mut(), &el, i, value * unit)
+                })
             })
         });
         Self { units, lanes }

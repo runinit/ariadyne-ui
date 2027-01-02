@@ -1,6 +1,6 @@
 //! Independent entrance, native scroll and idle motion on a single translate plane.
 use super::{
-    dom::{self, ElementExt, StyleExt},
+    dom::{self, ElementExt},
     frame,
     lane::LiveLane,
 };
@@ -8,7 +8,11 @@ use crate::motion::{
     animation::Transition,
     choreography::{ease, spring},
 };
-use std::{cell::Cell, f64::consts::PI, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    f64::consts::PI,
+    rc::Rc,
+};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
@@ -50,7 +54,9 @@ fn progress(top: f64, height: f64, viewport: f64) -> f64 {
 #[allow(missing_docs)]
 pub struct Running {
     _entrance: Option<LiveLane>,
-    _ticker: Option<frame::Ticker>,
+    _drift_ticker: Rc<RefCell<Option<frame::Ticker>>>,
+    _visibility: Option<dom::Visibility>,
+    _pending_measure: Rc<RefCell<Option<frame::OnceHandle>>>,
     _listeners: Option<[dom::Listener; 2]>,
 }
 
@@ -61,6 +67,7 @@ impl Layer {
         let el = el.clone();
         let layer = self.clone();
         let scroll = Rc::new(Cell::new(0.5));
+        let style_cache = Rc::new(RefCell::new(dom::CachedStyle::new()));
         let paint = {
             let scroll = scroll.clone();
             let el = el.clone();
@@ -74,9 +81,11 @@ impl Layer {
                     scroll.get(),
                     (1.0 - reveal) * options.offset,
                 );
-                el.style_to("--float-x", &format!("{x}px"));
-                el.style_to("--float-y", &format!("{y}px"));
-                el.style_to("--float-reveal", &reveal.to_string());
+                let style = el.style();
+                let mut cache = style_cache.borrow_mut();
+                cache.set(&style, "--float-x", &format!("{x}px"));
+                cache.set(&style, "--float-y", &format!("{y}px"));
+                cache.set(&style, "--float-reveal", &reveal.to_string());
             })
         };
         if !options.active {
@@ -121,14 +130,36 @@ impl Layer {
             );
             lane
         });
-        let ticker = (options.drift > 0.0).then(|| {
+        let drift_ticker: Rc<RefCell<Option<frame::Ticker>>> = Rc::new(RefCell::new(None));
+        let visibility = if options.drift > 0.0 {
             let start = layer.phase.get();
             let paint = paint.clone();
-            frame::repeat(move |ms| {
-                layer.phase.set(start + ms / 14000.0);
-                paint();
+            let layer_drift = layer.clone();
+            let drift_slot = drift_ticker.clone();
+            let start_drift = Rc::new(move || {
+                if drift_slot.borrow().is_some() {
+                    return;
+                }
+                let layer_tick = layer_drift.clone();
+                let paint_tick = paint.clone();
+                *drift_slot.borrow_mut() = Some(frame::repeat_decorative(move |ms| {
+                    layer_tick.phase.set(start + ms / 14000.0);
+                    paint_tick();
+                }));
+            });
+            start_drift();
+            let drift_vis = drift_ticker.clone();
+            dom::Visibility::new(el.as_ref(), 0.0, move |in_view| {
+                if in_view {
+                    start_drift();
+                } else {
+                    drift_vis.borrow_mut().take();
+                }
             })
-        });
+        } else {
+            None
+        };
+        let pending_measure: Rc<RefCell<Option<frame::OnceHandle>>> = Rc::new(RefCell::new(None));
         let listeners = dom::window()
             .filter(|_| options.depth != 0.0)
             .map(|window| {
@@ -156,12 +187,25 @@ impl Layer {
                 measure();
                 ["scroll", "resize"].map(|name| {
                     let measure = measure.clone();
-                    dom::listen(&window, name, move |_: web_sys::Event| measure())
+                    let pending = pending_measure.clone();
+                    dom::listen(&window, name, move |_: web_sys::Event| {
+                        if pending.borrow().is_some() {
+                            return;
+                        }
+                        let pending_done = pending.clone();
+                        let measure = measure.clone();
+                        *pending.borrow_mut() = Some(frame::once(move |_| {
+                            pending_done.borrow_mut().take();
+                            measure();
+                        }));
+                    })
                 })
             });
         Some(Running {
             _entrance: entrance,
-            _ticker: ticker,
+            _drift_ticker: drift_ticker,
+            _visibility: visibility,
+            _pending_measure: pending_measure,
             _listeners: listeners,
         })
     }

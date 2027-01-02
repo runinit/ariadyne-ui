@@ -198,7 +198,14 @@ pub fn apply(settings: &Settings) {
     let (ease, duration) = if variant == FlowVariant::Off {
         (character.ease.to_string(), 0.0)
     } else {
-        let token = root.computed(&format!("--e-flow-{}", variant.as_str()));
+        let style = dom::computed_style(root.as_ref());
+        let prop = |name: &str| {
+            style
+                .as_ref()
+                .and_then(|s| s.get_property_value(name).ok())
+                .unwrap_or_default()
+        };
+        let token = prop(&format!("--e-flow-{}", variant.as_str()));
         let ease = if token.trim().is_empty() {
             character.ease
         } else {
@@ -206,11 +213,8 @@ pub fn apply(settings: &Settings) {
         };
         (
             ease.to_string(),
-            token_ms(
-                &root,
-                &format!("--t-flow-{}", variant.as_str()),
-                character.duration * 1000.0,
-            ),
+            parse_duration_ms(&prop(&format!("--t-flow-{}", variant.as_str())))
+                .unwrap_or(character.duration * 1000.0),
         )
     };
     for (name, value) in [

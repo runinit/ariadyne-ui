@@ -2,7 +2,7 @@
 
 use super::{
     presentation::{Density, MotionPolicy, PresentationPreset, ResolvedPresentation},
-    presets::{builtin_themes, find_theme, find_variant_in, paper_theme},
+    presets::{builtin_themes, builtin_themes_slice, find_theme, find_variant_in},
     resolve::{ResolvedTheme, ThemeError, resolve_theme, resolve_variant},
     spec::ThemeSpec,
     storage::{ThemePreferences, ThemeStorage, load_browser_preferences},
@@ -10,6 +10,25 @@ use super::{
 use crate::attributes::attributes;
 use crate::{attributes::merge, motion::theme_transition::ThemeMode, surface::SurfaceStyle};
 use dioxus::prelude::*;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ResolveFingerprint {
+    Ok {
+        variant_id: String,
+        mode: ThemeMode,
+        contrast_bits: u64,
+        style_hash: u64,
+    },
+    Err(String),
+}
+
+fn hash_inline_style(style: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    style.hash(&mut hasher);
+    hasher.finish()
+}
 
 /// Reactive theme state provided by [`ThemeScope`] and `AppearanceProvider`.
 #[derive(Clone, Copy)]
@@ -90,8 +109,10 @@ pub fn fallback_resolved(mode: ThemeMode, contrast: f64) -> ResolvedTheme {
     } else {
         60.0
     };
-    let spec = paper_theme();
-    match resolve_theme(&spec, mode, clamped) {
+    let Some(spec) = find_theme(builtin_themes_slice(), "paper") else {
+        return ResolvedTheme::empty_fallback(mode, clamped);
+    };
+    match resolve_theme(spec, mode, clamped) {
         Ok(resolved) => resolved,
         Err(_) => ResolvedTheme::empty_fallback(mode, clamped),
     }
@@ -126,8 +147,13 @@ pub fn resolve_effective(
     if let Some(spec) = find_theme(available, &pref_theme_id) {
         return (spec.id.clone(), resolve_theme(spec, mode, contrast));
     }
-    let paper = paper_theme();
-    (paper.id.clone(), resolve_theme(&paper, mode, contrast))
+    let Some(paper) = find_theme(builtin_themes_slice(), "paper") else {
+        return (
+            "paper".to_string(),
+            Ok(ResolvedTheme::empty_fallback(mode, contrast)),
+        );
+    };
+    (paper.id.clone(), resolve_theme(paper, mode, contrast))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -325,12 +351,17 @@ pub fn ThemeScope(
         }
     });
 
-    let mut last_notified = use_hook(|| CopyValue::new(None::<Result<String, String>>));
+    let mut last_notified = use_hook(|| CopyValue::new(None::<ResolveFingerprint>));
     use_effect(move || {
         let (_, result) = resolution();
         let fingerprint = match &result {
-            Ok(ok) => Ok(format!("{}|{}", ok.variant_id, ok.inline_style())),
-            Err(err) => Err(err.to_string()),
+            Ok(ok) => ResolveFingerprint::Ok {
+                variant_id: ok.variant_id.clone(),
+                mode: ok.mode,
+                contrast_bits: ok.contrast.to_bits(),
+                style_hash: hash_inline_style(ok.inline_style()),
+            },
+            Err(err) => ResolveFingerprint::Err(err.to_string()),
         };
         if last_notified.peek().as_ref() != Some(&fingerprint) {
             let is_initial = last_notified.peek().is_none();

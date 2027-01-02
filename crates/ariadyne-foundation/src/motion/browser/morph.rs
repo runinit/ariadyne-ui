@@ -33,6 +33,7 @@ const MORPH_DIAG: &str = "__ariadyneMorphDiag";
 
 /// Classes the engine adds to a host.
 pub(super) const MARKERS: [&str; 3] = ["v-morph-host", "v-morph-live", "v-morph-rel"];
+const IGNORED_CLASSES: [&str; 4] = [MARKERS[0], MARKERS[1], MARKERS[2], "-doc-hidden"];
 /// Attributes that change what a host looks like.
 const STATE: [&str; 11] = [
     "aria-selected",
@@ -123,9 +124,10 @@ struct Engine {
     pending_rebuilds: RefCell<Vec<Weak<Host>>>,
     rebuild_scheduled: Cell<bool>,
     rebuild_closure: OnceCell<Closure<dyn FnMut(JsValue)>>,
+    refresh_pending: Cell<bool>,
+    refresh_closure: OnceCell<Closure<dyn FnMut(JsValue)>>,
     pointer: Cell<(f64, f64)>,
-    pointer_epoch: Cell<u64>,
-    last_pointer_epoch: Cell<u64>,
+    scroll_height_dirty: Cell<bool>,
     last_scroll_height: Cell<i32>,
     layout_epoch: Cell<u64>,
     scoped_invalidations: Cell<u64>,
@@ -178,7 +180,8 @@ struct Environment {
     _root: Option<Mutations>,
     _structure: Option<Mutations>,
     _ancestors: Option<Mutations>,
-    _reduced: Option<Listener>,
+    _reduced: dom::ReducedGuard,
+    _visibility: dom::VisibilityChangeGuard,
     _settings: Option<Subscription>,
 }
 
@@ -199,9 +202,10 @@ thread_local! {
             pending_rebuilds: RefCell::new(Vec::new()),
             rebuild_scheduled: Cell::new(false),
             rebuild_closure: OnceCell::new(),
+            refresh_pending: Cell::new(false),
+            refresh_closure: OnceCell::new(),
             pointer: Cell::new(AWAY),
-            pointer_epoch: Cell::new(0),
-            last_pointer_epoch: Cell::new(0),
+            scroll_height_dirty: Cell::new(false),
             last_scroll_height: Cell::new(0),
             layout_epoch: Cell::new(0),
             scoped_invalidations: Cell::new(0),
@@ -209,6 +213,44 @@ thread_local! {
             environment: RefCell::new(None),
         }
     };
+}
+
+fn schedule_refresh() {
+    ENGINE.with(|engine| {
+        if engine.refresh_pending.replace(true) {
+            return;
+        }
+        let cb = engine
+            .refresh_closure
+            .get_or_init(|| Closure::new(|_: JsValue| flush_refresh()));
+        let _ = js_sys::Promise::resolve(&JsValue::UNDEFINED).then(cb);
+    });
+}
+
+fn flush_refresh() {
+    let active = ENGINE.with(|engine| {
+        engine.refresh_pending.set(false);
+        engine.environment.borrow().is_some()
+    });
+    if !active {
+        return;
+    }
+    store::clear_root_token_cache();
+    let list = hosts();
+    sync_hosts(list.clone());
+    let items: Vec<_> = list
+        .into_iter()
+        .filter(|host| !host.rebuild_queued.get())
+        .filter_map(|host| {
+            let live = host.live.borrow().clone()?;
+            live.dirty.set(true);
+            Some((host, live))
+        })
+        .collect();
+    if !items.is_empty() {
+        Live::repaint_batch(items);
+    }
+    wake_outlines();
 }
 
 /// Batches ancestor-triggered host rebuilds (e.g. removing `data-motion="off"` across multiple
@@ -274,10 +316,11 @@ fn flush_rebuilds() {
             ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
         let vp = viewport();
         let hidden = dom::hidden();
+        let mut bg_cache: Vec<(Element, Option<String>)> = Vec::new();
         let prepared: Vec<_> = prepared
             .into_iter()
             .map(|(host, resolved, saved_transition)| {
-                let prep = host.read_initial_for_attach(resolved);
+                let prep = host.read_initial_for_attach(resolved, &mut bg_cache);
                 (host, saved_transition, prep)
             })
             .collect();
@@ -406,17 +449,14 @@ pub(super) fn tick(time: f64) -> bool {
     #[cfg(all(feature = "morph-metrics", target_arch = "wasm32"))]
     let measure_start = dom::now();
     let (pointer, layout_epoch) = ENGINE.with(|engine| {
-        let pointer = engine.pointer.get();
-        let pointer_epoch = engine.pointer_epoch.get();
-        if pointer_epoch != engine.last_pointer_epoch.get() {
-            engine.last_pointer_epoch.set(pointer_epoch);
+        if engine.scroll_height_dirty.replace(false) {
             let scroll_height = dom::root().map_or(0, |r| r.scroll_height());
             let prev = engine.last_scroll_height.replace(scroll_height);
             if prev != 0 && prev != scroll_height {
                 engine.bump_document_layout_epoch();
             }
         }
-        (pointer, engine.layout_epoch.get())
+        (engine.pointer.get(), engine.layout_epoch.get())
     });
     for (host, live, connected) in &live {
         if *connected {
@@ -455,19 +495,9 @@ pub(super) fn tick(time: f64) -> bool {
 /// Follows the pointer, the viewport and the theme while any host is mounted.
 fn watch_page() -> Option<Environment> {
     let (window, document, root) = (dom::window()?, dom::document()?, dom::root()?);
-    let sync = || hosts().iter().for_each(Host::sync);
-    let refresh = move || {
-        store::clear_root_token_cache();
-        sync();
-        for host in hosts() {
-            if let Some(live) = host.live.borrow().clone() {
-                live.repaint(&host);
-                live.dirty.set(true);
-            }
-        }
-        wake_outlines();
-    };
+    let sync = || sync_hosts(hosts());
     let layout = |_: Event| {
+        ENGINE.with(|engine| engine.scroll_height_dirty.set(true));
         for live in hosts().iter().filter_map(|host| host.live.borrow().clone()) {
             live.invalidate_size();
         }
@@ -510,7 +540,7 @@ fn watch_page() -> Option<Environment> {
         let (styles, others): (Vec<_>, Vec<_>) = records
             .iter()
             .partition(|r| r.attribute_name().as_deref() == Some("style"));
-        if !styles.is_empty() {
+        if !styles.is_empty() && !observed.has_attribute("data-theme-reveal") {
             let next = without_flow(observed.get_attribute("style"));
             if styles
                 .iter()
@@ -520,7 +550,7 @@ fn watch_page() -> Option<Environment> {
             }
         }
         if !others.is_empty() {
-            refresh();
+            schedule_refresh();
         }
     });
     if let Some(mutations) = &mutations {
@@ -531,6 +561,7 @@ fn watch_page() -> Option<Environment> {
     // the same delivery. Invalidate once for the next read pass, without waking
     // an idle clock or polling every distant host on every pointer move.
     let structure = Mutations::new(|records| {
+        let saw_change = Cell::new(false);
         let records = records.into_iter().filter_map(|r| {
             let target = r
                 .target()
@@ -543,16 +574,25 @@ fn watch_page() -> Option<Environment> {
             if !target.is_connected() {
                 return None;
             }
+            let added = r.added_nodes().length();
+            let removed = r.removed_nodes().length();
+            if added > 0 || removed > 0 {
+                saw_change.set(true);
+            }
             let scope = target
                 .within(MORPH_ISOLATE_SELECTOR)
                 .map_or(MutationScope::Document, MutationScope::Isolated);
             Some(StructuralRecord {
                 scope,
-                added: r.added_nodes().length(),
-                removed: r.removed_nodes().length(),
+                added,
+                removed,
             })
         });
-        match classify_structural_mutations(records) {
+        let invalidation = classify_structural_mutations(records);
+        if saw_change.get() {
+            ENGINE.with(|engine| engine.scroll_height_dirty.set(true));
+        }
+        match invalidation {
             StructureInvalidation::None => {}
             StructureInvalidation::Document => ENGINE.with(Engine::bump_document_layout_epoch),
             StructureInvalidation::Scoped(containers) => {
@@ -570,9 +610,9 @@ fn watch_page() -> Option<Environment> {
     if let Some(observer) = &structure {
         observer.descendant_lists(&root);
     }
-    // Single document-level observer for ancestor `data-motion`, `hidden`, `data-appearance`,
-    // and non-marker `class` changes so inactive hosts do not register thousands of per-ancestor
-    // MutationObservers.
+    // Single document-level observer for ancestor `data-motion`, `hidden`, `data-morph`,
+    // `data-appearance`, and non-marker `class` changes so inactive hosts do not register
+    // thousands of per-ancestor MutationObservers.
     let ancestors = Mutations::new(|records| {
         let mut rebuild_targets: Vec<Element> = Vec::new();
         let mut sync_targets: Vec<Element> = Vec::new();
@@ -584,7 +624,7 @@ fn watch_page() -> Option<Environment> {
                 continue;
             }
             match record.attribute_name().as_deref() {
-                Some("data-motion" | "hidden") => {
+                Some("data-motion" | "hidden" | "data-morph") => {
                     if !rebuild_targets.contains(&target) {
                         rebuild_targets.push(target);
                     }
@@ -609,6 +649,7 @@ fn watch_page() -> Option<Environment> {
         if rebuild_targets.is_empty() && sync_targets.is_empty() {
             return;
         }
+        let mut to_sync = Vec::new();
         for host in hosts() {
             let host_el: &Element = host.el.as_ref();
             if rebuild_targets
@@ -620,43 +661,53 @@ fn watch_page() -> Option<Environment> {
                 .iter()
                 .any(|t| *t != *host_el && t.contains(Some(host_el)))
             {
-                host.sync();
+                to_sync.push(host);
             }
+        }
+        if !to_sync.is_empty() {
+            sync_hosts(to_sync);
         }
     });
     if let Some(observer) = &ancestors {
         observer.subtree_attributes(
             &root,
-            &["data-motion", "hidden", "class", "data-appearance"],
+            &[
+                "data-motion",
+                "hidden",
+                "class",
+                "data-appearance",
+                "data-morph",
+            ],
         );
     }
-    let reduced = dom::on_reduced(move |_| {
+    let reduced = dom::on_reduced_shared(move || {
         for host in hosts() {
             schedule_rebuild(&host);
         }
     });
-    let settings = Some(store::subscribe(move || {
-        for host in hosts() {
-            host.retune();
+    let visibility = dom::on_visibility_change(|| {
+        if !dom::hidden() {
+            ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
+            wake_outlines();
         }
-    }));
+    });
+    let settings = Some(store::subscribe(retune_hosts));
     let point = |at: (f64, f64)| {
         ENGINE.with(|engine| {
             engine.pointer.set(at);
-            engine.pointer_epoch.set(engine.pointer_epoch.get() + 1);
         });
         wake_outlines();
     };
     let listeners = vec![
-        dom::listen(&window, "v-theme", move |_: Event| refresh()),
-        dom::listen(&window, "v-palette", move |_: Event| refresh()),
-        dom::listen(&window, "load", move |_: Event| refresh()),
+        dom::listen(&window, "v-theme", move |_: Event| schedule_refresh()),
+        dom::listen(&window, "v-palette", move |_: Event| schedule_refresh()),
+        dom::listen(&window, "load", move |_: Event| schedule_refresh()),
         dom::capture(&document, "load", move |e: Event| {
             if e.target()
                 .and_then(|t| t.dyn_into::<Element>().ok())
                 .is_some_and(|el| el.tag_name().eq_ignore_ascii_case("LINK"))
             {
-                refresh();
+                schedule_refresh();
             }
         }),
         dom::listen(&document, "pointermove", move |e: PointerEvent| {
@@ -666,12 +717,6 @@ fn watch_page() -> Option<Environment> {
         dom::listen(&document, "pointerup", |_: Event| release_pressed_hosts()),
         dom::listen(&window, "resize", layout),
         dom::capture(&window, "scroll", scroll),
-        dom::listen(&document, "visibilitychange", |_: Event| {
-            if !dom::hidden() {
-                ENGINE.with(|engine| engine.previous.set(Some(dom::now())));
-                wake_outlines();
-            }
-        }),
     ];
     let diag = js_sys::Object::new();
     ENGINE.with(|engine| {
@@ -690,6 +735,7 @@ fn watch_page() -> Option<Environment> {
         _structure: structure,
         _ancestors: ancestors,
         _reduced: reduced,
+        _visibility: visibility,
         _settings: settings,
     })
 }
@@ -786,7 +832,7 @@ fn restore_transition_after_paint(el: &HtmlElement, saved: Option<(String, Strin
 fn computed_style(el: &HtmlElement) -> Option<web_sys::CssStyleDeclaration> {
     #[cfg(feature = "morph-metrics")]
     crate::motion::metrics::record_style_or_box_read();
-    dom::window()?.get_computed_style(el).ok().flatten()
+    dom::computed_style(el.as_ref())
 }
 
 fn property(style: Option<&web_sys::CssStyleDeclaration>, name: &str) -> String {
@@ -866,33 +912,13 @@ fn relevant_style_text(el: &HtmlElement) -> String {
         .collect()
 }
 
-/// Whether two class attributes carry the same classes once morph marker classes are ignored.
-fn same_class_set_except_markers(old: Option<&str>, new: Option<&str>) -> bool {
-    let classes = |text: Option<&str>| {
-        let mut set: Vec<String> = text
-            .unwrap_or_default()
-            .split_ascii_whitespace()
-            .filter(|class| !MARKERS.contains(class))
-            .map(str::to_string)
-            .collect();
-        set.sort_unstable();
-        set.dedup();
-        set
-    };
-    classes(old) == classes(new)
+/// Whether two class attributes carry the same classes once morph marker classes and
+/// `-doc-hidden` are ignored.
+pub(super) fn same_class_set_except_markers(old: Option<&str>, new: Option<&str>) -> bool {
+    dom::same_class_set_except(old, new, &IGNORED_CLASSES)
 }
 
-/// A quiet fill for a host that has none, chosen by the brightness of what lies behind it.
-fn surface_fill(el: &Element) -> &'static str {
-    let background = el
-        .ancestors()
-        .map(|p| {
-            #[cfg(feature = "morph-metrics")]
-            crate::motion::metrics::record_style_or_box_read();
-            p.computed("background-color")
-        })
-        .find(|color| !clear(color))
-        .unwrap_or_default();
+fn surface_fill_from_color(background: &str) -> &'static str {
     let channels: Vec<f64> = background
         .strip_prefix("rgb")
         .map(|rest| {
@@ -918,6 +944,35 @@ fn surface_fill(el: &Element) -> &'static str {
     } else {
         "var(--v-beige)"
     }
+}
+
+/// A quiet fill for a host that has none, chosen by the brightness of what lies behind it.
+fn surface_fill_cached(el: &Element, cache: &mut Vec<(Element, Option<String>)>) -> &'static str {
+    let mut background = String::new();
+    for parent in el.ancestors() {
+        let cached = cache
+            .iter()
+            .find(|(known, _)| *known == parent)
+            .map(|(_, color)| color.clone());
+        let color = match cached {
+            Some(color) => color,
+            None => {
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_style_or_box_read();
+                let raw = dom::computed_style(&parent)
+                    .and_then(|s| s.get_property_value("background-color").ok())
+                    .unwrap_or_default();
+                let stored = (!clear(&raw)).then_some(raw);
+                cache.push((parent, stored.clone()));
+                stored
+            }
+        };
+        if let Some(color) = color {
+            background = color;
+            break;
+        }
+    }
+    surface_fill_from_color(&background)
 }
 
 /// A host's own silhouette, or `None` if there is no shape of that name.
@@ -966,6 +1021,7 @@ struct InitialStyle {
     static_position: bool,
     mfill: String,
     fill: Option<(String, String)>,
+    fallback_fill: Option<&'static str>,
     bounds: Bounds,
     offset_w: i32,
     offset_h: i32,
@@ -1040,6 +1096,145 @@ pub fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
     schedule_rebuild(&host);
     host.watch();
     host
+}
+
+enum SyncAction {
+    Repair(Rc<Host>),
+    Repaint {
+        host: Rc<Host>,
+        live: Rc<Live>,
+        signature: String,
+    },
+    Rebuild(Rc<Host>),
+}
+
+/// Read-then-write sync across one or more hosts so ancestor/page notifications never interleave
+/// computed-style reads with SVG/class repairs.
+fn sync_hosts(list: Vec<Rc<Host>>) {
+    let mut actions = Vec::with_capacity(list.len());
+    for host in list {
+        if !host.update_watch() {
+            continue;
+        }
+        host.relevant_style.replace(relevant_style_text(&host.el));
+        let (corner, style) = if host.live.borrow().is_some() {
+            let style = computed_style(&host.el);
+            let corner = property(style.as_ref(), "border-top-left-radius");
+            (corner, style)
+        } else {
+            (host.corner.borrow().clone(), None)
+        };
+        let next_sig = host.sign_with_corner(&corner);
+        if next_sig == *host.signature.borrow() {
+            actions.push(SyncAction::Repair(host));
+            continue;
+        }
+        let existing_live = host.live.borrow().clone();
+        if let Some(live) = existing_live {
+            let auto = (!live.resolved.explicit).then_some(live.resolved.mode);
+            let next_structural = format!("{:?}", host.structural_inputs(&corner));
+            let settings = store::settings();
+            let same_motion = settings.motion == host.settings.borrow().motion;
+            if next_structural == *host.structural_sig.borrow()
+                && same_motion
+                && category::candidate(&host.el, host.category, &settings.motion, auto)
+                    == Some(live.resolved)
+                && !scrollable(style.as_ref())
+            {
+                actions.push(SyncAction::Repaint {
+                    host,
+                    live,
+                    signature: next_sig,
+                });
+                continue;
+            }
+        }
+        actions.push(SyncAction::Rebuild(host));
+    }
+    for action in actions {
+        match action {
+            SyncAction::Repair(host) => host.repair(),
+            SyncAction::Repaint {
+                host,
+                live,
+                signature,
+            } => {
+                live.repair(&host);
+                live.schedule_repaint();
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_host_in_place_repaint();
+                host.signature.replace(signature);
+            }
+            SyncAction::Rebuild(host) => schedule_rebuild(&host),
+        }
+    }
+}
+
+/// Batches profile/motion setting updates across all mounted hosts: schedules rebuilds for hosts
+/// whose mode/category flipped, and runs one Read→Write pass for live retuned hosts.
+fn retune_hosts() {
+    let next = store::settings();
+    let switched = |category: MorphCategory, a: &MotionSettings, b: &MotionSettings| {
+        a.mode != b.mode || a.category(category) != b.category(category)
+    };
+    let mut retuned = Vec::new();
+    for host in hosts() {
+        let previous = host.settings.replace(next.clone());
+        if previous.motion == next.motion && previous.profile == next.profile {
+            continue;
+        }
+        if switched(host.category, &previous.motion, &next.motion) {
+            schedule_rebuild(&host);
+        } else {
+            let live = host.live.borrow().clone();
+            if let Some(live) = live {
+                if live.retune_prepare(&host, &next.profile) {
+                    retuned.push((host, live));
+                } else {
+                    host.finish_rebuild(None);
+                }
+            } else {
+                schedule_rebuild(&host);
+            }
+        }
+    }
+    if retuned.is_empty() {
+        return;
+    }
+    let time = dom::now();
+    let (pointer, layout_epoch) =
+        ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
+    let connected: Vec<_> = retuned
+        .into_iter()
+        .filter_map(|(host, live)| {
+            if host.el.is_connected() {
+                live.measure(&host, time, pointer, layout_epoch);
+                Some((host, live))
+            } else {
+                host.radius.set(None);
+                live.measured.set(None);
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_host_frame(false, false);
+                host.finish_rebuild(None);
+                None
+            }
+        })
+        .collect();
+    if connected.is_empty() {
+        return;
+    }
+    let vp = viewport();
+    let hidden = dom::hidden();
+    let mut active = false;
+    for (host, live) in &connected {
+        active = live.draw(host, time, 0.0, pointer, vp, hidden) || active;
+    }
+    for (host, _) in &connected {
+        host.finish_rebuild(None);
+    }
+    if active {
+        wake_outlines();
+    }
 }
 
 impl Host {
@@ -1124,42 +1319,7 @@ impl Host {
     /// Rebuilds the body if the element looks different, repaints in place on state-only changes,
     /// and otherwise only restores the markers.
     fn sync(self: &Rc<Self>) {
-        if !self.update_watch() {
-            return;
-        }
-        self.relevant_style.replace(relevant_style_text(&self.el));
-        let (corner, style) = if self.live.borrow().is_some() {
-            let style = computed_style(&self.el);
-            let corner = property(style.as_ref(), "border-top-left-radius");
-            (corner, style)
-        } else {
-            (self.corner.borrow().clone(), None)
-        };
-        if self.sign_with_corner(&corner) == *self.signature.borrow() {
-            self.repair();
-            return;
-        }
-        let existing_live = self.live.borrow().clone();
-        if let Some(live) = existing_live {
-            let auto = (!live.resolved.explicit).then_some(live.resolved.mode);
-            let next_structural = format!("{:?}", self.structural_inputs(&corner));
-            let settings = store::settings();
-            let same_motion = settings.motion == self.settings.borrow().motion;
-            if next_structural == *self.structural_sig.borrow()
-                && same_motion
-                && category::candidate(&self.el, self.category, &settings.motion, auto)
-                    == Some(live.resolved)
-                && !scrollable(style.as_ref())
-            {
-                live.repair(self);
-                live.schedule_repaint();
-                #[cfg(feature = "morph-metrics")]
-                crate::motion::metrics::record_host_in_place_repaint();
-                self.signature.replace(self.sign_with_corner(&corner));
-                return;
-            }
-        }
-        schedule_rebuild(self);
+        sync_hosts(vec![Rc::clone(self)]);
     }
 
     fn repair(self: &Rc<Self>) {
@@ -1202,7 +1362,11 @@ impl Host {
         resolved
     }
 
-    fn read_initial_for_attach(&self, resolved: Resolved) -> Option<PreparedAttach> {
+    fn read_initial_for_attach(
+        &self,
+        resolved: Resolved,
+        bg_cache: &mut Vec<(Element, Option<String>)>,
+    ) -> Option<PreparedAttach> {
         let el = &self.el;
         let style = computed_style(el);
         if scrollable(style.as_ref()) {
@@ -1240,11 +1404,22 @@ impl Host {
         } else {
             String::new()
         };
+        let fill = (!resolved.explicit && resolved.mode != "stroke")
+            .then(|| (property(style.as_ref(), "background-color"), mfill.clone()));
+        let fallback_fill = if let Some((background, sheet)) = &fill
+            && clear(background)
+            && el.inline("--mfill").is_empty()
+            && sheet.trim().is_empty()
+        {
+            Some(surface_fill_cached(el.as_ref(), bg_cache))
+        } else {
+            None
+        };
         let initial = InitialStyle {
             corner,
             static_position: property(style.as_ref(), "position") == "static",
-            fill: (!resolved.explicit && resolved.mode != "stroke")
-                .then(|| (property(style.as_ref(), "background-color"), mfill.clone())),
+            fill,
+            fallback_fill,
             mfill,
             bounds,
             offset_w,
@@ -1293,47 +1468,6 @@ impl Host {
         }
         Some(corner)
     }
-
-    fn attach(self: &Rc<Self>) -> Option<String> {
-        self.detach_for_attach();
-        let resolved = self.resolve_for_attach()?;
-        let saved_transition = freeze_transition_for_paint(&self.el);
-        let prepared = self.read_initial_for_attach(resolved);
-        let time = dom::now();
-        let (pointer, layout_epoch) =
-            ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
-        let corner = self.commit_attach(
-            prepared,
-            time,
-            pointer,
-            layout_epoch,
-            viewport(),
-            dom::hidden(),
-        );
-        restore_transition_after_paint(&self.el, saved_transition);
-        corner
-    }
-
-    /// Applies a changed profile without rebuilding, unless morphing itself was switched.
-    fn retune(self: &Rc<Self>) {
-        let next = store::settings();
-        let previous = self.settings.replace(next.clone());
-        if previous.motion == next.motion && previous.profile == next.profile {
-            return;
-        }
-        let switched = |a: &MotionSettings, b: &MotionSettings| {
-            a.mode != b.mode || a.category(self.category) != b.category(self.category)
-        };
-        let corner = if switched(&previous.motion, &next.motion) {
-            self.attach()
-        } else if let Some(live) = self.live.borrow().clone() {
-            live.retune(self, &next.profile);
-            None
-        } else {
-            self.attach()
-        };
-        self.finish_rebuild(corner);
-    }
 }
 
 impl Drop for Host {
@@ -1348,11 +1482,20 @@ impl Drop for Host {
                 engine.pending_rebuilds.borrow_mut().clear();
                 engine.pressed_hosts.borrow_mut().clear();
                 engine.rebuild_scheduled.set(false);
+                engine.refresh_pending.set(false);
+                engine.scroll_height_dirty.set(false);
                 engine.previous.set(None);
                 engine.environment.take();
             }
         });
     }
+}
+
+struct PendingResize {
+    bounds: Bounds,
+    offset_w: i32,
+    offset_h: i32,
+    corner: String,
 }
 
 struct RepaintPrepared {
@@ -1367,6 +1510,7 @@ struct RepaintRead {
     corner: String,
     background: String,
     sheet: String,
+    fallback_fill: Option<&'static str>,
 }
 
 /// The decoration of a host between two rebuilds.
@@ -1399,7 +1543,7 @@ struct Live {
     layout_epoch: Cell<u64>,
     scoped_layout_dirty: Cell<bool>,
     size_dirty: Cell<bool>,
-    resized: Cell<bool>,
+    pending_resize: RefCell<Option<PendingResize>>,
     rect_fresh: Cell<bool>,
     corner: RefCell<String>,
     corner_fresh: Cell<bool>,
@@ -1598,7 +1742,7 @@ impl Live {
             layout_epoch,
             scoped_layout_dirty: Cell::new(false),
             size_dirty: Cell::new(true),
-            resized: Cell::new(true),
+            pending_resize: RefCell::new(None),
             rect_fresh: Cell::new(false),
             corner: RefCell::new(initial.corner.clone()),
             corner_fresh: Cell::new(true),
@@ -1825,7 +1969,12 @@ impl Live {
         el.style_to("--mstroke", value);
     }
 
-    fn choose_fill(&self, el: &HtmlElement, background: String, sheet: String) -> String {
+    fn choose_fill(
+        &self,
+        background: String,
+        sheet: String,
+        fallback_fill: Option<&'static str>,
+    ) -> String {
         let [(_, fill), ..] = &self.original;
         if !clear(&background) {
             background
@@ -1834,7 +1983,7 @@ impl Live {
         } else if !sheet.trim().is_empty() {
             sheet.trim().to_string()
         } else {
-            surface_fill(el).to_string()
+            fallback_fill.unwrap_or("var(--v-beige)").to_string()
         }
     }
 
@@ -1842,7 +1991,7 @@ impl Live {
         let el = &host.el;
         self.paint_stroke(el);
         if let Some((background, sheet)) = &initial.fill {
-            let next = self.choose_fill(el, background.clone(), sheet.clone());
+            let next = self.choose_fill(background.clone(), sheet.clone(), initial.fallback_fill);
             #[cfg(feature = "morph-metrics")]
             if el.inline("--mfill") != next {
                 crate::motion::metrics::record_layout_write();
@@ -1891,6 +2040,13 @@ impl Live {
             }
             let _ = live.svg.class_list().remove_1("v-morph");
             live.suspend_painted(el);
+            if live.original[0].1.is_empty() {
+                #[cfg(feature = "morph-metrics")]
+                if !el.inline("--mfill").is_empty() {
+                    crate::motion::metrics::record_layout_write();
+                }
+                el.style_to("--mfill", "");
+            }
             saved
         } else {
             None
@@ -1903,7 +2059,10 @@ impl Live {
         }
     }
 
-    fn read_repaint(prepared: RepaintPrepared) -> RepaintRead {
+    fn read_repaint(
+        prepared: RepaintPrepared,
+        bg_cache: &mut Vec<(Element, Option<String>)>,
+    ) -> RepaintRead {
         let style = computed_style(&prepared.host.el);
         let corner = property(style.as_ref(), "border-top-left-radius");
         let background = if prepared.need_fill {
@@ -1916,11 +2075,21 @@ impl Live {
         } else {
             String::new()
         };
+        let fallback_fill = if prepared.need_fill
+            && clear(&background)
+            && prepared.live.original[0].1.is_empty()
+            && sheet.trim().is_empty()
+        {
+            Some(surface_fill_cached(prepared.host.el.as_ref(), bg_cache))
+        } else {
+            None
+        };
         RepaintRead {
             prepared,
             corner,
             background,
             sheet,
+            fallback_fill,
         }
     }
 
@@ -1935,7 +2104,8 @@ impl Live {
                 },
             corner,
             background,
-            mut sheet,
+            sheet,
+            fallback_fill,
         } = read;
         let el = &host.el;
         let pending_state = !host.signature.borrow().is_empty()
@@ -1944,18 +2114,7 @@ impl Live {
         live.corner_fresh.set(true);
         live.paint_stroke(el);
         if need_fill {
-            let [(_, fill), ..] = &live.original;
-            if clear(&background) && fill.is_empty() {
-                #[cfg(feature = "morph-metrics")]
-                if !el.inline("--mfill").is_empty() {
-                    crate::motion::metrics::record_layout_write();
-                }
-                el.style_to("--mfill", "");
-                #[cfg(feature = "morph-metrics")]
-                crate::motion::metrics::record_style_or_box_read();
-                sheet = el.computed("--mfill");
-            }
-            let next = live.choose_fill(el, background, sheet);
+            let next = live.choose_fill(background, sheet, fallback_fill);
             #[cfg(feature = "morph-metrics")]
             if !live.svg.class_list().contains("v-morph") {
                 crate::motion::metrics::record_layout_write();
@@ -1998,18 +2157,14 @@ impl Live {
             .into_iter()
             .map(|(h, l)| Self::prepare_repaint(&h, &l))
             .collect();
-        let reads: Vec<_> = prepared.into_iter().map(Self::read_repaint).collect();
+        let mut bg_cache: Vec<(Element, Option<String>)> = Vec::new();
+        let reads: Vec<_> = prepared
+            .into_iter()
+            .map(|p| Self::read_repaint(p, &mut bg_cache))
+            .collect();
         for read in reads {
             Self::finish_repaint(read);
         }
-    }
-
-    /// Copies the host's own background and border colour onto the outline. An explicit host is
-    /// left to its author's variables, which follow the theme by themselves.
-    fn repaint(self: &Rc<Self>, host: &Rc<Host>) {
-        let prepared = Self::prepare_repaint(host, self);
-        let read = Self::read_repaint(prepared);
-        Self::finish_repaint(read);
     }
 
     /// Measures and draws now, before the browser paints.
@@ -2035,36 +2190,23 @@ impl Live {
         self.layout_epoch.set(layout_epoch);
         self.scoped_layout_dirty.set(false);
         self.size_dirty.set(false);
-        self.resized.set(false);
+        self.pending_resize.borrow_mut().take();
         self.rect_fresh.set(false);
+        self.corner_fresh.set(false);
         self.body(host, |body| {
             body.bounds = initial.bounds;
-            self.resize_with_box(
+            self.apply_resize(
                 host,
                 body,
-                initial.bounds,
-                initial.offset_w,
-                initial.offset_h,
+                PendingResize {
+                    bounds: initial.bounds,
+                    offset_w: initial.offset_w,
+                    offset_h: initial.offset_h,
+                    corner: initial.corner.clone(),
+                },
             );
         });
         if self.draw(host, time, 0.0, pointer, vp, hidden) {
-            wake_outlines();
-        }
-    }
-
-    fn redraw(&self, host: &Host) {
-        if !host.el.is_connected() {
-            host.radius.set(None);
-            self.measured.set(None);
-            #[cfg(feature = "morph-metrics")]
-            crate::motion::metrics::record_host_frame(false, false);
-            return;
-        }
-        let time = dom::now();
-        let (pointer, layout_epoch) =
-            ENGINE.with(|engine| (engine.pointer.get(), engine.layout_epoch.get()));
-        self.measure(host, time, pointer, layout_epoch);
-        if self.draw(host, time, 0.0, pointer, viewport(), dom::hidden()) {
             wake_outlines();
         }
     }
@@ -2100,7 +2242,7 @@ impl Live {
         self.last_svg_transform.replace(value.to_string());
     }
 
-    fn retune(&self, host: &Host, profile: &MorphProfile) {
+    fn retune_prepare(&self, host: &Host, profile: &MorphProfile) -> bool {
         let tier = category::tier(&host.el, self.resolved.tier, profile);
         let cfg = at_rest(profile.cfg, self.still);
         let before = self.cfg.replace(cfg);
@@ -2125,12 +2267,13 @@ impl Live {
         });
         if changed == Some(true) {
             self.dirty.set(true);
-            self.redraw(host);
+            true
+        } else {
+            false
         }
     }
 
-    /// Reads the host's box when it may have moved. A released press keeps its last box, because
-    /// the box decides the axis it springs back along.
+    /// Reads the host's box (and pending resize geometry/radius) before any frame writes run.
     fn measure(&self, host: &Host, time: f64, pointer: (f64, f64), layout_epoch: u64) {
         self.rect_fresh.set(false);
         self.body(host, |body| {
@@ -2167,12 +2310,15 @@ impl Live {
                 self.rect_fresh.set(true);
             }
             let size_dirty = self.size_dirty.replace(false);
-            self.resized.set(body.w == 0.0 || size_dirty);
+            if body.w == 0.0 || size_dirty {
+                let pending = self.read_resize_box(host, body);
+                self.pending_resize.replace(Some(pending));
+            }
         });
     }
 
-    /// Builds the outline at rest for the host's present size.
-    fn resize(&self, host: &Host, body: &mut Body) {
+    /// Reads the element's box and corner radius during the measure phase so `draw` only writes.
+    fn read_resize_box(&self, host: &Host, body: &mut Body) -> PendingResize {
         let el = &host.el;
         let bounds = if self.rect_fresh.replace(false) {
             body.bounds
@@ -2195,17 +2341,37 @@ impl Live {
             crate::motion::metrics::record_style_or_box_read();
         }
         let (offset_w, offset_h) = (el.offset_width(), el.offset_height());
-        self.resize_with_box(host, body, bounds, offset_w, offset_h);
+        let (w, h) = resolve_morph_size(offset_w, offset_h, bounds.width, bounds.height);
+        let corner = if w > 0.0 && h > 0.0 && (w != body.w || h != body.h) {
+            if self.corner_fresh.replace(false) {
+                self.corner.borrow().clone()
+            } else {
+                #[cfg(feature = "morph-metrics")]
+                crate::motion::metrics::record_style_or_box_read();
+                let corner = el.computed("border-top-left-radius");
+                self.corner.replace(corner.clone());
+                corner
+            }
+        } else {
+            self.corner_fresh.set(false);
+            String::new()
+        };
+        PendingResize {
+            bounds,
+            offset_w,
+            offset_h,
+            corner,
+        }
     }
 
-    fn resize_with_box(
-        &self,
-        host: &Host,
-        body: &mut Body,
-        bounds: Bounds,
-        offset_w: i32,
-        offset_h: i32,
-    ) {
+    /// Builds the outline at rest from geometry already sampled in the measure phase.
+    fn apply_resize(&self, host: &Host, body: &mut Body, pending: PendingResize) {
+        let PendingResize {
+            bounds,
+            offset_w,
+            offset_h,
+            corner,
+        } = pending;
         let (el, cfg) = (&host.el, self.cfg.get());
         body.reshape();
         self.dirty.set(true);
@@ -2216,15 +2382,6 @@ impl Live {
         }
         (body.w, body.h) = (w, h);
         let capsule = w.min(h) / 2.0;
-        let corner = if self.corner_fresh.replace(false) {
-            self.corner.borrow().clone()
-        } else {
-            #[cfg(feature = "morph-metrics")]
-            crate::motion::metrics::record_style_or_box_read();
-            let corner = el.computed("border-top-left-radius");
-            self.corner.replace(corner.clone());
-            corner
-        };
         let number = |text: &str| {
             text.trim_end_matches(|c: char| !c.is_ascii_digit())
                 .parse::<f64>()
@@ -2299,8 +2456,8 @@ impl Live {
             crate::motion::metrics::record_host_frame(false, false);
             return false;
         };
-        if self.resized.replace(false) {
-            self.resize(host, body);
+        if let Some(pending) = self.pending_resize.take() {
+            self.apply_resize(host, body, pending);
         }
         if body.w == 0.0 || body.h == 0.0 || body.bounds.width == 0.0 || body.bounds.height == 0.0 {
             #[cfg(feature = "morph-metrics")]
@@ -2675,14 +2832,14 @@ mod tests {
     }
 
     #[test]
-    fn class_comparison_ignores_only_marker_classes() {
+    fn class_comparison_ignores_only_marker_classes_and_doc_hidden() {
         assert!(same_class_set_except_markers(
             Some("v-btn v-morph-host"),
-            Some("v-morph-live v-btn v-morph-rel")
+            Some("v-morph-live v-btn v-morph-rel -doc-hidden")
         ));
         assert!(same_class_set_except_markers(
             Some("a b v-morph-host"),
-            Some("b a b")
+            Some("b a b -doc-hidden")
         ));
         assert!(same_class_set_except_markers(None, Some("v-morph-host")));
         assert!(!same_class_set_except_markers(

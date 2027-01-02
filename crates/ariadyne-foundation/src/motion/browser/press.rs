@@ -27,6 +27,8 @@ type Pulses = Rc<RefCell<Vec<(HtmlElement, Pulse)>>>;
 pub struct Press {
     _pulses: Pulses,
     _listeners: Vec<Listener>,
+    _reduced: dom::ReducedGuard,
+    _visibility: dom::VisibilityChangeGuard,
     _states: Option<Mutations>,
     _settings: Subscription,
     _shared: Shared,
@@ -112,7 +114,7 @@ pub fn mount(el: HtmlElement) -> Press {
         }
     };
     let (up, key, reduced, hidden) = (pulse.clone(), pulse.clone(), quiet.clone(), quiet.clone());
-    let mut listeners = vec![
+    let listeners = vec![
         dom::capture(&el, "pointerup", move |_: Event| up()),
         dom::capture(&el, "keyup", move |e: KeyboardEvent| {
             if ["Enter", " "].contains(&e.key().as_str()) {
@@ -122,11 +124,8 @@ pub fn mount(el: HtmlElement) -> Press {
         dom::capture(&el, "change", change.clone()),
         dom::capture(&el, "input", change),
     ];
-    listeners.extend(dom::on_reduced(move |_| reduced()));
-    listeners.extend(
-        dom::document()
-            .map(|document| dom::listen(&document, "visibilitychange", move |_: Event| hidden())),
-    );
+    let _reduced = dom::on_reduced_shared(reduced);
+    let _visibility = dom::on_visibility_change(hidden);
 
     let states = Mutations::new({
         let (pulses, el) = (pulses.clone(), el.clone());
@@ -183,6 +182,8 @@ pub fn mount(el: HtmlElement) -> Press {
     Press {
         _pulses: pulses,
         _listeners: listeners,
+        _reduced,
+        _visibility,
         _states: states,
         _settings: store::subscribe(quiet),
         _shared: shared,

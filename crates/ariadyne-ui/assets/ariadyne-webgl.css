@@ -16,6 +16,91 @@
 .v-portal-field__fringe {stroke:var(--portal-fringe);stroke-width:38;filter:blur(17px);opacity:.65;}
 .v-portal-field__core {stroke:var(--portal-core);stroke-width:7;filter:blur(2px);opacity:.9;}
 .v-portal-field__content {position:relative;z-index:1;max-inline-size:100%;overflow-wrap:anywhere;}
+.v-pigment-field {
+  --field-a: var(--v-pink, #f5b8db);
+  --field-b: var(--v-blue, #b6caeb);
+  --field-c: var(--v-yellow, #f5d867);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+  background: var(--v-paper, #fbf4e6);
+  contain: paint;
+}
+.v-pigment-field[data-tone="warm"] { --field-b: var(--v-yellow, #f5d867); --field-c: var(--v-olive, #9aab63); }
+.v-pigment-field[data-tone="cool"] { --field-a: var(--v-blue, #b6caeb); --field-b: var(--v-olive, #9aab63); --field-c: var(--v-pink, #f5b8db); }
+.v-pigment-field > [data-slot="field-fallback"] {
+  position: absolute;
+  inset: 0;
+  opacity: clamp(0, var(--field-intensity, 1), 1);
+  background: radial-gradient(ellipse at 18% 35%, color-mix(in srgb, var(--field-a) 65%, transparent), transparent 62%), radial-gradient(ellipse at 82% 72%, color-mix(in srgb, var(--field-b) 60%, transparent), transparent 62%), radial-gradient(ellipse at 56% 8%, color-mix(in srgb, var(--field-c) 40%, transparent), transparent 56%);
+}
+.v-pigment-field > [data-slot="field-canvas"] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; pointer-events: none; }
+.v-pigment-field[data-renderer="webgl"] > [data-slot="field-canvas"] { opacity: 1; }
+@media (forced-colors: active) { .v-pigment-field { visibility: hidden; } }
+.v-contour-field {
+  --field-a: var(--v-pink, #f5b8db);
+  --field-b: var(--v-blue, #b6caeb);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+  background: var(--v-paper, #fbf4e6);
+  contain: paint;
+}
+.v-contour-field[data-tone="warm"] { --field-b: var(--v-yellow, #f5d867); }
+.v-contour-field[data-tone="cool"] { --field-a: var(--v-blue, #b6caeb); --field-b: var(--v-olive, #9aab63); }
+.v-contour-field > [data-slot="field-fallback"] {
+  position: absolute;
+  inset: -12%;
+  opacity: clamp(0, var(--field-intensity, 1), 1);
+  transform: rotate(-12deg);
+  background: repeating-radial-gradient(ellipse at 26% 38%, transparent 0 12px, color-mix(in srgb, var(--field-a) 34%, transparent) 13px 14px, transparent 15px 26px), radial-gradient(ellipse at 75% 68%, color-mix(in srgb, var(--field-b) 22%, transparent), transparent 64%);
+}
+.v-contour-field > [data-slot="field-canvas"] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; pointer-events: none; }
+.v-contour-field[data-renderer="webgl"] > [data-slot="field-canvas"] { opacity: 1; }
+@media (forced-colors: active) { .v-contour-field { visibility: hidden; } }
+.v-sculpture-surface{position:relative;width:100%;min-width:0;height:clamp(240px,45vw,420px);overflow:hidden;container-type:inline-size;pointer-events:none;user-select:none;color:var(--v-text);contain:layout paint}
+.v-sculpture-surface[data-tone="rose"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-pink) 32%)}
+.v-sculpture-surface[data-tone="moss"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-olive) 32%)}
+.v-sculpture-surface[data-tone="sky"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-blue) 32%)}
+.v-sculpture-surface>[data-slot="glyph-sculpture-canvas"]{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;pointer-events:none}
+.v-sculpture-surface>[data-slot="glyph-sculpture-still"]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:0;border:0;background:none;color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:min(2.25cqw,12px);line-height:1.075;font-weight:var(--fw-semibold);letter-spacing:0;white-space:pre;pointer-events:none}
+.v-sculpture-surface>[data-slot="sculpture-print-still"]{position:absolute;inset:0;width:100%;height:100%}
+.v-sculpture-surface[data-renderer="canvas2d"]>[data-slot="glyph-sculpture-canvas"]{opacity:1}
+.v-sculpture-surface[data-renderer="canvas2d"]>:is([data-slot="glyph-sculpture-still"],[data-slot="sculpture-print-still"]){visibility:hidden}
+.v-sculpture-surface>[data-slot="sculpture-error"]{position:absolute;inset:24px;display:grid;place-content:center;color:var(--v-text);font:var(--fs-body,15px)/1.5 var(--font-text,system-ui);text-align:center}
+@media (forced-colors:active){.v-sculpture-surface{color:CanvasText}}
+.v-sculpture-orbit{display:grid;gap:var(--s-4);min-width:0;width:100%;color:var(--v-text)}
+.v-sculpture-orbit-view{position:relative;min-width:0;overflow:hidden;touch-action:pan-y;cursor:grab;border-radius:var(--r-card,20px);outline-offset:4px}
+.v-sculpture-orbit-view:focus-visible{outline:2px solid var(--ring)}
+.v-sculpture-orbit-view[data-dragging]{cursor:grabbing}
+.v-sculpture-orbit[data-disabled="true"] .v-sculpture-orbit-view{cursor:default}
+.v-sculpture-orbit-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-3) var(--s-5);min-width:0}
+.v-sculpture-orbit-step{display:flex;gap:var(--s-1);align-items:center}
+.v-sculpture-orbit-step>[data-slot="button"]{width:40px;min-width:40px;height:40px;padding:0}
+.v-sculpture-orbit-zoom{display:flex;align-items:center;gap:var(--s-3);min-width:0}
+.v-sculpture-orbit-zoom>[data-slot="slider"]{width:100px;min-width:70px}
+.v-sculpture-orbit-zoom>[data-slot="slider-output"]{min-width:4ch}
+.v-sculpture-orbit-help{max-width:58ch;margin:0 auto;text-align:center;line-height:1.5;color:var(--v-text-2)}
+@media(max-width:440px){.v-sculpture-orbit-tools{gap:var(--s-3)}.v-sculpture-orbit-help{max-width:32ch}.v-sculpture-orbit-zoom{gap:var(--s-2)}}
+.v-material-sculpture{--material-accent:var(--v-blue);position:relative;width:100%;min-width:0;height:clamp(260px,44vw,420px);overflow:hidden;contain:layout paint;background:var(--card);border-radius:var(--r-card,20px);color:var(--v-text);pointer-events:none;user-select:none}
+.v-material-sculpture[data-tone="rose"]{--material-accent:var(--v-pink)}
+.v-material-sculpture[data-tone="moss"]{--material-accent:var(--v-olive)}
+.v-material-sculpture[data-tone="ink"]{--material-accent:var(--v-text)}
+.v-material-sculpture>[data-slot="material-canvas"],.v-material-sculpture>[data-slot="material-still"]{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.v-material-sculpture>[data-slot="material-canvas"]{visibility:hidden}
+.v-material-sculpture[data-renderer="webgl"]>[data-slot="material-canvas"]{visibility:visible}
+.v-material-sculpture[data-renderer="webgl"]>[data-slot="material-still"]{visibility:hidden}
+.v-material-sculpture>[data-slot="material-status"]{position:absolute;inset:auto 16px 12px;text-align:center;font:var(--fs-meta)/1.5 var(--font-text,system-ui);color:var(--v-text);background:var(--card);border-radius:var(--r-md);padding:var(--s-1) var(--s-2)}
+.v-material-sculpture[data-renderer="error"]>[data-slot="material-status"]{inset:24px;display:grid;place-items:center;font-size:var(--fs-control)}
+@media(forced-colors:active){.v-material-sculpture[data-renderer]>[data-slot="material-canvas"]{visibility:hidden}.v-material-sculpture[data-renderer]>[data-slot="material-still"]{visibility:visible;color:CanvasText}}
 /* deviates: restores .v-btn and .v-btn[data-slot] .v-icon values inside .v-preview-background-picker because D6 keeps [popover="manual"] inside .v-preview__actions instead of portaling to <body>. */
 @layer cojeev-states {
   .v-preview {
@@ -447,80 +532,6 @@
     display: none;
   }
 }
-.v-pigment-field {
-  --field-a: var(--v-pink, #f5b8db);
-  --field-b: var(--v-blue, #b6caeb);
-  --field-c: var(--v-yellow, #f5d867);
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-  user-select: none;
-  isolation: isolate;
-  background: var(--v-paper, #fbf4e6);
-  contain: paint;
-}
-.v-pigment-field[data-tone="warm"] { --field-b: var(--v-yellow, #f5d867); --field-c: var(--v-olive, #9aab63); }
-.v-pigment-field[data-tone="cool"] { --field-a: var(--v-blue, #b6caeb); --field-b: var(--v-olive, #9aab63); --field-c: var(--v-pink, #f5b8db); }
-.v-pigment-field > [data-slot="field-fallback"] {
-  position: absolute;
-  inset: 0;
-  opacity: clamp(0, var(--field-intensity, 1), 1);
-  background: radial-gradient(ellipse at 18% 35%, color-mix(in srgb, var(--field-a) 65%, transparent), transparent 62%), radial-gradient(ellipse at 82% 72%, color-mix(in srgb, var(--field-b) 60%, transparent), transparent 62%), radial-gradient(ellipse at 56% 8%, color-mix(in srgb, var(--field-c) 40%, transparent), transparent 56%);
-}
-.v-pigment-field > [data-slot="field-canvas"] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; pointer-events: none; }
-.v-pigment-field[data-renderer="webgl"] > [data-slot="field-canvas"] { opacity: 1; }
-@media (forced-colors: active) { .v-pigment-field { visibility: hidden; } }
-.v-contour-field {
-  --field-a: var(--v-pink, #f5b8db);
-  --field-b: var(--v-blue, #b6caeb);
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-  user-select: none;
-  isolation: isolate;
-  background: var(--v-paper, #fbf4e6);
-  contain: paint;
-}
-.v-contour-field[data-tone="warm"] { --field-b: var(--v-yellow, #f5d867); }
-.v-contour-field[data-tone="cool"] { --field-a: var(--v-blue, #b6caeb); --field-b: var(--v-olive, #9aab63); }
-.v-contour-field > [data-slot="field-fallback"] {
-  position: absolute;
-  inset: -12%;
-  opacity: clamp(0, var(--field-intensity, 1), 1);
-  transform: rotate(-12deg);
-  background: repeating-radial-gradient(ellipse at 26% 38%, transparent 0 12px, color-mix(in srgb, var(--field-a) 34%, transparent) 13px 14px, transparent 15px 26px), radial-gradient(ellipse at 75% 68%, color-mix(in srgb, var(--field-b) 22%, transparent), transparent 64%);
-}
-.v-contour-field > [data-slot="field-canvas"] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; pointer-events: none; }
-.v-contour-field[data-renderer="webgl"] > [data-slot="field-canvas"] { opacity: 1; }
-@media (forced-colors: active) { .v-contour-field { visibility: hidden; } }
-.v-sculpture-surface{position:relative;width:100%;min-width:0;height:clamp(240px,45vw,420px);overflow:hidden;container-type:inline-size;pointer-events:none;user-select:none;color:var(--v-text);contain:layout paint}
-.v-sculpture-surface[data-tone="rose"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-pink) 32%)}
-.v-sculpture-surface[data-tone="moss"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-olive) 32%)}
-.v-sculpture-surface[data-tone="sky"]{color:color-mix(in srgb,var(--v-text) 68%,var(--v-blue) 32%)}
-.v-sculpture-surface>[data-slot="glyph-sculpture-canvas"]{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;pointer-events:none}
-.v-sculpture-surface>[data-slot="glyph-sculpture-still"]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:0;border:0;background:none;color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:min(2.25cqw,12px);line-height:1.075;font-weight:var(--fw-semibold);letter-spacing:0;white-space:pre;pointer-events:none}
-.v-sculpture-surface>[data-slot="sculpture-print-still"]{position:absolute;inset:0;width:100%;height:100%}
-.v-sculpture-surface[data-renderer="canvas2d"]>[data-slot="glyph-sculpture-canvas"]{opacity:1}
-.v-sculpture-surface[data-renderer="canvas2d"]>:is([data-slot="glyph-sculpture-still"],[data-slot="sculpture-print-still"]){visibility:hidden}
-.v-sculpture-surface>[data-slot="sculpture-error"]{position:absolute;inset:24px;display:grid;place-content:center;color:var(--v-text);font:var(--fs-body,15px)/1.5 var(--font-text,system-ui);text-align:center}
-@media (forced-colors:active){.v-sculpture-surface{color:CanvasText}}
-.v-sculpture-orbit{display:grid;gap:var(--s-4);min-width:0;width:100%;color:var(--v-text)}
-.v-sculpture-orbit-view{position:relative;min-width:0;overflow:hidden;touch-action:pan-y;cursor:grab;border-radius:var(--r-card,20px);outline-offset:4px}
-.v-sculpture-orbit-view:focus-visible{outline:2px solid var(--ring)}
-.v-sculpture-orbit-view[data-dragging]{cursor:grabbing}
-.v-sculpture-orbit[data-disabled="true"] .v-sculpture-orbit-view{cursor:default}
-.v-sculpture-orbit-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-3) var(--s-5);min-width:0}
-.v-sculpture-orbit-step{display:flex;gap:var(--s-1);align-items:center}
-.v-sculpture-orbit-step>[data-slot="button"]{width:40px;min-width:40px;height:40px;padding:0}
-.v-sculpture-orbit-zoom{display:flex;align-items:center;gap:var(--s-3);min-width:0}
-.v-sculpture-orbit-zoom>[data-slot="slider"]{width:100px;min-width:70px}
-.v-sculpture-orbit-zoom>[data-slot="slider-output"]{min-width:4ch}
-.v-sculpture-orbit-help{max-width:58ch;margin:0 auto;text-align:center;line-height:1.5;color:var(--v-text-2)}
-@media(max-width:440px){.v-sculpture-orbit-tools{gap:var(--s-3)}.v-sculpture-orbit-help{max-width:32ch}.v-sculpture-orbit-zoom{gap:var(--s-2)}}
 @layer cojeev-components {
   [data-slot="shape-scene"] {
     position: relative;
@@ -549,15 +560,4 @@
   [data-slot="shape-scene"] [data-slot="shape-scene-status"] { position: absolute; left: 16px; right: 16px; bottom: 12px; color: var(--v-text-2); font: var(--fs-meta)/1.4 var(--font-text, sans-serif); text-align: center; }
   @media (max-width: 480px) { [data-slot="shape-scene"] { aspect-ratio: 1; border-radius: var(--r-panel); } }
 }
-.v-material-sculpture{--material-accent:var(--v-blue);position:relative;width:100%;min-width:0;height:clamp(260px,44vw,420px);overflow:hidden;contain:layout paint;background:var(--card);border-radius:var(--r-card,20px);color:var(--v-text);pointer-events:none;user-select:none}
-.v-material-sculpture[data-tone="rose"]{--material-accent:var(--v-pink)}
-.v-material-sculpture[data-tone="moss"]{--material-accent:var(--v-olive)}
-.v-material-sculpture[data-tone="ink"]{--material-accent:var(--v-text)}
-.v-material-sculpture>[data-slot="material-canvas"],.v-material-sculpture>[data-slot="material-still"]{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-.v-material-sculpture>[data-slot="material-canvas"]{visibility:hidden}
-.v-material-sculpture[data-renderer="webgl"]>[data-slot="material-canvas"]{visibility:visible}
-.v-material-sculpture[data-renderer="webgl"]>[data-slot="material-still"]{visibility:hidden}
-.v-material-sculpture>[data-slot="material-status"]{position:absolute;inset:auto 16px 12px;text-align:center;font:var(--fs-meta)/1.5 var(--font-text,system-ui);color:var(--v-text);background:var(--card);border-radius:var(--r-md);padding:var(--s-1) var(--s-2)}
-.v-material-sculpture[data-renderer="error"]>[data-slot="material-status"]{inset:24px;display:grid;place-items:center;font-size:var(--fs-control)}
-@media(forced-colors:active){.v-material-sculpture[data-renderer]>[data-slot="material-canvas"]{visibility:hidden}.v-material-sculpture[data-renderer]>[data-slot="material-still"]{visibility:visible;color:CanvasText}}
 }
