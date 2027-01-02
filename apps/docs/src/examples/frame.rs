@@ -60,6 +60,7 @@ pub(crate) fn initial_embed_height(
             Some("ledger") => 654,
             _ => 674,
         },
+        _ if compact && overlay => 360,
         _ if compact => 180,
         _ if name == "agent-chat" => 520,
         _ if name == "table" => 500,

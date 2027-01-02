@@ -288,7 +288,7 @@ fn initial_embed_height_reserves_measured_heights() {
     );
     assert_eq!(
         examples::initial_embed_height("dialog", None, None, true, true),
-        180
+        360
     );
     assert_eq!(
         examples::initial_embed_height("bar-chart", None, None, false, false),
