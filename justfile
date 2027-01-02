@@ -333,8 +333,33 @@ doc:
 
 check_timing := env_var_or_default("ARIADYNE_CHECK_TIMING", "")
 
+# Summarize recent GitHub Actions CI, CodeQL, and Pages runs
+ci-status limit="5":
+    gh run list --limit "{{limit}}" --json databaseId,workflowName,event,status,conclusion,headSha,url --jq '.[] | "\(.workflowName)\t\(.event)\t\(.status)/\(.conclusion // "-")\t\(.headSha[0:8])\t\(.url)"'
+
+# Mirror CI's fast lint-and-static Node syntax, tool test, budget dry-run, and workflow YAML checks
+check-tools:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git ls-files -z 'tools/*.mjs' 'tools/**/*.mjs' | sort -zu | xargs -0 -n1 node --check
+    else
+        find tools -path 'tools/node_modules' -prune -o -path 'tools/visual-audit' -prune -o -name '*.mjs' -print0 | sort -zu | xargs -0 -n1 node --check
+    fi
+    node --test tools/perf/test/build_provenance.test.mjs tools/perf/test/mirror_preflight.test.mjs tools/perf/test/verify_resume.test.mjs tools/perf/test/analyze_metrics.test.mjs
+    node tools/wasm-budget.mjs --dry-run
+    python3 - <<'PY'
+    from pathlib import Path
+    import yaml
+    for path in sorted(Path(".github/workflows").glob("*.yml")):
+        text = path.read_text()
+        assert isinstance(yaml.safe_load(text), dict), f"{path}: expected mapping"
+        for event in yaml.parse(text):
+            assert getattr(event, "anchor", None) is None, f"{path}: anchor or alias at {event.start_mark}"
+    PY
+
 # Everything that must pass before a commit
-check: generated fmt check-compile
+check: generated fmt check-tools check-compile
 
 [private]
 [parallel]
