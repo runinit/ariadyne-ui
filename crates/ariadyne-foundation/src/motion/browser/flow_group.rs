@@ -139,29 +139,12 @@ fn resolve_item_radius(
     }
 }
 
-fn parse_style_declarations(text: Option<&str>) -> Vec<(String, &str)> {
-    let mut entries = Vec::new();
-    let Some(text) = text else {
-        return entries;
-    };
-    for part in text.split(';') {
-        let Some((name, value)) = part.split_once(':') else {
-            continue;
-        };
-        let key = name.trim().to_ascii_lowercase();
-        if !key.is_empty() {
-            entries.push((key, value.trim()));
-        }
-    }
-    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
-    entries
-}
-
 fn is_engine_owned_style_prop(name: &str) -> bool {
     name.starts_with("--glide-")
         || name.starts_with("--hov-")
         || name.starts_with("--trail-")
         || name.starts_with("--flow-")
+        || name.starts_with("--command-")
         || matches!(
             name,
             "--mpad"
@@ -177,7 +160,7 @@ fn is_engine_owned_style_prop(name: &str) -> bool {
 /// Returns `true` when two inline style strings differ only in engine-owned animation properties.
 fn style_diff_is_engine_only(old: Option<&str>, new: Option<&str>) -> bool {
     let filter = |text| {
-        parse_style_declarations(text)
+        dom::parse_style_declarations(text)
             .into_iter()
             .filter(|(name, _)| !is_engine_owned_style_prop(name))
             .collect::<Vec<_>>()
@@ -198,7 +181,7 @@ fn is_inherited_surface_style_prop(name: &str) -> bool {
 /// density properties.
 fn style_diff_affects_inherited_surface(old: Option<&str>, new: Option<&str>) -> bool {
     let filter = |text| {
-        parse_style_declarations(text)
+        dom::parse_style_declarations(text)
             .into_iter()
             .filter(|(name, _)| is_inherited_surface_style_prop(name))
             .collect::<Vec<_>>()

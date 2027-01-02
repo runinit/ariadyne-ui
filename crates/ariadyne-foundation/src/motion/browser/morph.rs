@@ -891,22 +891,10 @@ fn is_relevant_style_property(name: &str) -> bool {
 /// Inline style properties that can change a host's signature or painted colours, ignoring
 /// properties the motion engine animates itself.
 fn relevant_style_text(el: &HtmlElement) -> String {
-    let style = el.style();
-    let len = style.length();
-    if len == 0 {
-        return String::new();
-    }
-    let mut entries: Vec<(String, String)> = (0..len)
-        .map(|index| style.item(index))
-        .filter(|name| is_relevant_style_property(name))
-        .map(|name| {
-            let value = style.get_property_value(&name).unwrap_or_default();
-            (name, value)
-        })
-        .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-    entries
+    let raw = el.get_attribute("style");
+    dom::parse_style_declarations(raw.as_deref())
         .into_iter()
+        .filter(|(name, _)| is_relevant_style_property(name))
         .map(|(name, value)| format!("{name}:{value};"))
         .collect()
 }
@@ -1360,7 +1348,14 @@ impl Host {
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
         let parts = self.structural_inputs(&corner);
         self.structural_sig.replace(format!("{parts:?}"));
-        self.signature.replace(signature(&self.el, parts));
+        let sig = if self.live.borrow().is_some()
+            && let Some([fill, stroke]) = self.painted.borrow().as_ref()
+        {
+            signature_with_paint(&self.el, parts, [fill.as_str(), stroke.as_str()])
+        } else {
+            signature(&self.el, parts)
+        };
+        self.signature.replace(sig);
         self.update_watch();
     }
 

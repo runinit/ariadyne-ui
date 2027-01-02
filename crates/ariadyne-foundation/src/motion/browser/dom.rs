@@ -162,6 +162,91 @@ impl Drop for Listener {
     }
 }
 
+/// Parses inline CSS declarations into sorted lowercase `(name, trimmed_value)` pairs.
+pub(super) fn parse_style_declarations(text: Option<&str>) -> Vec<(String, &str)> {
+    let mut entries = Vec::new();
+    let Some(text) = text else {
+        return entries;
+    };
+    for part in text.split(';') {
+        let Some((name, value)) = part.split_once(':') else {
+            continue;
+        };
+        let key = name.trim().to_ascii_lowercase();
+        if !key.is_empty() {
+            entries.push((key, value.trim()));
+        }
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    entries
+}
+
+fn is_non_theme_style_prop(name: &str) -> bool {
+    [
+        "--assembly-",
+        "--glide-",
+        "--trail-",
+        "--hov-",
+        "--flow-",
+        "--presence-",
+        "--radix-",
+        "--command-",
+        "--disclosure-",
+        "--scroll-",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
+        || matches!(
+            name,
+            "transform"
+                | "transform-origin"
+                | "transform-box"
+                | "opacity"
+                | "scale"
+                | "translate"
+                | "rotate"
+                | "clip-path"
+                | "left"
+                | "top"
+                | "right"
+                | "bottom"
+                | "width"
+                | "height"
+                | "min-width"
+                | "min-height"
+                | "max-width"
+                | "max-height"
+                | "will-change"
+                | "transition-property"
+                | "transition"
+                | "animation"
+                | "pointer-events"
+                | "outline"
+                | "visibility"
+                | "z-index"
+                | "display"
+                | "--mpad"
+                | "--mfill"
+                | "--mstroke"
+                | "--v-theme-clip"
+                | "--v-theme-glyph"
+                | "--v-theme-glyph-position"
+                | "--v-theme-glyph-size"
+                | "--v-theme-glyph-mask"
+                | "--select-anchor-width"
+        )
+}
+
+fn style_affects_theme(old: Option<&str>, new: Option<&str>) -> bool {
+    let filter = |text| {
+        parse_style_declarations(text)
+            .into_iter()
+            .filter(|(name, _)| !is_non_theme_style_prop(name))
+            .collect::<Vec<_>>()
+    };
+    filter(old) != filter(new)
+}
+
 /// Returns whether two `class` attribute values contain the same class tokens once `ignored`
 /// names are excluded.
 pub(super) fn same_class_set_except(
@@ -401,10 +486,19 @@ impl ThemePool {
                     if is_doc_root {
                         // Skip 60fps `--v-theme-clip` / `--flow-*` inline style writes on `<html>`
                         // while a theme reveal transition is actively animating.
-                        if !revealing {
+                        if !revealing
+                            && style_affects_theme(
+                                record.old_value().as_deref(),
+                                node.get_attribute("style").as_deref(),
+                            )
+                        {
                             root_style_changed = true;
                         }
-                    } else if !changed_hosts.contains(&node) {
+                    } else if style_affects_theme(
+                        record.old_value().as_deref(),
+                        node.get_attribute("style").as_deref(),
+                    ) && !changed_hosts.contains(&node)
+                    {
                         changed_hosts.push(node);
                     }
                 }
@@ -1699,7 +1793,26 @@ pub fn on_fonts_ready_guard(waiter: impl FnOnce() + 'static) -> FontsReadyGuard 
 
 #[cfg(test)]
 mod tests {
-    use super::same_class_set_except;
+    use super::{same_class_set_except, style_affects_theme};
+
+    #[test]
+    fn style_affects_theme_ignores_animation_props_and_detects_theme_tokens() {
+        assert!(!style_affects_theme(
+            Some("transform: translate3d(0,0,0); opacity: 0.5"),
+            Some(
+                "transform: translate3d(10px,0,0); opacity: 1; clip-path: polygon(0 0); --assembly-rotation: 4deg; --mfill: red"
+            )
+        ));
+        assert!(style_affects_theme(
+            Some("transform: none"),
+            Some("transform: none; --v-paper: #111")
+        ));
+        assert!(style_affects_theme(
+            Some("--chart-1: #aaa"),
+            Some("--chart-1: #bbb")
+        ));
+        assert!(style_affects_theme(None, Some("color-scheme: dark")));
+    }
 
     #[test]
     fn same_class_set_except_ignores_only_listed_tokens() {
