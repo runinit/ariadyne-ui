@@ -335,7 +335,7 @@ pub(crate) fn DocsSearch() -> Element {
                             value: query,
                             on_value_change: move |next| query.set(next),
                         }
-                        CommandList { label: "Search results",
+                        CommandList { label: "Search results", "data-morph": "none",
                             CommandEmpty { "No matching components." }
                             CommandGroup { heading: "Components".to_string(),
                                 for hit in results {

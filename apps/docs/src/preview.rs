@@ -412,6 +412,42 @@ fn default_bg_for(name: &str) -> &'static str {
 }
 
 #[component]
+fn DeferredInlineSpecimen(name: String, config: PreviewConfig, min_height: u32) -> Element {
+    let mut active = use_signal(|| !BROWSER);
+    let mount = ariadyne_ui::motion::use_behaviour(move |el: web_sys::HtmlElement| {
+        if *active.peek() {
+            return None;
+        }
+        ariadyne_ui::motion::browser::dom::Visibility::with_margin(
+            el.as_ref(),
+            0.0,
+            "300px",
+            move |visible| {
+                if visible && !*active.peek() {
+                    active.set(true);
+                }
+            },
+        )
+    });
+    let is_active = active();
+    rsx! {
+        div {
+            class: "docs-specimen",
+            "data-example": "{name}",
+            "data-variant": "{config.variant}",
+            "data-size": "{config.size}",
+            "data-compact": "true",
+            "data-example-role": "gallery",
+            style: "min-height:{min_height}px;",
+            onmounted: mount,
+            if is_active {
+                {examples::render_example(&name, &config, true)}
+            }
+        }
+    }
+}
+
+#[component]
 pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> Element {
     let mut config = use_signal(|| PreviewConfig::from_guide(guide));
     let mut tab = use_signal(|| "preview".to_string());
@@ -875,8 +911,8 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         class: "docs-specimen-gallery",
                                         "data-example": "{name}",
                                         "data-compact": if is_compact_grid { "true" } else { "false" },
-                                        for value in options.iter().copied().chain(hero.then_some("capsule")) {
-                                            {
+                                        {
+                                            options.iter().copied().chain(hero.then_some("capsule")).map(|value| {
                                                 let item_cfg = if hero {
                                                     let (appearance, shape) = match value {
                                                         "capsule" => ("liquid", "capsule"),
@@ -890,6 +926,11 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                                     snapshot.with_extra(axis_key, value)
                                                 };
                                                 let caption = if hero && value == "liquid" { "Organic".to_owned() } else { option_label(value) };
+                                                let deferred_min_height = match name.as_str() {
+                                                    "editable-grid" => Some(300),
+                                                    "workflow-editor" => Some(480),
+                                                    _ => None,
+                                                };
                                                 rsx! {
                                                     figure {
                                                         key: "{name}:{axis_key}:{value}",
@@ -897,18 +938,26 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                                         figcaption { class: "docs-specimen-caption",
                                                             "{caption}"
                                                         }
-                                                        div {
-                                                            class: "docs-specimen",
-                                                            "data-example": "{name}",
-                                                            "data-variant": "{item_cfg.variant}",
-                                                            "data-size": "{item_cfg.size}",
-                                                            "data-compact": "true",
-                                                            "data-example-role": "gallery",
-                                                            {examples::render_example(&name, &item_cfg, true)}
+                                                        if let Some(min_height) = deferred_min_height {
+                                                            DeferredInlineSpecimen {
+                                                                name: name.clone(),
+                                                                config: item_cfg,
+                                                                min_height,
+                                                            }
+                                                        } else {
+                                                            div {
+                                                                class: "docs-specimen",
+                                                                "data-example": "{name}",
+                                                                "data-variant": "{item_cfg.variant}",
+                                                                "data-size": "{item_cfg.size}",
+                                                                "data-compact": "true",
+                                                                "data-example-role": "gallery",
+                                                                {examples::render_example(&name, &item_cfg, true)}
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
+                                            })
                                         }
                                     }
                                 }
