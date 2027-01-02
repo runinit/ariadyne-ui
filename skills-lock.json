@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "algorithmic-art": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "4a85abfeaa09f2dd2c4b76c85d57b65f61dc10d55c3cca245989cee8897c2be5",
+      "skillPath": "skills/algorithmic-art/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "color-expert": {
+      "commit": "5bf7c7704d56bccc6aeea38c36bcf449abe56a6c",
+      "computedHash": "3a9c503277b6e29765655879003748019e10a7da1264963813f5268ac0d1f283",
+      "skillPath": "SKILL.md",
+      "source": "meodai/skill.color-expert",
+      "sourceType": "github"
+    },
+    "orca-cli": {
+      "commit": "aea7261e6d59883d89979b9febe3dbb197a11554",
+      "computedHash": "684f22de3c6894d2522ca018c2f998f9f2e98932970fed1c9474560b021aee96",
+      "skillPath": "skills/orca-cli/SKILL.md",
+      "source": "stablyai/orca",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

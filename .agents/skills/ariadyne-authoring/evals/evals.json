@@ -1,0 +1,72 @@
+[
+  {
+    "eval_name": "composite-wrapper-cojeev-states-layer",
+    "prompt": "I am adding a composite Rating-style component wrapping RadioGroup and Icon in ariadyne-ui. Where should the CSS overrides that arrange RadioGroup items horizontally and hide the default radio indicator circle live?",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "\\.css"
+      },
+      {
+        "type": "content",
+        "pattern": "cojeev-states"
+      },
+      {
+        "type": "must_not",
+        "pattern": "put (the )?(RadioGroup|indicator|override)s? (rules )?in .*\\.base\\.css"
+      }
+    ],
+    "samples": {
+      "passing": "Place the RadioGroup horizontal layout and indicator-hiding overrides in `<stem>.css` under `@layer cojeev-states` with sufficient specificity, not in `<stem>.base.css` (`@layer ariadyne-base`), so they override `radio-group.css`.",
+      "failing": [
+        "Put the RadioGroup overrides in `<stem>.base.css` so all layout rules stay together in `@layer ariadyne-base`.",
+        "Put the RadioGroup overrides in `rating.base.css` and leave only colors in `rating.css`."
+      ]
+    }
+  },
+  {
+    "eval_name": "linked-worktree-browser-preflight",
+    "prompt": "I am in a fresh linked git worktree and want to capture Light/Dark screenshots of a component docs page using tools/browser.mjs. What command should I run first?",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "node tools/preflight\\.mjs --browser|just inspect"
+      },
+      {
+        "type": "must_not",
+        "pattern": "ln -s .*node_modules"
+      }
+    ],
+    "samples": {
+      "passing": "Run `node tools/preflight.mjs --browser` once in the linked worktree to seed `tools/node_modules` before calling `tools/browser.mjs` (or use `just inspect <route> --mode=dark --screenshot=<path>`).",
+      "failing": [
+        "Symlink `ln -s /main/tools/node_modules tools/node_modules` and then run `node tools/browser.mjs`.",
+        "Run `npm install` directly inside the repo root and invoke `playwright-core`."
+      ]
+    }
+  },
+  {
+    "eval_name": "standalone-primitive-keeps-base-css",
+    "prompt": "I am creating a standalone Badge-like primitive that does not wrap RadioGroup, Button, or Icon. How should I split its CSS files?",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "\\.base\\.css"
+      },
+      {
+        "type": "content",
+        "pattern": "ariadyne-base"
+      },
+      {
+        "type": "content",
+        "pattern": "cojeev-states"
+      }
+    ],
+    "samples": {
+      "passing": "Put structural layout and geometry rules in `<stem>.base.css` (`@layer ariadyne-base`) and interactive states, theme rules, and transitions in `<stem>.css` (`@layer cojeev-states`).",
+      "failing": [
+        "Put every structural and state rule into a single unlayered `<stem>.css` file."
+      ]
+    }
+  }
+]
